@@ -683,6 +683,14 @@ button.stepButton:focus-visible {
   line-height: var(--sx-leading-16);
 }
 
+/* What nobody knows yet, as the thing to ask. */
+.briefAsk {
+  margin: 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
 /* ---------- Call history ---------- */
 
 .cardHead {
@@ -1462,12 +1470,13 @@ section.pane {
   }
 
   .barName {
+    flex: 1;
+    min-width: 0;
     overflow: hidden;
     color: var(--sx-ink);
     font-size: var(--sx-text-md);
     font-weight: 600;
     line-height: var(--sx-leading-24);
-    text-overflow: ellipsis;
     white-space: nowrap;
   }
 
@@ -2685,5 +2694,152 @@ section.pane {
 
   .callWords > span {
     white-space: nowrap;
+  }
+}
+
+/* ---------- The page before a call (23 Dec 2026) ----------
+   The head answers three things from the top: who and from where, what they
+   want, what now. Facts are quiet words, only a warning is a chip; the next
+   step takes the full width; the last call and the stage follow. */
+@media (max-width: 599.98px) {
+  .head[data-lead-head] {
+    gap: 12px;
+  }
+
+  .head[data-lead-head] .headTop {
+    gap: 12px;
+  }
+
+  .head[data-lead-head] .headTop::after {
+    display: none;
+  }
+
+  .head[data-lead-head] .factRow {
+    row-gap: 4px;
+  }
+
+  .head[data-lead-head] .factChips {
+    gap: 4px 12px;
+  }
+
+  .head[data-lead-head] .factChips > p {
+    min-height: 24px;
+    padding: 0;
+    background: none;
+    font-size: var(--sx-text-sm);
+  }
+
+  .head[data-lead-head] .follow {
+    order: 0;
+    display: grid;
+    flex: 1 1 100%;
+    grid-template-columns: 20px minmax(0, 1fr);
+    align-content: center;
+    gap: 2px 12px;
+    min-height: 56px;
+    padding: 8px 12px;
+    border-radius: var(--sx-radius-md);
+    font-weight: 600;
+  }
+
+  .head[data-lead-head] .follow > svg:first-child {
+    width: 20px;
+    height: 20px;
+    margin: 0;
+  }
+
+  /* No day yet: quiet, an offer and not a state. */
+  .head[data-lead-head] .follow[data-unset] {
+    border-color: var(--sx-line);
+    background: var(--sx-fill-soft, var(--sx-sunken));
+  }
+
+  .head[data-lead-head] .follow[data-unset] > svg:first-child {
+    color: var(--sx-muted);
+  }
+
+  /* Late: the one loud thing on the page. */
+  .head[data-lead-head] .follow[data-late] {
+    border-color: color-mix(in oklab, var(--sx-bad) 32%, transparent);
+    background: var(--sx-bad-soft);
+  }
+
+  .head[data-lead-head] .follow[data-late] > svg:first-child {
+    color: var(--sx-bad);
+  }
+
+  .head[data-lead-head] .outreachRow {
+    padding-top: 12px;
+  }
+
+  .head[data-lead-head] .stageTop {
+    flex-wrap: nowrap;
+    margin-block: 0 -8px;
+    padding-top: 4px;
+  }
+
+  .stageNow > :first-child {
+    margin-inline-start: -3px;
+  }
+
+  .stageNow {
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .stageNow small {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .stageNow strong {
+    font-size: var(--sx-text-md);
+    line-height: var(--sx-leading-24);
+  }
+  /* WhatsApp's own logo fills its tile as the drawn marks fill theirs. */
+  .act[data-channel="whatsapp"] .actCircle svg {
+    width: 32px;
+    height: 32px;
+  }
+  /* As tall for a viewer, who has no Change beside it. */
+  .head[data-lead-head] .stageTop {
+    min-height: 52px;
+  }
+
+  /* Alone on its row at large text, Log a call takes the row. */
+  .dock [data-dock-holds="log"] > .dockLog > p {
+    flex: 1 1 auto;
+  }
+
+  .dock [data-dock-holds] > .dockLog:empty {
+    display: none;
+  }
+
+  /* With motion off a long name stands still and whole: the bar grows. */
+  .barTitle {
+    padding-block: 8px;
+  }
+}
+
+/* The whole path on the card from a tablet up: six stages share the pane's
+   width, a two-word name on two lines, none cut at the edge. */
+@media (min-width: 600px) {
+  .stepper:has([data-glyph]) {
+    grid-template-columns: repeat(var(--step-count, 1), minmax(72px, 1fr));
+    column-gap: 4px;
+    padding-inline-end: 0;
+  }
+
+  .stepper:has([data-glyph]) > .step {
+    min-width: 72px;
+  }
+
+  .stageNow {
+    align-items: center;
   }
 }

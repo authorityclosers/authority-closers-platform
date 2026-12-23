@@ -116,13 +116,10 @@ async function show(outcome: ReactNode = null) {
 }
 
 const historyCard = () =>
-  [...host.querySelectorAll<HTMLElement>("section[aria-labelledby]")].find(
-    (section) =>
-      section.querySelector("h3")?.textContent === "Calls & activity",
-  )!;
+  host.querySelector<HTMLElement>('section[aria-label="Conversation"]')!;
 const noteCard = () =>
   [...host.querySelectorAll<HTMLButtonElement>("button")].find((button) =>
-    button.textContent?.startsWith("Latest note"),
+    /^(Latest note|All notes)/.test(button.textContent ?? ""),
   );
 
 it("puts the call history and the latest note on one page, no tabs (lead page P5)", async () => {
@@ -148,9 +145,11 @@ it("puts the call history and the latest note on one page, no tabs (lead page P5
     expect(row.querySelector("time")?.textContent).toMatch(
       /\d{1,2}:\d{2}\s?(am|pm)$/i,
     );
-  // The newest note as written, its author under it.
-  expect(noteCard()?.textContent).toContain("Wants the brochure in Marathi.");
-  expect(noteCard()?.textContent).toContain("Asha Fictional");
+  // The newest note is among the rows, so it is told once (23 Dec 2026); its
+  // row under them only opens Notes.
+  expect(rows[0].textContent).toContain("Wants the brochure in Marathi.");
+  expect(rows[0].textContent).toContain("Asha Fictional");
+  expect(noteCard()?.textContent).toBe("All notes");
 });
 
 it("pins the follow-up still to come first, with Upcoming", async () => {

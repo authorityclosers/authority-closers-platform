@@ -8501,7 +8501,7 @@ fieldset.form {
 }
 .leadOverMenu {
   position: absolute;
-  top: 12px;
+  top: 9px;
   right: 60px;
   z-index: 3;
   display: flex;

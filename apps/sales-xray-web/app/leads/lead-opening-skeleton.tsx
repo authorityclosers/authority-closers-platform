@@ -2,7 +2,7 @@
  * The lead page's outline while a lead opens (v1.96 device polish, lane P:
  * on slow 3G a returning seller saw a bare "Opening the lead…" for 7 s). The
  * page's own shapes, so nothing moves when the lead arrives: the head card
- * (avatar, name, two lines, the stage and its steps), the four round actions,
+ * (who, what they want, the next step, the stage), the four actions,
  * then "Before you call" with its rows. The words stay for screen readers.
  */
 import { Skeleton } from "../ui/kit";
@@ -26,23 +26,21 @@ export function LeadOpeningSkeleton() {
             <Skeleton width="48%" height={13} />
           </div>
         </div>
+        <div className={styles.lines}>
+          <Skeleton width="58%" height={18} />
+          <Skeleton width="70%" height={14} />
+        </div>
+        <Skeleton width="100%" height={56} radius={16} />
         <div className={styles.stage}>
-          <Skeleton width={128} height={14} />
+          <Skeleton width={128} height={18} />
           <Skeleton width={72} height={14} />
         </div>
-        <div className={styles.steps}>
-          {[0, 1, 2, 3].map((key) => (
-            <span key={key} className={styles.step}>
-              <Skeleton width={18} height={18} radius="circle" />
-              <Skeleton width={52} height={11} />
-            </span>
-          ))}
-        </div>
+        <Skeleton width="100%" height={6} radius={3} />
       </div>
       <div className={styles.actions} aria-hidden="true">
         {[0, 1, 2, 3].map((key) => (
           <span key={key} className={styles.action}>
-            <Skeleton width={48} height={48} radius="circle" />
+            <Skeleton width={44} height={44} radius={14} />
             <Skeleton width={54} height={11} />
           </span>
         ))}

@@ -283,3 +283,39 @@ it("reads the answer saved after that talk, not an older one", () => {
   expect(sellerWords([undone, after, talk, older], talk)).toBe("New words");
   expect(sellerWords([talk, older], talk)).toBeNull();
 });
+
+// 23 Dec 2026: the page's head has said what they want, the promise and
+// whether anybody called; the brief under it tells only what is new.
+it("leaves out what the head has said and asks for the rest in one line", async () => {
+  await act(async () =>
+    root.render(
+      <LeadBrief
+        headSays
+        detail={detailWith(
+          { events: [event({ kind: "captured" })] },
+          { calls: 0, attempts: 0, interest: "Free masterclass" },
+        )}
+      />,
+    ),
+  );
+  expect(rows()).toEqual([]);
+  expect(host.textContent).toContain("To find out on the call: Problem · Goal");
+  expect(host.textContent).not.toContain("None logged yet");
+  await act(async () =>
+    root.render(
+      <LeadBrief
+        headSays
+        detail={detailWith({
+          next_action_note: "Send the brochure",
+          events: [
+            event({ kind: "result", connected: true, note: "Wants a demo." }),
+            event({ kind: "call", connected: true }),
+          ],
+        })}
+      />,
+    ),
+  );
+  expect(rows().map(({ label, value }) => [label, value])).toEqual([
+    ["Last talk", "Wants a demo."],
+  ]);
+});

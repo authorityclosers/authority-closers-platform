@@ -17,6 +17,7 @@
   color: var(--sx-bad);
 }
 .repeat {
+  margin-bottom: 12px;
   border: 1px solid var(--sx-line);
   border-radius: 12px;
   padding: 12px;

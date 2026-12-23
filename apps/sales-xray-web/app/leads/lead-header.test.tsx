@@ -295,7 +295,7 @@ it("says the same last contact in See all, and where the earlier calls are", asy
   )!;
   expect(sheet.textContent).toContain("Last call 42 days ago");
   expect(sheet.textContent).not.toContain("Not contacted yet");
-  expect(sheet.textContent).toContain("Earlier calls are in Calls & activity.");
+  expect(sheet.textContent).toContain("Earlier calls are in Conversation.");
   expect(sheet.textContent).not.toContain("No calls or messages");
 });
 
