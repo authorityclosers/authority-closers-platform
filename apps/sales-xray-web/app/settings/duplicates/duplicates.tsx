@@ -545,6 +545,8 @@ function Duplicates() {
         message: wordsOf(reason),
         noReport: true,
       });
+      // It may have been merged all the same: the list says how it stands.
+      setTurn((value) => value + 1);
     } finally {
       working.current.delete(key);
     }

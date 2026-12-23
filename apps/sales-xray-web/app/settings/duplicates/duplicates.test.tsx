@@ -668,6 +668,24 @@ it("keeps a merge listed when taking it back doesn't go through", async () => {
   expect(second.body.command_id).toBe(first.body.command_id);
 });
 
+it("shows how the list stands after Merge again got no answer", async () => {
+  merges = [merge()];
+  await show();
+  await click(feature("take_back")[0]);
+  await pass(600);
+  const again = said.notify.mock.calls.at(-1)![0].action;
+  expect(again.label).toBe("Merge again");
+  // Merged after all: only the answer never arrives.
+  instead["POST /duplicates/merge"] = "never";
+  merges = [merge({ merge_id: "m-2" })];
+  await act(async () => again.run());
+  await pass(21_000);
+  expect(said.notify).toHaveBeenLastCalledWith(
+    expect.objectContaining({ title: "Not merged" }),
+  );
+  expect(feature("take_back")).toHaveLength(1);
+});
+
 it("works with a server that doesn't list merges yet", async () => {
   instead["GET /merges"] = { status: 404, body: { detail: "Not Found" } };
   await show();

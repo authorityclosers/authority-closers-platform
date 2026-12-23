@@ -165,8 +165,11 @@ it("says nothing in a Personal workspace, which has no Duplicates page", async (
   expect(page()).not.toContain("May be the same");
 });
 
-it("opens the lead it was merged into in its place on Leads", async () => {
-  window.history.replaceState(null, "", "/leads");
+it.each([
+  ["on the website", "/leads"],
+  ["in the phone apps", "/leads/"],
+])("opens the lead it was merged into in its place %s", async (_, path) => {
+  window.history.replaceState(null, "", path);
   await open({ merged_into: into(true) });
   const line = link("lead_merged_into_open")!;
   expect(line.textContent).toContain("Merged into Kiran Kulkarni");

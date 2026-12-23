@@ -28,6 +28,7 @@ import { notify } from "../../../notice-center";
 import { can } from "../../../organisation/roles";
 import { Button, Empty, SkeletonRow } from "../../../ui/kit";
 import { useWorkspaceAccess } from "../../../workspace-access";
+import { SignedOutWelcome } from "../../signed-out-welcome";
 import { useBringBack } from "./bring-back";
 import {
   AGE_BANDS,
@@ -75,26 +76,48 @@ export function OlderRoute() {
         <OlderWorkspace key={`${context.tenantId}:${context.personId}`} />
       ) : waiting ? (
         <Loading />
-      ) : null}
+      ) : (
+        <SignedOutWelcome
+          title="Sign in to see your older leads"
+          text="Leads nobody has touched for a while, and one tap to bring them back."
+        />
+      )}
     </AcquisitionShell>
   );
 }
 
 function OlderWorkspace() {
   const [me, setMe] = useState<Me | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [turn, setTurn] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     void readMe(controller.signal).then(setMe, () => {
-      if (!controller.signal.aborted)
-        notify({
-          id: "older-me",
-          title: "Could not open Older",
-          tone: "error",
-        });
+      if (!controller.signal.aborted) setFailed(true);
     });
     return () => controller.abort();
-  }, []);
-  return me ? <OlderList me={me} /> : <Loading />;
+  }, [turn]);
+  if (me) return <OlderList me={me} />;
+  if (!failed) return <Loading />;
+  return (
+    <NotRead
+      onRetry={() => {
+        setFailed(false);
+        setTurn((value) => value + 1);
+      }}
+    />
+  );
+}
+
+function NotRead({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div className={styles.empty} role="alert">
+      <p>Older leads could not load.</p>
+      <Button data-sx-feature="shell_calm_older_try_again" onClick={onRetry}>
+        Try again
+      </Button>
+    </div>
+  );
 }
 
 function Loading() {
@@ -652,15 +675,7 @@ function OlderList({ me }: { me: Me }) {
           />
         )
       ) : failed === key ? (
-        <div className={styles.empty}>
-          <p>Older leads could not load.</p>
-          <Button
-            data-sx-feature="shell_calm_older_try_again"
-            onClick={refresh}
-          >
-            Try again
-          </Button>
-        </div>
+        <NotRead onRetry={refresh} />
       ) : (
         <Loading />
       )}

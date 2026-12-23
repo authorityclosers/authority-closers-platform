@@ -1,6 +1,8 @@
 /* Duplicates (duplicates.tsx, pair-sheet.tsx): the family's cards and rows
    (organisation/family.module.css), two faces for a pair, and two people side
-   by side. Tokens only; light and dark both come from them. */
+   by side. Tokens only; light and dark both come from them. An element that
+   also carries a family class names its own class twice (.row.row): the build
+   may load the family's sheet after this one. */
 
 .page {
   display: grid;
@@ -88,12 +90,12 @@
   border-top: 0;
 }
 
-.fold .row {
+.fold .row.row {
   min-height: 68px;
   overflow: hidden;
 }
 
-.row:focus-visible {
+.row.row:focus-visible {
   outline: none;
   border-radius: 14px;
   box-shadow: inset 0 0 0 2px var(--sx-accent);
@@ -178,7 +180,7 @@
 
 /* ---------- Nothing to check ---------- */
 
-.calm {
+.calm.calm {
   justify-items: center;
   gap: 6px;
   padding: 36px 20px 32px;
@@ -746,7 +748,7 @@
     padding-inline: 6px;
   }
 
-  .fold .row {
+  .fold .row.row {
     min-height: 64px;
   }
 
@@ -773,7 +775,7 @@
     padding-inline: 8px;
   }
 
-  .kept {
+  .kept.kept {
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     gap: 16px;

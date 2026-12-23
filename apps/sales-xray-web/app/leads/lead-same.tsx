@@ -71,8 +71,10 @@ export function MergedInto({ detail }: { detail: LeadDetail }) {
     // In a new tab the address alone says which lead.
     if (event.metaKey || event.ctrlKey || event.shiftKey) return;
     handOverLead(into.lead_id);
-    // Leads opens it in this one's place; any other page goes there.
-    if (window.location.pathname === LEADS) event.preventDefault();
+    // Leads opens it in this one's place; any other page goes there. The phone
+    // apps' addresses end in a slash.
+    if (window.location.pathname.replace(/\/$/, "") === LEADS)
+      event.preventDefault();
   };
   return (
     <Link
