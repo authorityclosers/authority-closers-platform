@@ -289,10 +289,9 @@ def install_call_data_http(application: FastAPI, ctx: RouteContext) -> None:
         response: Response,
         lead_id: UUID | None = None,
         call_id: UUID | None = None,
-        open: bool = False,  # noqa: A002 - the address option's name
     ) -> dict[str, Any]:
-        no_query(request, frozenset({"lead_id", "call_id", "open"}))
-        if (lead_id is None) == (call_id is None) or (open and lead_id is None):
+        no_query(request, frozenset({"lead_id", "call_id"}))
+        if (lead_id is None) == (call_id is None):
             raise HTTPException(422, "Ask for one lead or one call.", headers=PRIVATE)
         async with workspace(request, response) as (auth, viewer):
             if lead_id is not None:

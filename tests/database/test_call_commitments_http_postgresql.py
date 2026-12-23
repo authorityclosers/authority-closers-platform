@@ -118,6 +118,9 @@ def test_the_after_call_sheet_api(postgres_harness: Any, tmp_path: Path) -> None
                     f"{BASE}/commitments", params={"call_id": str(submission_id), "open": "true"}
                 )
                 assert wrong.status_code == 422
+                # Only the cards know "open"; the facts say so instead of leaving it out.
+                facts = await client.get(f"{BASE}/prospect-facts", params=left)
+                assert facts.status_code == 422
 
                 decide = f"{BASE}/commitments/{follow['id']}/decision"
                 command = {"command_id": str(uuid4()), "decision": "confirm"}
