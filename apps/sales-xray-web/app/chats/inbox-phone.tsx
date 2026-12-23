@@ -340,8 +340,15 @@ export function InboxBar({
   );
 }
 
-/** The bar and its views while the chats load: same places, same heights. */
-export function InboxBarSkeleton({ manages = true }: { manages?: boolean }) {
+/** The bar and its views while the chats load: same places, same heights.
+ *  `none`: there was no chat at the last look, so no views either. */
+export function InboxBarSkeleton({
+  manages = true,
+  none = false,
+}: {
+  manages?: boolean;
+  none?: boolean;
+}) {
   return (
     <div className={styles.top} aria-hidden="true">
       <div className={styles.bar}>
@@ -350,18 +357,20 @@ export function InboxBarSkeleton({ manages = true }: { manages?: boolean }) {
         </span>
         <p className={styles.title}>Chats</p>
       </div>
-      <div className={styles.views}>
-        {VIEWS.filter(({ key }) => manages || key !== "no_seller").map(
-          ({ key, label, Icon }) => (
-            <button key={key} type="button" tabIndex={-1} data-none="">
-              <span>
-                <Icon size={18} strokeWidth={2} />
-              </span>
-              <small>{label}</small>
-            </button>
-          ),
-        )}
-      </div>
+      {none ? null : (
+        <div className={styles.views}>
+          {VIEWS.filter(({ key }) => manages || key !== "no_seller").map(
+            ({ key, label, Icon }) => (
+              <button key={key} type="button" tabIndex={-1} data-none="">
+                <span>
+                  <Icon size={18} strokeWidth={2} />
+                </span>
+                <small>{label}</small>
+              </button>
+            ),
+          )}
+        </div>
+      )}
     </div>
   );
 }
