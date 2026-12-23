@@ -1,7 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { dispose, LeadsError } from "../leads/leads-client";
+import {
+  addTask,
+  dispose,
+  LeadsError,
+  taskAction,
+} from "../leads/leads-client";
 import {
   confirmLogOutWithUnsent,
   discardWrite,
@@ -11,6 +16,7 @@ import {
   SAVE_WAIT_MS,
   sendWrite,
   loadWriteMirror,
+  ONE_WAIT_MS,
   retryStorage,
   setWriteMirror,
   writesMirrored,
@@ -183,6 +189,88 @@ it("sets the next call for now when its time went by while the answer waited", a
   expect(sent[2].at).toBe("2026-12-22T05:30:00Z");
 });
 
+describe("a new task", () => {
+  const TASKS = `/v1/lead-desk/leads/${LEAD}/tasks`;
+  const task = (command: string, more: Record<string, unknown>) => ({
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ command_id: command, kind: "meeting", ...more }),
+  });
+
+  it("waits on the phone without internet and goes once, on a lead or one's own", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")));
+    const kept = await addTask(LEAD, {
+      kind: "call_back",
+      starts_at: "2099-01-05T05:30:00.000Z",
+      title: "Call about the visit",
+    }).catch((error: unknown) => error);
+    expect((kept as LeadsError).kept).toBe(true);
+    await sendWrite(
+      "/v1/lead-desk/tasks",
+      task("t-own", { title: "Print the price list" }),
+    );
+    expect(unsentWrites().map((item) => [item.label, item.lead])).toEqual([
+      ["A task", LEAD],
+      ["A task", null],
+    ]);
+    // Asked for again while it waits, at another moment: the same task.
+    await addTask(LEAD, {
+      kind: "call_back",
+      starts_at: "2099-01-05T05:30:00.000Z",
+      title: "Call about the visit",
+    }).catch(() => undefined);
+    expect(unsentWrites()).toHaveLength(2);
+
+    const online = vi.fn().mockImplementation(async () => ok());
+    vi.stubGlobal("fetch", online);
+    await replayWrites({ force: true });
+    expect(unsentWrites()).toEqual([]);
+    expect(
+      sentBodies(online)
+        .map((body) => body.title)
+        .sort(),
+    ).toEqual(["Call about the visit", "Print the price list"]);
+    // A time still ahead stays as it was picked.
+    expect(
+      sentBodies(online).find((body) => body.kind === "call_back")?.starts_at,
+    ).toBe("2099-01-05T05:30:00.000Z");
+  });
+
+  it("is due now when its time went by while it waited, and keeps its length", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-21T09:00:00Z"));
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")));
+    await sendWrite(
+      TASKS,
+      task("t-1", {
+        starts_at: "2026-12-21T10:00:00Z",
+        ends_at: "2026-12-21T11:00:00Z",
+      }),
+    );
+    // Due at the tap itself, with no end.
+    await sendWrite(
+      "/v1/lead-desk/tasks",
+      task("t-2", { starts_at: "2026-12-21T09:00:00Z" }),
+    );
+    const online = vi.fn().mockImplementation(async () => ok());
+    vi.stubGlobal("fetch", online);
+    vi.setSystemTime(new Date("2026-12-23T04:00:00Z"));
+    await replayWrites({ force: true });
+    expect(sentBodies(online)).toEqual([
+      expect.objectContaining({
+        command_id: "t-1",
+        starts_at: "2026-12-23T04:00:00.000Z",
+        ends_at: "2026-12-23T05:00:00.000Z",
+      }),
+      expect.objectContaining({
+        command_id: "t-2",
+        starts_at: "2026-12-23T04:00:00.000Z",
+      }),
+    ]);
+    expect(sentBodies(online)[1]).not.toHaveProperty("ends_at");
+  });
+});
+
 it("sends again oldest first, and stops at the first that doesn't arrive", async () => {
   const fetchMock = vi.fn().mockRejectedValue(new TypeError("offline"));
   vi.stubGlobal("fetch", fetchMock);
@@ -330,6 +418,33 @@ describe("a weak connection", () => {
     await replayWrites({ force: true });
     expect(unsentWrites()).toEqual([]);
     expect(sentBodies(answers)[0].command_id).toBe("c-slow");
+  });
+
+  it("ends a change that doesn't wait here once it has had no answer", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const silent = vi.fn<typeof fetch>(() => new Promise(() => undefined));
+    vi.stubGlobal("fetch", silent);
+    let said: unknown = null;
+    void taskAction({ task_id: OTHER, revision: 2 }, "done").catch(
+      (error: unknown) => (said = error),
+    );
+    await vi.advanceTimersByTimeAsync(ONE_WAIT_MS - 100);
+    expect(said).toBeNull();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(said).toMatchObject({
+      message: "Sales XRay isn't answering. Try again.",
+      kept: false,
+    });
+    expect(unsentWrites()).toEqual([]);
+    // Many leads, or a file, may take their time: no limit on those.
+    for (const long of ["/leads/bulk", "/leads/archive", "/imports"])
+      void sendWrite(`/v1/lead-desk${long}`, post("c-long"));
+    expect(silent.mock.calls.map(([, init]) => Boolean(init?.signal))).toEqual([
+      true,
+      false,
+      false,
+      false,
+    ]);
   });
 
   it("never lets one silent send hold up the next round for good", async () => {

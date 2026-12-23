@@ -94,6 +94,32 @@ it("shows what waits, sends it at the start, then says all changes are saved", a
   expect(titles()).toContain("All changes saved");
 });
 
+it("has the task lists read again once a task that waited has gone", async () => {
+  setWriteIdentity("p-asha:t-homes");
+  const fetchMock = vi.fn().mockRejectedValue(new TypeError("offline"));
+  vi.stubGlobal("fetch", fetchMock);
+  const read = vi.fn();
+  window.addEventListener("sx:tasks-changed", read);
+  await act(async () => root.render(<WriteSync />));
+  await act(async () => {
+    await sendWrite("/v1/lead-desk/tasks", {
+      method: "POST",
+      body: JSON.stringify({
+        command_id: "t-1",
+        title: "Print the price list",
+      }),
+    });
+  });
+  await settle();
+  expect(read).not.toHaveBeenCalled();
+  fetchMock.mockResolvedValue(answer(200));
+  await act(async () => window.dispatchEvent(new Event("online")));
+  await settle();
+  window.removeEventListener("sx:tasks-changed", read);
+  expect(unsentWrites()).toEqual([]);
+  expect(read).toHaveBeenCalledTimes(1);
+});
+
 // Redmi QA G2 (10 Nov 2026): every save flashed "1 change not sent yet" over
 // its sheet while online. A change that goes at once shows no card at all.
 it("shows nothing for a change that goes at once", async () => {

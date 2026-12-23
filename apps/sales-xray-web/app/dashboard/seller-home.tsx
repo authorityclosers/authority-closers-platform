@@ -91,7 +91,6 @@ import {
   deskRequest,
   nextCallTime,
   readTasks,
-  setFollowUp,
   snoozeTask,
   taskAction,
   type TaskSnoozeChoice,
@@ -108,6 +107,7 @@ import { SIDE_WORD, type FloorSide } from "./home-side";
 import { ChooseFaceLine } from "../people/choose-face-once";
 import { SlotLayout } from "../ui/slots/slot-layout";
 import { SELLER_HOME } from "./home-slots/plans";
+import { moveNextCall } from "./home-later";
 import {
   homeFailed,
   keepHome,
@@ -831,23 +831,8 @@ export function NextCall({
     setLater(false);
     if (!lead) return;
     const at = nextCallTime(time);
-    try {
-      await setFollowUp(lead, at);
-      notify({
-        id: "home-later",
-        tone: "success",
-        title: `Moved to ${whenDay(at.toISOString())}`,
-        timeout: 3000,
-      });
-      retryHome();
-    } catch {
-      notify({
-        id: "home-later",
-        tone: "error",
-        title: "Not moved",
-        message: "Try again.",
-      });
-    }
+    const words = whenDay(at.toISOString());
+    if ((await moveNextCall(lead, at, words)) === "saved") retryHome();
   };
   // owner 15 Nov: one Call on screen at a time. While the card's own Call is in
   // sight the band waits; scrolled past, it pops in as a round call button.
@@ -1568,24 +1553,9 @@ export function UpcomingFollowUps({
   const move = async (lead: Upcoming, time: Later) => {
     setLater(null);
     const at = nextCallTime(time);
-    try {
-      await setFollowUp(lead, at);
-      setMoved((ids) => [...ids, lead.lead_id]);
-      notify({
-        id: "home-later",
-        tone: "success",
-        title: `Moved to ${whenDay(at.toISOString())}`,
-        timeout: 3000,
-      });
-      retryHome();
-    } catch {
-      notify({
-        id: "home-later",
-        tone: "error",
-        title: "Not moved",
-        message: "Try again.",
-      });
-    }
+    const done = await moveNextCall(lead, at, whenDay(at.toISOString()));
+    if (done) setMoved((ids) => [...ids, lead.lead_id]);
+    if (done === "saved") retryHome();
   };
   return (
     <section
@@ -1756,24 +1726,9 @@ export function TodaysList({
   const moveLead = async (lead: Upcoming, time: Later) => {
     setLaterLead(null);
     const at = nextCallTime(time);
-    try {
-      await setFollowUp(lead, at);
-      setMoved((ids) => [...ids, lead.lead_id]);
-      notify({
-        id: "home-later",
-        tone: "success",
-        title: `Moved to ${whenDay(at.toISOString())}`,
-        timeout: 3000,
-      });
-      retryHome();
-    } catch {
-      notify({
-        id: "home-later",
-        tone: "error",
-        title: "Not moved",
-        message: "Try again.",
-      });
-    }
+    const done = await moveNextCall(lead, at, whenDay(at.toISOString()));
+    if (done) setMoved((ids) => [...ids, lead.lead_id]);
+    if (done === "saved") retryHome();
   };
   const rows = items.map((item) => {
     if (item.kind === "task") {

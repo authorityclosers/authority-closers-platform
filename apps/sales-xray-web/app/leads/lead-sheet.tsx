@@ -92,6 +92,8 @@ import { useWorkspaceAccess } from "../workspace-access";
 import {
   answerAccount,
   answeredCallFor,
+  leadDidntOpen,
+  leadOpened,
   releaseCallToAnswer,
   useCallToAnswer,
 } from "./pending-answer";
@@ -156,6 +158,7 @@ import {
   type OutreachGuard,
   type Stage,
   heldByLimits,
+  leadAfterMove,
   logTouch,
   readOutreach,
   setFollowUp,
@@ -272,6 +275,7 @@ import { SuggestedStage, SuggestionHint } from "./journey/stage-suggestion";
 import { amountOf, RUPEES } from "./pipeline/blocks";
 import { inr } from "../dashboard/revenue-client";
 import { MeetingCard } from "./pipeline/meeting-card";
+import type { Moved } from "./pipeline/pipeline-client";
 import pipe from "./pipeline/pipeline.module.css";
 import { StageSheet } from "./pipeline/stage-sheet";
 import { sourceBadge } from "./pipeline/timeline";
@@ -281,7 +285,7 @@ import { Sheet } from "./sheet-frame";
 import { useBackClose } from "../ui/back-close";
 import { Sheet as Picker } from "../ui/sheet";
 import deleteStyles from "./delete-leads.module.css";
-import { keepDraft, readDraft } from "./drafts";
+import { keepDraft, readDraft, wordsLeft } from "./drafts";
 import {
   hasRecording,
   LinkUploadedCall,
@@ -1131,6 +1135,22 @@ const answerWaits = (leadId: string | null) =>
 /** The moment an answer was kept: its save is looked for from then on. */
 const keptAt = () => Date.now();
 
+/** How long Save waits for the call's own answer to be confirmed; the result
+ *  is saved then, whatever became of the confirmation. */
+export const CONFIRM_WAIT_MS = 3_000;
+
+/** Done once `step` is, or after `ms`: a line that stalls holds nothing up. */
+async function atMost(step: Promise<unknown>, ms: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    step.catch(() => undefined),
+    new Promise((resolve) => {
+      timer = setTimeout(resolve, ms);
+    }),
+  ]);
+  clearTimeout(timer);
+}
+
 /** An answer kept on this phone, in the words the Saved screen says. */
 export type KeptAnswer = Readonly<{
   talked: boolean;
@@ -1968,11 +1988,16 @@ export function CallOutcome({
         // stays. The answer always goes on the revision the sheet has, never
         // the newer one the confirmation hands back: the server lets the
         // phone's own writes through and still refuses over a person's change.
-        await confirmPhoneCall(
-          current.lead.lead_id,
-          unconfirmed.event_id,
-          talk === "talked",
-        ).catch(() => undefined);
+        // Nor does one that gets no answer: the result is on this phone, or on
+        // the server, a few seconds after the tap on a line that stalls too.
+        await atMost(
+          confirmPhoneCall(
+            current.lead.lead_id,
+            unconfirmed.event_id,
+            talk === "talked",
+          ),
+          CONFIRM_WAIT_MS,
+        );
       }
       const saved = await dispose(
         current.lead,
@@ -4775,7 +4800,10 @@ export function NoteBox({
   // A draft survives the app being closed (ph2-19, 1 Nov 2026: a 57-word note
   // was lost): kept on the phone until it is saved or cleared.
   const [note, setNoteState] = useState(() => readDraft(`note:${leadId}`));
+  // The box as it is now: a save that ends later finds what was typed since.
+  const latest = useRef(note);
   const setNote = (text: string) => {
+    latest.current = text;
     setNoteState(text);
     keepDraft(`note:${leadId}`, text);
   };
@@ -4807,7 +4835,7 @@ export function NoteBox({
     setError(null);
     try {
       onSaved(await addNote(leadId, note.trim()));
-      setNote("");
+      setNote(wordsLeft(latest.current, note));
       setWaits(false);
       setSaved((count) => count + 1);
       haptic("success");
@@ -4815,7 +4843,7 @@ export function NoteBox({
       if (reason instanceof LeadsError && reason.kept) {
         // Safe on this phone and sent by itself: the box is empty again, or the
         // same words would be there to save a second time.
-        setNote("");
+        setNote(wordsLeft(latest.current, note));
         setWaits(true);
         setSaved((count) => count + 1);
         haptic("success");
@@ -5195,6 +5223,12 @@ export function LeadCard({
   };
   // A step tapped on the stage strip: the stage sheet opens on it.
   const [stageTarget, setStageTarget] = useState<string | null>(null);
+  // Moved, and the lead didn't come back: its new stage at once, here and in
+  // the lists; the rest as soon as it is read.
+  const movedUnread = (made: Moved) => {
+    onChanged({ ...detail, lead: leadAfterMove(lead, made) });
+    notifyLeadEvidenceChanged(lead.lead_id);
+  };
   const [messaging, setMessaging] = useState<{
     round: number;
     preset: string | null;
@@ -5974,7 +6008,10 @@ export function LeadCard({
             setStaging(false);
             setStageTarget(null);
           }}
-          onMoved={onChanged}
+          onMoved={(next, made) => {
+            if (next) onChanged(next);
+            else if (made) movedUnread(made);
+          }}
         />
       ) : null}
 
@@ -6486,15 +6523,21 @@ export function LeadCard({
               });
               setMessaging(null);
             } catch (problem) {
+              // Kept on this phone: set as far as the seller goes, and the
+              // sheet closes as after a save.
+              const kept = problem instanceof LeadsError && problem.kept;
               notify({
                 id: "outreach-follow-up",
-                tone: "error",
-                title: "The follow-up wasn't set",
+                tone: kept ? "info" : "error",
+                title: kept
+                  ? `Follow-up set for ${when(at.toISOString())}`
+                  : "The follow-up wasn't set",
                 message:
                   problem instanceof LeadsError
                     ? problem.message
                     : "Try again.",
               });
+              if (kept) setMessaging(null);
             }
           }}
         />
@@ -7109,6 +7152,12 @@ export function LeadSheet({
   useEffect(() => {
     if (goneLead) releaseCallToAnswer(holdAccount, goneLead);
   }, [goneLead, holdAccount]);
+  // It doesn't open now (no internet): its question can't be drawn, so the
+  // seller may go on meanwhile; the call keeps waiting for its answer.
+  const shutCall = mustAnswer && failure && !failure.gone ? heldCall : null;
+  useEffect(() => {
+    if (shutCall) leadDidntOpen(shutCall);
+  }, [shutCall]);
   const questionOpen = asking || logIntent || logging === leadId || mustAnswer;
   // The wrap-up screen (round-2 board 1, option B): the question on a screen
   // of its own; Back keeps it on the lead instead, unless it must be answered.
@@ -7136,6 +7185,8 @@ export function LeadSheet({
   const workspace = useWorkspaceAccess();
   const openedId = detail?.lead.lead_id ?? null;
   const openedName = detail?.lead.name ?? null;
+  // Drawn, so its question holds the seller again if it is the one that waits.
+  useEffect(() => (openedId ? leadOpened(openedId) : undefined), [openedId]);
   const pickUpPerson = workspace?.context?.personId ?? null;
   const pickUpTenant = workspace?.context?.tenantId ?? null;
   useEffect(() => {
@@ -7174,6 +7225,18 @@ export function LeadSheet({
       });
     return () => controller.abort();
   }, [leadId, attempt, calm]);
+
+  const readAgain = useCallback(() => {
+    setFailed(null);
+    setAttempt((value) => value + 1);
+  }, []);
+  // Back online, a lead that didn't open is read again by itself, as Leads is.
+  const didntOpen = !!failure && !failure.gone;
+  useEffect(() => {
+    if (!didntOpen) return;
+    window.addEventListener("online", readAgain);
+    return () => window.removeEventListener("online", readAgain);
+  }, [didntOpen, readAgain]);
 
   usePhoneEvidenceRefresh(leadId, (signal) => {
     if (!leadId) return;
@@ -7437,13 +7500,7 @@ export function LeadSheet({
             icon={PhoneOff}
             title="This lead didn't open"
             text={failure.message}
-            action={{
-              label: "Try again",
-              onClick: () => {
-                setFailed(null);
-                setAttempt((value) => value + 1);
-              },
-            }}
+            action={{ label: "Try again", onClick: readAgain }}
           />
         ) : detail ? (
           <>

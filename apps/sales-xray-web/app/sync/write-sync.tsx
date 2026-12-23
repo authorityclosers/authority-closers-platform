@@ -15,6 +15,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { tasksChanged } from "../leads/tasks-changed";
 import { dismissNotice, notify } from "../notice-center";
 import { useAppRouter } from "../shell/app-router";
 import { leaveTo } from "../shell/leave-to";
@@ -162,6 +163,8 @@ export function WriteSync() {
     if (shown.current > 0) {
       shown.current = 0;
       dismissNotice(WAITING_NOTICE);
+      // A task that waited here is on the list now.
+      tasksChanged();
       // Saved only when nothing is left: a refused change has its own card.
       if (!check.length)
         notify({

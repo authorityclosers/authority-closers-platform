@@ -9,6 +9,11 @@
  * the after-call question's own freshness (FRESH_MS) no longer holds anyone,
  * and a call answered once is never asked again, even when the phone reports
  * it a second time (it does, once its recording is final).
+ *
+ * The question is drawn on its lead. While that lead doesn't open (no
+ * internet, a line that stalls) there is nothing to answer, so the seller may
+ * go on with the app; the call keeps waiting, and its question comes back once
+ * its lead can be read (23 Dec 2026).
  */
 
 import { useEffect, useState } from "react";
@@ -149,6 +154,78 @@ export function answeredCallFor(account: string | null, leadId: string) {
 export function releaseCallToAnswer(account: string | null, leadId: string) {
   answeredCallFor(account, leadId);
   forgetDial(leadId);
+}
+
+/** How long the held call's lead may take to open before the seller may leave. */
+export const OPEN_WAIT_MS = 6_000;
+/** The held call whose lead hasn't opened since it was asked for, and from when
+ *  the seller may be elsewhere. Kept while the app runs, also over a page that
+ *  loads anew; nothing here answers the call. */
+const SHUT_KEY = "sx-after-call-shut";
+type Shut = { leadId: string; startedMs: number; from: number };
+let shut: Shut | null | undefined;
+
+function readShut(): Shut | null {
+  if (shut !== undefined) return shut;
+  try {
+    const raw = JSON.parse(
+      sessionStorage.getItem(SHUT_KEY) ?? "null",
+    ) as Shut | null;
+    shut =
+      raw && typeof raw.leadId === "string" && typeof raw.from === "number"
+        ? raw
+        : null;
+  } catch {
+    shut = null;
+  }
+  return shut;
+}
+
+function writeShut(next: Shut | null) {
+  shut = next;
+  try {
+    if (next) sessionStorage.setItem(SHUT_KEY, JSON.stringify(next));
+    else sessionStorage.removeItem(SHUT_KEY);
+  } catch {
+    // Storage blocked: this page still knows.
+  }
+}
+
+/** Since when this call's lead stays shut, or null. */
+function shutFrom(call: PendingAnswer): number | null {
+  const known = readShut();
+  return known?.leadId === call.leadId && known.startedMs === call.startedMs
+    ? known.from
+    : null;
+}
+
+const shutAt = (call: PendingAnswer, from: number) =>
+  writeShut({ leadId: call.leadId, startedMs: call.startedMs, from });
+
+/** The seller is brought to this call's lead: it has OPEN_WAIT_MS to open. */
+export function leadAskedFor(call: PendingAnswer, now = Date.now()) {
+  if (shutFrom(call) === null) shutAt(call, now + OPEN_WAIT_MS);
+}
+
+/** It didn't open: the seller may leave it at once. */
+export function leadDidntOpen(call: PendingAnswer, now = Date.now()) {
+  shutAt(call, Math.min(shutFrom(call) ?? now, now));
+}
+
+/** It opens: its question holds the seller again. What this gives back says the
+ *  same when they leave it. */
+export function leadOpened(leadId: string): () => void {
+  const opened = () => {
+    if (readShut()?.leadId === leadId) writeShut(null);
+  };
+  opened();
+  return opened;
+}
+
+/** Whether the seller may be elsewhere, as this call's lead doesn't open. */
+export function leadStaysShut(call: PendingAnswer, now = Date.now()): boolean {
+  const from = shutFrom(call);
+  return from !== null && now >= from;
 }
 
 /** The held call, kept current as calls end and answers are saved. */
