@@ -36,7 +36,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Final, Literal
 from uuid import UUID, uuid4, uuid5
 
-from sqlalchemy import insert, select, text
+from sqlalchemy import insert, or_, select, text
 from sqlalchemy.exc import IntegrityError
 
 from ac_platform.call_data import engine, facts, taxonomy
@@ -675,10 +675,23 @@ async def lead_view(desk: LeadDesk, lead_id: UUID) -> dict[str, Any]:
     }
 
 
-def _still_open(card: Card, now: datetime) -> bool:
+def _to_answer(card: Card) -> bool:
+    """What the call's own sheet still asks (the web's ``unanswered``)."""
     if card.state == "auto":
         return card.task is None or card.task.status == "open"
-    return card.state == "pending" and card.root_at > now - ASKED_FOR
+    return card.state == "pending"
+
+
+def _still_open(cards: Iterable[Card], now: datetime) -> list[Card]:
+    """The cards of each call with something of the last week, or an open task that added
+    itself: all that its sheet asks, so the lead's count is what the sheet shows."""
+    left = [card for card in cards if _to_answer(card)]
+    asked = {
+        card.item.row.submission_id
+        for card in left
+        if card.state == "auto" or card.root_at > now - ASKED_FOR
+    }
+    return [card for card in left if card.item.row.submission_id in asked]
 
 
 async def open_view(desk: LeadDesk, lead_id: UUID) -> dict[str, Any]:
@@ -699,12 +712,19 @@ async def open_view(desk: LeadDesk, lead_id: UUID) -> dict[str, Any]:
     ):
         return empty
     minutes = auto_minutes((await desk.settings())[1])
-    marked = {UUID(one) for one in await desk._private_calls(lead_id=lead.id)}
+    marked = await desk._private_calls(lead_id=lead.id)
     private = (
         set(
             await desk.db.scalars(
                 select(LeadEvent.data["submission_id"].as_string()).where(
-                    LeadEvent.tenant_id == desk.tenant_id, LeadEvent.id.in_(marked)
+                    LeadEvent.tenant_id == desk.tenant_id,
+                    LeadEvent.lead_id == lead.id,
+                    LeadEvent.kind == "call",
+                    # The call's own recording, or one that came later and names it.
+                    or_(
+                        LeadEvent.id.in_([UUID(one) for one in marked]),
+                        LeadEvent.data["for_call"].as_string().in_(sorted(marked)),
+                    ),
                 )
             )
         )
@@ -725,7 +745,7 @@ async def open_view(desk: LeadDesk, lead_id: UUID) -> dict[str, Any]:
     cards, plan = await desk.db.run_sync(read)
     return {
         **empty,
-        "items": [item_view(card, plan, minutes, now) for card in cards if _still_open(card, now)],
+        "items": [item_view(card, plan, minutes, now) for card in _still_open(cards, now)],
     }
 
 
