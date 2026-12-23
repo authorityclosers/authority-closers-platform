@@ -15,6 +15,9 @@ import type { Badge } from "./badge-client";
 import type { SoonItem } from "./due-soon";
 
 export const PULSE_EVERY_MS = 60 * 1000;
+/** Quiet minutes after which everything is read once more: time alone changes a
+ *  few things too (a missed call asks for a call back for three days). */
+export const QUIET_MINUTES = 5;
 /** A question not answered by then counts as no answer. */
 const WAIT_MS = 10 * 1000;
 /** How long a server without the address, or one that refused, is left alone. */
@@ -35,8 +38,10 @@ type Listener = (pulse: Pulse | null) => void;
 const listeners = new Set<Listener>();
 let timer: number | null = null;
 let asking = false;
-// The mark whose badge this device holds: asked with, so the answer stays small.
+// The mark whose badge this device holds: asked with, so the answer stays small,
+// until the badge has not come for QUIET_MINUTES.
 let held: string | null = null;
+let quiet = 0;
 let missed = 0;
 let restUntil = 0;
 let movedAt = -Infinity;
@@ -110,7 +115,7 @@ async function beat() {
   asking = true;
   // An answer for a workspace the page has left is dropped (owner bug #17).
   const asked = workspaceGeneration();
-  const answer = await readPulse(held);
+  const answer = await readPulse(quiet < QUIET_MINUTES - 1 ? held : null);
   if (asked !== workspaceGeneration()) return;
   asking = false;
   if (answer === "rest" || answer === null) {
@@ -121,6 +126,7 @@ async function beat() {
   }
   if (answer.mark !== held) movedAt = Date.now();
   held = answer.mark;
+  quiet = answer.badge ? 0 : quiet + 1;
   tell({ ...answer, mark: `${missed}:${answer.mark}` });
 }
 

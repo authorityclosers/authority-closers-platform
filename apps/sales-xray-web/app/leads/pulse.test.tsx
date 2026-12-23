@@ -117,6 +117,25 @@ it("shows a new count and what is due within the hour in the same minute", async
   expect(asked.at(-1)).toBe("/v1/lead-desk/pulse?mark=one");
 });
 
+it("has the badge again in the fifth quiet minute: time alone changes it too", async () => {
+  await mount();
+  await pass(MINUTE);
+  // A missed call from three days ago stops asking for a call back.
+  badge = { overdue: 0, to_call: 2 };
+  await pass(4 * MINUTE);
+  expect(shown()).toBe("3");
+  await pass(MINUTE);
+  expect(shown()).toBe("2");
+  expect(asked.slice(-2)).toEqual([
+    "/v1/lead-desk/pulse?mark=one",
+    "/v1/lead-desk/pulse",
+  ]);
+  // Then small answers again.
+  await pass(MINUTE);
+  expect(asked.at(-1)).toBe("/v1/lead-desk/pulse?mark=one");
+  expect(count("badge")).toBe(1);
+});
+
 it("reads as before where the server doesn't know the question", async () => {
   pulse = () => Response.json({ detail: "Not Found" }, { status: 404 });
   await mount();

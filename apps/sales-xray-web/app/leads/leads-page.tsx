@@ -93,7 +93,7 @@ import {
 } from "./lead-handoff";
 import type { LeadIntent } from "./lead-sheet";
 import { publishBadge } from "./leads-badge";
-import { forgetPulse, onPulse } from "./pulse";
+import { forgetPulse, onPulse, QUIET_MINUTES } from "./pulse";
 import { useImportAsked } from "./import-asked";
 import { ExportLeadsSheet } from "./export-leads";
 import { filterOf } from "./manage-bar";
@@ -269,8 +269,7 @@ const MANAGE_TITLE: Record<Manage, string> = {
 
 // The desk reads itself again when the app comes back, and every minute that
 // something on it has changed (pulse.ts), or that can't be known; at the latest
-// in the fifth quiet minute.
-const QUIET_MINUTES = 5;
+// in the fifth quiet minute (QUIET_MINUTES).
 const REFRESH_GAP_MS = 15 * 1000;
 const subscribeHydrated = () => () => undefined;
 
