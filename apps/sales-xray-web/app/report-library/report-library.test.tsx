@@ -967,7 +967,13 @@ describe("Filters: date range", () => {
     await click(byText("button", "All of October"));
     expect($('[data-slot="from"]')?.textContent).toContain("1 Oct 2026");
     expect($('[data-slot="to"]')?.textContent).toContain("31 Oct 2026");
-    // A month that has not begun is never offered.
+    // Half a range is finished first; a month that has not begun isn't offered.
+    await click(byText("button", "Clear dates"));
+    await click($('button[aria-label="Previous month"]'));
+    await click($('[data-day="2026-10-05"]'));
+    expect(byText("button", "All of October")).toBeFalsy();
+    await click($('[data-day="2026-10-20"]'));
+    await click(byText("button", "All of October"));
     await click($('button[aria-label="Next month"]'));
     await click($('button[aria-label="Next month"]'));
     expect(byText("button", "All of December")).toBeFalsy();

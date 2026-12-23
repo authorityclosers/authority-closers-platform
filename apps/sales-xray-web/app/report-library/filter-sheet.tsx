@@ -144,8 +144,9 @@ function FilterBody({
   }).length;
   // The month on the calendar, all of it in one tap.
   const whole = picking ? wholeMonth(month.year, month.month, today) : null;
+  // Half a range is finished first, so the row under the calendar stays one line.
   const offered =
-    whole && (whole.from !== draft.from || whole.to !== draft.to)
+    whole && !partial && (whole.from !== draft.from || whole.to !== draft.to)
       ? whole
       : null;
   const total = visibleReports(rows, {
@@ -269,12 +270,12 @@ function FilterBody({
         ) : null}
         {picking || draft.from || draft.to ? (
           <div className={styles.calendarFoot}>
-            {picking ? (
+            {picking && !(offered && range) ? (
               <p className={styles.hint} aria-live="polite" data-date-hint="">
                 {refused
                   ? "Select an end date"
                   : !draft.from
-                    ? "Tap a start date, then an end date."
+                    ? "Tap a start date"
                     : !draft.to
                       ? "Now select an end date."
                       : "Date range selected."}
