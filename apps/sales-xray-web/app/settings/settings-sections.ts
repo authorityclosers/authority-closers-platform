@@ -18,6 +18,7 @@ import {
   CircleUserRound,
   ClipboardList,
   Clock,
+  Copy,
   Filter,
   Phone,
   Plug,
@@ -53,6 +54,7 @@ export type SettingsSectionId =
   | "team"
   | "lead-rules"
   | "stages"
+  | "duplicates"
   | "call-ai"
   | "phones"
   | "team-sounds"
@@ -118,6 +120,16 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
     label: "Lead stages",
     hint: "What your sellers see",
     icon: Route,
+    group: "Leads",
+    needs: "leads.manage",
+    org: true,
+  },
+  {
+    // Two leads that may be one person: merged, or said to be two.
+    id: "duplicates",
+    label: "Duplicates",
+    hint: "Leads that may be the same person",
+    icon: Copy,
     group: "Leads",
     needs: "leads.manage",
     org: true,
@@ -492,6 +504,9 @@ const OLD_NAMES: Record<string, string> = {
   time: "analysis-time",
   // Leads
   leads: "group/leads",
+  duplicate: "duplicates",
+  merge: "duplicates",
+  merges: "duplicates",
   rules: "lead-rules",
   routing: "lead-rules",
   split: "lead-rules",

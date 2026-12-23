@@ -128,6 +128,17 @@ only add to the queue, never merge.
   organisation, pairs waiting by band, merges kept and undone, "not the same", and the last
   scan. Counts only.
 - Every query names the organisation; another organisation's pair answers 404.
+- **On the web** (`apps/sales-xray-web/app/settings/duplicates/`): Settings > Duplicates
+  (`/settings/duplicates`), for an organisation's owners, admins and managers. A seller who opens
+  the address reads who checks duplicates; nothing is asked of the server.
+  - The pairs that wait, the likeliest first, each with its strongest reasons in plain words.
+    "Look again" is the scan.
+  - A pair opens as two people side by side: what both say stands once, what differs under each.
+    **Merge** keeps the lead that "Stays" (the manager may keep the other one) and asks who keeps it
+    when `choose_owner` is true. **Two people** takes the pair off the list for good.
+    `?pair=<pair_id>` opens one pair by itself.
+  - **Merged** lists what can be taken back, each with its last day.
+  - Manage's menu and the lists of Settings say how many wait, and nothing when none do.
 - **D4b:** the Sales X-Ray API (`GET /v1/api/duplicates`, `GET /v1/api/duplicates/{pair_id}`,
   leads:read) and the MCP tools `list_duplicates` and `get_duplicate` read the queue, for an
   organisation's owners and admins. Read only: merging and "Not the same" stay with a person

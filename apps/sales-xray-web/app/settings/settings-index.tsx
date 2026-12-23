@@ -51,6 +51,7 @@ const WORDS: Partial<Record<SettingsSectionId, string>> = {
   apps: "whatsapp facebook meta instagram messenger google ads connect calls",
   sources: "facebook lead form sheet webhook import website csv",
   stages: "pipeline status won lost",
+  duplicates: "merge same person double repeat twice",
   phones: "recording call recording setup android sellers",
   "call-ai": "report analysis audio ai read",
   "analysis-time": "minutes hours top up usage left",

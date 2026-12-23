@@ -222,6 +222,7 @@ it("gives an owner's computer the setup hero with a button for each step left, t
     "apps",
     "sources",
     "stages",
+    "duplicates",
     "ai-replies",
     "email",
   ]);
@@ -426,11 +427,12 @@ it("lists every setting on an owner's phone, leads first, with its value", async
     width(false);
     await act(async () => root.render(inOrg("owner")));
     await settle();
-    expect(phoneRows().slice(0, 10)).toEqual([
+    expect(phoneRows().slice(0, 11)).toEqual([
       "lead-rules",
       "apps",
       "sources",
       "stages",
+      "duplicates",
       "phones",
       "call-ai",
       "analysis-time",

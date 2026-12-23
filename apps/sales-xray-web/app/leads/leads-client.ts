@@ -873,6 +873,10 @@ const PEOPLE: ReadonlySet<string> = new Set([
   "owner_name",
   "actor_name",
   "previous_owner_name",
+  // Duplicates: the lead kept, the lead merged into it, the lead it may be.
+  "kept_name",
+  "merged_name",
+  "other_name",
 ]);
 
 function json(method: string, body: unknown): RequestInit {
