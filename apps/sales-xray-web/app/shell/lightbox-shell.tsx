@@ -1082,7 +1082,9 @@ function LightboxShellFrame({
     } catch {}
     if (!mounted.current) return false;
     // Nothing changed: the old workspace comes back, and the corner says so.
+    // Unless only its answer was lost: the account is read again.
     announceWorkspaceChange("stayed");
+    access?.retry();
     switching.current = null;
     setSwitchingTo(null);
     cancelSwitch();

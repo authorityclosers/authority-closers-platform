@@ -10,11 +10,12 @@ import {
   startAgainForTests,
 } from "../last-access";
 import { addOwnTask } from "../leads/leads-client";
+import { dismissNotice, notify } from "../notice-center";
 import type { SalesXrayWorkspaceChoices } from "../sales-xray-workspaces";
 import { updateShellState } from "../shell/shell-store";
 import { StandaloneStudio } from "../standalone-studio";
 import { useWorkspaceAccess } from "../workspace-access";
-import { resetWrites } from "./write-queue";
+import { resetWrites, unsentWrites } from "./write-queue";
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/analysis/new",
@@ -24,6 +25,7 @@ vi.mock("../profile-menu", () => ({ ProfileMenu: () => null }));
 vi.mock("../notice-center", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../notice-center")>()),
   notify: vi.fn(),
+  dismissNotice: vi.fn(),
 }));
 vi.mock("../capture-setup/recording-check", () => ({
   RecordingLine: () => null,
@@ -115,6 +117,10 @@ beforeEach(() => {
       }
       if (path === "/v1/lead-desk/tasks" && init?.method === "POST") {
         if (busy) return Response.json({}, { status: 503 });
+        // A change made in another workspace than the session's waits (sender.py).
+        const who = new Headers(init.headers).get("x-lead-desk-sender");
+        if (who && who !== `${person}:${directory.selected_tenant_id}`)
+          return Response.json({}, { status: 425 });
         const into = directory.selected_tenant_id;
         if (slowSave) await wait(slowSave);
         const { title } = JSON.parse(init.body as string) as { title: string };
@@ -242,7 +248,7 @@ it("reads the account again for a company just joined", async () => {
 });
 
 /** Another tab of this browser kept what it confirmed. */
-const keptElsewhere = (change: object) =>
+const keptElsewhere = (change: object, heard = true) =>
   act(async () => {
     const kept = JSON.parse(window.localStorage.getItem(LAST_ACCESS_KEY)!);
     const newValue = JSON.stringify({
@@ -250,9 +256,10 @@ const keptElsewhere = (change: object) =>
       choices: { ...kept.choices, ...change },
     });
     window.localStorage.setItem(LAST_ACCESS_KEY, newValue);
-    window.dispatchEvent(
-      new StorageEvent("storage", { key: LAST_ACCESS_KEY, newValue }),
-    );
+    if (heard)
+      window.dispatchEvent(
+        new StorageEvent("storage", { key: LAST_ACCESS_KEY, newValue }),
+      );
   });
 
 it("follows another tab to its company, so what is saved here is filed there", async () => {
@@ -278,4 +285,71 @@ it("reads the account again when somebody else signed in in another tab", async 
   expect(accountReads).toBe(before + 1);
   expect(keptAccess()?.person_id).toBe(person);
   expect(shown()).toBe(ONE.tenant_id);
+}, 15_000);
+
+it("follows another tab once this one is looked at again, when it heard nothing", async () => {
+  await open();
+  await pause(20);
+  busy = false;
+  directory = { ...directory, selected_tenant_id: TWO.tenant_id };
+  await keptElsewhere({ selected_tenant_id: TWO.tenant_id }, false);
+  expect(shown()).toBe(ONE.tenant_id);
+  await act(async () => {
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await pause(20);
+  expect(shown()).toBe(TWO.tenant_id);
+  await task("Ring the bank");
+  expect(filed).toEqual([`Ring the bank in ${TWO.tenant_id}`]);
+}, 15_000);
+
+it("stays with the session's company when another tab writes down an older one", async () => {
+  await open();
+  await pause(20);
+  await moveTo(TWO.name, ONE.name);
+  await vi.waitFor(() => expect(shown()).toBe(TWO.tenant_id), 3_000);
+  busy = false;
+  await keptElsewhere({ selected_tenant_id: ONE.tenant_id });
+  await pause(20);
+  expect(shown()).toBe(TWO.tenant_id);
+  expect(keptAccess()?.selected_tenant_id).toBe(TWO.tenant_id);
+  await task("Ring the bank");
+  expect(filed).toEqual([`Ring the bank in ${TWO.tenant_id}`]);
+}, 15_000);
+
+it("opens the company tapped when only the answer to the switch was lost", async () => {
+  await open();
+  await pause(20);
+  busy = false;
+  const server = globalThis.fetch;
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    const answer = await server(path, init);
+    if (path === "/v1/context") throw new TypeError("Failed to fetch");
+    return answer;
+  });
+  vi.mocked(dismissNotice).mockClear();
+  await moveTo(TWO.name, ONE.name);
+  await vi.waitFor(() => expect(shown()).toBe(TWO.tenant_id), 3_000);
+  // The corner no longer says that it failed.
+  expect(vi.mocked(notify).mock.calls.at(-1)?.[0].id).toBe("workspace-switch");
+  expect(dismissNotice).toHaveBeenCalledWith("workspace-switch");
+  await task("Ring the bank");
+  expect(filed).toEqual([`Ring the bank in ${TWO.tenant_id}`]);
+}, 15_000);
+
+it("asks where the session is once a change comes back as another company's, and files it on the return", async () => {
+  await open();
+  await pause(20);
+  busy = false;
+  // Moved with no word of it here: another browser window, a lost answer.
+  directory = { ...directory, selected_tenant_id: TWO.tenant_id };
+  await task("Ring the bank");
+  await vi.waitFor(() => expect(shown()).toBe(TWO.tenant_id), 3_000);
+  expect(filed).toEqual([]);
+  expect(unsentWrites()).toEqual([]);
+  await moveTo(ONE.name, TWO.name);
+  await vi.waitFor(
+    () => expect(filed).toEqual([`Ring the bank in ${ONE.tenant_id}`]),
+    5_000,
+  );
 }, 15_000);

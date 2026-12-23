@@ -118,7 +118,18 @@ export function WriteSync() {
     storageFull,
     oldestAt,
     failed,
+    elsewhere,
   } = useWrites();
+
+  // The session has moved to another workspace (another tab, or a switch whose
+  // answer was lost): the account is read again and the app follows it.
+  const lookAgain = useRef(access?.retry);
+  useEffect(() => {
+    lookAgain.current = access?.retry;
+  });
+  useEffect(() => {
+    if (elsewhere) lookAgain.current?.();
+  }, [elsewhere, nextAt]);
 
   // And when the next retry is due.
   useEffect(() => {

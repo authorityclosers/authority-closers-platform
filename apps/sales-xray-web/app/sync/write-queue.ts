@@ -875,6 +875,8 @@ export type WritesSnapshot = Readonly<{
   signIn: boolean;
   /** A waiting change was sent and didn't go (no answer, or one to try again). */
   failed: boolean;
+  /** The session is in another workspace than the one on screen (425). */
+  elsewhere: boolean;
   /** The phone's storage refused the changes: they wait only while the app runs. */
   storageFull: boolean;
   /** When the oldest unsent change was made; 0 with none. */
@@ -891,6 +893,7 @@ const NONE: WritesSnapshot = {
   nextAt: 0,
   signIn: false,
   failed: false,
+  elsewhere: false,
   storageFull: false,
   oldestAt: 0,
   deviceTotal: 0,
@@ -910,6 +913,7 @@ function read(): WritesSnapshot {
       : 0,
     signIn: waiting.some((item) => item.status === 401),
     failed: waiting.some((item) => item.attempts > 0 || item.status !== null),
+    elsewhere: waiting.some((item) => item.status === 425),
     storageFull: !storageOk && mine.length > 0,
     oldestAt: mine.length ? Math.min(...mine.map((item) => item.at)) : 0,
     deviceTotal: items().length,

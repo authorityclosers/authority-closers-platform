@@ -63,7 +63,7 @@ import {
   type SalesXrayWorkspace,
 } from "./sales-xray-workspaces";
 import { WorkspaceNoAccess } from "./workspace-no-access";
-import { notify, type Notice } from "./notice-center";
+import { dismissNotice, notify, type Notice } from "./notice-center";
 import { announceWorkspaceChange } from "./workspace-change";
 import {
   leftWorkspace,
@@ -537,9 +537,12 @@ function StandaloneStudioView({
   );
   // What the frame shows now, for a failed check to keep (read in its callback).
   const viewKind = useRef(view.kind);
+  // Who and which workspace it shows, for a later check to compare with.
+  const onScreen = useRef<WorkspaceChoices | null>(null);
   useEffect(() => {
     viewKind.current = view.kind;
-  }, [view.kind]);
+    onScreen.current = view.kind === "ready" ? view.choices : null;
+  }, [view]);
   const [authRequested, setAuthRequested] = useState(false);
   const [dismissedAuthIntentId, setDismissedAuthIntentId] = useState<
     string | null
@@ -572,8 +575,10 @@ function StandaloneStudioView({
           return;
         setFailures(0);
         quietRetry.current = 0;
-        // What the app opened on, if it did, now that the check has answered.
-        const opened = embedded ? null : openingAccess<WorkspaceChoices>();
+        // What the app opened on or shows, now that the check has answered.
+        const opened = embedded
+          ? null
+          : (openingAccess<WorkspaceChoices>() ?? onScreen.current);
         openingAnswered();
         if (read === null) {
           forgetAccess();
@@ -598,7 +603,9 @@ function StandaloneStudioView({
           notify(leftNotice(left, choices));
         } else if (opened && !sameAccess(opened, choices)) {
           // Another person, session or workspace than the app opened on:
-          // every screen starts again for the one confirmed.
+          // every screen starts again for the one confirmed. A switch that
+          // seemed to fail has only lost its answer.
+          dismissNotice("workspace-switch");
           announceWorkspaceChange("arrived");
           setFrameRound((round) => round + 1);
         }
@@ -765,8 +772,7 @@ function StandaloneStudioView({
   useEffect(() => {
     if (embedded || view.kind !== "ready") return;
     const { person_id: person, selected_tenant_id: here } = view.choices;
-    const moved = (event: StorageEvent) => {
-      if (event.key !== LAST_ACCESS_KEY) return;
+    const moved = () => {
       const now = keptAccess<WorkspaceChoices>();
       if (!now?.selected_tenant_id) return;
       if (now.person_id !== person) {
@@ -775,12 +781,24 @@ function StandaloneStudioView({
         setFrameRound((round) => round + 1);
         setAttempt((value) => value + 1);
       } else if (now.selected_tenant_id !== here) {
-        announceWorkspaceChange("arrived");
-        switched(now.selected_tenant_id);
+        // The kept word may be an older one: the session says which.
+        dropEarlyReads();
+        setAttempt((value) => value + 1);
       }
     };
-    window.addEventListener("storage", moved);
-    return () => window.removeEventListener("storage", moved);
+    const stored = (event: StorageEvent) => {
+      if (event.key === LAST_ACCESS_KEY) moved();
+    };
+    // A tab that slept heard nothing.
+    const back = () => {
+      if (document.visibilityState === "visible") moved();
+    };
+    window.addEventListener("storage", stored);
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      window.removeEventListener("storage", stored);
+      document.removeEventListener("visibilitychange", back);
+    };
   });
   const selected = pending?.selection ?? null;
   const accountChoices =

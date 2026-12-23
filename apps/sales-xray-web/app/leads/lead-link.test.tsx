@@ -25,9 +25,11 @@ vi.mock("../shell/app-router", () => ({ useAppRouter: () => ({ push }) }));
 
 import { InitialSessionProvider } from "../initial-session";
 import { leaveTo } from "../shell/leave-to";
+import { SCREEN_GOING_EVENT } from "../shell/screen-transition";
 import { resetBackCloseForTests } from "../ui/back-close";
 import { WorkspaceAccessContext } from "../workspace-access";
-import { takeHandedLead } from "./lead-handoff";
+import { HANDED_FOR_MS, takeHandedLead } from "./lead-handoff";
+import { handOverLink, linkWords } from "./lead-link";
 import { LeadsRoute } from "./leads-page";
 import type { ServerLeads } from "./leads-seed";
 import { useLeadLink } from "./use-lead-link";
@@ -243,6 +245,29 @@ it("hands a notice's lead over from another page, once", async () => {
   expect(push).toHaveBeenLastCalledWith("/leads/alerts");
   leaveTo("/leads#add=lead", router);
   expect(push).toHaveBeenLastCalledWith("/leads#add=lead");
+});
+
+it("forgets a notice's lead when its page never came: after another page, and after a while", () => {
+  window.history.replaceState(null, "", "/dashboard");
+  const going = (to: string) =>
+    window.dispatchEvent(
+      new CustomEvent(SCREEN_GOING_EVENT, { detail: { to, move: null } }),
+    );
+  const link = `/leads#lead=${ONE}`;
+  handOverLink(link);
+  going("/leads");
+  expect(linkWords()).toContain(`#lead=${ONE}`);
+  going("/chats");
+  expect(linkWords()).toBe("");
+
+  handOverLink(link);
+  const now = Date.now();
+  const clock = vi.spyOn(Date, "now");
+  clock.mockReturnValue(now + HANDED_FOR_MS - 1_000);
+  expect(linkWords()).not.toBe("");
+  clock.mockReturnValue(now + HANDED_FOR_MS + 1_000);
+  expect(linkWords()).toBe("");
+  clock.mockRestore();
 });
 
 it("opens the phone app's push over an open lead, and the same push twice", async () => {
