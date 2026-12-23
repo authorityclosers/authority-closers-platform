@@ -1,0 +1,14 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "201af9988ad2e756721a7ade16cdb955919b8a91",
+  "full": true,
+  "checks": [
+    "py"
+  ],
+  "changed_files": null,
+  "routes": [],
+  "py_tests": [],
+  "include_paths": [],
+  "py_shards": 17,
+  "requested_by": "sx-ship"
+}
