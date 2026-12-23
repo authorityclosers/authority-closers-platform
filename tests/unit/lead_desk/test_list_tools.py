@@ -193,6 +193,18 @@ def test_ambiguous_number_never_picks_one_lead_over_another() -> None:
     assert unique_number_leads([first], wanted)["+919123456780"] is first
 
 
+def test_a_merged_lead_and_the_one_it_went_into_are_one_lead() -> None:
+    kept = Lead(id=uuid4(), phone="+919876543210", payload={"phone_numbers": ["+919123456780"]})
+    gone = Lead(id=uuid4(), phone="+919123456780", payload={}, merged_into_id=kept.id)
+    other = Lead(id=uuid4(), phone="+919123456780", payload={})
+    wanted = {"+919876543210", "+919123456780"}
+    into = {gone.id: kept}
+    assert unique_number_leads([gone, kept], wanted, into=into) == {n: kept for n in wanted}
+    # Its number names the lead that stayed also when only the merged one still holds it.
+    assert unique_number_leads([gone], wanted, into=into) == {"+919123456780": kept}
+    assert unique_number_leads([gone, kept, other], wanted, into=into) == {"+919876543210": kept}
+
+
 def test_number_lookup_uses_bound_values_and_handles_non_array_payloads() -> None:
     query = select(Lead).where(Lead.tenant_id == uuid4(), number_candidates({"+919123456780"}))
     compiled = query.compile(dialect=postgresql.dialect())

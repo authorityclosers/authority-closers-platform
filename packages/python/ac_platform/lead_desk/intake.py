@@ -961,6 +961,8 @@ class Intake:
         await self.db.flush()
         try:
             async with self.db.begin_nested():
+                if placed.phone != lead.phone:
+                    await self.desk.number_from_merged(placed.phone, lead.id)
                 lead.phone = placed.phone
                 if placed.more_changed:
                     lead.payload = {**lead.payload, "phone_numbers": list(placed.more)}

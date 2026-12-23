@@ -19,7 +19,7 @@ from typing import Any, Final, Literal, NamedTuple
 from uuid import UUID, uuid4, uuid5
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import and_, case, delete, false, func, or_, select, text, true
+from sqlalchemy import and_, case, delete, false, func, or_, select, text, true, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -1255,6 +1255,39 @@ class LeadDesk:
             seen.add(survivor.id)
             lead = survivor
         return lead
+
+    async def number_leads(
+        self, phones: set[str], country: str, *, own: bool = False, lock: bool = False
+    ) -> dict[str, tuple[Lead, datetime]]:
+        """The one lead each of these numbers names, among those I may see (``own``: a
+        seller's own only), and since when it is here. A lead merged into another is read as
+        the lead it went into, so a call with either number is on the lead that stayed; the
+        pair is here since the first of the two. Where I may not see the lead that stayed,
+        the call is on mine, as before."""
+        mine = [self._visible()]
+        if own and not self.viewer.can_manage:
+            mine.append(Lead.owner_person_id == self.viewer.person_id)
+        query = (
+            select(Lead)
+            .where(*mine, number_candidates(phones, default_country=country))
+            .order_by(Lead.id)
+        )
+        found = (await self.db.scalars(query.with_for_update() if lock else query)).all()
+        into: dict[UUID, Lead] = {}
+        for lead in found:
+            if lead.merged_into_id is None:
+                continue
+            kept = await self._live(lead, lock=lock)
+            if await self.db.scalar(select(Lead.id).where(Lead.id == kept.id, *mine)) is not None:
+                into[lead.id] = kept
+        named = unique_number_leads(found, phones, default_country=country, into=into)
+        return {
+            number: (
+                kept,
+                min(lead.created_at for lead in found if into.get(lead.id, lead).id == kept.id),
+            )
+            for number, kept in named.items()
+        }
 
     async def _ever_reached(self, lead_id: UUID) -> bool:
         """Whether a lead was ever reached (bug 134): an answered call by the phone's own
@@ -5700,6 +5733,7 @@ class LeadDesk:
                 taken = await self.number_taken(phone, lead.id)
                 if taken is not None:
                     raise DeskError(409, taken)
+                await self.number_from_merged(phone, lead.id)
                 updates["phone"] = phone
             else:
                 updates["phone"] = None
@@ -5748,13 +5782,14 @@ class LeadDesk:
     async def number_taken(self, phone: str, lead_id: UUID) -> str | None:
         """Why this number can't be this lead's main number (the edit screen, and an
         import's Fill blanks or Replace): another lead has it, as its main number or one of
-        its more numbers, the way a call finds its lead (number_candidates). That lead is
-        named only to someone who may see it. None: the number is free."""
+        its more numbers, the way a call finds its lead (number_candidates). A number of a
+        lead merged into another is that other lead's, and free for that lead itself. The
+        lead is named only to someone who may see it. None: the number is free."""
         _, config = await self.settings()
         country = str(config["default_country"])
         rows = (
-            await self.db.execute(
-                select(Lead.id, Lead.name, Lead.phone, Lead.payload)
+            await self.db.scalars(
+                select(Lead)
                 .where(
                     Lead.tenant_id == self.tenant_id,
                     Lead.id != lead_id,
@@ -5765,14 +5800,13 @@ class LeadDesk:
                 .limit(50)
             )
         ).all()
-        other = next(
-            (
-                row
-                for row in rows
-                if phone in contact_numbers(row.phone, row.payload, default_country=country)
-            ),
-            None,
-        )
+        other: Lead | None = None
+        for row in rows:
+            if phone in contact_numbers(row.phone, row.payload, default_country=country):
+                kept = await self._live(row)
+                if kept.id != lead_id:
+                    other = kept
+                    break
         if other is None:
             return None
         seen = self.viewer.can_see_team or (
@@ -5782,6 +5816,21 @@ class LeadDesk:
         if not seen:
             return "That number is already on another lead."
         return f"That number is already on another lead ({other.name})."
+
+    async def number_from_merged(self, phone: str, lead_id: UUID) -> None:
+        """A number that came with a lead merged into this one, about to be this lead's main
+        number (``number_taken`` found it free): the merged lead lets go of it, as a number is
+        the main one of one lead only. An unmerge gives it back (merging.py)."""
+        await self.db.execute(
+            update(Lead)
+            .where(
+                Lead.tenant_id == self.tenant_id,
+                Lead.phone == phone,
+                Lead.id != lead_id,
+                Lead.merged_into_id.is_not(None),
+            )
+            .values(phone=None)
+        )
 
     async def note(
         self, lead_id: UUID, command: NoteCommand, *, by_app: Mapping[str, Any] | None = None
@@ -6675,31 +6724,13 @@ class LeadDesk:
         # 25 Nov 2026, SX-AUTOUPLOAD: "Calls to/from a LEAD upload at ANY hour. Work hours only
         # filter non-lead calls"); a 19:15 lead call was refused as outside work hours on launch
         # day. Non-lead numbers are refused below.
-        found = (
-            await self.db.scalars(
-                select(Lead)
-                .where(
-                    self._visible(),
-                    number_candidates({phone}, default_country=country),
-                    true()
-                    if self.viewer.can_manage
-                    else Lead.owner_person_id == self.viewer.person_id,
-                )
-                .order_by(Lead.id)
-                .with_for_update()
-            )
-        ).all()
-        found = [
-            lead
-            for lead in found
-            if phone in contact_numbers(lead.phone, lead.payload, default_country=country)
-        ]
-        if len(found) != 1:
+        named = (await self.number_leads({phone}, country, own=True, lock=True)).get(phone)
+        if named is None:
             raise DeskError(409, "This number must match exactly one of your leads.")
+        lead, since = named
         # Its own words: the phone tells the seller this one (simulation lab, 2 Nov 2026).
-        if start < found[0].created_at:
+        if start < since:
             raise DeskError(409, "This call was made before this lead was added.")
-        lead = found[0]
         private = await self._private_calls(lead_id=lead.id)
         seen = await self._command_seen(command.command_id)
         if seen is not None:
@@ -6917,17 +6948,8 @@ class LeadDesk:
             key=lambda item: item[1].started_at,
         )
         phones = {phone for _, _, phone in fresh}
-        leads: dict[str, Lead] = {}
-        if phones:
-            found = (
-                await self.db.scalars(
-                    select(Lead)
-                    .where(self._visible(), number_candidates(phones, default_country=country))
-                    .order_by(Lead.id)
-                    .with_for_update()
-                )
-            ).all()
-            leads = unique_number_leads(found, phones, default_country=country)
+        named = await self.number_leads(phones, country, lock=True) if phones else {}
+        leads = {phone: lead for phone, (lead, _) in named.items()}
         in_app: dict[UUID, list[tuple[datetime, UUID, dict[str, Any]]]] = {}
         if leads:
             starts = [call.started_at for _, call, _ in fresh]
@@ -6988,7 +7010,7 @@ class LeadDesk:
             lead = leads.get(phone)
             start = call.started_at
             # No lead of mine has this number, or the call was long before they were a lead.
-            if lead is None or start < lead.created_at - timedelta(hours=1):
+            if lead is None or start < named[phone][1] - timedelta(hours=1):
                 skipped += 1
                 continue
             # A SAF-only scan may already have registered this conversation before call-log sync.
@@ -7168,17 +7190,9 @@ class LeadDesk:
             dial = self._uuid(data.get(TIMED_CALL)) if isinstance(data, dict) else None
             if dial is not None:
                 refs.append(FilledCall(key=call.key, lead_id=lead_id, event_id=dial))
-        leads: dict[str, Lead] = {}
         phones = {phone for _, phone in wanted.values()}
-        if phones:
-            found = (
-                await self.db.scalars(
-                    select(Lead).where(
-                        self._visible(), number_candidates(phones, default_country=country)
-                    )
-                )
-            ).all()
-            leads = unique_number_leads(found, phones, default_country=country)
+        named = await self.number_leads(phones, country) if phones else {}
+        leads = {phone: lead for phone, (lead, _) in named.items()}
         dials: dict[UUID, list[tuple[datetime, UUID, dict[str, Any]]]] = {}
         if leads and wanted:
             starts = [call.started_at for call, _ in wanted.values()]

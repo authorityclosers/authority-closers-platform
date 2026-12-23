@@ -80,6 +80,9 @@ only add to the queue, never merge.
 - **Kept where they were made:** ad conversions, partner events, SLA records and read marks.
 - **Two open meetings:** the merged lead's meeting is cancelled first, with a history line, so the
   kept lead has one.
+- **Numbers:** the merged lead's phone numbers go among the kept lead's more numbers, up to five;
+  the history line says when one had no room. A call with any of them, from the phone's log, a
+  recording or a dial made before the merge, is the kept lead's. An unmerge takes them off again.
 - **Repeats:** a new record that matches the merged lead (its phone) joins the kept lead (`_live`
   in the store).
 - **Unmerge:** moves every recorded row back. It restores the merged lead's stage, and the kept

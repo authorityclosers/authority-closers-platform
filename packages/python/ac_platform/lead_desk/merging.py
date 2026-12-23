@@ -10,6 +10,8 @@ A merge:
   lead's is cancelled first, so one stays open. Open tasks written twice become one;
 - fills the kept lead's empty contact fields from the other (its phone too, when the kept
   lead has none), and puts the other lead's tags on it too, up to 10 (tags.py);
+- puts the other lead's numbers among the kept lead's more numbers, as far as there is room
+  (store.MORE_NUMBERS): a call with any of them is the kept lead's (store.number_leads);
 - keeps the furthest stage, and closes the other lead as Junk, "Merged into another lead":
   the bookkeeping moves (source "merge") are never progress, a conversion, a partner
   event or a seller's work;
@@ -38,6 +40,7 @@ from ac_platform.lead_desk import tags as lead_tags
 from ac_platform.lead_desk.contracts import MergeLeads, MergeView, UndoMerge
 from ac_platform.lead_desk.errors import DeskError
 from ac_platform.lead_desk.journey import model as journeys
+from ac_platform.lead_desk.list_tools import contact_numbers
 from ac_platform.lead_desk.models import (
     Lead,
     LeadAiReply,
@@ -159,6 +162,70 @@ async def _view(desk: LeadDesk, row: LeadMerge) -> MergeView:
     )
 
 
+async def _numbers(desk: LeadDesk, lead: Lead) -> tuple[str, ...]:
+    _, config = await desk.settings()
+    return contact_numbers(lead.phone, lead.payload, default_country=str(config["default_country"]))
+
+
+async def _carry_numbers(
+    desk: LeadDesk, kept: Lead, theirs: tuple[str, ...]
+) -> tuple[dict[str, Any], int]:
+    """The other lead's numbers on the kept lead, after its own more numbers. What an unmerge
+    takes off again (the numbers added, and the list before and after), and how many of them
+    had no room."""
+    from ac_platform.lead_desk.store import MORE_NUMBERS
+
+    ours = await _numbers(desk, kept)
+    more = [number for number in ours if number != kept.phone]
+    missing = [number for number in theirs if number not in ours]
+    added = missing[: max(0, MORE_NUMBERS - len(more))]
+    if not added:
+        return {}, len(missing)
+    before = kept.payload.get("phone_numbers")
+    after = [*more, *added]
+    kept.payload = {**kept.payload, "phone_numbers": after}
+    return {"added": added, "before": before, "after": after}, len(missing) - len(added)
+
+
+async def _return_numbers(desk: LeadDesk, kept: Lead, gone: Lead, moved: dict[str, Any]) -> None:
+    """Each lead its own numbers again: off the kept lead those the merge put there, and the
+    other lead's main number back to it, also when it became the kept lead's main one since
+    (store.number_from_merged). What someone changed since stays."""
+    numbers = dict(moved.get("numbers", {}))
+    filled = dict(moved.get("filled", {})).get("phone")
+    main = filled or numbers.get("gone_phone")
+    stored = kept.payload.get("phone_numbers")
+    if numbers.get("added") and stored == numbers["after"]:
+        more = numbers["before"]
+    elif isinstance(stored, list):
+        theirs = {*numbers.get("added", ()), *([filled] if filled else ())}
+        more = [number for number in stored if number not in theirs]
+    else:
+        more = stored
+
+    async def free(number: str) -> bool:
+        return (
+            await desk.db.scalar(
+                select(Lead.id).where(Lead.tenant_id == desk.tenant_id, Lead.phone == number)
+            )
+            is None
+        )
+
+    if main and gone.phone is None and kept.phone == main:
+        kept.phone = None
+        await desk.db.flush()
+        was = numbers.get("kept_phone")
+        if was and isinstance(more, list) and was in more and await free(was):
+            kept.phone = was
+            more = [number for number in more if number != was]
+    if more != stored:
+        payload = {key: value for key, value in kept.payload.items() if key != "phone_numbers"}
+        kept.payload = payload if more is None else {**payload, "phone_numbers": more}
+    if main and gone.phone is None and await free(main):
+        gone.phone = main
+    await desk.db.flush()
+
+
 async def merge(desk: LeadDesk, command: MergeLeads) -> MergeView:
     """Merge two leads that are one person; see the module's notes."""
     desk._require_manager()
@@ -250,11 +317,17 @@ async def merge(desk: LeadDesk, command: MergeLeads) -> MergeView:
         if value and not getattr(kept, name):
             setattr(kept, name, value)
             filled[name] = value
+    theirs = await _numbers(desk, gone)
     if gone.phone and not kept.phone:
         phone, gone.phone = gone.phone, None
         await desk.db.flush()
         kept.phone = phone
         filled["phone"] = phone
+    numbers, no_room = await _carry_numbers(desk, kept, theirs)
+    if gone.phone:
+        numbers |= {"gone_phone": gone.phone, "kept_phone": kept.phone}
+    if numbers:
+        moved["numbers"] = numbers
     if kept.next_action_at is None and gone.next_action_at is not None:
         kept.next_action_at = gone.next_action_at
         filled["next_action_at"] = gone.next_action_at.isoformat()
@@ -338,7 +411,12 @@ async def merge(desk: LeadDesk, command: MergeLeads) -> MergeView:
             "merge": str(merge_id),
             "owner_reason": reason,
             "worked_before": moved["also_worked"],
-            "reason_text": f"Merged with {gone.name}",
+            "reason_text": f"Merged with {gone.name}"
+            + (
+                f". No room for {no_room} more {'number' if no_room == 1 else 'numbers'}"
+                if no_room
+                else ""
+            ),
         },
         actor=desk.viewer.person_id,
         command_id=uuid5(command.command_id, "kept"),
@@ -455,10 +533,7 @@ async def unmerge(desk: LeadDesk, merge_id: UUID, command: UndoMerge) -> MergeVi
     for name in FILLED:
         if name in filled and getattr(kept, name) == filled[name]:
             setattr(kept, name, None)
-    if "phone" in filled and kept.phone == filled["phone"]:
-        kept.phone = None
-        await desk.db.flush()
-        gone.phone = filled["phone"]
+    await _return_numbers(desk, kept, gone, moved)
     if (
         "next_action_at" in filled
         and kept.next_action_at is not None
