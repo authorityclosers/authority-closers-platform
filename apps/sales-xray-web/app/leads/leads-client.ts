@@ -337,6 +337,26 @@ export type LeadDetail = {
    * them. Null when none are set; absent on an older server.
    */
   work_hours?: WorkHours | null;
+  /** Leads that may be this same person, the likeliest first; for whoever runs
+   * the leads (duplicates.md). Absent on an older server. */
+  duplicates?: DuplicateHint[];
+  /** The lead this one was merged into, and whether this person may open it. */
+  merged_into?: MergedLead | null;
+};
+
+export type DuplicateHint = {
+  pair_id: string;
+  other_lead_id: string;
+  other_name: string;
+  band: "certain" | "probable" | "possible";
+  reasons: string[];
+};
+
+export type MergedLead = {
+  lead_id: string;
+  name: string;
+  merged_at: string | null;
+  can_open: boolean;
 };
 
 export type StageSuggestion = {

@@ -99,7 +99,10 @@ only add to the queue, never merge.
 
 ## 5. Surfaces
 
-- The lead page banner: "Possible duplicate of …" and "Merged into …".
+- On the lead page (`leads/lead-same.tsx`): "May be the same as …" under the lead's facts, for owners,
+  admins and managers, opens that pair in Settings > Duplicates; the likeliest is named and the rest
+  counted. "Merged into …" stands at the top of a merged lead and opens the lead it went into, or
+  only names it to someone who can't open that one.
 - A "Duplicates" filter on Leads.
 - An Admin metric: open pairs, merged, not the same.
 - The API and MCP read the queue, through the AI-writes policy.
