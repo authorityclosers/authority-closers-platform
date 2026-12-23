@@ -25,7 +25,7 @@ from sqlalchemy import select, update
 from ac_platform.audit.models import AuditEvent
 from ac_platform.call_ai import auto_consent
 from ac_platform.call_ai.http import install_call_ai_http
-from ac_platform.conversation_intelligence import auto_start
+from ac_platform.conversation_intelligence import auto_start, processing_plan
 from ac_platform.conversation_intelligence.acquisition_sessions import MeasuredSource
 from ac_platform.conversation_intelligence.models import (
     ConversationProcessingPlan,
@@ -397,10 +397,12 @@ async def _standing_call(
     consent: str = "standing",
     done_at: Any = None,
     extra: dict[str, str] | None = None,
+    audio: bytes | None = None,
 ) -> tuple[str, UUID]:
     """The signed-in seller uploads one call marked "standing"; its audio check (C1) is then
-    done, as the worker leaves it: C0/C1 checkpoints saved and the local run completed."""
-    data, submission = _wav_one_second_48k(), uuid4()
+    done, as the worker leaves it: C0/C1 checkpoints saved and the local run completed. The
+    same recording every time, unless ``audio`` is given."""
+    data, submission = audio or _wav_one_second_48k(), uuid4()
     path = f"{PREFIX}/submissions/{submission}"
     headers = {**await _headers(client, data), "X-Upload-Consent": consent, **(extra or {})}
     uploaded = await client.put(path + "/source", content=data, headers=headers)
@@ -419,6 +421,11 @@ async def _standing_call(
             .values(state="completed", completed_at=done_at or setup.clock[0])
         )
     return path, recording_id
+
+
+def _another_recording(last: int = 1) -> bytes:
+    """The same second of sound but for its last sample: other audio."""
+    return _wav_one_second_48k()[:-2] + last.to_bytes(2, "little")
 
 
 async def _plans(setup: Any, recording_id: UUID) -> list[ConversationProcessingPlan]:
@@ -547,6 +554,9 @@ def test_without_a_current_consent_the_call_keeps_its_tap(
                 waits = await _events(setup, seller.person_id, auto_start.WAITING)
                 assert [event.payload["reason"] for event in waits] == ["consent"]
                 assert await _events(setup, seller.person_id, auto_start.STARTED) == []
+                # Consent is a person's to give: nothing is tried again by itself.
+                later = setup.clock[0] + timedelta(minutes=40)
+                assert await starter.tick(now=later) == []
 
                 # The tap stays: the seller's own quote still works.
                 quoted = await client.post(
@@ -558,6 +568,85 @@ def test_without_a_current_consent_the_call_keeps_its_tap(
             await setup.engine.dispose()
 
     run(exercise())
+
+
+def test_a_start_refused_for_the_moment_is_tried_again_by_itself(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No room in the provider budget as a call arrives: once there is room the call starts
+    by itself, with one plan. While there is none it is tried after 1, 5, 15 and 30 minutes
+    more; then it keeps its tap."""
+
+    async def exercise() -> None:
+        setup = await _setup(
+            postgres_harness,
+            tmp_path,
+            gemini=True,
+            asr_provider="gemini",
+            funded=True,
+            asr_cost_paise=10,
+        )
+        setup.native.validate_source = ValidationFixtureRuntime().validate_source
+        room = [False]
+        read = processing_plan.budget_limits
+
+        async def limits(*args: Any, **kwargs: Any) -> Any:
+            found = await read(*args, **kwargs)
+            return found if room[0] else _NoRoom(found)
+
+        monkeypatch.setattr(processing_plan, "budget_limits", limits)
+        try:
+            await _organisation(setup)
+            _install(setup)
+            starter = _starter(setup)
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=setup.app), base_url=ORIGIN
+            ) as client:
+                seller = await _seller_with_consent(setup, client)
+                _, recording_id = await _standing_call(setup, client)
+                start, minute = setup.clock[0], timedelta(minutes=1)
+
+                refused = ["waiting:ConversationConflict"]
+                assert await starter.tick(now=start) == refused
+                assert await _plans(setup, recording_id) == []
+                room[0] = True
+                assert await starter.tick(now=start + timedelta(seconds=30)) == []  # not yet
+                assert await starter.tick(now=start + minute) == ["started"]
+                (plan,) = await _plans(setup, recording_id)
+                assert plan.acceptance_command_id is not None
+                assert await starter.tick(now=start + 7 * minute) == []
+                assert len(await _plans(setup, recording_id)) == 1
+                assert len(await _events(setup, seller.person_id, auto_start.STARTED)) == 1
+
+                # Another call, with no room at any try.
+                room[0] = False
+                _, tapped = await _standing_call(setup, client, audio=_another_recording())
+                tried = [
+                    after
+                    for after in range(120)
+                    if await starter.tick(now=start + after * minute) == refused
+                ]
+                assert tried == [0, 1, 6, 21, 51]
+                assert await _plans(setup, tapped) == []
+                waits = await _events(setup, seller.person_id, auto_start.WAITING)
+                marks = [e.payload for e in waits if e.resource_id == str(tapped)]
+                assert ["again_at" in mark for mark in marks] == [True] * 4 + [False]
+                assert auto_start.starts_again(marks[0], start)
+                assert not auto_start.starts_again(marks[-1], start)
+        finally:
+            await setup.engine.dispose()
+
+    run(exercise())
+
+
+class _NoRoom:
+    """The budget's own limits, with nothing left to spend."""
+
+    def __init__(self, limits: Any) -> None:
+        self.cap_paise, self.ceiling_paise = limits.cap_paise, limits.ceiling_paise
+
+    def available_paise(self, _budget: Any) -> int:
+        return 0
 
 
 def test_out_of_minutes_nothing_is_uploaded_or_started(

@@ -29,6 +29,7 @@ agreed are then asked again.
 ## The record
 
 Every choice is an append-only audit event:
+
 - `resource_type` is `sales_xray_auto_analysis` and `resource_id` is the person's id, in the
   organisation's chain;
 - `action` is `conversation.auto_analysis_consent.v1`;
@@ -39,6 +40,7 @@ The newest event is the choice. Turning it off appends a new event, and nothing 
 overwritten.
 
 Reading the choice:
+
 - **ask**: never chosen, or the words have changed since;
 - **on**: granted, in the current words;
 - **off**: withdrawn.
@@ -48,10 +50,12 @@ Reading the choice:
 A call is analysed in two steps, as in the studio: its recording is uploaded, then its
 processing plan is quoted and accepted. With the consent on, the app does both without
 a tap:
+
 1. It uploads the found recording with `X-Upload-Consent: standing` instead of `accepted`.
 2. It accepts the plan (`POST …/submissions/{id}/plan`) with `X-Upload-Consent: standing`.
 
 At each step the server checks that all three hold:
+
 - the seller's own consent in this organisation is on;
 - it was given for the same upload terms now in force, so a new AI provider or a new
   retention asks again;
@@ -62,7 +66,13 @@ someone else's call. Otherwise the server answers 409, and the call waits for it
 The upload is checked again after the bytes arrive, so turning it off mid-upload holds
 that call too.
 
+The server makes the start itself once the audio check is done. When a start is refused for
+the moment (no room in the budget, another action on the call), it is tried again by itself
+after 1, 5, 15 and 30 minutes, with every check made again; after that the call waits for
+its tap. The recordings API says `queued` meanwhile.
+
 What gets recorded:
+
 - **The upload's consent receipt** includes the consent event, and an audit event
   `conversation.auto_upload_accepted` names it.
 - **The plan's own receipt** stays exactly as for a tap, because the workers re-verify it
@@ -90,4 +100,5 @@ Any member, for themselves only, inside an organisation.
   - an upload is taken only with a current consent for these terms, and names the consent;
   - a plan is accepted without a tap only on one's own call with a current consent, and its
     start names the consent;
-  - turning off stops new automatic starts.
+  - turning off stops new automatic starts;
+  - a start refused for the moment is tried again by itself.

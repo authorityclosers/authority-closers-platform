@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
@@ -238,7 +238,14 @@ def test_an_organisation_key_sends_a_sellers_call_and_the_server_starts_it(
                     factory=setup.factory,
                     environment="test",
                 )
-                assert await starter.tick(now=setup.clock[0]) == ["started"]
+                # Refused for the moment: still queued, and started by itself a minute later.
+                (waiting,) = await starter.candidates(setup.clock[0])
+                await starter._wait(waiting, "ConversationConflict", setup.clock[0])
+                assert await starter.tick(now=setup.clock[0]) == []
+                queued = (await client.get(f"{API}/{upload_id}", headers=bearer)).json()
+                assert (queued["state"], queued["reason"]) == ("queued", None)
+                soon = setup.clock[0] + timedelta(minutes=1)
+                assert await starter.tick(now=soon) == ["started"]
                 async with setup.sessions() as db:
                     (plan,) = (
                         await db.scalars(

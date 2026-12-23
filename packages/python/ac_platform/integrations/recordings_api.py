@@ -453,7 +453,9 @@ class Recordings:
             .order_by(AuditEvent.sequence_no.desc())
             .limit(1)
         )
-        state, reason = plain_state(progress, waiting if isinstance(waiting, dict) else None)
+        if not isinstance(waiting, dict) or auto_start.starts_again(waiting, now):
+            waiting = None  # still queued: its start is tried again by itself
+        state, reason = plain_state(progress, waiting)
         view.update(state=state, reason=reason, call_id=str(upload_id))
         if state == "report_ready":
             view["open_url"] = f"{base}/analysis/calls/{upload_id}" if base else None
