@@ -15,13 +15,13 @@ import {
   Landmark,
   LoaderCircle,
   MonitorSmartphone,
-  PawPrint,
   PenLine,
   Phone,
   Plane,
   Plug,
   ShieldCheck,
   ShoppingBag,
+  Smile,
   Sparkles,
   UserPlus,
   Users,
@@ -514,8 +514,9 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
 
   const steps = stepsFor(path);
   const step = steps[Math.min(index, steps.length - 1)];
-  // The character shown without a photo, for the photo step.
-  const characters = useCharacters(step === "photo" && !preview);
+  // The faces on offer, for the photo step (a review picture shows the choice).
+  const faces =
+    useCharacters(step === "photo" && !preview).length > 0 || !!preview;
 
   // Where people stop in setup (the weekly friction report); review fixtures
   // record nothing.
@@ -883,11 +884,9 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
     displayName(profile?.name?.trim() ?? person.name?.trim() ?? "") ||
     person.email ||
     "You";
-  // Your photo, else your character (the face your team sees for you).
-  const face =
-    me?.avatarUrl ??
-    characters.find((item) => item.key === me?.defaultCharacter)?.url ??
-    null;
+  // Without a photo your team sees your initials: a face is only ever your own
+  // pick, and it arrives as your photo.
+  const photo = me?.avatarUrl ?? null;
   const appliedName = templates?.find((item) => item.id === applied)?.name;
   // Someone who joined has the team's leads waiting; an owner starts theirs.
   const joinedRole = person.invite?.role ?? "member";
@@ -1262,11 +1261,11 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
               data-sx-feature="welcome_setup_flow_photo"
               type="button"
               className={styles.photoButton}
-              aria-label={me?.avatarUrl ? "Change your photo" : "Add a photo"}
+              aria-label={photo ? "Change your photo" : "Add a photo"}
               disabled={busy}
               onClick={() => photoPicker.current?.click()}
             >
-              <Avatar name={myName} photoUrl={face} size={96} />
+              <Avatar name={myName} photoUrl={photo} size={96} />
               <span className={styles.photoBadge} aria-hidden="true">
                 <Camera size={16} />
               </span>
@@ -1275,36 +1274,6 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
               <strong>{myName}</strong>
               {me?.title ? <small>{me.title}</small> : null}
             </span>
-          </div>
-          <div className={styles.inlineActions}>
-            <button
-              data-sx-feature="welcome_photo_picker_open"
-              type="button"
-              className={styles.secondary}
-              disabled={busy}
-              onClick={() => photoPicker.current?.click()}
-            >
-              {busy ? (
-                <LoaderCircle
-                  className={styles.spin}
-                  size={16}
-                  aria-hidden="true"
-                />
-              ) : (
-                <Camera size={16} aria-hidden="true" />
-              )}
-              {me?.avatarUrl ? "Change photo" : "Choose a photo"}
-            </button>
-            <button
-              data-sx-feature="welcome_setup_flow_choose_a_character"
-              type="button"
-              className={styles.secondary}
-              disabled={busy}
-              onClick={() => setChoosing(true)}
-            >
-              <PawPrint size={16} aria-hidden="true" />
-              Choose a character
-            </button>
           </div>
           <input
             data-sx-feature="welcome_photo_file_choose"
@@ -1323,11 +1292,8 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
           {preview ? null : (
             <CharacterSheet
               open={choosing}
-              current={
-                me?.character ??
-                (me?.avatarUrl ? null : (me?.defaultCharacter ?? null))
-              }
-              replacesPhoto={!!me?.avatarUrl && !me?.character}
+              current={me?.character ?? null}
+              replacesPhoto={!!photo && !me?.character}
               onClose={() => setChoosing(false)}
               onChosen={() => {
                 setChoosing(false);
@@ -1336,15 +1302,58 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
             />
           )}
           <footer className={styles.actions}>
+            {photo ? (
+              <button
+                data-sx-feature="welcome_setup_flow_advance"
+                type="button"
+                className={styles.primary}
+                disabled={busy}
+                onClick={() => advance("photo")}
+              >
+                Continue
+              </button>
+            ) : null}
             <button
-              data-sx-feature="welcome_setup_flow_advance"
+              data-sx-feature="welcome_photo_picker_open"
               type="button"
-              className={me?.avatarUrl ? styles.primary : styles.secondary}
+              className={photo ? styles.secondary : styles.primary}
               disabled={busy}
-              onClick={() => advance("photo")}
+              onClick={() => photoPicker.current?.click()}
             >
-              {me?.avatarUrl ? "Continue" : "Skip for now"}
+              {busy ? (
+                <LoaderCircle
+                  className={styles.spin}
+                  size={18}
+                  aria-hidden="true"
+                />
+              ) : (
+                <Camera size={18} aria-hidden="true" />
+              )}
+              {photo ? "Change photo" : "Choose a photo"}
             </button>
+            {faces ? (
+              <button
+                data-sx-feature="welcome_setup_flow_choose_a_character"
+                type="button"
+                className={styles.secondary}
+                disabled={busy}
+                onClick={() => setChoosing(true)}
+              >
+                <Smile size={18} aria-hidden="true" />
+                Choose a face
+              </button>
+            ) : null}
+            {photo ? null : (
+              <button
+                data-sx-feature="welcome_setup_flow_advance"
+                type="button"
+                className={styles.quiet}
+                disabled={busy}
+                onClick={() => advance("photo")}
+              >
+                Skip for now
+              </button>
+            )}
           </footer>
         </section>
       ) : step === "team" ? (
