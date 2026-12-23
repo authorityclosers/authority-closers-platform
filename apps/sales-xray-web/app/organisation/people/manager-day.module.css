@@ -1,0 +1,133 @@
+/* What whoever leads the team does for one seller. Only --sx-* tokens. */
+
+.room {
+  min-height: 132px;
+  border-radius: var(--sx-radius-lg);
+  background: var(--sx-fill);
+}
+
+.two {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  gap: 10px;
+  padding: 12px 0;
+  border-top: 1px solid var(--sx-hairline);
+}
+
+.two:first-child {
+  border-top: 0;
+}
+
+.two button {
+  min-width: 0;
+}
+
+.form {
+  display: grid;
+  gap: 16px;
+}
+
+.line {
+  margin: 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-md);
+  line-height: var(--sx-leading-24);
+}
+
+.choices,
+.ready {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.choice,
+.ready button,
+.when button {
+  width: 100%;
+  min-height: 48px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--sx-hairline);
+  border-radius: 14px;
+  background: transparent;
+  color: var(--sx-ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.choice {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  text-align: left;
+}
+
+.choiceText {
+  display: grid;
+  min-width: 0;
+}
+
+.choiceText strong {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-24);
+}
+
+.choiceText small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.ready button {
+  padding: 11px 14px;
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+  text-align: left;
+}
+
+.when {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  gap: 8px;
+}
+
+.when button {
+  padding: 10px 12px;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+.choice[aria-pressed="true"],
+.ready button[aria-pressed="true"],
+.when button[aria-pressed="true"] {
+  border-color: var(--sx-primary-ink);
+  background: color-mix(in oklab, var(--sx-primary-ink) 9%, transparent);
+}
+
+.when button[aria-pressed="true"] {
+  color: var(--sx-primary-ink);
+}
+
+.choice:focus-visible,
+.ready button:focus-visible,
+.when button:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.send {
+  text-decoration: none;
+}
+
+.send[aria-disabled="true"] {
+  opacity: 0.5;
+}

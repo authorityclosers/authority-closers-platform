@@ -202,7 +202,7 @@ afterEach(async () => {
 
 async function show(
   id: string,
-  role: "owner" | "admin" | "member" | "viewer" = "owner",
+  role: "owner" | "admin" | "manager" | "member" | "viewer" | "finance" = "owner",
 ) {
   await act(async () =>
     root.render(
@@ -1105,4 +1105,48 @@ it("asks nothing for a person's page until the workspace's role is known", async
     });
   expect(calls).toEqual([]);
   expect(host.textContent).not.toContain("Asha Menon");
+});
+
+it("lets whoever leads the team act for a seller, and nobody else", async () => {
+  const numbers = {
+    attempted: 4,
+    connected: 2,
+    late: 3,
+    missed_calls: 0,
+    not_called_back: 0,
+  };
+  routes["/v1/lead-desk/performance/sellers?days=1"] = {
+    status: 200,
+    body: {
+      days: 1,
+      team: true,
+      sellers: [ashaId, ownerId].map((person_id) => ({
+        person_id,
+        name: "Asha Menon",
+        inbound: numbers,
+        cold: { ...numbers, attempted: 0, connected: 0, late: 0 },
+        last_call_at: new Date(now).toISOString(),
+      })),
+    },
+  };
+  routes["/v1/lead-desk/targets/team"] = { status: 200, body: { sellers: [] } };
+  const card = () => host.querySelector('[aria-label="Lead Asha"]');
+  for (const role of ["owner", "admin", "manager"] as const) {
+    await show(ashaId, role);
+    expect(card()?.textContent, role).toContain("3 late follow-ups");
+    await act(async () => root.render(null));
+  }
+  for (const role of ["viewer", "member", "finance"] as const) {
+    calls = [];
+    await show(ashaId, role);
+    expect(card(), role).toBeNull();
+    expect(
+      calls.some((call) => call.url === "/v1/lead-desk/targets/team"),
+      role,
+    ).toBe(false);
+    await act(async () => root.render(null));
+  }
+  // Your own page: your work is on Home.
+  await show(ownerId, "manager");
+  expect(host.querySelector('[aria-label^="Lead "]')).toBeNull();
 });

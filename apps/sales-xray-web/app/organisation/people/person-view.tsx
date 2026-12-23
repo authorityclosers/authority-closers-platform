@@ -64,6 +64,7 @@ import styles from "./person.module.css";
 import family from "../family.module.css";
 import { phoneChip, useCaptureTeam } from "../capture-setup-panel";
 import { saveOwnDisplayName } from "./person-name-client";
+import { ManagerDay } from "./manager-day";
 import { PersonWork } from "./person-work";
 import { SellerSections } from "./seller-profile";
 import { PersonSkeleton } from "./person-skeleton";
@@ -338,6 +339,10 @@ function PersonPage({
       : null;
   // The Team list's own word for their phone, here and in the card below.
   const phoneBadge = phone ? phoneChip(phone) : null;
+  // Whoever leads the team acts for a seller here (never for yourself: your own
+  // work is on Home).
+  const canLead =
+    member?.status === "active" && !isYou && can(viewerRole, "leads.manage");
   const canChangeRole = manageable && member?.status === "active";
   const firstName = (member ? memberName(member) : "This person").split(
     /\s+/,
@@ -427,6 +432,9 @@ function PersonPage({
           today={today}
           cards={
             <>
+              {canLead ? (
+                <ManagerDay personId={personId} firstName={firstName} />
+              ) : null}
               {phone ? (
                 <section className={family.card} aria-label="Phone setup">
                   <div className={family.row}>
