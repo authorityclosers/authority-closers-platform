@@ -1792,7 +1792,7 @@ a.nextName:active::after,
 /* Dipak's phone, 17 Nov 2026 (bug 222): a long list name ("Pune _ Consolidated
    Partner Leads _ 4 Categories") made its chip, and so the card's one column, wider
    than the card, and Start Cold Calling ran out past its edge. The column keeps the
-   card's width and the chip's words end in "...". */
+   card's width and the chip's words slide to their end (lead-meta.module.css). */
 .next {
   grid-template-columns: minmax(0, 1fr);
 }
