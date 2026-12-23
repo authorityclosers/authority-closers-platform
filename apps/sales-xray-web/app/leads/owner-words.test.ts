@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { firstContactWords, ownerNote } from "./owner-words";
+import { firstContactWords, inOneLine, ownerNote } from "./owner-words";
 
 describe("who a lead is with, in plain words", () => {
   it("rewords the lead rules' notes", () => {
@@ -90,4 +90,16 @@ describe("who a lead is with, in plain words", () => {
       "First contact 3 days after it came in",
     );
   });
+});
+
+it("parts a lead's notes with one mark, not a full stop and a mark", () => {
+  expect(
+    inOneLine([
+      ownerNote("Moved by Kavya A. Fictional."),
+      null,
+      "First contact 5 min after it came in",
+    ]),
+  ).toBe(
+    "Reassigned by Kavya A. Fictional · First contact 5 min after it came in",
+  );
 });

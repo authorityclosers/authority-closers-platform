@@ -183,7 +183,7 @@ export function reasonStory(
   if (SKILL_WORDS[key])
     return full.figure === null
       ? "This part of the call was weak."
-      : `This part of the call was weak, usually ${held(`${upToOne(full.figure)} of 5`)}.`;
+      : `This part of the call was weak, usually scored ${held(`${upToOne(full.figure)} of 5`)}.`;
   return "";
 }
 
@@ -232,7 +232,7 @@ export function personSentence(
   if (skill)
     return figure === null
       ? `${skill} was weak on ${many}.`
-      : `${skill} is usually ${held(`${upToOne(figure)} of 5`)}.`;
+      : `${skill} usually scores ${held(`${upToOne(figure)} of 5`)}.`;
   const words = reasonWords(key);
   return words ? `${many} ${words.leads}.` : "";
 }

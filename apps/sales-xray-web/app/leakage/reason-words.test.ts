@@ -356,7 +356,7 @@ describe("words", () => {
       "They said “Too expensive” and got no clear answer.",
     );
     expect(plain(reasonStory("skill_17", { leads: 9, figure: 2 }))).toBe(
-      "This part of the call was weak, usually 2 of 5.",
+      "This part of the call was weak, usually scored 2 of 5.",
     );
     expect(reasonStory("something_new", { leads: 9 })).toBe("");
   });
