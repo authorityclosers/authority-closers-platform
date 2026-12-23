@@ -111,6 +111,7 @@ import { SIDE_WORD, type FloorSide } from "./home-side";
 import { ChooseFaceLine } from "../people/choose-face-once";
 import { SlotLayout } from "../ui/slots/slot-layout";
 import { SELLER_HOME } from "./home-slots/plans";
+import { MyTargetsCard } from "./day-cards";
 import { moveNextCall } from "./home-later";
 import {
   homeFailed,
@@ -2306,6 +2307,7 @@ export function SellerBlocks({
                     desk?.sides?.[shown === "cold" ? "inbound" : "cold"] ?? null
                   }
                 />
+                <MyTargetsCard />
                 <ChooseFaceLine />
               </div>
             ) : state === "error" ? null : (

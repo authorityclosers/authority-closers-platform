@@ -135,7 +135,7 @@ it("says when nothing waits, and keeps sellers out", async () => {
   act(() => root.unmount());
   root = createRoot(host);
   await act(async () => root.render(<AlertsView initialKind="first_call" />));
-  expect(host.textContent).toContain("Only owners and admins see alerts.");
+  expect(host.textContent).toContain("Alerts are for whoever leads the team.");
 });
 
 // Teardown 20: the page the 7 PM summary opens.

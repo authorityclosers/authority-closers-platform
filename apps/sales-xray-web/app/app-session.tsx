@@ -29,6 +29,8 @@ const SHELL_ROUTES = new Set([
   "/organisation/invites",
   // The company view for owners and admins (AUT-1798).
   "/organisation/insights",
+  // The team's day, for whoever leads it (23 Dec 2026).
+  "/organisation/team",
   // Lead stages on their own page: without it a computer's side list asked
   // the owner to sign in.
   "/organisation/stages",

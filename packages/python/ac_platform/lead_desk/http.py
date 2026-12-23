@@ -147,6 +147,7 @@ from ac_platform.lead_desk.contracts import (
     OutreachRulesCommand,
     OverrideCommand,
     OverrideView,
+    OwnTaskCommand,
     Performance,
     PhoneBook,
     PhoneCall,
@@ -203,6 +204,7 @@ from ac_platform.lead_desk.contracts import (
     TaskView,
     Team,
     TeamTargets,
+    TeamTargetsCommand,
     TouchCommand,
     TouchLogged,
     TouchPage,
@@ -1281,6 +1283,15 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         async with desk_for(request, response) as lead_desk:
             return TeamTargets(sellers=await team_engine.team_progress(lead_desk))
 
+    @router.put("/targets/team", response_model=TeamTargets, response_model_by_alias=True)
+    async def write_team_targets(
+        command: TeamTargetsCommand, request: Request, response: Response
+    ) -> TeamTargets:
+        """The same targets for several sellers, from today (owners and managers)."""
+        no_query(request)
+        async with desk_for(request, response, write=True) as lead_desk:
+            return TeamTargets(sellers=await team_engine.set_team_targets(lead_desk, command))
+
     # ----- tasks (work-memory engine) ------------------------------------------------
 
     @router.post("/leads/{lead_id}/tasks", response_model=TaskView, response_model_by_alias=True)
@@ -1293,11 +1304,16 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
             return await task_book.TaskBook(lead_desk).create(lead_id, command)
 
     @router.post("/tasks", response_model=TaskView, response_model_by_alias=True)
-    async def add_own_task(command: TaskCommand, request: Request, response: Response) -> TaskView:
-        """A task of your own, on no lead (owner order, 30 Oct 2026): on your list."""
+    async def add_own_task(
+        command: OwnTaskCommand, request: Request, response: Response
+    ) -> TaskView:
+        """A task of your own, on no lead (owner order, 30 Oct 2026): on your list. A
+        manager may give one to a seller: on theirs."""
         no_query(request)
         async with desk_for(request, response, write=True) as lead_desk:
-            return await task_book.TaskBook(lead_desk).create(None, command)
+            return await task_book.TaskBook(lead_desk).create(
+                None, command, owner=command.owner_person_id
+            )
 
     @router.get("/tasks", response_model=TaskList, response_model_by_alias=True)
     async def list_tasks(

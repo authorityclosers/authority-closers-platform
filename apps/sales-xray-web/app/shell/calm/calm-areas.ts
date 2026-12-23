@@ -354,6 +354,12 @@ export function calmPanel(
 export function homePages(viewer: CalmViewer): CalmSection[] {
   if (viewer.kind === "guest") return [];
   const items: CalmItem[] = [];
+  if (inOrg(viewer) && can(viewer.role, "leads.manage"))
+    items.push({
+      key: "team-day",
+      label: "Team today",
+      href: "/organisation/team",
+    });
   if (works(viewer))
     items.push(
       {
@@ -548,6 +554,7 @@ export function areaFor(
     return "results";
   if (path === "/organisation" && tab === "analytics") return "results";
   if (under(path, "/organisation/invites")) return null;
+  if (under(path, "/organisation/team")) return "home";
   if (under(path, "/organisation") || under(path, "/manage")) return "manage";
   if (under(path, "/settings/group")) {
     const group = path.split("/")[3];

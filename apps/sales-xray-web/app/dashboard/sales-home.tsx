@@ -55,6 +55,7 @@ import {
   useHomeRead,
 } from "./home-load";
 import { PullMark, usePullToRefresh } from "../shell/pull-refresh";
+import { TeamDayCard } from "./day-cards";
 import { FoundersBrainLink } from "./founders-brain-link";
 import { RevenueBar } from "./revenue-bar";
 import { MoneyCard, MoneyOutline } from "./money-card";
@@ -228,6 +229,7 @@ function TeamHome({
       manages={manages}
       mine={
         <>
+          {manages ? <TeamDayCard /> : null}
           {mine ? <MyTasks desk={mine} side={side} team /> : null}
           <ChooseFaceLine />
         </>

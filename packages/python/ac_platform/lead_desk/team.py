@@ -39,6 +39,7 @@ from ac_platform.lead_desk.contracts import (
     TargetLine,
     TargetsCommand,
     Team,
+    TeamTargetsCommand,
     TouchedItem,
     UpcomingItem,
 )
@@ -55,6 +56,7 @@ from ac_platform.lead_desk.models import (
 )
 from ac_platform.lead_desk.vocabulary import OPEN_STAGES, SOURCE_LABELS
 from ac_platform.tenancy.models import Membership
+from ac_platform.tenancy.roles import roles_with
 
 if TYPE_CHECKING:
     from ac_platform.lead_desk.store import LeadDesk
@@ -131,27 +133,58 @@ async def facts(desk: LeadDesk, person: UUID, since: datetime) -> list[goals.Fac
     connects agree with Home's Attempted and Connected (bug report #170, 4 Nov 2026)."""
     start = since - CALL_PAIR
     calls = await desk._call_rows(start, desk.now + timedelta(microseconds=1), person=person)
-    rows = (
-        await desk.db.execute(
-            select(LeadEvent.lead_id, LeadEvent.kind, LeadEvent.data, LeadEvent.created_at)
-            .join(Lead, and_(Lead.id == LeadEvent.lead_id, Lead.tenant_id == LeadEvent.tenant_id))
-            .where(
-                LeadEvent.tenant_id == desk.tenant_id,
-                LeadEvent.actor_person_id == person,
-                LeadEvent.kind.in_(tuple(kind for kind in ACTIVITY_KINDS if kind != "call")),
-                LeadEvent.created_at >= start,
-                LeadEvent.created_at <= desk.now,
-                # An answer its seller undid connected nothing (ph1-40).
-                not_undone(),
-                # Work on a test lead moves no target (owner, 17 Nov 2026).
-                *await desk._counted_leads(),
-            )
-        )
-    ).tuples()
     return facts_from(
         [(row.lead_id, "call", dict(row.data), row.at) for row in calls]
-        + [(lead, kind, dict(data or {}), at) for lead, kind, data, at in rows]
+        + [
+            (lead, kind, dict(data or {}), at)
+            for _, lead, kind, data, at in await _activity(desk, start, person)
+        ]
     )
+
+
+async def _activity(desk: LeadDesk, start: datetime, person: UUID | None = None) -> list[Any]:
+    """What was done besides calls since ``start``, by one seller or everyone."""
+    return list(
+        (
+            await desk.db.execute(
+                select(
+                    LeadEvent.actor_person_id,
+                    LeadEvent.lead_id,
+                    LeadEvent.kind,
+                    LeadEvent.data,
+                    LeadEvent.created_at,
+                )
+                .join(
+                    Lead, and_(Lead.id == LeadEvent.lead_id, Lead.tenant_id == LeadEvent.tenant_id)
+                )
+                .where(
+                    LeadEvent.tenant_id == desk.tenant_id,
+                    LeadEvent.actor_person_id.is_not(None)
+                    if person is None
+                    else LeadEvent.actor_person_id == person,
+                    LeadEvent.kind.in_(tuple(kind for kind in ACTIVITY_KINDS if kind != "call")),
+                    LeadEvent.created_at >= start,
+                    LeadEvent.created_at <= desk.now,
+                    # An answer its seller undid connected nothing (ph1-40).
+                    not_undone(),
+                    # Work on a test lead moves no target (owner, 17 Nov 2026).
+                    *await desk._counted_leads(),
+                )
+            )
+        ).tuples()
+    )
+
+
+async def team_facts(desk: LeadDesk, since: datetime) -> dict[UUID, list[goals.Fact]]:
+    """Everyone's facts since ``since``, exactly as ``facts`` reads one seller's."""
+    start = since - CALL_PAIR
+    found: dict[UUID, list[tuple[UUID, str, dict[str, Any], datetime]]] = defaultdict(list)
+    async for row in desk._every_call(start, desk.now + timedelta(microseconds=1), team=True):
+        if row.actor is not None:
+            found[row.actor].append((row.lead_id, "call", dict(row.data), row.at))
+    for actor, lead, kind, data, at in await _activity(desk, start):
+        found[actor].append((lead, kind, dict(data or {}), at))
+    return {person: facts_from(events) for person, events in found.items()}
 
 
 async def work_hours_of(desk: LeadDesk) -> work_hours.WorkHours | None:
@@ -172,6 +205,11 @@ async def targets_on(desk: LeadDesk, person: UUID, day: date) -> list[goals.Targ
             .order_by(LeadTarget.effective_from.desc(), LeadTarget.created_at.desc())
         )
     ).all()
+    return _standing(rows)
+
+
+def _standing(rows: Sequence[LeadTarget]) -> list[goals.Target]:
+    """One seller's targets out of their rows, newest first."""
     seen: dict[tuple[str, str], LeadTarget] = {}
     for row in rows:
         seen.setdefault((row.metric, row.period), row)
@@ -198,25 +236,18 @@ async def seller_targets(desk: LeadDesk, person: UUID | None = None) -> SellerTa
     wanted = await targets_on(desk, who, today)
     hours = await work_hours_of(desk)
     done = await facts(desk, who, goals.week_start(desk.now))
-    progress = goals.progress(done, wanted, hours, desk.now)
+    return _targets_view(who, wanted, goals.progress(done, wanted, hours, desk.now))
+
+
+def _targets_view(
+    person: UUID, wanted: Sequence[goals.Target], done: Sequence[goals.MetricProgress]
+) -> SellerTargets:
     return SellerTargets(
-        person_id=who,
+        person_id=person,
         targets=tuple(
             TargetLine(metric=item.metric, period=item.period, value=item.value) for item in wanted
         ),
-        progress=tuple(
-            MetricProgressView(
-                metric=item.metric,
-                period=item.period,
-                target=item.target,
-                done=item.done,
-                pace=round(item.pace, 4),
-                expected=round(item.expected, 2),
-                behind=item.behind,
-                short=item.short,
-            )
-            for item in progress
-        ),
+        progress=_progress_views(done),
     )
 
 
@@ -251,19 +282,91 @@ async def set_targets(desk: LeadDesk, command: TargetsCommand) -> SellerTargets:
     return await seller_targets(desk, command.person_id)
 
 
-async def team_progress(desk: LeadDesk) -> tuple[SellerTargets, ...]:
-    """Every seller with targets, for the owner's Team view."""
+async def set_team_targets(
+    desk: LeadDesk, command: TeamTargetsCommand
+) -> tuple[SellerTargets, ...]:
+    """The same targets for several sellers from today, one row each, idempotent by the
+    command. All of them or none: somebody who can't have targets refuses the whole ask."""
     desk._require_manager()
-    today = goals.day_start(desk.now).date()
-    people = (
-        await desk.db.scalars(
-            select(LeadTarget.person_id)
-            .where(LeadTarget.tenant_id == desk.tenant_id, LeadTarget.effective_from <= today)
-            .distinct()
+    people = tuple(dict.fromkeys(command.person_ids))
+    if set(people) - await _sellers(desk):
+        raise DeskError(422, "Choose people who are active members of this workspace.")
+    wanted = {
+        uuid5(command.command_id, f"{person}:{line.metric}:{line.period}"): (person, line)
+        for person in people
+        for line in command.targets
+    }
+    there = set(
+        (await desk.db.scalars(select(LeadTarget.id).where(LeadTarget.id.in_(list(wanted))))).all()
+    )
+    for row_id, (person, line) in wanted.items():
+        if row_id in there:
+            continue
+        desk.db.add(
+            LeadTarget(
+                id=row_id,
+                tenant_id=desk.tenant_id,
+                person_id=person,
+                period=line.period,
+                metric=line.metric,
+                value=line.value,
+                effective_from=goals.day_start(desk.now).date(),
+                set_by_person_id=desk.viewer.person_id,
+                command_id=row_id,
+                created_at=desk.now,
+            )
         )
-    ).all()
-    out = [await seller_targets(desk, person) for person in sorted(people)]
-    return tuple(item for item in out if item.targets)
+    await desk.db.flush()
+    return await team_progress(desk)
+
+
+async def _sellers(desk: LeadDesk) -> set[UUID]:
+    """Everyone active here who works leads."""
+    return set(
+        (
+            await desk.db.scalars(
+                select(Membership.person_id).where(
+                    Membership.tenant_id == desk.tenant_id,
+                    Membership.status == "active",
+                    Membership.ended_at.is_(None),
+                    Membership.role.in_(roles_with("leads.work")),
+                )
+            )
+        ).all()
+    )
+
+
+async def team_progress(desk: LeadDesk) -> tuple[SellerTargets, ...]:
+    """Every seller with targets and how each is doing, for the Team page: the whole team
+    in one read of each kind, however many they are. Somebody who left has none."""
+    desk._require_manager()
+    here = await _sellers(desk)
+    rows: dict[UUID, list[LeadTarget]] = defaultdict(list)
+    for row in (
+        await desk.db.scalars(
+            select(LeadTarget)
+            .where(
+                LeadTarget.tenant_id == desk.tenant_id,
+                LeadTarget.effective_from <= goals.day_start(desk.now).date(),
+            )
+            .order_by(LeadTarget.effective_from.desc(), LeadTarget.created_at.desc())
+        )
+    ).all():
+        if row.person_id in here:
+            rows[row.person_id].append(row)
+    wanted = {person: targets for person in rows if (targets := _standing(rows[person]))}
+    if not wanted:
+        return ()
+    hours = await work_hours_of(desk)
+    done = await team_facts(desk, goals.week_start(desk.now))
+    return tuple(
+        _targets_view(
+            person,
+            wanted[person],
+            goals.progress(done.get(person, []), wanted[person], hours, desk.now),
+        )
+        for person in sorted(wanted)
+    )
 
 
 def nudges_on(config: dict[str, Any] | None, person: UUID) -> bool:

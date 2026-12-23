@@ -26,7 +26,8 @@ import {
 import { useWorkspaceAccess } from "../../workspace-access";
 import { useTeamCoachingHere } from "../../coaching/team-coaching-access";
 import type { OrgMember, OrgRole } from "../organisation-api";
-import { ROLE_LABEL, rolesToGive } from "../roles";
+import { RoleChoices } from "../role-choices";
+import { ROLE_HINT, ROLE_LABEL, rolesToGive } from "../roles";
 import type { TeamPatterns } from "../team-patterns";
 import {
   callStatus,
@@ -255,20 +256,15 @@ export function PersonHeader({
               </>
             ) : null}
             {step === "role" ? (
-              <div role="group" aria-label={`Role for ${name}`}>
-                {roleChoices.map((role) => (
-                  <button
-                    data-sx-feature="org_person_role_select"
-                    key={role}
-                    type="button"
-                    aria-pressed={role === member.role}
-                    disabled={busy || role === member.role}
-                    onClick={() => confirm({ kind: "role", role })}
-                  >
-                    {ROLE_LABEL[role]}
-                  </button>
-                ))}
-              </div>
+              <RoleChoices
+                feature="org_person_role_select"
+                label={`Role for ${name}`}
+                roles={roleChoices}
+                value={member.role}
+                current={member.role}
+                disabled={busy}
+                onChoose={(role) => confirm({ kind: "role", role })}
+              />
             ) : null}
             {step === "confirm" && confirming ? (
               <>
@@ -279,6 +275,9 @@ export function PersonHeader({
                       : `Remove ${name}? Their API keys stop working; their leads stay as they are. Their calls stay with the organisation.`
                     : `Make ${name} ${ROLE_LABEL[confirming.role].toLowerCase()}?`}
                 </p>
+                {confirming.kind === "role" ? (
+                  <p>{ROLE_HINT[confirming.role]}</p>
+                ) : null}
                 <button
                   data-sx-feature="org_people_person_panels_cancel"
                   type="button"
@@ -598,11 +597,14 @@ export function PersonCalls({
   data,
   dates,
   callsHref,
+  opens = true,
 }: {
   data: PersonActivity;
   dates: DisplayDates;
   /** Calls view; its rep filter applies to rows loaded there. */
   callsHref?: string;
+  /** Whether this viewer may open the calls' reports; else rows are words. */
+  opens?: boolean;
 }) {
   const [all, setAll] = useState(false);
   const [search, setSearch] = useState("");
@@ -677,14 +679,8 @@ export function PersonCalls({
           <ul className={styles.calls}>
             {calls.map((call) => {
               const status = callStatus(call);
-              return (
-                <li key={call.id}>
-                  <Link
-                    data-sx-feature="org_people_person_panels_call"
-                    href={callHref(call.id)}
-                    prefetch={false}
-                    className={styles.callRow}
-                  >
+              const inside = (
+                <>
                     <AudioLines size={15} aria-hidden="true" />
                     <span className={styles.callName}>{displayName(call)}</span>
                     <span className={styles.callDate}>
@@ -699,7 +695,22 @@ export function PersonCalls({
                       <i aria-hidden="true" />
                       {status.label}
                     </span>
-                  </Link>
+                </>
+              );
+              return (
+                <li key={call.id}>
+                  {opens ? (
+                    <Link
+                      data-sx-feature="org_people_person_panels_call"
+                      href={callHref(call.id)}
+                      prefetch={false}
+                      className={styles.callRow}
+                    >
+                      {inside}
+                    </Link>
+                  ) : (
+                    <span className={styles.callRow}>{inside}</span>
+                  )}
                 </li>
               );
             })}

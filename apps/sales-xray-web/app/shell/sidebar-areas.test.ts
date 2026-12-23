@@ -49,6 +49,7 @@ it("adds Team for an organisation, with every hub section by role", () => {
       [
         ["Settings"],
         ["Team"],
+        ["Team today"],
         ["Analytics"],
         ["Insights"],
         ["Who gets new leads"],
@@ -74,6 +75,7 @@ it("adds Team for an organisation, with every hub section by role", () => {
     // Round-2 board 7 (20 Nov 2026): the setup areas open their Settings sections.
     ["/settings", "overview"],
     ["/settings/team", null],
+    ["/organisation/team", null],
     ["/organisation?tab=analytics", "analytics"],
     ["/organisation/insights", null],
     ["/settings/lead-rules", null],
@@ -230,4 +232,22 @@ it("has Revenue leakage under Results for those who see the team, lit alone on i
   };
   expect(lit("/reports/leakage")).toEqual(["leakage"]);
   expect(lit("/reports")).toEqual(["reports"]);
+});
+
+it("lists Team today for whoever leads the team, and lights it alone there", () => {
+  const rows = (manages: boolean) =>
+    sidebarAreas({
+      organisation: true,
+      team: true,
+      manager: true,
+      manages,
+    })[2].pages.map((page) => page.key);
+  expect(rows(true)).toContain("team-day");
+  // A viewer sees the team's work and leads nobody.
+  expect(rows(false)).not.toContain("team-day");
+  const place = rowPlaceFor("organisation", "/organisation/team");
+  expect(pageHere("team-day", place, false)).toBe(true);
+  expect(pageHere("", place, false, { section: "overview", tab: null })).toBe(
+    false,
+  );
 });
