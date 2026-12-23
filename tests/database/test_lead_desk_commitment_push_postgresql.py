@@ -16,6 +16,7 @@ import pytest
 from sqlalchemy import Engine, insert, select
 
 from ac_platform.call_data import commitments
+from ac_platform.call_data.models import CallObject
 from ac_platform.lead_desk import commitment_push, report_push
 from ac_platform.lead_desk.models import LeadDeskSettings, LeadDevice
 from ac_platform.lead_desk.store import LeadDesk
@@ -94,6 +95,43 @@ def test_nothing_is_said_of_a_next_call_that_stays_where_it_was(postgres_harness
             ).scalar_one()
         outcomes = [entry["outcome"] for entry in commitment_push.ledger_entries(config)]
         assert outcomes == ["sent", "as_planned"]
+
+        # A deeper reading of the call then hears a meeting: that is new, and told once.
+        later = now + timedelta(minutes=25)
+        with postgres_harness.begin() as connection:
+            promise = (
+                connection.execute(
+                    select(CallObject.__table__).where(
+                        CallObject.lead_id == seeded["lead_id"],
+                        CallObject.type_key == "commitment.follow_up",
+                    )
+                )
+                .mappings()
+                .one()
+            )
+            day = (now + timedelta(days=5)).date().isoformat()
+            connection.execute(
+                insert(CallObject).values(
+                    **{
+                        **promise,
+                        "id": uuid4(),
+                        "value": {
+                            "text": "Meeting at the office",
+                            "date": day,
+                            "time": "12:00",
+                            "purpose": "Meeting at the office",
+                        },
+                        "created_at": later,
+                    }
+                )
+            )
+
+        async def again(database: Any) -> int:
+            return await commitments.add_unanswered(database, later + timedelta(minutes=16))
+
+        assert await _in_session(postgres_harness, again) == 1
+        assert await collect(later + timedelta(minutes=17)) == ["added"]
+        assert await collect(later + timedelta(minutes=18)) == []
 
     from tests.database.test_conversation_postgresql import run
 

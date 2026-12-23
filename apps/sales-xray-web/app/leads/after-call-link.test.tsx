@@ -252,6 +252,32 @@ it("asks for a new time when the one agreed has passed", async () => {
   expect(button("Pick a time")).toBeDefined();
 });
 
+it("never moves a next call in the plan to a time that has passed", async () => {
+  agreed = [
+    thing("one", {
+      state: "auto",
+      due_at: "2026-10-20T10:30:00Z",
+      task: { starts_at: "2099-12-25T05:30:00Z", status: "open" },
+    }),
+  ];
+  await open(NEWEST);
+  expect(document.body.textContent).toContain("In your plan · ");
+  expect(button("Right")).toBeUndefined();
+  expect(button("Pick a time")).toBeDefined();
+});
+
+it("doesn't ask about a thing added by itself that is done or cancelled", async () => {
+  agreed = [
+    thing("one", {
+      state: "auto",
+      task: { starts_at: "2099-12-25T10:30:00Z", status: "done" },
+    }),
+  ];
+  await open(NEWEST);
+  expect(document.body.textContent).toContain("Ravi Kulkarni");
+  expect(document.querySelector("[data-wrap-up]")).toBeNull();
+});
+
 it("shows an older call's things too, and asks nothing after them", async () => {
   agreed = [thing("one")];
   await open(OLDER);

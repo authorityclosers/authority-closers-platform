@@ -7,11 +7,12 @@
  * alert starts the app at that address; a tap in the bell goes through leaveTo
  * (shell/leave-to.ts), which hands the ask over, since the router's own moves
  * raise no hashchange. The mark leaves the address once read, so Back or a
- * reload doesn't open it again. In a browser it is Leads and nothing more:
- * only the phone can mend itself.
+ * reload doesn't open it again. In a browser and in the iPhone app it is Leads
+ * and nothing more: only the phone that records can mend itself.
  */
 import { useEffect } from "react";
 
+import { useIPhoneApp } from "../in-app-client";
 import { PERMISSIONS_ATTRIBUTE } from "./permissions-rules";
 
 const HASH = "#fix-recording";
@@ -51,8 +52,9 @@ function takeAsk(): boolean {
 }
 
 export function useFixRecordingLink(ready: boolean, pathname: string | null) {
+  const iPhone = useIPhoneApp();
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || iPhone) return;
     let timer: number | undefined;
     const html = document.documentElement;
     const open = (left: number) => {
@@ -81,5 +83,5 @@ export function useFixRecordingLink(ready: boolean, pathname: string | null) {
       window.removeEventListener("hashchange", look);
       window.removeEventListener(ASKED, look);
     };
-  }, [ready, pathname]);
+  }, [ready, iPhone, pathname]);
 }

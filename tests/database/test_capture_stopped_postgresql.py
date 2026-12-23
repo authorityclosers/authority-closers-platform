@@ -17,6 +17,7 @@ from ac_platform.lead_desk import hours
 from ac_platform.lead_desk.models import LeadDeskSettings
 from ac_platform.lead_desk.store import LeadDesk, Viewer
 from ac_platform.product_updates.models import Notification
+from ac_platform.product_updates.reading import listed
 from tests.database.conversation_harness import conversation_harness
 from tests.database.test_capture_health_postgresql import PATH, install
 from tests.database.test_conversation_postgresql import run
@@ -119,6 +120,11 @@ def test_a_phone_that_loses_a_permission_tells_its_seller_once(
             ]
             assert "recordings folder" in told[0].body
             assert (await kept())[0] == revision
+            # The bell shows it in this workspace, never in another one of the same person's.
+            async with here.setup.sessions() as db:
+                for tenant, shown in ((here.tenant_id, 1), (uuid4(), 0)):
+                    bell = await listed(db, seller, tenant)
+                    assert len([line for line in bell if line.id == told[0].id]) == shown
 
             # The phone reads its words while they are fresh, and only that seller.
             async def words(now: datetime, viewer: Viewer) -> Any:
