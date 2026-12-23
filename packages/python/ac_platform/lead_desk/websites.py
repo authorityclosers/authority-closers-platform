@@ -837,15 +837,22 @@ class SiteBook:
             .where(LeadSite.tenant_id == self.tenant_id, LeadSite.host == host)
             .with_for_update()
         )
+        room = await _count(self.db, self.tenant_id, "person") < MAX_SITES
         if site is None:
-            if await _count(self.db, self.tenant_id) >= MAX_SITES:
+            if not room:
                 raise DeskError(422, f"A workspace can connect up to {MAX_SITES} websites.")
             site = _new_site(self.tenant_id, host, added="person", now=self.desk.now)
             site.created_by_person_id = self.desk.viewer.person_id
             self.db.add(site)
-        elif site.status == "removed":
-            site.status = "active"
-            site.updated_at = self.desk.now
+        else:
+            if site.status == "removed":
+                site.status = "active"
+                site.updated_at = self.desk.now
+            if site.added != "person" and room:
+                # It had appeared by itself; a manager named it now.
+                site.added = "person"
+                site.created_by_person_id = self.desk.viewer.person_id
+                site.updated_at = self.desk.now
         await self.db.flush()
         return site.id
 
@@ -908,11 +915,15 @@ class SiteBook:
         await self.db.flush()
 
 
-async def _count(db: Any, tenant_id: UUID) -> int:
+async def _count(db: Any, tenant_id: UUID, added: Literal["person", "seen"]) -> int:
+    """How many of its sites people added, or appeared by themselves: each kind has
+    ``MAX_SITES`` places of its own, so a manager's sites always have theirs."""
     return int(
         await db.scalar(
             select(func.count()).where(
-                LeadSite.tenant_id == tenant_id, LeadSite.status != "removed"
+                LeadSite.tenant_id == tenant_id,
+                LeadSite.status != "removed",
+                LeadSite.added == added,
             )
         )
         or 0
@@ -987,13 +998,14 @@ async def _source_for(db: Any, key: str) -> LeadSource:
 
 
 async def _site_for(db: Any, source: LeadSource, host: str, now: datetime) -> LeadSite | None:
-    """The site, added the first time it says hello (None when the workspace is full)."""
+    """The site, added the first time it says hello (None when the places for sites that
+    appear by themselves are taken; a manager can still add it)."""
     site: LeadSite | None = await db.scalar(
         select(LeadSite).where(LeadSite.tenant_id == source.tenant_id, LeadSite.host == host)
     )
     if site is not None:
         return site
-    if await _count(db, source.tenant_id) >= MAX_SITES:
+    if await _count(db, source.tenant_id, "seen") >= MAX_SITES:
         return None
     # Two first hellos at once: one row; the other finds it.
     await db.execute(
