@@ -653,6 +653,31 @@ it("tells the call as it is understood: its voices, its words, its moments", asy
   early.words = null;
 });
 
+it("says what was said only over a line that is there", async () => {
+  const on = (stage: string) =>
+    mount({
+      submissionId: "film-6",
+      progress: { ...running, current_stage: stage },
+    });
+  await on("C2");
+  // Every sentence too short to read in passing.
+  early.words = { ...twoVoices, lines: [] };
+  await on("C3");
+  await pass(0);
+  expect(headline()).toBe("Two voices on this call");
+  await pass(VOICES_MS);
+  expect([voice(), headline()]).toEqual(["finding", "Finding what matters"]);
+  early.words = null;
+});
+
+it("stays at the report's page when every step is done and the report is on its way", async () => {
+  await mount({
+    submissionId: "film-7",
+    progress: { ...running, state: "completed", current_stage: "C6" },
+  });
+  expect(voice()).toBe("writing");
+});
+
 it("never plays for a call that has stopped", async () => {
   await mount({
     submissionId: "film-5",

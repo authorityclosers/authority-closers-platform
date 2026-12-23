@@ -384,7 +384,7 @@ export function AcquisitionProcessingPanel({
     stage: progress?.current_stage ?? live.plan?.stage ?? null,
   });
   // As they arrive: first who speaks, then what was said, then what mattered.
-  const beat = useVoicesBeat(
+  const played = useVoicesBeat(
     submissionId,
     working ? (progress?.current_stage ?? live.plan?.stage ?? null) : null,
     words,
@@ -417,6 +417,9 @@ export function AcquisitionProcessingPanel({
   const retrying = phase === "working" && progress?.run_state === "retrying";
   const signedIn = access?.authenticated === true;
   const off = !staticPreview && (offline || refreshProblem);
+  // "Here is what was said" only over a line that stands there.
+  const beat =
+    played === "words" && (off || !words?.lines.length) ? null : played;
   // The step it is on; before one has begun, the first still open.
   const at = states.indexOf("active");
   const current = at >= 0 ? at : states.indexOf("waiting");
@@ -503,7 +506,10 @@ export function AcquisitionProcessingPanel({
           ? beat
             ? "voices"
             : (["listening", "finding", "writing"] as const)[
-                Math.max(0, current)
+                // Every step done and the report on its way: still its page.
+                current < 0 && states.every((state) => state === "done")
+                  ? 2
+                  : Math.max(0, current)
               ]
           : "rest";
   // The one button in the thumb's reach; whatever else the call offers waits
