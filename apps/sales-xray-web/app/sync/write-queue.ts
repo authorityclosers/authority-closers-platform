@@ -380,6 +380,25 @@ function onBase(body: Record<string, unknown>, revision: number) {
   return next;
 }
 
+/** The next call's time, as a call result, a stage change and a follow-up say it. */
+const NEXT_CALL_KEYS = ["follow_up_at", "next_action_at", "at"] as const;
+
+/**
+ * A next call that was ahead when it was picked (`since`) and went by while
+ * the change waited here is due now: the server refuses a time gone by, and
+ * with it the call's result.
+ */
+function dueByNow(body: Record<string, unknown>, since: number) {
+  const now = Date.now();
+  const next = { ...body };
+  for (const key of NEXT_CALL_KEYS) {
+    const said = next[key];
+    const time = typeof said === "string" ? Date.parse(said) : NaN;
+    if (time > since && time < now) next[key] = new Date(now).toISOString();
+  }
+  return next;
+}
+
 /** The lead's version in an answer ({lead: {revision}}), or null. */
 function revisionIn(text: string | null): number | null {
   if (!text) return null;
@@ -605,13 +624,14 @@ export function replayWrites({ force = false } = {}): Promise<void> {
           continue;
         }
         if (!force && item.nextAt > Date.now()) break;
+        const body = parseBody(item.body);
         let reply: { response: Response; text: string | null };
         try {
           reply = await ask(
             item.url,
             {
               method: item.method,
-              body: item.body,
+              body: body ? JSON.stringify(dueByNow(body, item.at)) : item.body,
               credentials: "same-origin",
               cache: "no-store",
               redirect: "error",
@@ -699,7 +719,7 @@ export async function resendWrite(id: string): Promise<boolean> {
     body = onBase(body, revision);
   }
   const now = Date.now();
-  const again = JSON.stringify(body);
+  const again = JSON.stringify(dueByNow(body, item.at));
   update(id, (old) => ({
     ...old,
     body: again,

@@ -86,7 +86,7 @@ import { OlderNotice } from "../shell/calm/older/older-notice";
 import { shortCount } from "../performance/short-count";
 import { NeedsNow, clearWords } from "./needs-now";
 import { useHomeRead } from "./home-load";
-import { dayName, useHomeDay } from "./home-day";
+import { dayName, indiaToday, shiftDay, useHomeDay } from "./home-day";
 import { COUNT_ONLY, LATE_LEADS } from "./overdue";
 import { watchCarouselSwipe } from "../telemetry-controls";
 import styles from "./team-floor.module.css";
@@ -199,9 +199,22 @@ const listSide = (side: FloorSide) =>
 
 const LATE = (side: FloorSide) => `/leads?tab=all&due=late${listSide(side)}`;
 
-/** Today's calls on the lead type shown: Calls lists both when none is named. */
-const CALLS = (side: FloorSide) =>
-  `/analysis/calls?day=today&team=1${sideParam(side)}`;
+/** The calls of the day shown on the lead type shown: Calls lists both when none
+ *  is named. Its address knows today and yesterday; an older day has no list. */
+function callsOf(
+  side: FloorSide,
+  past: string | null,
+  outcome?: string,
+): string | null {
+  const day = !past
+    ? "today"
+    : past === shiftDay(indiaToday(), -1)
+      ? "yesterday"
+      : null;
+  return day
+    ? `/analysis/calls?day=${day}&team=1${sideParam(side)}${outcome ? `&outcome=${outcome}` : ""}`
+    : null;
+}
 
 /** An unexplained gap of an hour or more: red. */
 const isLongGap = (gap: SellerEffort["breaks"][number]) =>
@@ -226,8 +239,10 @@ function needs(
   counts: SideCounts | null,
   effort: Effort | null,
   stages: StageKeys | undefined,
+  past: string | null,
 ): Need[] {
   const day = teamDay(effort, side);
+  const unrecorded = callsOf(side, past, "no_recording");
   // Most urgent first (design-research piece 07): a customer who called and
   // wasn't called back, then promises already late, then new leads waiting.
   const list: Need[] = [
@@ -277,7 +292,7 @@ function needs(
           href: "/growth",
         }
       : null,
-    effort
+    effort && unrecorded
       ? {
           key: "recordings",
           // The side shown's own (owner, 4 Nov 2026, #174 #175: Inbound said 0
@@ -287,7 +302,7 @@ function needs(
           label: "Calls missing a recording",
           tone: "slate",
           // The very calls it counts, as Growth opens them.
-          href: `${CALLS(side)}&outcome=no_recording`,
+          href: unrecorded,
         }
       : null,
   ].filter((need): need is Need => !!need && need.count > 0);
@@ -299,12 +314,14 @@ function pages(
   counts: SideCounts | null,
   day: SideEffort | null,
   stages: StageKeys | undefined,
+  past: string | null,
 ): { leads: More[]; calls: More[]; speed: More[] } {
   const cold = side === "cold";
+  const when = past ? "that day" : "today";
   // Calls whose outcome the phone never told us are neither connected nor
   // not; each number opens the calls it counts (owner and Dipak, 2 Nov 2026).
   const unknown = day?.unknown ?? 0;
-  const calls = CALLS(side);
+  const list = (outcome?: string) => callsOf(side, past, outcome) ?? undefined;
   // A card whose stage the organisation doesn't have is left out, never "0".
   const has = (key: string | null | undefined) => !stages || !!key;
   return {
@@ -362,8 +379,8 @@ function pages(
         key: "tried",
         label: "Tried",
         value: count(day?.attempted),
-        href: calls,
-        help: "Calls made today",
+        href: list(),
+        help: `Calls made ${when}`,
       },
       unknown && day
         ? {
@@ -371,8 +388,8 @@ function pages(
             label: "Outcome known",
             value: shortCount(day.attempted - unknown),
             note: `${day.connected} connected · ${day.attempted - unknown - day.connected} not`,
-            href: `${calls}&outcome=known`,
-            help: "Calls whose outcome the phone told us today, and how many connected",
+            href: list("known"),
+            help: `Calls whose outcome the phone told us ${when}, and how many connected`,
           }
         : {
             key: "connected",
@@ -382,15 +399,15 @@ function pages(
               day && day.attempted
                 ? share(day.connected, day.attempted)
                 : undefined,
-            href: `${calls}&outcome=connected`,
-            help: "Calls answered today, and their share of the calls made",
+            href: list("connected"),
+            help: `Calls answered ${when}, and their share of the calls made`,
           },
       {
         key: "not_connected",
         label: "Not connected",
         value: day ? shortCount(day.attempted - day.connected - unknown) : null,
-        href: `${calls}&outcome=not_connected`,
-        help: "Calls nobody answered today",
+        href: list("not_connected"),
+        help: `Calls nobody answered ${when}`,
       },
       {
         key: "talk",
@@ -398,8 +415,8 @@ function pages(
         value: day
           ? talkOrDash(day.talk_seconds, day.talk_estimated_seconds, minutes)
           : null,
-        href: `${calls}&outcome=connected`,
-        help: "Time spent on answered calls today",
+        href: list("connected"),
+        help: `Time spent on answered calls ${when}`,
       },
     ],
     speed: [
@@ -1735,7 +1752,7 @@ function ExplainSheet({
   rate,
   sellers,
   worked: workedList,
-  calls,
+  past,
   tones,
   side,
 }: {
@@ -1752,7 +1769,8 @@ function ExplainSheet({
   rate: number;
   sellers: SellerEffort[];
   worked: SellerEffort[];
-  calls: string;
+  /** A chosen past day, or null for today. */
+  past: string | null;
   tones: ReturnType<typeof faceTones>;
   side: FloorSide;
 }) {
@@ -1775,49 +1793,55 @@ function ExplainSheet({
     .sort(
       (a, b) => sellerDay(b, side).attempted - sellerDay(a, side).attempted,
     );
+  const when = past ? "that day" : "today";
   const head: Record<
     Explaining,
-    { title: string; line: string; href: string; see: string }
+    // No way on where Calls has no list of an older day.
+    { title: string; line: string; href: string | null; see: string }
   > = {
     ring: {
       title: "Connected calls",
-      line: `${connected} of ${total} calls today were picked up.`,
-      href: `${calls}&outcome=connected`,
+      line: `${connected} of ${total} calls ${when} were picked up.`,
+      href: callsOf(side, past, "connected"),
       see: "See connected calls",
     },
     leads: {
       title: "Total leads",
-      line: `${day?.eligible ?? 0} leads open now or called today; ${day?.leads_attempted ?? 0} of them called today.`,
+      line: `${day?.eligible ?? 0} leads open now or called ${when}; ${day?.leads_attempted ?? 0} of them called ${when}.`,
       href: leadsHref(side, { tab: "all", stage: "open" }),
       see: "See open leads",
     },
     calls: {
       title: "Total calls",
-      line: `Every call the team made today: ${total}.`,
-      href: calls,
+      line: `Every call the team made ${when}: ${total}.`,
+      href: callsOf(side, past),
       see: "See all calls",
     },
     rate: {
       title: "Connection rate",
       line: `${Math.round(rate * 100)}% of calls were picked up (${connected} ÷ ${total}).`,
-      href: `${calls}&outcome=connected`,
+      href: callsOf(side, past, "connected"),
       see: "See connected calls",
     },
     sellers: {
       title: "Your team",
-      line: `${sellers.length} sellers on this side today.`,
+      line: `${sellers.length} sellers on this side ${when}.`,
       href: "/growth",
       see: "See team performance",
     },
     worked: {
-      title: "Worked today",
-      line: `${workedList.length} sellers have made calls today.`,
+      title: past ? "Worked that day" : "Worked today",
+      line: past
+        ? `${workedList.length} sellers made calls that day.`
+        : `${workedList.length} sellers have made calls today.`,
       href: "/growth",
       see: "See team performance",
     },
     notyet: {
-      title: "Not yet",
-      line: `${notYet.length} sellers have not made a call yet today.`,
+      title: past ? "No calls" : "Not yet",
+      line: past
+        ? `${notYet.length} sellers made no call that day.`
+        : `${notYet.length} sellers have not made a call yet today.`,
       href: "/growth",
       see: "See team performance",
     },
@@ -1902,14 +1926,14 @@ function ExplainSheet({
           </div>
           <dl className={styles.explainRows}>
             <div data-k="on">
-              <dt>Called today</dt>
+              <dt>{past ? "Called that day" : "Called today"}</dt>
               <dd>
                 {leadsCalled}
                 <small>{leadShare}%</small>
               </dd>
             </div>
             <div data-k="off">
-              <dt>Not called yet</dt>
+              <dt>{past ? "Not called" : "Not called yet"}</dt>
               <dd>
                 {leadsOpen - leadsCalled}
                 <small>{100 - leadShare}%</small>
@@ -1933,42 +1957,87 @@ function ExplainSheet({
           ))}
         </ul>
       )}
-      <Link
-        data-sx-feature="home_team_floor_close"
-        className={styles.explainSee}
-        href={h.href}
-        onClick={onClose}
-      >
-        {h.see}
-        <ChevronRight size={16} aria-hidden="true" />
-      </Link>
+      {h.href ? (
+        <Link
+          data-sx-feature="home_team_floor_close"
+          className={styles.explainSee}
+          href={h.href}
+          onClick={onClose}
+        >
+          {h.see}
+          <ChevronRight size={16} aria-hidden="true" />
+        </Link>
+      ) : null}
     </Sheet>
   );
 }
 
+/** How many days back the last day with calls is looked for: past a Sunday
+ *  and a holiday beside it. */
+const DAYS_LOOKED = 4;
+
+type LastDay = { side: FloorSide; day: string; effort: Effort };
+
+/** The last day before today with calls on the lead type shown: what today has
+ *  to beat before its first call. "wait" while it is read, null without one. */
+function useLastDay(side: FloorSide, on: boolean): LastDay | "wait" | null {
+  const today = indiaToday();
+  const [last, setLast] = useState<LastDay | "wait" | null>("wait");
+  useEffect(() => {
+    if (!on) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void (async () => {
+      for (let back = 1; back <= DAYS_LOOKED; back += 1) {
+        const day = shiftDay(today, -back);
+        const effort = await readEffort(1, signal, false, day);
+        if (signal.aborted) return;
+        if (teamDay(effort, side)?.attempted) {
+          setLast({ side, day, effort });
+          return;
+        }
+      }
+      setLast(null);
+    })().catch(() => {
+      // The line stands without that day.
+      if (!signal.aborted) setLast(null);
+    });
+    return () => controller.abort();
+  }, [on, side, today]);
+  return last && last !== "wait" && last.side !== side ? "wait" : last;
+}
+
 /** A day with no calls on the lead type shown: one line that says so and the
  *  one thing to do about it, in place of a ring at nought and a row of noughts
- *  (22 Dec 2026). Where the calls are when the other type has them (#174 #175). */
+ *  (22 Dec 2026). Where the calls are when the other type has them (#174 #175).
+ *  On a computer's New layout the card beside the money is taller than a line:
+ *  there today's shows how the last day went, in grey, until the first call. */
 function QuietDay({
   effort,
   side,
   past,
   at,
+  calm,
   onSide,
 }: {
   effort: Effort;
   side: FloorSide;
   past: boolean;
   at: number | undefined;
+  /** The New layout on a computer. */
+  calm: boolean;
   onSide: (side: FloorSide) => void;
 }) {
   const away = elsewhere(side, effort).replace(/^ · /, "");
   const other: Side = side === "cold" ? "inbound" : "cold";
+  const morning = calm && !past && !away;
+  const last = useLastDay(side, morning);
   return (
     <section
       className={styles.quietDay}
       data-side={side}
-      aria-label={`Today's calls, ${SIDE_WORD[side]}`}
+      data-last={!calm ? undefined : morning && last ? "" : "none"}
+      aria-label={`${past ? "The day's" : "Today's"} calls, ${SIDE_WORD[side]}`}
     >
       <span className={styles.quietDayIcon} aria-hidden="true">
         <Phone size={20} strokeWidth={2.2} />
@@ -1999,19 +2068,84 @@ function QuietDay({
           Who to call
         </Link>
       )}
+      {morning && last ? (
+        last === "wait" ? (
+          <div className={styles.quietLast} data-wait="" aria-hidden="true">
+            <span className={styles.quietLastDay} />
+            <dl>
+              {[0, 1, 2, 3].map((figure) => (
+                <div key={figure}>
+                  <dt />
+                  <dd />
+                </div>
+              ))}
+            </dl>
+            <div className={styles.calmMix} />
+          </div>
+        ) : (
+          <QuietLast last={last} />
+        )
+      ) : null}
     </section>
+  );
+}
+
+/** The last day with calls, as the day's own card draws it but without its
+ *  colours, so nobody reads it as today. Its name opens that day on Home. */
+function QuietLast({ last }: { last: LastDay }) {
+  const [, choose] = useHomeDay();
+  const day = teamDay(last.effort, last.side);
+  if (!day) return null;
+  const unknown = day.unknown ?? 0;
+  const missed = Math.max(0, day.attempted - day.connected - unknown);
+  const figures = [
+    ["Connected", count(day.connected)],
+    ["Calls tried", count(day.attempted)],
+    ["Not connected", count(missed)],
+    [
+      "Talk time",
+      talkOrDash(day.talk_seconds, day.talk_estimated_seconds, minutes),
+    ],
+  ];
+  return (
+    <div className={styles.quietLast}>
+      <button
+        data-sx-feature="home_team_floor_last_day"
+        type="button"
+        className={styles.quietLastDay}
+        onClick={() => choose(last.day)}
+      >
+        {dayName(last.day)}
+        <ChevronRight size={16} strokeWidth={2.25} aria-hidden="true" />
+      </button>
+      <dl>
+        {figures.map(([name, value]) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className={styles.calmMix} aria-hidden="true">
+        <i data-part="connected" style={{ flexGrow: day.connected }} />
+        <i data-part="missed" style={{ flexGrow: missed }} />
+        {unknown ? (
+          <i data-part="unknown" style={{ flexGrow: unknown }} />
+        ) : null}
+      </div>
+    </div>
   );
 }
 
 function FloorHero({
   effort,
   side,
-  past = false,
+  past,
 }: {
   effort: Effort | null;
   side: FloorSide;
-  /** A chosen past day: "No calls that day". */
-  past?: boolean;
+  /** A chosen past day ("No calls that day"), or null for today. */
+  past: string | null;
 }) {
   const day = teamDay(effort, side);
   // The counts' context: a new side or day fades its numbers in, a live update on
@@ -2028,18 +2162,20 @@ function FloorHero({
   // Worked first, each group in the engine's own order.
   const done = sellers.filter(worked);
   const ordered = [...done, ...sellers.filter((seller) => !worked(seller))];
-  const calls = CALLS(side);
   // owner 15 Nov: a tap explains, in a sheet; "See all" opens the full page.
   const [explain, setExplain] = useState<Explaining | null>(null);
   const flipping = Boolean(day && day.attempted);
   const showing = useRingTurn(flipping);
+  // An older day has no list of its own calls: Calls opens as it is.
+  const lists = (outcome: string) =>
+    callsOf(side, past, outcome) ?? "/analysis/calls";
   return (
     <section
       className={styles.hero}
       data-side={side}
       data-look="one"
       aria-busy={effort ? undefined : true}
-      aria-label={`Today's calls, ${SIDE_WORD[side]}`}
+      aria-label={`${past ? "The day's" : "Today's"} calls, ${SIDE_WORD[side]}`}
     >
       <div className={styles.ringSide}>
         <button
@@ -2173,7 +2309,7 @@ function FloorHero({
       <div className={styles.foot}>
         <Link
           data-sx-feature="home_contact_connected_open"
-          href={`${calls}&outcome=connected`}
+          href={lists("connected")}
         >
           <span className={styles.statName}>
             <ShareRing
@@ -2187,7 +2323,7 @@ function FloorHero({
         </Link>
         <Link
           data-sx-feature="home_contact_not_connected_open"
-          href={`${calls}&outcome=not_connected`}
+          href={lists("not_connected")}
         >
           <span className={styles.statName}>
             <ShareRing
@@ -2202,7 +2338,7 @@ function FloorHero({
         {unknown ? (
           <Link
             data-sx-feature="home_team_floor_unknown"
-            href={`${calls}&outcome=known`}
+            href={lists("known")}
             data-unknown=""
           >
             <span>Unknown</span>
@@ -2219,7 +2355,7 @@ function FloorHero({
         rate={rate}
         sellers={ordered}
         worked={done}
-        calls={calls}
+        past={past}
         tones={tones}
         side={side}
       />
@@ -2324,12 +2460,17 @@ function CalmNumbers({
   effort,
   side,
   calls,
+  chosenDay,
 }: {
   effort: Effort | null;
   side: FloorSide;
   calls: More[];
+  /** A chosen past day, or null for today. */
+  chosenDay: string | null;
 }) {
   const day = teamDay(effort, side);
+  const unsure = callsOf(side, chosenDay, "unknown");
+  const title = chosenDay ? dayName(chosenDay) : "Calling today";
   const pick = (key: string) => calls.find((figure) => figure.key === key);
   const tried = pick("tried");
   const tiles: More[] = [
@@ -2337,8 +2478,8 @@ function CalmNumbers({
       key: "connected",
       label: "Connected",
       value: count(day?.connected),
-      href: `${CALLS(side)}&outcome=connected`,
-      help: "Calls answered today",
+      href: callsOf(side, chosenDay, "connected") ?? undefined,
+      help: `Calls answered ${chosenDay ? "that day" : "today"}`,
     },
     ...(tried ? [{ ...tried, label: "Calls tried" }] : []),
     ...(["not_connected", "talk"] as const)
@@ -2349,9 +2490,9 @@ function CalmNumbers({
   const missed = day ? Math.max(0, day.attempted - day.connected - unknown) : 0;
   const sideName = SIDE_WORD[side];
   return (
-    <section className={styles.calmBoard} aria-label="Calling today">
+    <section className={styles.calmBoard} aria-label={title}>
       <header className={styles.calmBoardHead}>
-        <h3>Calling today</h3>
+        <h3>{title}</h3>
         <span>
           {sideName}
           {day && day.attempted
@@ -2359,21 +2500,42 @@ function CalmNumbers({
             : null}
         </span>
       </header>
-      <ul className={styles.calmNumbers} aria-label="Today's numbers">
-        {tiles.map((tile) => (
-          <li key={tile.key}>
-            <Link
-              data-sx-feature="home_team_numbers_tile_open"
-              className={styles.calmTile}
-              href={tile.href ?? "/analysis/calls"}
-              title={tile.help}
-              data-tile={tile.key}
-            >
+      <ul
+        className={styles.calmNumbers}
+        aria-label={chosenDay ? "The day's numbers" : "Today's numbers"}
+      >
+        {tiles.map((tile) => {
+          const inside = (
+            <>
               <small>{tile.label}</small>
               <b>{tile.value ?? <Wait />}</b>
-            </Link>
-          </li>
-        ))}
+            </>
+          );
+          return (
+            <li key={tile.key}>
+              {tile.href ? (
+                <Link
+                  data-sx-feature="home_team_numbers_tile_open"
+                  className={styles.calmTile}
+                  href={tile.href}
+                  title={tile.help}
+                  data-tile={tile.key}
+                >
+                  {inside}
+                </Link>
+              ) : (
+                // An older day: Calls has no list of it to open.
+                <span
+                  className={styles.calmTile}
+                  title={tile.help}
+                  data-tile={tile.key}
+                >
+                  {inside}
+                </span>
+              )}
+            </li>
+          );
+        })}
       </ul>
       <div
         className={styles.calmMix}
@@ -2390,11 +2552,11 @@ function CalmNumbers({
           </>
         ) : null}
       </div>
-      {unknown ? (
+      {unknown && unsure ? (
         <Link
           data-sx-feature="home_team_floor_calls_whose_outcome_the"
           className={styles.calmUnknown}
-          href={`${CALLS(side)}&outcome=unknown`}
+          href={unsure}
           title="Calls whose outcome the phone never sent back"
         >
           {unknown} with no outcome yet
@@ -2404,6 +2566,53 @@ function CalmNumbers({
     </section>
   );
 }
+
+const SELLER_HEADS = (
+  <thead>
+    <tr>
+      <th scope="col">Seller</th>
+      <th scope="col">Call mix</th>
+      <th scope="col">Tried</th>
+      <th scope="col">Connected</th>
+      <th scope="col">Picked up</th>
+      <th scope="col">Talk</th>
+    </tr>
+  </thead>
+);
+
+/** The sellers' table on its way: its heads and rows where they will be. */
+function CalmSellersWait() {
+  return (
+    <div className={styles.calmSellers} aria-busy="true">
+      <table className={styles.calmTable} data-wait="" aria-hidden="true">
+        {SELLER_HEADS}
+        <tbody>
+          {["44%", "56%", "38%", "50%"].map((width) => (
+            <tr key={width}>
+              <th scope="row">
+                <span className={styles.calmWho}>
+                  <span className={styles.rowFace}>
+                    <Wait />
+                  </span>
+                  <span style={{ width }}>
+                    <Wait />
+                  </span>
+                </span>
+              </th>
+              {SELLER_NUMBERS.map((number) => (
+                <td key={number}>
+                  <Wait />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+const SELLER_NUMBERS = ["mix", "tried", "connected", "share", "talk"];
 
 /** Each seller on a computer, the New layout (owner's pick A): one plain
  *  table, the busiest first; who hasn't started sits at its foot with a way
@@ -2419,7 +2628,7 @@ function CalmSellers({
   me: string | null;
   chosenDay?: string | null;
 }) {
-  if (!effort) return <div className={styles.loading} aria-busy="true" />;
+  if (!effort) return <CalmSellersWait />;
   const sellers = [...effort.sellers].sort(
     (a, b) => sellerDay(b, side).attempted - sellerDay(a, side).attempted,
   );
@@ -2448,16 +2657,7 @@ function CalmSellers({
     <div className={styles.calmSellers}>
       {rows.length ? (
         <table className={styles.calmTable}>
-          <thead>
-            <tr>
-              <th scope="col">Seller</th>
-              <th scope="col">Call mix</th>
-              <th scope="col">Tried</th>
-              <th scope="col">Connected</th>
-              <th scope="col">Picked up</th>
-              <th scope="col">Talk</th>
-            </tr>
-          </thead>
+          {SELLER_HEADS}
           <tbody>
             {rows.map((seller) => {
               const day = sellerDay(seller, side);
@@ -2583,8 +2783,8 @@ function FloorBody({
   chosenDay?: string | null;
 }) {
   const day = teamDay(effort, side);
-  const figures = pages(side, counts, day, stages);
-  const waiting = needs(side, counts, effort, stages);
+  const figures = pages(side, counts, day, stages, chosenDay);
+  const waiting = needs(side, counts, effort, stages, chosenDay);
   // The server says when its numbers are as of (its end), so the time survives
   // any cache and changes whenever they are read again.
   const at = effort ? Date.parse(effort.end) : undefined;
@@ -2640,10 +2840,16 @@ function FloorBody({
                 side={side}
                 past={Boolean(chosenDay)}
                 at={calm ? undefined : at}
+                calm={calm}
                 onSide={onSide}
               />
             ) : calm ? (
-              <CalmNumbers effort={effort} side={side} calls={figures.calls} />
+              <CalmNumbers
+                effort={effort}
+                side={side}
+                calls={figures.calls}
+                chosenDay={chosenDay}
+              />
             ) : (
               <TopDeck
                 label="The team's numbers"
@@ -2651,13 +2857,9 @@ function FloorBody({
                 panels={[
                   {
                     key: "today",
-                    label: "Today",
+                    label: chosenDay ? dayName(chosenDay) : "Today",
                     content: (
-                      <FloorHero
-                        effort={effort}
-                        side={side}
-                        past={Boolean(chosenDay)}
-                      />
+                      <FloorHero effort={effort} side={side} past={chosenDay} />
                     ),
                   },
                   {

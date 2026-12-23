@@ -28,6 +28,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type RefObject,
 } from "react";
 
@@ -100,6 +101,8 @@ export function screenMove(
 export const SCREEN_GOING_EVENT = "sx:screen-going";
 /** Asks the frame to give the page back: a press that never became a tap. */
 export const SCREEN_BACK_EVENT = "sx:screen-back";
+/** Says a press became a tap: its click came. */
+const SCREEN_TAKEN_EVENT = "sx:screen-taken";
 /** Said once a screen's motion ends. Its fixed bars only reach their place
  *  then: while the page moves it holds them, so the corner cards measure the
  *  bars again (Redmi QA on production, 13 Nov 2026: "Finish setting up" sat
@@ -174,7 +177,7 @@ export function moveScreen(
   return true;
 }
 
-let pressed: { to: string; timer: number } | null = null;
+let pressed: { to: string; timer: number; holds: boolean } | null = null;
 
 /**
  * A press began on a link to `to` (pointer down): its outline shows now, so
@@ -185,11 +188,14 @@ let pressed: { to: string; timer: number } | null = null;
 export function pressScreen(from: string, to: string): boolean {
   if (pressed?.to === to) return true;
   releasePress();
-  if (!moveScreen(() => {}, from, to)) return false;
+  if (!screenMove(from, to)) return false;
+  // Noted before the frame draws: useScreenHeld answers from it.
   pressed = {
     to,
     timer: window.setTimeout(() => releasePress(to), SCREEN_PRESS_HOLD_MS),
+    holds: wide(),
   };
+  moveScreen(() => {}, from, to);
   return true;
 }
 
@@ -198,6 +204,7 @@ export function takePress(to: string): boolean {
   if (pressed?.to !== to) return false;
   window.clearTimeout(pressed.timer);
   pressed = null;
+  window.dispatchEvent(new Event(SCREEN_TAKEN_EVENT));
   return true;
 }
 
@@ -209,6 +216,28 @@ export function releasePress(to?: string) {
   pressed = null;
   window.dispatchEvent(
     new CustomEvent<string>(SCREEN_BACK_EVENT, { detail: back }),
+  );
+}
+
+const onHeld = (change: () => void) => {
+  const said = [SCREEN_GOING_EVENT, SCREEN_TAKEN_EVENT, SCREEN_BACK_EVENT];
+  for (const name of said) window.addEventListener(name, change);
+  return () => {
+    for (const name of said) window.removeEventListener(name, change);
+  };
+};
+
+/**
+ * On a computer, true from the press on a link until its click (or until the
+ * press is let go). The sidebar's list changes with the area, so it waits for
+ * the click: a row that left the list under the pointer took the click with
+ * it, and the page never opened.
+ */
+export function useScreenHeld(): boolean {
+  return useSyncExternalStore(
+    onHeld,
+    () => pressed?.holds === true,
+    () => false,
   );
 }
 

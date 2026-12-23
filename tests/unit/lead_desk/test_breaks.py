@@ -1,6 +1,7 @@
 """A seller's breaks between calls (owner and Dipak, 30 Oct 2026, Leads redesign
 section 6: "Your 3 longest breaks today"; a gap that isn't a set break shows red)."""
 
+from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
 
 from ac_platform.lead_desk import breaks
@@ -82,6 +83,17 @@ def test_a_night_a_day_off_or_no_work_hours_is_never_a_break() -> None:
     # A minute or less between dials is not a break.
     close = [phone(11, 0, 60), phone(11, 1, 60)]
     assert breaks.longest(breaks.day_gaps(DAY, close, TEAM, at(11, 2))) == []
+
+
+def test_a_company_day_off_has_no_breaks_like_a_weekly_day_off() -> None:
+    calls = [phone(10, 30, 600), phone(12, 0, 300)]
+    closed = replace(TEAM, days_off=(DAY,))
+    assert breaks.working_day(DAY, calls, closed, at(16)) is None
+    assert breaks.set_breaks(DAY, closed) == []
+    assert breaks.day_gaps(DAY, calls, closed, at(16)) == []
+    # Another day off leaves this one as it is.
+    other = replace(TEAM, days_off=(DAY + timedelta(days=1),))
+    assert breaks.day_gaps(DAY, calls, other, at(16)) == breaks.day_gaps(DAY, calls, TEAM, at(16))
 
 
 def test_an_app_call_makes_its_gaps_approximate() -> None:

@@ -105,3 +105,19 @@ describe("one salesperson", () => {
     expect(personTitle("gone", null)).toBe("Salesperson");
   });
 });
+
+describe("a report without its dates", () => {
+  it("shows the person and leaves the line of dates out", async () => {
+    await show("p1");
+    expect(host.textContent).toContain("Leads that came 1 Jan to 31 Mar");
+    await draw(
+      <PersonPage
+        person="p1"
+        report={{ ...report, period: { ...report.period, start: "", end: "" } }}
+        filters={NO_FILTERS}
+      />,
+    );
+    expect(host.textContent).toContain("Meera Sample");
+    expect(host.textContent).not.toContain("Leads that came");
+  });
+});

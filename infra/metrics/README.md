@@ -37,12 +37,20 @@ After each export, `ac-budget-alerts --apply` reads the store (production only u
 
 - **Owner task.** It keeps one AC Pulse task for the owner while a budget is at least 80% used or any call is waiting for budget. The task holds the one-click raise link, and it closes itself once usage is back under 80% with nothing waiting. Pulse is written only through `pulse.task_save` and `pulse.task_move`.
 - **Telegram.** It sends the owner one Telegram line when an alert opens or gets worse, also while
-  Pulse can't be reached; then there is no task.
+  Pulse can't be reached; the task then follows.
 - **Ceiling changes.** It sends the owner one Telegram line (through `ac-notify-owner`) for each change of the AI budget ceiling or period in Admin. Cap raises send nothing.
 - **Calls that need a look (22 Dec 2026).** One more Pulse task and one Telegram line while calls
   stopped before their report in the last day, are still running after 20 minutes, or have a report
   without coaching scores after 30. More of them later get at most one line an hour. Counts only;
   the link opens Admin's health page.
+
+**When Pulse or Telegram is away.** Each gets 30 seconds to answer; longer counts as away.
+
+- What Pulse missed is kept in the state file and done once, by the next run that reaches it, as the
+  alerts stand by then: a task that is due again isn't closed, and one that is over isn't opened.
+- A line counts as told only when `ac-notify-owner` says `sent` (it says `not sent` when Telegram
+  didn't take it). Until then every run sends it again, with that run's numbers, and a line for an
+  alert that is over is dropped.
 
 State lives in `/var/lib/ac-budget-alerts/state.json` and the log in `/var/log/ac-budget-alerts.log`.
 

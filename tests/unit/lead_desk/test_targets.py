@@ -4,6 +4,7 @@ and scenarios 7 to 9), with seeded property checks."""
 from __future__ import annotations
 
 import random
+from dataclasses import replace
 from datetime import datetime, time, timedelta
 
 import pytest
@@ -63,6 +64,32 @@ def test_no_pace_before_work_on_a_day_off_and_full_after_work() -> None:
     sunday = WED + timedelta(days=4)
     assert pace("day", DEFAULT_HOURS, at(sunday, 12)) == 0
     assert not progress([], [Target("calls", "day", 40)], DEFAULT_HOURS, at(sunday, 12))[0].behind
+
+
+def test_a_company_day_off_is_no_work_day_for_the_pace() -> None:
+    monday = WED - timedelta(days=2)
+    tuesday = WED - timedelta(days=1)
+    closed = replace(DEFAULT_HOURS, days_off=(monday.date(),))
+    # The day itself asks for nothing, and the week has not begun.
+    assert pace("day", closed, at(monday, 15)) == 0
+    assert pace("week", closed, at(monday, 20)) == 0
+    # Tuesday is the first of five work days: 40 minutes into it is 40 of 5 x 540 minutes.
+    assert pace("day", closed, at(tuesday, 14, 30)) == pytest.approx(0.5)
+    assert pace("week", closed, at(tuesday, 10, 40)) == pytest.approx(40 / 540 / 5)
+    calls = [Target("calls", "week", 300)]
+    assert not progress([], calls, closed, at(tuesday, 10, 40))[0].behind
+    # By Saturday evening the whole target is due, as in any week.
+    assert pace("week", closed, at(WED + timedelta(days=3), 19)) == 1
+    # A day off on the weekly day off takes nothing away, and one next week not from this one.
+    sunday = WED + timedelta(days=4)
+    for elsewhere in (sunday, sunday + timedelta(days=1)):
+        same = replace(DEFAULT_HOURS, days_off=(elsewhere.date(),))
+        assert pace("week", same, at(WED, 19)) == pace("week", DEFAULT_HOURS, at(WED, 19))
+    # A week with nobody at work asks for nothing at all.
+    away = replace(
+        DEFAULT_HOURS, days_off=tuple((monday + timedelta(days=n)).date() for n in range(6))
+    )
+    assert pace("week", away, at(WED, 19)) == 0
 
 
 def test_only_the_period_counts() -> None:

@@ -180,8 +180,12 @@ export function NeedsNow({
       </div>
       {!settled ? (
         <div className={styles.ghost} aria-hidden="true">
-          <i />
-          <span>
+          <span className={styles.ghostStrip}>
+            <i />
+            <i />
+            <i />
+          </span>
+          <span className={styles.ghostRest}>
             <i />
             <i />
             <i />

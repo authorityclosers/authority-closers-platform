@@ -82,9 +82,11 @@
   cursor: default;
 }
 
+/* The New layout keeps the bell in a slot whose words never wrap; here they do. */
 .group {
   display: grid;
   gap: 8px;
+  white-space: normal;
 }
 
 /* sx-redesign board pick A (owner, 21 Nov 2026): one white radius-22 card

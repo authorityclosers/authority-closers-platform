@@ -27,7 +27,6 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   useEffect,
-  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -39,24 +38,24 @@ import { displayName } from "../display-name";
 import { keepOnEntry, onEntry } from "../leads/notes/left-at";
 import { SlideText } from "../report-library/call-parts";
 import { SignedOutWelcome } from "../shell/signed-out-welcome";
+import { markStep } from "../shell/step-back";
 import { DidntLoad } from "../ui/didnt-load";
 import { tick } from "../ui/haptics";
 import { Avatar, Empty, PageHeader } from "../ui/kit";
 import { useWorkspaceAccess } from "../workspace-access";
 import {
   agoWords,
-  filtersFrom,
   inOrder,
   KIND_KEPT,
   leadsText,
   leakageHref,
   money,
-  putFilters,
   salesWords,
   useLeakage,
   wholeNumber,
   type LeakageFilterValues,
 } from "./leakage-client";
+import { useLeakageFilters } from "./leakage-filters";
 import { LeakageFilters } from "./leakage-page-filters";
 import styles from "./leakage-page.module.css";
 import { DryPipe, LeakingPipe, StillPipe } from "./leakage-pipe";
@@ -74,8 +73,8 @@ import {
   reasonWords,
 } from "./leakage-words";
 import {
-  dateOf,
-  doingOf,
+  fromTo,
+  leadsHref,
   overWords,
   personSentence,
   quietWords,
@@ -252,11 +251,10 @@ function Hero({
   onBasis: () => void;
 }) {
   const { headline, period } = report;
-  const over = (
-    <p className={styles.range}>
-      Leads that came {dateOf(period.start)} to {dateOf(period.end)}
-    </p>
-  );
+  const time = fromTo(period);
+  const over = time ? (
+    <p className={styles.range}>Leads that came {time}</p>
+  ) : null;
   if (headline.state === "money" && headline.amount !== null)
     return (
       <section className={styles.hero} aria-label="How much more is possible">
@@ -449,7 +447,7 @@ function RightNow({
               {/* On a phone only a tile of a whole line has room for it. */}
               <Link
                 className={styles.nowDo}
-                href={doingOf(item.key, true, report)[0]?.href ?? list}
+                href={leadsHref(item.key, filters) ?? list}
                 data-sx-feature="leakage_now_do"
                 onClick={() => tick()}
               >
@@ -772,14 +770,11 @@ export function LeakageView({
   report,
   filters,
   onFilters,
-  onAgain,
   basisOpen = false,
 }: {
   report: LeakageReport;
   filters: LeakageFilterValues;
   onFilters: (next: LeakageFilterValues) => void;
-  /** Read again: the report's own rules were changed. */
-  onAgain: () => void;
   basisOpen?: boolean;
 }) {
   const [asked, setAsked] = useState(() => onEntry(KIND_KEPT));
@@ -861,7 +856,6 @@ export function LeakageView({
           report={report}
           open={basis}
           onClose={() => setBasis(false)}
-          onChanged={onAgain}
         />
       )}
     </div>
@@ -974,11 +968,25 @@ export function LeakageSkeleton() {
 
 function Report() {
   const params = useSearchParams();
-  const filters = useMemo(() => filtersFrom(params), [params]);
+  const [filters, setFilters] = useLeakageFilters();
   const reason = params.get("reason");
   const now = params.get("now") === "1";
   const person = params.get("seller") === "1" ? filters.person : null;
   const read = useLeakage(filters);
+  // A reason and a person are pages of their own on this address: each is a
+  // step for the app's own Back, as another address would be (step-back.ts).
+  // The same page for everyone again takes its own place.
+  const here = params.toString();
+  const page = JSON.stringify([reason, now, person]);
+  const marked = useRef<string | null>(null);
+  useEffect(() => {
+    markStep(marked.current === page);
+    marked.current = page;
+  }, [here, page]);
+  // Another company was chosen while one salesperson's leads showed: this one
+  // shows everyone's.
+  if (read.unknown)
+    setFilters({ ...filters, person: null, course: null, source: null });
   // The last report of any filter names the people while the next is read.
   const [last, setLast] = useState<LeakageReport | null>(null);
   if (read.report && read.report !== last) setLast(read.report);
@@ -1033,7 +1041,7 @@ function Report() {
           report={known}
           value={filters}
           busy={read.busy && !read.report}
-          onChange={putFilters}
+          onChange={setFilters}
         />
       ) : read.failed ? null : (
         <FiltersRoom />
@@ -1055,8 +1063,7 @@ function Report() {
         <LeakageView
           report={read.report}
           filters={filters}
-          onFilters={putFilters}
-          onAgain={read.again}
+          onFilters={setFilters}
           basisOpen={params.get("basis") === "1"}
         />
       ) : read.failed ? null : (

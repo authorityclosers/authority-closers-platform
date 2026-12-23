@@ -100,3 +100,50 @@ it("offers no filter that has nothing to choose from", async () => {
   expect(host.textContent).not.toContain("Everyone");
   expect(button("Course and source")).toBeUndefined();
 });
+
+it("opens the dates that count again, to change one of them", async () => {
+  await draw({ period: "custom", start: "2026-09-01", end: "2026-09-30" });
+  const press = (part: string) =>
+    act(async () =>
+      document
+        .querySelector<HTMLElement>(
+          `[data-sx-feature="leakage_filters_period"]${part}`,
+        )!
+        .click(),
+    );
+  await press("");
+  await press('[data-sx-value="custom"]');
+  const days = () => [
+    ...document.querySelectorAll<HTMLInputElement>('input[type="date"]'),
+  ];
+  for (let turn = 0; turn < 40 && !days().length; turn += 1)
+    await act(async () => new Promise((done) => setTimeout(done, 20)));
+  expect(days().map((day) => day.value)).toEqual(["2026-09-01", "2026-09-30"]);
+});
+
+it("lets today be picked from midnight on in India", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    // Half past one at night on the 23rd in India; the server's clock says the 22nd.
+    vi.setSystemTime(new Date("2026-12-22T20:00:00Z"));
+    await draw({}, { ...withAmounts, now: "2026-12-22T20:00:00Z" });
+    const press = (part: string) =>
+      act(async () =>
+        document
+          .querySelector<HTMLElement>(
+            `[data-sx-feature="leakage_filters_period"]${part}`,
+          )!
+          .click(),
+      );
+    await press("");
+    await press('[data-sx-value="custom"]');
+    const days = () => [
+      ...document.querySelectorAll<HTMLInputElement>('input[type="date"]'),
+    ];
+    for (let turn = 0; turn < 40 && !days().length; turn += 1)
+      await act(async () => new Promise((done) => setTimeout(done, 20)));
+    expect(days().at(-1)!.max).toBe("2026-12-23");
+  } finally {
+    vi.useRealTimers();
+  }
+});

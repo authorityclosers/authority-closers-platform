@@ -173,8 +173,8 @@
 /* Tinted badges mix their text toward the ink so 12 px text keeps 4.5:1 on
    any surface, in both themes (axe, 11 Oct). */
 .badge[data-tone="info"] {
-  background: color-mix(in oklab, var(--sx-info) 13%, transparent);
-  color: color-mix(in oklab, var(--sx-info) 74%, var(--sx-ink));
+  background: color-mix(in oklab, var(--sx-tone-info) 13%, transparent);
+  color: color-mix(in oklab, var(--sx-tone-info) 74%, var(--sx-ink));
 }
 
 .badge[data-tone="good"] {

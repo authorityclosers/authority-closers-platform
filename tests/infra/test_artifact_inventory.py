@@ -52,14 +52,41 @@ def replies(*pages: list[dict]):
     return iter(chain(pages, repeat(pages[-1])))
 
 
-def read(pages, monkeypatch, *, reader=READER, operation="admission"):
+def read(pages, monkeypatch, *, reader=READER, operation="admission", **also):
     monkeypatch.setattr(reader["time"], "sleep", lambda _: None)
     return reader["read_inventory"](
         "/fixture/gh",
         "fixture/repository",
         operation,
         fetch=lambda: json.dumps(next(pages)),
+        **also,
     )
+
+
+def test_a_bundle_this_job_deleted_may_linger_in_the_list(monkeypatch) -> None:
+    # 23 Dec 2026: the first sweep after a delete still showed the row, so every
+    # later sweep missed a "known" artifact and three good builds were refused.
+    kept = [artifact(identity) for identity in range(201, 0, -1) if identity != 150]
+    lingering = complete_pages([artifact(identity) for identity in range(201, 0, -1)])
+    gone = complete_pages(kept)
+    with pytest.raises(ValueError, match="exhausted"):
+        read(replies(lingering, gone), monkeypatch, operation="final")
+    assert read(replies(lingering, gone), monkeypatch, operation="final", removed=[150]) == kept
+    # A row that slipped between two pages while the list shifted: one more pair.
+    shifted = [
+        {"total_count": 201, "artifacts": lingering[0]["artifacts"]},
+        {"total_count": 200, "artifacts": kept[100:200]},
+    ]
+    result = read(replies(shifted, gone), monkeypatch, operation="final", removed=[150])
+    assert result == kept
+    # Any other loss is still refused.
+    with pytest.raises(ValueError, match="exhausted"):
+        read(
+            replies(complete_pages(kept), complete_pages(kept[:-1])),
+            monkeypatch,
+            operation="final",
+            removed=[150],
+        )
 
 
 def test_persistent_count_gap_requires_two_complete_identical_sweeps(

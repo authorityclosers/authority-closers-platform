@@ -17,6 +17,7 @@ import { useEffect, useId, useState } from "react";
 import {
   REMINDER_PRESETS,
   isReminderPreset,
+  lastReminderDay,
   presetTime,
   readLocal,
   reminderWords,
@@ -77,6 +78,9 @@ export function ReminderTime({
   const current = now();
   const at = reminderAt(pick, custom, current, hours) ?? other;
   const past = !!at && at.getTime() < current.getTime() - 30_000;
+  // A typed date can pass the field's own end, and not every phone keeps to it.
+  const last = lastReminderDay(current);
+  const far = !!at && at > new Date(`${last}T23:59:59`);
   const picked = splitLocal(readLocal(custom) ?? presetTime("hour", current));
   const today = splitLocal(current).date;
 
@@ -118,7 +122,7 @@ export function ReminderTime({
           onClick={() => {
             // Opens on the time now shown, so a small change is one tap.
             const start = splitLocal(
-              at && !past ? at : presetTime("hour", current),
+              at && !past && !far ? at : presetTime("hour", current),
             );
             choose(start.date, start.time);
           }}
@@ -135,6 +139,7 @@ export function ReminderTime({
               type="date"
               value={picked.date}
               min={today}
+              max={last}
               onChange={(event) => {
                 if (event.target.value) choose(event.target.value, picked.time);
               }}
@@ -155,7 +160,7 @@ export function ReminderTime({
       {at ? (
         <p
           className={styles.result}
-          data-past={past || undefined}
+          data-past={past || far || undefined}
           role="status"
           aria-live="polite"
         >
@@ -164,6 +169,8 @@ export function ReminderTime({
           </span>
           {past ? (
             <span>That time has passed. Pick a later one.</span>
+          ) : far ? (
+            <span>That’s more than a year ahead. Pick an earlier one.</span>
           ) : (
             <span>
               Reminds you <strong>{reminderWords(at, current)}</strong>

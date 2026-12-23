@@ -13,6 +13,8 @@ import {
   checkLines,
   checksTitle,
   doingOf,
+  fromTo,
+  leadsHref,
   groupNames,
   leadsPartWords,
   overWords,
@@ -21,6 +23,7 @@ import {
   reasonStory,
   resultWords,
   mixWords,
+  nowStory,
   quietStory,
   valuePartWords,
   wonWhen,
@@ -426,6 +429,44 @@ describe("one lead as proof", () => {
     expect(plain(way.clock)).toBe("The clock started 3 Feb, 10:00 am");
   });
 
+  it("leaves out a moment the answer doesn't have", () => {
+    const bare = {
+      ...lead,
+      arrived_at: "",
+      counts_from: null,
+      at: null,
+      result_at: null,
+    };
+    expect(wayOf(bare, "late_first_call", { asOf })).toMatchObject({
+      from: null,
+      to: null,
+      clock: null,
+    });
+    expect(wayOf(bare, "gone_quiet", { now: true, asOf })).toMatchObject({
+      from: null,
+      wait: null,
+      to: { word: "Now", at: null },
+    });
+    const none = { ...quarter, start: "", end: "" };
+    expect(fromTo(none)).toBeNull();
+    expect(leadsPartWords(reason(), none)[0]).toBe(
+      "240 leads. That is 80 a month.",
+    );
+    expect(
+      ratePartWords(
+        reason(),
+        { withIt: "Late", without: "In time" },
+        { ...basis, start: "", end: "" },
+      ).at(-1),
+    ).toBe("Each lead had 30 days to buy.");
+    expect(
+      nowStory(
+        { key: "gone_quiet", leads: 2, from_file: 0, oldest_at: "?" },
+        "gone_quiet",
+      ),
+    ).not.toContain("oldest");
+  });
+
   it("says that a promised call never came", () => {
     expect(
       wayOf({ ...lead, figure: null }, "missed_promise", { asOf }).to?.word,
@@ -460,5 +501,53 @@ describe("what to do", () => {
       can_manage: false,
     } as never);
     expect(other.map((doing) => doing.key)).toEqual(["now"]);
+  });
+
+  const everyone = { person: null, course: null, source: null };
+
+  it("opens All Leads for the leads that wait, not today's calls", () => {
+    const all = "/leads?tab=all&stage=open&view=all";
+    expect(leadsHref("unassigned", everyone)).toBe(
+      `${all}&who=unassigned&side=inbound`,
+    );
+    expect(leadsHref("no_next_step", everyone)).toBe(
+      `${all}&due=none&side=inbound`,
+    );
+    expect(leadsHref("missed_promise", everyone)).toBe(
+      `${all}&due=late&side=inbound`,
+    );
+  });
+
+  it("starts calling with the ones nobody called yet", () => {
+    expect(leadsHref("never_called", everyone)).toBe(
+      "/leads?view=to_call&contact=never&side=inbound",
+    );
+  });
+
+  it("keeps the person and the course the report is about", () => {
+    expect(
+      leadsHref("no_next_step", {
+        ...everyone,
+        person: "made-up-person",
+        course: "Evening & weekend",
+      }),
+    ).toBe(
+      "/leads?tab=all&stage=open&view=all&due=none&side=inbound&who=team&seller=made-up-person&interest=Evening+%26+weekend",
+    );
+  });
+
+  it("has no door into Leads where Leads can't show the same leads", () => {
+    expect(leadsHref("gone_quiet", everyone)).toBeNull();
+    expect(leadsHref("recovery", everyone)).toBeNull();
+    const source = { ...everyone, source: "Made-up fair" };
+    expect(leadsHref("no_next_step", source)).toBeNull();
+    expect(
+      doingOf(
+        "never_called",
+        true,
+        { act_now: waits, can_manage: true } as never,
+        source,
+      ).map((doing) => doing.key),
+    ).toEqual(["lead_rules"]);
   });
 });

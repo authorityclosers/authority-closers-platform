@@ -85,6 +85,17 @@ it("keeps what else the entry holds, and one number for one page", () => {
   });
 });
 
+it("stays the same step when the page takes its own entry's place", () => {
+  markStep();
+  window.history.replaceState({ __NA: true }, "", "/reports?mine=1");
+  markStep(true);
+  expect(window.history.state).toEqual({ __NA: true, [STEP_KEY]: 1 });
+  expect(cameFromTheApp()).toBe(false);
+  window.history.pushState({ __NA: true }, "", "/coaching");
+  markStep();
+  expect(window.history.state).toEqual({ __NA: true, [STEP_KEY]: 2 });
+});
+
 it("stays the visit's first page after going up in its place", () => {
   markStep();
   const replace = vi.fn(() => {

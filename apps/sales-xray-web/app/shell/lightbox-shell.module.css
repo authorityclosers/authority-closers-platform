@@ -1322,6 +1322,7 @@
   align-items: center;
   gap: 6px;
   padding: 0 12px 0 10px;
+  border: 0;
   border-radius: var(--lx-radius-pill);
   background: var(--lx-teal);
   color: var(--lx-on-teal);

@@ -18,6 +18,7 @@ industry figure or a guess."""
 from __future__ import annotations
 
 import gc
+import logging
 from collections import Counter, defaultdict
 from collections.abc import Hashable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
@@ -47,10 +48,13 @@ from ac_platform.lead_desk.leakage.judge import (
     WEAK,
     Judged,
     category_of,
+    fault,
     first_call_with,
     judge,
     rank,
 )
+
+log = logging.getLogger(__name__)
 
 IST: Final = work_hours.IST
 MONTH: Final = 30
@@ -325,11 +329,11 @@ def work(
     paths = list({path.lead_id: path for path in paths}.values())  # each lead once
     real = [path for path in paths if path.valid]
     judged: list[tuple[LeadPath, Judged, bool]] = []
+    due = now - window
     for path in real:
-        over = path.arrived_at + window
-        finished = over <= now
-        stood = as_of(path, over) if finished else path
-        judged.append((path, judge(stood, rules, over if finished else now), finished))
+        finished = path.arrived_at <= due
+        at = path.arrived_at + window if finished else now
+        judged.append((path, _judged(path, rules, at, finished=finished), finished))
     _whole_company(judged)
     cases = [Case(path, found, finished, cause_of(found)) for path, found, finished in judged]
     measured, cohort = _measured(cases, now, window)
@@ -361,6 +365,25 @@ def work(
     for reason, found in tried.items():
         worked.estimates[reason] = _estimate(found, reason in clear, worked)
     return worked
+
+
+def _judged(path: LeadPath, rules: Rules, at: datetime, *, finished: bool) -> Judged:
+    """One lead judged at ``at``; once its time to buy is over, as it stood then. A lead that
+    cannot be judged takes nothing down with it. It stays a lead, with its result and its sale,
+    so every total is still the company's own; only a comparison has it on neither side."""
+    stood = path
+    try:
+        if finished:
+            stood = as_of(path, at)
+        return judge(stood, rules, at)
+    except Exception as error:  # noqa: BLE001 - whatever is wrong with it, it is one lead
+        log.error(
+            "leakage: lead %s could not be judged: %s",
+            path.lead_id,
+            fault(error),
+            extra={"lead": path.lead_id},
+        )
+        return Judged(stood, {}, {}, None)
 
 
 def _measured(cases: Sequence[Case], now: datetime, window: timedelta) -> tuple[Span, list[Case]]:
@@ -879,7 +902,19 @@ def waiting(
     """Open leads somebody should act on now, each under the first thing it waits for."""
     found: dict[view.NowKey, list[LeadPath]] = {key: [] for key in NOW_KEYS}
     for path in paths:
-        if path.result == "open" and (key := waits_for(path, rules, now)) is not None:
+        if path.result != "open":
+            continue
+        try:
+            key = waits_for(path, rules, now)
+        except Exception as error:  # noqa: BLE001 - as in _judged
+            log.error(
+                "leakage: what lead %s waits for could not be told: %s",
+                path.lead_id,
+                fault(error),
+                extra={"lead": path.lead_id},
+            )
+            continue
+        if key is not None:
             found[key].append(path)
     return found
 
@@ -1358,7 +1393,9 @@ def won_back(worked: Worked) -> list[tuple[LeadPath, str]]:
             continue
         if worked.person is not None and path.owner != worked.person:
             continue
-        judged = case.judged if not case.finished else judge(path, worked.rules, worked.now)
+        judged = case.judged
+        if case.finished:
+            judged = _judged(path, worked.rules, worked.now, finished=False)
         part = _part(path, judged)
         if part is not None:
             found.append((path, sold, part))

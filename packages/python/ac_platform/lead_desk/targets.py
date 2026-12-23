@@ -10,7 +10,8 @@ The metrics, from the seller's own activity:
 - ``meetings``: meetings booked.
 
 Pace is how much of a target should be done by now: the elapsed share of the seller's work
-hours today (a day), or of the week's work days (a week, Monday first). Behind is
+hours today (a day), or of the week's work days (a week, Monday first); a company's day off
+is none of them, as its weekly day off. Behind is
 ``done < target x pace - slack``, with slack = max(1, 10% of the target).
 
 Pure: facts, targets, work hours and a clock in; progress out. India time.
@@ -23,7 +24,7 @@ from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from typing import Final, Literal
 
-from ac_platform.lead_desk.hours import IST, WorkHours
+from ac_platform.lead_desk.hours import IST, WorkHours, works
 
 Metric = Literal["calls", "connects", "follow_ups", "meetings"]
 Period = Literal["day", "week"]
@@ -84,7 +85,7 @@ def week_start(at: datetime) -> datetime:
 def _day_share(hours: WorkHours, at: datetime) -> float:
     """How much of this day's work time has gone by: 0 before work, 1 after."""
     local = at.astimezone(IST)
-    if local.weekday() not in hours.days:
+    if not works(hours, local.date()):
         return 0.0
     begin = datetime.combine(local.date(), hours.start, tzinfo=IST)
     end = datetime.combine(local.date(), hours.end, tzinfo=IST)
@@ -99,10 +100,11 @@ def pace(period: Period, hours: WorkHours | None, at: datetime) -> float:
     hours = hours or DEFAULT_HOURS
     if period == "day":
         return _day_share(hours, at)
-    days = sorted(set(hours.days))
+    today, monday = day_start(at).date(), week_start(at).date()
+    week = [monday + timedelta(days=n) for n in range(7)]
+    days = [day for day in week if works(hours, day)]
     if not days:
         return 0.0
-    today = at.astimezone(IST).weekday()
     done = float(sum(1 for day in days if day < today))
     if today in days:
         done += _day_share(hours, at)

@@ -52,6 +52,7 @@ from ac_platform.lead_desk.models import (
     LeadEvent,
     LeadRevenueTarget,
 )
+from ac_platform.lead_desk.targets import DEFAULT_HOURS
 
 if TYPE_CHECKING:
     from ac_platform.lead_desk.store import LeadDesk
@@ -67,8 +68,6 @@ MIN_STEP: Final = 10
 # connected. They give the owner's own example: ₹5 L at ₹1.25 L a deal is 4 wins, 12
 # meetings, 40 interested and 400 calls, about 20 a day.
 DEFAULT_RATES: Final = (1 / 3, 0.3, 0.25, 0.4)
-# Monday to Saturday, where the workspace hasn't set its work days.
-DEFAULT_DAYS: Final = (0, 1, 2, 3, 4, 5)
 EVENT_ROWS: Final = 20000
 SIDE_LABELS: Final = {"inbound": "Inbound", "cold": "Cold"}
 
@@ -176,15 +175,16 @@ def month_gone(now: datetime, month: date) -> float:
     return round(min(1.0, max(0.0, (now - start) / (end - start))), 4)
 
 
-def working_days_left(now: datetime, month: date, days: tuple[int, ...] | None) -> int:
-    """Work days from today to the month's end, today included (India time)."""
-    workdays = set(days or DEFAULT_DAYS)
+def working_days_left(now: datetime, month: date, hours: work_hours.WorkHours | None) -> int:
+    """Work days from today to the month's end, today included (India time), the company's
+    days off left out; Monday to Saturday where it hasn't set its work days."""
+    hours = hours or DEFAULT_HOURS
     today = now.astimezone(IST).date()
     last = next_month(month) - timedelta(days=1)
     day = max(today, month)
     left = 0
     while day <= last:
-        left += day.weekday() in workdays
+        left += work_hours.works(hours, day)
         day += timedelta(days=1)
     return left
 
@@ -427,8 +427,7 @@ async def revenue(desk: LeadDesk, scope: str) -> RevenueView:
             amount_not_set=not_set.get(person, 0),
         )
 
-    hours = work_hours.parse(config)
-    days_left = working_days_left(desk.now, month, hours.days if hours else None)
+    days_left = working_days_left(desk.now, month, work_hours.parse(config))
     average, typical_used = await _average_deal(desk, typical)
     rates, default_rates = rates_from(await _counts(desk, desk.now - LOOKBACK, desk.now))
     estimate = typical_used or default_rates

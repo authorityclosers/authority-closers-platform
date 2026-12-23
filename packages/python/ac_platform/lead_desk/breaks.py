@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from ac_platform.lead_desk.hours import IST, WorkHours
+from ac_platform.lead_desk.hours import IST, WorkHours, works
 
 # Calls the seller wasn't on.
 NOT_ON = frozenset({"missed", "rejected", "blocked"})
@@ -74,7 +74,7 @@ def working_day(
     or no call inside the hours yet. A night, a day off or the time before the first
     call is never a break (Persona QA, 31 Oct 2026: 17 h 18 min in red came from the
     first-call-to-last-call window taking in the night)."""
-    if hours is None or day.weekday() not in hours.days:
+    if hours is None or not works(hours, day):
         return None
     opens = datetime.combine(day, hours.start, tzinfo=IST)
     closes = min(datetime.combine(day, hours.end, tzinfo=IST), now)
@@ -87,7 +87,7 @@ def working_day(
 
 def set_breaks(day: date, hours: WorkHours | None) -> list[tuple[datetime, datetime]]:
     """The team's set breaks (lunch) on that day, India time."""
-    if hours is None or day.weekday() not in hours.days:
+    if hours is None or not works(hours, day):
         return []
     return [
         (datetime.combine(day, start, tzinfo=IST), datetime.combine(day, end, tzinfo=IST))

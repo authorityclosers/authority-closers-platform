@@ -3,6 +3,7 @@
  * works an amount out: pure words and numbers, no screen. Every figure is the
  * server's own; a part it did not send is left out, never shown as 0.
  */
+import type { LeakageFilterValues } from "./leakage-client";
 import type {
   LeakageBasis,
   LeakageCheck,
@@ -51,13 +52,23 @@ const CLOCK = new Intl.DateTimeFormat("en-IN", {
   minute: "2-digit",
   timeZone: "Asia/Kolkata",
 });
+/** Nothing for a moment the answer left out: its line is not drawn. */
+const inWords = (form: Intl.DateTimeFormat, iso: string) => {
+  const at = new Date(iso);
+  return Number.isNaN(at.getTime()) ? "" : form.format(at);
+};
 /** "5 Nov" and "2:38 pm", in the company's time. */
-export const dayOf = (iso: string) => DAY.format(new Date(iso));
-export const clockOf = (iso: string) => CLOCK.format(new Date(iso));
+export const dayOf = (iso: string) => inWords(DAY, iso);
+export const clockOf = (iso: string) => inWords(CLOCK, iso);
 /** "5 Nov, 2:38 pm". */
 export const momentOf = (iso: string) => `${dayOf(iso)}, ${clockOf(iso)}`;
 /** A calendar day of the report, "2026-08-09": "9 Aug". */
 export const dateOf = (day: string) => dayOf(`${day}T12:00:00+05:30`);
+/** "9 Aug to 6 Nov", or null while the answer has no start or no end. */
+export function fromTo(time: { start: string; end: string }): string | null {
+  const [start, end] = [dateOf(time.start), dateOf(time.end)];
+  return start && end ? `${start} to ${end}` : null;
+}
 
 /** The minutes a work day of this company has (9 hours when it isn't clear). */
 export function workDayMinutes(hours: LeakageBasis["hours"]): number {
@@ -273,10 +284,12 @@ export function leadsPartWords(
   period: LeakagePeriod,
 ): string[] {
   const rest = reason.leads - reason.counted;
+  const time = fromTo(period);
+  const some = `${leadsWord(reason.counted)}${time ? ` from ${time}` : ""}.`;
   const said = [
     period.monthly
-      ? `${leadsWord(reason.counted)} from ${dateOf(period.start)} to ${dateOf(period.end)}. That is ${upToOne(reason.per_month)} a month.`
-      : `${leadsWord(reason.counted)} from ${dateOf(period.start)} to ${dateOf(period.end)}.`,
+      ? `${some} That is ${upToOne(reason.per_month)} a month.`
+      : some,
   ];
   if (rest > 0) said.push(earlierWords(rest));
   return said;
@@ -323,8 +336,11 @@ export function ratePartWords(
     said.push(
       `${count(open)} of them ${open === 1 ? "is" : "are"} still open. We count ${open === 1 ? "it" : "them"} as not bought.`,
     );
+  const time = fromTo(basis);
   said.push(
-    `Leads from ${dateOf(basis.start)} to ${dateOf(basis.end)}, each with ${count(basis.outcome_days)} days to buy.`,
+    time
+      ? `Leads from ${time}, each with ${count(basis.outcome_days)} days to buy.`
+      : `Each lead had ${count(basis.outcome_days)} days to buy.`,
   );
   return said;
 }
@@ -592,7 +608,7 @@ export function wayOf(
     workDay = 540,
   }: { now?: boolean; asOf: string; workDay?: number },
 ): LeadWay {
-  const asked = { word: "Asked", at: lead.arrived_at };
+  const asked = lead.arrived_at ? { word: "Asked", at: lead.arrived_at } : null;
   // Told only when the clock waited: a lead that came at night.
   const clock =
     lead.counts_from &&
@@ -619,7 +635,7 @@ export function wayOf(
     return {
       ...way,
       clock,
-      wait: sinceWords(lead.arrived_at, asOf),
+      wait: asked ? sinceWords(asked.at, asOf) : null,
       to: { word: "Now", at: null },
     };
   switch (key) {
@@ -736,9 +752,8 @@ export function quietStory(quiet: NonNullable<Quiet>): string {
 export function wonWhen(
   won: NonNullable<LeakageReport["won_back"]>,
 ): string | null {
-  return won.start && won.end
-    ? `Sales made ${dateOf(won.start)} to ${dateOf(won.end)}`
-    : null;
+  const time = fromTo({ start: won.start ?? "", end: won.end ?? "" });
+  return time ? `Sales made ${time}` : null;
 }
 
 /** The sum behind their amount, or null when its parts do not make it. */
@@ -759,9 +774,8 @@ const NOW_STORIES: Record<string, string> = {
 };
 export function nowStory(row: LeakageNow | null, key: string): string {
   const said = NOW_STORIES[key] ?? "";
-  return row?.oldest_at
-    ? `${said} The oldest came ${dayOf(row.oldest_at)}.`
-    : said;
+  const oldest = row?.oldest_at ? dayOf(row.oldest_at) : "";
+  return oldest ? `${said} The oldest came ${oldest}.` : said;
 }
 
 /* ---------- What to do ---------- */
@@ -791,37 +805,53 @@ const NOW_OF: Record<string, (leads: number) => string> = {
   gone_quiet: (leads) => `Call the ${count(leads)} quiet now`,
 };
 
+type Whose = Pick<LeakageFilterValues, "person" | "course" | "source">;
+const EVERYONE: Whose = { person: null, course: null, source: null };
+
+// The Leads page's own lists. "view=all" is All Leads: with "stage=open" alone the
+// page falls back to today's calls once a filter there is changed.
+const IN_LEADS: Record<string, string> = {
+  unassigned: "tab=all&stage=open&view=all&who=unassigned",
+  never_called: "view=to_call&contact=never",
+  missed_promise: "tab=all&stage=open&view=all&due=late",
+  no_next_step: "tab=all&stage=open&view=all&due=none",
+};
+
+/**
+ * The leads that wait, on the Leads page: on the side of the people who asked for
+ * themselves, as the report counts them, and with the person and the course the
+ * report is about. Null where that page has no list of them, or none for one source.
+ */
+export function leadsHref(key: string, whose: Whose): string | null {
+  const list = IN_LEADS[key];
+  if (!list || whose.source) return null;
+  const query = new URLSearchParams(`${list}&side=inbound`);
+  if (whose.person && !query.has("who")) {
+    query.set("who", "team");
+    query.set("seller", whose.person);
+  }
+  if (whose.course) query.set("interest", whose.course);
+  return `/leads?${query}`;
+}
+
+const START: Record<string, Doing> = {
+  unassigned: { key: "unassigned", label: "Give them out" },
+  never_called: { key: "start_calling", label: "Start calling" },
+  missed_promise: { key: "overdue", label: "Overdue follow-ups" },
+  no_next_step: { key: "no_next_step", label: "Leads with no next step" },
+};
+
 /** One or two buttons to the place that fixes this reason. */
 export function doingOf(
   key: string,
   now: boolean,
   report: Pick<LeakageReport, "act_now" | "can_manage">,
+  whose: Whose = EVERYONE,
 ): Doing[] {
   const found: Doing[] = [];
   if (now) {
-    const list: Record<string, Doing> = {
-      unassigned: {
-        key: "unassigned",
-        label: "Give them out",
-        href: "/leads?tab=all&who=unassigned",
-      },
-      never_called: {
-        key: "start_calling",
-        label: "Start calling",
-        href: "/leads?view=to_call&step=new",
-      },
-      missed_promise: {
-        key: "overdue",
-        label: "Overdue follow-ups",
-        href: "/leads?tab=all&due=late&side=all",
-      },
-      no_next_step: {
-        key: "no_next_step",
-        label: "Leads with no next step",
-        href: "/leads?tab=all&due=none",
-      },
-    };
-    if (list[key]) found.push(list[key]);
+    const href = leadsHref(key, whose);
+    if (href && START[key]) found.push({ ...START[key], href });
     if (key === "unassigned" || key === "never_called") found.push(RULES);
   } else {
     const at = key === "late_first_call" ? "never_called" : key;

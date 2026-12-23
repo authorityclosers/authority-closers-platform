@@ -51,6 +51,7 @@ import { PressFeedback } from "./press-feedback";
 import { WebReady } from "./web-ready";
 import { GetAppSheet } from "./testers/get-app-sheet";
 import { PrePaintScript } from "./pre-paint-script";
+import { LaunchKeeper } from "./shell/launch-keeper";
 import { OfflineWatch } from "./shell/offline-watch";
 import { ShellWorker } from "./shell/shell-worker";
 import { SlowNetwork } from "./shell/slow-network";
@@ -174,6 +175,9 @@ export default async function Layout({
               {/* Microsoft Clarity: only for a signed-in person it is on for, in production. */}
               <ClarityGate />
               <TapReach />
+              {/* The installed computer app: a shortcut or "Open with" also opens
+                  while a page without the app frame shows (computer-window.ts). */}
+              <LaunchKeeper />
               <FeatureGate feature="press_feedback">
                 <PressFeedback />
               </FeatureGate>

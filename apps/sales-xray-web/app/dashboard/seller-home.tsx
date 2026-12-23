@@ -1241,7 +1241,7 @@ export function TodayTasks({
                             strokeWidth={2.4}
                             aria-hidden="true"
                           />
-                          {displayName(task.lead_name)}
+                          <SlideText>{displayName(task.lead_name)}</SlideText>
                         </span>
                       ) : null}
                       {/* Whose task it is, as its own chip: their

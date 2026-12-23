@@ -20,7 +20,7 @@ import contextlib
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Any, Final
+from typing import Any, Final, Protocol
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -117,8 +117,19 @@ def as_config(hours: WorkHours | None) -> dict[str, Any] | None:
     return config
 
 
-def works(hours: WorkHours, day: date) -> bool:
-    """Whether the team works that day at all."""
+class WorkDays(Protocol):
+    """The weekdays worked (0 is Monday) and the single days off: the work hours, or the
+    sending hours that follow them."""
+
+    @property
+    def days(self) -> tuple[int, ...]: ...
+
+    @property
+    def days_off(self) -> tuple[date, ...]: ...
+
+
+def works(hours: WorkDays, day: date) -> bool:
+    """Whether the team works that day at all. Everything that counts work days asks here."""
     return day.weekday() in hours.days and day not in hours.days_off
 
 

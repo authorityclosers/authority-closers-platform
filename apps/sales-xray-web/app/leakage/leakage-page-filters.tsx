@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
+import { indiaToday } from "../dashboard/home-day";
 import { displayName } from "../display-name";
 import { tick } from "../ui/haptics";
 import { Avatar, Button } from "../ui/kit";
@@ -92,7 +93,8 @@ function Dates({
 }) {
   const [start, setStart] = useState(value.start ?? report.period.start);
   const [end, setEnd] = useState(value.end ?? report.period.end);
-  const today = report.now.slice(0, 10);
+  // India's day: the server's own clock is still on yesterday until 5:30 am.
+  const today = indiaToday();
   const wrong = !start || !end || start > end;
   return (
     <form
@@ -183,6 +185,10 @@ export function LeakageFilters({
               start: null,
               end: null,
             });
+        }}
+        // The dates that count now open again, to be changed.
+        onAgain={(key) => {
+          if (key === "custom") show("dates");
         }}
       />
       {people.length > 1 || value.person ? (

@@ -29,20 +29,15 @@ import { Button } from "../ui/kit";
 import { Sheet } from "../ui/sheet";
 import styles from "./leakage-basis.module.css";
 import type { LeakageBasis, LeakageReport } from "./leakage-types";
+import { dateOf } from "./reason-words";
 
 const LeakageSettingsSheet = dynamic(() =>
   import("./leakage-settings").then((module) => module.LeakageSettingsSheet),
 );
 
 const WHOLE = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
-const DAY = new Intl.DateTimeFormat("en-IN", {
-  day: "numeric",
-  month: "short",
-  timeZone: "UTC",
-});
 
 const count = (value: number) => WHOLE.format(value);
-const day = (value: string) => DAY.format(new Date(`${value}T00:00:00Z`));
 const leads = (value: number) =>
   `${count(value)} ${value === 1 ? "lead" : "leads"}`;
 
@@ -64,6 +59,7 @@ export type BasisFact = {
 /** The facts in plain words; a fact the company does not have is left out. */
 export function basisFacts(basis: LeakageBasis): BasisFact[] {
   const { hours } = basis;
+  const [start, end] = [dateOf(basis.start), dateOf(basis.end)];
   const facts: BasisFact[] = [
     {
       key: "leads",
@@ -71,7 +67,7 @@ export function basisFacts(basis: LeakageBasis): BasisFact[] {
       title: basis.leads ? leads(basis.leads) : "No leads old enough yet",
       notes: basis.leads
         ? [
-            `They came between ${day(basis.start)} and ${day(basis.end)}. Newer ones still have time to buy.`,
+            `${start && end ? `They came between ${start} and ${end}. ` : ""}Newer ones still have time to buy.`,
             ...(basis.cut ? ["You have more: the newest are counted."] : []),
           ]
         : [`A lead counts ${basis.outcome_days} days after it came.`],
@@ -99,7 +95,11 @@ export function basisFacts(basis: LeakageBasis): BasisFact[] {
       Icon: AlarmClock,
       title: `First call within ${minutesWords(basis.first_call_minutes)}`,
       notes: [
-        `${hours.set ? "Only work hours count" : "Work hours aren't set, so we use"}: ${dayWords(hours.days)}, ${clock(hours.start)} to ${clock(hours.end)}.`,
+        ...(hours.start && hours.end
+          ? [
+              `${hours.set ? "Only work hours count" : "Work hours aren't set, so we use"}: ${dayWords(hours.days)}, ${clock(hours.start)} to ${clock(hours.end)}.`,
+            ]
+          : []),
         ...(basis.first_call_set
           ? []
           : ["That is our usual: you have not set your own time."]),
@@ -172,13 +172,10 @@ export function BasisSheet({
   report,
   open,
   onClose,
-  onChanged,
 }: {
   report: LeakageReport;
   open: boolean;
   onClose: () => void;
-  /** The rules were changed here: the report should be read again. */
-  onChanged?: () => void;
 }) {
   const asked = useSearchParams()?.get("change") === "1";
   // Null until it is asked for once: the settings' code waits for that.
@@ -241,7 +238,6 @@ export function BasisSheet({
         <LeakageSettingsSheet
           open={changing}
           onClose={() => setChanging(false)}
-          onSaved={onChanged}
           basis={basis}
         />
       ) : null}

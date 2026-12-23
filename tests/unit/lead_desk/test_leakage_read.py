@@ -64,4 +64,24 @@ def test_a_line_nobody_can_read_leaves_only_its_own_lead_out(
     assert all(len(path.calls) == 1 for path in told.paths)
     # Which one it was is in the log, its words are not.
     assert [getattr(line, "lead", None) for line in caplog.records] == [UUID(int=2)]
-    assert "last Tuesday" not in caplog.records[0].getMessage()
+    assert str(UUID(int=2)) in caplog.records[0].getMessage()
+    assert "last Tuesday" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("said", "price"),
+    [
+        ({"upper": 40_000, "lower": 35_000}, 40_000),
+        ({"upper": None, "lower": "35000.50"}, 35_000),
+        ({"upper": 40_000, "currency_code": "USD"}, None),
+        ({"upper": "about forty"}, None),
+        ({"upper": 0}, None),
+        ({"upper": "1e400", "lower": 35_000}, 35_000),
+        ({"upper": "Infinity"}, None),
+        ({"upper": "NaN"}, None),
+    ],
+)
+def test_a_price_is_whole_rupees_somebody_could_ask(
+    said: dict[str, Any], price: int | None
+) -> None:
+    assert read.rupees(said) == price

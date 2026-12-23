@@ -68,15 +68,16 @@ const stateOf = (): Record<string, unknown> => {
 /**
  * Counts the pages opened in this visit on their own history entries, for
  * phones whose browser cannot list its history. Called as each page shows.
+ * `same`: the page took its own entry's place, so it stays the same step.
  */
-export function markStep() {
+export function markStep(same = false) {
   keepShown();
   const known = stateOf()[STEP_KEY];
   if (typeof known === "number") {
     step = known;
     return;
   }
-  step += 1;
+  if (!same) step += 1;
   window.history.replaceState({ ...stateOf(), [STEP_KEY]: step }, "");
 }
 

@@ -58,7 +58,7 @@ const TOP = "sxLeakTop";
  *  one that was opened stands where it stood. */
 function useSamePlace(
   list: RefObject<HTMLElement | null>,
-  { leads, more, busy, loadMore }: LeakageLeadsRead,
+  { leads, more, busy, failed, loadMore }: LeakageLeadsRead,
 ) {
   // Read once, before the first rows are drawn: undefined until then.
   const left = useRef<
@@ -82,7 +82,10 @@ function useSamePlace(
       ...(list.current?.querySelectorAll<HTMLElement>("[data-left-row]") ?? []),
     ].find((item) => item.dataset.leftRow === place.row);
     if (!row && more && leads.length < place.rows) {
-      loadMore();
+      // Asked for once: when they don't come, the list stays as it is, with
+      // Try again under it.
+      if (failed) left.current = null;
+      else loadMore();
       return;
     }
     left.current = null;

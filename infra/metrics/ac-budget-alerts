@@ -6,9 +6,11 @@ Reads the usage metrics store (filled read-only by ac-metrics-collect) and:
   above 80% used, or any call is waiting for budget. The task names the level and links
   the one-click raise in Admin. It moves to done once usage is back under 80% and nothing
   waits. Pulse is written only through pulse.task_save / pulse.task_move, like
-  ac-pulse-gold-bridge;
+  ac-pulse-gold-bridge. What Pulse misses while it can't be reached is kept and done by the
+  next run that reaches it, as the alerts stand by then;
 - sends the owner one Telegram line when an alert opens or gets worse, never repeats; it goes
-  out also while Pulse can't be reached (then without the task);
+  out also while Pulse can't be reached. A line counts as told once ac-notify-owner says it
+  was sent; until then the next run sends it again, with that run's numbers;
 - sends the owner one Telegram line for each change of the ceiling or the period in Admin
   (owner decision via the orchestrator, 19 Oct 2026), through the AC channel;
 - keeps one more task, with one line, while calls need a look: stopped before the report,
@@ -47,6 +49,8 @@ ACTIVATIONS = pathlib.Path(
 STATE = pathlib.Path("/var/lib/ac-budget-alerts/state.json")
 LOG = pathlib.Path("/var/log/ac-budget-alerts.log")
 NOTIFY = "/usr/local/sbin/ac-notify-owner"
+# Seconds Pulse, and Telegram for each line, get to answer. Longer counts as away.
+PATIENCE = 30
 ACTOR = "ac-budget-alerts (Sales X-Ray AI budget, owner order 19 Oct 2026)"
 ADMIN = {
     "production": "https://admin.authorityclosers.com",
@@ -62,10 +66,19 @@ TROUBLE = ("failed", "stuck", "no_scores")
 TROUBLE_AGAIN = dt.timedelta(hours=1)
 # Days before the AI approval's end at which the owner is told, the nearest last.
 APPROVAL_WARNINGS = (14, 3)
+# How the state holds an alert whose first line Telegram hasn't taken: due again next run.
+UNTOLD = {
+    "heard": None,
+    "calls": {"calls": 0, "at": "1970-01-01T00:00:00+00:00"},
+    "approval": APPROVAL_WARNINGS[0] + 1,
+}
 INDIA = dt.timezone(dt.timedelta(hours=5, minutes=30))
 
+# Each step in Pulse ends by itself well before PATIENCE, so what counts as missed isn't done
+# there later on.
 CONTEXT = """
 begin;
+set local statement_timeout = '10s';
 set local role pulse_owner;
 select org_id as org from pulse.install limit 1 \\gset
 select set_config('pulse.org_id', :'org', true) \\g /dev/null
@@ -160,12 +173,17 @@ def alert_text(env: str, level: str, figures: dict) -> tuple[str, str, str]:
 
 
 def plan_alerts(state: dict, figures_by_env: dict[str, dict]) -> tuple[dict, list[str], dict]:
+    """``alerts`` is the level each task stands at, ``heard`` the one the owner last heard of."""
+
     plan: dict[str, list] = {"create": [], "move": []}
     lines: list[str] = []
     alerts = dict(state.get("alerts", {}))
+    heard = state.get("heard", dict(alerts))
     for env, figures in figures_by_env.items():
         level = level_of(figures["share"], figures["waiting"])
-        current = alerts.get(env)
+        current, before = alerts.get(env), heard.get(env)
+        if level is not None and (before is None or LEVELS.index(level) < LEVELS.index(before)):
+            lines.append(alert_text(env, level, figures)[2])
         if level == current:
             continue
         if current is not None:
@@ -178,13 +196,10 @@ def plan_alerts(state: dict, figures_by_env: dict[str, dict]) -> tuple[dict, lis
                 }
             )
         if level is not None:
-            title, notes, line = alert_text(env, level, figures)
+            title, notes, _ = alert_text(env, level, figures)
             plan["create"].append(
                 {"marker": f"ac-budget-alerts/{env}/{level}", "title": title, "notes": notes}
             )
-            worse = current is None or LEVELS.index(level) < LEVELS.index(current)
-            if worse:
-                lines.append(line)
             alerts[env] = level
         else:
             alerts.pop(env, None)
@@ -298,6 +313,22 @@ def plan_approval(
     return plan, lines, told
 
 
+def joined(waiting: dict, plan: dict) -> dict[str, list]:
+    """What Pulse has to do now, with what it missed: the latest word on each task counts, so
+    one that is due again isn't closed and one that is over isn't opened."""
+
+    latest = {
+        item["marker"]: (kind, item)
+        for part in (waiting, plan)
+        for kind in ("move", "create")
+        for item in part.get(kind, [])
+    }
+    return {
+        kind: [item for wanted, item in latest.values() if wanted == kind]
+        for kind in ("create", "move")
+    }
+
+
 def pulse_psql(sql: str, variables: dict[str, str]) -> str:
     args = [
         "docker",
@@ -321,9 +352,12 @@ def pulse_psql(sql: str, variables: dict[str, str]) -> str:
     for key, value in variables.items():
         args += ["-v", f"{key}={value}"]
     # Fixed argument list, no shell; the SQL goes in on stdin.
-    out = subprocess.run(  # noqa: S603
-        args, cwd=KIT, input=sql, capture_output=True, text=True, check=False
-    )
+    try:
+        out = subprocess.run(  # noqa: S603
+            args, cwd=KIT, input=sql, capture_output=True, text=True, check=False, timeout=PATIENCE
+        )
+    except subprocess.TimeoutExpired:
+        raise SystemExit(f"pulse psql gave no answer in {PATIENCE} seconds") from None
     if out.returncode:
         raise SystemExit(f"pulse psql failed: {out.stderr.strip()[:400]}")
     return out.stdout
@@ -332,6 +366,26 @@ def pulse_psql(sql: str, variables: dict[str, str]) -> str:
 def apply_pulse(plan: dict, *, commit: bool) -> str:
     sql = CONTEXT + APPLY_SQL + ("commit;\n" if commit else "rollback;\n")
     return pulse_psql(sql, {"actor": ACTOR, "plan": json.dumps(plan, ensure_ascii=False)})
+
+
+def tell(line: str) -> bool:
+    """Whether Telegram took the owner's line: the command then says "sent", else "not sent"."""
+
+    try:
+        out = subprocess.run(  # noqa: S603
+            [NOTIFY, line], capture_output=True, text=True, check=False, timeout=PATIENCE
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return out.returncode == 0 and out.stdout.strip().splitlines()[-1:] == ["sent"]
+
+
+def save(state: dict) -> None:
+    """The whole file or none of it: a run that is cut short leaves the last true state."""
+
+    fresh = STATE.with_suffix(".new")
+    fresh.write_text(json.dumps(state, indent=1))
+    fresh.replace(STATE)
 
 
 def change_line(env: str, change: dict) -> str | None:
@@ -373,26 +427,43 @@ def main() -> None:
     figures_by_env = {env: f for env in envs if env in ADMIN and (f := read_env(env)) is not None}
     STATE.parent.mkdir(mode=0o750, parents=True, exist_ok=True)
     state = json.loads(STATE.read_text()) if STATE.exists() else {}
-    plan, lines, alerts = plan_alerts(state, figures_by_env)
-    more, call_lines, told = plan_trouble(
-        state.get("calls", {}), figures_by_env, dt.datetime.now(dt.UTC)
-    )
-    ending, end_lines, warned = plan_approval(
-        state.get("approval", {}),
-        {env: approval_end(env) for env in figures_by_env},
-        dt.datetime.now(dt.UTC),
-    )
-    plan = {kind: plan[kind] + more[kind] + ending[kind] for kind in plan}
-    lines += call_lines + end_lines
-    known = set(state.get("changes", []))
-    changes = [
-        (str(change.get("id")), line)
-        for env, f in figures_by_env.items()
-        for change in f["changes"]
-        if str(change.get("id")) not in known
-        if (line := change_line(env, change)) is not None
-    ]
-    seen = [str(change.get("id")) for f in figures_by_env.values() for change in f["changes"]]
+    now = dt.datetime.now(dt.UTC)
+    plan = joined(state.get("pulse", {}), {})
+    alerts = dict(state.get("alerts", {}))
+    told = {
+        "heard": dict(state.get("heard", alerts)),
+        "calls": dict(state.get("calls", {})),
+        "approval": dict(state.get("approval", {})),
+    }
+    # Each line due, and what the state says of it once Telegram took it.
+    due: list[tuple[str, str, str, object]] = []
+    for env, figures in figures_by_env.items():
+        budget = plan_alerts({"alerts": alerts, "heard": told["heard"]}, {env: figures})
+        alerts = budget[2]
+        for part, (more, lines, after) in {
+            "heard": budget,
+            "calls": plan_trouble(told["calls"], {env: figures}, now),
+            "approval": plan_approval(told["approval"], {env: approval_end(env)}, now),
+        }.items():
+            plan = joined(plan, more)
+            if lines:
+                due.append((lines[0], part, env, after[env]))
+                told[part].setdefault(env, UNTOLD[part])
+            elif env in after:
+                told[part][env] = after[env]
+            else:
+                told[part].pop(env, None)
+    # Every change seen counts as handled, cap raises too, so none is sent twice.
+    known, handled = state.get("changes", []), []
+    for env, figures in figures_by_env.items():
+        for change in figures["changes"]:
+            name = str(change.get("id"))
+            line = None if name in known else change_line(env, change)
+            if line is None:
+                handled.append(name)
+            else:
+                due.append((line, "changes", name, None))
+    handled = [name for name in known if name not in handled][-200:] + handled
     summary = {
         env: {
             "used": f"{round(f['share'] * 100)}%",
@@ -406,32 +477,37 @@ def main() -> None:
             {
                 "environments": summary,
                 "pulse": {k: len(v) for k, v in plan.items()},
-                "telegram": lines + [line for _, line in changes],
+                "telegram": [line for line, *_ in due],
             },
             ensure_ascii=False,
         )
     )
     if mode != "--apply":
-        if plan["create"] or plan["move"] or changes:
+        if plan["create"] or plan["move"] or due:
             print("Dry run only. Add --apply.")
         return
+    state = {"alerts": alerts, **told, "changes": handled, "pulse": plan}
+    save(state)
     if plan["create"] or plan["move"]:
         try:
-            log(f"pulse {apply_pulse(plan, commit=True).strip()!r}")
+            answer = apply_pulse(plan, commit=True).strip()
         except (SystemExit, OSError) as problem:
             # The line is the alarm, the task only a help: Pulse being away never holds it back.
-            log(f"no pulse task: {str(problem)[:200]!r}")
-    for line in lines + [line for _, line in changes]:
-        subprocess.run([NOTIFY, line], check=False, capture_output=True)  # noqa: S603
+            log(f"no pulse task yet, kept for the next run: {str(problem)[:200]!r}")
+        else:
+            state["pulse"] = {}
+            save(state)
+            log(f"pulse {answer!r}")
+    for line, part, key, value in due:
+        if not tell(line):
+            log(f"telegram did not take it, due again next run: {line!r}")
+            continue
+        if part == "changes":
+            handled.append(key)
+        else:
+            told[part][key] = value
+        save(state)
         log(f"telegram {line!r}")
-    # Every change seen counts as handled, cap raises too, so none is sent twice.
-    handled = list(dict.fromkeys([*known, *seen]))
-    STATE.write_text(
-        json.dumps(
-            {"alerts": alerts, "calls": told, "approval": warned, "changes": handled[-200:]},
-            indent=1,
-        )
-    )
 
 
 if __name__ == "__main__":

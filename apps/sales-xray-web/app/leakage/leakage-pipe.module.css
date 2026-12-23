@@ -536,6 +536,14 @@
   }
 }
 
+/* A small laptop: a fifth of its page is narrow for "₹79,539" in full size. */
+@media (min-width: 900px) and (max-width: 1139.98px) {
+  .worth strong {
+    font-size: var(--sx-text-xl);
+    line-height: var(--sx-leading-28);
+  }
+}
+
 /* ---------- Motion ---------- */
 @media (prefers-reduced-motion: no-preference) {
   .leaks::before {
