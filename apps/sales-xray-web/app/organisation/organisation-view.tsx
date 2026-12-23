@@ -1220,7 +1220,7 @@ function CallsTable({
         <Link
           data-sx-feature="org_organisation_calls_open"
           className={styles.textLink}
-          href="/calls"
+          href="/analysis/calls"
           prefetch={false}
         >
           Open {CALLS_PAGE_NAME}

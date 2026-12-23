@@ -544,6 +544,10 @@ export function ListView({
   // rows, whole names and next steps, not a table squeezed to two columns
   // ("4 more columns under each row"); the table comes back when it closes.
   const asTable = tableChosen && !besideLead;
+  // The table's code comes while its rows are read, not after them.
+  useEffect(() => {
+    if (tableChosen) void LeadsTable.load();
+  }, [tableChosen]);
   // The page gives a table the whole width until a lead opens (owner, 31 Oct 2026).
   const tableTold = useRef(onTable);
   useLayoutEffect(() => {

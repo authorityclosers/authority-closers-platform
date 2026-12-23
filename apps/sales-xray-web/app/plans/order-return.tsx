@@ -332,7 +332,7 @@ function OrderReturnState({
             <Link
               data-sx-feature="plans_order_return_analyse_a_call"
               className={styles.pay}
-              href="/new-analysis"
+              href="/analysis/new"
             >
               Analyse a call
             </Link>

@@ -83,7 +83,7 @@ export const FIRST_CALL_GUIDE: GuideDefinition = {
       body: "This shows how far it has got and anything you need to do. The guide carries on when the report is ready.",
       visual: "listen",
       target: PROGRESS,
-      href: "/calls",
+      href: "/analysis/calls",
       actionLabel: "Open saved calls",
       waitForPage: true,
       advanceWhen: [{ selector: REPORT, stepId: "report" }],
@@ -94,7 +94,7 @@ export const FIRST_CALL_GUIDE: GuideDefinition = {
       body: "Start with the summary and the next step. Open any other part when you want more.",
       visual: "evidence",
       target: REPORT,
-      href: "/calls",
+      href: "/analysis/calls",
       actionLabel: "Open saved calls",
     },
     {
@@ -103,7 +103,7 @@ export const FIRST_CALL_GUIDE: GuideDefinition = {
       body: "Open Moments or Transcript and play the part behind a point. Then pick one thing to try on your next call.",
       visual: "practice",
       target: "[data-report-sections]",
-      href: "/calls",
+      href: "/analysis/calls",
       actionLabel: "Open saved calls",
     },
     // Invitation and call-policy screens are not on main yet. Register their

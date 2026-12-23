@@ -222,7 +222,7 @@ export function CallUploads() {
           <Link
             data-sx-feature="settings_call_uploads_upload_a_call"
             className={styles.primaryLink}
-            href="/new-analysis"
+            href="/analysis/new"
           >
             Upload a call
           </Link>

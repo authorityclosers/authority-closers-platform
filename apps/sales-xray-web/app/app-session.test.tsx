@@ -193,7 +193,7 @@ it("retains signed-out plans sign-in without preparing an order", async () => {
   expectFocusedShell();
   await click("Get Personal");
   await click("Review total");
-  expect(push).toHaveBeenCalledExactlyOnceWith("/login?returnTo=%2Fplans");
+  expect(push).toHaveBeenCalledExactlyOnceWith("/login?next=%2Fplans");
   expect(paths()).not.toContain("/v1/checkout");
   expect(paths()).not.toContain("/v1/me/sales-xray-workspaces");
   expect(assign).not.toHaveBeenCalled();
