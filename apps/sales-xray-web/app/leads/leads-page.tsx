@@ -145,7 +145,7 @@ import {
   useReportLink,
 } from "./push-links";
 import { forgetUnknown, onPhoneSignal } from "./native-phone";
-import { LeadsSkeleton } from "./leads-skeleton";
+import { INSIDE_LEADS, insideWait, LeadsSkeleton } from "./leads-skeleton";
 import { useServerSeedAllowed } from "../initial-session";
 import { sidesFor, type ServerLeads } from "./leads-seed";
 import { legacyLeadSettings } from "./legacy-settings";
@@ -257,14 +257,6 @@ import { cameFromTheApp } from "../shell/step-back";
 import { LEADS_SIDES_WAIT_MS, useSideNumbers } from "./side-numbers";
 
 type Manage = "team" | "sources" | "stages" | "numbers";
-
-const MANAGE_TITLE: Record<Manage, string> = {
-  team: "Team",
-  sources: "Lead sources",
-  stages: "Lead stages",
-  // The owner's one page of numbers (owner Analytics, 2 Nov 2026).
-  numbers: "Analytics",
-};
 
 // The desk reads itself again when the app comes back, and every minute.
 const REFRESH_EVERY_MS = 60 * 1000;
@@ -448,17 +440,26 @@ const PhoneAppBanner = late(() =>
 const PhoneAppDialog = late(() =>
   import("./phone-app").then((m) => m.PhoneAppDialog),
 );
-const MyWork = late(() => import("./my-work").then((m) => m.MyWork));
-const TasksView = late(() => import("./tasks-view").then((m) => m.TasksView));
+const MyWork = late(
+  () => import("./my-work").then((m) => m.MyWork),
+  insideWait("work"),
+);
+const TasksView = late(
+  () => import("./tasks-view").then((m) => m.TasksView),
+  insideWait("tasks"),
+);
 const ShareOut = late(() => import("./assign-sheet").then((m) => m.ShareOut));
 const DeskChats = late(() =>
   import("../chats/desk-chats").then((m) => m.DeskChats),
 );
-const PipelineBoard = late(() =>
-  import("./pipeline/board").then((module) => module.PipelineBoard),
+const PipelineBoard = late(
+  () => import("./pipeline/board").then((module) => module.PipelineBoard),
+  insideWait("board"),
 );
-const PipelineDashboard = late(() =>
-  import("./pipeline/dashboard").then((module) => module.PipelineDashboard),
+const PipelineDashboard = late(
+  () =>
+    import("./pipeline/dashboard").then((module) => module.PipelineDashboard),
+  insideWait("numbers"),
 );
 
 // Route splitting (launch readiness, 23 Oct 2026: /leads was 467 KB of
@@ -1159,13 +1160,13 @@ export function LeadsRoute({
   // A view inside Leads (Tasks, My work, Analytics) has one head, the top bar:
   // Back and its name, and on a phone the settings too.
   const inside = manage
-    ? MANAGE_TITLE[manage]
+    ? INSIDE_LEADS[manage]
     : tasks
-      ? "Tasks"
+      ? INSIDE_LEADS.tasks
       : board
-        ? "Board"
+        ? INSIDE_LEADS.board
         : work
-          ? "My work"
+          ? INSIDE_LEADS.work
           : view === TEST
             ? "Test leads"
             : null;
@@ -1746,7 +1747,7 @@ export function LeadsRoute({
     const loading =
       !access || access.authenticated === null || access.status === "loading";
     return loading ? (
-      <LeadsSkeleton />
+      <LeadsSkeleton tab={requested} />
     ) : (
       <AcquisitionShell
         authenticated={access?.authenticated === true}
@@ -1811,7 +1812,7 @@ export function LeadsRoute({
   }
 
   if (!current || !desk || legacySettings || !sidesSettled)
-    return <LeadsSkeleton />;
+    return <LeadsSkeleton tab={requested} />;
 
   // A phone alert's lead opens once; closing it leaves the desk.
   const fromLink =
@@ -2456,7 +2457,7 @@ export function LeadsRoute({
               <div className={styles.wideOnly}>
                 {/* The bar says the name and has Back; the tools stay here. */}
                 <header className={styles.viewTools}>
-                  <h1 className={styles.srOnly}>{MANAGE_TITLE[manage]}</h1>
+                  <h1 className={styles.srOnly}>{INSIDE_LEADS[manage]}</h1>
                   {desk.sandbox ? (
                     <Badge>Test leads</Badge>
                   ) : desk.call_mode === "simulated" ? (

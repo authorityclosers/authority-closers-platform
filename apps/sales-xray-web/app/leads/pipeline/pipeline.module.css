@@ -466,12 +466,6 @@
   box-shadow: var(--sx-focus-ring);
 }
 
-.cardSkeleton {
-  height: 104px;
-  border-radius: var(--sx-radius-md);
-  background: var(--sx-surface);
-}
-
 /* The columns' frame: on computers the edge fades and says how many stages
    are out of view. */
 .columnsWrap {

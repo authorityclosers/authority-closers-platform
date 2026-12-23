@@ -1,0 +1,421 @@
+/* Leads on a computer while it opens (leads-skeleton.tsx, 23 Dec 2026): the
+   head and the list where the page draws them. The outline had the old page's
+   title and four tiles, then a phone's rows, and the table came after both. */
+
+/* The order, List | Table and the rest, at the filters' far end. */
+.end {
+  display: flex;
+  gap: 8px;
+}
+
+/* A phone keeps its cards, also where the table was chosen. */
+.table {
+  display: none;
+}
+
+.phone {
+  display: contents;
+}
+
+@media (min-width: 900px) {
+  .phone,
+  .end > :not(:last-child) {
+    display: none;
+  }
+
+  .table {
+    display: block;
+    container-type: inline-size;
+    overflow: hidden;
+  }
+
+  .root .table {
+    display: none;
+  }
+
+  /* The lead type, Filter and Sort; the three views; the filters. */
+  .root .head {
+    gap: 0;
+    margin: 4px 0 10px;
+  }
+
+  .root .tools {
+    width: min(480px, 100%);
+    gap: 8px;
+    margin-bottom: 4px;
+  }
+
+  .root .tools > :first-child {
+    height: 42px !important;
+  }
+
+  .root .tools > :not(:first-child) {
+    display: block;
+    flex: none;
+  }
+
+  .root .tabs {
+    box-sizing: border-box;
+    min-height: 41px;
+    margin-bottom: 10px;
+  }
+
+  .root .chips > *,
+  .end > * {
+    height: 36px !important;
+  }
+
+  /* The list's own first line and its rows, as the page draws them there. */
+  .root .sort {
+    box-sizing: border-box;
+    min-height: 48px;
+  }
+}
+
+/* Wide enough for the table: the views and the lead type share one row, and
+   the list is the table (work-views.module.css, leads-table.tsx). */
+@media (min-width: 1100px) {
+  .root .head {
+    position: relative;
+    margin: 8px 0;
+  }
+
+  .root .tools {
+    position: absolute;
+    top: -4px;
+    right: 0;
+    width: min(340px, 44%);
+    margin: 0;
+  }
+
+  .root .tools > :not(:first-child) {
+    display: none;
+  }
+
+  .end > :not(:last-child) {
+    display: block;
+  }
+
+  .root .tabs {
+    margin-right: calc(min(340px, 44%) + 16px);
+    margin-bottom: 8px;
+  }
+
+  .root .sort,
+  .root .list {
+    display: none;
+  }
+
+  .root .table {
+    display: block;
+  }
+}
+
+/* The table's own columns (leads-table.tsx, WIDE_WIDTH) and heights. */
+.row {
+  --at: 44px minmax(0, 1fr) 80px 184px 124px 100px 100px 156px;
+
+  display: grid;
+  height: 46.33px;
+  box-sizing: border-box;
+  align-items: center;
+  grid-template-columns: var(--at);
+  border-bottom: 1px solid var(--sx-line);
+}
+
+.row:first-child {
+  height: 37px;
+  background: var(--sx-sunken);
+}
+
+@container (max-width: 1000px) {
+  .row {
+    --at: 44px minmax(0, 1fr) 80px 184px 124px 100px 100px;
+  }
+
+  .row > [data-col="last"] {
+    display: none;
+  }
+}
+
+@container (max-width: 800px) {
+  .row {
+    --at: 44px minmax(0, 1fr) 184px 124px 100px;
+  }
+
+  .row > :is([data-col="phone"], [data-col="next"]) {
+    display: none;
+  }
+}
+
+.cell {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 10px;
+}
+
+.cell > i,
+.lines > i {
+  display: block;
+  flex: none;
+  height: 11px;
+  max-width: 100%;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--sx-ink) 9%, transparent);
+}
+
+.lines {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 7px;
+}
+
+.lines > i + i {
+  height: 8px;
+  background: color-mix(in oklab, var(--sx-ink) 6%, transparent);
+}
+
+.row:first-child .cell > i {
+  height: 8px;
+  background: color-mix(in oklab, var(--sx-ink) 12%, transparent);
+}
+
+.cell > .tick {
+  width: 18px;
+  height: 18px;
+  margin-inline: 3px;
+  border-radius: 6px;
+  background: none;
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklab, var(--sx-ink) 18%, transparent);
+}
+
+.row:first-child .cell > .tick {
+  height: 18px;
+  background: none;
+}
+
+.cell > .face {
+  width: 32px;
+  height: 32px;
+}
+
+.cell > .mark {
+  width: 20px;
+  height: 20px;
+  border-radius: 7px;
+}
+
+.cell > .owner {
+  width: 20px;
+  height: 20px;
+}
+
+/* Tasks (tasks-page.module.css): Add task, then a list each for what is late,
+   today's and what is coming. */
+.tasks {
+  position: relative;
+  display: grid;
+  gap: 16px;
+  container-type: inline-size;
+}
+
+.addTask {
+  display: flex;
+  box-sizing: border-box;
+  height: 58px;
+  align-items: center;
+  gap: 16px;
+  padding: 0 14px;
+  border: 1px solid var(--sx-line);
+  border-radius: 999px;
+  background: var(--sx-surface);
+}
+
+.groups {
+  display: grid;
+  min-width: 0;
+  gap: 20px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.group {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.groupName {
+  display: flex;
+  min-height: 24.8px;
+  align-items: center;
+  padding-inline: 4px;
+}
+
+.taskList {
+  display: grid;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 1px solid var(--sx-hairline);
+  border-radius: 24px;
+  background: var(--sx-surface);
+  grid-auto-rows: 1fr;
+}
+
+.task {
+  display: grid;
+  min-height: 0;
+  gap: 13px;
+  grid-template-columns: 26px minmax(0, 1fr);
+  padding: 13px 16px 0 13px;
+}
+
+.task + .task {
+  border-top: 1px solid var(--sx-hairline);
+}
+
+.task > :last-child {
+  display: grid;
+  align-content: start;
+  gap: 13px;
+  padding-top: 4px;
+}
+
+@container (min-width: 44rem) {
+  .addTask {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 135px;
+    height: 44px;
+    gap: 9px;
+    padding: 0 5px;
+  }
+
+  .groupName {
+    min-height: 44px;
+  }
+
+  .groups[data-count="1"] {
+    max-width: 46rem;
+  }
+
+  .groups:is([data-count="2"], [data-count="3"]) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (min-width: 58rem) {
+  .groups[data-count="3"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* The Board (pipeline.module.css): the stages side by side under its filter,
+   each to the window's foot; a phone shows one under their names. */
+.board,
+.work {
+  display: grid;
+  gap: 12px;
+}
+
+.stages {
+  display: flex;
+  gap: 8px;
+}
+
+.stages + * {
+  display: none;
+}
+
+.columns {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+  gap: 12px;
+}
+
+.column {
+  display: grid;
+  box-sizing: border-box;
+  align-content: start;
+  flex: 0 0 100%;
+  gap: 8px;
+  padding: 12px 8px 8px;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-lg);
+  background: var(--sx-sunken);
+}
+
+.column > span {
+  display: flex;
+  min-height: 20px;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: 4px;
+}
+
+.column > i {
+  height: 120px;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-md);
+  background: var(--sx-surface);
+}
+
+.work > .taskList {
+  height: 372px;
+}
+
+@media (min-width: 900px) {
+  .stages {
+    display: none;
+  }
+
+  .stages + * {
+    display: block;
+  }
+
+  .column {
+    flex-basis: 248px;
+  }
+
+  .column > span {
+    min-height: 40px;
+  }
+
+  .column > i {
+    height: 138px;
+  }
+}
+
+/* The rows arrive one after another and one soft light crosses them all. */
+@media (prefers-reduced-motion: no-preference) {
+  .row {
+    animation: wait-row 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: calc(min(var(--i, 0), 12) * 24ms);
+  }
+
+  .cell > i,
+  .lines > i {
+    animation: wait-breath 1.6s ease-in-out infinite;
+    animation-delay: calc(var(--i, 0) * 60ms);
+  }
+}
+
+@keyframes wait-row {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes wait-breath {
+  50% {
+    opacity: 0.55;
+  }
+}

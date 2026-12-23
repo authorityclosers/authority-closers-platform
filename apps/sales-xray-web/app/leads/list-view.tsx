@@ -67,7 +67,7 @@ import {
   type ManageActions,
   type Selection,
 } from "./manage-bar";
-import { LoadingRows } from "./leads-skeleton";
+import { LoadingRows, TableWait } from "./leads-skeleton";
 import { TagSheet } from "./tag-sheet";
 import {
   DeleteLeadsSheet,
@@ -328,7 +328,7 @@ const BulkSheet = late(() =>
   import("./bulk-sheet").then((module) => module.BulkSheet),
 );
 
-// While its code loads, the table's place shows the rows' outline, never an
+// While its code loads, the table's place shows the table's outline, never an
 // empty card under "Show more (50 of 74)" (v1.93: a slow first load at 1440
 // showed Sort and the pager with no table between them).
 const LeadsTable = late(
@@ -340,7 +340,7 @@ const LeadsTable = late(
       aria-busy="true"
       aria-label="Loading leads"
     >
-      <LoadingRows />
+      <TableWait />
     </div>
   ),
 );
@@ -1579,8 +1579,8 @@ export function ListView({
             aria-busy="true"
             aria-label="Loading leads"
           >
-            {/* The row's own outline (Leads part 05). */}
-            <LoadingRows />
+            {/* The row's own outline (Leads part 05), or the table's. */}
+            {asTable ? <TableWait /> : <LoadingRows />}
           </div>
         ) : rows.length === 0 ? (
           <EmptyList

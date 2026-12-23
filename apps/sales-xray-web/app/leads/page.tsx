@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 
 import { LeadsRoute } from "./leads-page";
-import { LeadsSkeleton } from "./leads-skeleton";
+import { LeadsWaiting } from "./leads-skeleton";
 import { serverLeads } from "./leads-server";
 
 export default async function Page({
@@ -11,7 +11,7 @@ export default async function Page({
 }) {
   const initial = await serverLeads(searchParams);
   return (
-    <Suspense fallback={<LeadsSkeleton />}>
+    <Suspense fallback={<LeadsWaiting />}>
       <LeadsRoute initial={initial} />
     </Suspense>
   );

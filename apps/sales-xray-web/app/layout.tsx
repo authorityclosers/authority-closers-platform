@@ -14,6 +14,7 @@ import { earlyReadsScript } from "./early-reads";
 import { uuidInitScript } from "./random-uuid";
 import { desktopUiInitScript, sidebarInitScript } from "./shell/shell-store";
 import { homeShapeInitScript } from "./dashboard/home-shape";
+import { roomsInitScript } from "./shell/kept-rooms";
 import { inAppInitScript } from "./in-app";
 import {
   glassInitScript,
@@ -134,6 +135,8 @@ export default async function Layout({
           id="sales-xray-home-shape"
           code={homeShapeInitScript()}
         />
+        {/* Recents waits as tall as it last stood (shell/kept-rooms.ts). */}
+        <PrePaintScript id="sales-xray-rooms" code={roomsInitScript()} />
         {/* Inside the phone app, website-only chrome is hidden from the
             first paint (html[data-sx-app], styles.css). */}
         <PrePaintScript id="sales-xray-app-init" code={inAppInitScript()} />

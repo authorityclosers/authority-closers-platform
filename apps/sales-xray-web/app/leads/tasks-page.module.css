@@ -339,24 +339,6 @@
   cursor: pointer;
 }
 
-.waiting {
-  display: grid;
-  grid-template-columns: 26px minmax(0, 1fr);
-  align-items: center;
-  gap: 13px;
-  min-height: 72px;
-  padding: 0 16px 0 13px;
-}
-
-.waiting > span:last-child {
-  display: grid;
-  gap: 8px;
-}
-
-.waiting + .waiting {
-  border-top: 1px solid var(--sx-hairline);
-}
-
 /* ---------- On a computer: the lists stand side by side ---------- */
 
 @container tasks-page (min-width: 44rem) {
@@ -377,7 +359,7 @@
     align-items: center;
   }
 
-  /* While they load, or with none: under the same line. */
+  /* With none: under the same line. */
   .page > :not(.add, .title, .groups) {
     margin-top: 52px;
   }

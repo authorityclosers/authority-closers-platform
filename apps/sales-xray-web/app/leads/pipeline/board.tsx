@@ -51,6 +51,7 @@ import {
   type BoardFilters,
   type MoveOption,
 } from "./pipeline-client";
+import { BoardWait } from "../leads-skeleton";
 import styles from "./pipeline.module.css";
 import { StageSheet } from "./stage-sheet";
 import { cardTime, leadKind, nextStep } from "./words";
@@ -651,15 +652,7 @@ export function PipelineBoard({
           </div>
           {tools}
         </div>
-        <div className={styles.columns}>
-          {[0, 1, 2].map((index) => (
-            <div key={index} className={styles.column}>
-              {[0, 1, 2].map((card) => (
-                <div key={card} className={styles.cardSkeleton} />
-              ))}
-            </div>
-          ))}
-        </div>
+        <BoardWait />
       </div>
     );
 

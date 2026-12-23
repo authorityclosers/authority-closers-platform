@@ -12,6 +12,7 @@ vi.mock("next/navigation", () => ({
 
 import Loading from "../loading";
 import { readyOutline, RouteLoading, routeLoadingKind } from "./route-loading";
+import { noteAsked } from "./screen-transition";
 
 /**
  * What the root loading screen shows, after waiting (briefly) until `settled`:
@@ -49,6 +50,12 @@ it("loads every place with its own outline, never New analysis", () => {
   expect(routeLoadingKind("/reports/leakage")).toBe("leakage");
   expect(routeLoadingKind("/leads")).toBe("leads");
   expect(routeLoadingKind("/leads/")).toBe("leads");
+  // The pages under Leads are not its list.
+  expect(routeLoadingKind("/leads/notes")).toBe("notes");
+  expect(routeLoadingKind("/leads/alerts")).toBe("alerts");
+  expect(routeLoadingKind("/leads/older")).toBe("older");
+  expect(routeLoadingKind("/leads/shelf")).toBe("shelf");
+  expect(routeLoadingKind("/leads/summary")).toBe("summary");
   expect(routeLoadingKind("/chats")).toBe("chats");
   expect(routeLoadingKind("/analysis/calls")).toBe("calls");
   expect(routeLoadingKind("/analysis")).toBe("calls");
@@ -137,4 +144,30 @@ it("shows a pressed place's own outline with the press, once its code is here", 
   // A place without an outline of its own to fetch is left alone.
   expect(() => readyOutline("/leads")).not.toThrow();
   vi.unstubAllGlobals();
+});
+
+// Tasks, pressed from Home, opened as a list of leads first (23 Dec 2026).
+it("opens a pressed view of Leads as that view, by the whole address", async () => {
+  window.history.replaceState(null, "", "/dashboard");
+  noteAsked("/leads?tab=tasks");
+  expect(await html(<RouteLoading pathname="/leads" />)).toContain(
+    'aria-label="Loading Tasks"',
+  );
+  noteAsked("/leads");
+  expect(await html(<RouteLoading pathname="/leads" />)).toContain(
+    'aria-label="Loading leads"',
+  );
+  // Opened by its address: the bar's own, whatever was pressed before.
+  noteAsked("/leads?tab=tasks");
+  window.history.replaceState(null, "", "/leads?tab=board");
+  expect(await html(<RouteLoading pathname="/leads" />)).toContain(
+    'aria-label="Loading Board"',
+  );
+  noteAsked("/leads/shelf?shelf=bin");
+  expect(
+    await html(<RouteLoading pathname="/leads/shelf" />, (markup) =>
+      markup.includes("Bin"),
+    ),
+  ).toContain("Bin");
+  window.history.replaceState(null, "", "/");
 });
