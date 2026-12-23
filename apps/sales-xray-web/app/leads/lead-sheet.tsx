@@ -6744,15 +6744,21 @@ export function LeadCard({
               });
               setMessaging(null);
             } catch (problem) {
+              // Kept on this phone: set as far as the seller goes, and the
+              // sheet closes as after a save.
+              const kept = problem instanceof LeadsError && problem.kept;
               notify({
                 id: "outreach-follow-up",
-                tone: "error",
-                title: "The follow-up wasn't set",
+                tone: kept ? "info" : "error",
+                title: kept
+                  ? `Follow-up set for ${when(at.toISOString())}`
+                  : "The follow-up wasn't set",
                 message:
                   problem instanceof LeadsError
                     ? problem.message
                     : "Try again.",
               });
+              if (kept) setMessaging(null);
             }
           }}
         />

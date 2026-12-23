@@ -30,7 +30,7 @@ import {
 import { resetBackCloseForTests } from "../ui/back-close";
 import { keepDraft, readDraft } from "./drafts";
 import { LeadSheet, NoteBox } from "./lead-sheet";
-import type { LeadDetail } from "./leads-client";
+import { KEPT_MESSAGE, type LeadDetail } from "./leads-client";
 import type { NativeCall } from "./native-phone";
 import { callToAnswer, rememberCallToAnswer } from "./pending-answer";
 
@@ -231,6 +231,45 @@ it("empties the note box once the note waits on the phone", async () => {
   expect(readDraft(`note:${LEAD}`)).toBe("");
   expect(host.textContent).toContain("Saved on this phone");
   expect(host.querySelector('[role="alert"]')).toBeNull();
+});
+
+// A message on hold offers the next call for when it is OK again: kept on this
+// phone it is set, and the sheet closes as after a save.
+it("sets a held message's follow-up on this phone, and closes the sheet", async () => {
+  const answer = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (url, init) =>
+    String(url).includes("/outreach")
+      ? Response.json({
+          channel: "whatsapp",
+          verdict: "block",
+          reasons: [],
+          words: "Last touched today",
+          next_ok_at: new Date(Date.now() + 86_400_000).toISOString(),
+        })
+      : answer(url, init),
+  );
+  await open();
+  await act(async () =>
+    document
+      .querySelector<HTMLButtonElement>('button[aria-label^="WhatsApp"]')!
+      .click(),
+  );
+  await flush();
+  const set = () =>
+    [...document.querySelectorAll<HTMLButtonElement>("button")].find((item) =>
+      item.textContent?.startsWith("Set follow-up for"),
+    );
+  await act(async () => set()!.click());
+  await flush();
+  expect(unsentWrites()).toEqual([
+    expect.objectContaining({ label: "A follow-up", state: "waiting" }),
+  ]);
+  expect(notices.shown.at(-1)).toMatchObject({
+    tone: "info",
+    message: KEPT_MESSAGE,
+  });
+  expect(notices.shown.at(-1)?.title).toMatch(/^Follow-up set for /);
+  expect(set()?.closest("dialog")?.open ?? false).toBe(false);
 });
 
 // The question is the whole screen: a card lay over the line that says why
