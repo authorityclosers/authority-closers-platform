@@ -4,6 +4,7 @@ import { useEffect } from "react";
 
 import { readAccountProfile } from "../account-profile-client";
 import { readCallSummary } from "../dashboard/dashboard-data";
+import { looksLikeApp } from "../in-app";
 import { profileDetails } from "../settings/profile-details-client";
 import { useWorkspaceAccess } from "../workspace-access";
 import {
@@ -28,8 +29,12 @@ import {
  * 10 Dec 2026). Everyone else, and every later visit, stays.
  * While it decides, the page carries data-sx-first-run, so "Set up this phone"
  * waits and the two never open together (one flow, owner 25 Oct 2026).
+ *
+ * Drawn by "/" and by Home itself: a sign-in lands on /dashboard, and on the
+ * website "/" only leads there. `website`: on Home the phone apps are left
+ * out for now, so their first minutes stay what the stores are reviewing.
  */
-export function FirstRunGate() {
+export function FirstRunGate({ website = false }: { website?: boolean }) {
   const access = useWorkspaceAccess();
   const personId =
     access?.authenticated === true && access.status === "ready"
@@ -44,6 +49,7 @@ export function FirstRunGate() {
 
   useEffect(() => {
     if (!personId || organisations === null || !freshSignIn()) return;
+    if (website && looksLikeApp(window.navigator.userAgent, window)) return;
     holdFirstRun(true);
     if (needsPick(enabled ?? 0)) {
       forgetFreshSignIn();
@@ -97,7 +103,7 @@ export function FirstRunGate() {
       controller.abort();
       holdFirstRun(false);
     };
-  }, [personId, organisations, enabled]);
+  }, [personId, organisations, enabled, website]);
 
   return null;
 }

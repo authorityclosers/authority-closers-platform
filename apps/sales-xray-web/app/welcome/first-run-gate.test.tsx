@@ -67,7 +67,10 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-async function mount(workspaces: ReturnType<typeof workspace>[]) {
+async function mount(
+  workspaces: ReturnType<typeof workspace>[],
+  gate = <FirstRunGate />,
+) {
   await act(async () =>
     root.render(
       <WorkspaceAccessContext.Provider
@@ -79,7 +82,7 @@ async function mount(workspaces: ReturnType<typeof workspace>[]) {
           retry: () => {},
         }}
       >
-        <FirstRunGate />
+        {gate}
       </WorkspaceAccessContext.Provider>,
     ),
   );
@@ -129,4 +132,25 @@ it("asks nothing of a member who has a photo", async () => {
   await mount([workspace("b", "organisation")]);
   expect(replace).not.toHaveBeenCalled();
   expect(readSetupMark(PERSON)).toBe("not-needed");
+});
+
+it("asks on the website's Home too, where a sign-in lands, not in the phone apps", async () => {
+  const two = [
+    workspace("00000000-0000-4000-8000-000000000002", "personal"),
+    workspace("00000000-0000-4000-8000-000000000003", "organisation"),
+  ];
+  noteFreshSignIn();
+  const agent = vi
+    .spyOn(window.navigator, "userAgent", "get")
+    .mockReturnValue("Mozilla/5.0 (Linux; Android 15) SalesXrayApp/1.0.190");
+  await mount(two, <FirstRunGate website />);
+  expect(replace).not.toHaveBeenCalled();
+  expect(document.documentElement.hasAttribute(FIRST_RUN_ATTRIBUTE)).toBe(
+    false,
+  );
+  await act(async () => root.unmount());
+  agent.mockRestore();
+  root = createRoot(host);
+  await mount(two, <FirstRunGate website />);
+  expect(replace).toHaveBeenCalledWith(PICK_PATH);
 });

@@ -467,7 +467,7 @@ it("lets every step be skipped, and Skip setup leaves at once", async () => {
   await act(async () => root.render(<SetupFlow />));
   await settle();
   await press("Skip setup");
-  expect(assign).toHaveBeenCalledWith("/");
+  expect(assign).toHaveBeenCalledWith("/dashboard");
   expect(readSetupMark(PERSON)).toBe("skipped");
   expect(writes()).toEqual([]);
 });
@@ -509,7 +509,7 @@ it("joins an organisation that invited the person, without the owner's steps", a
 it("leads someone who joined only to what their role may open", async () => {
   // Finance looks after the plan, a viewer reads: neither has leads to work.
   expect(joinedWith("finance").href).toBe("/settings/plan");
-  expect(joinedWith("viewer").href).toBe("/");
+  expect(joinedWith("viewer").href).toBe("/dashboard");
   for (const role of ["admin", "manager", "member"])
     expect(joinedWith(role)).toMatchObject({ href: "/leads", works: true });
   invites = [
@@ -562,7 +562,7 @@ it("sends someone who already has a business straight home", async () => {
     .mockImplementation(() => undefined);
   await act(async () => root.render(<SetupFlow />));
   await settle();
-  expect(replace).toHaveBeenCalledWith("/");
+  expect(replace).toHaveBeenCalledWith("/dashboard");
   expect(readSetupMark(PERSON)).toBe("not-needed");
 });
 
@@ -612,7 +612,7 @@ it("asks where to work right after a sign-in, and opens the one picked", async (
   expect(assign).not.toHaveBeenCalled();
   await press("Skip for now");
   await press("Skip for now");
-  expect(assign).toHaveBeenCalledWith("/");
+  expect(assign).toHaveBeenCalledWith("/dashboard");
   expect(readSetupMark(PERSON)).toBe("done");
   window.history.replaceState(null, "", "/");
 });
@@ -659,7 +659,7 @@ it("asks a member in a business only their role and photo", async () => {
       },
     ],
   ]);
-  expect(assign).toHaveBeenCalledWith("/");
+  expect(assign).toHaveBeenCalledWith("/dashboard");
   expect(readSetupMark(PERSON)).toBe("done");
   window.history.replaceState(null, "", "/");
 });
@@ -681,7 +681,7 @@ it("leaves a member with a role or photo alone, even when sent to ask", async ()
     .mockImplementation(() => undefined);
   await act(async () => root.render(<SetupFlow />));
   await settle();
-  expect(replace).toHaveBeenCalledWith("/");
+  expect(replace).toHaveBeenCalledWith("/dashboard");
   expect(readSetupMark(PERSON)).toBe("not-needed");
   window.history.replaceState(null, "", "/");
 });

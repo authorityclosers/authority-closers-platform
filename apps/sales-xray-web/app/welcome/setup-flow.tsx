@@ -181,7 +181,7 @@ export function joinedWith(role: string): {
     return {
       line: "You see the team’s leads, calls and results.",
       label: "See the team’s day",
-      href: "/",
+      href: HOME_HREF,
       works: false,
     };
   return {
@@ -392,6 +392,9 @@ async function readPerson(
   };
 }
 
+/** Home by its own name: "/" is New analysis in the phone apps' web copy. */
+const HOME_HREF = "/dashboard";
+
 function leave(
   personId: string | undefined,
   mark: "done" | "skipped",
@@ -474,7 +477,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
       .then((found) => {
         if (controller.signal.aborted) return;
         if (found === "signed-out") return window.location.replace("/");
-        if (found === "set-up") return window.location.replace("/");
+        if (found === "set-up") return window.location.replace(HOME_HREF);
         setPerson(found);
         setProfile(found.profile ?? null);
         const saved = roleChoiceOf(
@@ -550,7 +553,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
     const list = stepsFor(nextPath);
     const next = list[list.indexOf(from) + 1];
     if (next) go(next, nextPath);
-    else exit("done", "/");
+    else exit("done", HOME_HREF);
   }
 
   async function refreshProfile() {
@@ -722,7 +725,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
         go("role", "about");
         return;
       }
-      exit("done", "/");
+      exit("done", HOME_HREF);
     } catch (error) {
       failure("That workspace didn’t open", error);
       setBusy(false);
@@ -844,7 +847,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
                 <Link
                   data-sx-feature="welcome_setup_flow_go_to_home"
                   className={styles.secondary}
-                  href="/"
+                  href={HOME_HREF}
                 >
                   Go to Home
                 </Link>
@@ -921,7 +924,9 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
             type="button"
             className={styles.skip}
             disabled={busy}
-            onClick={() => exit(step === "first" ? "done" : "skipped", "/")}
+            onClick={() =>
+              exit(step === "first" ? "done" : "skipped", HOME_HREF)
+            }
           >
             {step === "first"
               ? "Go to Home"
