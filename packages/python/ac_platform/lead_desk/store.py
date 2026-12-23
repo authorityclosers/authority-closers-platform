@@ -2958,7 +2958,7 @@ class LeadDesk:
 
         ``calls``: the calls alone (Calls opened from a number on Home or Team, owner,
         2 Nov 2026), each read as Home counts it."""
-        from ac_platform.lead_desk.activity_summary import activity_window
+        from ac_platform.lead_desk.activity_summary import activity_window, never_placed
 
         who = person or self.viewer.person_id
         limit = max(1, min(WORK_PAGE, limit))
@@ -2972,10 +2972,13 @@ class LeadDesk:
         else:
             after, upto = start, self.now + timedelta(minutes=1)
         window = activity_window(self, after, upto, person=person, team=team)
+        # A dial its phone's call log never showed was not placed (phone QA ph1-50, 1 Nov
+        # 2026: five "You called" rows that were back-outs from the dialler), and "Didn't
+        # call" is never a call, for its seller too: in no count and on no page.
+        alone = None if team and person is None else who
+        window.append(~await never_placed(self, after, who=alone))
         joined = and_(Lead.id == LeadEvent.lead_id, Lead.tenant_id == LeadEvent.tenant_id)
         hidden = await self._private_calls(after)
-        # "Didn't call" and "Called by mistake": never a call, for its seller too.
-        never = await self._private_calls(after, only=call_marks.NO_CALL)
         aggregate = (
             select(
                 LeadEvent.kind,
@@ -2991,51 +2994,24 @@ class LeadDesk:
         counts = {str(kind): int(total) for kind, total, _, _ in grouped}
         today_counts = {str(kind): int(today) for kind, _, today, _ in grouped}
         week_counts = {str(kind): int(week) for kind, _, _, week in grouped}
-        # Calls as Home counts them (_call_rows): a dial its phone's call log never showed
-        # was not placed, and connected is call_answered, never a dial's time away (phone
-        # QA ph1-50, 1 Nov 2026: five "You called" rows that were back-outs from the dialler).
-        # A feed: calls on test leads stay listed here (only the numbers leave them out).
-        placed = await self._call_rows(after, upto, person=person, team=team, counted=False)
-        placed_ids = {row.event_id for row in placed}
-        unplaced: dict[UUID, datetime] = {
-            event_id: at
-            for event_id, at, data in (
-                await self.db.execute(
-                    select(LeadEvent.id, LeadEvent.created_at, LeadEvent.data)
-                    .join(Lead, joined)
-                    .where(*window, LeadEvent.kind == "call")
-                )
-            ).all()
-            if isinstance(data, dict)
-            and (
-                str(event_id) in never
-                or (is_dial(data) and event_id not in placed_ids and str(event_id) not in hidden)
-            )
-        }
+        # The last week's calls as Home counts them (_call_rows): connected is call_answered,
+        # never a dial's time away; unknown is neither connected nor not, the phone never said
+        # (owner and Dipak, 2 Nov 2026). A feed: calls on test leads stay listed here (only
+        # the numbers leave them out).
         week_start = start - timedelta(days=6)
-        for at in unplaced.values():
-            counts["call"] = counts.get("call", 0) - 1
-            if at >= start:
-                today_counts["call"] = today_counts.get("call", 0) - 1
-            if at >= week_start:
-                week_counts["call"] = week_counts.get("call", 0) - 1
-        today_counts["connected"] = sum(
-            1 for row in placed if row.at >= start and call_answered(row.data)
-        )
-        week_counts["connected"] = sum(
-            1 for row in placed if row.at >= week_start and call_answered(row.data)
-        )
-        # Neither connected nor not: the phone never said (owner and Dipak, 2 Nov 2026).
-        today_counts["unknown"] = sum(
-            1
-            for row in placed
-            if row.at >= start and not call_answered(row.data) and not outcome_known(row.data)
-        )
-        week_counts["unknown"] = sum(
-            1
-            for row in placed
-            if row.at >= week_start and not call_answered(row.data) and not outcome_known(row.data)
-        )
+        for number in ("connected", "unknown"):
+            today_counts[number] = week_counts[number] = 0
+        async for call in self._every_call(
+            max(after, week_start), upto, person=person, team=team, counted=False
+        ):
+            if call_answered(call.data):
+                number = "connected"
+            elif not outcome_known(call.data):
+                number = "unknown"
+            else:
+                continue
+            today_counts[number] += call.at >= start
+            week_counts[number] += call.at >= week_start
         latest = (
             await self.db.execute(
                 select(
@@ -3047,8 +3023,6 @@ class LeadDesk:
             )
         ).one()
         page = [*window, LeadEvent.kind == "call"] if calls else [*window]
-        # Each call as Home counts it: beside its phone's call log and its seller's answer.
-        counted = {row.event_id: row.data for row in placed}
         if before is not None:
             page.append(LeadEvent.created_at < before)
         rows = (
@@ -3075,6 +3049,13 @@ class LeadDesk:
                 )
             ).all()
             rows = [row for row in rows if row[0].created_at != boundary] + list(ties)
+        # Each call as Home counts it: beside its phone's call log and its seller's answer.
+        listed = [
+            CallRow(event.id, event.actor_person_id, lead.id, event.created_at, event.data)
+            for event, lead in rows
+            if event.kind == "call" and str(event.id) not in hidden
+        ]
+        counted = {call.event_id: call.data for call in await self._placed(listed)}
         recordings = (
             await self.db.scalars(
                 select(LeadEvent)
@@ -3112,12 +3093,9 @@ class LeadDesk:
         labels: dict[str, journeys.Journey] = {}
         items: list[ActivityItem] = []
         for event, lead in rows:
-            if (
-                (str(event.id) in hidden and event.actor_person_id != self.viewer.person_id)
-                or str(event.id) in removed
-                # A dial never placed: a back-out from the dialler, never a call (ph1-50).
-                or event.id in unplaced
-            ):
+            if (str(event.id) in hidden and event.actor_person_id != self.viewer.person_id) or str(
+                event.id
+            ) in removed:
                 continue
             key = journeys.pipeline_of(lead)
             if key not in labels:

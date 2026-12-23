@@ -23,6 +23,7 @@ from tests.database.test_lead_os_acceptance_postgresql import ROOT, world
 
 LEADS = 5
 TALK = {"via": "phone", "direction": "outgoing", "connected": True, "duration_seconds": 30}
+DIAL = {"estimated": True, "simulated": False, "duration_seconds": 20}
 
 
 @pytest.fixture(scope="module")
@@ -124,5 +125,46 @@ def test_every_lead_and_move_of_a_period_counts(
                 desk, desk.now - revenue.LOOKBACK, desk.now + timedelta(seconds=1)
             )
             assert (rates.interested, rates.meetings) == (LEADS, LEADS)
+
+    run(exercise())
+
+
+def test_the_feed_goes_back_past_a_page_of_calls(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every call out stays on the feed, a Call-button dial of last month too, and each page
+    reads the week's calls for its numbers and its own, never the years before."""
+
+    async def exercise() -> None:
+        async with team(postgres_harness, tmp_path) as (_, desk, leads, wrote):
+            for n, lead in enumerate(leads):
+                wrote(lead, "call", TALK, timedelta(days=1, minutes=n))
+                wrote(lead, "call", DIAL, timedelta(days=30 + n))
+            await desk.db.flush()
+
+            asked: list[datetime] = []
+            read = LeadDesk._calls_page
+
+            async def watched(self: LeadDesk, start: datetime, *rest: Any, **how: Any) -> Any:
+                asked.append(start)
+                return await read(self, start, *rest, **how)
+
+            monkeypatch.setattr(LeadDesk, "_calls_page", watched)
+
+            shown: list[Any] = []
+            before: datetime | None = None
+            while True:
+                page = await desk.activity(
+                    day="recent", team=True, calls=True, limit=4, before=before
+                )
+                assert page.counts["call"] == 10
+                assert page.week_counts["call"] == page.week_counts["connected"] == LEADS
+                shown += page.items
+                before = page.next_before
+                if before is None:
+                    break
+            assert [item.lead_id for item in shown] == [*leads, *leads]
+            assert [item.event.outcome for item in shown] == ["connected"] * 5 + ["unknown"] * 5
+            assert min(asked) >= desk.now - timedelta(days=7)
 
     run(exercise())
