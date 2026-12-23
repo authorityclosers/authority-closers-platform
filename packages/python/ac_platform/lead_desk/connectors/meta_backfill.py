@@ -12,8 +12,9 @@ manager asks
 read. The Meta lead id is the source reference, so a lead already here is "known"
 and changes nothing: running it twice adds nothing. A Meta lead whose person is already
 a lead made at or after the form was sent (imported from a sheet or a file of Meta's
-leads first) is "linked": a note on that lead keeps the Meta lead id and source, and
-nothing else changes. New leads then go through the duplicate engine at once
+leads first) is "linked": a note on that lead keeps the Meta lead id and source, a lead
+with no number gets the form's, and nothing else changes. The same e-mail with another
+number is another lead. New leads then go through the duplicate engine at once
 (``duplicate_intake``): a certain pair is merged, any other waits for review.
 
 State, under ``config["backfill"]``:
@@ -39,10 +40,12 @@ from typing import Any, Final, Protocol
 from uuid import UUID, uuid5
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from ac_platform.lead_desk import duplicate_intake
 from ac_platform.lead_desk.capture import extract
 from ac_platform.lead_desk.connectors import meta
+from ac_platform.lead_desk.list_tools import contact_numbers
 from ac_platform.lead_desk.models import Lead, LeadEvent, LeadSource
 from ac_platform.lead_desk.sides import COLD
 from ac_platform.lead_desk.store import LeadDesk
@@ -230,14 +233,16 @@ async def earlier_lead(
 ) -> Lead | None:
     """The lead this Meta lead's person already is, when it was made at or after they sent
     the form: the same enquiry, brought in first some other way (a sheet or a file of
-    Meta's leads). The phone decides when a lead has it; else the email (a sheet may hold
-    another number for the same person). Owner's demo
+    Meta's leads). The phone decides when a lead has it; else the email, unless that lead
+    has another number: one email and two numbers are two people until a person says
+    otherwise (dupes.py), so the form comes in as its own lead. Owner's demo
     prep, 25 Oct 2026: AC's own Page holds 100 leads its team had already imported, and
     filing them as repeats would reset every follow-up to now and reopen Lost leads. A
     form sent after the lead was made is a real repeat, and this Meta lead filed as its
     own lead is left to intake ("known")."""
     _, config = await desk.settings()
-    found = extract(record, None, default_country=config["default_country"])
+    country = config["default_country"]
+    found = extract(record, None, default_country=country)
     lead: Lead | None = None
     for same in (
         Lead.phone == found.phone if found.phone else None,
@@ -256,12 +261,57 @@ async def earlier_lead(
     if lead is None or lead.created_at < sent or (lead.source, lead.source_ref) == ("meta", ref):
         return None
     # A lead merged into another: the link goes to the lead it went into.
-    return await desk._live(lead)
+    kept = await desk._live(lead)
+    numbers = {
+        number
+        for item in (lead, kept)
+        for number in contact_numbers(item.phone, item.payload, default_country=country)
+    }
+    if found.phone and lead.phone != found.phone and numbers and found.phone not in numbers:
+        return None
+    return kept
 
 
-async def link(desk: LeadDesk, source: LeadSource, lead: Lead, ref: str, sent: datetime) -> str:
-    """Keep the Meta lead id and source on the lead, once, as a note from the desk; the
-    lead itself is left as it is (no follow-up reset, no reopening, no "asked again")."""
+async def _add_number(desk: LeadDesk, lead: Lead, record: Mapping[str, Any]) -> bool:
+    """The form's number on a lead that has none, so the person can be called. Left off when
+    it is another lead's (``number_taken``)."""
+    _, config = await desk.settings()
+    country = config["default_country"]
+    phone = extract(record, None, default_country=country).phone
+    if phone is None or contact_numbers(lead.phone, lead.payload, default_country=country):
+        return False
+    await desk.db.flush()
+    await desk.db.refresh(lead, with_for_update=True)
+    if (
+        contact_numbers(lead.phone, lead.payload, default_country=country)
+        or await desk.number_taken(phone, lead.id) is not None
+    ):
+        return False
+    try:
+        async with desk.db.begin_nested():
+            await desk.number_from_merged(phone, lead.id)
+            lead.phone = phone
+            lead.revision += 1
+            lead.updated_at = desk.now
+            await desk.db.flush()
+    except IntegrityError:
+        # Someone gave a lead this number since the check above.
+        await desk.db.refresh(lead)
+        return False
+    return True
+
+
+async def link(
+    desk: LeadDesk,
+    source: LeadSource,
+    lead: Lead,
+    ref: str,
+    sent: datetime,
+    record: Mapping[str, Any],
+) -> str:
+    """Keep the Meta lead id and source on the lead, once, as a note from the desk. A lead
+    with no number gets the form's; else the lead itself is left as it is (no follow-up
+    reset, no reopening, no "asked again")."""
     command = uuid5(desk.tenant_id, f"meta-link:{ref}")
     seen = await desk.db.scalar(
         select(LeadEvent.id).where(
@@ -270,12 +320,14 @@ async def link(desk: LeadDesk, source: LeadSource, lead: Lead, ref: str, sent: d
     )
     if seen is not None:
         return "known"
+    numbered = await _add_number(desk, lead, record)
     desk._event(
         lead,
         "note",
         {
             "note": f"Also on {source.label}: their form was sent before this lead was "
-            "added, so it is the same enquiry. Linked; nothing else changed.",
+            "added, so it is the same enquiry. Linked; "
+            + ("their number was added." if numbered else "nothing else changed."),
             "source": "meta",
             "source_label": source.label,
             "source_ref": ref,
@@ -322,7 +374,7 @@ async def file_lead(
     if ref is not None and sent is not None and not test:
         earlier = await earlier_lead(desk, record, ref, sent)
         if earlier is not None:
-            return await link(desk, source, earlier, ref, sent)
+            return await link(desk, source, earlier, ref, sent, record)
     # When the person sent the form (owner's dev report #7, 26 Oct 2026: an old lead
     # brought in later showed as new): it counts where it arrived, not today.
     filed, outcome = await desk.ingest(
