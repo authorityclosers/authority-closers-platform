@@ -333,6 +333,19 @@ describe("a new start of the app", () => {
     expect(host.textContent).toBe("…");
   });
 
+  it("puts them away once the server says they are no longer theirs to see", async () => {
+    await open(ASHA, async () => 12);
+    await close();
+    restart();
+    await open(ASHA, () => Promise.reject({ status: 403 }));
+    expect(host.textContent).toBe("…");
+    await close();
+    // Nor does the next start draw them.
+    restart();
+    await open(ASHA, onItsWay);
+    expect(host.textContent).toBe("…");
+  });
+
   it("says when the numbers behind them didn't load", async () => {
     await open(ASHA, async () => 12);
     await close();

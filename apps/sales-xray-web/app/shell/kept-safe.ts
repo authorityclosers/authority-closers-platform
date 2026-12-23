@@ -49,3 +49,8 @@ function safe(value: unknown, field: string): unknown {
 }
 
 export const forDevice = <T>(value: T): T => safe(value, "") as T;
+
+/** The server says this is no longer theirs to see: what was kept of it goes
+ *  too. */
+export const noLongerTheirs = (error: unknown): boolean =>
+  (error as { status?: unknown } | null)?.status === 403;

@@ -108,7 +108,13 @@ import { SIDE_WORD, type FloorSide } from "./home-side";
 import { ChooseFaceLine } from "../people/choose-face-once";
 import { SlotLayout } from "../ui/slots/slot-layout";
 import { SELLER_HOME } from "./home-slots/plans";
-import { keepHome, retryHome, sharedRead, useHomeKept } from "./home-load";
+import {
+  homeFailed,
+  keepHome,
+  retryHome,
+  sharedRead,
+  useHomeKept,
+} from "./home-load";
 import { LaterSheet, SwipeRow, type Later } from "./home-swipe";
 import { breakLength } from "./home-today";
 import { Count } from "./metric-pager";
@@ -367,8 +373,11 @@ export function useTodayTasks(withLate = false): {
         setShown(list.tasks);
         setOverdue(overdue);
       },
-      () => {
-        if (!controller.signal.aborted) setFailed(true);
+      (error: unknown) => {
+        if (controller.signal.aborted) return;
+        homeFailed(TODAY_KEY, error);
+        homeFailed(LATE_KEY, error);
+        setFailed(true);
       },
     );
     // The late ones are extra: when they don't load, Today's still shows.

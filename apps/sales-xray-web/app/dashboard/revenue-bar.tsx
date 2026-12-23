@@ -13,7 +13,7 @@ import { ChevronRight } from "lucide-react";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 
 import { Sheet } from "../ui/sheet";
-import { keepHome, sharedRead, useHomeKept } from "./home-load";
+import { homeFailed, keepHome, sharedRead, useHomeKept } from "./home-load";
 import {
   inr,
   monthName,
@@ -234,8 +234,9 @@ export function RevenueBar({
         if (controller.signal.aborted) return;
         keepHome(kept, read);
         setRevenue(read);
-      } catch {
+      } catch (error) {
         // No bar: Home is never held up by it.
+        if (!controller.signal.aborted) homeFailed(kept, error);
       }
     })();
     return () => controller.abort();

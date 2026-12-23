@@ -23,7 +23,7 @@ import { LeadSignals } from "../leads/lead-signals";
 import { AppCard, AppCardSkeleton, AppLogo } from "../leads/app-card";
 import { notify } from "../notice-center";
 import { indiaToday } from "./home-day";
-import { keepHome, useHomeKept } from "./home-load";
+import { homeFailed, keepHome, useHomeKept } from "./home-load";
 import { tellQueueOverdue } from "./queue-overdue";
 import styles from "./work-queue.module.css";
 import { useWideHome } from "./wide-home";
@@ -140,8 +140,9 @@ export function WorkQueue() {
         setQueue(next);
         setFailed(false);
         fetched = Date.now();
-      } catch {
+      } catch (error) {
         if (controller.signal.aborted || request !== sequence.current) return;
+        homeFailed(kept, error);
         setFailed(true);
         notify({
           id: "work-queue-load",

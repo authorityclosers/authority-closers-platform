@@ -44,7 +44,7 @@ import {
   rememberPanel,
 } from "../calls-cache";
 import { indiaToday } from "./home-day";
-import { keepHome, useHomeKept } from "./home-load";
+import { homeFailed, keepHome, useHomeKept } from "./home-load";
 import { HomeOutline } from "./home-outline";
 import { SalesHome } from "./sales-home";
 
@@ -162,6 +162,7 @@ function DashboardDetails({ initial }: { initial: ServerDashboard | null }) {
     void settle(readCallSummary(signal)).then((result) => {
       if (signal?.aborted) return;
       if (result.ok) keepHome(SUMMARY, result.value, day);
+      else homeFailed(SUMMARY, result);
       setSummaryState(toState(result));
     });
   }, []);
@@ -171,6 +172,7 @@ function DashboardDetails({ initial }: { initial: ServerDashboard | null }) {
     void settle(readCallActivity(signal)).then((result) => {
       if (signal?.aborted) return;
       if (result.ok) keepHome(ACTIVITY, result.value, day);
+      else homeFailed(ACTIVITY, result);
       setActivityState(toState(result));
     });
   }, []);
@@ -180,6 +182,7 @@ function DashboardDetails({ initial }: { initial: ServerDashboard | null }) {
     void settle(readAllowance(signal)).then((result) => {
       if (signal?.aborted) return;
       if (result.ok) keepHome(ALLOWANCE, result.value, day);
+      else homeFailed(ALLOWANCE, result);
       setAllowanceState(toState(result));
     });
   }, []);
@@ -235,6 +238,8 @@ function DashboardDetails({ initial }: { initial: ServerDashboard | null }) {
   useEffect(() => {
     if (figures && recentState.status === "ready")
       keepHome(RECENT, recentState.value);
+    if (recentState.status === "error" && recentState.forbidden)
+      keepHome(RECENT, null);
   }, [figures, recentState]);
   const summary = orLast(summaryState, useHomeKept<CallSummary>(SUMMARY));
   const activity = orLast(activityState, useHomeKept<CallActivity>(ACTIVITY));

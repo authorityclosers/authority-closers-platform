@@ -21,8 +21,8 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { identityOf } from "../calls-cache";
 import { dismissNotice, notify } from "../notice-center";
-import { keepData, keptNow, useKept } from "../shell/kept-data";
-import { forDevice } from "../shell/kept-safe";
+import { keepData, readKept, useKept } from "../shell/kept-data";
+import { forDevice, noLongerTheirs } from "../shell/kept-safe";
 import { useWorkspaceAccess } from "../workspace-access";
 import { onWorkspaceChange, workspaceGeneration } from "../workspace-change";
 import { indiaToday } from "./home-day";
@@ -118,12 +118,17 @@ function toDevice(key: string) {
     unsaved.add(key);
     return;
   }
+  const who = owner;
   const name = deviceName(key);
+  const keep = () =>
+    keepData<Answer>(who, name, {
+      day: answer.day,
+      value: forDevice(answer.value),
+    });
+  if (answer.value !== null) return keep();
   // Nothing takes an older answer's place there, and no place of its own.
-  if (answer.value === null && keptNow(owner, name) === null) return;
-  keepData<Answer>(owner, name, {
-    day: answer.day,
-    value: forDevice(answer.value),
+  void readKept(who, name).then((last) => {
+    if (last !== null && kept.get(key) === answer) keep();
   });
 }
 
@@ -165,6 +170,12 @@ export function useHomeKept<T>(key: string): T | null {
 export function keepHome<T>(key: string, value: T, day = indiaToday()) {
   kept.set(key, { day, value });
   toDevice(key);
+}
+
+/** A read that failed leaves what was there before, unless the server says it
+ *  is no longer theirs to see. */
+export function homeFailed(key: string, error: unknown) {
+  if (noLongerTheirs(error)) keepHome(key, null);
 }
 
 /** Tests: what is kept in this visit. */
@@ -256,8 +267,9 @@ export function useHomeRead<T>(
         setGot({ key, answer: { day, value }, failed: false });
         emit();
       },
-      () => {
+      (error: unknown) => {
         if (stale()) return;
+        homeFailed(key, error);
         health.set(key, "failed");
         setGot({ key, answer: null, failed: true });
         emit();
