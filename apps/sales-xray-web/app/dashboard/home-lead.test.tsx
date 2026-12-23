@@ -41,7 +41,8 @@ vi.mock("../leads/leads-client", async (original) => ({
 }));
 
 import { handOverLead } from "../leads/lead-handoff";
-import { HomeLeadHost } from "./home-lead";
+import { announceWorkspaceChange } from "../workspace-change";
+import { HomeLeadHost, readTileList } from "./home-lead";
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -101,4 +102,29 @@ it("asks for the lead's sheet as a finger lands on a lead, and opens it over Hom
   await tap();
   expect(sheet()?.textContent).toBe("lead-1 call sheet");
   expect(asked).toHaveLength(1);
+});
+
+it("reads a tile's list again in the workspace the person moved to", async () => {
+  let company = "Cedar";
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({
+        leads: [{ lead_id: `lead-${company}`, name: `Lead of ${company}` }],
+        total: 1,
+        next_offset: null,
+      }),
+    ),
+  );
+  const names = async () =>
+    (await readTileList("/leads?view=to_call&step=new")).rows.map(
+      (row) => row.name,
+    );
+  expect(await names()).toEqual(["Lead of Cedar"]);
+  company = "Maple";
+  expect(await names()).toEqual(["Lead of Cedar"]);
+  announceWorkspaceChange("leaving");
+  announceWorkspaceChange("arrived");
+  expect(await names()).toEqual(["Lead of Maple"]);
+  vi.unstubAllGlobals();
 });

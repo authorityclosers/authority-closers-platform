@@ -36,6 +36,7 @@ import {
 import { late } from "../ui/late";
 import { ReadyParts } from "../ui/ready-parts";
 import { Sheet } from "../ui/sheet";
+import { onWorkspaceChange } from "../workspace-change";
 import styles from "./home-lead.module.css";
 
 // The lead's own sheet comes after Home, once Home is on screen and quiet
@@ -218,6 +219,8 @@ type List = { rows: Row[]; total: number };
 /** Each tile's list, read once when Home opens and kept a minute, so a tap
  *  shows it at once (owner, 15 Nov 2026: "it should feel snappy"). */
 const lists = new Map<string, { at: number; read: Promise<List> }>();
+// They are this workspace's leads.
+onWorkspaceChange(() => lists.clear());
 
 export function readTileList(href: string, fresh = false): Promise<List> {
   const key = fresh ? `fresh:${href}` : href;
@@ -250,7 +253,9 @@ export function readTileList(href: string, fresh = false): Promise<List> {
               .join(" · "),
           })),
         }));
-  read.catch(() => lists.delete(key));
+  read.catch(() => {
+    if (lists.get(key)?.read === read) lists.delete(key);
+  });
   lists.set(key, { at: Date.now(), read });
   return read;
 }
