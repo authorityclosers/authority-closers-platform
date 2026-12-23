@@ -8,7 +8,7 @@ from uuid import uuid4
 import pytest
 
 from ac_platform.lead_desk import connected_apps as apps
-from ac_platform.lead_desk.models import LeadSocialAccount, LeadWhatsAppTemplate
+from ac_platform.lead_desk.models import LeadSocialAccount, LeadSource, LeadWhatsAppTemplate
 
 
 def message(status: str, **more: Any) -> Any:
@@ -174,6 +174,34 @@ def test_a_card_keeps_its_blockers_through_the_settings_shape(
     card = apps._card(health).model_dump(by_alias=True)
     assert card["blockers"][0]["page"] == "/leads?tab=sources"
     assert apps._card(health.model_copy(update={"blockers": []})).blockers == []
+
+
+def test_the_sources_card_says_which_sheet_needs_a_look() -> None:
+    def source(kind: str, label: str, *, active: bool = True, **config: Any) -> LeadSource:
+        return LeadSource(
+            id=uuid4(), kind=kind, label=label, active=active, received=2, config=config
+        )
+
+    share = "Sales XRay can't open this sheet. Share it again."
+    form, sheet = source("webhook", "Website form"), source("sheet", "Google Sheet", problem=None)
+    fine = apps.webhook_sources_card([form, sheet])
+    assert fine.state == "ready" and fine.words == "2 sources on."
+    assert [c.state for c in fine.connections] == ["ready", "ready"]
+
+    stuck = source("sheet", "Walk-ins", problem=share)
+    card = apps.webhook_sources_card([form, sheet, stuck])
+    assert card.state == "problem" and card.words == share
+    assert [(c.state, c.words) for c in card.connections] == [
+        ("ready", None),
+        ("ready", None),
+        ("problem", share),
+    ]
+    two = apps.webhook_sources_card([stuck, source("sheet", "Expo", problem=share)])
+    assert two.words == "2 sheets need a look."
+    # A sheet someone switched off is read by nobody: it says only that.
+    off = apps.webhook_sources_card([form, source("sheet", "Old", active=False, problem=share)])
+    assert off.state == "ready" and off.connections[1].words == "Switched off."
+    assert apps.webhook_sources_card([]).state == "not_connected"
 
 
 def test_the_lead_stages_card_says_where_stages_go_and_what_waits() -> None:

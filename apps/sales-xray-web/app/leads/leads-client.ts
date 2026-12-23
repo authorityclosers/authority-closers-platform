@@ -611,6 +611,8 @@ export type SourceView = {
   endpoint: string | null;
   sheet_url: string | null;
   token: string | null;
+  /** Why a connected sheet's new rows don't come in, in words. */
+  problem?: string | null;
 };
 
 export type Sources = {
