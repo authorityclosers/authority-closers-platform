@@ -92,6 +92,11 @@ export type SellerTargets = {
   progress: MetricProgress[];
 };
 
+/** The signed-in person's own targets and how far they are. */
+export function readMyTargets(signal?: AbortSignal) {
+  return deskRequest<SellerTargets>("/targets", { signal });
+}
+
 export function readTeamTargets(signal?: AbortSignal) {
   return deskRequest<{ sellers: SellerTargets[] }>("/targets/team", {
     signal,

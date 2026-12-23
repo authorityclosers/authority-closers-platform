@@ -111,7 +111,7 @@ export function resetHomeReads() {
 /** What stays on this device for the next start: Home as it opens, never a
  *  past day looked at. */
 const ON_DEVICE =
-  /^(?:(?:desk|queue)(?::fresh)?|effort:1|tasks:(?:today|late)|(?:counts|money|revenue|overdue|follow-ups|late|visits|panel|sides|last-day):.+)$/;
+  /^(?:(?:desk|queue)(?::fresh)?|effort:1|targets:mine|team:(?:reps|targets)|tasks:(?:today|late)|(?:counts|money|revenue|overdue|follow-ups|late|visits|panel|sides|last-day):.+)$/;
 const deviceName = (key: string) => `home:${key}`;
 
 function toDevice(key: string) {
