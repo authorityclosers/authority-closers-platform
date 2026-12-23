@@ -2074,7 +2074,7 @@ class LeadFilter(Command):
 
     scope: Literal["mine", "team", "unassigned"] = "team"
     side: Literal["inbound", "cold"] | None = None
-    view: Literal["to_call", "follow_ups", "all"] | None = None
+    view: Literal["to_call", "follow_ups", "interested", "all"] | None = None
     stage: str | None = Field(default=None, max_length=16)
     step: str | None = Field(default=None, max_length=40)
     search: str | None = Field(default=None, max_length=80)
