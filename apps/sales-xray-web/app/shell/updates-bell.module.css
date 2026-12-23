@@ -182,17 +182,11 @@
   color: var(--lx-ink);
 }
 
-/* Unread: a small green dot on the tile and a bolder title. */
-li[data-unread="true"] .icon::after {
-  content: "";
-  position: absolute;
-  top: -2px;
-  right: -2px;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--lx-home-emerald);
-  box-shadow: 0 0 0 2px var(--sx-surface);
+/* Unread keeps its kind's colour and a strong title; once read, the tile goes
+   quiet and the title light. No mark on top of the tile. */
+li[data-unread="false"] .icon {
+  background: var(--sx-sunken);
+  color: var(--sx-muted);
 }
 
 .words {
@@ -230,6 +224,11 @@ li[data-unread="true"] .words strong {
   font-weight: 750;
 }
 
+li[data-unread="false"] .words strong {
+  color: var(--sx-ink-2);
+  font-weight: 500;
+}
+
 .words small {
   display: -webkit-box;
   overflow: hidden;
@@ -246,6 +245,12 @@ li[data-unread="true"] .words strong {
 .row[data-tone="brain"] .words small {
   white-space: pre-line;
   -webkit-line-clamp: 5;
+}
+
+/* A task somebody gave: what it is, then when. */
+.row[data-kind="task_given"] .words small {
+  white-space: pre-line;
+  -webkit-line-clamp: 3;
 }
 
 .side {

@@ -43,6 +43,7 @@ const VERB: Record<UpdateNotification["kind"], string> = {
   invite_received: "Open invite",
   bug_solved: "Open",
   founders_brain: "Read",
+  task_given: "Open tasks",
   updates: "What's new",
 };
 
@@ -59,6 +60,7 @@ export const LINE_SOUND: Partial<
   analysis_paused: "sx.upload_failed",
   invite_received: "sx.new_message",
   bug_solved: "sx.new_message",
+  task_given: "sx.new_message",
 };
 
 const POPPED_KEY = "sx-activity-popped";

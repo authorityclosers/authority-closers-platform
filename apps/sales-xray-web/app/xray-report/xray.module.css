@@ -8,6 +8,23 @@
   min-width: 0;
 }
 
+/* A computer in the dark: every card of the report has one ground, the same
+   as its score and its new cards. A phone's report stays as it is. */
+@media (min-width: 900px) {
+  :global(:root[data-theme="dark"]) .xr {
+    --xr-card: var(--lx-elevated);
+    --xr-card-2: color-mix(in oklab, var(--lx-ink) 4%, var(--lx-elevated));
+    --xr-card-3: color-mix(in oklab, var(--lx-ink) 8%, var(--lx-elevated));
+    --xr-line: color-mix(in oklab, var(--lx-ink) 10%, var(--lx-elevated));
+    --xr-line-2: color-mix(in oklab, var(--lx-ink) 16%, var(--lx-elevated));
+    /* The ground is lighter, so the words on it are too: small red, purple and
+       quiet words keep 4.5:1, on an open row and in a tinted pill as well. */
+    --xr-red: color-mix(in oklab, var(--lx-ink) 30%, var(--xr-red-mark));
+    --xr-purple: color-mix(in oklab, var(--lx-ink) 30%, var(--xr-purple-mark));
+    --xr-muted: color-mix(in oklab, var(--lx-ink) 15%, var(--lx-muted));
+  }
+}
+
 /* ── Tones: one class sets the accent for a mark, chip or card. ── */
 .green {
   --tone: var(--xr-green);
@@ -871,6 +888,15 @@
   padding: 18px 20px;
   text-align: center;
 }
+/* A computer: the clock stands on the words' line, at their size. */
+@media (min-width: 900px) {
+  .empty > svg {
+    width: 16px;
+    height: 16px;
+    margin-right: 4px;
+    vertical-align: -3px;
+  }
+}
 
 .detail {
   display: grid;
@@ -1598,10 +1624,14 @@
    about it (simplify pass, owner approved 2 Nov 2026). */
 @media (max-width: 760px) {
   .partHead .square,
-  .partHead .headSub,
-  .partNumber {
+  .partHead .headSub {
     display: none;
   }
+}
+
+/* The first part shows no head, so a "2." would stand alone at any width. */
+.partNumber {
+  display: none;
 }
 
 .origin {

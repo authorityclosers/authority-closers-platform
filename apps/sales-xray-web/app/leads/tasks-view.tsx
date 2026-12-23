@@ -42,7 +42,14 @@ import {
   type ListedTask,
   type TaskSnoozeChoice,
 } from "./leads-client";
-import { BUCKETS, SNOOZES, dueWords, forWhom, kindOf } from "./task-words";
+import {
+  BUCKETS,
+  SNOOZES,
+  dueWords,
+  forWhom,
+  fromWhom,
+  kindOf,
+} from "./task-words";
 import {
   changedElsewhere,
   tasksChanged,
@@ -77,10 +84,13 @@ function kept(reason: unknown): reason is LeadsError {
 
 export function TasksView({
   onOpen,
+  onCall,
   now = () => new Date(),
   me = null,
 }: {
   onOpen: (leadId: string) => void;
+  /** Call the lead of a task to call, through the lead page's own Call. */
+  onCall?: (leadId: string) => void;
   now?: () => Date;
   /** The viewer: a task that isn't theirs says whose it is. */
   me?: string | null;
@@ -354,12 +364,13 @@ export function TasksView({
                       key={task.task_id}
                       task={task}
                       ticked={ticked.has(task.task_id)}
-                      whose={forWhom(task, me)}
+                      whose={forWhom(task, me) || fromWhom(task, me)}
                       due={dueWords(task, now())}
                       onDone={() => void done(task)}
                       onLater={() => setLater(task)}
                       onChange={() => setChanging(task)}
                       onOpen={onOpen}
+                      onCall={onCall}
                     />
                   ))}
                 </ol>
@@ -436,16 +447,18 @@ function Row({
   onLater,
   onChange,
   onOpen,
+  onCall,
 }: {
   task: ListedTask;
   ticked: boolean;
-  /** "for Priya" when it isn't the viewer's own. */
+  /** "for Priya" when it isn't the viewer's own, "From Asha" when Asha gave it. */
   whose: string;
   due: string;
   onDone: () => void;
   onLater: () => void;
   onChange: () => void;
   onOpen: (leadId: string) => void;
+  onCall?: (leadId: string) => void;
 }) {
   const kind = kindOf(task.kind);
   const leadId = task.lead_id;
@@ -511,15 +524,32 @@ function Row({
             {whose ? <span className={styles.whose}>{whose}</span> : null}
           </div>
         </div>
-        <span
-          className={styles.kind}
-          data-kind={task.kind}
-          title={kind.label}
-          role="img"
-          aria-label={kind.label}
-        >
-          <kind.icon size={18} strokeWidth={2} aria-hidden="true" />
-        </span>
+        {leadId && task.kind === "call_back" && onCall ? (
+          // The phone at a call's end calls, as on every other list.
+          <button
+            type="button"
+            className={styles.kind}
+            data-kind={task.kind}
+            data-sx-feature="tasks_call"
+            aria-label={`Call ${displayName(task.lead_name ?? "") || "this lead"}`}
+            disabled={ticked}
+            onClick={() => onCall(leadId)}
+          >
+            <span>
+              <kind.icon size={18} strokeWidth={2} aria-hidden="true" />
+            </span>
+          </button>
+        ) : (
+          <span
+            className={styles.kind}
+            data-kind={task.kind}
+            title={kind.label}
+            role="img"
+            aria-label={kind.label}
+          >
+            <kind.icon size={18} strokeWidth={2} aria-hidden="true" />
+          </span>
+        )}
       </div>
     </li>
   );

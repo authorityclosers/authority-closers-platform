@@ -82,6 +82,7 @@ it("shows only the rows that fit and reports how many did not", async () => {
         resize = callback;
       }
       observe() {}
+      unobserve() {}
       disconnect() {}
     },
   );

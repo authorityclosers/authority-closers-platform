@@ -13,6 +13,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { watchSlide } from "../ui/slide-fit";
 import styles from "./report-library.module.css";
 
 export { avatarTone, firstName, initials } from "./face";
@@ -100,24 +101,7 @@ export function SlideText({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     const box = outer.current;
     const text = inner.current;
-    if (!box || !text || typeof ResizeObserver === "undefined") return;
-    const measure = () => {
-      const over = Math.ceil(text.scrollWidth - box.clientWidth);
-      if (over > 2) {
-        box.dataset.sliding = "";
-        box.style.setProperty("--slide-by", `${-over - 4}px`);
-        box.style.setProperty(
-          "--slide-time",
-          `${Math.min(9, 3 + over / 18).toFixed(1)}s`,
-        );
-      } else {
-        delete box.dataset.sliding;
-      }
-    };
-    measure();
-    const watch = new ResizeObserver(measure);
-    watch.observe(box);
-    return () => watch.disconnect();
+    if (box && text) return watchSlide(box, text);
   }, [children]);
   return (
     <span ref={outer} className={styles.slide}>

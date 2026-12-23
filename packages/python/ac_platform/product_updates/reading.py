@@ -23,6 +23,8 @@ from ac_platform.lead_desk import bell
 from ac_platform.lead_desk.capture_reminder import BODY as REMINDER_BODY
 from ac_platform.lead_desk.capture_reminder import KEY as CAPTURE_KEY
 from ac_platform.lead_desk.capture_reminder import as_bell, reminder_day
+from ac_platform.lead_desk.task_given import DEDUPE as GIVEN_KEY
+from ac_platform.lead_desk.task_given import KIND as GIVEN_KIND
 from ac_platform.product_updates.models import Notification, ProductUpdate, UpdateSeen
 from ac_platform.tenancy.models import Membership, Organisation
 from ac_platform.tenancy.roles import roles_with
@@ -89,6 +91,11 @@ def shown_here(tenant_id: UUID | None) -> Any:
             ~Notification.dedupe_key.startswith(STOPPED_KEY),
             Notification.tenant_id == tenant_id,
         ),
+        # A task given to this person opens on their list there.
+        or_(
+            ~Notification.dedupe_key.startswith(GIVEN_KEY),
+            Notification.tenant_id == tenant_id,
+        ),
         # The Founders Brain's news is its own workspace's (ask_dipak.founders_brain_notice).
         or_(
             ~Notification.dedupe_key.startswith(BRAIN_KEY),
@@ -142,6 +149,13 @@ async def lead_lines(
         for event in events
         if event.id not in stale
     ]
+
+
+def _shown_kind(event: Notification) -> str:
+    """The kind the bell shows: some lines are known by their dedupe key alone."""
+    if event.dedupe_key.startswith(BRAIN_KEY):
+        return BRAIN_KIND
+    return GIVEN_KIND if event.dedupe_key.startswith(GIVEN_KEY) else event.kind
 
 
 class ProductUpdatesReading:
@@ -339,7 +353,7 @@ class ProductUpdatesReading:
             entries.append(
                 {
                     "id": str(event.id),
-                    "kind": (BRAIN_KIND if event.dedupe_key.startswith(BRAIN_KEY) else event.kind),
+                    "kind": _shown_kind(event),
                     "title": title,
                     "body": REMINDER_BODY if day else event.body,
                     "href": None if event.id in stale else href,

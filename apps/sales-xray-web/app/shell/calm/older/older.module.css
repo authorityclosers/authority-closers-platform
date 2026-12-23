@@ -110,6 +110,7 @@
   .filters input,
   .filters select {
     min-height: 36px;
+    background-color: var(--sx-surface);
     border-color: transparent;
     border-radius: 999px;
     padding: 0 14px;
@@ -167,14 +168,16 @@
   }
 
   .ages button[aria-pressed="true"] {
-    background: var(--lx-paper);
+    background: var(--sx-surface);
     font-weight: 650;
   }
 
   .tableWrap {
     overflow-x: auto;
-    border: 1px solid var(--sx-line);
-    border-radius: 10px;
+    border: var(--sx-tile-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--sx-surface);
+    box-shadow: var(--sx-tile-depth);
   }
 
   .table {
@@ -182,7 +185,14 @@
     border-collapse: collapse;
     text-align: left;
     font: var(--sx-text-body);
-    background: var(--lx-paper);
+  }
+
+  .table tr > :first-child {
+    padding-inline-start: 14px;
+  }
+
+  .table tr > :last-child {
+    padding-inline-end: 14px;
   }
 
   .table th {

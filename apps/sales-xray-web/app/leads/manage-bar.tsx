@@ -46,6 +46,7 @@ import {
 import { createPortal } from "react-dom";
 
 import { notify } from "../notice-center";
+import { useLeftBehind } from "../shell/left-behind";
 import { Button } from "../ui/kit";
 import { Sheet } from "../ui/sheet";
 import {
@@ -578,9 +579,11 @@ export function PhoneSelectTop({
   onSelectAll: () => void;
   banner: ReactNode;
 }) {
+  const bar = useRef<HTMLDivElement>(null);
+  useLeftBehind(bar);
   if (typeof document === "undefined") return null;
   return createPortal(
-    <div className={styles.phoneTop} data-select-bar="">
+    <div ref={bar} className={styles.phoneTop} data-select-bar="">
       <div
         className={styles.phoneBar}
         role="toolbar"

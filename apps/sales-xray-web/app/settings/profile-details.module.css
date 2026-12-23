@@ -383,8 +383,8 @@ button.row:focus-visible {
   align-content: center;
   gap: 2px;
   min-width: 0;
-  height: 56px;
-  padding: 0;
+  min-height: 56px;
+  padding: 6px 0;
   border: 0;
   border-radius: 16px;
   background: none;
@@ -506,14 +506,16 @@ button.row:focus-visible {
 
 /* Narrow or large text: the choice takes its own line, never over the name. */
 @container profile-look (max-width: 21rem) {
-  .lookRow,
   .languageRow {
     grid-template-columns: 26px minmax(0, 1fr);
     row-gap: 6px;
     padding-block: 10px;
   }
 
-  .lookRow > :last-child,
+  .lookRow {
+    grid-template-columns: 26px auto minmax(0, 1fr);
+  }
+
   .languages {
     grid-column: 1 / -1;
     justify-self: stretch;
@@ -521,6 +523,20 @@ button.row:focus-visible {
 
   .languages {
     padding: 0;
+  }
+}
+
+/* Light | Dark is short: it leaves the name's line only at large text. */
+@container profile-look (max-width: 16.5rem) {
+  .lookRow {
+    grid-template-columns: 26px minmax(0, 1fr);
+    row-gap: 6px;
+    padding-block: 10px;
+  }
+
+  .lookRow > :last-child {
+    grid-column: 1 / -1;
+    justify-self: stretch;
   }
 }
 

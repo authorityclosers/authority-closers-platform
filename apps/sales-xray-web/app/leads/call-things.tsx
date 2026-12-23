@@ -2,7 +2,7 @@
 
 /**
  * What was agreed in one call, opened from its push ("3 things from your call
- * with Sunil"): each thing with when and the customer's own words, and one tap
+ * with Sunil") or from the line on the lead (call-door.tsx): each thing with when and the customer's own words, and one tap
  * for it: Right, Change or No. What is answered moves the plan at once; when
  * all of them are, the sheet goes on by itself.
  */
@@ -24,7 +24,7 @@ import wrap from "./wrap-up.module.css";
 const ON_AFTER_MS = 700;
 
 /** Still to answer: nobody's yet, or added by itself and not done since. */
-const open = (thing: Commitment) =>
+export const unanswered = (thing: Commitment) =>
   thing.state === "auto"
     ? !thing.task || thing.task.status === "open"
     : ["pending", "expired"].includes(thing.state);
@@ -49,12 +49,21 @@ export function CallThings({
   callId,
   first,
   hours,
+  own = true,
+  onAnswered,
+  onUnread,
   onDone,
 }: {
   callId: string;
   /** The customer's first name. */
   first: string;
   hours: OpeningHours;
+  /** The viewer's own call; a manager reads "the call". */
+  own?: boolean;
+  /** One thing was answered: the plan may have moved. */
+  onAnswered?: () => void;
+  /** It didn't load; without it the sheet just goes on. */
+  onUnread?: () => void;
   /** Nothing (more) to answer; whether the plan was changed here. */
   onDone: (changed: boolean) => void;
 }) {
@@ -63,21 +72,27 @@ export function CallThings({
   const [busy, setBusy] = useState<string | null>(null);
   const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
   const done = useRef(onDone);
+  const answered = useRef(onAnswered);
+  const unread = useRef(onUnread);
   useEffect(() => {
     done.current = onDone;
+    answered.current = onAnswered;
+    unread.current = onUnread;
   });
   useEffect(() => {
     const controller = new AbortController();
     readCommitments(callId, controller.signal).then(
       (found) => {
         if (controller.signal.aborted) return;
-        const left = found.filter(open);
+        const left = found.filter(unanswered);
         if (left.length) setThings(left);
         else done.current(false);
       },
       () => {
         // Not readable now: the lead itself is behind.
-        if (!controller.signal.aborted) done.current(false);
+        if (controller.signal.aborted) return;
+        unread.current?.();
+        done.current(false);
       },
     );
     return () => controller.abort();
@@ -107,6 +122,7 @@ export function CallThings({
         else if (thing.due_at && thing.seller_time && !thing.seller_time.same)
           await answerCommitment(thing.id, command, "edit", thing.due_at);
         else await answerCommitment(thing.id, command, "confirm");
+        answered.current?.();
         setSaid((now) => ({
           ...now,
           [thing.id]:
@@ -139,10 +155,11 @@ export function CallThings({
     setBusy(null);
   };
 
+  const title = `From ${own ? "your" : "the"} call with ${first}`;
   if (!things)
     return (
       <div className={styles.things} role="status" aria-label="Opening">
-        <h2 className={wrap.title}>From your call with {first}</h2>
+        <h2 className={wrap.title}>{title}</h2>
         {[0, 1].map((n) => (
           <span key={n} className={styles.waiting} aria-hidden="true" />
         ))}
@@ -151,7 +168,7 @@ export function CallThings({
   const ready = things.filter((thing) => !said[thing.id] && timed(thing));
   return (
     <div className={styles.things} data-sx-feature="call_things">
-      <h2 className={wrap.title}>From your call with {first}</h2>
+      <h2 className={wrap.title}>{title}</h2>
       {things.map((thing) => (
         <Thing
           key={thing.id}

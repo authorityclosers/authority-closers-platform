@@ -16,6 +16,11 @@ job's idempotency record and the action history. For ``UNDO_MINUTES`` the job ca
 every lead not changed since (same revision) goes back to its ``bulk_before``; one changed
 since is left as it is and counted. The undo is a new history line per lead and one more audit
 event; nothing is deleted or overwritten.
+
+Leads given out by a rule (``team.distribute_leads``: Share, and a seller's late follow-ups
+handed over) leave the same record (``given_out``), undoable for the rest of the India day.
+There a lead goes back only while it is still with the person who got it and they have not
+worked on it: whoever has just talked to a customer keeps them.
 """
 
 from __future__ import annotations
@@ -25,7 +30,7 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Final, cast
 from uuid import UUID, uuid5
 
-from sqlalchemy import select, update
+from sqlalchemy import and_, select, update
 
 from ac_platform.audit.models import AuditEvent
 from ac_platform.audit.service import AuditRepository
@@ -40,6 +45,7 @@ from ac_platform.lead_desk.contracts import (
     LeadFilter,
 )
 from ac_platform.lead_desk.errors import DeskError
+from ac_platform.lead_desk.hours import IST
 from ac_platform.lead_desk.journey.transitions import UNDONE_RESULT
 from ac_platform.lead_desk.models import Lead, LeadConversion, LeadEvent, LeadMetaConversion
 from ac_platform.partner_events.models import PartnerLeadEvent
@@ -54,6 +60,8 @@ APPLIED: Final = "lead_desk.bulk_job.applied"
 UNDONE: Final = "lead_desk.bulk_job.undone"
 BEFORE: Final = "bulk_before"
 JOB: Final = "bulk_job"
+# The record's mark on leads given out by a rule.
+GIVEN_OUT: Final = "distribute"
 SHELF_ACTIONS: Final = frozenset({"archive", "bin", "restore_archive", "restore_bin"})
 # Tags (migration 0165, tags.py): a lead's revision stays, so Undo reverses exactly what the
 # job changed on each lead, whatever else changed since.
@@ -143,6 +151,8 @@ async def _words(desk: LeadDesk, payload: Mapping[str, Any]) -> str:
     leads = f"{changed} lead{'' if changed == 1 else 's'}"
     if action == "assign":
         person = payload.get("person_id")
+        if not person and payload.get("via") == GIVEN_OUT:
+            return f"{leads} given to {int(payload.get('people', 0))} sellers"
         return (
             f"{leads} given to {await desk._name(UUID(person))}"
             if person
@@ -181,6 +191,8 @@ async def _view(desk: LeadDesk, event: AuditEvent, undone: AuditEvent | None) ->
         and desk.now < datetime.fromisoformat(payload["undo_until"])
         and int(payload.get("changed", 0)) > 0,
         undone_at=undone.occurred_at if undone is not None else None,
+        from_person_id=UUID(payload["from_person_id"]) if payload.get("from_person_id") else None,
+        restored=int(undone.payload.get("restored", 0)) if undone is not None else None,
     )
 
 
@@ -390,6 +402,99 @@ async def run(desk: LeadDesk, command: BulkJobCommand) -> BulkJob:
     return await _view(desk, record, None)
 
 
+def day_end(now: datetime) -> datetime:
+    """Until when leads given out can be taken back: the end of the India day, and never
+    less than ``UNDO_MINUTES``."""
+    midnight = now.astimezone(IST).replace(hour=0, minute=0, second=0, microsecond=0)
+    return max(midnight + timedelta(days=1), now + timedelta(minutes=UNDO_MINUTES))
+
+
+async def given_out(
+    desk: LeadDesk,
+    command_id: UUID,
+    moved: Sequence[tuple[Lead, LeadEvent, dict[str, Any]]],
+    *,
+    selected: int,
+) -> datetime:
+    """The record of leads given out by a rule: each lead, its history line and what it was
+    before (``_snapshot``), so ``undo`` can put it back. Until when that is open."""
+    until = day_end(desk.now)
+    for _, event, before in moved:
+        event.data = {**event.data, JOB: str(command_id), BEFORE: before}
+    came_from = {before["owner_person_id"] for _, _, before in moved}
+    went_to = {str(lead.owner_person_id) for lead, _, _ in moved}
+    await AuditRepository(desk.db).append(
+        tenant_id=desk.tenant_id,
+        actor_person_id=desk.viewer.person_id,
+        session_id=desk.viewer.session_id,
+        action=APPLIED,
+        resource_type=RESOURCE,
+        resource_id=str(command_id),
+        payload={
+            "action": "assign",
+            "via": GIVEN_OUT,
+            "selection": {"kind": "ids"},
+            "selected": selected,
+            "changed": len(moved),
+            "unchanged": selected - len(moved),
+            "not_found": 0,
+            "failed": {},
+            "leads": [[str(lead.id), lead.revision] for lead, _, _ in moved],
+            "undo_until": until.isoformat(),
+            "people": len(went_to),
+            **({"person_id": went_to.pop()} if len(went_to) == 1 else {}),
+            # One seller's leads handed over: their page offers to take them back.
+            **(
+                {"from_person_id": next(iter(came_from))}
+                if came_from != {None} and len(came_from) == 1
+                else {}
+            ),
+        },
+        reason="Leads given out",
+        now=desk.now,
+    )
+    await desk.db.flush()
+    return until
+
+
+async def _still_given(
+    desk: LeadDesk, leads: Sequence[Lead], marks: Mapping[UUID, LeadEvent], since: datetime
+) -> frozenset[UUID]:
+    """The given-out leads that may go back: still with the person who got them, who has done
+    nothing on them since (no call, answer, message, note or change), and whoever had them
+    still works here."""
+    # The hand-over's own history lines lie microseconds after ``since``.
+    after = since + timedelta(milliseconds=20)
+    worked = set(
+        await desk.db.scalars(
+            select(LeadEvent.lead_id)
+            .join(Lead, and_(Lead.tenant_id == LeadEvent.tenant_id, Lead.id == LeadEvent.lead_id))
+            .where(
+                LeadEvent.tenant_id == desk.tenant_id,
+                LeadEvent.lead_id.in_([lead.id for lead in leads]),
+                LeadEvent.created_at > after,
+                LeadEvent.actor_person_id == Lead.owner_person_id,
+            )
+            .distinct()
+        )
+    )
+    here = {str(rep.state.person_id) for rep in await desk._reps()}
+
+    def free(lead: Lead) -> bool:
+        mark = marks.get(lead.id)
+        if mark is None or lead.id in worked:
+            return False
+        had = (mark.data.get(BEFORE) or {}).get("owner_person_id")
+        return (
+            str(lead.owner_person_id) == mark.data.get("to")
+            and lead.assigned_at is not None
+            and lead.assigned_at <= mark.created_at
+            and (had is None or had in here)
+        )
+
+    return frozenset(lead.id for lead in leads if free(lead))
+
+
 async def _drop_sends(desk: LeadDesk, event_ids: Sequence[UUID]) -> None:
     """Stage news the undone move queued and nobody sent yet is dropped, never sent."""
     if not event_ids:
@@ -418,8 +523,14 @@ async def undo(desk: LeadDesk, job_id: UUID) -> BulkUndone:
     if earlier is not None:
         return BulkUndone(**{k: earlier.payload[k] for k in ("restored", "skipped")}, job_id=job_id)
     if desk.now >= datetime.fromisoformat(job.payload["undo_until"]):
-        raise DeskError(409, f"Undo was open for {UNDO_MINUTES} minutes; it has closed.")
+        raise DeskError(
+            409,
+            "These leads were given out on an earlier day; that can't be undone any more."
+            if job.payload.get("via") == GIVEN_OUT
+            else f"Undo was open for {UNDO_MINUTES} minutes; it has closed.",
+        )
     action = job.payload["action"]
+    given = job.payload.get("via") == GIVEN_OUT
     after = {UUID(lead_id): int(revision) for lead_id, revision in job.payload.get("leads", ())}
     leads = list(
         await desk.db.scalars(
@@ -441,16 +552,22 @@ async def undo(desk: LeadDesk, job_id: UUID) -> BulkUndone:
         for event in await desk.db.scalars(
             select(LeadEvent).where(
                 LeadEvent.tenant_id == desk.tenant_id,
-                LeadEvent.command_id.in_([one(job_id, lead_id) for lead_id in after]),
+                # The first lead given out by a rule carries the request's own id.
+                LeadEvent.command_id.in_([job_id, *(one(job_id, lead_id) for lead_id in after)]),
             )
         )
     }
+    free = frozenset(lead.id for lead in leads if lead.revision == after[lead.id])
+    if given:
+        free = await _still_given(desk, leads, marks, job.occurred_at)
+        # Hundreds may go back at once: no "is your lead now" for each of them.
+        desk.quiet = True
     restored: list[UUID] = []
     undone_events: list[UUID] = []
     for lead in leads:
         mark = marks.get(lead.id)
         was = mark.data.get(BEFORE) if mark is not None else None
-        if lead.revision != after[lead.id] or not isinstance(was, dict) or mark is None:
+        if lead.id not in free or not isinstance(was, dict) or mark is None:
             continue  # Changed since: left as it is.
         again = uuid5(job_id, f"undo:{lead.id}")
         if action == "assign":
@@ -582,10 +699,20 @@ async def _undo_tags(
     return BulkUndone(job_id=job_id, **result)
 
 
-async def history(desk: LeadDesk, limit: int = 20) -> BulkJobs:
-    """The workspace's recent bulk changes, newest first (owners, admins and managers)."""
+async def history(desk: LeadDesk, limit: int = 20, *, given_from: UUID | None = None) -> BulkJobs:
+    """The workspace's recent bulk changes, newest first (owners, admins and managers).
+    ``given_from``: only this seller's leads given out since yesterday (their page's "Take
+    back" line)."""
     if not desk.viewer.can_manage:
         raise DeskError(403, "Only owners, admins and managers see bulk changes.")
+    only = (
+        ()
+        if given_from is None
+        else (
+            AuditEvent.occurred_at > desk.now - timedelta(days=1),
+            AuditEvent.payload["from_person_id"].as_string() == str(given_from),
+        )
+    )
     jobs = (
         await desk.db.scalars(
             select(AuditEvent)
@@ -593,6 +720,7 @@ async def history(desk: LeadDesk, limit: int = 20) -> BulkJobs:
                 AuditEvent.tenant_id == desk.tenant_id,
                 AuditEvent.resource_type == RESOURCE,
                 AuditEvent.action == APPLIED,
+                *only,
             )
             .order_by(AuditEvent.sequence_no.desc())
             .limit(max(1, min(limit, 50)))

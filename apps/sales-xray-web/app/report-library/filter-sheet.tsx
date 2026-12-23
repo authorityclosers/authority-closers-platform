@@ -24,11 +24,17 @@ import {
   pickDay,
   showButtonLabel,
   visibleReports,
+  wholeMonth,
   type LeadTypeFilter,
   type ReportQuery,
   type ReportRow,
 } from "./report-filter";
-import { RangeCalendar, monthOf, type CalendarMonth } from "./range-calendar";
+import {
+  RangeCalendar,
+  monthName,
+  monthOf,
+  type CalendarMonth,
+} from "./range-calendar";
 import styles from "./report-library.module.css";
 
 /** How long the calendar takes to unfold (.calendarFold). */
@@ -136,6 +142,13 @@ function FilterBody({
     from: range?.from ?? null,
     to: range?.to ?? null,
   }).length;
+  // The month on the calendar, all of it in one tap.
+  const whole = picking ? wholeMonth(month.year, month.month, today) : null;
+  // Half a range is finished first, so the row under the calendar stays one line.
+  const offered =
+    whole && !partial && (whole.from !== draft.from || whole.to !== draft.to)
+      ? whole
+      : null;
   const total = visibleReports(rows, {
     ...applied,
     leadType: null,
@@ -257,16 +270,33 @@ function FilterBody({
         ) : null}
         {picking || draft.from || draft.to ? (
           <div className={styles.calendarFoot}>
-            {picking ? (
+            {picking && !(offered && range) ? (
               <p className={styles.hint} aria-live="polite" data-date-hint="">
                 {refused
                   ? "Select an end date"
                   : !draft.from
-                    ? "Tap a start date, then an end date."
+                    ? "Tap a start date"
                     : !draft.to
                       ? "Now select an end date."
                       : "Date range selected."}
               </p>
+            ) : null}
+            {offered ? (
+              <button
+                type="button"
+                className={styles.quiet}
+                data-sx-feature="calls_filter_whole_month"
+                onClick={() => {
+                  setRefused(false);
+                  setDraft((current) => ({
+                    ...current,
+                    ...offered,
+                    picking: "from",
+                  }));
+                }}
+              >
+                All of {monthName(month)}
+              </button>
             ) : null}
             {draft.from || draft.to ? (
               <button

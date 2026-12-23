@@ -182,7 +182,9 @@ export function LearningHome({
             aria-label="All pinned skills"
             onClick={() => go({ kind: "missions" })}
           >
-            {pinned && maxPinned ? `${pinned.length} of ${maxPinned}` : "All"}
+            {pinned?.length && maxPinned
+              ? `${pinned.length} of ${maxPinned}`
+              : "All"}
             <ChevronRight size={16} aria-hidden="true" />
           </button>
         </div>

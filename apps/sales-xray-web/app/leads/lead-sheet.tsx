@@ -233,7 +233,7 @@ import { dueWords, whyLine } from "./desk-view";
 import { onLeadPage } from "./task-words";
 import type { Kind, StageView } from "./journey/journey-client";
 import { stageTone as stageDot } from "./journey/stage-look";
-import { firstContactWords, ownerNote } from "./owner-words";
+import { firstContactWords, inOneLine, ownerNote } from "./owner-words";
 import { arrivedAt, cameInWords, fullTime, metaWhen } from "./arrival";
 import { eventText, upperFirst } from "./event-text";
 export { eventText };
@@ -322,7 +322,10 @@ import { LeadPageFrame } from "./lead-page-frame";
 import page from "./lead-page.module.css";
 import wrap from "./wrap-up.module.css";
 import { WrapBack, WrapUpDone, WrapUpFrame } from "./wrap-up";
+import { openThings, useAgreed, type OpenThings } from "./call-agreed";
+import { CallDoor } from "./call-door";
 import { CallThings } from "./call-things";
+import type { Commitment } from "../call-engine/call-data-client";
 import { MissReasons, NextTry } from "./not-connected";
 import { headerSource, sourceKind, SourceMark } from "./source-mark";
 import { mainPath, StageStepper } from "./stage-stepper";
@@ -5089,7 +5092,17 @@ export function LeadCard({
   stages = null,
   menuSlot = null,
   onDelete,
+  things = null,
+  onThings,
+  agreed,
+  onTakenBack,
 }: {
+  /** What the last call agreed and nobody answered: one line opens it. */
+  things?: OpenThings | null;
+  onThings?: (things: OpenThings) => void;
+  /** What the lead's calls left open, for the tasks that added themselves. */
+  agreed?: readonly Commitment[];
+  onTakenBack?: () => void;
   /** The organisation's stages in path order, for the step strip (P5). */
   stages?: readonly StageView[] | null;
   /** The page bar's end, where ⋯ goes (P5). */
@@ -5162,13 +5175,31 @@ export function LeadCard({
           : undefined,
     );
   };
+  // More has closed by now and the limits are read first: the tap says so when
+  // that takes a moment, and a second one waits for the first (24 Dec 2026).
+  const emailing = useRef(false);
   const emailLead = async () => {
+    if (emailing.current) return;
+    emailing.current = true;
+    const slow = window.setTimeout(
+      () =>
+        notify({
+          id: "email-opening",
+          tone: "info",
+          title: "Opening your mail",
+          timeout: 20_000,
+        }),
+      300,
+    );
     let guard: OutreachGuard | null = null;
     try {
       guard = await readOutreach(lead.lead_id, "email");
     } catch {
       guard = null;
     }
+    emailing.current = false;
+    window.clearTimeout(slow);
+    dismissNotice("email-opening");
     if (guard && isHeld(guard)) {
       if (canPass(guard, detail.can_assign)) {
         setEmailHold(guard);
@@ -6042,6 +6073,7 @@ export function LeadCard({
             <LeadWants wants={wants} />
             <div className={page.followRow}>
               {followLine}
+              {onThings ? <CallDoor things={things} onOpen={onThings} /> : null}
               {lead.tags?.length ? tagsLine : null}
             </div>
           </div>
@@ -6193,7 +6225,12 @@ export function LeadCard({
           Call (spec §4, LP1). */}
       <SuggestedStage detail={detail} onChanged={onChanged} />
       <MeetingCard detail={detail} onChanged={onChanged} />
-      <LeadTasks detail={detail} onChanged={onChanged} />
+      <LeadTasks
+        detail={detail}
+        onChanged={onChanged}
+        agreed={agreed}
+        onTakenBack={onTakenBack}
+      />
       {idleLog && (!primarySlot || hidePrimary || formOpen) ? question : null}
       <Picker open={more} onClose={() => setMore(false)} title="More">
         <ul className={page.moreList}>
@@ -6927,7 +6964,7 @@ export function LeadCard({
               <GiveLead detail={detail} onGiven={onChanged} />
             ) : null}
             <small className={styles.ownerNote}>
-              {[
+              {inOneLine([
                 ownerNote(
                   detail.owner_reason,
                   isMine,
@@ -6939,9 +6976,7 @@ export function LeadCard({
                   ago(lead.received_at ?? lead.created_at),
                   triesOf(detail) > 0,
                 ),
-              ]
-                .filter(Boolean)
-                .join(" · ")}
+              ])}
             </small>
           </section>
         </Fold>
@@ -7254,11 +7289,21 @@ export function LeadSheet({
   // A commitment push opens the things agreed in that call first. Then the
   // question, only for the lead's newest call and only without an answer yet.
   const [thingsSeen, setThingsSeen] = useState<string | null>(null);
-  const things =
+  const linkedThings =
     !!linkedCall &&
     !!detail &&
     thingsSeen !== linkedCall &&
     leadHasCall(detail.events, linkedCall);
+  // The same things from the lead's own line, on every phone and computer.
+  const [agreed, readAgreed] = useAgreed(leadId, detail);
+  const [doorFor, setDoorFor] = useState<{
+    leadId: string;
+    callId: string;
+    own: boolean;
+  } | null>(null);
+  const doorCall = detail && doorFor?.leadId === leadId ? doorFor.callId : null;
+  const thingsCall = linkedThings ? linkedCall : doorCall;
+  const thingsMoved = useRef(false);
   const pushedAt = detail?.events.find(
     (event) => event.kind === "call" && event.submission_id === linkedCall,
   )?.at;
@@ -7370,8 +7415,22 @@ export function LeadSheet({
     return () => window.removeEventListener("online", readAgain);
   }, [didntOpen, readAgain]);
 
+  const leaveThings = (moved: boolean) => {
+    if (linkedThings) setThingsSeen(linkedCall);
+    setDoorFor(null);
+    // What was answered here moved the plan already.
+    if (moved) readAgain();
+    readAgreed();
+    if (moved) onChanged();
+    thingsMoved.current = false;
+  };
+  useBackClose(!!doorCall && !linkedThings, () =>
+    leaveThings(thingsMoved.current),
+  );
+
   usePhoneEvidenceRefresh(leadId, (signal) => {
     if (!leadId) return;
+    readAgreed();
     void (
       calm
         ? readLead(leadId, signal, true, true)
@@ -7681,6 +7740,12 @@ export function LeadSheet({
               detail={detail}
               me={me}
               onChanged={update}
+              things={openThings(detail, agreed, me?.person_id)}
+              onThings={({ callId, own }) =>
+                leadId ? setDoorFor({ leadId, callId, own }) : undefined
+              }
+              agreed={agreed}
+              onTakenBack={readAgreed}
               phoneCall={phoneCall}
               intent={intent}
               shownRevision={shown?.revision ?? null}
@@ -7746,27 +7811,34 @@ export function LeadSheet({
           />
         ) : null}
       </PaneOrSheet>
-      {things && detail && linkedCall ? (
+      {thingsCall && detail ? (
         <WrapUpFrame
           name={detail.lead.name}
           asking={false}
-          onLater={() => {
-            setThingsSeen(linkedCall);
-            // What was answered here moved the plan already.
-            readAgain();
-          }}
+          onLater={() => leaveThings(thingsMoved.current)}
         >
           <CallThings
-            callId={linkedCall}
+            key={thingsCall}
+            callId={thingsCall}
             first={detail.lead.name.split(" ")[0]}
             hours={detail.work_hours ?? null}
-            onDone={(changed) => {
-              setThingsSeen(linkedCall);
-              // The plan moved: the lead's next call and tasks with it.
-              if (!changed) return;
-              readAgain();
-              onChanged();
+            own={linkedThings || doorFor?.own !== false}
+            onAnswered={() => {
+              thingsMoved.current = true;
             }}
+            onUnread={
+              linkedThings
+                ? undefined
+                : () =>
+                    notify({
+                      id: "call-things",
+                      tone: "error",
+                      title: "Didn't open",
+                      message: "Check the internet and try again.",
+                      timeout: 4000,
+                    })
+            }
+            onDone={leaveThings}
           />
         </WrapUpFrame>
       ) : wrapping && detail ? (
@@ -7937,7 +8009,7 @@ function PaneOrSheet({
         footer={footer ? <div className={now.overFoot}>{footer}</div> : null}
         className={styles.leadOverPage}
       >
-        <div className={styles.leadOverMenu} ref={menuSlot} />
+        <div className={styles.leadOverMenu} ref={menuSlot} data-lead-over="" />
         {/* Whose lead it is, beside the ⋯ and the X on a phone, where the
             lead's own page has its bar (the card's heading is for readers). */}
         <div className={now.overBar} aria-hidden="true">

@@ -5479,13 +5479,19 @@ button.chip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  /* Two cards side by side; one card, or a quiet line, takes the row. */
+  /* Two cards side by side; one card, or a quiet line, takes the row. The
+     block says so and its cards read it: asked for "whatever is in it" behind
+     :has(), the browser styled the whole page again for anything put anywhere,
+     on every screen after Home. */
   :global(html[data-ui="calm"])
     .mineBlock:not(
       :has(> section:not([data-quiet]) ~ section:not([data-quiet]))
-    )
-    > :not(dialog) {
-    grid-column: 1 / -1;
+    ) {
+    --mine-span: 1 / -1;
+  }
+
+  :global(html[data-ui="calm"]) .mineBlock > :not(dialog) {
+    grid-column: var(--mine-span, auto);
   }
 
   :global(html[data-ui="calm"]) .mineBlock [class*="cardRows"] {

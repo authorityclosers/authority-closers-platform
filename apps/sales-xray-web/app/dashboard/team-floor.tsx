@@ -1010,7 +1010,8 @@ function SellerDeck({
       window.clearTimeout(rest);
       rest = window.setTimeout(() => (touched.current = false), 400);
     };
-    pick();
+    // With the next frame: read here, it laid Home out once more by itself.
+    onScroll();
     const stopSwipe = watchCarouselSwipe(
       list,
       "home_sellers_card_swipe",
@@ -1385,7 +1386,8 @@ function TopDeck({
       { threshold: 0.6 },
     );
     view.observe(list);
-    pick();
+    // With the next frame, as in the sellers' deck.
+    onScroll();
     wait(6000);
     const stopSwipe = watchCarouselSwipe(list, "home_team_card_swipe", nearest);
     list.addEventListener("scroll", onScroll, { passive: true });

@@ -498,8 +498,19 @@ it("lets an admin send again or take back a seller's invite", async () => {
   await click("Invites (1)");
   expect(await moreItems("new@example.com")).toEqual([
     "Resend invite",
+    "Send on WhatsApp",
     "Revoke invite",
   ]);
+  // The same link as in the mail; WhatsApp asks who to send it to.
+  const opened = vi.spyOn(window, "open").mockReturnValue(null);
+  await click("More actions for new@example.com");
+  await click("Send on WhatsApp");
+  const [address] = opened.mock.lastCall!;
+  opened.mockRestore();
+  expect(String(address)).toMatch(/^https:\/\/wa\.me\/\?text=/);
+  const words = new URL(String(address)).searchParams.get("text")!;
+  expect(words).toContain(`/organisation/invites?invite_id=${inviteId}\n`);
+  expect(words).not.toContain("@");
 });
 it("uses the API role and shows members only their own row read-only", async () => {
   org().role = "member";
@@ -1639,6 +1650,9 @@ it("uses the shared measured display name in People rows without rewriting ident
   expect(shown?.textContent).toContain("Alexandria Fictional Longfamilyname");
   expect(shown?.hasAttribute("aria-label")).toBe(false);
   expect(link.querySelectorAll("span")).toHaveLength(3);
+  // Nobody is invited: the switch says so with no count.
+  expect(button("Invites")).toBeDefined();
+  expect(host.textContent).not.toContain("Invites (0)");
   expect(writes()).toHaveLength(0);
 });
 

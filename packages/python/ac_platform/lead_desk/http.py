@@ -537,14 +537,26 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         person: UUID | None = None,
         team: bool = False,
         kind: Literal["call"] | None = None,
+        of: str | None = None,
+        outcome: Literal["connected"] | None = None,
     ) -> ActivityPage:
         """My work: what a seller did, newest first, today, yesterday or this week; with
         team=1, the whole team's day for those who see the team (Home's Team today);
-        with kind=call, the calls alone (Calls opened from a number)."""
-        no_query(request, frozenset({"day", "before", "person", "team", "kind"}))
+        with kind=call, the calls alone (Calls opened from a number); of=2026-10 is the calls
+        out that one whole month's Growth counts, and outcome=connected those of them that
+        connected."""
+        no_query(request, frozenset({"day", "before", "person", "team", "kind", "of", "outcome"}))
+        if (of is None and outcome is not None) or (of is not None and kind != "call"):
+            raise HTTPException(422, "A month lists its calls: kind=call with of.", headers=PRIVATE)
         async with desk_for(request, response) as lead_desk:
             return await lead_desk.activity(
-                day=day, before=before, person=person, team=team, calls=kind == "call"
+                day=day,
+                before=before,
+                person=person,
+                team=team,
+                calls=kind == "call",
+                month=months.first_of(of) if of is not None else None,
+                connected=outcome == "connected",
             )
 
     @router.get("/activity/summary", response_model=ActivitySummary, response_model_by_alias=True)
@@ -948,11 +960,14 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
             return await bulk_jobs.run(lead_desk, command)
 
     @router.get("/leads/bulk-jobs", response_model=BulkJobs, response_model_by_alias=True)
-    async def bulk_job_history(request: Request, response: Response, limit: int = 20) -> BulkJobs:
-        """The workspace's recent bulk changes, newest first: the action history."""
-        no_query(request, frozenset({"limit"}))
+    async def bulk_job_history(
+        request: Request, response: Response, limit: int = 20, given_from: UUID | None = None
+    ) -> BulkJobs:
+        """The workspace's recent bulk changes, newest first: the action history; or one
+        seller's leads given out since yesterday."""
+        no_query(request, frozenset({"limit", "given_from"}))
         async with desk_for(request, response) as lead_desk:
-            return await bulk_jobs.history(lead_desk, limit)
+            return await bulk_jobs.history(lead_desk, limit, given_from=given_from)
 
     @router.get("/leads/bulk-jobs/{job_id}", response_model=BulkJob, response_model_by_alias=True)
     async def bulk_job(job_id: UUID, request: Request, response: Response) -> BulkJob:

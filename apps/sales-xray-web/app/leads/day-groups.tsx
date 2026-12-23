@@ -165,7 +165,11 @@ export function DayGroups({
               ) : null}
             </h3>
             {shown.length ? (
-              <ul className={styles.leadList} aria-label={label}>
+              <ul
+                className={styles.leadList}
+                data-has-leads=""
+                aria-label={label}
+              >
                 {shown.map((row, index) => render(row, index, all))}
               </ul>
             ) : null}

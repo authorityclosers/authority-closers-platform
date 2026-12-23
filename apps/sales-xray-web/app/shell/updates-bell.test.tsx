@@ -402,3 +402,32 @@ it("shows a Founders Brain line whole, under Other, and opens the answers", asyn
   await act(async () => rows()[0].click());
   expect(openEvent).toHaveBeenCalledExactlyOnceWith(brain);
 });
+
+it("shows a task somebody gave you, and opens Tasks", async () => {
+  const given: UpdateNotification = {
+    ...event,
+    id: "fictional-task",
+    kind: "task_given",
+    title: "Asha Menon gave you a task",
+    body: "Practise the opening\nThu 24 Dec, 10:30 AM",
+    href: "/leads?tab=tasks",
+    urgent: true,
+  };
+  const openEvent = vi.fn().mockResolvedValue(undefined);
+  await act(async () =>
+    root.render(
+      <UpdatesBell
+        notifications={[given]}
+        unreadCount={1}
+        status="ready"
+        openNews={vi.fn()}
+        openEvent={openEvent}
+      />,
+    ),
+  );
+  await act(async () => trigger().click());
+  expect(rows()[0].textContent).toContain("Asha Menon gave you a task");
+  expect(rows()[0].querySelector("small")?.textContent).toBe(given.body);
+  await act(async () => rows()[0].click());
+  expect(openEvent).toHaveBeenCalledExactlyOnceWith(given);
+});

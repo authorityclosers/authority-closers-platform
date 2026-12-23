@@ -2840,6 +2840,7 @@ export function LeadsRoute({
             ) : tasks ? (
               <TasksView
                 onOpen={(leadId) => open(leadId)}
+                onCall={(leadId) => open(leadId, "call")}
                 me={desk ? desk.me.person_id : null}
               />
             ) : work ? (
