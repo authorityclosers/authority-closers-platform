@@ -15,14 +15,18 @@ from playwright.sync_api import sync_playwright
 from tests.e2e.test_sales_xray_standalone_browser import _verify_cancelled_chunk
 
 CHUNK = "/_next/static/chunks/12345678abcd.js"
+STYLE = "/_next/static/chunks/12345678abcd.css"
+ROUTE = "/analysis/new/__next._tree.txt"
 SCRIPT = b"globalThis.syntheticNetworkProof = true;\n"
+FILES = {CHUNK: SCRIPT, STYLE: b".synthetic { color: green; }\n", ROUTE: b"0:synthetic\n"}
 
 
 @pytest.fixture(scope="module")
 def asset_http(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[Any, str, Path]]:
     served = tmp_path_factory.mktemp("served-chunks")
-    (served / CHUNK.lstrip("/")).parent.mkdir(parents=True)
-    (served / CHUNK.lstrip("/")).write_bytes(SCRIPT)
+    for path, content in FILES.items():
+        (served / path.lstrip("/")).parent.mkdir(parents=True, exist_ok=True)
+        (served / path.lstrip("/")).write_bytes(content)
 
     class Handler(SimpleHTTPRequestHandler):
         def log_message(self, *_args: Any) -> None:
@@ -60,14 +64,21 @@ def asset_http(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[Any, 
         assert not thread.is_alive()
 
 
-def failure(path: str = CHUNK) -> dict[str, Any]:
+def failure(
+    path: str = CHUNK,
+    *,
+    origin: str = "http://127.0.0.1",
+    resource_type: str = "script",
+    query: str = "",
+) -> dict[str, Any]:
     return {
         "summary": f"GET {path}: net::ERR_ABORTED",
         "method": "GET",
+        "origin": origin,
         "path": path,
+        "query": query,
         "error": "net::ERR_ABORTED",
-        "same_origin": True,
-        "resource_type": "script",
+        "resource_type": resource_type,
         "main_frame": True,
         "failed_at": 2.0,
     }
@@ -77,10 +88,20 @@ WINDOWS = [{"started_at": 1.0, "completed_at": 3.0, "from": "/login/", "to": "/"
 NAVIGATIONS = [{"at": 2.1, "path": "/"}]
 
 
-def test_cancelled_chunk_needs_real_http_bytes(asset_http: tuple[Any, str, Path]) -> None:
+@pytest.mark.parametrize(
+    ("path", "resource_type", "query"),
+    [
+        (CHUNK, "script", ""),
+        (STYLE, "stylesheet", ""),
+        (ROUTE, "fetch", "_rsc=j79Vj4yH5aoiafxS"),
+    ],
+)
+def test_cancelled_file_needs_real_http_bytes(
+    asset_http: tuple[Any, str, Path], path: str, resource_type: str, query: str
+) -> None:
     http, origin, exported = asset_http
     result = _verify_cancelled_chunk(
-        failure(),
+        failure(path, origin=origin, resource_type=resource_type, query=query),
         origin=origin,
         exported=exported,
         http=http,
@@ -113,7 +134,7 @@ def test_broken_asset_never_becomes_accepted_cancellation(
         local.write_bytes(b"different bytes" if problem == "bytes" else SCRIPT)
     with pytest.raises(AssertionError):
         _verify_cancelled_chunk(
-            failure(path),
+            failure(path, origin=origin),
             origin=origin,
             exported=tmp_path,
             http=http,
@@ -127,7 +148,8 @@ def test_broken_asset_never_becomes_accepted_cancellation(
     [
         ("method", "POST"),
         ("error", "net::ERR_FAILED"),
-        ("same_origin", False),
+        ("origin", "http://elsewhere.test"),
+        ("query", "next=1"),
         ("main_frame", False),
         ("resource_type", "fetch"),
         ("path", "/v1/conversation/recordings"),
@@ -141,6 +163,33 @@ def test_unrelated_failure_is_not_waived(tmp_path: Path, field: str, value: Any)
     assert (
         _verify_cancelled_chunk(
             event,
+            origin="http://127.0.0.1",
+            exported=tmp_path,
+            http=None,
+            windows=WINDOWS,
+            navigations=NAVIGATIONS,
+        )
+        is None
+    )
+
+
+@pytest.mark.parametrize(
+    ("path", "resource_type", "query"),
+    [
+        (STYLE, "script", ""),
+        (STYLE, "stylesheet", "v=1"),
+        (ROUTE, "fetch", "_rsc=one&next=two"),
+        (ROUTE, "document", ""),
+        ("/analysis/new/notes.txt", "fetch", "_rsc=j79Vj4yH5aoiafxS"),
+        ("/v1/../__next._tree.txt", "fetch", "_rsc=j79Vj4yH5aoiafxS"),
+    ],
+)
+def test_only_the_builds_own_files_count(
+    tmp_path: Path, path: str, resource_type: str, query: str
+) -> None:
+    assert (
+        _verify_cancelled_chunk(
+            failure(path, resource_type=resource_type, query=query),
             origin="http://127.0.0.1",
             exported=tmp_path,
             http=None,
