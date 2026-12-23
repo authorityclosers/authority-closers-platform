@@ -80,7 +80,7 @@ import { LeadMeta } from "../lead-meta";
 import { PastDayButton } from "./my-past-day";
 import {
   handOverAnswer,
-  handOverLead,
+  handOverCall,
   handOverRound,
 } from "../../leads/lead-handoff";
 import {
@@ -374,7 +374,7 @@ export function PendingAction({
 }: {
   calls: readonly Unanswered[] | null | undefined;
   /** Opens the lead on "How did the call go?". */
-  onFinish: (leadId: string) => void;
+  onFinish: (leadId: string, calledAt: string) => void;
   now?: Date;
 }) {
   const hydrated = useSyncExternalStore(
@@ -425,7 +425,7 @@ export function PendingAction({
         type="button"
         className={styles.pendingGo}
         aria-label={`Complete call activity: ${displayName(call.name)}`}
-        onClick={() => onFinish(call.lead_id)}
+        onClick={() => onFinish(call.lead_id, call.called_at)}
       >
         <span className={styles.pendingLine}>
           <b>{displayName(call.name)}</b>
@@ -715,9 +715,7 @@ export function NextCall({
   // call-back or an Inbound lead dials at once.
   const call = () =>
     lead &&
-    (cold && !missed
-      ? handOverRound(lead.lead_id)
-      : handOverLead(lead.lead_id, true));
+    (cold && !missed ? handOverRound(lead.lead_id) : handOverCall(lead));
   const move = async (time: Later) => {
     setLater(false);
     if (!lead) return;
@@ -811,7 +809,7 @@ export function NextCall({
                 // a cold round still runs through the Leads list.
                 if (here && !(cold && !missed)) {
                   event.preventDefault();
-                  here.lead(lead.lead_id, "call");
+                  here.lead(lead.lead_id, "call", lead);
                   return;
                 }
                 call();
@@ -854,7 +852,7 @@ export function NextCall({
                   className={`${styles.homeBand} ${cardCallSeen ? styles.bandAway : ""}`}
                   onStart={() => {
                     if (here && !(cold && !missed)) {
-                      here.lead(lead.lead_id, "call");
+                      here.lead(lead.lead_id, "call", lead);
                       return;
                     }
                     call();
@@ -1203,7 +1201,7 @@ function FollowRow({
           when: followUpsDay(lead.next_action_at),
         })}
         aria-label={`Call ${displayName(lead.name)}`}
-        onClick={() => handOverLead(lead.lead_id, true)}
+        onClick={() => handOverCall(lead)}
       >
         <Phone size={18} aria-hidden="true" />
       </Link>
@@ -1431,7 +1429,7 @@ export function TodaysList({
         done="Call"
         late={behind}
         onDone={() => {
-          handOverLead(lead.lead_id, true);
+          handOverCall(lead);
           go(href);
         }}
         onLater={() => setLaterLead(lead)}
@@ -1444,7 +1442,7 @@ export function TodaysList({
             <CallMark
               href={href}
               label={`Call ${name}`}
-              onClick={() => handOverLead(lead.lead_id, true)}
+              onClick={() => handOverCall(lead)}
             />
           }
           title={
@@ -1762,8 +1760,8 @@ export function SellerBlocks({
             finish: desk ? (
               <PendingAction
                 calls={desk.unanswered}
-                onFinish={(leadId) => {
-                  handOverAnswer(leadId);
+                onFinish={(leadId, calledAt) => {
+                  handOverAnswer(leadId, calledAt);
                   go("/leads");
                 }}
               />
