@@ -178,6 +178,7 @@ _LOGGER = logging.getLogger(__name__)
 _NATIVE_SIGN_IN_LOG = structlog.get_logger(__name__)
 
 SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60
+REGISTRATION_COOKIE_SECONDS = 30 * 24 * 60 * 60
 SESSION_COOKIE_VALUE_PATTERN = re.compile(r"[A-Za-z0-9_-]{43,512}\Z")
 OAUTH_TRANSACTION_COOKIE_VALUE_PATTERN = re.compile(r"[A-Za-z0-9_-]{1,4000}\.[A-Za-z0-9_-]{43}\Z")
 OAUTH_TRANSACTION_COOKIE_SUFFIX_PATTERN = re.compile(r"[A-Za-z0-9_-]{22}\Z")
@@ -539,6 +540,12 @@ class PasswordSessionResponse(BaseModel):
     person_id: UUID
     email: str
     display_name: str | None
+
+
+class PasswordVerifiedResponse(PasswordSessionResponse):
+    # Set when the link was opened in another browser than the one that registered: the
+    # value for the reset page, to choose this account's password now.
+    choose_password: str | None = None
 
 
 class EmailLoginCodeConfigResponse(BaseModel):
@@ -1350,6 +1357,23 @@ def _set_session_cookie(response: Response, token: str, settings: Settings) -> N
         settings.session_cookie_name,
         token,
         max_age=SESSION_MAX_AGE_SECONDS,
+        httponly=True,
+        secure=settings.secure_cookies,
+        samesite="lax",
+        path="/",
+    )
+
+
+def _registration_cookie(settings: Settings) -> str:
+    return f"{settings.session_cookie_name}_registered"
+
+
+def _set_registration_cookie(response: Response, mark: str, settings: Settings) -> None:
+    """The browser that registers keeps this for its confirm link."""
+    response.set_cookie(
+        _registration_cookie(settings),
+        mark,
+        max_age=REGISTRATION_COOKIE_SECONDS,
         httponly=True,
         secure=settings.secure_cookies,
         samesite="lax",
@@ -2511,6 +2535,7 @@ def install_identity_http(
                     whatsapp_number=body.whatsapp_number,
                     password=body.password,
                     consent_version=consent_version,
+                    mark=request.cookies.get(_registration_cookie(settings)),
                 )
                 if registration.created and registration.challenge is not None:
                     await enqueue_password_email(
@@ -2525,6 +2550,7 @@ def install_identity_http(
         except (PasswordAuthError, ValueError) as error:
             raise PasswordRequestInvalid(str(error)) from error
         # Deliberately identical for new and existing addresses.
+        _set_registration_cookie(response, registration.mark, settings)
         response.headers["cache-control"] = "no-store"
         return PasswordRegistrationResponse(status="verification_required")
 
@@ -2652,19 +2678,23 @@ def install_identity_http(
         response.headers["cache-control"] = "no-store"
         return PasswordRecoveryResponse(accepted=True)
 
-    @router.post("/auth/password/verify", response_model=PasswordSessionResponse)
+    @router.post("/auth/password/verify", response_model=PasswordVerifiedResponse)
     async def verify_password_email(
         request: Request,
         response: Response,
         body: PasswordVerifyRequest,
-    ) -> PasswordSessionResponse:
+    ) -> PasswordVerifiedResponse:
         require_safe_origin(request, settings)
         try:
             async with sessions() as database, database.begin():
-                person = await PasswordIdentityService(
-                    database, token_secret=challenge_secret
-                ).consume_verification(body.token)
+                passwords = PasswordIdentityService(database, token_secret=challenge_secret)
+                person = await passwords.consume_verification(body.token)
                 tenant_id = await ensure_public_learner(database, person.id)
+                choose_password = await passwords.settle_registered_password(
+                    person,
+                    request.cookies.get(_registration_cookie(settings)),
+                    audit_tenant_id=settings.operations_tenant_id or tenant_id,
+                )
                 identity = _identity(database)
                 issued = await identity.issue_authenticated_session(
                     person.id,
@@ -2676,11 +2706,12 @@ def install_identity_http(
             raise PasswordChallengeRejected(str(error)) from error
         _set_session_cookie(response, issued.token, settings)
         response.headers["cache-control"] = "no-store"
-        return PasswordSessionResponse(
+        return PasswordVerifiedResponse(
             authenticated=True,
             person_id=person.id,
             email=person.email or "",
             display_name=person.display_name,
+            choose_password=choose_password,
         )
 
     @router.post("/auth/password/reset", response_model=PasswordResetResponse)

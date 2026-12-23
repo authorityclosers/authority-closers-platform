@@ -1217,6 +1217,157 @@ def test_email_login_never_authenticates_privileged_membership(postgres_harness:
     _run_async(scenario())
 
 
+def test_a_confirm_link_keeps_the_password_in_the_browser_that_registered(
+    postgres_harness: _Harness,
+) -> None:
+    async def scenario() -> None:
+        challenge_secret = "postgres-email-challenge-secret-that-is-long-enough"  # noqa: S105
+        async_engine = create_async_engine(postgres_harness.schema_url, pool_pre_ping=True)
+        sessions = async_sessionmaker(async_engine, expire_on_commit=False)
+        public_tenant_id, operations_tenant_id = uuid4(), uuid4()
+        with Session(postgres_harness.engine) as database, database.begin():
+            database.add_all(
+                [
+                    Tenant(id=public_tenant_id, slug="confirm-link-public", name="Public"),
+                    Tenant(id=operations_tenant_id, slug="confirm-link-ops", name="Operations"),
+                ]
+            )
+        settings = Settings(
+            environment="test",
+            database_url=postgres_harness.schema_url.render_as_string(hide_password=False),
+            session_token_pepper="postgres-password-token-pepper-that-is-long-enough",  # noqa: S106
+            oauth_transaction_secret="postgres-oauth-transaction-secret-long-enough",  # noqa: S106
+            email_challenge_secret=challenge_secret,
+            learner_consent_version="staging-test-document-v1",
+            public_learner_tenant_id=public_tenant_id,
+            operations_tenant_id=operations_tenant_id,
+            public_app_url="https://app.authorityclosers.test",
+            admin_app_url="https://admin.authorityclosers.test",
+            api_url="https://api.authorityclosers.test",
+        )
+        application = FastAPI()
+        register_problem_handlers(application)
+        install_identity_http(application, settings=settings, sessions=sessions)
+
+        def browser() -> httpx.AsyncClient:
+            return httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=application, client=("127.0.0.1", 12345)),
+                base_url="https://app.authorityclosers.test",
+                headers={"Origin": "https://app.authorityclosers.test"},
+            )
+
+        async def register(client: httpx.AsyncClient, email: str, password: str) -> httpx.Response:
+            answer = await client.post(
+                "/v1/auth/password/register",
+                json={
+                    "first_name": "Learner",
+                    "email": email,
+                    "whatsapp_number": "+12025550123",
+                    "password": password,
+                    "consent": True,
+                },
+            )
+            assert answer.status_code == 202
+            assert answer.json() == {"status": "verification_required"}
+            return answer
+
+        async def confirm(client: httpx.AsyncClient, email: str) -> tuple[str, httpx.Response]:
+            """Open the newest confirm email's link in this browser."""
+            with Session(postgres_harness.engine) as database:
+                person_id = database.scalar(select(Person.id).where(Person.email == email))
+                assert person_id is not None
+                challenge = database.scalar(
+                    select(EmailChallenge).where(
+                        EmailChallenge.person_id == person_id,
+                        EmailChallenge.kind == EmailChallengeKind.VERIFICATION.value,
+                        EmailChallenge.consumed_at.is_(None),
+                    )
+                )
+                assert challenge is not None
+                token = decrypt_challenge_token(
+                    challenge_secret,
+                    challenge.encrypted_token,
+                    kind=EmailChallengeKind.VERIFICATION,
+                    person_id=person_id,
+                )
+            return token, await client.post("/v1/auth/password/verify", json={"token": token})
+
+        async def signs_in(email: str, password: str) -> bool:
+            async with browser() as client:
+                answer = await client.post(
+                    "/v1/auth/password/login", json={"email": email, "password": password}
+                )
+                assert answer.status_code in {200, 401}, answer.text
+                return answer.status_code == 200
+
+        chosen, other = "the password chosen here", "the password chosen elsewhere"
+        try:
+            async with browser() as phone, browser() as laptop:
+                # The same browser: the confirm link leaves everything as it was chosen.
+                first = await register(phone, "first@example.test", chosen)
+                resent = await phone.post(
+                    "/v1/auth/password/resend-verification", json={"email": "first@example.test"}
+                )
+                assert resent.status_code == 200
+                token, confirmed = await confirm(phone, "first@example.test")
+                assert confirmed.status_code == 200, confirmed.text
+                assert confirmed.json()["choose_password"] is None
+                assert (await phone.get("/v1/me")).status_code == 200
+                assert await signs_in("first@example.test", chosen)
+                again = await phone.post("/v1/auth/password/verify", json={"token": token})
+                assert again.status_code == 400
+
+                # A known and a new address get the same answer, the cookie's shape too.
+                known = await register(laptop, "first@example.test", other)
+                new = await register(laptop, "second@example.test", other)
+                shapes = {
+                    (name, len(value), rest)
+                    for answer in (first, known, new)
+                    for name, _, tail in [answer.headers["set-cookie"].partition("=")]
+                    for value, _, rest in [tail.partition(";")]
+                }
+                assert len(shapes) == 1
+                assert "HttpOnly" in known.headers["set-cookie"]
+
+                # Another browser, after "Forgot password" there: it is signed in and
+                # chooses the password itself.
+                recovery = await phone.post(
+                    "/v1/auth/password/recovery", json={"email": "second@example.test"}
+                )
+                assert recovery.status_code == 200
+                token, confirmed = await confirm(phone, "second@example.test")
+                assert confirmed.status_code == 200, confirmed.text
+                choose = confirmed.json()["choose_password"]
+                assert isinstance(choose, str)
+                me = await phone.get("/v1/me")
+                assert me.status_code == 200
+                assert me.json()["person_id"] == confirmed.json()["person_id"]
+                assert not await signs_in("second@example.test", other)
+                again = await phone.post("/v1/auth/password/verify", json={"token": token})
+                assert again.status_code == 400
+                reset = await phone.post(
+                    "/v1/auth/password/reset", json={"token": choose, "new_password": chosen}
+                )
+                assert reset.status_code == 200, reset.text
+                assert await signs_in("second@example.test", chosen)
+                assert not await signs_in("second@example.test", other)
+            with Session(postgres_harness.engine) as database:
+                events = list(
+                    database.scalars(
+                        select(AuditEvent).where(
+                            AuditEvent.tenant_id == operations_tenant_id,
+                            AuditEvent.action
+                            == "identity.email_verification_unverified_credential_reclaimed",
+                        )
+                    )
+                )
+                assert [event.resource_id for event in events] == [confirmed.json()["person_id"]]
+        finally:
+            await async_engine.dispose()
+
+    _run_async(scenario())
+
+
 def test_password_identity_recovery_and_onboarding_on_fresh_postgresql(
     postgres_harness: _Harness,
 ) -> None:
