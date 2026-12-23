@@ -1150,3 +1150,25 @@ it("lets whoever leads the team act for a seller, and nobody else", async () => 
   await show(ownerId, "manager");
   expect(host.querySelector('[aria-label^="Lead "]')).toBeNull();
 });
+
+it("leads nobody to a report the server would refuse them", async () => {
+  const links = () => host.querySelectorAll(`a[href*="${callA}"]`).length;
+  const readReports = () =>
+    calls.filter((call) => call.url.endsWith("/report")).length;
+  for (const role of ["owner", "admin"] as const) {
+    calls = [];
+    await show(ashaId, role);
+    expect(links(), role).toBeGreaterThan(0);
+    await act(async () => root.render(null));
+  }
+  for (const role of ["manager", "viewer"] as const) {
+    calls = [];
+    await show(ashaId, role);
+    // The calls and the weeks stay; only what would be refused is gone.
+    expect(host.textContent, role).toContain("Discovery · Amit, Pixel Digital");
+    expect(host.textContent, role).toContain("Calls per week");
+    expect(links(), role).toBe(0);
+    expect(readReports(), role).toBe(0);
+    await act(async () => root.render(null));
+  }
+});

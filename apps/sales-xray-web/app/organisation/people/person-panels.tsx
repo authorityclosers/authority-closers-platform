@@ -597,11 +597,14 @@ export function PersonCalls({
   data,
   dates,
   callsHref,
+  opens = true,
 }: {
   data: PersonActivity;
   dates: DisplayDates;
   /** Calls view; its rep filter applies to rows loaded there. */
   callsHref?: string;
+  /** Whether this viewer may open the calls' reports; else rows are words. */
+  opens?: boolean;
 }) {
   const [all, setAll] = useState(false);
   const [search, setSearch] = useState("");
@@ -676,14 +679,8 @@ export function PersonCalls({
           <ul className={styles.calls}>
             {calls.map((call) => {
               const status = callStatus(call);
-              return (
-                <li key={call.id}>
-                  <Link
-                    data-sx-feature="org_people_person_panels_call"
-                    href={callHref(call.id)}
-                    prefetch={false}
-                    className={styles.callRow}
-                  >
+              const inside = (
+                <>
                     <AudioLines size={15} aria-hidden="true" />
                     <span className={styles.callName}>{displayName(call)}</span>
                     <span className={styles.callDate}>
@@ -698,7 +695,22 @@ export function PersonCalls({
                       <i aria-hidden="true" />
                       {status.label}
                     </span>
-                  </Link>
+                </>
+              );
+              return (
+                <li key={call.id}>
+                  {opens ? (
+                    <Link
+                      data-sx-feature="org_people_person_panels_call"
+                      href={callHref(call.id)}
+                      prefetch={false}
+                      className={styles.callRow}
+                    >
+                      {inside}
+                    </Link>
+                  ) : (
+                    <span className={styles.callRow}>{inside}</span>
+                  )}
                 </li>
               );
             })}
