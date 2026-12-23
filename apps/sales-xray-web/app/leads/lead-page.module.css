@@ -2843,3 +2843,19 @@ section.pane {
     align-items: center;
   }
 }
+
+/* The narrowest phones (320 px): Log a call still stands beside Call, so the
+   foot stays one row and the lead keeps the screen. */
+@media (max-width: 359.98px) {
+  .dock [data-dock-holds="log"] {
+    gap: 8px;
+  }
+
+  .dock [data-dock-holds="log"] > .dockLog button {
+    padding-inline: 10px;
+  }
+
+  .dock [data-dock-holds="log"] > :not(.dockLog) {
+    padding-inline: 8px;
+  }
+}

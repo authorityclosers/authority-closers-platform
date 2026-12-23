@@ -150,6 +150,11 @@
 
 /* Log a call beside Call, one height, as on the lead's own page; what just
    happened (data-news) keeps a line of its own. */
+.overFoot {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
 .overFoot [data-dock-holds="log"] {
   display: flex;
   flex-wrap: wrap;
