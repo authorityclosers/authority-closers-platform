@@ -202,6 +202,30 @@ it("on a phone whose Phone app keeps its recordings to itself, the row says By h
   expect(phone.setups).toEqual([]);
 });
 
+it.each([
+  ["private", "private", "This phone can't send calls by itself."],
+  ["folder", "off", "On, but lead calls wait on this phone."],
+] as const)(
+  "on a wide screen promises no uploads while the Phone app's recordings are %s, %s",
+  async (kind, recording, says) => {
+    width(true);
+    phone.checklist = {
+      checks: {},
+      recorder: {
+        kind,
+        maker: "other",
+        dialerLabel: "Phone by Example",
+        recording,
+        folders: [],
+        switchTo: null,
+      },
+    };
+    await open(view({}));
+    expect(host.textContent).toContain(says);
+    expect(host.textContent).not.toContain("upload in the background");
+  },
+);
+
 it("agreeing to the new terms leaves uploads on and sends the waiting calls at once", async () => {
   width(false);
   phone.status = { ...phone.status!, health: "terms", healthCalls: 2 };
