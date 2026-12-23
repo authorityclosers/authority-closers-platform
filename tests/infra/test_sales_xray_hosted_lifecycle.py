@@ -1339,7 +1339,10 @@ def test_installer_lifecycle_names_hosted_worker_for_drain_and_restart() -> None
     assert "stop --timeout 960 sales-xray-worker" in installer
     assert 'compose_for "$target_release" stop --timeout 30 api worker' in installer
     assert 'stop_application_services_with_hosted_drain "$writer_release" false' in installer
-    assert "runtime_workers+=(sales-xray-worker)" in installer
+    # Its own start, in a release and in a rollback, without waiting for its
+    # health: a call worker that stays down never holds the site back.
+    assert installer.count('  start_hosted_sales_xray_worker "$release_dir"\n') == 2
+    assert 'compose_for "$1" up --detach --no-deps sales-xray-worker; then' in installer
     assert '"${hosted_profiles[@]}"' in installer
     assert "--remove-orphans" in installer
 

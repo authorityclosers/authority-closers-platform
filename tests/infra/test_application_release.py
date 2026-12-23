@@ -1673,7 +1673,7 @@ def test_release_is_built_off_host_and_installed_with_backup_and_rollback() -> N
         'activate_edge_route "$edge_route_source"'
     )
     assert deployment.index('activate_edge_route "$edge_route_source"') < deployment.index(
-        'up --detach --no-deps --wait --wait-timeout 180 "${runtime_workers[@]}"'
+        "up --detach --no-deps --wait --wait-timeout 180 worker\n"
     )
     rollback = _installer_function("rollback_release", "\n\ncontain_forward_recovery() {")
     assert '[[ "$write_exposure_started" == 0 ]]' in rollback

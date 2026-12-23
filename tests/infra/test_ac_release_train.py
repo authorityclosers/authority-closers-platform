@@ -483,7 +483,9 @@ def test_manual_core_rollback_failure_pauses_environment(train):
     assert engine.is_paused("staging")
 
 
-@pytest.mark.parametrize("failure", ["none", "schema", "identity", "api", "worker"])
+@pytest.mark.parametrize(
+    "failure", ["none", "schema", "identity", "api", "worker", "sales-xray-worker"]
+)
 def test_application_only_rollback_never_reaches_database_commands(tmp_path, failure):
     import shlex
 
@@ -495,6 +497,8 @@ def test_application_only_rollback_never_reaches_database_commands(tmp_path, fai
     functions = installer[
         start : installer.index('if [[ "${AC_CORE_ROLLBACK_ONLY:-0}" == 1 ]]; then', start)
     ]
+    own_start = installer.index("start_hosted_sales_xray_worker() {")
+    functions = installer[own_start : installer.index("\n}\n", own_start) + 3] + functions
     old = tmp_path / OLD
     old.mkdir()
     (old / "release-images.env").write_text("AC_MIGRATION_HEAD=20260929_0052\n")
@@ -535,6 +539,7 @@ compose_for() {
   trace "compose $*"
   if [[ "$TEST_FAILURE" == api && " $* " == *' api '* ]]; then return 8; fi
   if [[ "$TEST_FAILURE" == worker && " $* " == *' worker '* ]]; then return 8; fi
+  if [[ "$TEST_FAILURE" == sales-xray-worker && " $* " == *" $TEST_FAILURE "* ]]; then return 8; fi
 }
 """
     harness += functions + "\nrollback_application_only\n"
@@ -542,7 +547,9 @@ compose_for() {
         ["/bin/bash", "-s"], input=harness, text=True, capture_output=True, check=False
     )
     ops = log.read_text() if log.exists() else ""
-    assert (completed.returncode == 0) == (failure == "none"), completed.stderr
+    # Without the call worker the site is up all the same, and its calls wait.
+    stands = failure in ("none", "sales-xray-worker")
+    assert (completed.returncode == 0) == stands, completed.stderr
     assert not any(
         word in ops for word in ("postgres", "pg_restore", "pg_dump", "migrate", "fence")
     )
@@ -553,7 +560,9 @@ compose_for() {
     if failure in ("api", "worker"):
         assert "CORE_ROLLBACK_FAILED" in completed.stderr
         assert ops.count("route hold") == 2
-    if failure == "none":
+    if stands:
+        assert ops.count("route hold") == 1
+        assert ("did not start" in completed.stderr) == (failure != "none")
         assert (app / "current-staging").is_symlink()
         evidence = list((app / "deployments/staging").glob("*.env"))
         assert len(evidence) == 1 and "AC_ACTION=CORE_ROLLBACK" in evidence[0].read_text()
