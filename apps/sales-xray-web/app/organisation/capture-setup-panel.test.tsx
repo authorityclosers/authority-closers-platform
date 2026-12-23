@@ -242,6 +242,45 @@ it("counts today's calls without a recording, in all and per seller", async () =
   expect(items[1]).not.toContain("without a recording");
 });
 
+it("counts the answered calls with them and says how many came in, each and in all", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            schema: "sales-xray-capture-setup-team/1",
+            people: [
+              row("Ravi Fictional", "set_up", {
+                missing_today: 1,
+                incoming_today: 2,
+              }),
+              row("Neha Fictional", "set_up", {
+                missing_today: 0,
+                incoming_today: 1,
+              }),
+            ],
+            missing_today: 1,
+            incoming_today: 3,
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+    ),
+  );
+  await act(async () => root.render(<CaptureSetupPanel />));
+  for (let i = 0; i < 6; i++) await act(async () => await Promise.resolve());
+  expect(host.textContent).toContain(
+    "Everyone is set up · 4 calls without a recording today, 3 of them incoming",
+  );
+  const items = [...host.querySelectorAll("li")].map(
+    (item) => item.textContent,
+  );
+  expect(items[0]).toContain(
+    "3 calls without a recording today, 2 of them incoming",
+  );
+  expect(items[1]).toContain("1 incoming call without a recording today");
+});
+
 it("never says everyone is set up while a phone has call logging off", async () => {
   // Phone personas ph1-23, 1 Nov 2026: Connections said a phone had call logging
   // off while Team said everyone was set up. One rule now, from the server.

@@ -60,8 +60,10 @@ export type CaptureTeamRow = Readonly<{
   phone: string | null;
   /** Every phone they finished on, newest first, by name (ph1-46). */
   phones?: readonly string[];
-  /** Their connected lead calls today with no recording (owner, fix 5). */
+  /** The connected lead calls they made today with no recording (owner, fix 5). */
   missing_today?: number;
+  /** The lead calls they answered today with no recording, beside those. */
+  incoming_today?: number;
   capture_coverage?: CaptureCoverage;
   call_confirmation?: {
     calls: number;
@@ -125,6 +127,8 @@ export type CaptureTeam = Readonly<{
   people: CaptureTeamRow[];
   /** Everyone's connected lead calls today with no recording. */
   missingToday: number;
+  /** Everyone's answered lead calls today with no recording, beside those. */
+  incomingToday: number;
 }>;
 
 /** One connected call with no recording: its lead, when and how long (never a number). */
@@ -134,15 +138,20 @@ export type MissingCall = Readonly<{
   lead_name: string | null;
   at: string;
   seconds: number;
+  /** The lead called, and the seller answered. */
+  incoming?: boolean;
 }>;
 
 /** The seller's own connected lead calls today with no recording after two minutes. */
 export type MissingRecordings = Readonly<{
+  /** Of the calls the seller made: never more than tried. */
   calls: number;
+  /** Of the calls the seller answered. */
+  incoming: number;
   /** Calls the seller tried today, as Home counts them (its Tried). */
   tried: number;
   latest_at: string | null;
-  /** The calls themselves, newest first (competitor teardown #13). */
+  /** The calls themselves, made and answered, newest first (competitor teardown #13). */
   items: MissingCall[];
 }>;
 
@@ -236,33 +245,44 @@ export function parseCaptureTeam(body: unknown): CaptureTeam {
           : [],
       })),
     missingToday: count(body.missing_today),
+    incomingToday: count(body.incoming_today),
   };
+}
+
+/** One list of the server's calls without a recording; an entry it can't read is left out. */
+function missingCalls(value: unknown, incoming: boolean): MissingCall[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(record).flatMap((item) =>
+    typeof item.event_id === "string" &&
+    typeof item.lead_id === "string" &&
+    typeof item.at === "string"
+      ? [
+          {
+            event_id: item.event_id,
+            lead_id: item.lead_id,
+            lead_name:
+              typeof item.lead_name === "string" ? item.lead_name : null,
+            at: item.at,
+            seconds: count(item.seconds),
+            incoming,
+          },
+        ]
+      : [],
+  );
 }
 
 export function parseMissing(body: unknown): MissingRecordings {
   if (!record(body) || body.schema !== "sales-xray-missing-recordings/1")
     throw new Error("Calls without recordings could not be read.");
-  const items = Array.isArray(body.items) ? body.items.filter(record) : [];
   return {
     calls: count(body.calls),
+    incoming: count(body.incoming),
     tried: count(body.tried),
     latest_at: typeof body.latest_at === "string" ? body.latest_at : null,
-    items: items.flatMap((item) =>
-      typeof item.event_id === "string" &&
-      typeof item.lead_id === "string" &&
-      typeof item.at === "string"
-        ? [
-            {
-              event_id: item.event_id,
-              lead_id: item.lead_id,
-              lead_name:
-                typeof item.lead_name === "string" ? item.lead_name : null,
-              at: item.at,
-              seconds: count(item.seconds),
-            },
-          ]
-        : [],
-    ),
+    items: [
+      ...missingCalls(body.items, false),
+      ...missingCalls(body.incoming_items, true),
+    ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)),
   };
 }
 

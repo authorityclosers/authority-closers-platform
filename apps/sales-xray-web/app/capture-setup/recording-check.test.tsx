@@ -78,6 +78,15 @@ const signedIn = (children: ReactNode, personId = "p") => (
   </WorkspaceAccessContext.Provider>
 );
 
+/** A lead called and the seller answered: listed apart by the server. */
+const CAME_IN = {
+  event_id: "00000000-0000-4000-8000-000000000503",
+  lead_id: "00000000-0000-4000-8000-000000000403",
+  lead_name: "Meera Fictional",
+  at: "2026-10-30T08:10:00+00:00",
+  seconds: 61,
+};
+
 /** What the server counts; `held` keeps its answer on the way until let go. */
 function serve(
   calls: number,
@@ -85,6 +94,8 @@ function serve(
   items = ITEMS,
   consent: string | null = null,
   held?: Promise<void>,
+  /** More of the answer: a server that also counts the calls answered. */
+  more: Record<string, unknown> = {},
 ) {
   vi.stubGlobal(
     "fetch",
@@ -107,6 +118,7 @@ function serve(
           tried,
           latest_at: calls ? ITEMS[0].at : null,
           items: calls ? items : [],
+          ...more,
         }),
         { status: 200, headers: { "content-type": "application/json" } },
       );
@@ -123,8 +135,9 @@ async function mount(
   tried: number,
   items = ITEMS,
   consent: string | null = null,
+  more: Record<string, unknown> = {},
 ) {
-  serve(calls, tried, items, consent);
+  serve(calls, tried, items, consent, undefined, more);
   await act(async () => root.render(signedIn(<RecordingLine />)));
   await settle();
 }
@@ -146,6 +159,42 @@ it("says how many in plain words, today or on the bell's day", () => {
   expect(missingWords(2, "2026-10-30")).toBe(
     "30 Oct: 2 calls had no recording",
   );
+});
+
+it("counts the calls answered with the ones made, and lists them by time", async () => {
+  expect(missingWords(3, null, 2)).toBe(
+    "5 calls today have no recording, 2 of them incoming",
+  );
+  expect(missingWords(0, null, 1)).toBe(
+    "1 incoming call today has no recording",
+  );
+  expect(missingWords(0, "2026-10-30", 2)).toBe(
+    "30 Oct: 2 incoming calls had no recording",
+  );
+  await mount(2, 9, ITEMS, null, { incoming: 1, incoming_items: [CAME_IN] });
+  const count = button("3 calls today have no recording, 1 of them incoming")!;
+  await act(async () => count.click());
+  const rows = [...host.querySelectorAll("li")].map((item) => item.textContent);
+  expect(rows).toHaveLength(3);
+  // Newest first, whoever called: 2:35 pm, 1:40 pm, 12:10 pm.
+  expect(rows[0]).toContain("Rohan Fictional");
+  expect(rows[1]).toContain("Meera Fictional");
+  expect(rows[1]).toContain("Incoming · 1:40 pm · 1:01");
+  expect(rows[2]).toContain("A lead");
+  expect(rows[0]).not.toContain("Incoming");
+});
+
+it("speaks for someone who only answers calls, beside Home's Tried 0", async () => {
+  const more = { incoming: 1, incoming_items: [CAME_IN] };
+  await mount(0, 0, [], null, more);
+  expect(host.querySelector("section")?.textContent).toBe(
+    "1 incoming call today has no recording·Fix",
+  );
+  // The next opening draws it with the page, before the server answers.
+  await reopen();
+  serve(0, 0, [], null, never, more);
+  await act(async () => root.render(signedIn(<RecordingLine />)));
+  expect(words()).toBe("1 incoming call today has no recording·Fix");
 });
 
 it("is one line whose count opens the calls and whose Fix opens the failing step", async () => {
