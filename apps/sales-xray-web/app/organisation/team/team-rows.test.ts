@@ -210,7 +210,9 @@ it("says Day off on a day without work, and the last call to whoever worked", ()
     targets: [],
     now: Date.parse("2026-12-27T15:00:00+05:30"),
   });
-  const said = Object.fromEntries(rows.map((row) => [row.personId, row.status]));
+  const said = Object.fromEntries(
+    rows.map((row) => [row.personId, row.status]),
+  );
   expect(said.a).toBe("Day off");
   expect(said.b).toContain("Last call");
 });

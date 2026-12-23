@@ -645,10 +645,7 @@ export function OrganisationView({
                     <Target aria-hidden="true" />
                   </span>
                   <span className={family.rowTitle}>Team today</span>
-                  <ChevronRight
-                    className={family.chevron}
-                    aria-hidden="true"
-                  />
+                  <ChevronRight className={family.chevron} aria-hidden="true" />
                 </Link>
               </div>
             ) : null}

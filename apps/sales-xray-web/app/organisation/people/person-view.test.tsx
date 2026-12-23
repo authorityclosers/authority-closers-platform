@@ -202,7 +202,13 @@ afterEach(async () => {
 
 async function show(
   id: string,
-  role: "owner" | "admin" | "manager" | "member" | "viewer" | "finance" = "owner",
+  role:
+    | "owner"
+    | "admin"
+    | "manager"
+    | "member"
+    | "viewer"
+    | "finance" = "owner",
 ) {
   await act(async () =>
     root.render(

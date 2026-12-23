@@ -211,8 +211,9 @@ def wins_of(config: dict[str, Any]) -> int | None:
     """How many of 100 leads the workspace says will buy; None until it says so."""
     raw = config.get("revenue")
     wins = raw.get("wins_in_100") if isinstance(raw, dict) else None
-    whole = isinstance(wins, int) and not isinstance(wins, bool)
-    return wins if whole and 1 <= wins <= 100 else None
+    if not isinstance(wins, int) or isinstance(wins, bool):
+        return None
+    return wins if 1 <= wins <= 100 else None
 
 
 # ----- reads ---------------------------------------------------------------------------

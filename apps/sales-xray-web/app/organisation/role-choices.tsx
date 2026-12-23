@@ -1,11 +1,10 @@
 "use client";
 
 /**
- * The roles as plain choices, one line each on what the person sees and may do
- * (23 Dec 2026: "is there a Manager option?" It was one word in a closed
- * picker). The same list where someone is invited, where a role is changed and
- * under "Who can do what"; what it says is roles.ts, what it means is the
- * server's tenancy/roles.py.
+ * The roles as plain choices, one line each on what the person sees and may do.
+ * The same list where someone is invited, where a role is changed and under
+ * "Who can do what"; what it says is roles.ts, what it means is the server's
+ * tenancy/roles.py.
  */
 import {
   Check,
@@ -80,7 +79,10 @@ export function RoleChoices({
         <button
           data-sx-feature={feature}
           data-sx-kind="change"
-          data-sx-value={controlChoiceValue(ORG_ROLES, role)}
+          data-sx-value={controlChoiceValue(
+            ["owner", "admin", "manager", "member"] as const,
+            role,
+          )}
           data-role={role}
           key={role}
           type="button"

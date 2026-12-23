@@ -681,20 +681,20 @@ export function PersonCalls({
               const status = callStatus(call);
               const inside = (
                 <>
-                    <AudioLines size={15} aria-hidden="true" />
-                    <span className={styles.callName}>{displayName(call)}</span>
-                    <span className={styles.callDate}>
-                      {callDate(call.createdAt, undefined, dates)}
-                    </span>
-                    <span className={styles.callLength}>
-                      {call.durationSeconds > 0
-                        ? formatClock(call.durationSeconds * 1000)
-                        : "—"}
-                    </span>
-                    <span className={styles.status} data-tone={status.tone}>
-                      <i aria-hidden="true" />
-                      {status.label}
-                    </span>
+                  <AudioLines size={15} aria-hidden="true" />
+                  <span className={styles.callName}>{displayName(call)}</span>
+                  <span className={styles.callDate}>
+                    {callDate(call.createdAt, undefined, dates)}
+                  </span>
+                  <span className={styles.callLength}>
+                    {call.durationSeconds > 0
+                      ? formatClock(call.durationSeconds * 1000)
+                      : "—"}
+                  </span>
+                  <span className={styles.status} data-tone={status.tone}>
+                    <i aria-hidden="true" />
+                    {status.label}
+                  </span>
                 </>
               );
               return (

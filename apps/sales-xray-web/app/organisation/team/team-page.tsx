@@ -12,7 +12,11 @@ import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
 
 import { AcquisitionShell } from "../../acquisition-shell";
-import { retryHome, useHomeAutoRefresh, useHomeRead } from "../../dashboard/home-load";
+import {
+  retryHome,
+  useHomeAutoRefresh,
+  useHomeRead,
+} from "../../dashboard/home-load";
 import { displayName } from "../../display-name";
 import { readTeam } from "../../leads/leads-client";
 import {
@@ -87,14 +91,17 @@ function Seller({ row, you }: { row: TeamRow; you: boolean }) {
         className={styles.seller}
         href={`/organisation/people/${encodeURIComponent(row.personId)}`}
       >
-        <Initials name={row.name} id={row.personId} photo={row.photo} size={44} />
+        <Initials
+          name={row.name}
+          id={row.personId}
+          photo={row.photo}
+          size={44}
+        />
         <span className={styles.who}>
           <strong>
             <SlideText>{name}</SlideText>
           </strong>
-          <small data-tone={idle ? "action" : undefined}>
-            {row.status}
-          </small>
+          <small data-tone={idle ? "action" : undefined}>{row.status}</small>
         </span>
         <span className={styles.day}>
           {row.calls || row.target ? (
@@ -277,7 +284,9 @@ export function TeamDay({
         ) : null}
         <div className={family.heroBody}>
           <h2 className={family.heroTitle}>
-            {totals.calls ? `${count(totals.calls, "call")} today` : "No calls yet today"}
+            {totals.calls
+              ? `${count(totals.calls, "call")} today`
+              : "No calls yet today"}
           </h2>
           {facts.length ? (
             <p className={family.heroLine}>{facts.join(", ")}</p>

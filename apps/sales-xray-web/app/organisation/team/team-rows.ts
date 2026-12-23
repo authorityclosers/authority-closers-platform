@@ -121,7 +121,12 @@ export function teamRows({
             !(goal && day.attempted >= goal.target)
           )
             needs.push("quiet");
-          if (goal && day.attempted && goal.behind && day.attempted < goal.target)
+          if (
+            goal &&
+            day.attempted &&
+            goal.behind &&
+            day.attempted < goal.target
+          )
             needs.push("behind");
           if (day.late) needs.push("late");
         }
