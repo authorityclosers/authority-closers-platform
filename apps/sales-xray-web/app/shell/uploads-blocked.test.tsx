@@ -230,7 +230,7 @@ describe("the banner", () => {
     ]);
     act(() => root.unmount());
     phone.notices = [];
-    window.history.replaceState(null, "", "/settings/call-uploads");
+    window.history.replaceState(null, "", "/settings/call-uploads/");
     root = createRoot(host);
     await act(async () => root.render(<UploadsBlockedBanner />));
     expect(phone.notices).toHaveLength(0);

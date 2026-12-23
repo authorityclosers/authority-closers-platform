@@ -22,9 +22,17 @@ export type UploadsBlocked = Readonly<{
   calls: number;
 }> | null;
 
+/** Where "Turn uploads on" goes. */
+export const TURN_ON_PAGE = "/settings/call-uploads";
+
 /** The pages the banner may show on: where sellers work, never a call report (the phone's report screens stay as they are). */
-export function bannerPage(pathname: string): boolean {
+export function bannerPage(
+  pathname: string,
+  kind?: NonNullable<UploadsBlocked>["kind"],
+): boolean {
   const path = pathname.replace(/\/+$/, "") || "/";
+  // The page with the switch says it itself.
+  if (kind === "turn_on" && path === TURN_ON_PAGE) return false;
   return (
     path === "/" ||
     path === "/dashboard" ||
@@ -59,9 +67,6 @@ export function uploadsBlocked(
     return { kind: "sign_in", calls: signedOut };
   return null;
 }
-
-/** Where that banner's button goes; the page itself needs no banner. */
-export const TURN_ON_PAGE = "/settings/call-uploads";
 
 export type BlockedWords = Readonly<{
   title: string;

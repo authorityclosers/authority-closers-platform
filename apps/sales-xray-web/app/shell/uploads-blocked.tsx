@@ -54,8 +54,7 @@ export function UploadsBlockedBanner() {
         !blocked ||
         !kind ||
         closed.current.has(kind) ||
-        !bannerPage(window.location.pathname) ||
-        (kind === "turn_on" && window.location.pathname === TURN_ON_PAGE)
+        !bannerPage(window.location.pathname, kind)
       ) {
         if (shown.current) dismissNotice(UPLOADS_BLOCKED_ID);
         shown.current = null;
