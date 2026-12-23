@@ -8,9 +8,11 @@
  * itself and keeps the chosen tab in view.
  */
 
+import { X } from "lucide-react";
 import { useLayoutEffect, useRef } from "react";
 
 import type { JourneyView, Kind } from "./journey/journey-client";
+import { stageName, type Side } from "./journey/stage-look";
 import styles from "./leads.module.css";
 
 export type StageTab = { key: string; label: string; count?: number };
@@ -84,6 +86,65 @@ export function stageTabs(
       };
     }),
   ];
+}
+
+/** The kind of stage an address asked for, as the list's chip says it: its
+ *  name on this side, its leads, and whether All Leads' count holds them. */
+export function kindPicked(
+  view: string,
+  journey: Pick<JourneyView, "stages"> | null,
+  counts: Record<string, number> | null,
+  side: Side,
+): { name: string; count: number | null; open: boolean } | null {
+  const kind = KIND_ORDER.find((one) => one === view);
+  if (!kind) return null;
+  const own = (journey?.stages ?? []).filter(
+    (stage) => !stage.archived && stage.kind === kind,
+  );
+  return {
+    name: stageName(
+      own.length === 1 ? own[0] : { kind, label: KIND_WORDS[kind] },
+      side,
+    ),
+    count: counts ? (counts[kind] ?? 0) : null,
+    open: OPEN_KINDS.includes(kind),
+  };
+}
+
+/** The stage a list is narrowed to, over the list: its name with an ×, and how
+ *  many of the tab's leads it leaves. */
+export function StagePicked({
+  name,
+  count,
+  total,
+  words,
+  onClear,
+}: {
+  name: string;
+  count: number | null;
+  /** The tab's own count; null when it doesn't hold these leads. */
+  total: number | null;
+  words: string;
+  onClear: () => void;
+}) {
+  return (
+    <div className={styles.stagePicked} data-stage-picked="">
+      <button
+        type="button"
+        className={styles.activeFilter}
+        aria-label={`Remove stage filter ${name}`}
+        onClick={onClear}
+      >
+        <span>{name}</span>
+        <X size={14} aria-hidden="true" />
+      </button>
+      {count !== null && total !== null ? (
+        <span className={styles.stagePickedCount} aria-live="polite">
+          {count} of {total} {words}
+        </span>
+      ) : null}
+    </div>
+  );
 }
 
 export function StageTabs({

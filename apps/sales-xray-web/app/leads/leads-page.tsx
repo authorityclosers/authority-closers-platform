@@ -30,7 +30,6 @@ import {
   PhoneCall,
   Plus,
   Settings as SettingsIcon,
-  X,
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -154,7 +153,7 @@ import { NewLeadCard, useArrival } from "./new-lead-card";
 import { dueWords } from "./task-words";
 
 import { asScope, type ViewSpec } from "./saved-views";
-import { KIND_ORDER, stageTabs } from "./stage-tabs";
+import { KIND_ORDER, kindPicked, StagePicked, stageTabs } from "./stage-tabs";
 import { TakingSwitch } from "./taking-switch";
 import { can as roleCan } from "../organisation/roles";
 import { listScope, OPENING_STAGE, OPENING_WORK } from "./opening";
@@ -2382,6 +2381,17 @@ export function LeadsRoute({
   const pickedStage = stepShown
     ? pickable.find((stage) => stage.key === stepShown)
     : undefined;
+  // An address may name a kind of stage (Growth's "Still new", Home's tiles):
+  // the list narrows to it, so it wears the same chip (24 Dec 2026: "41" opened
+  // a tab that said 46, and nothing said the list was narrower).
+  const pickedKind = stageView
+    ? kindPicked(
+        view,
+        journey?.key === journeyKey ? journey.view : null,
+        haveCounts ? counts.value : null,
+        side,
+      )
+    : null;
   const stagePickEmpty =
     pickedStage && view === OPENING_STAGE
       ? {
@@ -2796,25 +2806,21 @@ export function LeadsRoute({
                   × takes only the stage away (UX review, 16 Dec 2026: "To
                   Call 39" over 3 rows). */}
                 {stageView && pickedStage && !wide ? (
-                  <div className={styles.stagePicked} data-stage-picked="">
-                    <button
-                      type="button"
-                      className={styles.activeFilter}
-                      aria-label={`Remove stage filter ${stageName(pickedStage, side)}`}
-                      onClick={() => pickWork({ step: null })}
-                    >
-                      <span>{stageName(pickedStage, side)}</span>
-                      <X size={14} aria-hidden="true" />
-                    </button>
-                    {matching !== null && tabTotal !== null ? (
-                      <span
-                        className={styles.stagePickedCount}
-                        aria-live="polite"
-                      >
-                        {matching} of {tabTotal} {tabWords}
-                      </span>
-                    ) : null}
-                  </div>
+                  <StagePicked
+                    name={stageName(pickedStage, side)}
+                    count={matching}
+                    total={tabTotal}
+                    words={tabWords}
+                    onClear={() => pickWork({ step: null })}
+                  />
+                ) : pickedKind && !wide ? (
+                  <StagePicked
+                    name={pickedKind.name}
+                    count={pickedKind.count}
+                    total={pickedKind.open ? tabTotal : null}
+                    words="leads"
+                    onClear={() => pickWork({ view: "all", step: null })}
+                  />
                 ) : null}
               </>
             )}
