@@ -821,14 +821,22 @@ export function unsentWrites(): QueuedWrite[] {
   return who ? items().filter((item) => item.identity === who) : [];
 }
 
-/** The words a person typed into a change, to show when it needs a look. */
+/** The words a person typed into a change, to show when it needs a look: a
+ *  task's title, and the remark or note. */
 export function writtenWords(item: QueuedWrite): string | null {
   const body = parseBody(item.body);
-  for (const key of ["remark", "note", "notes", "text"]) {
+  const typed = (key: string) => {
     const value = body?.[key];
-    if (typeof value === "string" && value.trim()) return value.trim();
-  }
-  return null;
+    return typeof value === "string" ? value.trim() : "";
+  };
+  const note = ["remark", "note", "notes", "text"].map(typed).find(Boolean);
+  return [typed("title"), note].filter(Boolean).join(". ") || null;
+}
+
+/** When a task or a meeting was for, to show beside its words. */
+export function writtenTime(item: QueuedWrite): string | null {
+  const at = parseBody(item.body)?.starts_at;
+  return typeof at === "string" && !Number.isNaN(Date.parse(at)) ? at : null;
 }
 
 /**

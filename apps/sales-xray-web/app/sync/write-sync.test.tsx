@@ -312,6 +312,42 @@ it("offers no Open lead for a lead this workspace doesn't have", async () => {
   );
   expect(refused).toBeDefined();
   expect(refused?.action).toBeUndefined();
+  expect(refused?.message).toBe(
+    "This lead isn't on your desk any more. You wrote: “Wants a site visit”",
+  );
+});
+
+it("says which task wasn't saved, and when it was for", async () => {
+  setWriteIdentity("p-asha:t-homes");
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("offline"))
+      .mockResolvedValue(answer(404)),
+  );
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  tomorrow.setHours(16, 30, 0, 0);
+  await sendWrite(DISPOSE.replace("/dispose", "/tasks"), {
+    method: "POST",
+    body: JSON.stringify({
+      command_id: "t-1",
+      kind: "other",
+      title: "Send the floor plan",
+      note: "The one with the balcony",
+      starts_at: tomorrow.toISOString(),
+    }),
+  });
+  await act(async () => root.render(<WriteSync />));
+  await settle();
+  const refused = mocks.notices.find(
+    (notice) => notice.id === "writes-check-t-1",
+  );
+  expect(refused?.title).toBe("A task wasn't saved");
+  expect(refused?.message).toBe(
+    "This lead isn't on your desk any more. You wrote: “Send the floor plan. The one with the balcony”, tomorrow 4:30\u00a0pm",
+  );
 });
 
 it("takes a card away when its change is closed or the workspace changes", async () => {
