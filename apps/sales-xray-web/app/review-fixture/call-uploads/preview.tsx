@@ -4,8 +4,9 @@
  * Review fixture: Settings → This phone → Call uploads (SX-AUTOUPLOAD, 25 Nov 2026) as the phone app shows it, in a
  * browser. A stand-in phone bridge answers with one of these states (?view=): ok (default: uploading, one failed,
  * one waiting), terms (stopped by new upload terms), private (Google's Phone app), off (uploads off), recording
- * (the dialer isn't recording), web (a computer's browser: no phone bridge, "Get the Android app"), iphone (the
- * iPhone app: "Upload a call"). Fictional names only.
+ * (the dialer isn't recording), calls and notices (the phone doesn't allow call history, or upload notices), web (a
+ * computer's browser: no phone bridge, "Get the Android app"), iphone (the iPhone app: "Upload a call"). Fictional
+ * names only.
  */
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -13,7 +14,16 @@ import { useSearchParams } from "next/navigation";
 import { applyTheme } from "../../lightbox/theme";
 import { CallUploads } from "../../settings/call-uploads/call-uploads";
 
-type View = "ok" | "terms" | "private" | "off" | "recording" | "web" | "iphone";
+type View =
+  | "ok"
+  | "terms"
+  | "private"
+  | "off"
+  | "recording"
+  | "calls"
+  | "notices"
+  | "web"
+  | "iphone";
 
 function answers(view: View): Record<string, () => unknown> {
   const now = Date.now();
@@ -28,7 +38,8 @@ function answers(view: View): Record<string, () => unknown> {
     lastScanAt: now - 60_000,
     failed: 1,
     folders: ["MIUI/sound_recorder/call_rec"],
-    callLogMatch: true,
+    callLogMatch: view !== "calls",
+    ...(view === "notices" ? { notices: false } : {}),
   };
   const recorder = {
     kind: view === "private" ? "private" : "folder",
@@ -156,6 +167,8 @@ export function CallUploadsPreview() {
       asked === "private" ||
       asked === "off" ||
       asked === "recording" ||
+      asked === "calls" ||
+      asked === "notices" ||
       asked === "web" ||
       asked === "iphone"
         ? asked
