@@ -1416,7 +1416,7 @@ class ConversationInferenceWorker:
             # A crash here only loses acknowledgement, never the saved provider result.
             async with self.sessions() as db, db.begin():
                 await JobRepository(db).complete(work.job_id, work.lease_token)
-            return scope.task.run_id, scope.task.stage
+        return scope.task.run_id, scope.task.stage
 
     async def _finish_failed_task(
         self,
