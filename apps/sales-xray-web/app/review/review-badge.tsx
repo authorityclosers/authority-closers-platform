@@ -3,7 +3,8 @@
 /**
  * Review's place in the shell (owner, 19 Oct): only gold reviewers (and the
  * owner, for the figures) see it. One shared reader, like the Leads badge:
- * on open, when the app comes back to the front and every two minutes. A new
+ * on open, when the app comes back to the front and every two minutes; every
+ * half hour for people Review isn't for, in case it becomes theirs. A new
  * Report waiting for review raises a corner card with a Review button; the
  * last count is remembered so a returning reviewer's chip draws on first paint.
  */
@@ -19,6 +20,7 @@ import { readBadge, type Badge } from "./review-client";
 import styles from "./review.module.css";
 
 const EVERY_MS = 2 * 60 * 1000;
+const NOT_MINE_MS = 30 * 60 * 1000;
 const AGAIN_MS = 20 * 1000;
 const STORE = "sx-review-badge";
 /** Review's own pages: /review and below, not every path that starts so. */
@@ -143,11 +145,18 @@ onWorkspaceChange((reread) => {
 
 const onVisible = () => read();
 
+/** Read, and Review isn't this person's: no chip, nothing to count. */
+const notMine = () => current !== null && !current.reviewer && !current.metrics;
+const onTimer = () => {
+  if (notMine() && Date.now() - readAt < NOT_MINE_MS) return;
+  read(true);
+};
+
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   if (listeners.size === 1) {
     read(true);
-    timer = window.setInterval(() => read(true), EVERY_MS);
+    timer = window.setInterval(onTimer, EVERY_MS);
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", onVisible);
   }

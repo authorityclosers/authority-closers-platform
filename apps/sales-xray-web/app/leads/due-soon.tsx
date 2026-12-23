@@ -3,8 +3,9 @@
 /**
  * What is due within the hour, as a red banner (owner, 25 Oct 2026, the client
  * demo, workflow 12: "a red top banner such as <lead> follow-up in 1 hour, with
- * a haptic"). The shell asks Sales Xray every minute, and when the app comes
- * back to the front, for the seller's soonest follow-up, task or meeting due
+ * a haptic"). The shell learns every minute, with the app's one question
+ * (pulse.ts; its own read where that has no answer), and when the app comes
+ * back to the front, the seller's soonest follow-up, task or meeting due
  * within the hour (GET /v1/lead-desk/soon, quiet outside work hours); the first
  * time it sees one, it raises the urgent banner, with the urgent haptic, naming
  * the lead and opening it. Once per follow-up: a refresh or another tab doesn't
@@ -18,6 +19,7 @@ import { useEffect } from "react";
 import { earlyFetch } from "../early-reads";
 import { afterFirstPaint } from "../shell/after-first-paint";
 import { raiseAlert } from "../ui/alerts";
+import { onPulse } from "./pulse";
 
 export type SoonItem = {
   lead_id: string;
@@ -29,7 +31,6 @@ export type SoonItem = {
   words: string;
 };
 
-const EVERY_MS = 60 * 1000;
 const SEEN_KEY = "sx.due-soon.seen";
 const KEEP = 50;
 
@@ -128,13 +129,16 @@ export function DueSoonWatch({ live }: { live: boolean }) {
     };
     // The first look after the page's first paint.
     const cancel = afterFirstPaint(check);
-    const timer = window.setInterval(check, EVERY_MS);
+    const stopPulse = onPulse((pulse) => {
+      if (!pulse) check();
+      else if (pulse.item) showSoon(pulse.item);
+    });
     document.addEventListener("visibilitychange", check);
     window.addEventListener("focus", check);
     return () => {
       cancel();
       controller.abort();
-      window.clearInterval(timer);
+      stopPulse();
       document.removeEventListener("visibilitychange", check);
       window.removeEventListener("focus", check);
     };

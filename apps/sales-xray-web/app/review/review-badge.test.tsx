@@ -23,6 +23,7 @@ vi.mock("next/link", () => ({
 vi.mock("./review-client", () => ({ readBadge: vi.fn(async () => null) }));
 
 import { publishReviewBadge, ReviewBarChip } from "./review-badge";
+import { readBadge } from "./review-client";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -83,4 +84,27 @@ it("hides on Review itself, but not on pages whose address only starts so", asyn
   expect(host.querySelector("a")?.getAttribute("aria-label")).toBe(
     "Review, 2 waiting",
   );
+});
+
+it("asks every two minutes for a reviewer, every half hour for everyone else", async () => {
+  vi.useFakeTimers();
+  try {
+    const reads = async (minutes: number) => {
+      vi.mocked(readBadge).mockClear();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(minutes * 60_000);
+      });
+      return vi.mocked(readBadge).mock.calls.length;
+    };
+    publishReviewBadge(badge(1));
+    await act(async () => root.render(<ReviewBarChip live />));
+    expect(await reads(60)).toBe(30);
+    publishReviewBadge({ ...badge(0), reviewer: false });
+    expect(await reads(60)).toBe(2);
+    // Someone who only sees the figures is asked as a reviewer is.
+    publishReviewBadge({ ...badge(0), reviewer: false, metrics: true });
+    expect(await reads(60)).toBe(30);
+  } finally {
+    vi.useRealTimers();
+  }
 });
