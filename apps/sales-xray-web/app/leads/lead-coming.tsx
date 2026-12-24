@@ -3,12 +3,13 @@
 /**
  * What a tap on a lead shows while the lead's code is still on its way (a slow
  * connection, or a phone that saves data and loads nothing ahead): the page's
- * own outline at once, with a way back. It leaves the
- * phone's Back history alone: the real page takes that up when it comes.
+ * own outline at once, with a way back, the phone's own Back too. The real
+ * page takes over its place in the Back history when it comes (back-close.ts).
  */
 import { ArrowLeft, X } from "lucide-react";
 import { createPortal } from "react-dom";
 
+import { useBackClose } from "../ui/back-close";
 import styles from "./lead-coming.module.css";
 import { LeadOpeningSkeleton } from "./lead-opening-skeleton";
 
@@ -23,6 +24,7 @@ export function LeadComing({
   leadId: string | null;
   onClose: () => void;
 }) {
+  useBackClose(!inline && !!leadId, onClose);
   // Beside a computer's list the pane comes in its own place.
   if (inline || !leadId || typeof document === "undefined") return null;
   const over = framed === "sheet";

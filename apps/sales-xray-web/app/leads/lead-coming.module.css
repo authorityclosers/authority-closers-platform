@@ -10,6 +10,16 @@
   color: var(--sx-ink);
 }
 
+/* Over the app's bar and above the tab bar, as the real page (lead-page). */
+@media (min-width: 600px) {
+  .page {
+    z-index: 35;
+    bottom: calc(
+      var(--lx-bottom-nav-h, 0px) + env(safe-area-inset-bottom, 0px)
+    );
+  }
+}
+
 @media (min-width: 900px) {
   .page {
     z-index: 55;
@@ -73,4 +83,11 @@
 .body {
   min-width: 0;
   padding: 8px 16px;
+}
+
+/* On a computer the lead's sheet comes from the side: no outline from below. */
+@media (min-width: 900px) {
+  .scrim {
+    display: none;
+  }
 }
