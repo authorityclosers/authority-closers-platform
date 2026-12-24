@@ -231,7 +231,10 @@ def test_connected_apps_health_and_real_tests(
                 assert leads["lastEvent"]["kind"] == "lead" and leads["nextPullAt"]
                 assert leads["tests"][0]["needs"] == ["pageId", "formId"]
                 assert found["whatsapp"]["state"] == "ready"
-                assert found["whatsapp"]["blockers"] == []
+                # Its first reply is on with no approved message: that is said, with the fix.
+                assert [item["page"] for item in found["whatsapp"]["blockers"]] == [
+                    "/settings/apps/whatsapp/replies"
+                ]
                 assert found["whatsapp"]["connect"] is None
                 assert "first reply" in found["whatsapp"]["connections"][0]["detail"]
                 assert found["messenger"]["lastEvent"]["kind"] == "message"
@@ -689,7 +692,7 @@ def test_whatsapp_tests_respect_the_sending_number_templates_and_guard(
                     number.config = {"dispatch_policy": {"mode": "MANUAL_ONLY", "paused": True}}
                 paused = await send()
                 assert paused.json()["status"] == "failed"
-                assert "Sends are paused" in paused.json()["words"]
+                assert "This number is paused" in paused.json()["words"]
                 assert len(FakeCloud.sent) == 4
         finally:
             await setup.engine.dispose()

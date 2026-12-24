@@ -1438,6 +1438,25 @@ async def views(desk: LeadDesk, touches: Sequence[LeadTouch]) -> list[TouchView]
             )
         ).all()
     }
+    # Why a WhatsApp message didn't go: in words, from the message itself.
+    failed = {
+        touch.whatsapp_message_id
+        for touch in touches
+        if touch.status == "failed" and touch.whatsapp_message_id is not None
+    }
+    errors: dict[UUID, str | None] = {}
+    if failed:
+        from ac_platform.lead_desk.whatsapp.reach import plain
+
+        errors = {
+            message.id: plain(message)
+            for message in await desk.db.scalars(
+                select(LeadWhatsAppMessage).where(
+                    LeadWhatsAppMessage.tenant_id == desk.tenant_id,
+                    LeadWhatsAppMessage.id.in_(failed),
+                )
+            )
+        }
     out: list[TouchView] = []
     for touch in touches:
         label = labels.get(touch.sender_id) if touch.sender_id else None
@@ -1484,6 +1503,9 @@ async def views(desk: LeadDesk, touches: Sequence[LeadTouch]) -> list[TouchView]
                 template_name=touch.template_name,
                 attachment=touch.attachment,
                 status=touch.status,
+                error=errors.get(touch.whatsapp_message_id)
+                if touch.whatsapp_message_id is not None
+                else None,
                 status_at=touch.status_at,
                 sent_at=call_started_at(calls.get(touch.event_id, {}), touch.sent_at)
                 if touch.event_id is not None
