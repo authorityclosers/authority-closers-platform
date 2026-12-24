@@ -43,12 +43,9 @@ import {
   Users,
 } from "lucide-react";
 import Link from "next/link";
-import { createAvatar } from "@dicebear/core";
-import { micah } from "@dicebear/collection";
 import {
   useEffect,
   useId,
-  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -66,6 +63,7 @@ import {
 } from "../performance/performance-client";
 import { useDesk } from "../ui/desk";
 import { haptic } from "../ui/haptics";
+import { late } from "../ui/late";
 import { Sheet } from "../ui/sheet";
 import { SlideText } from "../report-library/call-parts";
 import type { Side } from "../ui/side-selector";
@@ -1673,30 +1671,28 @@ export function Face({
   );
 }
 
-/** owner 15 Nov: anyone without a photo gets an illustrated character (DiceBear
- *  "Micah" by Micah Lanier, CC BY 4.0), the same one every time for that person. */
-const CHARACTER_BG = [
-  "d7f5e9",
-  "e7e2ff",
-  "ffe8cc",
-  "dff1ff",
-  "ffe0e6",
-  "eef7d6",
-];
-function Character({ id, name }: { id: string; name: string }) {
-  const src = useMemo(
-    () =>
-      createAvatar(micah, {
-        seed: id,
-        backgroundColor: CHARACTER_BG,
-        radius: 50,
-        mouth: ["smile", "laughing", "smirk"],
-      }).toDataUri(),
-    [id],
+/** Holds a drawn face's place until its kit is here, and if it never comes:
+ *  a plain round in the page's line colour. */
+const NO_FACE =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E";
+function FaceRoom() {
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- an empty picture, so the place is the face's own
+    <img
+      src={NO_FACE}
+      alt=""
+      style={{ background: "var(--sx-line)", borderRadius: "50%" }}
+    />
   );
-  // eslint-disable-next-line @next/next/no-img-element -- an inline SVG drawn here, not a file
-  return <img src={src} alt="" aria-label={name} data-character="" />;
 }
+const Character = late<{ id: string; name: string }>(
+  () =>
+    import("./drawn-face").then(
+      (module) => module.DrawnFace,
+      () => FaceRoom,
+    ),
+  FaceRoom,
+);
 
 /** A value still on its way: a quiet bar, shown only if the read takes more than
  *  150 ms (critique 02); never a zero or a dash that could be read as one. */
