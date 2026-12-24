@@ -420,7 +420,7 @@ def meta_review() -> Review:
         works_now=(
             "Until Meta approves Sales XRay, only people added to our Meta app as testers"
             " can connect a Page, and only test leads come through. Leads from your ads"
-            " can come in now through a Website form in Leads."
+            " can come in now through Your own app or CRM in Lead sources."
         ),
         after="Once Meta approves it, any business can connect its own Pages here.",
     )
@@ -439,11 +439,11 @@ def meta_blockers() -> list[Blocker]:
                 " only test leads come through, not leads from your ads."
             ),
             fix=(
-                "Bring your ad leads in now: add a Website form in Leads and send your"
-                " Facebook lead ads to it from a tool such as Make, Pabbly or Zapier."
+                "Bring your ad leads in now: connect Your own app or CRM in Lead sources and"
+                " send your Facebook lead ads to it from a tool such as Make, Pabbly or Zapier."
             ),
             page=SOURCES_PAGE,
-            action="Add a Website form",
+            action="Open Lead sources",
         )
     ]
 
@@ -771,8 +771,8 @@ async def _google(db: AsyncSession, tenant_id: UUID) -> AppHealth:
         name=NAMES["google_ads"],
         state=_state(configured, bool(active), False),
         # Why, and what to do (phone personas ph1-55, 1 Nov 2026: "Not available here" alone).
-        words="Google Ads lead forms aren't switched on in Sales XRay yet. Ask us, and"
-        " we'll turn them on for you."
+        words="Signing in with Google isn't here yet. A lead form connects by hand: two"
+        " values to paste, in Lead sources."
         if not configured
         else "Bring in the leads from your Google Ads lead forms as they arrive."
         if not active

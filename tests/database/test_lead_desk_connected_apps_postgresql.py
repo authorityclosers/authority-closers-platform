@@ -240,8 +240,8 @@ def test_connected_apps_health_and_real_tests(
                 assert found["google_ads"]["state"] == "not_set_up"
                 # Why, and what to do (ph1-55: "Not available here" alone).
                 assert found["google_ads"]["words"] == (
-                    "Google Ads lead forms aren't switched on in Sales XRay yet. Ask us, and"
-                    " we'll turn them on for you."
+                    "Signing in with Google isn't here yet. A lead form connects by hand: two"
+                    " values to paste, in Lead sources."
                 )
                 assert found["phone_calls"]["state"] == "not_connected"
                 assert found["ai_replies"]["state"] == "off"

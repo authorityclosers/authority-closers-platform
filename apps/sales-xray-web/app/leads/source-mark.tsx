@@ -45,6 +45,8 @@ export function sourceKind(row: Source): SourceKind {
   if (row.source === "csv") return "file";
   if (row.source === "manual") return "manual";
   if (row.source === "referral") return "referral";
+  // The owner's own app or CRM (other-sources.tsx) is no website.
+  if (row.source === "webhook" && /^own app\b/i.test(label)) return "other";
   if (row.source === "webhook" || /^website\b/i.test(label)) return "website";
   return "other";
 }

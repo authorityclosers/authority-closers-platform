@@ -27,6 +27,7 @@ it("names a website page in words, abbreviations in capitals", () => {
   );
   expect(shortSource(from("webhook", "Website: /"))).toBe("Website");
   expect(shortSource(from("webhook", "Website form"))).toBe("Website");
+  expect(shortSource(from("webhook", "Own app"))).toBe("Own app");
 });
 
 it("gives each source its kind and a short name", () => {
