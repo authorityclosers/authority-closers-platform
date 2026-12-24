@@ -11,6 +11,8 @@ const BASE = "/v1/lead-desk";
 export type AutoReplies = {
   firstReply: {
     on: boolean;
+    /** A file of the workspace's, for a template that sends one. */
+    mediaId?: string | null;
     template?: string | null;
     language?: string | null;
     consentQuestion?: string | null;
@@ -29,6 +31,40 @@ export type WaDispatchPolicy = {
   enforced: boolean;
   globalStop: boolean;
 };
+/** What keeps a number's automatic replies from leads, and where that is cured
+ *  (whatsapp/reach.py). */
+export type WaBlock = {
+  key: string;
+  /** The one line. */
+  short: string;
+  reason: string;
+  fix: string;
+  /** A page here, or Meta's own. */
+  page?: string | null;
+  action?: string | null;
+};
+/** New leads who got no first message lately, and why. */
+export type WaMissed = {
+  days: number;
+  count: number;
+  reasons: { key: string; words: string; count: number }[];
+};
+export type WaMissedLeads = WaMissed & {
+  leads: {
+    leadId: string;
+    name: string;
+    at: string;
+    reason: string;
+    contacted: boolean;
+    /** They have a WhatsApp number and a recorded yes. */
+    ready: boolean;
+    /** Only their yes to WhatsApp is missing. */
+    needsYes?: boolean;
+    /** Their message's id, the same for everyone who has the list open. */
+    commandId?: string;
+    values: string[];
+  }[];
+};
 export type WaNumber = {
   id: string;
   displayNumber: string;
@@ -36,6 +72,11 @@ export type WaNumber = {
   quality?: string | null;
   autoReplies: AutoReplies;
   dispatchPolicy?: WaDispatchPolicy;
+  /** For owners and admins, in the settings only; the first to cure first. */
+  blocks?: WaBlock[] | null;
+  missed?: WaMissed | null;
+  /** Whose phone a test of the first message goes to. */
+  testPhone?: string | null;
 };
 export type WaTemplate = {
   name: string;
@@ -44,6 +85,8 @@ export type WaTemplate = {
   status: string;
   text: string;
   parts: number;
+  /** "document", "image" or "video" when it sends a file. */
+  file?: string | null;
   rejectedReason?: string | null;
 };
 export type WaStatus = {

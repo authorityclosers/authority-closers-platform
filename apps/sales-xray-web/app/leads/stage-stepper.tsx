@@ -107,6 +107,12 @@ export function StageStepper({
     'li[data-state="current"]',
     current,
   );
+  // What the strip shows. The lead's card gives a new list each time it draws
+  // (a typed letter, a sheet opening), and the strip is measured, and brought
+  // back to its current step, only when that changes.
+  const shown = steps
+    .map((step) => `${step.key}\u0001${step.label}\u0001${step.kind ?? ""}`)
+    .join("\u0002");
   // The line from each mark to the one before, measured: the columns differ.
   useLayoutEffect(() => {
     const list = ref.current;
@@ -127,31 +133,52 @@ export function StageStepper({
         const width = dot ? dot.offsetWidth : item.offsetWidth;
         return { from: start - air, to: start + width + air };
       };
+      // Every mark is read before a line is drawn: a line written between two
+      // readings lays the page out again for each step.
+      const lines = items.map((item, index) => {
+        if (index === 0) return null;
+        const from = sides(items[index - 1]).to;
+        return {
+          from: from - item.offsetLeft,
+          span: Math.max(0, sides(item).from - from),
+        };
+      });
       items.forEach((item, index) => {
-        if (index === 0) {
+        const line = lines[index];
+        if (!line) {
           item.style.removeProperty("--line-from");
           item.style.removeProperty("--line-span");
           return;
         }
-        const from = sides(items[index - 1]).to;
-        const to = sides(item).from;
-        item.style.setProperty("--line-from", `${from - item.offsetLeft}px`);
-        item.style.setProperty("--line-span", `${Math.max(0, to - from)}px`);
+        item.style.setProperty("--line-from", `${line.from}px`);
+        item.style.setProperty("--line-span", `${line.span}px`);
       });
     };
-    place();
     // A path wider than the card opens with its current step in the middle.
-    const now = list.querySelector<HTMLElement>('li[data-state="current"]');
-    if (now && list.scrollWidth > list.clientWidth + 1)
-      list.scrollLeft = Math.max(
-        0,
-        now.offsetLeft - (list.clientWidth - now.offsetWidth) / 2,
-      );
-    const watch =
-      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
-    watch?.observe(list);
-    return () => watch?.disconnect();
-  }, [ref, steps, current]);
+    const centre = () => {
+      const now = list.querySelector<HTMLElement>('li[data-state="current"]');
+      if (now && list.scrollWidth > list.clientWidth + 1)
+        list.scrollLeft = Math.max(
+          0,
+          now.offsetLeft - (list.clientWidth - now.offsetWidth) / 2,
+        );
+    };
+    if (typeof ResizeObserver === "undefined") {
+      centre();
+      place();
+      return;
+    }
+    // Told by the browser once the page is laid out and before it is drawn:
+    // measuring here would lay the page out inside the tap that opened it.
+    let first = true;
+    const watch = new ResizeObserver(() => {
+      if (first) centre();
+      first = false;
+      place();
+    });
+    watch.observe(list);
+    return () => watch.disconnect();
+  }, [ref, shown, current]);
   return (
     <ol
       ref={ref}

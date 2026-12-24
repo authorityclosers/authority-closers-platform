@@ -15,6 +15,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -29,6 +30,7 @@ import {
   readLeadAhead,
   readLeads,
   readTasks,
+  setAheadScope,
   type Desk,
   type LeadRow,
   type ListMore,
@@ -37,6 +39,9 @@ import {
 import { late } from "../ui/late";
 import { ReadyParts } from "../ui/ready-parts";
 import { Sheet } from "../ui/sheet";
+import { identityOf } from "../calls-cache";
+import { savingData } from "../shell/route-prefetch";
+import { useWorkspaceAccess } from "../workspace-access";
 import { onWorkspaceChange } from "../workspace-change";
 import { plainPath } from "../plain-path";
 import styles from "./home-lead.module.css";
@@ -48,6 +53,8 @@ const LeadSheet = late(
   LeadComing,
 );
 const TAPPED = [LeadSheet];
+/** How many of the leads on Home are read before a finger is on one. */
+const AHEAD_ON_HOME = 3;
 
 type Opener = {
   lead: (
@@ -93,6 +100,13 @@ export function HomeLeadHost({
   children: ReactNode;
 }) {
   const calm = useDesktopUi();
+  const identity = identityOf(useWorkspaceAccess()?.context);
+  // Read once each: a finger on one later reads it again.
+  const warmed = useRef(new Set<string>());
+  useLayoutEffect(() => {
+    warmed.current.clear();
+    setAheadScope(identity);
+  }, [identity]);
   const [lead, setLead] = useState<{
     id: string;
     intent: LeadIntent | null;
@@ -104,13 +118,13 @@ export function HomeLeadHost({
   const opener = useMemo<Opener>(
     () => ({
       lead: (id, intent = null, shown = null) => {
-        readLeadAhead(id);
+        readLeadAhead(id, calm);
         setList(null);
         setLead({ id, intent, shown });
       },
       list: (title, href) => setList({ title, href }),
     }),
-    [],
+    [calm],
   );
   // Every lead link and tile on Home opens here, whoever drew it: a tap on
   // "/leads?lead=<id>" opens that lead over Home; a tile opens its list. A
@@ -158,14 +172,15 @@ export function HomeLeadHost({
         const list = leadsAddress(new URL(tile.href, location.href));
         if (list !== null) void readTileList(list, calm).catch(() => undefined);
       }
-      const seen = new Set<string>();
+      if (savingData()) return;
+      const seen = warmed.current;
       for (const anchor of area.current?.querySelectorAll<HTMLAnchorElement>(
         'a[href*="lead="]',
       ) ?? []) {
         const id = new URL(anchor.href, location.href).searchParams.get("lead");
-        if (id && !seen.has(id) && seen.size < 8) {
+        if (id && !seen.has(id) && seen.size < AHEAD_ON_HOME) {
           seen.add(id);
-          readLeadAhead(id);
+          readLeadAhead(id, calm);
         }
       }
     };
@@ -177,7 +192,7 @@ export function HomeLeadHost({
     if (!(anchor instanceof HTMLAnchorElement)) return;
     const id = new URL(anchor.href, location.href).searchParams.get("lead");
     if (!id) return;
-    readLeadAhead(id);
+    readLeadAhead(id, calm);
     void LeadSheet.load();
   };
   return (

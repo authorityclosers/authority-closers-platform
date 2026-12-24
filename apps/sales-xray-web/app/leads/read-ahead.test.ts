@@ -10,6 +10,12 @@ import {
   setAheadScope,
   type LeadRow,
 } from "./leads-client";
+import {
+  replayWrites,
+  resetWrites,
+  setWriteIdentity,
+} from "../sync/write-queue";
+import { announceWorkspaceChange } from "../workspace-change";
 
 const detail = (id: string) => ({
   lead: { lead_id: id, name: "priya shah" },
@@ -34,6 +40,7 @@ function network() {
 
 afterEach(() => {
   setAheadScope(null);
+  resetWrites();
   vi.unstubAllGlobals();
 });
 
@@ -141,4 +148,77 @@ it("native evidence refresh bypasses and retires an older read-ahead result", as
   expect(fetchMock).toHaveBeenCalledTimes(2);
   expect((await readLead("a")).events[0].confirmation).toBe("call_log");
   expect(fetchMock).toHaveBeenCalledTimes(3);
+});
+
+it("the new layout's lead, read with its older marks, is asked for once too", async () => {
+  const fetchMock = network();
+  setAheadScope("me");
+  readLeadAhead("a", true);
+  await readLead("a", undefined, false, true);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(String(fetchMock.mock.calls[0][0])).toMatch(/older_marks=1$/);
+});
+
+it("nothing read ahead outlives a change of workspace, also one that is undone", async () => {
+  const fetchMock = network();
+  setAheadScope("me");
+  for (const stage of ["leaving", "arrived", "stayed"] as const) {
+    readLeadAhead("a");
+    announceWorkspaceChange(stage);
+    fetchMock.mockClear();
+    await readLead("a");
+    expect(fetchMock, stage).toHaveBeenCalledTimes(1);
+  }
+});
+
+/** A line whose answers come when told, each read's as the lead was then. */
+function slowNetwork() {
+  const waiting: { url: string; answer: () => void }[] = [];
+  const fetchMock = vi.fn<typeof fetch>(
+    (input, init) =>
+      new Promise((resolve, reject) => {
+        const url = String(input);
+        init?.signal?.addEventListener("abort", () =>
+          reject(new DOMException("Cancelled", "AbortError")),
+        );
+        waiting.push({
+          url,
+          answer: () => resolve(new Response(JSON.stringify(detail("a")))),
+        });
+      }),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  return { fetchMock, waiting };
+}
+
+it("a change kept on this phone drops what was read ahead when it arrives", async () => {
+  const fetchMock = network();
+  setAheadScope("me");
+  setWriteIdentity("person:workspace");
+  fetchMock.mockRejectedValueOnce(new TypeError("offline"));
+  await expect(addNote("a", "Asked for a quote")).rejects.toMatchObject({
+    kept: true,
+  });
+  // Back on the line: the lead is read ahead, then the note arrives.
+  readLeadAhead("a");
+  await replayWrites({ force: true });
+  fetchMock.mockClear();
+  await readLead("a");
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+it("what was read ahead while a change was being saved is not shown after it", async () => {
+  const { fetchMock, waiting } = slowNetwork();
+  setAheadScope("me");
+  const saving = addNote("a", "Asked for a quote");
+  await vi.waitFor(() => expect(waiting).toHaveLength(1));
+  readLeadAhead("a");
+  expect(waiting).toHaveLength(2);
+  waiting[0].answer();
+  await saving;
+  // Also when that read is still on its way: it isn't waited for.
+  const opened = readLead("a");
+  expect(fetchMock).toHaveBeenCalledTimes(3);
+  waiting[2].answer();
+  expect((await opened).lead.lead_id).toBe("a");
 });

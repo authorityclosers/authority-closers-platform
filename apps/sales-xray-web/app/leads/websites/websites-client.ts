@@ -22,6 +22,14 @@ export type WebsitePage = {
 
 export type WebsiteStatus = "active" | "paused";
 
+/** A site's own tracking codes: IDs only, null until someone enters one. */
+export type SiteTags = {
+  meta_pixel: string | null;
+  google_analytics: string | null;
+  google_ads: string | null;
+  google_ads_label: string | null;
+};
+
 export type Website = {
   site_id: string;
   host: string;
@@ -42,6 +50,16 @@ export type Website = {
   blocked: number;
   rate: number | null;
   pages: WebsitePage[];
+  /** Absent from a server that doesn't keep them yet. */
+  tags?: SiteTags;
+};
+
+/** What one look at the site's own page found (lead_desk/website_check.py). */
+export type SiteCheck = {
+  host: string;
+  state: "found" | "no_line" | "other_key" | "blocked" | "unreachable";
+  platform: string | null;
+  tag_manager: boolean;
 };
 
 export type Websites = {
@@ -125,6 +143,16 @@ export const setWebsiteStatus = (siteId: string, status: WebsiteStatus) =>
   });
 export const removeWebsite = (siteId: string) =>
   websitesCall(`/${encodeURIComponent(siteId)}`, { method: "DELETE" });
+export const saveWebsiteTags = (siteId: string, tags: SiteTags) =>
+  websitesCall(`/${encodeURIComponent(siteId)}/tags`, {
+    method: "PUT",
+    body: JSON.stringify(tags),
+  });
+export const checkWebsite = (address: string) =>
+  call<SiteCheck>("/check", {
+    method: "POST",
+    body: JSON.stringify({ address }),
+  });
 export const newWebsiteKey = () => websitesCall("/key", { method: "POST" });
 export const sendWebsiteTestLead = (siteId: string) =>
   call<{ lead_id: string | null }>(`/${encodeURIComponent(siteId)}/test`, {
@@ -176,86 +204,4 @@ export function siteLine(site: Website, now: Date = new Date()): string {
       ? "no lead forms seen yet"
       : `${site.forms} lead form${site.forms === 1 ? "" : "s"}`;
   return `Live · seen ${seenAt(site.last_seen_at, now)} · ${forms}`;
-}
-
-/** Where to paste the line on each builder, in a few short steps. */
-export const PASTE_STEPS: { id: string; name: string; steps: string[] }[] = [
-  {
-    id: "wordpress",
-    name: "WordPress",
-    steps: [
-      "Plugins → Add new → install and turn on WPCode.",
-      "Code Snippets → Header & Footer.",
-      "Paste the line into Header, then Save.",
-    ],
-  },
-  {
-    id: "elementor",
-    name: "Elementor",
-    steps: [
-      "Elementor → Custom Code → Add new.",
-      "Paste the line, set Location to <head>.",
-      "Publish, on the entire site.",
-    ],
-  },
-  {
-    id: "webflow",
-    name: "Webflow",
-    steps: [
-      "Site settings → Custom code.",
-      "Paste the line into Head code, then Save.",
-      "Publish the site.",
-    ],
-  },
-  {
-    id: "framer",
-    name: "Framer",
-    steps: [
-      "Site settings → General → Custom code.",
-      "Paste the line into End of <head> tag.",
-      "Publish.",
-    ],
-  },
-  {
-    id: "wix",
-    name: "Wix",
-    steps: [
-      "Settings → Custom code → Add custom code.",
-      "Paste the line, choose All pages and Head.",
-      "Apply.",
-    ],
-  },
-  {
-    id: "shopify",
-    name: "Shopify",
-    steps: [
-      "Online Store → Themes → ⋯ → Edit code.",
-      "Open theme.liquid and paste the line just before </head>.",
-      "Save.",
-    ],
-  },
-  {
-    id: "other",
-    name: "Other",
-    steps: [
-      "Paste the line just before </head> on every page.",
-      "If your site has one shared header, once there is enough.",
-    ],
-  },
-];
-
-/** An email a business owner sends whoever runs the site. */
-export function emailForWebPerson(snippet: string): string {
-  const body = [
-    "Hi,",
-    "",
-    "Please add this one line to our website, just before </head> on every page (the shared header is enough):",
-    "",
-    snippet,
-    "",
-    "It sends every enquiry form to our CRM (Sales XRay) with the page and the ad it came from. The forms keep working as they do now.",
-    "",
-    "Thank you",
-  ].join("\n");
-  return `mailto:?subject=${encodeURIComponent("One line for our website")}&body=${encodeURIComponent(body)}`;
 }

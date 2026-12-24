@@ -282,6 +282,21 @@ it("says who sent a touch, what, its delivery, the reply and a send past the lim
   ).toBe("Sent anyway by Drip");
 });
 
+it("says why a message didn't go, in plain words", async () => {
+  await act(async () =>
+    root.render(
+      <TouchLine
+        touch={touch({
+          status: "failed",
+          error: "This number sends only to its test phones.",
+        })}
+      />,
+    ),
+  );
+  expect(host.textContent).toContain("Failed");
+  expect(host.textContent).toContain("only to its test phones");
+});
+
 it("lists the touches a page at a time", async () => {
   const fetchMock = vi.fn(async (url: string) =>
     url.includes("cursor=")

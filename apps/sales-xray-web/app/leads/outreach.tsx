@@ -847,6 +847,8 @@ export function TouchLine({
           <span>A reply · not counted</span>
         ) : null}
       </span>
+      {/* Why a WhatsApp message didn't go, in plain words. */}
+      {touch.error ? <span className={styles.past}>{touch.error}</span> : null}
       {past ? <span className={styles.past}>{past}</span> : null}
     </span>
   );

@@ -12,7 +12,13 @@
  */
 
 import { ArrowLeft } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 
 import { useLeftBehind } from "../shell/left-behind";
@@ -56,6 +62,19 @@ function placeOf(covered: HTMLElement): ListPlace {
   return { window: window.scrollY, inside };
 }
 
+const PHONE = "(max-width: 599.98px)";
+const coveredList = () =>
+  document.querySelector<HTMLElement>("[data-shell-content]");
+/** Read while the page behind still stands as it was drawn. Once the lead is
+ *  in the page, the same reading lays the whole page out inside the tap. */
+function placeBefore(): ListPlace | null {
+  if (typeof document === "undefined") return null;
+  const covered = coveredList();
+  return covered && window.matchMedia?.(PHONE).matches
+    ? placeOf(covered)
+    : null;
+}
+
 export function LeadPageFrame({
   open,
   label,
@@ -83,7 +102,8 @@ export function LeadPageFrame({
   const page = useRef<HTMLElement>(null);
   useLeftBehind(page, open);
   // Where the list was scrolled when the lead opened (phones), till it closes.
-  const listPlace = useRef<ListPlace | null>(null);
+  const [openedOver] = useState(() => (open ? placeBefore() : null));
+  const listPlace = useRef<ListPlace | null>(openedOver);
   const dock = useRef<HTMLDivElement>(null);
   // The last lead shown (the key goes as the page closes).
   const lastKey = useRef<string | null>(null);
@@ -97,8 +117,12 @@ export function LeadPageFrame({
   // the same frame the page goes, never a blank one.
   useLayoutEffect(() => {
     if (!open) return;
-    const covered = document.querySelector<HTMLElement>("[data-shell-content]");
+    const covered = coveredList();
     if (!covered) return;
+    // Taken once per opening (a development double run finds the window at
+    // its top already, from the first run), and before anything is changed.
+    const phone = window.matchMedia?.(PHONE).matches;
+    const kept = phone ? (listPlace.current ??= placeOf(covered)) : null;
     const was = covered.style.visibility;
     covered.style.visibility = "hidden";
     // On a phone the page scrolls the window (v1.94), so the list under it
@@ -106,19 +130,15 @@ export function LeadPageFrame({
     // list left a blank stretch past the lead, and the Back bar went with
     // it): it takes no height while the lead is open, and every scroll inside
     // it, and the window's, is kept and given back on close.
-    const phone = window.matchMedia?.("(max-width: 599.98px)").matches;
-    if (!phone)
+    if (!kept)
       return () => {
         covered.style.visibility = was;
       };
-    // Taken once per opening (a development double run finds the window at
-    // its top already, from the first run).
-    const kept = (listPlace.current ??= placeOf(covered));
     const height = covered.style.height;
     const overflow = covered.style.overflow;
     covered.style.height = "0";
     covered.style.overflow = "hidden";
-    window.scrollTo?.(0, 0);
+    if (kept.window > 0) window.scrollTo?.(0, 0);
     return () => {
       covered.style.visibility = was;
       covered.style.height = height;
@@ -139,25 +159,30 @@ export function LeadPageFrame({
       }, 350);
     };
   }, [open]);
-  useEffect(() => {
+  // What had focus when the lead opened.
+  const before = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
     if (!open) return;
     // Everything under the page is out of reach, the app's top bars too (QA
     // robot 8a93e05c, 9 Nov 2026: Tab reached Account, Chats and Search behind
-    // it); the tab bar, outside the shell's content, stays in reach.
-    const page =
-      document.querySelector<HTMLElement>("[data-shell-content]") ??
-      document.getElementById("main-content");
-    const before =
+    // it); the tab bar, outside the shell's content, stays in reach. Together
+    // with the covering above, so the page under it is styled once, not twice.
+    const page = coveredList() ?? document.getElementById("main-content");
+    before.current =
       document.activeElement instanceof HTMLElement
         ? document.activeElement
         : null;
     page?.setAttribute("inert", "");
+    return () => page?.removeAttribute("inert");
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    const from = before.current;
     back.current?.focus({ preventScroll: true });
     return () => {
-      page?.removeAttribute("inert");
-      const kept = before?.isConnected && before !== document.body;
-      if (kept) before.focus({ preventScroll: true });
-      const row = lightRow(kept ? before : null, lastKey.current);
+      const kept = from?.isConnected && from !== document.body;
+      if (kept) from.focus({ preventScroll: true });
+      const row = lightRow(kept ? from : null, lastKey.current);
       // Nothing had focus: it goes back to the lead's row.
       if (!kept && row && row.tabIndex >= 0) row.focus({ preventScroll: true });
     };
@@ -165,6 +190,7 @@ export function LeadPageFrame({
   // On a phone the page scrolls the window, the Call band fixed above the tab
   // bar (v1.94, lead-page.module.css): the page ends the band's height above
   // it, whatever the band holds (Log a call, a round's Skip).
+  const docked = !!footer;
   useEffect(() => {
     const box = dock.current;
     const section = page.current;
@@ -174,12 +200,16 @@ export function LeadPageFrame({
         "--lead-dock-h",
         `${Math.ceil(box.getBoundingClientRect().height)}px`,
       );
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
+    if (typeof ResizeObserver === "undefined") {
+      measure();
+      return;
+    }
+    // It tells the height itself, the first time too, once the page is laid out
+    // and before it is drawn: asked for here, it lays the page out once more.
     const watch = new ResizeObserver(measure);
     watch.observe(box);
     return () => watch.disconnect();
-  }, [open, footer]);
+  }, [open, docked]);
   if (!open || typeof document === "undefined") return null;
   return createPortal(
     <section

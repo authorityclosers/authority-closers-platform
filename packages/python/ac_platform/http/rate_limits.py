@@ -261,6 +261,14 @@ DEFAULT_RATE_LIMIT_RULES = (
         capacity=8,
         refill_seconds=600,
     ),
+    # Add website opens the manager's own page once a tap (lead_desk/website_check.py).
+    RateLimitRule(
+        name="website-check",
+        method="POST",
+        path=re.compile(r"^/v1/lead-desk/websites/check$"),
+        capacity=12,
+        refill_seconds=300,
+    ),
 )
 
 

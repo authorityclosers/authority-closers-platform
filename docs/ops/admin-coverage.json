@@ -16068,6 +16068,8 @@
     "POST /v1/lead-desk/websites/start",
     "POST /v1/lead-desk/websites",
     "POST /v1/lead-desk/websites/{site_id}/status",
+    "PUT /v1/lead-desk/websites/{site_id}/tags",
+    "POST /v1/lead-desk/websites/check",
     "DELETE /v1/lead-desk/websites/{site_id}",
     "POST /v1/lead-desk/websites/key",
     "POST /v1/lead-desk/websites/{site_id}/test"
