@@ -62,7 +62,7 @@ import {
   type WaTemplate,
 } from "../leads/whatsapp-client";
 import { useDispatchPolicy } from "../leads/whatsapp-dispatch-policy";
-import { ReachLine } from "../leads/whatsapp-reach";
+import { ReachLine, repliesHeld } from "../leads/whatsapp-reach";
 import { useNotLeads } from "../leads/whatsapp-not-leads";
 import {
   problem,
@@ -702,11 +702,7 @@ function WhatsAppParts({ app }: { app: AppHealth }) {
         icon={MessageCircleReply}
         tone="leads"
         title="Automatic replies"
-        sub={
-          number.blocks?.length
-            ? "On, but not going out"
-            : repliesWords(number.autoReplies)
-        }
+        sub={repliesHeld(number) ?? repliesWords(number.autoReplies)}
         href={`${at}/replies`}
       />
       <PhoneLink

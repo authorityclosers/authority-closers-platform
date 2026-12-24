@@ -12,6 +12,27 @@ import Link from "next/link";
 import type { WaNumber } from "./whatsapp-client";
 import styles from "./whatsapp-reach.module.css";
 
+/** Causes that hold back only one of the two automatic replies. */
+const FIRST_ONLY = new Set(["template", "blanks"]);
+const LATE_ONLY = new Set(["hours"]);
+
+/** What the row to the automatic replies says while something holds them back;
+ *  null when nothing does. */
+export function repliesHeld({
+  autoReplies,
+  blocks,
+}: Pick<WaNumber, "autoReplies" | "blocks">): string | null {
+  const keys = (blocks ?? []).map((block) => block.key);
+  if (!keys.length) return null;
+  const goes = (on: boolean, others: Set<string>) =>
+    on && keys.every((key) => others.has(key));
+  if (goes(autoReplies.firstReply.on, LATE_ONLY))
+    return "Only the first reply goes out";
+  if (goes(autoReplies.outOfHours.on, FIRST_ONLY))
+    return "Only after-hours replies go out";
+  return "On, but not going out";
+}
+
 export function ReachLine({
   number,
   here,

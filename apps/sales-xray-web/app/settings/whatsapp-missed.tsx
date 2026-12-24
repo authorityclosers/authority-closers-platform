@@ -76,8 +76,9 @@ function MissedLead({
   const [state, setState] = useState<"idle" | "busy" | "sent">("idle");
   const [error, setError] = useState<string | null>(null);
   const first = number.autoReplies.firstReply;
-  // One message, one id: a second tap after a lost answer never sends it twice.
-  const command = useRef<string | null>(null);
+  // One message, one id: a second tap after a lost answer, or another manager's
+  // tap on the same list, never sends it twice.
+  const command = useRef<string | null>(lead.commandId ?? null);
   const send = async () => {
     setState("busy");
     setError(null);
@@ -113,9 +114,9 @@ function MissedLead({
   const about = [
     when(lead.at),
     lead.contacted ? "Someone reached them since" : null,
-    lead.ready || !open
-      ? lead.reason
-      : `${lead.reason}, no yes to WhatsApp yet`,
+    open && lead.needsYes
+      ? `${lead.reason}, no yes to WhatsApp yet`
+      : lead.reason,
   ].filter(Boolean);
   return (
     <PhoneFold

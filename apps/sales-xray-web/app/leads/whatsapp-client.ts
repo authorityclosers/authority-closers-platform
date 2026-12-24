@@ -58,6 +58,10 @@ export type WaMissedLeads = WaMissed & {
     contacted: boolean;
     /** They have a WhatsApp number and a recorded yes. */
     ready: boolean;
+    /** Only their yes to WhatsApp is missing. */
+    needsYes?: boolean;
+    /** Their message's id, the same for everyone who has the list open. */
+    commandId?: string;
     values: string[];
   }[];
 };

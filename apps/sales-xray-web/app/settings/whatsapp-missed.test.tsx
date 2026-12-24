@@ -16,6 +16,8 @@ vi.mock("../ui/desk", () => ({ useDesk: () => false }));
 vi.mock("../ui/brand-tile", () => ({ BrandTile: () => null }));
 vi.mock("../report-entities", () => ({ BrandMark: () => null }));
 
+import { repliesHeld } from "../leads/whatsapp-reach";
+import type { WaNumber } from "../leads/whatsapp-client";
 import { AppScreen } from "./app-screens";
 import { forgetApps } from "./apps-store";
 
@@ -47,6 +49,8 @@ const lead = (over: Record<string, unknown>) => ({
   reason: "Only test phones got messages",
   contacted: false,
   ready: true,
+  needsYes: false,
+  commandId: "6b7c0f4e-0000-4000-8000-0000000000aa",
   values: ["Asha"],
   ...over,
 });
@@ -211,7 +215,12 @@ it("counts who missed it where the first message is set up", async () => {
 it("sends a missed lead theirs only on a tap, through the lead's own send", async () => {
   leads = [
     lead({}),
-    lead({ leadId: "lead-2", name: "Ravi Example", ready: false }),
+    lead({
+      leadId: "lead-2",
+      name: "Ravi Example",
+      ready: false,
+      needsYes: true,
+    }),
   ];
   await show("missed");
   expect(sent).toEqual([]);
@@ -277,4 +286,49 @@ it("tests the first message on your own phone", async () => {
     body: { numberId: NUMBER, firstMessage: true },
   });
   expect(host.textContent).toContain("only to its test phones");
+});
+
+it("asks for a yes only where a yes is what is missing", async () => {
+  leads = [lead({ reason: "No phone number", ready: false })];
+  await show("missed");
+  expect(host.textContent).toContain("No phone number");
+  expect(host.textContent).not.toContain("no yes to WhatsApp yet");
+});
+
+it("sends under the list's own id, so two people's taps are one message", async () => {
+  await show("missed");
+  await tap('[data-sx-feature="settings_whatsapp_missed_send"]');
+  expect(sent[0].body.commandId).toBe("6b7c0f4e-0000-4000-8000-0000000000aa");
+});
+
+it("takes a new id for another try after WhatsApp refused", async () => {
+  refuse = true;
+  await show("missed");
+  await tap('[data-sx-feature="settings_whatsapp_missed_send"]');
+  await tap('[data-sx-feature="settings_whatsapp_missed_send"]');
+  expect(sent).toHaveLength(2);
+  expect(sent[1].body.commandId).not.toBe(sent[0].body.commandId);
+});
+
+it("says which automatic reply still goes out when only one is held back", () => {
+  const rules = {
+    firstReply: { on: true },
+    outOfHours: { on: true },
+  } as WaNumber["autoReplies"];
+  const held = (...keys: string[]) =>
+    repliesHeld({
+      autoReplies: rules,
+      blocks: keys.map((key) => ({ ...PHONES, key })),
+    });
+  expect(held()).toBeNull();
+  expect(held("test_phones", "hours")).toBe("On, but not going out");
+  expect(held("template", "hours")).toBe("On, but not going out");
+  expect(held("hours")).toBe("Only the first reply goes out");
+  expect(held("template")).toBe("Only after-hours replies go out");
+  expect(
+    repliesHeld({
+      autoReplies: { ...rules, outOfHours: { on: false } },
+      blocks: [{ ...PHONES, key: "blanks" }],
+    }),
+  ).toBe("On, but not going out");
 });
