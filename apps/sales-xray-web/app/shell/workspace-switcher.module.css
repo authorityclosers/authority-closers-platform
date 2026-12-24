@@ -227,3 +227,11 @@ a.trigger {
     color: var(--lx-ink);
   }
 }
+
+/* An Android WebView from before Chrome 108 does not know dvh: without a height
+   these grew past the screen, their buttons with them. */
+@supports not (height: 1dvh) {
+  .menu {
+    max-height: min(520px, calc(100vh - 120px));
+  }
+}

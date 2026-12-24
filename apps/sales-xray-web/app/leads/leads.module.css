@@ -11723,3 +11723,21 @@ fieldset.form {
     background: var(--sx-accent);
   }
 }
+
+/* An Android WebView from before Chrome 108 does not know dvh: without a height
+   these grew past the screen, their buttons with them. */
+@supports not (height: 1dvh) {
+  .leadSheetFrame .sheetLoading {
+    min-height: 100vh;
+  }
+  .actionSheet {
+    max-height: min(88vh, 720px);
+  }
+  .leadOverPage {
+    --sheet-max-height: 94vh;
+  }
+  .leadOverPage [class*="panel"] {
+    min-height: 88vh;
+    max-height: 94vh;
+  }
+}
