@@ -11,6 +11,7 @@ import { UploadSessionProvider } from "./hooks/upload-session";
 import { UploadIndicator } from "./shell/upload-indicator";
 import { themeControlEnabled, themeInitScript } from "./lightbox/theme";
 import { earlyReadsScript } from "./early-reads";
+import { oldWebViewScript } from "./old-webview";
 import { uuidInitScript } from "./random-uuid";
 import { desktopUiInitScript, sidebarInitScript } from "./shell/shell-store";
 import { homeShapeInitScript } from "./dashboard/home-shape";
@@ -151,6 +152,8 @@ export default async function Layout({
         {/* crypto.randomUUID over plain http (a test setup on a LAN), before
             anything calls it (v1.94, the real-iPhone check). */}
         <PrePaintScript id="sales-xray-uuid-init" code={uuidInitScript()} />
+        {/* AbortSignal.any where an old Android WebView has none. */}
+        <PrePaintScript id="sales-xray-old-webview" code={oldWebViewScript()} />
         <PrePaintScript id="sales-xray-early-reads" code={earlyReadsScript()} />
         <ThemeProvider controlEnabled={themeControl}>
           {/* The root layout persists across client navigation, so a live
