@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import { StageStepper } from "./stage-stepper";
 
@@ -40,6 +40,17 @@ it("draws the path's lines between the marks, never through one", async () => {
     node.tagName === "LI" ? at(node) * 100 : "stepDot" in node.dataset ? 37 : 0,
   );
   mock("offsetWidth", (node) => (node.tagName === "LI" ? 100 : 26));
+  // As a browser does: told once the page is laid out.
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(private readonly run: () => void) {}
+      observe() {
+        this.run();
+      }
+      disconnect() {}
+    },
+  );
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -75,6 +86,7 @@ it("draws the path's lines between the marks, never through one", async () => {
     else Reflect.deleteProperty(HTMLElement.prototype, name);
   }
   await act(async () => root.unmount());
+  vi.unstubAllGlobals();
   host.remove();
 });
 
