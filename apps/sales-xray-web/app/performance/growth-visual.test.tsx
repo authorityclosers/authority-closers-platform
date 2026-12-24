@@ -147,11 +147,22 @@ it("draws G1's four tiles from the real totals, with no table", async () => {
   // The team's overdue leads, as Home counts them, both lead types.
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => new Response(JSON.stringify({ leads: [], total: 61 }))),
+    vi.fn(async (input: string) =>
+      Response.json({
+        leads: [],
+        // Three new Inbound leads have no seller yet: in no seller's 127.
+        total: !input.includes("stage=new")
+          ? 61
+          : input.includes("side=cold")
+            ? 900
+            : 130,
+      }),
+    ),
   );
   act(() => root.render(<PulseTiles effort={effort} onOpen={opened} />));
   // On its way: no smaller number first.
   expect(host.querySelector('[data-need="late"] b')?.textContent).toBe("–");
+  expect(host.querySelector('[data-need="backlog"] b')?.textContent).toBe("–");
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
@@ -186,7 +197,7 @@ it("draws G1's four tiles from the real totals, with no table", async () => {
   const needs = [...host.querySelectorAll("[data-need]")];
   expect(needs.map((row) => row.textContent)).toEqual([
     "Overdue61",
-    "Still new1,027",
+    "Still new1,030",
     "Missed calls3",
   ]);
   expect(needs.map((row) => row.getAttribute("href"))).toEqual([

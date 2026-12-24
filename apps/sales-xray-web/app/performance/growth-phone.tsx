@@ -63,6 +63,7 @@ import type { Effort, SellerEffort, SideEffort } from "./performance-client";
 import type { ListMoved } from "../leads/leads-client";
 import { daysOf, isPastMonth, movedHref } from "./growth-months";
 import { shortCount } from "./short-count";
+import { useStillNew } from "./still-new";
 
 const n = shortCount;
 const share = (part: number, whole: number) =>
@@ -372,7 +373,8 @@ function Funnel({
 function Needs({ effort, day }: { effort: Effort; day: string | null }) {
   // Late and not called yet are how the leads stand now, not on a past day.
   const overdue = useLate(effort, null, day);
-  const rows = attention(effort, overdue).filter(
+  const still = useStillNew(effort, null, !day);
+  const rows = attention(still.effort, overdue, still.waits).filter(
     (row) => !day || (row.key !== "late" && row.key !== "backlog"),
   );
   if (!rows.length) return null;
@@ -407,7 +409,7 @@ function Needs({ effort, day }: { effort: Effort; day: string | null }) {
           <Link
             key={row.key}
             data-sx-feature={`growth_needs_${row.key}`}
-            href={needHref(row.key, effort, { day, overdue })}
+            href={needHref(row.key, still.effort, { day, overdue })}
             data-need={row.key}
             onClick={() => tick()}
           >
@@ -533,7 +535,12 @@ function callPairs(effort: Effort): Pair[] {
 /** What the calls led to and what is still waiting: Performance's other
  *  numbers, one tap away on Growth and open on Performance. A number still
  *  zero on both sides is named once, under the rows. */
-function morePairs(effort: EffortOf, past: boolean, late: Overdue) {
+function morePairs(
+  effort: EffortOf,
+  past: boolean,
+  late: Overdue,
+  newWaits: boolean,
+) {
   const leads = (query: Record<string, string>) => (side: "inbound" | "cold") =>
     leadsHref(side, {
       ...query,
@@ -603,6 +610,7 @@ function morePairs(effort: EffortOf, past: boolean, late: Overdue) {
           },
           {
             row: pair("Still new", effort, (day) => day.backlog, {
+              show: (value) => (newWaits ? "–" : n(value)),
               href: leads({ tab: "all", stage: "new" }),
             }),
             of: (day: SideEffort) => day.backlog,
@@ -687,19 +695,23 @@ export function SideGlass({
   const at = 328 * split;
   // The New layout's lists on a computer leave older leads out: its Overdue is
   // the Inbound list's own length.
+  // A team's number adds up its sellers: one with no seller yet is in the list.
+  const calm = useDesktopUi();
   const late = useOverdue(
-    useDesktopUi() && all && !past && effort.inbound.late > 0,
+    all && !past && (effort.team || (calm && effort.inbound.late > 0)),
     {
       who: effort.team ? "team" : (effort.person ?? "mine"),
       side: "inbound",
     },
   );
+  const still = useStillNew(effort, effort.person ?? null, all && !past);
   const more = morePairs(
     typeof late === "number"
-      ? { ...effort, inbound: { ...effort.inbound, late } }
-      : effort,
+      ? { ...still.effort, inbound: { ...still.effort.inbound, late } }
+      : still.effort,
     past,
     late,
+    still.waits,
   );
   return (
     <section className={styles.block} aria-labelledby="growth-sides">

@@ -124,6 +124,14 @@ function answer(value: Effort) {
       // The team's overdue leads, as Home counts them.
       if (String(input).includes("/leads?scope=team&due=late"))
         return new Response(JSON.stringify({ leads: [], total: 58 }));
+      if (String(input).includes("/leads?scope=team&side=inbound&due=late"))
+        return Response.json({ leads: [], total: 3 });
+      // One new Inbound lead has no seller yet; one is late as well.
+      if (String(input).includes("&stage=new"))
+        return Response.json({
+          leads: [],
+          total: String(input).includes("side=cold") ? 900 : 4,
+        });
       return new Response(JSON.stringify(value));
     }),
   );
@@ -170,12 +178,14 @@ function numbers(within: ParentNode = host) {
 }
 
 async function show(value: Effort, past = false) {
+  answer(value);
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   await act(async () =>
     root.render(<SideGlass effort={value} open past={past} />),
   );
+  await act(async () => new Promise((done) => setTimeout(done, 0)));
 }
 
 it("keeps every number of the old tables, Inbound and Cold apart", async () => {
@@ -191,8 +201,9 @@ it("keeps every number of the old tables, Inbound and Cold apart", async () => {
     "Missed calls": ["3", "0"],
     "Not called back": ["1", "0"],
     // A Cold list has no promised time, so its one late lead still counts.
-    Overdue: ["2", "1"],
-    "Still new": ["3", "900"],
+    // Inbound's are their lists' own: a lead with no seller yet is in both.
+    Overdue: ["3", "1"],
+    "Still new": ["4", "900"],
   });
   // Each number that has a list opens it, on its own side.
   const open = [...host.querySelectorAll("dd a")].map((link) =>
@@ -299,7 +310,7 @@ it("shows an owner Growth's pictures, every number, then each seller", async () 
     ]),
   );
   // Every number, two sides; the one table left is the sellers', to sort.
-  expect(numbers()["Still new"]).toEqual(["3", "900"]);
+  expect(numbers()["Still new"]).toEqual(["4", "900"]);
   expect(host.querySelectorAll("table")).toHaveLength(1);
   // What needs someone opens the list it counts.
   expect(
@@ -724,7 +735,7 @@ it("says so with Try again when its read fails, never that there is nothing", as
   );
   await mount();
   expect(host.querySelector('[role="alert"]')?.textContent).toBe(
-    "Performance didn't load. Try again",
+    "Growth didn't load. Try again",
   );
   expect(host.textContent).not.toMatch(/No calls/);
   fail = false;
