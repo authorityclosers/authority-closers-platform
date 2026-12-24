@@ -19,6 +19,7 @@
 import { Check, ChevronDown } from "lucide-react";
 import {
   Fragment,
+  useCallback,
   useEffect,
   useId,
   useImperativeHandle,
@@ -31,10 +32,12 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
+import { createPortal } from "react-dom";
 
 import { trackControlChange } from "../telemetry-controls";
 import styles from "./picker.module.css";
 import { SHEET_PHONE_QUERY, Sheet } from "./sheet";
+import { TOP_PLACE_LAYER, topPlace } from "./top-place";
 
 /** A tapped item as telemetry reads it: a code-defined key the caller lists
  *  in `sxKeys` (lowercase, digits and _; at most 48), and "custom" for
@@ -321,7 +324,13 @@ export function Picker({
 }) {
   const phone = usePhone();
   const [open, setOpen] = useState(defaultOpen);
-  const root = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement | null>(null);
+  // Only where the browser has no popovers: the page's end, or the sheet's.
+  const [place, setPlace] = useState<Element | null>(null);
+  const holdRoot = useCallback((node: HTMLDivElement | null) => {
+    root.current = node;
+    setPlace(topPlace(node));
+  }, []);
   const button = useRef<HTMLButtonElement>(null);
   const pop = useRef<HTMLDivElement>(null);
   useImperativeHandle(buttonRef, () => button.current as HTMLButtonElement, []);
@@ -377,7 +386,9 @@ export function Picker({
   useEffect(() => {
     if (!open || sheet || inline) return;
     const away = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false);
+      const target = event.target as Node;
+      if (!root.current?.contains(target) && !pop.current?.contains(target))
+        setOpen(false);
     };
     document.addEventListener("pointerdown", away);
     return () => document.removeEventListener("pointerdown", away);
@@ -403,7 +414,8 @@ export function Picker({
     const floating = pop.current;
     const anchor = button.current;
     if (!open || !floats || !floating || !anchor) return;
-    floating.showPopover?.();
+    if (place) floating.style.zIndex = TOP_PLACE_LAYER;
+    else floating.showPopover?.();
     const box = anchor.getBoundingClientRect();
     floating.style.minWidth = `${box.width}px`;
     const below = window.innerHeight - box.bottom - 8;
@@ -423,7 +435,7 @@ export function Picker({
     };
     window.addEventListener("scroll", scrolled, true);
     return () => window.removeEventListener("scroll", scrolled, true);
-  }, [open, floats]);
+  }, [open, floats, place]);
 
   const list = (
     <Options
@@ -449,10 +461,20 @@ export function Picker({
       {footer}
     </div>
   ) : null;
+  const popped = (
+    <div
+      ref={pop}
+      className={styles.pop}
+      popover={floats ? "manual" : undefined}
+    >
+      {list}
+      {tail}
+    </div>
+  );
   return (
     <div
       data-sx-feature="ui_picker_root"
-      ref={root}
+      ref={holdRoot}
       className={[styles.root, className].filter(Boolean).join(" ")}
       data-mode={inline ? "inline" : cell ? "cell" : undefined}
       data-variant={variant}
@@ -469,7 +491,8 @@ export function Picker({
           !sheet &&
           !inline &&
           event.relatedTarget &&
-          !root.current?.contains(event.relatedTarget as Node)
+          !root.current?.contains(event.relatedTarget as Node) &&
+          !pop.current?.contains(event.relatedTarget as Node)
         )
           setOpen(false);
       }}
@@ -553,14 +576,11 @@ export function Picker({
           {tail}
         </Sheet>
       ) : open ? (
-        <div
-          ref={pop}
-          className={styles.pop}
-          popover={floats ? "manual" : undefined}
-        >
-          {list}
-          {tail}
-        </div>
+        floats && place ? (
+          createPortal(popped, place)
+        ) : (
+          popped
+        )
       ) : null}
     </div>
   );
