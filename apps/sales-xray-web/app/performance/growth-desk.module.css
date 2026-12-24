@@ -63,6 +63,11 @@
   grid-template-rows: auto;
 }
 
+/* The end of the line's section holds no room here. */
+.desk[data-line] .card[data-at="funnel"] > section {
+  gap: 0;
+}
+
 .desk[data-line] .card[data-at="speed"] > section {
   padding: 0;
   border-radius: 0;
