@@ -6850,3 +6850,19 @@ button.chip {
   font-weight: 750;
   cursor: pointer;
 }
+
+/* A WebView without color-mix() (Chrome before 111) drops the whole colour it
+   stands in: the first thing to do keeps its button. */
+@supports not (color: color-mix(in oklab, red, blue)) {
+  .needsCard[data-look="todo"] .need[data-first] > .needGo {
+    background: var(--tone);
+  }
+
+  :global(:root[data-theme="dark"])
+    .needsCard[data-look="todo"]
+    .need[data-first]
+    > .needGo {
+    color: var(--sx-paper);
+    text-shadow: none;
+  }
+}

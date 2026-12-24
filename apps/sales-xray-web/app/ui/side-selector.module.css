@@ -407,3 +407,15 @@
     animation: none;
   }
 }
+
+/* A WebView without color-mix() (Chrome before 111) drops the whole colour it
+   stands in: the chosen side keeps its fill, the track its ground. */
+@supports not (color: color-mix(in oklab, red, blue)) {
+  .selector[data-tone="home"] {
+    background: var(--sx-sunken);
+  }
+
+  .selector[data-tone="home"]::before {
+    background: var(--sx-side);
+  }
+}

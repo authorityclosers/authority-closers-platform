@@ -4788,3 +4788,17 @@ body:has([data-lead-head]):not(:has([data-lead-page][data-left-behind]))
     display: none;
   }
 }
+
+/* A WebView without color-mix() (Chrome before 111) drops the whole colour it
+   stands in: the + keeps its green and Search its ground. */
+@supports not (color: color-mix(in oklab, red, blue)) {
+  @media (max-width: 899.98px) {
+    .barAdd[data-float]::before {
+      background: var(--lx-home-primary);
+    }
+
+    .mobileBar::after {
+      background: var(--lx-paper);
+    }
+  }
+}

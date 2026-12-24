@@ -969,3 +969,14 @@ a.row {
 }
 
 /* ---------- end of a phone's Settings ---------- */
+
+/* A WebView without color-mix() (Chrome before 111) drops the whole colour it
+   stands in: a tile keeps its ground under a white icon. */
+@supports not (color: color-mix(in oklab, red, blue)) {
+  @media (max-width: 899.98px) {
+    :global(:root:not([data-theme="dark"]) [data-settings-layer])
+      .tile:not(:has(img), [data-tone]) {
+      background: var(--lx-ink);
+    }
+  }
+}

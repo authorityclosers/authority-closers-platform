@@ -965,3 +965,11 @@ a.counter:active::after,
 .doneUnit {
   white-space: nowrap;
 }
+
+/* A WebView without color-mix() (Chrome before 111) drops the whole colour it
+   stands in: Call keeps its green. */
+@supports not (color: color-mix(in oklab, red, blue)) {
+  .call {
+    background: var(--lx-home-primary) !important;
+  }
+}

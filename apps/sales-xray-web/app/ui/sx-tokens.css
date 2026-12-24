@@ -7,3 +7,12 @@
   --lx-paper: color-mix(in oklab, var(--sx-tone-good) 5%, black);
   --lx-paper-2: color-mix(in oklab, var(--sx-tone-good) 6%, black);
 }
+
+/* Without color-mix() (a WebView before Chrome 111) the ground is plain black,
+   not lost: light words on nothing were white on white. */
+@supports not (color: color-mix(in oklab, red, blue)) {
+  :root:root[data-theme="dark"] {
+    --lx-paper: black;
+    --lx-paper-2: black;
+  }
+}
