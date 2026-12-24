@@ -39,6 +39,7 @@ import {
 } from "./leads-client";
 import { lengthWords } from "../report-library/call-words";
 import { WhatsAppGlyph } from "./whatsapp-glyph";
+import { SteadyWord } from "./steady-word";
 import styles from "./outreach.module.css";
 
 /* ---------- Words ---------- */
@@ -630,7 +631,7 @@ export function OverrideForm({
           data-sx-feature="outreach_send_anyway"
           onClick={() => void grant()}
         >
-          {busy ? "Allowing…" : "Send anyway"}
+          <SteadyWord busy={busy} rest="Send anyway" going="Allowing…" />
         </Button>
       </div>
     </div>
@@ -772,7 +773,11 @@ export function SendGuard({
                 void onFollowUp(okAt).finally(() => setBooking(false));
               }}
             >
-              {booking ? "Setting…" : `Set follow-up for ${slotWords(okAt)}`}
+              <SteadyWord
+                busy={booking}
+                rest={`Set follow-up for ${slotWords(okAt)}`}
+                going="Setting…"
+              />
             </button>
           ) : null}
         </>

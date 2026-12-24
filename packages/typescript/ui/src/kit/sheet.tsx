@@ -27,6 +27,7 @@ import {
 } from "react";
 
 import { closeAsBack, useBackClose } from "./back-close";
+import { closeToOpener, rememberOpener } from "./focus-return";
 import { tick } from "./haptics";
 import styles from "./sheet.module.css";
 
@@ -191,6 +192,9 @@ export type SheetProps = {
   wide?: Wide;
   /** The round close button in the head (default on). */
   closeButton?: boolean;
+  /** It takes the place of its own outline, already on screen as a sheet: the
+   *  first opening stands at once, with no second rise. */
+  settled?: boolean;
   className?: string;
   "data-sx-feature"?: string;
 };
@@ -206,6 +210,7 @@ export function Sheet({
   children,
   wide = "right",
   closeButton = true,
+  settled = false,
   className,
   "data-sx-feature": feature,
 }: SheetProps) {
@@ -234,10 +239,12 @@ export function Sheet({
         settle(panel, scrim);
         return;
       }
+      rememberOpener(dialog);
       dialog.showModal?.();
       if (!dialog.open) dialog.setAttribute("open", "");
+      const first = openedAt.current === -Infinity;
       openedAt.current = performance.now();
-      enter(panel, scrim, wide);
+      if (!(settled && first)) enter(panel, scrim, wide);
       return;
     }
     if (!dialog.open) return;
@@ -245,25 +252,21 @@ export function Sheet({
     void leave(panel, scrim, wide).then(() => {
       if (cancelled) return;
       settle(panel, scrim);
-      // Closing a modal hands focus back to what opened it. When the next
-      // sheet has already taken over (the + sheet into Add lead), the focus
-      // stays in that sheet, with the keyboard up.
-      const active = document.activeElement;
-      const handedOn =
-        active instanceof HTMLElement &&
-        !dialog.contains(active) &&
-        active.closest("dialog[open]")
-          ? active
-          : null;
-      if (typeof dialog.close === "function") dialog.close();
-      else dialog.removeAttribute("open");
-      handedOn?.focus({ preventScroll: true });
+      closeToOpener(dialog);
       setShown(false);
     });
     return () => {
       cancelled = true;
     };
-  }, [open, shown, wide]);
+  }, [open, shown, wide, settled]);
+  // Taken off the page while open: closed first, so focus goes back too.
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    return () => {
+      openedAt.current = -Infinity;
+      if (dialog?.open) closeToOpener(dialog);
+    };
+  }, []);
 
   // Phones: the sheet follows the finger, a mouse or a pen. A finger drags
   // from anywhere (the body only once it is scrolled to the top); a mouse or

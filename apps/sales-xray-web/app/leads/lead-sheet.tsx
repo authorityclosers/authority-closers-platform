@@ -147,6 +147,7 @@ import {
   followUpPassed,
   isNewestCall,
   leadHasCall,
+  HELD_MESSAGE,
   LeadsError,
   localInputValue,
   logPhoneCall,
@@ -315,6 +316,7 @@ import {
   uploadProblem,
 } from "./another-recording";
 import styles from "./leads.module.css";
+import { leadComingStands } from "./lead-coming";
 import { LeadOpeningSkeleton } from "./lead-opening-skeleton";
 import lens from "../ui/call-lens/call-lens.module.css";
 import { LeadBrief } from "./lead-brief";
@@ -329,6 +331,7 @@ import type { Commitment } from "../call-engine/call-data-client";
 import { MissReasons, NextTry } from "./not-connected";
 import { headerSource, sourceKind, SourceMark } from "./source-mark";
 import { mainPath, StageStepper } from "./stage-stepper";
+import { SteadyWord } from "./steady-word";
 import { LeadTagsLine } from "./tag-sheet";
 
 // Sources whose leads arrive with a form's own answers worth showing.
@@ -1147,6 +1150,9 @@ const keptAt = () => Date.now();
  *  is saved then, whatever became of the confirmation. */
 export const CONFIRM_WAIT_MS = 3_000;
 
+/** A save on its way this long says that the answer is on this phone. */
+export const SLOW_SAVE_MS = 2_500;
+
 /** Done once `step` is, or after `ms`: a line that stalls holds nothing up. */
 async function atMost(step: Promise<unknown>, ms: number) {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -1167,6 +1173,8 @@ export type KeptAnswer = Readonly<{
   /** The next call it asked for; null when none was picked. */
   next: string | null;
   noted: boolean;
+  /** This phone couldn't store it: it goes only while the app stays open. */
+  held?: boolean;
 }>;
 
 /** The company's "Interested in" values as last read, while the app runs: the
@@ -1239,6 +1247,7 @@ export function CallOutcome({
   beforeSave,
   onSaved,
   onKept,
+  onSaving,
   heard = null,
   onStop,
   upNext = null,
@@ -1272,6 +1281,9 @@ export function CallOutcome({
    *  seller goes on as after a save. Without it the question stays open and
    *  ends once the answer arrives. */
   onKept?: (answer: KeptAnswer) => void;
+  /** This answer is on its way (true), and no longer (false): the question
+   *  stays on screen between the two. */
+  onSaving?: (on: boolean) => void;
   /** "I didn't call": close the question, saving nothing (ph2-16). */
   onSkip?: () => void;
   /** The call this phone placed, for "Called by mistake"; null when unsure there
@@ -1698,6 +1710,16 @@ export function CallOutcome({
   const [saving, setSaving] = useState(false);
   // The one-tap answer on its way: its tile says so (saveMiss).
   const [quickSaving, setQuickSaving] = useState<string | null>(null);
+  // Slow to answer: what is on this phone already is said, not only "Saving…".
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!saving) return;
+    const timer = window.setTimeout(() => setSlow(true), SLOW_SAVE_MS);
+    return () => {
+      window.clearTimeout(timer);
+      setSlow(false);
+    };
+  }, [saving]);
   const backShown = wrapUp && talk === "talked" && !saving;
   useEffect(() => {
     if (!wrapBack) return;
@@ -1986,6 +2008,7 @@ export function CallOutcome({
     busy.current = true;
     touched.current?.();
     setSaving(true);
+    onSaving?.(true);
     setQuickSaving(quick?.answer.reason ?? null);
     setError(null);
     setStale(false);
@@ -2099,6 +2122,7 @@ export function CallOutcome({
               ),
             next: nextAt,
             noted: note.trim() !== "",
+            held: failure.message === HELD_MESSAGE,
           });
           return;
         }
@@ -2117,6 +2141,7 @@ export function CallOutcome({
     } finally {
       busy.current = false;
       setSaving(false);
+      onSaving?.(false);
       setQuickSaving(null);
     }
   };
@@ -2309,6 +2334,15 @@ export function CallOutcome({
     saveAgain.current = trySave;
   });
 
+  const slowLine = (className: string) =>
+    slow && answerWaits(leadId) ? (
+      <p className={className} role="status">
+        {writes.storageFull
+          ? "Slow internet. Keep Sales XRay open: your answer goes by itself."
+          : "Slow internet. Your answer is safe on this phone and goes by itself."}
+      </p>
+    ) : null;
+
   return (
     <section
       ref={ref}
@@ -2391,7 +2425,7 @@ export function CallOutcome({
                 onClick={() => (miss ? tapMiss(null) : tapTalked())}
               >
                 <answer.icon size={28} aria-hidden="true" />
-                <span>{going ? "Saving…" : answer.label}</span>
+                <SteadyWord busy={going} rest={answer.label} going="Saving…" />
               </button>
             );
           })}
@@ -2480,6 +2514,9 @@ export function CallOutcome({
           )}
         </div>
       ) : null}
+
+      {/* Under all that is on screen, so nothing moves. */}
+      {wrapUp && talk === null ? slowLine(wrap.timeNote) : null}
 
       {talk === "talked" ? (
         <div
@@ -2848,8 +2885,11 @@ export function CallOutcome({
           >
             {saving ? "Saving…" : submitLabel}
           </button>
+          {/* Over what is above Save, so Save stays where it is. */}
+          {wrapUp ? slowLine(wrap.slow) : null}
         </div>
       ) : null}
+      {talk !== null && !wrapUp ? slowLine(styles.hint) : null}
       {talk !== null && onStop ? (
         <button
           type="button"
@@ -2890,6 +2930,7 @@ export function LogThis({
       <button
         type="button"
         className={styles.logThisButton}
+        data-sx-feature="lead_log_call"
         aria-describedby={id}
         onClick={onOpen}
       >
@@ -3369,7 +3410,7 @@ function UndoAppButton({
         disabled={busy}
         onClick={() => void undo()}
       >
-        {busy ? "Undoing…" : "Undo"}
+        <SteadyWord busy={busy} rest="Undo" going="Undoing…" />
       </button>
       {problem ? (
         <span className={styles.error} role="alert">
@@ -7119,7 +7160,11 @@ function PipelinePanel({
             onClick={() => setMoving(true)}
           >
             <Workflow size={16} aria-hidden="true" />
-            {busy ? "Moving…" : "Move to another pipeline"}
+            <SteadyWord
+              busy={busy}
+              rest="Move to another pipeline"
+              going="Moving…"
+            />
           </button>
           <Picker
             open={moving}
@@ -7279,7 +7324,13 @@ export function LeadSheet({
     : null;
   // Its answer waits on this phone for the internet: nothing more to ask.
   const writes = useWrites();
-  const waits = answerWaits(leadId);
+  // Not while it is being saved: it is on this phone before it is sent, and
+  // the question left the screen between the tap and the Saved screen.
+  const [savingFor, setSavingFor] = useState<string | null>(null);
+  const answering = leadId !== null && savingFor === leadId;
+  // Back to the lead meanwhile: its question isn't asked a second time there.
+  const [leftSaving, setLeftSaving] = useState(false);
+  const waits = !answering && answerWaits(leadId);
   const asking = after?.ask === true && !waits;
   // Opened to log a call: asked until it is saved or skipped, not again while
   // the lead stays open (J213: a one-off call's Save & Close keeps the lead).
@@ -7339,7 +7390,9 @@ export function LeadSheet({
   useEffect(() => {
     if (shutCall) leadDidntOpen(shutCall);
   }, [shutCall]);
-  const questionOpen = asking || logIntent || logging === leadId || mustAnswer;
+  const questionOpen =
+    !(answering && leftSaving) &&
+    (asking || logIntent || logging === leadId || mustAnswer || answering);
   // The wrap-up screen (round-2 board 1, option B): the question on a screen
   // of its own; Back keeps it on the lead instead, unless it must be answered.
   const [wrapLater, setWrapLater] = useState<string | null>(null);
@@ -7487,16 +7540,26 @@ export function LeadSheet({
   useEffect(() => {
     if (!keptArrived || !keptHere) return;
     let live = true;
-    readLead(keptHere.before.lead_id).then(
-      (saved) => {
-        if (!live) return;
-        arrivedNow.current(saved);
-        setKeptHere(null);
-      },
-      () => undefined,
-    );
+    let timer: number | undefined;
+    // It is in by now; on a bad line the lead may take a few tries to read,
+    // and the Saved screen says "as soon as there is internet" until then.
+    const look = () =>
+      void readLead(keptHere.before.lead_id).then(
+        (saved) => {
+          if (!live) return;
+          arrivedNow.current(saved);
+          setKeptHere(null);
+        },
+        (failure: unknown) => {
+          if (!live) return;
+          if (failure instanceof LeadsError && failure.status === 404) return;
+          timer = window.setTimeout(look, 5_000);
+        },
+      );
+    look();
     return () => {
       live = false;
+      window.clearTimeout(timer);
     };
   }, [keptArrived, keptHere]);
 
@@ -7555,7 +7618,12 @@ export function LeadSheet({
   };
   const outcomeEl = detail ? (
     <CallOutcome
-      key={wrapping ? (heldKey ?? freshKey) : freshKey}
+      key={wrapping || answering ? (heldKey ?? freshKey) : freshKey}
+      onSaving={(on) => {
+        if (on) setHeldKey((key) => key ?? freshKey);
+        setLeftSaving(false);
+        setSavingFor((now) => (on ? leadId : now === leadId ? null : now));
+      }}
       onTouched={
         wrapping ? () => setHeldKey((key) => key ?? freshKey) : undefined
       }
@@ -7765,7 +7833,10 @@ export function LeadSheet({
                 ) : (
                   <LogThis
                     hint={after?.ask === false ? after.hint : null}
-                    onOpen={() => setLogging(leadId)}
+                    onOpen={() => {
+                      setLeftSaving(false);
+                      setLogging(leadId);
+                    }}
                   />
                 )
               }
@@ -7861,6 +7932,7 @@ export function LeadSheet({
               : () => {
                   setHeldKey(null);
                   setWrapLater(leadId);
+                  setLeftSaving(answering);
                 }
           }
         >
@@ -8002,6 +8074,8 @@ function PaneOrSheet({
   // Beside the list too, Back closes the lead before it leaves Leads, and the
   // lead's address entry is its own (the open lead in the address).
   useBackClose(inline && open, onClose);
+  // Its outline stood there first (a slow line): the lead fills it in place.
+  const [settled] = useState(leadComingStands);
   // Over Home: the springy sheet, its X, its grabber and drag down to close;
   // the lead's ⋯ sits at its top beside the X.
   if (!inline && framed === "sheet")
@@ -8011,6 +8085,7 @@ function PaneOrSheet({
         label={label}
         onClose={onClose}
         footer={footer ? <div className={now.overFoot}>{footer}</div> : null}
+        settled={settled}
         className={styles.leadOverPage}
       >
         <div className={styles.leadOverMenu} ref={menuSlot} data-lead-over="" />

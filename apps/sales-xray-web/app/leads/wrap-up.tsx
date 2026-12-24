@@ -76,6 +76,23 @@ const placeFor = (): HTMLElement =>
     .querySelector("[data-lead-over]")
     ?.closest<HTMLDialogElement>("dialog[open]") ?? document.body;
 
+/** Closed: focus goes back to what opened it. That is gone while the question
+ *  is open ("Log a call"), so to the one in its place, else the lead's bar. */
+function backToPage(from: Element | null) {
+  const now = document.activeElement;
+  if (now && now !== document.body) return;
+  const to =
+    from instanceof HTMLElement && from.isConnected && from !== document.body
+      ? from
+      : (document.querySelector<HTMLElement>(
+          '[data-sx-feature="lead_log_call"]',
+        ) ??
+        document.querySelector<HTMLElement>(
+          "[data-lead-page] button, dialog[open] button",
+        ));
+  to?.focus({ preventScroll: true });
+}
+
 export function WrapUpFrame(props: WrapUpFrameProps) {
   const [place, setPlace] = useState<HTMLElement | null>(null);
   // Looked for once this is in the page, before anything is painted: the
@@ -129,14 +146,23 @@ function WrapUpScreen({
   useEffect(() => {
     const root = document.documentElement;
     const was = root.style.overflow;
+    const from = document.activeElement;
     root.style.overflow = "hidden";
     box.current
       ?.querySelector<HTMLElement>("button:not([disabled])")
       ?.focus({ preventScroll: true });
     return () => {
       root.style.overflow = was;
+      // Once the lead's foot, with "Log a call", is back.
+      window.requestAnimationFrame(() => backToPage(from));
     };
   }, []);
+  // The answer tapped goes with its step: the keyboard stays on this screen,
+  // not on the page under it.
+  useEffect(() => {
+    if (document.activeElement === document.body)
+      box.current?.focus({ preventScroll: true });
+  });
   // With the phone's keyboard up the screen fits what is still seen (the
   // visual viewport), so Save rides just above the keyboard (v1.94, the
   // real-iPhone check: typing in "What did they say?" put Save under Safari's
@@ -177,6 +203,7 @@ function WrapUpScreen({
     >
       <div
         ref={box}
+        tabIndex={-1}
         className={styles.screen}
         role="dialog"
         aria-modal="true"
@@ -440,7 +467,11 @@ export function WrapUpDone({
     <section className={styles.done} aria-labelledby="wrap-up-done">
       <CheckCircle2 className={styles.doneMark} size={40} aria-hidden="true" />
       <h3 id="wrap-up-done" className={styles.doneTitle}>
-        {kept ? "Saved on this phone" : "Saved"}
+        {kept?.held
+          ? "Keep Sales XRay open"
+          : kept
+            ? "Saved on this phone"
+            : "Saved"}
       </h3>
       <p className={styles.doneLine}>
         {kept
@@ -483,7 +514,9 @@ export function WrapUpDone({
       ) : null}
       {kept ? (
         <p className={styles.doneNote}>
-          It goes to Sales XRay as soon as there is internet.
+          {kept.held
+            ? "This phone couldn't store your answer. It goes as soon as there is internet."
+            : "It goes to Sales XRay as soon as there is internet."}
         </p>
       ) : null}
       {talked && reportExpected && !kept ? (

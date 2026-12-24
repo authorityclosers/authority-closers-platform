@@ -904,3 +904,21 @@ fieldset.sub {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* A WebView without color-mix() (Chrome before 111) drops the whole colour it
+   stands in: the row over the page keeps its ground. */
+@supports not (color: color-mix(in oklab, red, blue)) {
+  .saveBar,
+  .saveBar[data-saved] {
+    background: var(--sx-surface);
+  }
+}
+
+/* Before Chrome 105 one :has() in a list drops the whole rule, and a chosen chip
+   looked like the rest. */
+@supports not selector(:has(a)) {
+  .chip[aria-pressed="true"] {
+    background: var(--sx-accent-soft);
+    color: var(--sx-accent);
+  }
+}

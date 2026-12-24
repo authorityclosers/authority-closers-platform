@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { everyWhileSeen } from "../ui/while-seen";
 import { useWorkspaceAccess } from "../workspace-access";
 import { answerAccount } from "./pending-answer";
 import {
@@ -17,6 +18,7 @@ import {
   readPhoneReason,
   type Track,
 } from "./auto-capture-state";
+import { SteadyWord } from "./steady-word";
 import styles from "./wrap-up.module.css";
 
 /**
@@ -124,13 +126,13 @@ function RecordingControl({
       }
     };
     void refresh();
-    const timer = setInterval(() => void refresh(), 3_000);
+    const rest = everyWhileSeen(() => void refresh(), 3_000);
     const stop = onPhoneSignal((event) => {
       if (event === "recordings" || event === "resume") void refresh();
     });
     return () => {
       active = false;
-      clearInterval(timer);
+      rest();
       stop();
     };
   }, [call, identity]);
@@ -210,7 +212,11 @@ function RecordingControl({
             Choose Don&apos;t upload to keep this recording on your phone.
           </small>
           <button type="button" disabled={busy} onClick={() => void decline()}>
-            {busy ? "Stopping upload…" : "Don't upload"}
+            <SteadyWord
+              busy={busy}
+              rest="Don't upload"
+              going="Stopping upload…"
+            />
           </button>
         </>
       ) : null}

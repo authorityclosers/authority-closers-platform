@@ -2645,3 +2645,14 @@
     display: none;
   }
 }
+
+/* An Android WebView from before Chrome 108 does not know dvh: without a height
+   these grew past the screen, their buttons with them. */
+@supports not (height: 1dvh) {
+  .chat {
+    height: var(--chat-height, 85vh);
+  }
+  .drawer {
+    height: 100vh;
+  }
+}

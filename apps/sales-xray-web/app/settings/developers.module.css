@@ -642,3 +642,11 @@
     transform: none;
   }
 }
+
+/* A WebView without color-mix() (Chrome before 111) drops the whole colour it
+   stands in: the console stays dark. */
+@supports not (color: color-mix(in oklab, red, blue)) {
+  .console {
+    background: var(--lx-film);
+  }
+}

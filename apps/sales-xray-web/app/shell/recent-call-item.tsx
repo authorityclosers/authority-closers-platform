@@ -20,7 +20,9 @@ import {
   useSyncExternalStore,
   type CSSProperties,
   type FormEvent,
+  type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 
 import { acquisition, record, submissionPath } from "../acquisition-client";
 import { renameCall } from "../call-label-client";
@@ -32,6 +34,7 @@ import { clearPromisesDone } from "../promises-done";
 import "../call-signals.module.css";
 import "../report-entities.module.css";
 import { clearSpeakerProfiles } from "../speaker-profiles";
+import { TOP_PLACE_LAYER, topPlace } from "../ui/top-place";
 import type { ShellRecentCall } from "./shell-store";
 import { useSlide } from "./use-slide";
 import styles from "./recent-call-item.module.css";
@@ -130,6 +133,8 @@ export function RecentCallItem({
   const inputRef = useRef<HTMLInputElement>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  // Only where the browser has no popovers: the page's end (ui/top-place.ts).
+  const [over, setOver] = useState<Element | null>(null);
   // Enter submits and the input then loses focus: save only once.
   const saving = useRef(false);
 
@@ -140,10 +145,11 @@ export function RecentCallItem({
     const menu = menuRef.current;
     const anchor = moreRef.current;
     if (!menuOpen || !menu || !anchor) return;
+    if (over) menu.style.zIndex = TOP_PLACE_LAYER;
     try {
       menu.showPopover?.();
     } catch {
-      // Already open, or no popover support: it is fixed-position anyway.
+      // Already open: it is fixed-position anyway.
     }
     const place = () => {
       const dots = anchor.getBoundingClientRect();
@@ -183,14 +189,15 @@ export function RecentCallItem({
         // Already closed.
       }
     };
-  }, [menuOpen]);
+  }, [menuOpen, over]);
 
   useEffect(() => {
     if (!menuOpen) return;
     const closeOutside = (event: PointerEvent) => {
       if (
         event.target instanceof Node &&
-        !rowRef.current?.contains(event.target)
+        !rowRef.current?.contains(event.target) &&
+        !menuRef.current?.contains(event.target)
       ) {
         setMenuOpen(false);
         setConfirmingDelete(false);
@@ -301,6 +308,8 @@ export function RecentCallItem({
 
   // Until it has a saved name, the date beside it says which call it is.
   const shown = call.name === UNTITLED ? "Sales call" : call.name;
+  const onTop = (menu: ReactNode) => (over ? createPortal(menu, over) : menu);
+
   return (
     <div
       ref={rowRef}
@@ -370,7 +379,8 @@ export function RecentCallItem({
           aria-label={`More options for ${shown}`}
           aria-haspopup="menu"
           aria-expanded={menuOpen}
-          onClick={() => {
+          onClick={(event) => {
+            setOver(topPlace(event.currentTarget));
             setMenuOpen((open) => !open);
             setConfirmingDelete(false);
             setProblem("");
@@ -379,92 +389,93 @@ export function RecentCallItem({
           <Ellipsis size={16} aria-hidden="true" />
         </button>
       )}
-      {menuOpen && (
-        <div
-          data-sx-feature="shell_recent_call_item_delete_this_call_and_menu"
-          ref={menuRef}
-          className={styles.menu}
-          role="menu"
-          aria-label={shown}
-          popover="manual"
-        >
-          {confirmingDelete ? (
-            <div className={styles.confirm}>
-              <p>Delete this call and its report?</p>
-              <div className={styles.confirmActions}>
-                <button
-                  data-sx-feature="shell_recent_call_item_delete_call"
-                  type="button"
-                  role="menuitem"
-                  className={styles.danger}
-                  disabled={busy}
-                  onClick={() => void deleteCall()}
-                >
-                  {busy ? "Deleting…" : "Delete"}
-                </button>
-                <button
-                  data-sx-feature="shell_recent_call_item_keep"
-                  type="button"
-                  role="menuitem"
-                  disabled={busy}
-                  onClick={() => setConfirmingDelete(false)}
-                >
-                  Keep
-                </button>
-              </div>
-            </div>
-          ) : (
-            <>
-              {mine ? (
-                <button
-                  data-sx-feature="shell_recent_call_item_rename"
-                  type="button"
-                  role="menuitem"
-                  onClick={startRename}
-                >
-                  <Pencil size={14} aria-hidden="true" />
-                  Rename
-                </button>
-              ) : null}
-              <button
-                data-sx-feature="shell_recent_call_item_copy_link"
-                type="button"
-                role="menuitem"
-                onClick={() => void copyLink()}
-              >
-                <Link2 size={14} aria-hidden="true" />
-                {copied ? "Link copied" : "Copy link"}
-              </button>
-              <a
-                data-sx-feature="shell_recent_call_item_open_in_new_tab"
-                role="menuitem"
-                href={href}
-                target="_blank"
-                rel="noreferrer"
-                onClick={() => setMenuOpen(false)}
-              >
-                <ExternalLink size={14} aria-hidden="true" />
-                Open in new tab
-              </a>
-              {mine ? (
-                <>
-                  <span className={styles.separator} aria-hidden="true" />
+      {menuOpen &&
+        onTop(
+          <div
+            data-sx-feature="shell_recent_call_item_delete_this_call_and_menu"
+            ref={menuRef}
+            className={styles.menu}
+            role="menu"
+            aria-label={shown}
+            popover="manual"
+          >
+            {confirmingDelete ? (
+              <div className={styles.confirm}>
+                <p>Delete this call and its report?</p>
+                <div className={styles.confirmActions}>
                   <button
-                    data-sx-feature="shell_recent_call_item_confirming_delete"
+                    data-sx-feature="shell_recent_call_item_delete_call"
                     type="button"
                     role="menuitem"
-                    className={styles.dangerItem}
-                    onClick={() => setConfirmingDelete(true)}
+                    className={styles.danger}
+                    disabled={busy}
+                    onClick={() => void deleteCall()}
                   >
-                    <Trash2 size={14} aria-hidden="true" />
-                    Delete…
+                    {busy ? "Deleting…" : "Delete"}
                   </button>
-                </>
-              ) : null}
-            </>
-          )}
-        </div>
-      )}
+                  <button
+                    data-sx-feature="shell_recent_call_item_keep"
+                    type="button"
+                    role="menuitem"
+                    disabled={busy}
+                    onClick={() => setConfirmingDelete(false)}
+                  >
+                    Keep
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                {mine ? (
+                  <button
+                    data-sx-feature="shell_recent_call_item_rename"
+                    type="button"
+                    role="menuitem"
+                    onClick={startRename}
+                  >
+                    <Pencil size={14} aria-hidden="true" />
+                    Rename
+                  </button>
+                ) : null}
+                <button
+                  data-sx-feature="shell_recent_call_item_copy_link"
+                  type="button"
+                  role="menuitem"
+                  onClick={() => void copyLink()}
+                >
+                  <Link2 size={14} aria-hidden="true" />
+                  {copied ? "Link copied" : "Copy link"}
+                </button>
+                <a
+                  data-sx-feature="shell_recent_call_item_open_in_new_tab"
+                  role="menuitem"
+                  href={href}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={() => setMenuOpen(false)}
+                >
+                  <ExternalLink size={14} aria-hidden="true" />
+                  Open in new tab
+                </a>
+                {mine ? (
+                  <>
+                    <span className={styles.separator} aria-hidden="true" />
+                    <button
+                      data-sx-feature="shell_recent_call_item_confirming_delete"
+                      type="button"
+                      role="menuitem"
+                      className={styles.dangerItem}
+                      onClick={() => setConfirmingDelete(true)}
+                    >
+                      <Trash2 size={14} aria-hidden="true" />
+                      Delete…
+                    </button>
+                  </>
+                ) : null}
+              </>
+            )}
+          </div>,
+        )}
       {problem && (
         <p className={styles.problem} role="status">
           {problem}

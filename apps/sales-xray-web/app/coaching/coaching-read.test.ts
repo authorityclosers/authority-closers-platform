@@ -150,6 +150,48 @@ describe("call-specific coaching read", () => {
       error: "Coaching didn’t load. Try again.",
     });
   });
+  it("waits for a slow answer as the app's other reads do, with one request", async () => {
+    vi.useFakeTimers();
+    try {
+      // Node's own timer: made of the clock the test turns.
+      vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+        const gone = new AbortController();
+        setTimeout(() => gone.abort(new DOMException("", "TimeoutError")), ms);
+        return gone.signal;
+      });
+      const slow = (after: number) =>
+        vi.fn(
+          (_: string, init: RequestInit) =>
+            new Promise<Response>((done, fail) => {
+              init.signal!.addEventListener("abort", () =>
+                fail(init.signal!.reason),
+              );
+              setTimeout(
+                () => done(Response.json(fictionalCallCoaching)),
+                after,
+              );
+            }),
+        );
+      const read = async (after: number) => {
+        const fetch = slow(after);
+        vi.stubGlobal("fetch", fetch);
+        const answer = readCoaching(callId, {
+          signal: new AbortController().signal,
+        });
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(fetch).toHaveBeenCalledOnce();
+        return answer;
+      };
+      expect((await read(12_000)).error).toBeNull();
+      // Never for good.
+      expect((await read(30_000)).error).toBe(
+        "Coaching didn’t load. Try again.",
+      );
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
   it("does not send malformed call selectors or expose missing-route diagnostics", async () => {
     const fetch = vi.fn();
     vi.stubGlobal("fetch", fetch);

@@ -36,6 +36,7 @@ import styles from "./delete-leads.module.css";
 import { StageGlyph } from "./journey/stage-glyph";
 import { shortSource, sourceKind, SourceMark } from "./source-mark";
 import { placed } from "./row-window";
+import { SteadyWord } from "./steady-word";
 
 /** A lead to delete: its id, and its name for the confirm. */
 export type Doomed = { lead_id: string; name: string };
@@ -170,7 +171,7 @@ export function DeleteLeadsSheet({
             onClick={() => void confirm()}
           >
             <Trash2 size={15} aria-hidden="true" />
-            {busy ? "Moving…" : one ? "Move to Bin" : `Move to Bin`}
+            <SteadyWord busy={busy} rest="Move to Bin" going="Moving…" />
           </button>
         </div>
       }

@@ -1,5 +1,6 @@
 "use client";
 
+import { everyWhileSeen } from "../ui/while-seen";
 import { controlChoiceValue } from "../ui/kit";
 import { LeaveForm, leaveLine } from "../leads/leave-control";
 import {
@@ -1890,10 +1891,10 @@ function MembersPanel({
         });
     };
     load();
-    const timer = window.setInterval(load, 60000);
+    const stop = everyWhileSeen(load, 60000);
     return () => {
       controller.abort();
-      window.clearInterval(timer);
+      stop();
     };
   }, [seesTeam, leaveVersion]);
   // Who isn't taking leads today (the lead desk's own switch), for managers.

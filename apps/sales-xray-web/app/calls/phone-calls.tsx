@@ -98,6 +98,7 @@ export function PhoneCalls({
   const [week, retry, next] = useWeekActivity(filter, true);
   // A number's next calls, below the ones shown.
   const [reading, setReading] = useState<"idle" | "busy" | "failed">("idle");
+  const coming = week.status === "ready" && week.reading === true;
   const readNext = () => {
     setReading("busy");
     next().then(
@@ -215,6 +216,12 @@ export function PhoneCalls({
             Try again
           </button>
         </div>
+      ) : items.length === 0 && filter && week.more ? (
+        // None among the ones read so far: more are on their way, or one tap
+        // away under this.
+        coming ? (
+          <GhostRows rows={8} />
+        ) : null
       ) : items.length === 0 && narrowed ? (
         <div className={styles.quiet}>
           <span>
@@ -285,10 +292,10 @@ export function PhoneCalls({
           data-sx-feature="calls_day_more"
           type="button"
           className={styles.all}
-          disabled={reading === "busy"}
+          disabled={coming || reading === "busy"}
           onClick={readNext}
         >
-          {reading === "busy"
+          {coming || reading === "busy"
             ? "Loading more…"
             : reading === "failed"
               ? "Didn't load. Try again"

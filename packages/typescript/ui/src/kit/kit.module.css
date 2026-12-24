@@ -1702,3 +1702,11 @@ a.rowTitle:focus-visible::after {
   left: 60px;
   background: var(--sx-hairline);
 }
+
+/* A WebView without color-mix() (Chrome before 111) drops the whole colour it
+   stands in: the main button keeps its fill under its words. */
+@supports not (color: color-mix(in oklab, red, blue)) {
+  .button[data-variant="primary"] {
+    background: var(--lx-teal);
+  }
+}

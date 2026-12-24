@@ -11,6 +11,7 @@ import { CalendarDays, ChevronDown, X } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 
+import { useServerDay } from "../display-clock";
 import { DaySheet } from "./day-sheet";
 import { dayName, useHomeDay } from "./home-day";
 import { ModeSwitch, type HomeMode } from "./mode-switch";
@@ -67,7 +68,14 @@ export function ScopeRow({
   undated?: boolean;
 }) {
   // The day, not the minute, so the row draws again only at midnight.
-  const today = useSyncExternalStore(everyMinute, nowDay, nowDay);
+  // The app starts from the day the server drew: the two differ when midnight
+  // falls in between, or on a phone whose own clock is wrong.
+  const drawn = useServerDay();
+  const today = useSyncExternalStore(
+    everyMinute,
+    nowDay,
+    () => drawn ?? nowDay(),
+  );
   // A chosen past day (owner, 15 Nov 2026: the date picks a day to look back on).
   const [chosen, choose] = useHomeDay();
   const [picking, setPicking] = useState(false);

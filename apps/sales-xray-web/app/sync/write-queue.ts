@@ -581,7 +581,8 @@ export async function sendWrite(
       lead: LEAD.exec(url)?.[1] ?? null,
       at: twin?.at ?? Date.now(),
       attempts: twin?.attempts ?? 0,
-      nextAt: Date.now(),
+      // Its own send is on the way: the round leaves it alone until that ends.
+      nextAt: Date.now() + SAVE_WAIT_MS,
       state: "waiting",
       status: null,
     },

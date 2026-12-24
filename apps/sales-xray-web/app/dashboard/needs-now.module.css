@@ -425,3 +425,19 @@
     transition: none;
   }
 }
+
+/* A WebView without color-mix() (Chrome before 111) drops the whole colour it
+   stands in: the glass is its tone, plain. */
+@supports not (color: color-mix(in oklab, red, blue)) {
+  .glass {
+    background: var(--tone);
+  }
+}
+
+/* Without a colour made from another (Chrome before 119) the dark tones stay
+   pale: dark words read on them, white ones do not. */
+@supports not (color: oklch(from white 0.5 c h)) {
+  :global(:root[data-theme="dark"]) .glass {
+    color: var(--sx-paper);
+  }
+}

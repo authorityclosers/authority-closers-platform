@@ -495,3 +495,53 @@ a {
   --sx-tile-glass: color-mix(in oklab, var(--lx-elevated) 62%, transparent);
   --sx-primary-ink: var(--lx-home-emerald);
 }
+
+/* ---------- A WebView that is years old ----------
+   Without color-mix() (Chrome before 111) every token made with it is lost, and
+   what it paints with it: sheets, menus and bars turned see-through, main
+   buttons lost their fill under white words. There each is the nearest plain
+   token. Without linear() (before 113) the springs are lost, and every motion
+   that names one: there they are the plain curve. */
+@supports not (color: color-mix(in oklab, red, blue)) {
+  :root,
+  :root[data-theme="dark"],
+  :root[data-sx-glass="lite"],
+  :root[data-sx-glass="lite"][data-theme="dark"] {
+    --sx-accent-soft: var(--lx-sunken);
+    --sx-bad-soft: var(--lx-sunken);
+    --sx-shadow-float: var(--lx-shadow-2), 0 0 0 1px var(--lx-line);
+    --sx-fill-soft: var(--lx-sunken);
+    --sx-fill: var(--lx-sunken);
+    --sx-fill-strong: var(--lx-line);
+    --sx-hairline: var(--lx-line);
+    --sx-shadow-1: 0 0 0 1px var(--lx-line);
+    --sx-shadow-2: var(--lx-shadow-2), 0 0 0 1px var(--lx-line);
+    --sx-glass: var(--sx-elevated);
+    --sx-glass-thick: var(--sx-elevated);
+    --sx-glass-blur: none;
+    --sx-glass-edge: var(--lx-line);
+    --sx-glass-shine: 0 0 0 0 transparent;
+    --sx-glass-shadow: var(--lx-shadow-2);
+    --sx-glass-lens: var(--lx-sunken);
+    --sx-tile-edge: 1px solid var(--lx-line);
+    --sx-tile-fill: linear-gradient(var(--lx-elevated), var(--lx-elevated));
+    --sx-tile-depth: var(--lx-shadow-1);
+    --sx-well-edge: 1px solid var(--lx-line);
+    --sx-well-fill: linear-gradient(var(--lx-sunken), var(--lx-sunken));
+    --sx-well-depth: 0 0 0 0 transparent;
+    --sx-gloss: linear-gradient(var(--lx-home-primary), var(--lx-home-primary));
+    --sx-gloss-depth: var(--lx-shadow-1);
+    --sx-lit-top: transparent;
+    --sx-lit-lip: transparent;
+    --sx-lit-rim: var(--lx-line);
+    --sx-lit-soft: transparent;
+    --sx-tile-glass: var(--lx-elevated);
+  }
+}
+
+@supports not (transition-timing-function: linear(0, 1)) {
+  :root {
+    --sx-spring: var(--sx-ease-out);
+    --sx-spring-calm: var(--sx-ease-out);
+  }
+}

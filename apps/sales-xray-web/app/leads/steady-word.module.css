@@ -1,0 +1,26 @@
+/* Every word it may say lies in one cell: the room is the largest one's. */
+.word {
+  display: inline-grid;
+  max-width: 100%;
+  text-align: inherit;
+}
+
+.word > span,
+.word::before,
+.word::after {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.word::before,
+.word::after {
+  visibility: hidden;
+}
+
+.word::before {
+  content: attr(data-rest);
+}
+
+.word::after {
+  content: attr(data-busy);
+}

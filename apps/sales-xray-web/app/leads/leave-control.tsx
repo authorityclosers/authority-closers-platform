@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { CalendarOff } from "lucide-react";
+import { everyWhileSeen } from "../ui/while-seen";
 import { PhoneAction, PhoneLink, PhoneSlot } from "../settings/phone-rows";
 import { useDesk } from "../ui/desk";
 import { Button, Field, Panel } from "../ui/kit";
@@ -284,10 +285,10 @@ export function MyLeave({
           if (!controller.signal.aborted) setFailed(true);
         });
     load();
-    const timer = window.setInterval(load, 60000);
+    const stop = everyWhileSeen(load, 60000);
     return () => {
       controller.abort();
-      window.clearInterval(timer);
+      stop();
     };
   }, [version, onAvailability]);
   const took = (answer: Availability) => {

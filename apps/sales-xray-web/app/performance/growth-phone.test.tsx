@@ -176,16 +176,17 @@ const reads = () => asked.filter((url) => url.includes("/sellers?"));
 it("gives a computer the same pictures side by side, under its own period switch", async () => {
   width(1280);
   await mount();
-  expect(named("Performance for")).not.toBeNull();
+  const days = '[aria-label="Growth for"] [data-day]';
+  expect(named("Growth for")).not.toBeNull();
   // The seven days are a phone's: a computer neither shows nor reads them.
-  expect(named("Growth for")).toBeNull();
+  expect(host.querySelector(days)).toBeNull();
   expect(asked.some((url) => url.includes("activity/summary?days=30"))).toBe(
     false,
   );
   expect(words(named("Speed to new lead"))).toContain("7 min");
   expect(
-    [...named("From calls to meetings")!.querySelectorAll("a")].map((step) =>
-      words(step),
+    [...named("From calls to meetings")!.querySelectorAll("strong")].map(
+      (step) => words(step.parentElement),
     ),
   ).toEqual([
     "100calls",
@@ -215,9 +216,13 @@ it("gives a computer the same pictures side by side, under its own period switch
 it("tells a phone each number once, from calls down to meetings", async () => {
   width(390);
   await mount();
-  expect(named("Performance for")).toBeNull();
+  expect(
+    host.querySelector('[aria-label="Growth for"] [data-day]'),
+  ).not.toBeNull();
   expect(words(named("Speed to new lead"))).toContain("7 min");
-  const steps = [...named("From calls to meetings")!.querySelectorAll("a")];
+  const steps = [
+    ...named("From calls to meetings")!.querySelectorAll("strong"),
+  ].map((step) => step.parentElement!);
   expect(steps.map((step) => words(step))).toEqual([
     "100calls",
     "28connected28%",
@@ -228,6 +233,8 @@ it("tells a phone each number once, from calls down to meetings", async () => {
   expect(steps[0]!.getAttribute("href")).toBe(
     "/analysis/calls?day=today&team=1",
   );
+  // Leads, not calls: no list of calls is as long.
+  expect(steps[2]!.getAttribute("href")).toBeNull();
   const needs = named("Needs attention")!;
   // High on the page, before what was done: the round + in the bottom corner
   // never stands on its last number.
@@ -490,23 +497,33 @@ it("says the length of the list Overdue opens under every number", async () => {
       return Response.json({ leads: [], total: 1 });
     }),
   );
-  const own: Effort = { ...team, cold: side() };
+  const own: Effort = { ...team, team: false, cold: side() };
   const overdue = () => {
     const link = host.querySelector('dd[data-side="inbound"] a[href*="late"]');
     return [link?.textContent, link?.getAttribute("href")];
   };
   await act(async () => root.render(<SideGlass effort={own} open />));
   await settle();
-  // Elsewhere the day's own number is that length already.
+  // Elsewhere one person's own number is that length already.
   expect(overdue()).toEqual(["2", "/leads?tab=all&due=late"]);
-  expect(lists).toEqual([]);
+  expect(lists.filter((path) => path.includes("due=late"))).toEqual([]);
   desktopUi.calm = true;
   await act(async () => root.render(<SideGlass effort={{ ...own }} open />));
   await settle();
   expect(overdue()).toEqual(["1", "/leads?tab=all&due=late"]);
-  expect(lists).toEqual([
-    "/v1/lead-desk/leads?scope=team&side=inbound&due=late&view=to_call&fresh=1&offset=100000",
+  const late = () => lists.filter((path) => path.includes("due=late"));
+  expect(late()).toEqual([
+    "/v1/lead-desk/leads?scope=mine&side=inbound&due=late&view=to_call&fresh=1&offset=100000",
   ]);
+  // A team's adds up its sellers: its list has the leads with no seller too.
+  desktopUi.calm = false;
+  await act(async () =>
+    root.render(<SideGlass effort={{ ...own, team: true }} open />),
+  );
+  await settle();
+  expect(late()).toHaveLength(2);
+  expect(late()[1]).toContain("?scope=team&side=inbound&due=late");
+  expect(overdue()).toEqual(["1", "/leads?tab=all&due=late"]);
 });
 
 /** The team before anyone has called; one chosen day keeps the calls it had. */
@@ -641,6 +658,29 @@ it("shows a computer no empty cards before the first call", async () => {
   expect(host.querySelector('[data-at="sides"]')).toBeNull();
   // "86 fewer than yesterday" before anyone has begun is no news.
   expect(host.querySelector('[data-at="outcomes"]')).toBeNull();
+});
+
+it("draws no empty dial beside the line when there is no day to beat either", async () => {
+  width(1440);
+  noCallsYet(null);
+  await mount();
+  await settle();
+  const card = (at: string) => host.querySelector(`[data-at="${at}"]`)!;
+  expect(card("funnel").textContent).toContain("No calls yet today");
+  // "No first call yet" under an empty dial said the same on a tall card.
+  expect(named("Speed to new lead")).toBeNull();
+  expect(host.textContent).not.toContain("No first call yet");
+  expect(card("speed").querySelector('[data-need="late"]')).not.toBeNull();
+  expect(card("speed").parentElement!.hasAttribute("data-line")).toBe(true);
+});
+
+it("keeps the dial beside yesterday's picture before the first call", async () => {
+  width(1440);
+  noCallsYet(team);
+  await mount();
+  await settle();
+  expect(named("Speed to new lead")).not.toBeNull();
+  expect(host.querySelector("[data-line]")).toBeNull();
 });
 
 // 24 Dec 2026: Calls has no list of a day before yesterday, so "2 calls" there

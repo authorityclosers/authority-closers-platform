@@ -147,11 +147,18 @@ it("draws G1's four tiles from the real totals, with no table", async () => {
   // The team's overdue leads, as Home counts them, both lead types.
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => new Response(JSON.stringify({ leads: [], total: 61 }))),
+    vi.fn(async (input: string) =>
+      // Still new is the day's own number: it leaves test leads out, and no
+      // list is read for it (All Leads shows them; owner, 17 Nov 2026).
+      Response.json({ leads: [], total: input.includes("stage=new") ? 1 : 61 }),
+    ),
   );
   act(() => root.render(<PulseTiles effort={effort} onOpen={opened} />));
   // On its way: no smaller number first.
   expect(host.querySelector('[data-need="late"] b')?.textContent).toBe("–");
+  expect(host.querySelector('[data-need="backlog"] b')?.textContent).toBe(
+    "1,027",
+  );
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
@@ -169,12 +176,12 @@ it("draws G1's four tiles from the real totals, with no table", async () => {
     "Interested151meeting",
   ]);
   // Each tile opens its list (orchestrator, 13 Nov 2026: "clickable must
-  // look clickable"): today's team calls, the connected ones, the longest
-  // first, the leads at Interested.
+  // look clickable"): today's team calls, the connected ones, those whose
+  // talk adds up, the leads at Interested.
   expect(tiles.map((tile) => tile.getAttribute("href"))).toEqual([
     "/analysis/calls?day=today&team=1",
     "/analysis/calls?day=today&team=1&outcome=connected",
-    "/analysis/calls?sort=longest",
+    "/analysis/calls?day=today&team=1&outcome=connected",
     "/leads?tab=all&stage=interested",
   ]);
   // Every tile has its right half (owner, 13 Nov 2026: "symmetric").
@@ -236,11 +243,12 @@ it("opens the calls each number counts, for the period on screen", () => {
   expect(tileLinks(own, "p-2").connected).toBe(
     "/analysis/calls?day=week&person=p-2&outcome=connected",
   );
-  // Days that are no month, and an older day: the number opens every call.
-  expect(tileLinks({ ...effort, days: 22 }, null).attempted).toBe(
-    "/analysis/calls",
-  );
-  expect(tileLinks(effort, null, "2026-11-02").missed).toBeNull();
+  // Days that are no month, and an older day: Calls has no such list, and
+  // every call there is would be another number.
+  expect(tileLinks({ ...effort, days: 22 }, null).attempted).toBeNull();
+  const older = tileLinks(effort, null, "2026-11-02");
+  for (const key of ["attempted", "connected", "talk", "missed"] as const)
+    expect(older[key]).toBeNull();
   // A whole month opens that month's calls, a seller's from their sheet.
   const october = {
     start: "2026-10-01T00:00:00+05:30",
@@ -258,6 +266,36 @@ it("opens the calls each number counts, for the period on screen", () => {
       "p-2",
     ).attempted,
   ).toBe("/analysis/calls?day=2026-10&person=p-2");
+});
+
+it("shows an older day's calls and a month's missed ones as numbers, not doors", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ leads: [], total: 0 })),
+  );
+  const tiles = () =>
+    Array.from(
+      host.querySelectorAll(
+        '[data-growth-view="tiles"] > div:first-of-type > *',
+      ),
+      (tile) => tile.getAttribute("href"),
+    );
+  const missed = () => host.querySelector('[data-need="missed"]');
+  await act(async () =>
+    root.render(<PulseTiles effort={effort} day="2026-11-02" />),
+  );
+  // The leads moved to Interested have their list, whatever the day.
+  expect(tiles()).toEqual([
+    null,
+    null,
+    null,
+    expect.stringMatching(/^\/leads/),
+  ]);
+  expect(host.textContent).toContain("Attempted228190leads called");
+  expect(missed()?.textContent).toBe("Missed calls3");
+  expect(missed()?.querySelector("a")).toBeNull();
+  await act(async () => root.render(<PulseTiles effort={effort} />));
+  expect(missed()?.getAttribute("href")).toContain("outcome=missed");
 });
 
 // 22 Dec 2026: a seller's "Overdue 5" opened every follow-up they have.

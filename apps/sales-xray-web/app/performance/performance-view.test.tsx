@@ -124,6 +124,8 @@ function answer(value: Effort) {
       // The team's overdue leads, as Home counts them.
       if (String(input).includes("/leads?scope=team&due=late"))
         return new Response(JSON.stringify({ leads: [], total: 58 }));
+      if (String(input).includes("/leads?scope=team&side=inbound&due=late"))
+        return Response.json({ leads: [], total: 3 });
       return new Response(JSON.stringify(value));
     }),
   );
@@ -170,12 +172,14 @@ function numbers(within: ParentNode = host) {
 }
 
 async function show(value: Effort, past = false) {
+  answer(value);
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   await act(async () =>
     root.render(<SideGlass effort={value} open past={past} />),
   );
+  await act(async () => new Promise((done) => setTimeout(done, 0)));
 }
 
 it("keeps every number of the old tables, Inbound and Cold apart", async () => {
@@ -191,7 +195,8 @@ it("keeps every number of the old tables, Inbound and Cold apart", async () => {
     "Missed calls": ["3", "0"],
     "Not called back": ["1", "0"],
     // A Cold list has no promised time, so its one late lead still counts.
-    Overdue: ["2", "1"],
+    // Inbound's are their lists' own: a lead with no seller yet is in both.
+    Overdue: ["3", "1"],
     "Still new": ["3", "900"],
   });
   // Each number that has a list opens it, on its own side.
@@ -414,7 +419,7 @@ it("shows on Growth what left Home: from calls to meetings, Inbound and Cold, ho
     expect.arrayContaining(["Inbound and Cold", "How sales are going"]),
   );
   expect(
-    host.querySelectorAll('[aria-label="From calls to meetings"] a'),
+    host.querySelectorAll('[aria-label="From calls to meetings"] strong'),
   ).toHaveLength(5);
   // One period switch on the page: the tiles' own stays hidden.
   expect(host.querySelectorAll('[aria-label="Period"]').length).toBe(0);
@@ -724,7 +729,7 @@ it("says so with Try again when its read fails, never that there is nothing", as
   );
   await mount();
   expect(host.querySelector('[role="alert"]')?.textContent).toBe(
-    "Performance didn't load. Try again",
+    "Growth didn't load. Try again",
   );
   expect(host.textContent).not.toMatch(/No calls/);
   fail = false;

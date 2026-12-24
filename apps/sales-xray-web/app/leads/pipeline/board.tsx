@@ -35,6 +35,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { useCanHere } from "../../workspace-role";
 import { notify } from "../../notice-center";
 import { SlideText } from "../../report-library/call-parts";
 import { track } from "../../telemetry";
@@ -327,6 +328,8 @@ export function PipelineBoard({
   /** On a phone, at the end of the stages' row: the filter. */
   tools?: ReactNode;
 }) {
+  // Who works no leads (a viewer) can't call from here: the lead only opened.
+  const calls = useCanHere()("leads.work") === true;
   const [board, setBoard] = useState<Board | null>(initialBoard);
   const [failed, setFailed] = useState(false);
   // Each change reads the board again (a move, Retry).
@@ -689,7 +692,7 @@ export function PipelineBoard({
       now={now}
       drop={dropState(item)}
       onOpen={onOpen}
-      onCall={onCall}
+      onCall={calls ? onCall : undefined}
       onMove={(lead, from) => setMoving({ lead, from, initial: null })}
       onDragStart={(lead, from) => setDragging({ lead, from })}
       onDragEnd={() => setDragging(null)}

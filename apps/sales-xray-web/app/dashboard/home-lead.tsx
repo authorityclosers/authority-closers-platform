@@ -7,6 +7,7 @@
  * Home, the call started there. Leads is one tap away at the list's foot.
  */
 
+import { LeadComing } from "../leads/lead-coming";
 import { useDesktopUi } from "../shell/calm/desktop-ui";
 import { ChevronRight, Phone } from "lucide-react";
 import Link from "next/link";
@@ -42,8 +43,9 @@ import styles from "./home-lead.module.css";
 
 // The lead's own sheet comes after Home, once Home is on screen and quiet
 // (23 Dec 2026): Home opens without it, and a tap finds it ready.
-const LeadSheet = late(() =>
-  import("../leads/lead-sheet").then((module) => module.LeadSheet),
+const LeadSheet = late(
+  () => import("../leads/lead-sheet").then((module) => module.LeadSheet),
+  LeadComing,
 );
 const TAPPED = [LeadSheet];
 

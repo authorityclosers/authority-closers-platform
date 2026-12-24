@@ -2,6 +2,7 @@
 import { Inbox, Link2, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { everyWhileSeen } from "../../ui/while-seen";
 import { notify } from "../../notice-center";
 import { useAppConnect } from "../../leads/app-connect";
 import { readGoogleFiles } from "../../leads/google-files-client";
@@ -149,8 +150,7 @@ export function OrganisationSources() {
   const running = pages.some((page) => page.backfill?.state === "running");
   useEffect(() => {
     if (!running) return;
-    const timer = setInterval(() => void load(), 20000);
-    return () => clearInterval(timer);
+    return everyWhileSeen(() => void load(), 20000);
   }, [running, load]);
 
   const configured = catalogue?.configured === true;
