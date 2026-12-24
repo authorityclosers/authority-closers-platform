@@ -14,7 +14,8 @@
  *
  * - Only if the site's owner entered them in Sales XRay for this site: starts their own
  *   Meta pixel, Google Analytics or Google Ads tag by its ID, unless the page already has
- *   one, and tells it "a lead was sent" with a random id. Never who the lead is.
+ *   one, and tells it "a lead was sent" with a random id. Never who the lead is; nothing
+ *   starts on a page whose address holds a phone or email.
  *
  * Options on the script tag: data-forms="marked" takes only forms marked data-sx.
  * data-consent="wait" starts no tracking code until window.sx("consent", true). To call it
@@ -176,7 +177,7 @@
     label: /^[\w-]{8,40}$/,
   };
   var tags = {}; // what hello answered: nothing at all until the owner enters an ID
-  var on = {}; // per code: "ours" (started here), "own" (the page has one), "waits"
+  var on = {}; // per code: "ours" (started here), "own" (the page has one), "waits", "hides"
   var consent = me.getAttribute("data-consent") !== "wait";
 
   function layer() {
@@ -217,6 +218,29 @@
     });
   }
 
+  // A plain form can leave its answers in the next page's address, and a tag reports both
+  // the address and the one before it. Where one holds a phone or email, nothing starts.
+  function personal() {
+    return [location.href, d.referrer].some(function (address) {
+      var held = false;
+      try {
+        new URL(address).searchParams.forEach(function (value, name) {
+          if (
+            /[^\s@]+@[^\s@]+\.[a-z]{2}/i.test(value) ||
+            (/phone|mobile|whats|contact|(^|[^a-z])(tel|mob|cell)([^a-z]|$)/i.test(
+              name,
+            ) &&
+              /^\+?[\d\s().-]{8,20}$/.test(value))
+          )
+            held = true;
+        });
+      } catch {
+        /* no referrer */
+      }
+      return held;
+    });
+  }
+
   function load(src) {
     var script = d.createElement("script");
     script.async = true;
@@ -232,6 +256,8 @@
   function startMeta() {
     if (w.fbq || w._fbq || d.querySelector('script[src*="/fbevents.js"]'))
       return "own";
+    // First, so a page that refuses it is left without half a pixel.
+    load("https://connect.facebook.net/en_US/fbevents.js");
     var fbq = (w.fbq = function () {
       if (fbq.callMethod) fbq.callMethod.apply(fbq, arguments);
       else fbq.queue.push(arguments);
@@ -241,7 +267,6 @@
     fbq.loaded = true;
     fbq.version = "2.0";
     fbq.queue = [];
-    load("https://connect.facebook.net/en_US/fbevents.js");
     fbq("init", tags.meta); // no name, phone or email with it
     fbq("trackSingle", tags.meta, "PageView");
     return "ours";
@@ -259,8 +284,11 @@
 
   function start(name, storage, begin) {
     if (!tags[name] || on[name] === "ours" || on[name] === "own") return;
-    on[name] =
-      !consent || refused(storage, name === "meta") ? "waits" : begin();
+    on[name] = personal()
+      ? "hides"
+      : !consent || refused(storage, name === "meta")
+        ? "waits"
+        : begin();
   }
 
   var listening = false;
@@ -297,6 +325,8 @@
     startTags();
   }
 
+  var told = null; // the last event, for a browser that keeps nothing
+
   // One lead, one event: the same person again within half an hour keeps the first id.
   function leadEvent(fields) {
     if (
@@ -317,7 +347,7 @@
       .forEach(function (letter) {
         who = ((who * 33) ^ letter.charCodeAt(0)) >>> 0;
       });
-    var last = store("sx_e");
+    var last = store("sx_e") || told;
     if (last && last.w === who && Date.now() - last.at < 1800000)
       return last.id;
     var id =
@@ -327,7 +357,8 @@
             /[^a-f0-9]/g,
             "",
           ) + Date.now().toString(16);
-    store("sx_e", { w: who, at: Date.now(), id: id });
+    told = { w: who, at: Date.now(), id: id };
+    store("sx_e", told);
     if (on.meta === "ours" && !refused("ad_storage", true))
       w.fbq("trackSingle", tags.meta, "Lead", {}, { eventID: id });
     if (on.ga4 === "ours")
@@ -350,6 +381,7 @@
       ours: " is on.",
       own: ": this page has its own, so ours stays off.",
       waits: " waits for the visitor's consent.",
+      hides: ": off here, this address or the last holds a phone or email.",
     };
     return Object.keys(on)
       .map(function (name) {

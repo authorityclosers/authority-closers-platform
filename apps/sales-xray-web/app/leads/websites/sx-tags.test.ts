@@ -278,6 +278,72 @@ it("a bot's form tells no platform", async () => {
   expect(events()).toEqual([]);
 });
 
+it("starts nothing where the address, or the one before it, holds a phone or email", async () => {
+  // A plain form sends its answers in the next page's address, and a pixel reports that.
+  window.history.replaceState(
+    null,
+    "",
+    "/thanks?your-name=Asha&your-phone=98765+00041&e=asha%40fictional.example.com",
+  );
+  await open(ALL);
+  expect(scripts()).toEqual([]);
+  expect(page.fbq).toBeUndefined();
+  // The next page without them: as usual. Campaign tags and long ids are nobody's phone.
+  window.history.pushState(
+    null,
+    "",
+    "/offer?utm_medium=email&utm_id=120212345678901234&contact=form",
+  );
+  await vi.advanceTimersByTimeAsync(1500);
+  expect(scripts()).toHaveLength(2);
+});
+
+it("starts nothing right after a page whose address held a phone", async () => {
+  vi.spyOn(document, "referrer", "get").mockReturnValue(
+    `${location.origin}/thanks?phone=9876500041`,
+  );
+  await open(ALL);
+  expect(scripts()).toEqual([]);
+});
+
+it("leaves no half pixel behind on a page that refuses the script", async () => {
+  // Trusted Types: setting a script's address throws.
+  const make = document.createElement.bind(document);
+  vi.spyOn(document, "createElement").mockImplementation(((name: string) => {
+    const made = make(name);
+    if (name === "script")
+      Object.defineProperty(made, "src", {
+        set() {
+          throw new TypeError("This document requires 'TrustedScriptURL'");
+        },
+      });
+    return made;
+  }) as typeof document.createElement);
+  await open(ALL);
+  expect(page.fbq).toBeUndefined();
+  expect(page._fbq).toBeUndefined();
+  await submit();
+  expect(leads).toHaveLength(1);
+});
+
+it("one event per lead also where the browser keeps nothing", async () => {
+  const blocked = () => {
+    throw new Error("blocked");
+  };
+  vi.stubGlobal("localStorage", {
+    getItem: blocked,
+    setItem: blocked,
+    removeItem: blocked,
+  });
+  await open(ALL);
+  await submit();
+  await vi.advanceTimersByTimeAsync(60_000);
+  await submit();
+  expect(leads).toHaveLength(2);
+  expect(leads[1].eid).toBe(leads[0].eid);
+  expect(events()).toHaveLength(3);
+});
+
 it("stays small", () => {
   expect(gzipSync(SOURCE).length).toBeLessThan(10_000);
 });
