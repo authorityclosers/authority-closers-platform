@@ -20,7 +20,7 @@ person takes a message back.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Final
@@ -48,6 +48,14 @@ FIRST_REPLY_WITHIN: Final[timedelta] = timedelta(minutes=10)
 # couldn't go out within this long is not sent late.
 QUEUE_LATE: Final[timedelta] = timedelta(minutes=5)
 LATE_WORDS: Final[str] = "Not sent: it waited too long to go out. Send it again."
+# An automatic reply a restart cut off: nobody knows whether it left, so it says so and is
+# never sent again by itself.
+IN_FLIGHT: Final[timedelta] = timedelta(minutes=5)
+INTERRUPTED: Final[str] = "interrupted"
+NOT_CONFIRMED: Final[str] = (
+    "Not confirmed: the app restarted while this was being sent. It may have reached them."
+)
+Save = Callable[[], Awaitable[None]]
 GONE_WORDS: Final[str] = "Not sent: this conversation isn't here any more."
 events_log = structlog.get_logger(__name__)
 OUT_OF_HOURS_EVERY: Final[timedelta] = timedelta(hours=12)
@@ -616,12 +624,14 @@ async def send(
     auto: str | None = None,
     reply_to: LeadSocialMessage | None = None,
     queue: bool = False,
+    before: Save | None = None,
 ) -> LeadSocialMessage:
     """Send one message to a lead on Messenger or Instagram, inside Meta's rules.
 
     With ``queue`` (a person's message from Chats or Leads) it is kept as queued under
     the request's own id and the answer comes back at once; the runner sends it and
-    records it on the lead (``queued_sends``). Automations and tests send at once."""
+    records it on the lead (``queued_sends``). Automations and tests send at once;
+    ``before`` is called right before Meta is asked, so a message that left is on record."""
     if queue:
         earlier = await desk.db.get(LeadSocialMessage, command_id)
         if earlier is not None:
@@ -688,6 +698,8 @@ async def send(
     if queue:
         await desk.db.flush()
         return message
+    if before is not None:
+        await before()
     await _deliver(cfg, api, chat.account, message, now=desk.now)
     _record(desk, lead, message, command_id=command_id)
     await desk.db.flush()
@@ -1061,6 +1073,7 @@ async def _auto_send(
     words: str,
     auto: str,
     now: datetime,
+    save: Save | None = None,
 ) -> bool:
     if message.lead_id is None:
         return False
@@ -1075,10 +1088,30 @@ async def _auto_send(
             account_id=row.id,
             body=graph.fill(words, message.user_name),
             auto=auto,
+            before=save,
         )
     except DeskError:
         return False
+    if save is not None:
+        await save()
     return reply.status == "sent"
+
+
+async def settle_interrupted(db: AsyncSession, now: datetime) -> int:
+    """Automatic replies a restart cut off, marked "not confirmed". A person's message still
+    waiting is not one of them (``queued_sends`` sends it)."""
+    done = await db.execute(
+        update(LeadSocialMessage)
+        .where(
+            LeadSocialMessage.direction == "out",
+            LeadSocialMessage.status == "queued",
+            LeadSocialMessage.auto.in_(("first_reply", "out_of_hours")),
+            LeadSocialMessage.created_at < now - IN_FLIGHT,
+        )
+        .values(status="failed", status_at=now, error_code=INTERRUPTED, error_title=NOT_CONFIRMED)
+        .returning(LeadSocialMessage.id)
+    )
+    return len(done.all())
 
 
 def _first_contact() -> Any:
@@ -1095,9 +1128,16 @@ def _first_contact() -> Any:
 
 
 async def first_replies(
-    db: AsyncSession, cfg: graph.SocialConfig, api: graph.Graph, *, now: datetime
+    db: AsyncSession,
+    cfg: graph.SocialConfig,
+    api: graph.Graph,
+    *,
+    now: datetime,
+    save: Save | None = None,
 ) -> int:
-    """An instant first reply to someone writing to the Page for the first time."""
+    """An instant first reply to someone writing to the Page for the first time. ``save`` (the
+    loop's commit) puts each one on record before it leaves and what came of it after, so a
+    restart in between never sends it twice."""
     sent = 0
     for row in (
         await db.scalars(select(LeadSocialAccount).where(LeadSocialAccount.status == "active"))
@@ -1120,14 +1160,22 @@ async def first_replies(
             )
         ).all()
         for message in waiting:
-            sent += await _auto_send(db, cfg, api, row, message, rule["text"], "first_reply", now)
+            sent += await _auto_send(
+                db, cfg, api, row, message, rule["text"], "first_reply", now, save
+            )
     return sent
 
 
 async def out_of_hours_replies(
-    db: AsyncSession, cfg: graph.SocialConfig, api: graph.Graph, *, now: datetime
+    db: AsyncSession,
+    cfg: graph.SocialConfig,
+    api: graph.Graph,
+    *,
+    now: datetime,
+    save: Save | None = None,
 ) -> int:
-    """A reply to messages that arrive outside work hours, at most once in 12 hours."""
+    """A reply to messages that arrive outside work hours, at most once in 12 hours. ``save``
+    as for ``first_replies``."""
     sent = 0
     for row in (
         await db.scalars(select(LeadSocialAccount).where(LeadSocialAccount.status == "active"))
@@ -1176,7 +1224,9 @@ async def out_of_hours_replies(
             )
             if recent:
                 continue
-            sent += await _auto_send(db, cfg, api, row, message, rule["text"], "out_of_hours", now)
+            sent += await _auto_send(
+                db, cfg, api, row, message, rule["text"], "out_of_hours", now, save
+            )
     return sent
 
 
