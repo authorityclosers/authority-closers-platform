@@ -486,7 +486,11 @@ function StandaloneStudioView({
     return "studio";
   };
   // New analysis and a saved call: the studio's own outline in its shell.
-  const callPath = openingExistingCall || callIdFromPath(pathname) !== null;
+  // The sample report waits in a report's own outline too.
+  const callPath =
+    openingExistingCall ||
+    callIdFromPath(pathname) !== null ||
+    pathname === "/analysis/sample";
   const studioPath =
     !callPath && (pathname === "/" || pathname === "/analysis/new");
   const callsPath =
