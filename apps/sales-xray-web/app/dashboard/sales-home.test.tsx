@@ -930,6 +930,11 @@ const inboxTab = (word: string) =>
   Array.from(
     host.querySelectorAll<HTMLButtonElement>('[data-me-desk] [role="tab"]'),
   ).find((tab) => tab.textContent?.startsWith(word))!;
+const nextUp = () =>
+  (
+    host.querySelector('[data-sx-feature="home_me_desk_next_name"]')
+      ?.parentElement?.textContent ?? ""
+  ).toLowerCase();
 const inboxNames = () =>
   Array.from(host.querySelectorAll("#me-inbox-panel li b"), (name) =>
     name.textContent?.toLowerCase(),
@@ -942,7 +947,12 @@ it("shows a seller's next lead in the Work inbox and counts the list it opens", 
       counts: { new: 3, open_leads: 0, follow_ups_today: 0 },
       next_lead: row("umesh sample"),
     });
-    expect(inboxNames()).toEqual(["umesh sample"]);
+    // Next up says it; Priority says only what else waits.
+    expect(nextUp()).toContain("umesh sample");
+    expect(inboxNames()).toEqual([]);
+    expect(host.querySelector("#me-inbox-panel")?.textContent).toContain(
+      "2 more first calls waiting. Open the full list to see them.",
+    );
     expect(inboxTab("First calls").textContent).toBe("First calls3");
     await act(async () => inboxTab("First calls").click());
     expect(inboxNames()).toEqual(["umesh sample"]);
@@ -1004,13 +1014,113 @@ it("keeps every late lead in Needs attention when the day's queue is full", asyn
     await mount(false);
     for (let tick = 0; tick < 8; tick += 1)
       await act(async () => Promise.resolve());
-    expect(inboxNames()).toEqual([
-      "asha late",
-      "bina late",
-      "chetan late",
-      "divya late",
-    ]);
+    expect(nextUp()).toContain("asha late");
+    expect(inboxNames()).toEqual(["bina late", "chetan late", "divya late"]);
   } finally {
+    desktopUi.calm = false;
+  }
+});
+
+const hoursAgo = (hours: number) =>
+  new Date(Date.now() - (hours * 60 + 5) * 60_000).toISOString();
+
+it("says how late each lead is, not the same red word on every line", async () => {
+  desktopUi.calm = true;
+  try {
+    const waits = (
+      name: string,
+      id: number,
+      extra: Record<string, unknown>,
+    ) => ({
+      ...row(name, { overdue: true, ...extra }),
+      lead_id: `10000000-0000-4000-8000-${String(id).padStart(12, "0")}`,
+    });
+    const follow = (hours: number) => ({
+      stage: "follow_up",
+      stage_label: "Interested",
+      why: "Interested due",
+      why_kind: "due",
+      next_action_at: hoursAgo(hours),
+    });
+    const mine = {
+      ...desk([
+        waits("asha late", 1, follow(5)),
+        waits("bina late", 2, follow(50)),
+        waits("chetan new", 3, { side: "inbound", created_at: hoursAgo(8) }),
+      ]),
+      sides: {
+        inbound: sideDay({ next_lead: waits("asha late", 1, follow(5)) }),
+        cold: sideDay(),
+      },
+    };
+    answer({
+      "/v1/lead-desk": mine,
+      "/v1/lead-desk?fresh=1": mine,
+      "/v1/lead-desk/sides?scope=mine": { inbound: true, cold: false },
+      "/v1/lead-desk/tasks?view=today": { tasks: [], counts: {} },
+      "/v1/lead-desk/tasks?view=overdue": { tasks: [], counts: {} },
+      [FOLLOW_UPS]: page(2),
+    });
+    await mount(false);
+    for (let tick = 0; tick < 8; tick += 1)
+      await act(async () => Promise.resolve());
+    expect(nextUp()).toContain("asha late");
+    expect(nextUp()).toContain("5 h late");
+    expect(inboxNames()).toEqual(["bina late", "chetan new"]);
+    const inbox = host.querySelector("#me-inbox-panel")!.textContent!;
+    expect(inbox).toContain("2 days late");
+    expect(inbox).toContain("Waiting 8 h");
+    expect(host.querySelector("[data-me-desk]")!.textContent).not.toContain(
+      "Overdue",
+    );
+  } finally {
+    desktopUi.calm = false;
+  }
+});
+
+it("leaves a call still ahead today to Upcoming follow-ups, and Next up's to Next up", async () => {
+  desktopUi.calm = true;
+  const clock = vi.spyOn(Date, "now");
+  try {
+    const now = new Date();
+    now.setHours(12, 0, 0, 0);
+    clock.mockReturnValue(now.getTime());
+    const at = (name: string, id: number, minutes: number) => ({
+      ...row(name, {
+        stage: "follow_up",
+        stage_label: "Interested",
+        why: "Follow-up",
+        why_kind: "later",
+        next_action_at: new Date(
+          now.getTime() + minutes * 60_000,
+        ).toISOString(),
+      }),
+      lead_id: `10000000-0000-4000-8000-${String(id).padStart(12, "0")}`,
+    });
+    const soon = at("lalit sample", 1, 20);
+    const next = at("kiran sample", 2, 40);
+    await mountMyDesk(
+      {
+        counts: { new: 0, open_leads: 0, follow_ups_today: 2 },
+        next_lead: next,
+        upcoming: [soon, next],
+      },
+      2,
+    );
+    expect(nextUp()).toContain("kiran sample");
+    expect(inboxNames()).toEqual([]);
+    expect(host.querySelector("#me-inbox-panel")?.textContent).toContain(
+      "Nothing else right now.",
+    );
+    const upcoming = host
+      .querySelector("#follow-ups-title")!
+      .closest("section")!
+      .textContent!.toLowerCase();
+    expect(upcoming).toContain("lalit sample");
+    expect(upcoming).not.toContain("kiran sample");
+    expect(upcoming).toContain("1 next");
+  } finally {
+    clock.mockRestore();
     desktopUi.calm = false;
   }
 });
@@ -1063,8 +1173,11 @@ it("tells a task still to come once, under My tasks", async () => {
         starts_at: new Date(Date.now() + 60_000).toISOString(),
       },
     ]);
-    // Needs attention holds the call; the task stands in My tasks alone.
-    expect(inboxNames()).toEqual(["umesh sample"]);
+    // Next up holds the call; the task stands in My tasks alone.
+    expect(inboxNames()).toEqual([]);
+    expect(host.querySelector("#me-inbox-panel")?.textContent).toContain(
+      "Nothing else right now.",
+    );
     expect(host.textContent).not.toContain("Today's plan");
     expect(host.textContent!.split("Print the brochure")).toHaveLength(2);
     await act(async () => inboxTab("Tasks").click());
