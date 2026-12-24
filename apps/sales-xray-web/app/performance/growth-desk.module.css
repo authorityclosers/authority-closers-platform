@@ -48,9 +48,26 @@
   box-shadow: none;
 }
 
-/* A month without leads has no card for them. */
-.card[data-at="came"]:empty {
+/* A month without leads has no card for them, nor has a day without a dial and
+   with nothing waiting. */
+.card:is([data-at="came"], [data-at="speed"]):empty {
   display: none;
+}
+
+/* Only the line and what waits: two low cards, each in its card's middle. */
+.desk[data-line] .card:is([data-at="speed"], [data-at="funnel"]) {
+  align-content: center;
+}
+
+.desk[data-line] .card[data-at="speed"] {
+  grid-template-rows: auto;
+}
+
+.desk[data-line] .card[data-at="speed"] > section {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
 }
 
 /* A card taller than what it shows keeps it in the middle. */
@@ -95,6 +112,10 @@
   }
 
   .desk[data-quiet] .card[data-at="outcomes"] {
+    grid-column: span 12;
+  }
+
+  .card[data-at="speed"]:empty + .card[data-at="funnel"] {
     grid-column: span 12;
   }
 

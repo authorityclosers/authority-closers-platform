@@ -1093,19 +1093,27 @@ export function GrowthDesk({
   // Nobody has called: one line and yesterday, no empty cards.
   const quiet = both(effort, "attempted") === 0;
   const over = isPastMonth(of);
+  // And no day to beat: a dial without a hand says what the line says. What
+  // waits and the line stand side by side, as low as they are.
+  const [alone, setAlone] = useState(false);
+  const line = quiet && (of !== "1" || alone);
+  const dial = !line || effort.inbound.first_call_minutes !== null;
   return (
     <div
       className={desk.desk}
       data-own={effort.team ? undefined : ""}
       data-quiet={quiet || undefined}
+      data-line={line && !dial ? "" : undefined}
     >
       <div className={desk.card} data-at="speed">
-        <SpeedDial minutes={effort.inbound.first_call_minutes} past={over} />
+        {dial ? (
+          <SpeedDial minutes={effort.inbound.first_call_minutes} past={over} />
+        ) : null}
         {over ? null : <Needs effort={effort} day={null} />}
       </div>
       <div className={desk.card} data-at="funnel">
         {quiet ? (
-          <GrowthQuiet period={of} team={effort.team}>
+          <GrowthQuiet period={of} team={effort.team} onLine={setAlone}>
             {(yesterday, on) => <Funnel effort={yesterday} day={on} />}
           </GrowthQuiet>
         ) : (
