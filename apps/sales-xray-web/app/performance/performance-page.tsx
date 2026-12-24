@@ -1,7 +1,7 @@
 "use client";
 
-/** Performance, /performance, and Growth, /growth: one page on the same engine,
- *  under each title. */
+/** Growth, /growth, and its older address /performance, with every number open:
+ *  one page on the same engine, one name. */
 
 import { AcquisitionShell } from "../acquisition-shell";
 import { SignedOutWelcome } from "../shell/signed-out-welcome";
@@ -20,7 +20,7 @@ const RESULTS = "review" as const;
 /** The page's own shape while it opens: the heading, then the view's own
  *  loading card, so nothing moves when the page arrives (robot 2ac64000). */
 export function PerformanceSkeleton({
-  title = "Performance",
+  title = "Growth",
   section,
   visual = false,
 }: {
@@ -46,12 +46,12 @@ export function PerformanceSkeleton({
 }
 
 export function PerformanceRoute({
-  title = "Performance",
+  title = "Growth",
   section,
   visual = false,
 }: {
   title?: string;
-  /** Growth. Performance opens every number (performance-view.tsx). */
+  /** Growth. /performance opens every number (performance-view.tsx). */
   visual?: boolean;
   /** A heading over the view: "Analytics" on My Growth. */
   section?: string;
