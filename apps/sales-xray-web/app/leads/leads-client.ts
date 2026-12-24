@@ -7,7 +7,7 @@
  */
 
 import { withDisplayNames } from "../display-name";
-import { sendWrite } from "../sync/write-queue";
+import { sendWrite, writesNow } from "../sync/write-queue";
 import { earlyFetch, forgetSharedReads } from "../early-reads";
 import { onWorkspaceChange } from "../workspace-change";
 import { noteLeadMoved } from "./lead-moves";
@@ -726,26 +726,38 @@ const ahead = new Map<
 >();
 let aheadScope: string | null = null;
 
+/** Nothing read ahead so far is shown; what is still on its way ends, so that
+ *  no later read joins it. */
+function dropAhead() {
+  for (const { stop } of ahead.values()) stop.abort();
+  ahead.clear();
+}
+/** Still as the lead is: not too old, and begun after the last change that
+ *  arrived, also one that had waited on this phone and went by itself. */
+const holds = (at: number) =>
+  Date.now() - at <= AHEAD_MS && at > writesNow().savedAt;
+
 /** Whose reads these are (person, session, workspace); a change drops them. */
 export function setAheadScope(scope: string | null) {
   // Another person or workspace: nothing read for the last one is shared. The
   // first one of a page's life has no last one: its own first answers stay.
   if (scope !== aheadScope) {
-    ahead.clear();
+    dropAhead();
     if (aheadScope !== null) forgetSharedReads();
   }
   aheadScope = scope;
 }
 // A switch on its way, landed or undone: they were the other workspace's.
 onWorkspaceChange(() => {
-  ahead.clear();
+  dropAhead();
   forgetSharedReads();
 });
 
 function readAhead(path: string) {
   if (!aheadScope) return;
   const known = ahead.get(path);
-  if (known && Date.now() - known.at <= AHEAD_MS) return;
+  if (known && holds(known.at)) return;
+  known?.stop.abort();
   while (ahead.size >= AHEAD_MOST) {
     const oldest = ahead.keys().next().value;
     if (oldest === undefined) break;
@@ -763,7 +775,11 @@ function readAhead(path: string) {
 function takeAhead<T>(path: string, signal?: AbortSignal): Promise<T> | null {
   const known = ahead.get(path);
   ahead.delete(path);
-  if (!known || Date.now() - known.at > AHEAD_MS) return null;
+  if (!known) return null;
+  if (!holds(known.at)) {
+    known.stop.abort();
+    return null;
+  }
   // It is the opened lead's own read from here: closed on a stuck line, it ends,
   // so opening the lead again asks anew.
   signal?.addEventListener("abort", () => known.stop.abort(), { once: true });
@@ -849,7 +865,7 @@ async function request<T>(
   const write = (init.method ?? "GET").toUpperCase() !== "GET";
   // A write may change any lead: nothing read ahead or shared is shown after it.
   if (write) {
-    ahead.clear();
+    dropAhead();
     forgetSharedReads();
   }
   const options: RequestInit = {
@@ -873,7 +889,8 @@ async function request<T>(
     if (write) {
       // A seller's entry stays on this phone until the server has it, and
       // goes again by itself (owner's P0, 24 Oct 2026: nothing lost).
-      const sent = await sendWrite(`${API}${path}`, options);
+      // Nor is one read ahead while it was on its way.
+      const sent = await sendWrite(`${API}${path}`, options).finally(dropAhead);
       if (sent.kind === "kept")
         throw new LeadsError(
           sent.onDevice ? KEPT_MESSAGE : HELD_MESSAGE,
