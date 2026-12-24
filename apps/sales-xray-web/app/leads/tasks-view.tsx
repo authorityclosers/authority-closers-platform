@@ -22,6 +22,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 
 import { displayName } from "../display-name";
+import { useCanHere } from "../workspace-role";
 import { notify } from "../notice-center";
 import glass from "../dashboard/needs-now.module.css";
 import { SlideText } from "../report-library/call-parts";
@@ -95,6 +96,8 @@ export function TasksView({
   /** The viewer: a task that isn't theirs says whose it is. */
   me?: string | null;
 }) {
+  // Who works no leads (a viewer) can't call from here: the lead only opened.
+  const calls = useCanHere()("leads.work") === true;
   const [round, setRound] = useState(0);
   const [lists, setLists] = useState<Lists | null>(null);
   // A read that failed: its words, for the page's own Try again.
@@ -370,7 +373,7 @@ export function TasksView({
                       onLater={() => setLater(task)}
                       onChange={() => setChanging(task)}
                       onOpen={onOpen}
-                      onCall={onCall}
+                      onCall={calls ? onCall : undefined}
                     />
                   ))}
                 </ol>

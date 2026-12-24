@@ -67,6 +67,11 @@ vi.mock("../ui/late", async () => {
     },
   };
 });
+const may = vi.hoisted(() => ({ work: true }));
+vi.mock("../workspace-role", () => ({
+  useCanHere: () => (capability: string) =>
+    capability === "leads.work" ? may.work : true,
+}));
 vi.mock("./leads-client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./leads-client")>()),
   readTasks: calls.read,
@@ -234,6 +239,29 @@ it("calls a call task's lead from its phone; other tasks keep a plain mark", asy
   expect(called).toEqual(["lead-t1"]);
   expect(opened).toEqual([]);
   expect(container.querySelector('[role="img"][title="Meeting"]')).toBeTruthy();
+});
+
+it("shows no Call to someone who works no leads: it only opened the lead", async () => {
+  may.work = false;
+  try {
+    await act(async () => {
+      root.render(
+        <TasksView
+          onOpen={(leadId) => opened.push(leadId)}
+          onCall={() => undefined}
+          now={() => NOW}
+        />,
+      );
+    });
+    expect(
+      container.querySelector('[data-sx-feature="tasks_call"]'),
+    ).toBeNull();
+    // What the task is stays, as on every other row; the lead still opens.
+    expect(container.querySelector('[role="img"][title]')).toBeTruthy();
+    expect(button("Asha Fictional")).toBeTruthy();
+  } finally {
+    may.work = true;
+  }
 });
 
 it("shows the first few of a long list of coming tasks and all on a tap", async () => {
