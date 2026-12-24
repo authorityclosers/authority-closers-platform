@@ -11,7 +11,8 @@ The address is a stranger's until proven otherwise:
 - every address the name resolves to must be public, and the request goes to one of those
   very addresses (the name can't change its answer in between);
 - a redirect is followed only to the same site (with or without ``www.``), checked again;
-- at most ``MAX_BYTES`` and ``SECONDS`` in all, no cookies, nothing sent.
+- at most ``MAX_BYTES``, packed and unpacked, and ``SECONDS`` in all, no cookies, nothing
+  sent.
 
 The answer is one of a few words, never the page itself.
 """
@@ -20,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+import zlib
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Final, Literal
@@ -180,6 +182,18 @@ def read(page: Page, *, host: str, key: str | None, script_url: str) -> SiteChec
     )
 
 
+def _unpacked(raw: bytes, encoding: str) -> bytes | None:
+    """The body, never more of it than ``MAX_BYTES``: a few packed KB can hold gigabytes."""
+    if encoding in ("", "identity"):
+        return raw[:MAX_BYTES]
+    if encoding not in ("gzip", "x-gzip", "deflate"):
+        return None  # not asked for
+    try:
+        return zlib.decompressobj(zlib.MAX_WBITS | 32).decompress(raw, MAX_BYTES)
+    except zlib.error:
+        return None
+
+
 async def _open(url: str, host: str, client: httpx.AsyncClient, resolve: Resolver) -> Page | None:
     """The page, or None when it can't be opened safely."""
     for _ in range(MAX_HOPS):
@@ -212,23 +226,34 @@ async def _open(url: str, host: str, client: httpx.AsyncClient, resolve: Resolve
         request = client.build_request(
             "GET",
             f"https://{literal}{path}{'?' + parts.query if parts.query else ''}",
-            headers={"Host": name, "User-Agent": USER_AGENT, "Accept": "text/html"},
+            headers={
+                "Host": name,
+                "User-Agent": USER_AGENT,
+                "Accept": "text/html",
+                "Accept-Encoding": "gzip",
+            },
             extensions={"sni_hostname": name},
         )
         answer = await client.send(request, stream=True, follow_redirects=False)
         try:
             if answer.is_redirect:
-                url = urljoin(url, answer.headers.get("location", ""))
+                try:
+                    url = urljoin(url, answer.headers.get("location", ""))
+                except ValueError:
+                    return None  # "https://[": no address at all
                 continue
             if answer.status_code >= 400:
                 return None
             raw = bytearray()
-            async for chunk in answer.aiter_bytes():
+            async for chunk in answer.aiter_raw():
                 raw.extend(chunk)
                 if len(raw) >= MAX_BYTES:
                     break
+            body = _unpacked(bytes(raw), answer.headers.get("content-encoding", "").strip().lower())
+            if body is None:
+                return None
             return Page(
-                bytes(raw[:MAX_BYTES]).decode("utf-8", "replace"),
+                body.decode("utf-8", "replace"),
                 tuple(answer.headers.get_list("content-security-policy")),
             )
         finally:

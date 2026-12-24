@@ -4,7 +4,10 @@ the site's own content rules and its builder; and the addresses it never opens."
 from __future__ import annotations
 
 import asyncio
+import gzip
 import time
+import tracemalloc
+from collections.abc import AsyncIterator
 
 import httpx
 import pytest
@@ -74,6 +77,17 @@ def test_a_page_made_to_be_slow_is_read_quickly() -> None:
     assert time.monotonic() - started < 5
 
 
+class Sent(httpx.AsyncByteStream):
+    """A body as it comes over the wire: packed as it was sent, a piece at a time."""
+
+    def __init__(self, body: bytes) -> None:
+        self.body = body
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        for at in range(0, len(self.body), 65536):
+            yield self.body[at : at + 65536]
+
+
 def _run(
     address: str,
     answer: httpx.Response | dict[str, httpx.Response],
@@ -83,7 +97,9 @@ def _run(
 
     def reply(request: httpx.Request) -> httpx.Response:
         asked.append(request)
-        return answer[request.headers["host"]] if isinstance(answer, dict) else answer
+        said = answer[request.headers["host"]] if isinstance(answer, dict) else answer
+        body = said.stream if isinstance(said.stream, Sent) else Sent(said.content)
+        return httpx.Response(said.status_code, headers=said.headers, stream=body)
 
     async def resolve(host: str, port: int) -> list[str]:
         return [PUBLIC] if resolved is None else resolved
@@ -142,3 +158,30 @@ def test_an_error_page_and_an_address_that_is_no_site() -> None:
     for typed in ("localhost", "127.0.0.1", "10.0.0.4", "javascript:alert(1)", "not a site"):
         with pytest.raises(DeskError):
             _run(typed, httpx.Response(200, html=LINE))
+
+
+def test_a_packed_page_is_unpacked_only_so_far() -> None:
+    def packed(body: bytes, encoding: str) -> httpx.Response:
+        return httpx.Response(200, headers={"content-encoding": encoding}, stream=Sent(body))
+
+    page = gzip.compress(LINE.encode())
+    assert _run(HOST, packed(page, "gzip"))[0].state == "found"
+    # A few KB that would be 100 MB, once and packed twice.
+    once = gzip.compress(LINE.encode() + b" " * 100_000_000)
+    twice = gzip.compress(once)
+    for answer, state in (
+        (packed(once, "gzip"), "found"),
+        (packed(twice, "gzip, gzip"), "unreachable"),
+        (packed(b"not packed", "gzip"), "unreachable"),
+    ):
+        tracemalloc.start()
+        found = _run(HOST, answer)[0].state
+        peak = tracemalloc.get_traced_memory()[1]
+        tracemalloc.stop()
+        assert (found, peak < 20_000_000) == (state, True), peak
+
+
+def test_a_redirect_that_is_no_address() -> None:
+    for broken in ("https://[", "//[x", "https://fictionalclinic.in:port/"):
+        found, asked = _run(HOST, httpx.Response(302, headers={"location": broken}))
+        assert (found.state, len(asked)) == ("unreachable", 1), broken

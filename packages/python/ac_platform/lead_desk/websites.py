@@ -664,7 +664,8 @@ def clean_tags(given: SiteTags) -> dict[str, str]:
     raw = {name: (getattr(given, name) or "").strip() for name in TAG_SHAPES}
     if "/" in raw["google_ads"]:
         raw["google_ads"], label = raw["google_ads"].split("/", 1)
-        raw["google_ads_label"] = raw["google_ads_label"] or label
+        # The label pasted with its ID belongs to it; one kept from before does not.
+        raw["google_ads_label"] = label or raw["google_ads_label"]
     for name in ("google_analytics", "google_ads"):
         raw[name] = raw[name].upper()
     found: dict[str, str] = {}

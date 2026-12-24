@@ -328,6 +328,13 @@ def test_tracking_codes_are_ids_and_never_script() -> None:
         assert refused.value.status == 422
 
 
+def test_a_whole_google_ads_code_pasted_over_an_older_one_brings_its_own_label() -> None:
+    # The sheet hides the label's box then and still sends what it held.
+    assert websites.clean_tags(
+        websites.SiteTags(google_ads="AW-987654321/NewLabel_02", google_ads_label="OldLabel_01")
+    ) == {"google_ads": "AW-987654321", "google_ads_label": "NewLabel_02"}
+
+
 def test_a_sites_codes_come_out_only_for_that_site_and_only_well_shaped() -> None:
     config = {
         "website": {
