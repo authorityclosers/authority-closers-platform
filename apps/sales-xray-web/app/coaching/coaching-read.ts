@@ -287,6 +287,10 @@ function personCoaching(raw: unknown, person: string): Coaching | null {
   return view.person_id === person ? view : null;
 }
 
+/** As long as the app's other reads wait (READ_WAIT_MS in leads-client.ts). It
+ *  gave up at 10 s, while a read of many reports was still on its way. */
+export const COACHING_WAIT_MS = 20_000;
+
 /** All reads return a result; private diagnostics never reach the page. */
 export async function readCoaching(
   callId: string | null,
@@ -320,8 +324,8 @@ export async function readCoaching(
       credentials: "same-origin",
       redirect: "error",
       signal: init.signal
-        ? AbortSignal.any([init.signal, AbortSignal.timeout(10000)])
-        : AbortSignal.timeout(10000),
+        ? AbortSignal.any([init.signal, AbortSignal.timeout(COACHING_WAIT_MS)])
+        : AbortSignal.timeout(COACHING_WAIT_MS),
       headers: readHeaders,
     });
     if (!response.ok)
