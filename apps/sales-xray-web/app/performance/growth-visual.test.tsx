@@ -148,21 +148,17 @@ it("draws G1's four tiles from the real totals, with no table", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: string) =>
-      Response.json({
-        leads: [],
-        // Three new Inbound leads have no seller yet: in no seller's 127.
-        total: !input.includes("stage=new")
-          ? 61
-          : input.includes("side=cold")
-            ? 900
-            : 130,
-      }),
+      // Still new is the day's own number: it leaves test leads out, and no
+      // list is read for it (All Leads shows them; owner, 17 Nov 2026).
+      Response.json({ leads: [], total: input.includes("stage=new") ? 1 : 61 }),
     ),
   );
   act(() => root.render(<PulseTiles effort={effort} onOpen={opened} />));
   // On its way: no smaller number first.
   expect(host.querySelector('[data-need="late"] b')?.textContent).toBe("–");
-  expect(host.querySelector('[data-need="backlog"] b')?.textContent).toBe("–");
+  expect(host.querySelector('[data-need="backlog"] b')?.textContent).toBe(
+    "1,027",
+  );
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
@@ -197,7 +193,7 @@ it("draws G1's four tiles from the real totals, with no table", async () => {
   const needs = [...host.querySelectorAll("[data-need]")];
   expect(needs.map((row) => row.textContent)).toEqual([
     "Overdue61",
-    "Still new1,030",
+    "Still new1,027",
     "Missed calls3",
   ]);
   expect(needs.map((row) => row.getAttribute("href"))).toEqual([

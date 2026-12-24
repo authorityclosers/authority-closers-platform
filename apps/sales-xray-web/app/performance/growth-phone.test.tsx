@@ -524,9 +524,6 @@ it("says the length of the list Overdue opens under every number", async () => {
   expect(late()).toHaveLength(2);
   expect(late()[1]).toContain("?scope=team&side=inbound&due=late");
   expect(overdue()).toEqual(["1", "/leads?tab=all&due=late"]);
-  expect(lists).toContain(
-    "/v1/lead-desk/leads?scope=team&side=inbound&view=all&stage=new&offset=100000",
-  );
 });
 
 /** The team before anyone has called; one chosen day keeps the calls it had. */

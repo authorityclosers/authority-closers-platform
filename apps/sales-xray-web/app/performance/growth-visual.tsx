@@ -52,7 +52,6 @@ import {
   type MonthKey,
 } from "./growth-months";
 import type { Effort, SellerEffort, SideEffort } from "./performance-client";
-import { useStillNew } from "./still-new";
 import styles from "./growth-visual.module.css";
 
 /** The views in the order Growth shows them; a test or a choice reorders this. */
@@ -186,13 +185,8 @@ export function SpeedTile({ effort }: { effort: Effort }) {
 }
 
 /** What needs someone now: only real counts above zero. A team's overdue
- *  follow-ups are Home's own count (`overdue`), the leads still new their
- *  list's (`newWaits`, useStillNew); null while one is read. */
-export function attention(
-  effort: Effort,
-  overdue: Overdue = null,
-  newWaits = false,
-) {
+ *  follow-ups are Home's own count (`overdue`); null while it is read. */
+export function attention(effort: Effort, overdue: Overdue = null) {
   const { inbound, cold } = effort;
   const rows: { key: NeedKey; value: number | null }[] = [
     {
@@ -201,7 +195,7 @@ export function attention(
     },
     {
       key: "backlog",
-      value: newWaits ? null : inbound.backlog + cold.backlog,
+      value: inbound.backlog + cold.backlog,
     },
     { key: "missed", value: inbound.missed_calls + cold.missed_calls },
     { key: "recordings", value: effort.missing_recordings },
@@ -436,8 +430,7 @@ export function PulseTiles({
     !effort.team && title ? (effort.sellers[0]?.person_id ?? null) : null;
   const links = tileLinks(effort, person, day);
   const overdue = useLate(effort, person, day);
-  const still = useStillNew(effort, person);
-  const needs = attention(still.effort, overdue, still.waits);
+  const needs = attention(effort, overdue);
   const over = isOver(effort);
   const sellers = [...effort.sellers].sort(
     (a, b) => sellerCalls(b) - sellerCalls(a),
@@ -541,7 +534,7 @@ export function PulseTiles({
                     <Link
                       data-sx-feature={`growth_needs_${key}`}
                       data-need={key}
-                      href={needHref(key, still.effort, {
+                      href={needHref(key, effort, {
                         person,
                         day,
                         overdue,

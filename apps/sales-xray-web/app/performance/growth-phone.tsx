@@ -63,7 +63,6 @@ import type { Effort, SellerEffort, SideEffort } from "./performance-client";
 import type { ListMoved } from "../leads/leads-client";
 import { daysOf, isPastMonth, movedHref } from "./growth-months";
 import { shortCount } from "./short-count";
-import { useStillNew } from "./still-new";
 
 const n = shortCount;
 const share = (part: number, whole: number) =>
@@ -364,8 +363,7 @@ function Funnel({ effort, day }: { effort: Effort; day: string | null }) {
 function Needs({ effort, day }: { effort: Effort; day: string | null }) {
   // Late and not called yet are how the leads stand now, not on a past day.
   const overdue = useLate(effort, null, day);
-  const still = useStillNew(effort, null, !day);
-  const rows = attention(still.effort, overdue, still.waits).filter(
+  const rows = attention(effort, overdue).filter(
     (row) => !day || (row.key !== "late" && row.key !== "backlog"),
   );
   if (!rows.length) return null;
@@ -400,7 +398,7 @@ function Needs({ effort, day }: { effort: Effort; day: string | null }) {
           <Link
             key={row.key}
             data-sx-feature={`growth_needs_${row.key}`}
-            href={needHref(row.key, still.effort, { day, overdue })}
+            href={needHref(row.key, effort, { day, overdue })}
             data-need={row.key}
             onClick={() => tick()}
           >
@@ -526,12 +524,7 @@ function callPairs(effort: Effort): Pair[] {
 /** What the calls led to and what is still waiting: Performance's other
  *  numbers, one tap away on Growth and open on Performance. A number still
  *  zero on both sides is named once, under the rows. */
-function morePairs(
-  effort: EffortOf,
-  past: boolean,
-  late: Overdue,
-  newWaits: boolean,
-) {
+function morePairs(effort: EffortOf, past: boolean, late: Overdue) {
   const leads = (query: Record<string, string>) => (side: "inbound" | "cold") =>
     leadsHref(side, {
       ...query,
@@ -601,7 +594,7 @@ function morePairs(
           },
           {
             row: pair("Still new", effort, (day) => day.backlog, {
-              show: (value) => (newWaits ? "–" : n(value)),
+              show: (value) => n(value),
               href: leads({ tab: "all", stage: "new" }),
             }),
             of: (day: SideEffort) => day.backlog,
@@ -695,14 +688,12 @@ export function SideGlass({
       side: "inbound",
     },
   );
-  const still = useStillNew(effort, effort.person ?? null, all && !past);
   const more = morePairs(
     typeof late === "number"
-      ? { ...still.effort, inbound: { ...still.effort.inbound, late } }
-      : still.effort,
+      ? { ...effort, inbound: { ...effort.inbound, late } }
+      : effort,
     past,
     late,
-    still.waits,
   );
   return (
     <section className={styles.block} aria-labelledby="growth-sides">
