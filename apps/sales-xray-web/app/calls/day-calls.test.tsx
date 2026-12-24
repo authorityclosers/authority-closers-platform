@@ -450,3 +450,59 @@ it("says no calls are here only once every page is read", async () => {
   await give(json({ items: [], next_before: null, counts: {} }));
   expect(container.textContent).toContain("No calls here.");
 });
+
+/** Opens a row of the month's second page, then comes Back to the list, whose
+ *  first page has just arrived. The row then sits 300 px too high. */
+const backToSecondPage = async () => {
+  const pages = [
+    {
+      items: connected.slice(0, 60),
+      next_before: "2025-10-18T09:00:00Z",
+      counts: {},
+    },
+    { items: connected.slice(60), next_before: null, counts: {} },
+  ];
+  const give = paged();
+  let top = 420;
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+    function (this: HTMLElement) {
+      return { top: this.dataset.callKey === "c80" ? top : 0 } as DOMRect;
+    },
+  );
+  const scroll = vi.spyOn(window, "scrollBy").mockImplementation(() => {});
+  await open(MONTH);
+  await give(json(pages[0]));
+  await give(json(pages[1]));
+  await act(async () =>
+    container.querySelector<HTMLElement>('[data-call-key="c80"]')!.click(),
+  );
+  await act(async () => root.unmount());
+  top = 120;
+  root = createRoot(container);
+  await open(MONTH);
+  await give(json(pages[0]));
+  expect(scroll).not.toHaveBeenCalled();
+  return { scroll, rest: () => give(json(pages[1])) };
+};
+
+it("puts the opened row back where it sat, also when a later page brings it", async () => {
+  try {
+    const { scroll, rest } = await backToSecondPage();
+    await rest();
+    expect(scroll).toHaveBeenCalledWith(0, -300);
+  } finally {
+    act(() => window.dispatchEvent(new Event("wheel")));
+    vi.restoreAllMocks();
+  }
+});
+
+it("leaves the page to a reader who scrolls before that page comes", async () => {
+  try {
+    const { scroll, rest } = await backToSecondPage();
+    act(() => window.dispatchEvent(new Event("wheel")));
+    await rest();
+    expect(scroll).not.toHaveBeenCalled();
+  } finally {
+    vi.restoreAllMocks();
+  }
+});

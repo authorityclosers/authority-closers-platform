@@ -650,8 +650,12 @@ function scrollRow(row: HTMLElement, by: number) {
 }
 
 /** Back on the list, the opened row sits where it was; again as the page
- *  fills in, until the seller scrolls or taps themself. */
-export function useOpenedPlace(list: RefObject<HTMLOListElement | null>) {
+ *  fills in, until the seller scrolls or taps themself. `count`: the list's
+ *  rows, as a later page may be the one that brings the row. */
+export function useOpenedPlace(
+  list: RefObject<HTMLOListElement | null>,
+  count: number,
+) {
   useEffect(() => {
     const kept = opened;
     if (!kept || kept.path !== window.location.pathname) return;
@@ -664,7 +668,18 @@ export function useOpenedPlace(list: RefObject<HTMLOListElement | null>) {
         ...(list.current?.querySelectorAll<HTMLElement>("[data-call-key]") ??
           []),
       ].find((row) => row.dataset.callKey === kept.key);
-    if (!find()) return;
+    if (!find()) {
+      // Not here yet. Whoever moves the page meanwhile keeps it where it is.
+      const leave = () => {
+        if (opened === kept) opened = null;
+      };
+      const moves = ["touchstart", "wheel", "keydown"] as const;
+      for (const move of moves)
+        window.addEventListener(move, leave, { passive: true });
+      return () => {
+        for (const move of moves) window.removeEventListener(move, leave);
+      };
+    }
     kept.since ??= Date.now();
     const place = () => {
       const row = find();
@@ -701,7 +716,7 @@ export function useOpenedPlace(list: RefObject<HTMLOListElement | null>) {
     window.addEventListener("wheel", done, { passive: true });
     window.addEventListener("keydown", done);
     return stop;
-  }, [list]);
+  }, [list, count]);
 }
 
 /** A row's report chip: the list's own pill, filled green to open a report. */
@@ -759,7 +774,7 @@ export function CallRows({
   const go = useGo();
   const list = useRef<HTMLOListElement>(null);
   const narrow = useNarrow(states);
-  useOpenedPlace(list);
+  useOpenedPlace(list, rows.length);
   return (
     <ol ref={list} className={styles.list} aria-label={label}>
       {rows.map((row, index) => {

@@ -149,7 +149,7 @@ function talkedWords(row: CallRow, answer: LeadEvent | null): string | null {
 export function DeskDayRows({ items, answers, theirs, label }: DayRowsProps) {
   const open = useOpenCall();
   const rows = useRef<HTMLOListElement>(null);
-  useOpenedPlace(rows);
+  useOpenedPlace(rows, items.length);
   return (
     <ol
       ref={rows}
@@ -231,7 +231,7 @@ export function DeskDayRows({ items, answers, theirs, label }: DayRowsProps) {
 export function DayCallRows({ items, answers, theirs, label }: DayRowsProps) {
   const open = useOpenCall();
   const rows = useRef<HTMLOListElement>(null);
-  useOpenedPlace(rows);
+  useOpenedPlace(rows, items.length);
   return (
     <ol
       ref={rows}
