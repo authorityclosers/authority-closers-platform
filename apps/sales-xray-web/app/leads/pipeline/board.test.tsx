@@ -11,6 +11,12 @@ vi.mock("../../telemetry", () => ({
   waitBand: () => "unknown",
 }));
 
+const may = vi.hoisted(() => ({ work: true }));
+vi.mock("../../workspace-role", () => ({
+  useCanHere: () => (capability: string) =>
+    capability === "leads.work" ? may.work : true,
+}));
+
 import { fixtureBoard } from "../../review-fixture/lead-pipeline/lead-pipeline-data";
 import { PipelineBoard, moveCard } from "./board";
 
@@ -134,6 +140,28 @@ it("calls in one tap from an open card; closed cards have no Call", async () => 
   // Closed leads have no Call on the board.
   const won = container.querySelector("section[data-step='won']")!;
   expect(won.querySelector("button[aria-label^='Call ']")).toBeNull();
+});
+
+it("shows no Call to someone who works no leads: it only opened the lead", async () => {
+  may.work = false;
+  try {
+    await act(async () => {
+      root.render(
+        <PipelineBoard
+          filters={{ pipeline: "main" }}
+          canManage={false}
+          onOpen={() => {}}
+          onCall={() => undefined}
+        />,
+      );
+    });
+    expect(
+      container.querySelector("button[aria-label='Open Asha Fictional']"),
+    ).toBeTruthy();
+    expect(container.querySelector("button[aria-label^='Call ']")).toBeNull();
+  } finally {
+    may.work = true;
+  }
 });
 
 // A first read that fails: ghosts swept for ever under "The board will appear
