@@ -237,6 +237,28 @@ it("keeps Send when WhatsApp refuses, and says why", async () => {
   ).not.toBeNull();
 });
 
+it("never sends a second one when the answer was lost", async () => {
+  const answer = globalThis.fetch;
+  let lost = true;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
+      const result = await answer(input, init);
+      if (init.method === "POST" && lost) {
+        lost = false;
+        throw new TypeError("offline");
+      }
+      return result;
+    }),
+  );
+  await show("missed");
+  await tap('[data-sx-feature="settings_whatsapp_missed_send"]');
+  expect(host.textContent).toContain("Check your connection");
+  await tap('[data-sx-feature="settings_whatsapp_missed_send"]');
+  expect(sent).toHaveLength(2);
+  expect(sent[0].body.commandId).toBe(sent[1].body.commandId);
+});
+
 it("offers no Send while the number can't reach leads", async () => {
   blocks = [PHONES];
   await show("missed");

@@ -8,7 +8,7 @@
  */
 import { Check, UserRound, UserRoundX } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { LeadsError, when } from "../leads/leads-client";
 import {
@@ -76,16 +76,19 @@ function MissedLead({
   const [state, setState] = useState<"idle" | "busy" | "sent">("idle");
   const [error, setError] = useState<string | null>(null);
   const first = number.autoReplies.firstReply;
+  // One message, one id: a second tap after a lost answer never sends it twice.
+  const command = useRef<string | null>(null);
   const send = async () => {
     setState("busy");
     setError(null);
+    command.current ??= crypto.randomUUID();
     try {
       const { body, refused } = await waAnswer<WaConversation>(
         `/leads/${lead.leadId}/whatsapp`,
         {
           method: "POST",
           body: JSON.stringify({
-            commandId: crypto.randomUUID(),
+            commandId: command.current,
             numberId: number.id,
             template: first.template,
             language: first.language,
@@ -95,6 +98,7 @@ function MissedLead({
         },
       );
       if (refused) {
+        command.current = null;
         setError(
           body.messages.filter((item) => item.direction === "out").at(-1)
             ?.error ?? "WhatsApp didn’t take it.",
@@ -109,7 +113,9 @@ function MissedLead({
   const about = [
     when(lead.at),
     lead.contacted ? "Someone reached them since" : null,
-    lead.ready || !open ? lead.reason : `${lead.reason}, no yes to WhatsApp yet`,
+    lead.ready || !open
+      ? lead.reason
+      : `${lead.reason}, no yes to WhatsApp yet`,
   ].filter(Boolean);
   return (
     <PhoneFold
