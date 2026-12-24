@@ -72,6 +72,8 @@ anything:
 - A page that has its own pixel or Google tag keeps it, and ours stays off there.
 - Google consent mode is respected: a denied state waits. With `data-consent="wait"` on the line nothing starts until
   `window.sx("consent", true)`. Both are about tracking codes; leads arrive as before.
+- Nothing starts on a page whose address, or the address before it, holds a phone or email (a plain form sends its
+  answers that way): a tag reports the address it runs on.
 - No name, phone or email goes to these tags. The same person within 30 minutes is one event. Bots cause none.
 - `?sx_check=1` says on the page which codes run.
 
