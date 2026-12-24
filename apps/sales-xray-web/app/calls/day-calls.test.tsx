@@ -363,3 +363,90 @@ it("reads no month from an address that names none", () => {
   for (const day of ["2026-13", "2026-1", "1999-10", "october"])
     expect(callsFilter(new URLSearchParams({ day }))).toBeNull();
 });
+
+/** A month in pages the test lets through one at a time. */
+const paged = () => {
+  const waiting: ((reply: Response | Error) => void)[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      (input: string) =>
+        new Promise<Response>((done, fail) => {
+          asked.push(String(input));
+          waiting.push((reply) =>
+            reply instanceof Error ? fail(reply) : done(reply),
+          );
+        }),
+    ),
+  );
+  return async (reply: Response | Error) => {
+    await act(async () => waiting.shift()!(reply));
+    await act(async () => Promise.resolve());
+  };
+};
+const MONTH = "/analysis/calls?day=2025-10&team=1&outcome=connected";
+const more = () =>
+  container.querySelector<HTMLButtonElement>(
+    '[data-sx-feature="calls_day_more"]',
+  );
+
+it("shows a month's newest calls at once, and no total until it has them all", async () => {
+  const give = paged();
+  await open(MONTH);
+  await give(
+    json({
+      items: connected.slice(0, 60),
+      next_before: "2025-10-18T09:00:00Z",
+      counts: {},
+    }),
+  );
+  expect(rows()).toHaveLength(60);
+  expect(dayLine()).not.toContain("60 calls");
+  expect(more()?.textContent).toBe("Loading more…");
+  expect(more()?.disabled).toBe(true);
+  await give(
+    json({ items: connected.slice(60), next_before: null, counts: {} }),
+  );
+  expect(rows()).toHaveLength(CONNECTED);
+  expect(dayLine()).toContain(`${CONNECTED} calls`);
+  expect(more()).toBeNull();
+});
+
+it("keeps a month's calls when a later page doesn't come, and goes on from there", async () => {
+  const give = paged();
+  await open(MONTH);
+  await give(
+    json({
+      items: connected.slice(0, 60),
+      next_before: "2025-10-18T09:00:00Z",
+      counts: {},
+    }),
+  );
+  await give(json({}, 500));
+  expect(rows()).toHaveLength(60);
+  expect(container.textContent).not.toContain("didn't load");
+  expect(more()?.textContent).toBe("Show more calls");
+  await act(async () => more()!.click());
+  expect(
+    new URL(asked.at(-1)!, "https://e.test").searchParams.get("before"),
+  ).toBe("2025-10-18T09:00:00Z");
+  await give(
+    json({ items: connected.slice(60), next_before: null, counts: {} }),
+  );
+  expect(rows()).toHaveLength(CONNECTED);
+});
+
+it("says no calls are here only once every page is read", async () => {
+  const give = paged();
+  await open("/analysis/calls?day=today&team=1&side=inbound&outcome=connected");
+  await give(
+    json({
+      items: [others[0]],
+      next_before: "2026-12-18T09:00:00Z",
+      counts: {},
+    }),
+  );
+  expect(container.textContent).not.toContain("No calls here.");
+  await give(json({ items: [], next_before: null, counts: {} }));
+  expect(container.textContent).toContain("No calls here.");
+});

@@ -425,17 +425,21 @@ export type WeekActivity =
       more: boolean;
       /** A number's calls: where the next ones start, or null at the end. */
       before?: string | null;
+      /** Its next pages are on their way by themselves. */
+      reading?: boolean;
     }
   | { status: "error" }
   // Outside an organisation, or signed out.
   | { status: "off" };
 
 /** A day's calls, every page of them (a team's day can run past one). A long
- *  week stops after five and goes on from `before` when asked for more. */
+ *  week stops after five and goes on from `before` when asked for more.
+ *  `onPart`: told what is read so far, while more pages are on their way. */
 async function dayCalls(
   filter: CallsFilter,
   signal: AbortSignal | undefined,
   from: string | null = null,
+  onPart?: (part: ActivityPage) => void,
 ): Promise<ActivityPage> {
   const items: ActivityItem[] = [];
   let before: string | null = from;
@@ -449,6 +453,8 @@ async function dayCalls(
     if (Array.isArray(read?.items)) items.push(...read.items);
     before = read?.next_before ?? null;
     if (!before) break;
+    if (page < 4)
+      onPart?.({ items: [...items], next_before: before, counts: {} });
   }
   return { items, next_before: before, counts: {} };
 }
@@ -460,9 +466,10 @@ function readCalls(
   team: boolean,
   outcome: CallsFilter["outcome"],
   signal: AbortSignal,
+  onPart?: (part: ActivityPage) => void,
 ): Promise<ActivityPage> {
   return day
-    ? dayCalls({ day, person, team, side: null, outcome }, signal)
+    ? dayCalls({ day, person, team, side: null, outcome }, signal, null, onPart)
     : readActivity("week", null, signal);
 }
 
@@ -489,17 +496,31 @@ export function useWeekActivity(
   const quiet = useRef<AbortController | null>(null);
   useEffect(() => {
     const controller = new AbortController();
-    readCalls(day, person, team, outcome, controller.signal).then(
-      (page) =>
-        setState({
-          status: "ready",
-          items: Array.isArray(page?.items) ? uniqueEvents(page.items) : [],
-          more: Boolean(page?.next_before),
-          before: page?.next_before ?? null,
-        }),
+    const show = (page: ActivityPage, reading = false) =>
+      setState({
+        status: "ready",
+        items: Array.isArray(page?.items) ? uniqueEvents(page.items) : [],
+        more: Boolean(page?.next_before),
+        before: page?.next_before ?? null,
+        reading,
+      });
+    // The newest calls show as soon as they are read; a month's next pages
+    // come in under them.
+    let part: ActivityPage | null = null;
+    readCalls(day, person, team, outcome, controller.signal, (page) => {
+      if (controller.signal.aborted) return;
+      part = page;
+      show(page, true);
+    }).then(
+      (page) => show(page),
       (reason: unknown) => {
         if (reason instanceof DOMException && reason.name === "AbortError")
           return;
+        // A later page failed: what shows stays, and Show more goes on there.
+        if (part && !controller.signal.aborted) {
+          show(part);
+          return;
+        }
         setState(
           reason instanceof LeadsError &&
             [401, 403, 404].includes(reason.status)
@@ -563,7 +584,7 @@ export function useWeekActivity(
     );
   }, [day, person, team, outcome, before]);
   const reading =
-    poll && state.status === "ready"
+    poll && state.status === "ready" && !state.reading
       ? soonestReading(
           weekCalls(state.items).map((item) => readCallReady(item.report)),
         )
