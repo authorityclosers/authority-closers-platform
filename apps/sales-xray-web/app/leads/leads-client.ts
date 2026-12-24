@@ -2148,6 +2148,8 @@ export type TouchView = {
   template_name?: string | null;
   attachment?: { kind: string; name: string; bytes?: number | null } | null;
   status: string;
+  /** Why a WhatsApp message didn't go, in plain words. */
+  error?: string | null;
   status_at?: string | null;
   sent_at: string;
   counted: boolean;

@@ -62,6 +62,7 @@ import {
   type WaTemplate,
 } from "../leads/whatsapp-client";
 import { useDispatchPolicy } from "../leads/whatsapp-dispatch-policy";
+import { ReachLine } from "../leads/whatsapp-reach";
 import { useNotLeads } from "../leads/whatsapp-not-leads";
 import {
   problem,
@@ -123,6 +124,7 @@ import {
   PhoneRowsGhost,
   RowsOnDesk,
 } from "./phone-rows";
+import { MissedLeads, MissedRow } from "./whatsapp-missed";
 import styles from "./app-screens.module.css";
 
 /* ---------- Small parts ---------- */
@@ -390,6 +392,16 @@ function Hero({
       >
         Connect again
       </button>
+    ) : blocker?.page?.startsWith("https://") && blocker.action ? (
+      <a
+        data-sx-feature="settings_app_blocker_open"
+        className={styles.primary}
+        href={blocker.page}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        {blocker.action}
+      </a>
     ) : blocker?.page && blocker.action ? (
       <Link
         data-sx-feature="settings_app_blocker_open"
@@ -661,10 +673,10 @@ function repliesWords(rules: {
 }
 
 const SENDING: Record<string, string> = {
-  MANUAL_ONLY: "People only",
+  MANUAL_ONLY: "Only what people send",
   DRY_RUN: "Nobody, test only",
   ALLOWLIST_ONLY: "Test phones only",
-  LIVE: "Every lead",
+  LIVE: "Everyone",
 };
 
 function sendingWords(number: WaNumber | undefined): string | null {
@@ -690,7 +702,11 @@ function WhatsAppParts({ app }: { app: AppHealth }) {
         icon={MessageCircleReply}
         tone="leads"
         title="Automatic replies"
-        sub={repliesWords(number.autoReplies)}
+        sub={
+          number.blocks?.length
+            ? "On, but not going out"
+            : repliesWords(number.autoReplies)
+        }
         href={`${at}/replies`}
       />
       <PhoneLink
@@ -704,7 +720,7 @@ function WhatsAppParts({ app }: { app: AppHealth }) {
       <PhoneLink
         icon={ShieldCheck}
         tone="calls"
-        title="Who it can message"
+        title="Who can get messages"
         sub={sendingWords(number)}
         href={`${at}/sending`}
       />
@@ -1196,6 +1212,8 @@ function WhatsAppReplies({
   );
   return (
     <>
+      <ReachLine number={number} here={`${appHref("whatsapp")}/replies`} />
+      <MissedRow number={number} />
       <PhoneRows name="First reply">
         <PhoneFold
           icon={Hand}
@@ -1306,6 +1324,9 @@ function WhatsAppReplies({
             )}
           </div>
         </PhoneFold>
+        {number.autoReplies.firstReply.on && !dirty ? (
+          <TestFirstMessage number={number} />
+        ) : null}
       </PhoneRows>
       <AfterHours
         on={late.on}
@@ -1320,6 +1341,33 @@ function WhatsAppReplies({
         onSave={() => void save()}
         onDiscard={discard}
       />
+    </>
+  );
+}
+
+/**
+ * The first message as a new lead gets it, to your own phone: what holds it
+ * back from leads holds it back here, and says so.
+ */
+function TestFirstMessage({ number }: { number: WaNumber }) {
+  const { result, run, clear } = useAppTest("whatsapp");
+  if (!number.testPhone) return null;
+  return (
+    <>
+      <PhoneAction
+        icon={Send}
+        tone="leads"
+        title="Send me a test"
+        sub={number.testPhone}
+        busy={result?.status === "waiting"}
+        feature="settings_whatsapp_first_test"
+        onTap={() => void run({ numberId: number.id, firstMessage: true })}
+      />
+      {result ? (
+        <li className={styles.result}>
+          <Outcome result={result} onDismiss={clear} />
+        </li>
+      ) : null}
     </>
   );
 }
@@ -1617,8 +1665,8 @@ const SEND_TO = [
     key: "LIVE",
     icon: Users,
     tone: "leads",
-    title: "Every lead",
-    sub: "Automatic messages go out too",
+    title: "Everyone",
+    sub: "New leads get automatic messages too",
   },
   {
     key: "MANUAL_ONLY",
@@ -1658,14 +1706,15 @@ function Sending({
   const live = mode === "LIVE" && !paused && dirty;
   return (
     <>
-      {current?.globalStop || !current?.enforced ? (
+      <ReachLine number={number} here={`${appHref("whatsapp")}/sending`} />
+      {(current?.globalStop && !number.blocks?.length) || !current?.enforced ? (
         <p className={styles.quiet}>
           {current?.globalStop
             ? "All sending is stopped for now by Sales XRay."
             : "Saved for later. Today’s sending rules stay until these controls are switched on."}
         </p>
       ) : null}
-      <PhoneRows name="Who it can message">
+      <PhoneRows name="Who can get messages">
         {SEND_TO.map((item) => (
           <PhoneChoice
             key={item.key}
@@ -1889,6 +1938,8 @@ function WhatsAppPart({ part }: { part: string }) {
           />
         ) : part === "new-template" ? (
           <NewTemplate number={number} onSaved={set} />
+        ) : part === "missed" ? (
+          <MissedLeads number={number} templates={status.templates} />
         ) : (
           <Sending number={number} onSaved={set} />
         )

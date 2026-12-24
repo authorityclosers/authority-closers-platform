@@ -32,6 +32,7 @@ import { useAppConnect } from "./app-connect";
 import { LeadsError } from "./leads-client";
 import { WhatsAppDispatchPolicy } from "./whatsapp-dispatch-policy";
 import { WhatsAppNotLeads } from "./whatsapp-not-leads";
+import { ReachLine } from "./whatsapp-reach";
 import {
   START_URL,
   waCall,
@@ -623,6 +624,7 @@ export function WhatsAppSettings() {
               </button>
             }
           >
+            <ReachLine number={number} />
             <WhatsAppDispatchPolicy number={number} onSaved={setStatus} />
             <AutoRepliesForm
               number={number}
