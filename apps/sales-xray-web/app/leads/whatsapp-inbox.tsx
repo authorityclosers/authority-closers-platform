@@ -9,6 +9,7 @@
 import { MessageCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { everyWhileSeen } from "../ui/while-seen";
 import { Badge } from "../ui/kit";
 import { ago } from "./leads-client";
 import styles from "./leads.module.css";
@@ -28,10 +29,10 @@ export function WhatsAppInbox({
         .then((data) => live && setThreads(Array.isArray(data) ? data : []))
         .catch(() => live && setThreads([]));
     void load();
-    const timer = setInterval(() => void load(), 60000);
+    const stop = everyWhileSeen(() => void load(), 60000);
     return () => {
       live = false;
-      clearInterval(timer);
+      stop();
     };
   }, []);
 

@@ -11,6 +11,7 @@
 import { ArrowRight, Pencil, RotateCw, Sparkles } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
+import { everyWhileSeen } from "../../ui/while-seen";
 import { notify } from "../../notice-center";
 import { Button, Skeleton } from "../../ui/kit";
 import { Picker } from "../../ui/picker";
@@ -102,8 +103,7 @@ export function AdPlatforms({ version }: { version: number }) {
   // While stages wait to settle (5 minutes), keep the line moving.
   useEffect(() => {
     if (!ads?.settling) return;
-    const timer = setInterval(load, 30_000);
-    return () => clearInterval(timer);
+    return everyWhileSeen(load, 30_000);
   }, [ads?.settling, load]);
 
   // Platforms set up on this environment get a card; the rest share one line.

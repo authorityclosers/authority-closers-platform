@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { everyWhileSeen } from "../ui/while-seen";
 import { useWorkspaceAccess } from "../workspace-access";
 import { answerAccount } from "./pending-answer";
 import {
@@ -124,13 +125,13 @@ function RecordingControl({
       }
     };
     void refresh();
-    const timer = setInterval(() => void refresh(), 3_000);
+    const rest = everyWhileSeen(() => void refresh(), 3_000);
     const stop = onPhoneSignal((event) => {
       if (event === "recordings" || event === "resume") void refresh();
     });
     return () => {
       active = false;
-      clearInterval(timer);
+      rest();
       stop();
     };
   }, [call, identity]);

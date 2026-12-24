@@ -216,3 +216,22 @@ it("sends the iPhone app to the App Store, with no Google Play link or words", a
   expect(host.querySelector("a")).toBeNull();
   expect(host.textContent).not.toMatch(/google|android/i);
 });
+
+it("asks for the config no more while the app is out of sight", async () => {
+  vi.useFakeTimers();
+  try {
+    await mount();
+    const seen = vi.spyOn(document, "visibilityState", "get");
+    seen.mockReturnValue("hidden");
+    vi.mocked(fetch).mockClear();
+    await act(async () => vi.advanceTimersByTime(3_600_000));
+    expect(fetch).not.toHaveBeenCalled();
+    seen.mockReturnValue("visible");
+    await act(async () =>
+      document.dispatchEvent(new Event("visibilitychange")),
+    );
+    expect(fetch).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});

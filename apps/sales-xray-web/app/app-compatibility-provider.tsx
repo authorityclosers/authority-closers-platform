@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { everyWhileSeen } from "./ui/while-seen";
 import {
   type AppConfig,
   type FeatureKey,
@@ -145,14 +146,14 @@ export function AppCompatibilityProvider({
     }
     // The first read after the page's first paint, then every five minutes.
     const cancel = afterFirstPaint(() => void refresh());
-    const timer = window.setInterval(() => void refresh(), CONFIG_EVERY_MS);
+    const stop = everyWhileSeen(() => void refresh(), CONFIG_EVERY_MS);
     const focus = () => void refresh();
     window.addEventListener("focus", focus);
     return () => {
       active = false;
       cancel();
       controller.abort();
-      window.clearInterval(timer);
+      stop();
       window.removeEventListener("focus", focus);
     };
   }, []);

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Mic } from "lucide-react";
+import { everyWhileSeen } from "../ui/while-seen";
 import { Button } from "../ui/kit";
 import { useWorkspaceAccess } from "../workspace-access";
 import {
@@ -203,11 +204,11 @@ function PhoneHealth({ identity }: { identity: string }) {
       if (document.visibilityState === "visible") void read();
     };
     document.addEventListener("visibilitychange", visible);
-    const timer = setInterval(() => void read(), 30_000);
+    const rest = everyWhileSeen(() => void read(), 30_000);
     return () => {
       active = false;
       stop();
-      clearInterval(timer);
+      rest();
       document.removeEventListener("visibilitychange", visible);
     };
   }, [identity]);
