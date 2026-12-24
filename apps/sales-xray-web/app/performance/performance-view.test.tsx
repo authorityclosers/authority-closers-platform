@@ -425,7 +425,7 @@ it("shows on Growth what left Home: from calls to meetings, Inbound and Cold, ho
     expect.arrayContaining(["Inbound and Cold", "How sales are going"]),
   );
   expect(
-    host.querySelectorAll('[aria-label="From calls to meetings"] a'),
+    host.querySelectorAll('[aria-label="From calls to meetings"] strong'),
   ).toHaveLength(5);
   // One period switch on the page: the tiles' own stays hidden.
   expect(host.querySelectorAll('[aria-label="Period"]').length).toBe(0);

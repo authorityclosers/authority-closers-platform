@@ -185,8 +185,8 @@ it("gives a computer the same pictures side by side, under its own period switch
   );
   expect(words(named("Speed to new lead"))).toContain("7 min");
   expect(
-    [...named("From calls to meetings")!.querySelectorAll("a")].map((step) =>
-      words(step),
+    [...named("From calls to meetings")!.querySelectorAll("strong")].map(
+      (step) => words(step.parentElement),
     ),
   ).toEqual([
     "100calls",
@@ -220,7 +220,9 @@ it("tells a phone each number once, from calls down to meetings", async () => {
     host.querySelector('[aria-label="Growth for"] [data-day]'),
   ).not.toBeNull();
   expect(words(named("Speed to new lead"))).toContain("7 min");
-  const steps = [...named("From calls to meetings")!.querySelectorAll("a")];
+  const steps = [
+    ...named("From calls to meetings")!.querySelectorAll("strong"),
+  ].map((step) => step.parentElement!);
   expect(steps.map((step) => words(step))).toEqual([
     "100calls",
     "28connected28%",
@@ -231,6 +233,8 @@ it("tells a phone each number once, from calls down to meetings", async () => {
   expect(steps[0]!.getAttribute("href")).toBe(
     "/analysis/calls?day=today&team=1",
   );
+  // Leads, not calls: no list of calls is as long.
+  expect(steps[2]!.getAttribute("href")).toBeNull();
   const needs = named("Needs attention")!;
   // High on the page, before what was done: the round + in the bottom corner
   // never stands on its last number.

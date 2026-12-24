@@ -269,7 +269,8 @@ a.tile:focus-visible {
   border-top: 1px solid var(--sx-line);
 }
 
-.needs a {
+.needs a,
+.needs li > div {
   --tone: var(--lx-home-orange);
 
   display: grid;
@@ -291,11 +292,13 @@ a.tile:focus-visible {
   --tone: var(--lx-home-violet);
 }
 
-.needs a[data-need="missed"] {
+.needs a[data-need="missed"],
+.needs li[data-need="missed"] > div {
   --tone: var(--lx-home-sky);
 }
 
-.needs a > svg:first-child {
+.needs a > svg:first-child,
+.needs li > div > svg:first-child {
   color: var(--tone);
 }
 

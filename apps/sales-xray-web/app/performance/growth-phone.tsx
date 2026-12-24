@@ -270,19 +270,9 @@ function Fact({
 const stepRate = (part: number, whole: number) =>
   part && part <= whole ? share(part, whole) : null;
 
-function Funnel({
-  effort,
-  day,
-  over = false,
-}: {
-  effort: Effort;
-  day: string | null;
-  /** A month that is over: its leads reached are fewer than its calls. */
-  over?: boolean;
-}) {
-  const links = tileLinks(effort, null, day);
+function Funnel({ effort, day }: { effort: Effort; day: string | null }) {
   // An older day has no list of its own in Calls: its numbers are only numbers.
-  const list = (href: string) => (href === "/analysis/calls" ? null : href);
+  const links = tileLinks(effort, null, day);
   const [reached, interested, meetings, held] = (
     ["reached", "interested", "meetings"] as const
   )
@@ -297,7 +287,7 @@ function Funnel({
       value: calls,
       words: calls === 1 ? "call" : "calls",
       rate: null,
-      href: list(links.attempted),
+      href: links.attempted,
       Icon: Phone,
     },
     {
@@ -305,7 +295,7 @@ function Funnel({
       value: connected,
       words: "connected",
       rate: share(connected, known(effort.inbound) + known(effort.cold)),
-      href: list(links.connected),
+      href: links.connected,
       Icon: PhoneCall,
     },
     {
@@ -313,7 +303,8 @@ function Funnel({
       value: reached!,
       words: "leads reached",
       rate: null,
-      href: over ? null : list(links.connected),
+      // Leads, not calls: a lead called twice is two rows in Calls.
+      href: null,
       Icon: UserRoundCheck,
     },
     {
@@ -958,7 +949,7 @@ export function GrowthPhone({
           {(yesterday, on) => <Funnel effort={yesterday} day={on} />}
         </GrowthQuiet>
       ) : (
-        <Funnel effort={effort} day={of.day} over={over} />
+        <Funnel effort={effort} day={of.day} />
       )}
       {came}
       {effort.team && cards.length ? (
@@ -1121,7 +1112,7 @@ export function GrowthDesk({
             {(yesterday, on) => <Funnel effort={yesterday} day={on} />}
           </GrowthQuiet>
         ) : (
-          <Funnel effort={effort} day={null} over={over} />
+          <Funnel effort={effort} day={null} />
         )}
       </div>
       {came ? (
