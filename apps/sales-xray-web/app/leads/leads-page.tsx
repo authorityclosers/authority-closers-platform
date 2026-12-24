@@ -20,6 +20,7 @@
  * /leads#lead=<id> (ids only, after "#"); pull down to refresh.
  */
 
+import { LeadComing } from "./lead-coming";
 import { leadSearchCommands } from "./search-commands";
 import {
   ArrowDownWideNarrow,
@@ -466,8 +467,9 @@ const PipelineDashboard = late(
 // script before its first paint on a mid-range phone): the lead page and the
 // Team, Stages and Sources views load after the list.
 const loadLeadSheet = () => import("./lead-sheet");
-const LeadSheet = late(() =>
-  loadLeadSheet().then((module) => module.LeadSheet),
+const LeadSheet = late(
+  () => loadLeadSheet().then((module) => module.LeadSheet),
+  LeadComing,
 );
 const TeamView = late(
   () => import("./team-view").then((module) => module.TeamView),
