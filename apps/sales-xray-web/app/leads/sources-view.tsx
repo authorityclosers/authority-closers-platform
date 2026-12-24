@@ -5,14 +5,13 @@
  * Instagram, Google Ads (Continue with Google, owner 18 Oct: "done now") and
  * LinkedIn, each one row with its real logo, a
  * status and one action, and one line per connected Page under it (owner,
- * 18 Oct: proper icons and a cleaner layout). Files, sheets and website forms
- * sit behind one collapsed "Other ways to add leads"; technical details
- * appear only when asked for.
+ * 18 Oct: proper icons and a cleaner layout). A Google Sheet and the owner's own
+ * app or CRM have a card of their own beside them (other-sources.tsx); a file
+ * brought in once sits behind one collapsed row.
  */
 
 import {
   ChevronDown,
-  Copy,
   FileSpreadsheet,
   FlaskConical,
   Plus,
@@ -23,7 +22,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { everyWhileSeen } from "../ui/while-seen";
-import { Badge, Button, Field } from "../ui/kit";
+import { Badge, Button } from "../ui/kit";
 import {
   AppCard,
   AppCardSkeleton,
@@ -32,17 +31,14 @@ import {
   StatusPill,
 } from "./app-card";
 import { useAppConnect } from "./app-connect";
+import { ago, LeadsError, seedTestLeads } from "./leads-client";
 import {
-  addSource,
-  ago,
-  LeadsError,
-  readSources,
-  rotateSource,
-  seedTestLeads,
-  setSourceActive,
-  syncSource,
-  type SourceView,
-} from "./leads-client";
+  AppSourceCard,
+  GoogleByHand,
+  SheetCard,
+  useOtherSources,
+  type OtherSources,
+} from "./other-sources";
 import styles from "./leads.module.css";
 import formStyles from "./meta-forms.module.css";
 import { SpendSummary } from "./ad-spend";
@@ -280,7 +276,7 @@ export function googleLine(account: GoogleAccount): string {
   return parts.join(" · ");
 }
 
-function GoogleTile() {
+function GoogleTile({ others }: { others: OtherSources }) {
   const params = useSearchParams();
   const [status, setStatus] = useState<GoogleStatus | null>(null);
   const [note, setNote] = useState<string | null>(
@@ -355,17 +351,26 @@ function GoogleTile() {
     });
 
   const live = status?.accounts.filter((account) => account.active).length ?? 0;
+  const byHand = others.google.some((source) => source.active);
   return (
     <SourceRow
       kind="google"
       title="Google Ads"
-      text="Leads from your lead form ads, without copying anything."
+      text={
+        status && !status.configured
+          ? "Paste two values into your lead form and its leads arrive here."
+          : "Leads from your lead form ads, without copying anything."
+      }
       loading={status === null}
       status={
         !status ? null : failed ? (
           <StatusPill tone="warn">Didn&apos;t load</StatusPill>
         ) : !status.configured ? (
-          <StatusPill>Coming soon</StatusPill>
+          byHand ? (
+            <StatusPill tone="good">On, by hand</StatusPill>
+          ) : (
+            <StatusPill>Not connected</StatusPill>
+          )
         ) : live ? (
           <StatusPill tone="good">
             {live} account{live === 1 ? "" : "s"} on
@@ -402,6 +407,9 @@ function GoogleTile() {
         ) : null
       }
     >
+      {status && !failed ? (
+        <GoogleByHand others={others} only={!status.configured} />
+      ) : null}
       {status?.configured && status.accounts.length ? (
         <ul className={styles.pageList} aria-label="Google Ads accounts">
           {status.accounts.map((account) => (
@@ -703,143 +711,6 @@ function MetaTile() {
 
 /* ---------- Other ways (collapsed) ---------- */
 
-function CopyLine({ value, label }: { value: string; label: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <span className={styles.copy}>
-      <code>{value}</code>
-      <Button
-        variant="icon"
-        aria-label={`Copy ${label}`}
-        onClick={() =>
-          navigator.clipboard
-            .writeText(value)
-            .then(() => {
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1500);
-            })
-            .catch(() => undefined)
-        }
-      >
-        <Copy size={14} aria-hidden="true" />
-      </Button>
-      {copied ? <small role="status">Copied</small> : null}
-    </span>
-  );
-}
-
-const isGoogleAds = (source: SourceView) =>
-  source.kind === "webhook" && source.label.startsWith("Google Ads");
-
-function OtherSource({
-  source,
-  onChanged,
-}: {
-  source: SourceView;
-  onChanged: (next: SourceView | null, note?: string) => void;
-}) {
-  const [details, setDetails] = useState(!!source.token);
-  const [busy, setBusy] = useState(false);
-  const act = async (work: () => Promise<void>) => {
-    setBusy(true);
-    try {
-      await work();
-    } catch (reason) {
-      onChanged(
-        null,
-        reason instanceof LeadsError ? reason.message : "That didn't work.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-  const address = source.endpoint
-    ? isGoogleAds(source)
-      ? `${source.endpoint}/google-ads`
-      : source.endpoint
-    : null;
-  return (
-    <li className={styles.otherItem}>
-      <div className={styles.otherHead}>
-        <span>
-          <strong>{source.label}</strong> · {source.received} leads
-          {source.active ? null : <Badge>Off</Badge>}
-        </span>
-        <span className={styles.sourceActions}>
-          {source.kind === "sheet" && source.active ? (
-            <Button
-              disabled={busy}
-              onClick={() =>
-                act(async () => {
-                  const result = await syncSource(source.source_id);
-                  onChanged(
-                    null,
-                    `${result.created} new leads from the sheet.`,
-                  );
-                })
-              }
-            >
-              Sync
-            </Button>
-          ) : null}
-          {address ? (
-            <Button
-              variant="ghost"
-              onClick={() => setDetails((value) => !value)}
-            >
-              {details ? "Hide details" : "Setup details"}
-            </Button>
-          ) : null}
-          <Button
-            variant="ghost"
-            disabled={busy}
-            onClick={() =>
-              act(async () =>
-                onChanged(
-                  await setSourceActive(source.source_id, !source.active),
-                ),
-              )
-            }
-          >
-            {source.active ? "Switch off" : "Turn on"}
-          </Button>
-        </span>
-      </div>
-      {source.active && source.problem ? (
-        <p className={styles.error} role="status">
-          {source.problem}
-        </p>
-      ) : null}
-      {details && address ? (
-        <div className={styles.otherDetails}>
-          <CopyLine value={address} label="address" />
-          {source.token ? (
-            <span className={styles.secretOnce}>
-              Key, shown once: <CopyLine value={source.token} label="key" />
-            </span>
-          ) : (
-            <Button
-              disabled={busy}
-              onClick={() =>
-                act(async () => onChanged(await rotateSource(source.source_id)))
-              }
-            >
-              Show a new key
-            </Button>
-          )}
-          <p className={styles.hint}>
-            {isGoogleAds(source)
-              ? "In Google Ads: lead form → Export leads → Webhook. Paste the address and key, then Send test data."
-              : "Give these to whoever runs your website form. Each enquiry then lands here."}
-          </p>
-        </div>
-      ) : null}
-    </li>
-  );
-}
-
-type AddKind = "webhook" | "google_ads" | "sheet";
-
 function OtherWays({
   sandbox,
   onChanged,
@@ -851,56 +722,8 @@ function OtherWays({
   onImport: () => void;
   onImportGoogle?: () => void;
 }) {
-  const [sources, setSources] = useState<SourceView[] | null>(null);
-  const [fresh, setFresh] = useState<Record<string, SourceView>>({});
-  const [adding, setAdding] = useState<AddKind | null>(null);
-  const [url, setUrl] = useState("");
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // Open by itself while a connected sheet needs a look; a tap on the heading decides after.
-  const [open, setOpen] = useState(false);
-
-  const load = () =>
-    readSources()
-      .then((data) => {
-        const others = data.sources.filter((source) => source.kind !== "meta");
-        setSources(others);
-        if (others.some((source) => source.active && source.problem))
-          setOpen(true);
-      })
-      .catch(() => setSources([]));
-  useEffect(() => {
-    void load();
-  }, []);
-
-  const add = async () => {
-    if (!adding) return;
-    setBusy(true);
-    setNote(null);
-    try {
-      const made = await addSource(
-        adding === "sheet"
-          ? { kind: "sheet", label: "Google Sheet", sheet_url: url.trim() }
-          : {
-              kind: "webhook",
-              label:
-                adding === "google_ads"
-                  ? "Google Ads lead form"
-                  : "Website form",
-            },
-      );
-      setFresh((current) => ({ ...current, [made.source_id]: made }));
-      setAdding(null);
-      setUrl("");
-      await load();
-    } catch (reason) {
-      setNote(
-        reason instanceof LeadsError ? reason.message : "That didn't work.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const seed = async () => {
     setBusy(true);
@@ -918,97 +741,37 @@ function OtherWays({
   };
 
   return (
-    <details
-      className={styles.otherWays}
-      open={open}
-      onToggle={(event) => setOpen(event.currentTarget.open)}
-    >
-      <summary>
-        Other ways to add leads
+    <details className={styles.otherWays}>
+      <summary data-sx-feature="lead_sources_other_ways">
+        Bring in a file once
         <ChevronDown size={16} aria-hidden="true" />
       </summary>
       <div className={styles.otherBody}>
         <div className={styles.row}>
-          <Button onClick={onImport}>
+          <Button data-sx-feature="lead_sources_upload_file" onClick={onImport}>
             <FileSpreadsheet size={14} aria-hidden="true" />
             Upload a file
           </Button>
           {onImportGoogle ? (
-            <Button onClick={onImportGoogle}>
+            <Button
+              data-sx-feature="lead_sources_import_google"
+              onClick={onImportGoogle}
+            >
               <FileSpreadsheet size={14} aria-hidden="true" />
               Import from Google Sheet
             </Button>
           ) : null}
-          <Button onClick={() => setAdding("sheet")}>Google Sheet</Button>
-          <Button onClick={() => setAdding("webhook")}>Website form</Button>
-          <Button onClick={() => setAdding("google_ads")}>
-            Google Ads (by hand)
-          </Button>
           {sandbox ? (
-            <Button onClick={seed} disabled={busy}>
+            <Button
+              data-sx-feature="lead_sources_test_leads"
+              onClick={seed}
+              disabled={busy}
+            >
               <FlaskConical size={14} aria-hidden="true" />
               Add 25 test leads
             </Button>
           ) : null}
         </div>
-        {adding ? (
-          <div className={styles.form}>
-            {adding === "sheet" ? (
-              <Field
-                label="Google Sheet link"
-                hint='In the sheet: Share → "Anyone with the link" → Viewer.'
-              >
-                <input
-                  value={url}
-                  maxLength={500}
-                  placeholder="https://docs.google.com/spreadsheets/d/…"
-                  onChange={(event) => setUrl(event.target.value)}
-                />
-              </Field>
-            ) : (
-              <p className={styles.hint}>
-                {adding === "google_ads"
-                  ? "You'll get two values to paste into your Google Ads lead form."
-                  : "You'll get two values to give whoever runs your website form."}
-              </p>
-            )}
-            <div className={styles.row}>
-              <Button onClick={() => setAdding(null)}>Cancel</Button>
-              <Button variant="primary" onClick={add} disabled={busy}>
-                {busy
-                  ? adding === "sheet"
-                    ? "Connecting…"
-                    : "Creating…"
-                  : adding === "sheet"
-                    ? "Connect sheet"
-                    : "Create"}
-              </Button>
-            </div>
-          </div>
-        ) : null}
-        {sources?.length ? (
-          <ul className={styles.otherList}>
-            {sources.map((source) => (
-              <OtherSource
-                key={source.source_id}
-                source={{
-                  ...(fresh[source.source_id] ?? source),
-                  problem: source.problem,
-                }}
-                onChanged={(next, message) => {
-                  if (next)
-                    setFresh((current) => ({
-                      ...current,
-                      [next.source_id]: next,
-                    }));
-                  if (message) setNote(message);
-                  void load();
-                  onChanged();
-                }}
-              />
-            ))}
-          </ul>
-        ) : null}
         {note ? (
           <p className={styles.hint} role="status">
             {note}
@@ -1034,6 +797,7 @@ export function SourcesView({
   /** Import a Sheet picked in Google's Picker (Lead OS, 27 Oct 2026). */
   onImportGoogle?: () => void;
 }) {
+  const others = useOtherSources(onChanged);
   return (
     <div className={styles.sourcesGrid}>
       <section
@@ -1042,7 +806,9 @@ export function SourcesView({
       >
         <WebsitesCard />
         {withoutMeta ? null : <MetaTile />}
-        <GoogleTile />
+        <GoogleTile others={others} />
+        <SheetCard others={others} />
+        <AppSourceCard others={others} />
         <SourceRow
           kind="linkedin"
           title="LinkedIn"

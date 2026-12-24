@@ -29,14 +29,16 @@ export function useSideScroll<T extends HTMLElement>(
   useEffect(() => {
     const row = ref.current;
     if (!row) return;
-    const item = row.querySelector<HTMLElement>(selector);
-    // Past the edge: brought in with room to spare for the fade.
-    if (item && item.offsetLeft + item.offsetWidth > row.clientWidth)
-      row.scrollLeft =
-        item.offsetLeft + item.offsetWidth - row.clientWidth + 32;
-    // Before the edge, half out of view when it was tapped: back in the same way.
-    else if (item && item.offsetLeft < row.scrollLeft)
-      row.scrollLeft = Math.max(0, item.offsetLeft - 32);
+    const bringIn = () => {
+      const item = row.querySelector<HTMLElement>(selector);
+      if (!item) return;
+      const { offsetLeft: left, offsetWidth: width } = item;
+      const room = row.clientWidth;
+      // Past the edge: brought in with room to spare for the fade.
+      if (left + width > room) row.scrollLeft = left + width - room + 32;
+      // Before the edge, half out of view when it was tapped: back in the same way.
+      else if (left < row.scrollLeft) row.scrollLeft = Math.max(0, left - 32);
+    };
     const measure = () => {
       const less = row.scrollLeft > 1;
       const more = row.scrollLeft + row.clientWidth < row.scrollWidth - 1;
@@ -44,7 +46,12 @@ export function useSideScroll<T extends HTMLElement>(
         now.less === less && now.more === more ? now : { less, more },
       );
     };
-    const frame = requestAnimationFrame(measure);
+    // With the frame that draws it: measured inside the tap, the row laid the
+    // whole page out once more before anything showed.
+    const frame = requestAnimationFrame(() => {
+      bringIn();
+      measure();
+    });
     // The row and what it holds: its items grow with the text size and change
     // as counts arrive, which the row's own box never shows (Leads L1 judge,
     // 8 Nov 2026: at 130% "All Lea" was cut with no fade).

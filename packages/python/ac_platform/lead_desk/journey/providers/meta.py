@@ -61,6 +61,7 @@ SPEC: Final[Spec] = Spec(
 _NOT_NAME: Final[re.Pattern[str]] = re.compile(r"[^A-Za-z0-9 _.\-]+")
 _FBC: Final[re.Pattern[str]] = re.compile(r"^fb\.[0-9]\.[0-9]{10,13}\.[A-Za-z0-9_\-.~]{6,512}$")
 _FBP: Final[re.Pattern[str]] = re.compile(r"^fb\.[0-9]\.[0-9]{10,13}\.[0-9]{5,20}$")
+_EVENT_ID: Final[re.Pattern[str]] = re.compile(r"^[A-Za-z0-9-]{16,40}$")
 # Dialling codes to ISO countries (lower case, as Meta hashes them); longest first.
 DIAL: Final[dict[str, str]] = {
     "971": "ae",
@@ -162,6 +163,10 @@ def identity(lead: Lead) -> dict[str, Any] | None:
         if "fbc" not in who and "fbp" not in who:
             return None
         who["website"] = True
+        # The page's own Meta pixel told Meta of this lead under this id (websites.py).
+        shared = payload["website"].get("event_id")
+        if isinstance(shared, str) and _EVENT_ID.fullmatch(shared):
+            who["browser_event"] = shared
     return who
 
 
@@ -186,7 +191,11 @@ def body(
     return {
         "event_name": event_name,
         "event_time": int(at.timestamp()),
-        "event_id": event_id("meta", str(who["lead_ref"]), event_name),
+        # Meta keeps one of two events with the same name and id: the browser's "Lead" and
+        # this one are the same lead.
+        "event_id": who["browser_event"]
+        if event_name == "Lead" and who.get("browser_event")
+        else event_id("meta", str(who["lead_ref"]), event_name),
         "action_source": "system_generated",
         "user_data": user,
         "custom_data": {"event_source": "crm", "lead_event_source": meta_capi.CRM_NAME},

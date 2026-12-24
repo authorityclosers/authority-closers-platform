@@ -85,6 +85,14 @@ def test_website_leads_go_when_a_meta_ad_or_pixel_saw_the_visit() -> None:
     }
     assert "lead_id" not in body["user_data"]
     assert body["event_id"] == meta_capi.event_id(str(LEAD), "Lead")
+    # The page's own pixel told Meta first: the same id on "Lead", so Meta counts one.
+    shared = "3f2b8c1e-0000-4000-8000-1234567890ab"
+    seen.payload["website"]["event_id"] = shared
+    told = meta.identity(seen)
+    assert told is not None
+    assert meta.body(told, event_name="Lead", at=CREATED)["event_id"] == shared
+    won = meta.body(told, event_name="Won", at=CREATED)["event_id"]
+    assert won == meta_capi.event_id(str(LEAD), "Won")
     # A website visit no Meta ad or pixel saw: Meta has nothing to learn from it.
     unseen = lead(source="webhook", payload={"website": {}, "attribution": {"gclid": "abcdefgh"}})
     assert meta.identity(unseen) is None

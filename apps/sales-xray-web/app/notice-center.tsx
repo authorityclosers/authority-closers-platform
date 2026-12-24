@@ -1127,8 +1127,10 @@ const watchTyping = (listener: () => void) => {
     document.removeEventListener("focusout", listener);
   };
 };
+// The box first: asking the window's width lays the page out, on every tap that
+// moves the focus.
 const typingOnPhone = () =>
-  window.innerWidth < 900 && Boolean(document.activeElement?.matches(TYPES));
+  Boolean(document.activeElement?.matches(TYPES)) && window.innerWidth < 900;
 const notTyping = () => false;
 
 /**

@@ -7,13 +7,15 @@
  * page takes over its place in the Back history when it comes (back-close.ts).
  */
 import { ArrowLeft, X } from "lucide-react";
-import { useLayoutEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
 
+import { useDesktopUi } from "../shell/calm/desktop-ui";
 import { useBackClose } from "../ui/back-close";
 import { Sheet } from "../ui/sheet";
 import styles from "./lead-coming.module.css";
 import { LeadOpeningSkeleton } from "./lead-opening-skeleton";
+import { readLeadAhead } from "./leads-client";
 
 let standing = 0;
 /** Is a lead's outline on screen now? Read while the real lead is first drawn,
@@ -33,6 +35,11 @@ export function LeadComing({
   leadId,
   onClose,
 }: Props) {
+  // The lead is read while its code comes or its page is drawn, not after.
+  const calm = useDesktopUi();
+  useEffect(() => {
+    if (leadId) readLeadAhead(leadId, calm);
+  }, [leadId, calm]);
   // Beside a computer's list the pane comes in its own place.
   if (inline || !leadId || typeof document === "undefined") return null;
   return framed === "sheet" ? (

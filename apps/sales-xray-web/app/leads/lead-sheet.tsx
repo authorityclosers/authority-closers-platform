@@ -331,6 +331,7 @@ import type { Commitment } from "../call-engine/call-data-client";
 import { MissReasons, NextTry } from "./not-connected";
 import { headerSource, sourceKind, SourceMark } from "./source-mark";
 import { mainPath, StageStepper } from "./stage-stepper";
+import { wallClock } from "./zone-clock";
 import { SteadyWord } from "./steady-word";
 import { LeadTagsLine } from "./tag-sheet";
 
@@ -799,29 +800,6 @@ const COMMON_DAY: TeamHours = {
   start: "09:30",
   end: "19:30",
 };
-
-/** A moment's wall clock in a time zone (the phone's own when none). */
-function wallClock(at: Date, timeZone?: string) {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      hourCycle: "h23",
-      year: "numeric",
-      month: "numeric",
-      day: "numeric",
-      hour: "numeric",
-      minute: "numeric",
-    })
-      .formatToParts(at)
-      .map((part) => [part.type, part.value]),
-  );
-  return {
-    year: Number(parts.year),
-    month: Number(parts.month),
-    day: Number(parts.day),
-    minutes: Number(parts.hour) * 60 + Number(parts.minute),
-  };
-}
 
 /** The moment a wall clock (a date, then minutes into it) is in a time zone. */
 function fromWallClock(

@@ -145,4 +145,59 @@ describe("a part whose code loads apart from its page", () => {
     await Part.load();
     expect(renderToString(<Part name="Asha" />)).toBe("<p>Room</p>");
   });
+
+  it("paints its place first where asked, then the part, once", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const frames: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((run) =>
+      frames.push(run),
+    );
+    try {
+      let drawn = 0;
+      const Part = late(
+        () =>
+          Promise.resolve(({ name }: { name: string }) => {
+            drawn += 1;
+            return <p>Sheet of {name}</p>;
+          }),
+        () => <p>Room</p>,
+        ({ name }) => name !== "beside",
+      );
+      await Part.load();
+      draw(<Part name="Asha" />);
+      // The tap's own frame: the big part is not drawn in it.
+      expect(host.textContent).toBe("Room");
+      expect(drawn).toBe(0);
+      act(() => frames.forEach((run) => run(0)));
+      expect(drawn).toBe(0);
+      act(() => void vi.advanceTimersByTime(0));
+      expect(host.textContent).toBe("Sheet of Asha");
+      // Another lead in the same place: no outline in between.
+      draw(<Part name="Ravi" />);
+      expect(host.textContent).toBe("Sheet of Ravi");
+      draw(null);
+      draw(<Part name="beside" />);
+      expect(host.textContent).toBe("Sheet of beside");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("comes though no frame does (the app out of sight)", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.spyOn(window, "requestAnimationFrame").mockReturnValue(1);
+    try {
+      const Part = late(
+        () => Promise.resolve(Sheet),
+        () => <p>Room</p>,
+        () => true,
+      );
+      await Part.load();
+      draw(<Part name="Asha" />);
+      act(() => void vi.advanceTimersByTime(300));
+      expect(host.textContent).toBe("Sheet of Asha");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

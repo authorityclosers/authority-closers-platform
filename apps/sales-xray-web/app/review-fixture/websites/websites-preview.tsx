@@ -8,6 +8,7 @@
  *   /review-fixture/websites                 three sites, one waiting, one paused
  *   /review-fixture/websites?state=empty     nothing connected yet
  *   /review-fixture/websites?state=waiting   Add website open, waiting for the first visit
+ *   /review-fixture/websites?state=why       the same, saying why it isn't connected
  *   /review-fixture/websites?state=seen      Add website open, "We saw your site"
  *   /review-fixture/websites?state=site      one site's sheet with its pages
  */
@@ -81,6 +82,12 @@ const SITES: Website[] = [
   site({
     site_id: "s1",
     blocked: 6,
+    tags: {
+      meta_pixel: "123456789012345",
+      google_analytics: null,
+      google_ads: "AW-123456789",
+      google_ads_label: null,
+    },
     pages: [
       page("/site-visit", "Book a site visit", 812, 1, 31, 27),
       page("/", "Fictional Homes · 2 and 3 BHK homes", 1460, 1, 12, 10),
@@ -133,7 +140,7 @@ function answer(state: string): Websites {
     now: at(0),
   };
   if (state === "empty") return { ...base, key: null, snippet: null };
-  if (state === "waiting") return base;
+  if (state === "waiting" || state === "why") return base;
   if (state === "seen")
     return {
       ...base,
@@ -163,6 +170,16 @@ function install(state: string) {
   window.fetch = async (input, init) => {
     const url = String(input instanceof Request ? input.url : input);
     const path = url.replace(/^https?:\/\/[^/]+/, "").split("?")[0];
+    if (path === "/v1/lead-desk/websites/check")
+      return new Response(
+        JSON.stringify({
+          host: "fictional-homes.example.com",
+          state: "no_line",
+          platform: "wix",
+          tag_manager: false,
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
     if (path.startsWith("/v1/lead-desk/websites")) {
       const body = path.endsWith("/test")
         ? { lead_id: null }
@@ -188,7 +205,7 @@ function Preview() {
   const state = useSearchParams().get("state") ?? "sites";
   useState(() => install(state));
   // Add website opened a minute ago; the "seen" site said hello since then.
-  const opened = state === "waiting" || state === "seen" ? OPENED : null;
+  const opened = ["waiting", "why", "seen"].includes(state) ? OPENED : null;
   return (
     <WorkspaceAccessContext.Provider
       value={{

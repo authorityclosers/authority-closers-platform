@@ -24,7 +24,7 @@ from sqlalchemy import delete, func, select, update
 
 from ac_platform.http.routes import RouteContext
 from ac_platform.lead_desk.models import Lead, LeadEvent, LeadSocialAccount, LeadSocialMessage
-from ac_platform.lead_desk.social import graph, inbox
+from ac_platform.lead_desk.social import graph, inbox, runner
 from ac_platform.lead_desk.social.http import install_social_http
 from tests.database.test_conversation_postgresql import postgres_harness as _postgres_harness
 from tests.database.test_conversation_postgresql import run
@@ -558,6 +558,52 @@ def test_messenger_and_instagram_conversations_and_comment_replies(
                         "first_reply",
                         "comment_reply",
                     )
+
+                # ----- the app stops right after Meta took one: never a second -----
+                halted = "2400000000000056"
+                await deliver(_dm("page", PAGE, halted, "m.in5", "hello"))
+                plain_send = FakeGraph.send
+
+                async def left_then_stopped(self: FakeGraph, *args: Any, **kwargs: Any) -> str:
+                    await plain_send(self, *args, **kwargs)
+                    raise RuntimeError("the app stopped")
+
+                monkeypatch.setattr(FakeGraph, "send", left_then_stopped)
+                with pytest.raises(RuntimeError):
+                    await runner.social_pass(
+                        setup.sessions, cfg, cast(Any, FakeGraph(cfg)), now=datetime.now(UTC)
+                    )
+                monkeypatch.setattr(FakeGraph, "send", plain_send)
+                for later in (timedelta(0), inbox.IN_FLIGHT + timedelta(minutes=1)):
+                    again_pass = await runner.social_pass(
+                        setup.sessions,
+                        cfg,
+                        cast(Any, FakeGraph(cfg)),
+                        now=datetime.now(UTC) + later,
+                    )
+                    assert again_pass["first"] == 0
+                assert [item.get("to") for item in FakeGraph.sent].count(halted) == 1
+                async with setup.sessions() as db:
+                    cut = await db.scalar(
+                        select(LeadSocialMessage).where(
+                            LeadSocialMessage.user_id == halted,
+                            LeadSocialMessage.direction == "out",
+                        )
+                    )
+                    assert cut is not None
+                    assert (cut.status, cut.error_code) == ("failed", inbox.INTERRUPTED)
+
+                # ----- two messages in one delivery from a new person: one first reply -----
+                quick = "2400000000000057"
+                both = _dm("page", PAGE, quick, "m.in6", "hello")
+                both["entry"][0]["messaging"] += _dm("page", PAGE, quick, "m.in7", "price?")[
+                    "entry"
+                ][0]["messaging"]
+                assert (await deliver(both))["messages"] == 2
+                await runner.social_pass(
+                    setup.sessions, cfg, cast(Any, FakeGraph(cfg)), now=datetime.now(UTC)
+                )
+                assert [item.get("to") for item in FakeGraph.sent].count(quick) == 1
 
                 # ----- taking a message back removes its words -----
                 taken = _dm("page", PAGE, newcomer, "m.in4", "")

@@ -369,3 +369,78 @@ def test_a_managers_sites_have_places_of_their_own(
             await setup.engine.dispose()
 
     run(exercise())
+
+
+def test_a_sites_tracking_codes_reach_its_own_pages_only(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    """A manager's IDs come with the hello of that site alone, live through a new key and are
+    gone when emptied; the lead keeps the id its page's own event had."""
+
+    async def exercise() -> None:
+        setup = await _setup(postgres_harness, tmp_path)
+        try:
+            await _organisation(setup)
+            settings = setup.settings.model_copy(update={"public_learner_tenant_id": uuid4()})
+            install_websites_http(
+                setup.app, RouteContext(settings, setup.require_actor, setup.sessions)
+            )
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=setup.app), base_url=ORIGIN
+            ) as client:
+                client.cookies.set(setup.settings.session_cookie_name, setup.token)
+                for address in ("fictionalclinic.example.com", "other.example.com"):
+                    card = (
+                        await client.post(
+                            f"{BASE}/websites", json={"address": address}, headers=WRITE
+                        )
+                    ).json()
+                site_id = next(
+                    s["site_id"] for s in card["sites"] if s["host"].startswith("fictional")
+                )
+
+                async def hello(key: str, site: str) -> Any:
+                    answer = await client.post(
+                        f"{BASE}/site/hello", json={"k": key, "u": f"{site}/"}, headers=_from(site)
+                    )
+                    return answer.json()
+
+                assert await hello(card["key"], SITE) == {"ok": True, "site": "active"}
+                put = f"{BASE}/websites/{site_id}/tags"
+                script = await client.put(
+                    put, json={"meta_pixel": "<script>alert(1)</script>"}, headers=WRITE
+                )
+                assert script.status_code == 422 and "only digits" in script.json()["detail"]
+                saved = await client.put(
+                    put,
+                    json={"meta_pixel": "123456789012345", "google_ads": "AW-123456789/AbCdEfGh12"},
+                    headers=WRITE,
+                )
+                assert saved.status_code == 200, saved.text
+                tags = {"meta": "123456789012345", "ads": "AW-123456789", "label": "AbCdEfGh12"}
+                key = (await client.post(f"{BASE}/websites/key", headers=WRITE)).json()["key"]
+                assert key != card["key"]
+                assert await hello(key, SITE) == {"ok": True, "site": "active", "tags": tags}
+                assert "tags" not in await hello(key, "https://other.example.com")
+
+                shared = "3f2b8c1e-0000-4000-8000-1234567890ab"
+                sent = await client.post(
+                    f"{BASE}/site/lead", json=_lead(key, eid=shared), headers=_from(SITE)
+                )
+                assert sent.json()["received"] is True
+
+                # Paused, a site starts nothing; emptied, the codes are off.
+                status = f"{BASE}/websites/{site_id}/status"
+                await client.post(status, json={"status": "paused"}, headers=WRITE)
+                assert await hello(key, SITE) == {"ok": True, "site": "paused"}
+                await client.post(status, json={"status": "active"}, headers=WRITE)
+                emptied = await client.put(put, json={}, headers=WRITE)
+                assert emptied.status_code == 200
+                assert await hello(key, SITE) == {"ok": True, "site": "active"}
+            async with setup.sessions() as db:
+                lead = await db.scalar(select(Lead))
+            assert lead is not None and lead.payload["website"]["event_id"] == shared
+        finally:
+            await setup.engine.dispose()
+
+    run(exercise())

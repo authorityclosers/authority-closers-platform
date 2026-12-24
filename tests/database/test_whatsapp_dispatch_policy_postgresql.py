@@ -277,7 +277,7 @@ def test_policy_commands_and_all_send_origins(
                 )
                 assert result.status_code == 200, result.text
                 assert any(
-                    m["status"] == "failed" and "no WhatsApp message" in m["error"]
+                    m["status"] == "failed" and "sends to nobody" in m["error"]
                     for m in result.json()["messages"]
                     if m["direction"] == "out"
                 )

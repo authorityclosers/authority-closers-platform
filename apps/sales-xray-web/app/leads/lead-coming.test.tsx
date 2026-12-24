@@ -8,6 +8,7 @@ import { resetBackCloseForTests, useBackClose } from "../ui/back-close";
 import { late } from "../ui/late";
 import { Sheet } from "../ui/sheet";
 import { LeadComing, leadComingStands } from "./lead-coming";
+import { readLead, setAheadScope } from "./leads-client";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -71,7 +72,7 @@ it("beside a computer's list, and with no lead, nothing covers the page", () => 
 it("Leads and Home both show it while the lead's code comes", () => {
   for (const file of ["leads-page.tsx", "../dashboard/home-lead.tsx"])
     expect(readFileSync(join(__dirname, file), "utf8")).toMatch(
-      /const LeadSheet = late\([^;]*LeadComing,\s*\);/,
+      /const LeadSheet = late\([^;]*LeadComing,[^;]*\);/,
     );
 });
 
@@ -171,4 +172,36 @@ it("over Home the lead fills its outline's sheet, with no second rise", async ()
   } finally {
     delete (Element.prototype as Partial<Element>).animate;
   }
+});
+
+it("reads the lead while its outline stands, and the lead's page takes that answer", async () => {
+  const fetched = vi.fn(
+    async () =>
+      new Response(JSON.stringify({ lead: { lead_id: "lead-1" }, events: [] })),
+  );
+  vi.stubGlobal("fetch", fetched);
+  setAheadScope("someone");
+  try {
+    await act(async () =>
+      root.render(<LeadComing leadId="lead-1" onClose={vi.fn()} />),
+    );
+    expect(fetched).toHaveBeenCalledTimes(1);
+    expect((await readLead("lead-1")).lead.lead_id).toBe("lead-1");
+    expect(fetched).toHaveBeenCalledTimes(1);
+  } finally {
+    setAheadScope(null);
+    vi.unstubAllGlobals();
+  }
+});
+
+it("a tap on a row in Leads paints the outline before the lead is drawn; over Home the sheet rises as before", () => {
+  const page = readFileSync(join(__dirname, "leads-page.tsx"), "utf8");
+  expect(page).toMatch(
+    /const LeadSheet = late\([^;]*LeadComing,[^;]*\(\{ inline \}\) => !inline,\s*\);/,
+  );
+});
+
+it("the lead's page draws its outline where the tap's outline stood", () => {
+  const css = readFileSync(join(__dirname, "lead-page.module.css"), "utf8");
+  expect(css).toMatch(/\.body > \[data-outline\] \{\s*padding: 0;\s*\}/);
 });

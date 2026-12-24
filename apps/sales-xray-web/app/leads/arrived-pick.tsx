@@ -42,14 +42,17 @@ export function dayWords(day: string): string {
   });
 }
 
+// Made once: making one is the slow part, and Leads asks at every draw.
+const BUSINESS_DAY = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Kolkata",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
 /** A date input's day in the business timezone, shared with the desk API. */
 export function dayInput(back = 0, now: Date = new Date()): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Kolkata",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(now);
+  const parts = BUSINESS_DAY.formatToParts(now);
   const part = (type: string) => parts.find((p) => p.type === type)!.value;
   const at = new Date(
     `${part("year")}-${part("month")}-${part("day")}T00:00:00Z`,

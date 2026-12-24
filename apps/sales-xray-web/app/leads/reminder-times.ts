@@ -7,6 +7,8 @@
  * (reminder-time.tsx), so a time means the same everywhere.
  */
 
+import { wallClock } from "./zone-clock";
+
 export type ReminderPreset =
   | "m1"
   | "m2"
@@ -74,29 +76,6 @@ export function isReminderPreset(value: unknown): value is ReminderPreset {
   return REMINDER_PRESETS.some((item) => item.key === value);
 }
 
-/** A moment's date and minutes into its day, in a clock (the phone's when none). */
-function wall(at: Date, timeZone?: string) {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      hourCycle: "h23",
-      year: "numeric",
-      month: "numeric",
-      day: "numeric",
-      hour: "numeric",
-      minute: "numeric",
-    })
-      .formatToParts(at)
-      .map((part) => [part.type, part.value]),
-  );
-  return {
-    year: Number(parts.year),
-    month: Number(parts.month),
-    day: Number(parts.day),
-    minutes: Number(parts.hour) * 60 + Number(parts.minute),
-  };
-}
-
 /** The moment a wall clock shows a date and minutes, in a clock. */
 function fromWall(
   year: number,
@@ -108,7 +87,7 @@ function fromWall(
   const wanted = Date.UTC(year, month - 1, day, 0, minutes);
   let at = wanted;
   for (let round = 0; round < 2; round += 1) {
-    const seen = wall(new Date(at), timeZone);
+    const seen = wallClock(new Date(at), timeZone);
     at +=
       wanted - Date.UTC(seen.year, seen.month - 1, seen.day, 0, seen.minutes);
   }
@@ -130,7 +109,7 @@ export function morningIn(
   hours: OpeningHours = null,
 ): Date {
   const { minutes, zone } = openingClock(hours);
-  const today = wall(now, zone);
+  const today = wallClock(now, zone);
   return fromWall(today.year, today.month, today.day + days, minutes, zone);
 }
 

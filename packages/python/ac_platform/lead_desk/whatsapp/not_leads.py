@@ -135,6 +135,11 @@ async def _config(db: AsyncSession, tenant_id: UUID) -> dict[str, Any]:
     return dict(row.config or {}) if row is not None else {}
 
 
+async def country(db: AsyncSession, tenant_id: UUID) -> str:
+    """The workspace's country, for a number written without its code."""
+    return country_of(await _config(db, tenant_id))
+
+
 async def team_phones(db: AsyncSession, tenant_id: UUID, country: str) -> dict[str, str]:
     """Every active member's profile phone (normalised) and their name."""
     rows = (
@@ -169,7 +174,12 @@ async def ignored(db: AsyncSession, tenant_id: UUID) -> dict[str, Skip]:
 
 
 async def listed(db: AsyncSession, tenant_id: UUID, phone: str) -> bool:
-    return any(item["number"] == phone for item in entries(await _config(db, tenant_id)))
+    return phone in await listed_numbers(db, tenant_id)
+
+
+async def listed_numbers(db: AsyncSession, tenant_id: UUID) -> set[str]:
+    """The workspace's Not leads list, as ``+`` and digits."""
+    return {str(item["number"]) for item in entries(await _config(db, tenant_id))}
 
 
 async def skip_for(db: AsyncSession, tenant_id: UUID, phone: str) -> Skip | None:

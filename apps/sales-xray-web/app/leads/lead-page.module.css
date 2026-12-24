@@ -89,6 +89,12 @@
     );
 }
 
+/* While the lead opens: its outline stands where the tap's own outline stood
+   and where its cards will be, so nothing moves (as over Home, .leadOverPage). */
+.body > [data-outline] {
+  padding: 0;
+}
+
 /* The one Call, 12 dp above and below, on the page colour; the scroll ends
    above it, so nothing is ever under it. */
 .dock {

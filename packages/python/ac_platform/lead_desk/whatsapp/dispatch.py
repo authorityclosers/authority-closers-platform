@@ -26,6 +26,13 @@ MODES = frozenset({"MANUAL_ONLY", "DRY_RUN", "ALLOWLIST_ONLY", "LIVE"})
 E164 = re.compile(r"\+[1-9][0-9]{7,14}")
 KEY = "dispatch_policy"
 REASONS = frozenset({"test", "rollout", "incident", "review"})
+# What a held-back message keeps as its error (``reach.cause`` reads it back).
+STOPPED = "WhatsApp sends are stopped. Ask an admin before trying again."
+UNCLEAR = "Sends are paused. Ask an admin to check the send controls."
+TEST_ONLY = "Test only: no WhatsApp message was sent."
+PAUSED = "Sends are paused for this number. Check its send controls."
+PEOPLE_ONLY = "This number allows replies by people only."
+TEST_PHONES = "This number can send only to its saved test numbers."
 
 
 def enabled() -> bool:
@@ -68,18 +75,18 @@ def validate_allowlist(values: Sequence[str]) -> list[str]:
 
 def check(config: Mapping[str, Any] | None, *, to: str, automatic: bool) -> None:
     if stopped():
-        raise cloud.WhatsAppError("WhatsApp sends are stopped. Ask an admin before trying again.")
+        raise cloud.WhatsAppError(STOPPED)
     if not enabled():
         return
     if os.environ.get("AC_WHATSAPP_DISPATCH_POLICY_ON") != "1":
-        raise cloud.WhatsAppError("Sends are paused. Ask an admin to check the send controls.")
+        raise cloud.WhatsAppError(UNCLEAR)
     current = policy(config)
     if current["mode"] == "DRY_RUN":
-        raise cloud.WhatsAppError("Test only: no WhatsApp message was sent.")
+        raise cloud.WhatsAppError(TEST_ONLY)
     if current["paused"] or current["mode"] is None:
-        raise cloud.WhatsAppError("Sends are paused for this number. Check its send controls.")
+        raise cloud.WhatsAppError(PAUSED)
     if current["mode"] == "MANUAL_ONLY" and automatic:
-        raise cloud.WhatsAppError("This number allows replies by people only.")
+        raise cloud.WhatsAppError(PEOPLE_ONLY)
     if current["mode"] == "ALLOWLIST_ONLY":
         target = f"+{to}"
         # Validate persisted entries as well: malformed or old suffix lists never match.
@@ -87,7 +94,7 @@ def check(config: Mapping[str, Any] | None, *, to: str, automatic: bool) -> None
         if not E164.fullmatch(target) or target not in {
             value for value in entries if isinstance(value, str) and E164.fullmatch(value)
         }:
-            raise cloud.WhatsAppError("This number can send only to its saved test numbers.")
+            raise cloud.WhatsAppError(TEST_PHONES)
 
 
 async def guard(

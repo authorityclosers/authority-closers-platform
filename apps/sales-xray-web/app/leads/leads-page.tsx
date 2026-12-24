@@ -36,6 +36,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -470,6 +471,9 @@ const loadLeadSheet = () => import("./lead-sheet");
 const LeadSheet = late(
   () => loadLeadSheet().then((module) => module.LeadSheet),
   LeadComing,
+  // A tap on a row shows the lead's outline in that frame, the lead right after
+  // it. Beside a computer's list there is no outline to show.
+  ({ inline }) => !inline,
 );
 const TeamView = late(
   () => import("./team-view").then((module) => module.TeamView),
@@ -949,6 +953,9 @@ export function LeadsRoute({
     [contextKey],
   );
 
+  // Whose leads are read ahead, on every tab of Leads: said before a lead the
+  // page opens with asks for its own.
+  useLayoutEffect(() => setAheadScope(identity), [identity]);
   useEffect(() => {
     if (!authenticated) return;
     const controller = new AbortController();
@@ -968,10 +975,9 @@ export function LeadsRoute({
         // first lead, so they open on them (leads-client.ts readAhead).
         if (requested !== "all" && !readAhead.current && !savingData()) {
           readAhead.current = true;
-          setAheadScope(identity);
           // After the first rows are drawn: never ahead of the list's read.
           afterFirstPaint(() => {
-            likelyNext(next).forEach(readLeadAhead);
+            likelyNext(next).forEach((id) => readLeadAhead(id, calm));
             if (!calm) readNextAhead(toCallPipeline);
           });
         }

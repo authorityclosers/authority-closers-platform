@@ -26,6 +26,7 @@ from ac_platform.identity.models import Person
 from ac_platform.kernel.errors import DomainError
 from ac_platform.lead_desk import connected_apps as apps
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer, person_name
+from ac_platform.lead_desk.whatsapp.media import MediaStore
 from ac_platform.tenancy.models import Membership, Organisation
 
 PRIVATE = {"Cache-Control": "private, no-store", "Vary": "Cookie"}
@@ -41,6 +42,8 @@ class TestCommand(BaseModel):
     to: str | None = Field(default=None, max_length=32)
     number_id: UUID | None = None
     account_id: UUID | None = None
+    # WhatsApp: the automatic first message to the person's own phone.
+    first_message: bool = False
     send_reply: bool = False
     confirm: bool = False
     customer_id: str | None = Field(default=None, max_length=32)
@@ -152,6 +155,12 @@ def install_connected_apps_http(application: FastAPI, ctx: RouteContext) -> None
                     desk,
                     needs(command.page_id, "Pick a connected Page."),
                     needs(command.form_id, "Pick one of the Page's forms."),
+                )
+            if app == "whatsapp" and command.first_message:
+                return await apps.test_first_message(
+                    desk,
+                    command.number_id,
+                    store=MediaStore(settings.sales_xray_storage_root),
                 )
             if app == "whatsapp":
                 return await apps.test_whatsapp(

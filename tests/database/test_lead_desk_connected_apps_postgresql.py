@@ -231,7 +231,10 @@ def test_connected_apps_health_and_real_tests(
                 assert leads["lastEvent"]["kind"] == "lead" and leads["nextPullAt"]
                 assert leads["tests"][0]["needs"] == ["pageId", "formId"]
                 assert found["whatsapp"]["state"] == "ready"
-                assert found["whatsapp"]["blockers"] == []
+                # Its first reply is on with no approved message: that is said, with the fix.
+                assert [item["page"] for item in found["whatsapp"]["blockers"]] == [
+                    "/settings/apps/whatsapp/replies"
+                ]
                 assert found["whatsapp"]["connect"] is None
                 assert "first reply" in found["whatsapp"]["connections"][0]["detail"]
                 assert found["messenger"]["lastEvent"]["kind"] == "message"
@@ -240,8 +243,8 @@ def test_connected_apps_health_and_real_tests(
                 assert found["google_ads"]["state"] == "not_set_up"
                 # Why, and what to do (ph1-55: "Not available here" alone).
                 assert found["google_ads"]["words"] == (
-                    "Google Ads lead forms aren't switched on in Sales XRay yet. Ask us, and"
-                    " we'll turn them on for you."
+                    "Signing in with Google isn't here yet. A lead form connects by hand: two"
+                    " values to paste, in Lead sources."
                 )
                 assert found["phone_calls"]["state"] == "not_connected"
                 assert found["ai_replies"]["state"] == "off"
@@ -689,7 +692,7 @@ def test_whatsapp_tests_respect_the_sending_number_templates_and_guard(
                     number.config = {"dispatch_policy": {"mode": "MANUAL_ONLY", "paused": True}}
                 paused = await send()
                 assert paused.json()["status"] == "failed"
-                assert "Sends are paused" in paused.json()["words"]
+                assert "This number is paused" in paused.json()["words"]
                 assert len(FakeCloud.sent) == 4
         finally:
             await setup.engine.dispose()
