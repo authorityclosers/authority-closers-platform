@@ -218,7 +218,7 @@ export function AddSheet({
   const [found, setFound] = useState<SiteCheck | null>(null);
   const [looking, setLooking] = useState(false);
   // The address opened from here and when: no hello a while after, and we look ourselves.
-  const [opened, setOpened] = useState<{ host: string; at: number } | null>(
+  const [opened, setOpened] = useState<{ address: string; at: number } | null>(
     null,
   );
   const [tested, setTested] = useState(false);
@@ -265,7 +265,7 @@ export function AddSheet({
   useEffect(() => {
     if (!open || !opened || seenId) return;
     const timer = setTimeout(
-      () => void look(opened.host, true),
+      () => void look(opened.address, true),
       Math.max(0, opened.at + LOOK_AFTER_MS - Date.now()),
     );
     return () => clearTimeout(timer);
@@ -318,7 +318,8 @@ export function AddSheet({
     window.open(target, "_blank", "noopener");
     const host = new URL(target).hostname;
     setFound(null);
-    setOpened({ host, at: Date.now() });
+    // The page they opened, not only its site: a landing page may be the one with the line.
+    setOpened({ address, at: Date.now() });
     setBusy(true);
     try {
       onData(await addWebsite(host));

@@ -65,10 +65,21 @@ export function findFile(folder) {
   return [...JSX, ...HTML].find((file) => existsSync(join(folder, file)));
 }
 
+/** An older line with this key: what the site's owner set on it (data-consent, data-forms)
+ *  stays. */
+function renewed(old, line, key, src) {
+  const kept = /(?<![\w-])data-key=(["'])[^"']*\1/;
+  if (!kept.test(old)) return line;
+  return old
+    .replace(kept, () => `data-key="${key}"`)
+    .replace(/(?<![\w-])src=(["'])[^"']*\1/, () => `src="${src}"`);
+}
+
 /** The file with the line in it: replaced where one is, else before </head> or </body>. */
 export function withLine(text, file, key, src = SCRIPT) {
   const line = lineFor(file, key, src);
-  if (OURS.test(text)) return text.replace(OURS, () => line);
+  if (OURS.test(text))
+    return text.replace(OURS, (old) => renewed(old, line, key, src));
   // A layout often has no <head> of its own: React lifts an async script there by itself.
   const ends = isJsx(file)
     ? ["</body>", "</head>", "</Head>"]
@@ -136,7 +147,7 @@ export async function main(args, { folder, ask, say }) {
     return 0;
   }
   say(`${OURS.test(text) ? "Replace the line" : "Add one line"} in ${named}:`);
-  say(`\n  ${lineFor(named, key, src)}\n`);
+  say(`\n  ${next.match(OURS)?.[0] ?? lineFor(named, key, src)}\n`);
   if (args.includes("--dry")) return 0;
   if (!args.includes("--yes")) {
     const answer = await ask("Write it? (y/n) ");

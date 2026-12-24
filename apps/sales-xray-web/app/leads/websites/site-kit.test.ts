@@ -44,6 +44,22 @@ it("puts the line in once, where every page gets it, and replaces an older one",
   expect(withLine("no page here", "index.html", KEY)).toBeNull();
 });
 
+it("a new key keeps what the site's own line says about consent and forms", async () => {
+  const { withLine } = await load("site-kit/npx/connect.mjs");
+  const line = (key: string) =>
+    `<script src="https://app.salesxray.in/sx.js" data-key="${key}" data-consent="wait" data-forms="marked" async></script>`;
+  const page = (key: string) => `<head>\n  ${line(key)}\n</head>\n`;
+  expect(withLine(page(KEY), "index.html", `${KEY}X`)).toBe(page(`${KEY}X`));
+  // A line without a key of its own is not one we know: ours takes its place.
+  expect(
+    withLine(
+      '<head><script src="https://app.salesxray.in/sx.js"></script></head>',
+      "index.html",
+      KEY,
+    ),
+  ).toContain(`data-key="${KEY}"`);
+});
+
 it("writes nothing without a key, a yes or a file of this folder", async () => {
   const { main } = await load("site-kit/npx/connect.mjs");
   const said: string[] = [];

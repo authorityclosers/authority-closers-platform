@@ -209,7 +209,7 @@ export function promptFor(id: BuilderId, line: Line): string {
     "",
     "Rules:",
     "- Keep the address and the data-key exactly as they are. The key is public, like a pixel ID: no environment variable is needed.",
-    "- If a line with /sx.js is already there, replace it. Never add a second one.",
+    "- If a line with /sx.js is already there, replace it, and keep a data-forms or data-consent it has. Never add a second one.",
     "- Don't change any form, its fields, its action or its handlers, and don't touch other tracking codes.",
     "- Don't add a package or any other script.",
     `- If the site has a Content-Security-Policy, allow ${origin} in script-src and connect-src. Change nothing else in it.`,

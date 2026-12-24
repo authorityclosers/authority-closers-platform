@@ -260,6 +260,25 @@ it("says why a site isn't connected, by itself after a while, and picks its buil
   expect(said(sheet.querySelector('[aria-checked="true"]'))).toBe("Shopify");
 });
 
+it("looks at the very page that was opened, not the home page", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(NOW) });
+  answers = [card()];
+  await act(async () => root.render(<WebsitesCard />));
+  await settle();
+  await press("Add website");
+  await type("Your site's address", "fictionalclinic.example.com/offer");
+  await press("Open site");
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(LOOK_AFTER_MS + 100);
+  });
+  await settle();
+  expect(calls).toContainEqual({
+    url: "/v1/lead-desk/websites/check",
+    method: "POST",
+    body: { address: "fictionalclinic.example.com/offer" },
+  });
+});
+
 it("one thing to copy: the line, a prompt, a command for code, or a message", async () => {
   const written = vi.fn(async () => undefined);
   vi.stubGlobal("navigator", { clipboard: { writeText: written } });
