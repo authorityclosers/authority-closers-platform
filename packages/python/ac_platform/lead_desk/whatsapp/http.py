@@ -162,6 +162,10 @@ class MissedLeadView(BaseModel):
     contacted: bool
     # They can be sent it by a person: a WhatsApp number and a recorded yes.
     ready: bool
+    # Only their yes to WhatsApp is missing.
+    needs_yes: bool = Field(alias="needsYes")
+    # Their message's id, the same for everyone who has the list open.
+    command_id: UUID | None = Field(alias="commandId")
     # The template's blanks for them: their first name and the business.
     values: list[str]
 
@@ -979,6 +983,8 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
                         reason=reach.REASONS[item.reason],
                         contacted=item.contacted,
                         ready=item.ready,
+                        needs_yes=item.needs_yes,
+                        command_id=item.command_id,
                         values=item.values,
                     )
                     for item in await reach.to_send(desk.db, row, items[: reach.LISTED])

@@ -3,6 +3,7 @@ greeted. PostgreSQL with Meta faked and fictional people."""
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -15,7 +16,13 @@ from sqlalchemy import select, update
 from ac_platform.http.routes import RouteContext
 from ac_platform.identity.models import Person
 from ac_platform.lead_desk import connected_apps
-from ac_platform.lead_desk.models import Lead, LeadWhatsAppMessage, LeadWhatsAppNumber
+from ac_platform.lead_desk.models import (
+    Lead,
+    LeadSocialAccount,
+    LeadSocialMessage,
+    LeadWhatsAppMessage,
+    LeadWhatsAppNumber,
+)
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer
 from ac_platform.lead_desk.whatsapp import cloud, inbox, not_leads
 from ac_platform.lead_desk.whatsapp.http import install_whatsapp_http
@@ -384,5 +391,221 @@ def test_a_test_of_the_first_message_goes_the_same_way_to_the_persons_own_phone(
         async with desk.setup.sessions() as db:
             kept = (await db.scalars(select(LeadWhatsAppMessage))).all()
             assert {(m.lead_id, m.auto) for m in kept} == {(None, None)}
+
+    _with_desk(postgres_harness, tmp_path, cfg, work)
+
+
+def test_a_test_never_costs_the_same_phone_its_first_message_as_a_new_lead(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg = _env(monkeypatch, tmp_path)
+
+    async def work(desk: Desk) -> None:
+        await desk.controls("LIVE")
+        await desk.replies(firstReply=EVERY)
+        async with desk.setup.sessions() as db, db.begin():
+            await db.execute(
+                update(Person)
+                .where(Person.id == desk.setup.state.person_id)
+                .values(whatsapp_number=OWN)
+            )
+        async with desk.setup.sessions() as db, db.begin():
+            await connected_apps.test_first_message(
+                LeadDesk(db, desk.viewer("owner")), None, api=_fake_api(cfg)
+            )
+        assert len(FakeCloud.sent) == 1
+        await desk.lead("Own Form", OWN)
+        assert await desk.greet() == 1
+        assert await desk.greet() == 0
+
+    _with_desk(postgres_harness, tmp_path, cfg, work)
+
+
+def test_the_missed_list_counts_and_sends_right(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg = _env(monkeypatch, tmp_path)
+
+    async def work(desk: Desk) -> None:
+        tenant = desk.setup.state.tenant_id
+        await desk.controls("ALLOWLIST_ONLY", [OWN])
+        await desk.replies(firstReply=EVERY)
+        asha = await desk.lead("Asha Example", "+919811100041")
+        await desk.greet()
+        silent = await desk.lead("No Phone", None, record={"email": "someone@example.test"})
+        social = await desk.lead("Page Example", None, source_ref="ig:2400000000000099")
+        early = datetime.now(UTC) - timedelta(days=2)
+        hour = datetime.now(UTC) - timedelta(hours=1)
+        async with desk.setup.sessions() as db, db.begin():
+            row = await db.get(LeadWhatsAppNumber, UUID(desk.number_id))
+            assert row is not None
+            first = {**row.config["first_reply"], "on_since": early.isoformat()}
+            row.config = {**row.config, "first_reply": {**first, "agreed_at": early.isoformat()}}
+            await db.execute(
+                update(Lead)
+                .where(Lead.id.in_([silent, social]))
+                .values(created_at=hour, received_at=hour)
+            )
+            page = LeadSocialAccount(
+                id=uuid4(),
+                tenant_id=tenant,
+                page_id="1400000000000099",
+                page_name="Fictional Homes",
+                token={},
+                config={},
+                status="active",
+                connected_by_person_id=desk.setup.state.person_id,
+                created_at=early,
+                updated_at=early,
+            )
+            db.add(page)
+            await db.flush()
+            db.add(
+                LeadSocialMessage(
+                    id=uuid4(),
+                    tenant_id=tenant,
+                    account_id=page.id,
+                    lead_id=social,
+                    channel="instagram",
+                    user_id="2400000000000099",
+                    direction="in",
+                    kind="text",
+                    body="Price?",
+                    status="received",
+                    created_at=hour,
+                )
+            )
+        await desk.controls("LIVE")
+
+        async def listed() -> dict[str, Any]:
+            path = f"{BASE}/whatsapp/numbers/{desk.number_id}/missed"
+            return {item["name"]: item for item in (await desk.client.get(path)).json()["leads"]}
+
+        # Someone who wrote on Instagram got their answer there: not missed.
+        rows = await listed()
+        assert set(rows) == {"Asha Example", "No Phone"}
+        # A yes helps only who has a number.
+        assert rows["Asha Example"]["needsYes"] is True
+        assert rows["No Phone"]["needsYes"] is False
+
+        await desk.client.post(
+            f"{BASE}/leads/{asha}/whatsapp/opt-in",
+            json={"commandId": str(uuid4()), "agreed": True, "how": "On the phone"},
+            headers=WRITE,
+        )
+        # Two managers with the list open, at the same moment: one message.
+        mine, theirs = (await listed())["Asha Example"], (await listed())["Asha Example"]
+        assert mine["ready"] is True
+        plain_send = FakeCloud.send_template
+
+        async def slow(self: FakeCloud, *args: Any, **kwargs: Any) -> str:
+            await asyncio.sleep(0.5)
+            return await plain_send(self, *args, **kwargs)
+
+        monkeypatch.setattr(FakeCloud, "send_template", slow)
+        answers = await asyncio.gather(
+            *(
+                desk.client.post(
+                    f"{BASE}/leads/{asha}/whatsapp",
+                    json={
+                        "commandId": item["commandId"],
+                        "numberId": desk.number_id,
+                        "template": "welcome_lead",
+                        "language": "en",
+                        "values": item["values"],
+                    },
+                    headers=WRITE,
+                )
+                for item in (mine, theirs)
+            )
+        )
+        assert [answer.status_code for answer in answers] == [200, 200]
+        assert len(FakeCloud.sent) == 1
+
+    _with_desk(postgres_harness, tmp_path, cfg, work)
+
+
+def test_two_managers_at_the_same_moment_send_one_message(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg = _env(monkeypatch, tmp_path)
+
+    async def work(desk: Desk) -> None:
+        await desk.controls("LIVE")
+        asha = await desk.lead("Asha Example", "+919811100051")
+        await desk.client.post(
+            f"{BASE}/leads/{asha}/whatsapp/opt-in",
+            json={"commandId": str(uuid4()), "agreed": True, "how": "On the phone"},
+            headers=WRITE,
+        )
+        plain_send = FakeCloud.send_template
+
+        async def slow(self: FakeCloud, *args: Any, **kwargs: Any) -> str:
+            await asyncio.sleep(0.5)
+            return await plain_send(self, *args, **kwargs)
+
+        monkeypatch.setattr(FakeCloud, "send_template", slow)
+        command = uuid4()
+
+        async def tap() -> UUID:
+            # Each manager's request is a session of its own.
+            async with desk.setup.sessions() as db, db.begin():
+                message = await inbox.send(
+                    LeadDesk(db, desk.viewer("owner")),
+                    cfg,
+                    _fake_api(cfg),
+                    asha,
+                    command_id=command,
+                    number_id=None,
+                    body=None,
+                    template="welcome_lead",
+                    language="en",
+                    values=["Asha"],
+                )
+                return message.id
+
+        first, second = await asyncio.gather(tap(), tap(), return_exceptions=True)
+        assert len(FakeCloud.sent) == 1
+        assert first == second
+
+    _with_desk(postgres_harness, tmp_path, cfg, work)
+
+
+def test_a_number_connected_again_no_longer_says_it_ended(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg = _env(monkeypatch, tmp_path)
+
+    async def work(desk: Desk) -> None:
+        await desk.controls("LIVE")
+        await desk.replies(firstReply=EVERY)
+
+        async def refused(code: str) -> None:
+            async with desk.setup.sessions() as db, db.begin():
+                db.add(
+                    LeadWhatsAppMessage(
+                        id=uuid4(),
+                        tenant_id=desk.setup.state.tenant_id,
+                        number_id=UUID(desk.number_id),
+                        wa_id="919811100061",
+                        direction="out",
+                        kind="template",
+                        status="failed",
+                        error_code=code,
+                        error_title="Refused",
+                        created_at=datetime.now(UTC),
+                    )
+                )
+
+        await refused("190")
+        assert [b["key"] for b in (await desk.number())["blocks"]] == ["connection"]
+        await desk.connect()
+        assert (await desk.number())["blocks"] == []
+        # What connecting doesn't cure is still said.
+        await refused("131042")
+        await desk.connect()
+        assert [b["key"] for b in (await desk.number())["blocks"]] == ["payment"]
+        await refused("190")
+        assert [b["key"] for b in (await desk.number())["blocks"]] == ["connection"]
 
     _with_desk(postgres_harness, tmp_path, cfg, work)

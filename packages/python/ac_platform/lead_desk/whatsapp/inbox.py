@@ -79,6 +79,7 @@ DEFAULT_CONFIG: Final[dict[str, Any]] = {
     "out_of_hours": {"on": False, "text": None},
 }
 MEDIA_RULES_LIMIT: Final[int] = 20
+CONNECTED_AT: Final[str] = "connected_at"  # in a number's config: when it was last connected
 # What an automatic message can fill in: the lead's first name and the business (auto_values).
 AUTO_BLANKS: Final[int] = 2
 TOO_MANY_BLANKS: Final[str] = (
@@ -238,6 +239,8 @@ async def connect_number(
     row.display_number = facts["display_number"]
     row.verified_name = facts["verified_name"] or None
     row.quality = facts["quality"] or None
+    # A refusal from before this connection says nothing about it (reach.blocks).
+    row.config = {**(row.config or {}), CONNECTED_AT: desk.now.isoformat()}
     row.updated_at = desk.now
     await desk.db.flush()
     if facts.get("on_app") == "yes":
@@ -967,6 +970,13 @@ async def send(
     parts = 0
     header_kind: str | None = None
     attached = await files.one(desk.db, desk.tenant_id, media_id) if media_id is not None else None
+    if not auto:
+        # The same request again while the first is still on its way waits for its answer.
+        await desk.db.execute(
+            select(
+                func.pg_advisory_xact_lock(func.hashtextextended(f"whatsapp-send:{command_id}", 0))
+            )
+        )
     seen = await desk.db.scalar(
         select(LeadEvent).where(
             LeadEvent.tenant_id == desk.tenant_id, LeadEvent.command_id == command_id
@@ -1643,11 +1653,17 @@ async def chatting(
     db: AsyncSession, tenant_id: UUID, phones: Collection[str], *, wrote_counts: bool = True
 ) -> set[str]:
     """Which of these WhatsApp ids have a chat with the workspace already, on whatever lead or
-    none (someone answered from the WhatsApp Business app). A message that failed is no chat.
-    ``wrote_counts`` off: only our own messages to them count."""
+    none (someone answered from the WhatsApp Business app). A message that failed is no chat,
+    nor is a test of a template (connected_apps.py): whoever tries their own form after it is
+    greeted like anyone. ``wrote_counts`` off: only our own messages to them count."""
     if not phones:
         return set()
-    spoke = LeadWhatsAppMessage.status != "failed"
+    a_test = and_(
+        LeadWhatsAppMessage.lead_id.is_(None),
+        LeadWhatsAppMessage.kind == "template",
+        LeadWhatsAppMessage.sent_by_person_id.is_not(None),
+    )
+    spoke = and_(LeadWhatsAppMessage.status != "failed", ~a_test)
     if not wrote_counts:
         spoke = and_(spoke, LeadWhatsAppMessage.direction == "out")
     return set(

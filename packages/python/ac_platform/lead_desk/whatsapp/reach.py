@@ -16,9 +16,9 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import Any, Final
-from uuid import UUID
+from uuid import UUID, uuid5
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.lead_desk import hours as work_hours
@@ -26,6 +26,7 @@ from ac_platform.lead_desk.models import (
     Lead,
     LeadDeskSettings,
     LeadEvent,
+    LeadSocialMessage,
     LeadWhatsAppMessage,
     LeadWhatsAppNumber,
 )
@@ -226,9 +227,29 @@ def policy_key(config: Mapping[str, Any] | None) -> str | None:
     return None
 
 
+def _moment(value: object) -> datetime | None:
+    """A time kept in a number's settings; None when there is none."""
+    try:
+        at = datetime.fromisoformat(str(value))
+    except ValueError:
+        return None
+    return at if at.tzinfo is not None else None
+
+
 async def _refused_by_meta(db: AsyncSession, row: LeadWhatsAppNumber) -> str | None:
     """ "payment" or "connection" when that was WhatsApp's last word on this number; a
-    message delivered since means it is cured."""
+    message delivered since means it is cured, and so does connecting the number again for
+    an ended connection."""
+    refusal = LeadWhatsAppMessage.error_code.regexp_match("^(131042|190|102|10|3|2..)$")
+    connected = _moment((row.config or {}).get(inbox.CONNECTED_AT))
+    if connected is not None:
+        refusal = and_(
+            refusal,
+            or_(
+                LeadWhatsAppMessage.error_code == "131042",
+                LeadWhatsAppMessage.created_at > connected,
+            ),
+        )
     newest = (
         await db.execute(
             select(LeadWhatsAppMessage.error_code, LeadWhatsAppMessage.status)
@@ -238,10 +259,7 @@ async def _refused_by_meta(db: AsyncSession, row: LeadWhatsAppNumber) -> str | N
                 LeadWhatsAppMessage.direction == "out",
                 or_(
                     LeadWhatsAppMessage.status.in_(("delivered", "read")),
-                    and_(
-                        LeadWhatsAppMessage.status == "failed",
-                        LeadWhatsAppMessage.error_code.regexp_match("^(131042|190|102|10|3|2..)$"),
-                    ),
+                    and_(LeadWhatsAppMessage.status == "failed", refusal),
                 ),
             )
             .order_by(LeadWhatsAppMessage.created_at.desc())
@@ -315,7 +333,9 @@ class Missed:
     reason: str
     contacted: bool
     ready: bool = False
+    needs_yes: bool = False
     values: list[str] = field(default_factory=list)
+    command_id: UUID | None = None
 
 
 def _since(rule: Mapping[str, Any], now: datetime) -> tuple[datetime, bool]:
@@ -327,11 +347,8 @@ def _since(rule: Mapping[str, Any], now: datetime) -> tuple[datetime, bool]:
     if rule.get("who") == "every_lead":
         marks.append(rule.get("agreed_at"))
     for mark in marks:
-        try:
-            at = datetime.fromisoformat(str(mark))
-        except ValueError:
-            continue
-        if at.tzinfo is not None:
+        at = _moment(mark)
+        if at is not None:
             start, known = max(start, at), True
     return start, known
 
@@ -358,8 +375,9 @@ async def _said_no(db: AsyncSession, tenant_id: UUID, lead_ids: Sequence[UUID]) 
 
 async def missed(db: AsyncSession, row: LeadWhatsAppNumber, *, now: datetime) -> list[Missed]:
     """New leads this number should have greeted and didn't, newest first. Real leads only: no
-    test lead, import, old lead brought in late, or one in the Bin. Whoever wrote to us, got a
-    message since, said no, or may have got the message (a restart cut it off) isn't one."""
+    test lead, import, old lead brought in late, or one in the Bin. Whoever wrote to us (on
+    Messenger or Instagram too), got a message since, said no, or may have got the message (a
+    restart cut it off) isn't one."""
     rule = inbox.number_config(row)["first_reply"]
     if not rule["on"]:
         return []
@@ -386,6 +404,14 @@ async def missed(db: AsyncSession, row: LeadWhatsAppNumber, *, now: datetime) ->
         )
         .exists()
     )
+    on_social = (
+        select(LeadSocialMessage.id)
+        .where(
+            LeadSocialMessage.tenant_id == row.tenant_id,
+            LeadSocialMessage.lead_id == Lead.id,
+        )
+        .exists()
+    )
     never = (
         and_(
             Lead.created_at < now - inbox.FIRST_REPLY_WITHIN,
@@ -406,6 +432,7 @@ async def missed(db: AsyncSession, row: LeadWhatsAppNumber, *, now: datetime) ->
                 Lead.merged_into_id.is_(None),
                 Lead.source.in_(inbox.first_reply_sources(every)),
                 ~spoken,
+                ~on_social,
                 or_(tried, never) if never is not None else tried,
             )
             .order_by(Lead.created_at.desc())
@@ -464,7 +491,9 @@ async def to_send(
     db: AsyncSession, row: LeadWhatsAppNumber, items: Sequence[Missed]
 ) -> list[Missed]:
     """The same leads with what a person needs to send each one its message by hand: the
-    values, and whether the lead's own send would take it (``inbox.send`` checks again)."""
+    values, whether the lead's own send would take it (``inbox.send`` checks again) or only
+    their yes is missing, and the message's id: the same for everyone who has the list open,
+    until a try fails, so two people's taps are one message."""
     rule = inbox.number_config(row)["first_reply"]
     parts = next(
         (
@@ -480,16 +509,28 @@ async def to_send(
         lead = await db.get(Lead, item.lead_id)
         if lead is None:
             continue
-        ready = False
-        if (
-            parts is not None
-            and parts <= inbox.AUTO_BLANKS
-            and item.reason != "not_on_whatsapp"
-            and cloud.wa_id(lead.phone) is not None
-        ):
-            ready, _ = await inbox.opt_in_state(db, lead, rule)
-        values = inbox.auto_values(lead, business)[: parts or 0]
-        out.append(replace(item, ready=ready, values=values))
+        ready = needs_yes = False
+        if item.reason != "not_on_whatsapp" and cloud.wa_id(lead.phone) is not None:
+            agreed, _ = await inbox.opt_in_state(db, lead, rule)
+            ready = agreed and parts is not None and parts <= inbox.AUTO_BLANKS
+            needs_yes = not agreed
+        tries = await db.scalar(
+            select(func.count())
+            .select_from(LeadWhatsAppMessage)
+            .where(
+                LeadWhatsAppMessage.tenant_id == row.tenant_id,
+                LeadWhatsAppMessage.lead_id == lead.id,
+            )
+        )
+        out.append(
+            replace(
+                item,
+                ready=ready,
+                needs_yes=needs_yes,
+                values=inbox.auto_values(lead, business)[: parts or 0],
+                command_id=uuid5(lead.id, f"first-message:{row.id}:{tries}"),
+            )
+        )
     return out
 
 
