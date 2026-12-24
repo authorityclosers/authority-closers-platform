@@ -10,6 +10,7 @@ import {
   setAheadScope,
   type LeadRow,
 } from "./leads-client";
+import { announceWorkspaceChange } from "../workspace-change";
 
 const detail = (id: string) => ({
   lead: { lead_id: id, name: "priya shah" },
@@ -141,4 +142,25 @@ it("native evidence refresh bypasses and retires an older read-ahead result", as
   expect(fetchMock).toHaveBeenCalledTimes(2);
   expect((await readLead("a")).events[0].confirmation).toBe("call_log");
   expect(fetchMock).toHaveBeenCalledTimes(3);
+});
+
+it("the new layout's lead, read with its older marks, is asked for once too", async () => {
+  const fetchMock = network();
+  setAheadScope("me");
+  readLeadAhead("a", true);
+  await readLead("a", undefined, false, true);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(String(fetchMock.mock.calls[0][0])).toMatch(/older_marks=1$/);
+});
+
+it("nothing read ahead outlives a change of workspace, also one that is undone", async () => {
+  const fetchMock = network();
+  setAheadScope("me");
+  for (const stage of ["leaving", "arrived", "stayed"] as const) {
+    readLeadAhead("a");
+    announceWorkspaceChange(stage);
+    fetchMock.mockClear();
+    await readLead("a");
+    expect(fetchMock, stage).toHaveBeenCalledTimes(1);
+  }
 });
