@@ -3151,7 +3151,12 @@ class LeadDesk:
                 .where(*window)
             )
         ).one()
-        page = [*window, LeadEvent.kind == "call"] if calls else [*window]
+        # A number's own calls: like the number, none on a test lead (as a month's list).
+        page = (
+            [*window, LeadEvent.kind == "call", *await self._counted_leads()]
+            if calls
+            else [*window]
+        )
         if before is not None:
             page.append(LeadEvent.created_at < before)
         found: list[UUID] = []

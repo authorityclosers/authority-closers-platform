@@ -1,0 +1,93 @@
+/* lead-coming.tsx: the lead's page or sheet while its code is on its way. */
+.page {
+  position: fixed;
+  z-index: 29;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--sx-paper);
+  color: var(--sx-ink);
+}
+
+/* Over the app's bar and above the tab bar, as the real page (lead-page). */
+@media (min-width: 600px) {
+  .page {
+    z-index: 35;
+    bottom: calc(
+      var(--lx-bottom-nav-h, 0px) + env(safe-area-inset-bottom, 0px)
+    );
+  }
+}
+
+@media (min-width: 900px) {
+  .page {
+    z-index: 55;
+  }
+}
+
+.scrim {
+  position: fixed;
+  z-index: 1100;
+  inset: 0;
+  background: var(--sx-scrim);
+}
+
+.sheet {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  box-sizing: border-box;
+  height: 88vh;
+  max-width: 640px;
+  margin-inline: auto;
+  overflow: hidden;
+  border-radius: var(--sx-radius-xl) var(--sx-radius-xl) 0 0;
+  background: var(--sx-paper);
+  color: var(--sx-ink);
+}
+
+.bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-height: 56px;
+  padding: env(safe-area-inset-top, 0px) 4px 0;
+}
+
+.sheet .bar {
+  justify-content: flex-end;
+  padding: 0 4px;
+}
+
+.close {
+  display: grid;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--sx-ink);
+  cursor: pointer;
+}
+
+.close:focus-visible {
+  outline: 2px solid var(--sx-accent);
+  outline-offset: -2px;
+}
+
+.body {
+  min-width: 0;
+  padding: 8px 16px;
+}
+
+/* On a computer the lead's sheet comes from the side: no outline from below. */
+@media (min-width: 900px) {
+  .scrim {
+    display: none;
+  }
+}

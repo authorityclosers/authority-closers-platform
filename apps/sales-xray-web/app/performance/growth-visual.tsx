@@ -52,6 +52,7 @@ import {
   type MonthKey,
 } from "./growth-months";
 import type { Effort, SellerEffort, SideEffort } from "./performance-client";
+import { useStillNew } from "./still-new";
 import styles from "./growth-visual.module.css";
 
 /** The views in the order Growth shows them; a test or a choice reorders this. */
@@ -185,15 +186,23 @@ export function SpeedTile({ effort }: { effort: Effort }) {
 }
 
 /** What needs someone now: only real counts above zero. A team's overdue
- *  follow-ups are Home's own count (`overdue`); null while it is read. */
-export function attention(effort: Effort, overdue: Overdue = null) {
+ *  follow-ups are Home's own count (`overdue`), the leads still new their
+ *  list's (`newWaits`, useStillNew); null while one is read. */
+export function attention(
+  effort: Effort,
+  overdue: Overdue = null,
+  newWaits = false,
+) {
   const { inbound, cold } = effort;
   const rows: { key: NeedKey; value: number | null }[] = [
     {
       key: "late",
       value: overdue === "wait" ? null : (overdue ?? inbound.late + cold.late),
     },
-    { key: "backlog", value: inbound.backlog + cold.backlog },
+    {
+      key: "backlog",
+      value: newWaits ? null : inbound.backlog + cold.backlog,
+    },
     { key: "missed", value: inbound.missed_calls + cold.missed_calls },
     { key: "recordings", value: effort.missing_recordings },
   ];
@@ -343,33 +352,43 @@ export function tileLinks(
     if (outcome) params.set("outcome", outcome);
     return `/analysis/calls?${params}`;
   };
-  const all = "/analysis/calls";
+  // Null where Calls has no such list (an older day): a number, not a door to
+  // every call.
   return {
-    attempted: calls(day ?? month) ?? all,
-    connected: calls(day ?? month, "connected") ?? all,
+    attempted: calls(day ?? month),
+    connected: calls(day ?? month, "connected"),
     /** Null where Calls has no such list (a month, an older day). */
     missed: calls(day, "missed"),
     // Always today's: a recording is looked for on the day itself.
-    recordings: calls("today", "no_recording") ?? all,
-    talk: "/analysis/calls?sort=longest",
+    recordings: calls("today", "no_recording")!,
+    // The calls whose talk it adds up, as Home's Talk time opens them.
+    talk: calls(day ?? month, "connected"),
     interested: movedHref(daysOf(effort), "interested", "all", person),
     meetings: movedHref(daysOf(effort), "meetings", "all", person),
     held: movedHref(daysOf(effort), "held", "all", person),
   };
 }
 
-/** One tile: a link that looks like one, with a light tick on the phone. */
+/** One tile: a link that looks like one, with a light tick on the phone; with
+ *  no list to open, the same tile without its arrow. */
 function Tile({
   href,
   label,
   index,
   children,
 }: {
-  href: string;
+  href: string | null;
   label: string;
   index: number;
   children: ReactNode;
 }) {
+  if (!href)
+    return (
+      <div className={styles.tile} style={step(index)}>
+        <span className={styles.label}>{label}</span>
+        {children}
+      </div>
+    );
   return (
     <Link
       data-sx-feature="performance_growth_visual_tile"
@@ -417,7 +436,8 @@ export function PulseTiles({
     !effort.team && title ? (effort.sellers[0]?.person_id ?? null) : null;
   const links = tileLinks(effort, person, day);
   const overdue = useLate(effort, person, day);
-  const needs = attention(effort, overdue);
+  const still = useStillNew(effort, person);
+  const needs = attention(still.effort, overdue, still.waits);
   const over = isOver(effort);
   const sellers = [...effort.sellers].sort(
     (a, b) => sellerCalls(b) - sellerCalls(a),
@@ -497,21 +517,38 @@ export function PulseTiles({
             <ul className={styles.needs}>
               {needs.map(({ key, value }) => {
                 const { words, Icon } = NEEDS[key];
+                const said = (
+                  <>
+                    <Icon size={20} strokeWidth={1.9} aria-hidden="true" />
+                    <span>
+                      {key === "recordings" && effort.days !== 1
+                        ? `${words} today`
+                        : words}
+                    </span>
+                    <b>{value === null ? "–" : n(value)}</b>
+                  </>
+                );
+                // As on a phone: no list of these missed calls, no door to
+                // To Call with another count on it.
+                if (key === "missed" && !links.missed)
+                  return (
+                    <li key={key} data-need={key}>
+                      <div>{said}</div>
+                    </li>
+                  );
                 return (
                   <li key={key}>
                     <Link
                       data-sx-feature={`growth_needs_${key}`}
                       data-need={key}
-                      href={needHref(key, effort, { person, day, overdue })}
+                      href={needHref(key, still.effort, {
+                        person,
+                        day,
+                        overdue,
+                      })}
                       onClick={() => tick()}
                     >
-                      <Icon size={20} strokeWidth={1.9} aria-hidden="true" />
-                      <span>
-                        {key === "recordings" && effort.days !== 1
-                          ? `${words} today`
-                          : words}
-                      </span>
-                      <b>{value === null ? "–" : n(value)}</b>
+                      {said}
                       <ChevronRight size={16} aria-hidden="true" />
                     </Link>
                   </li>

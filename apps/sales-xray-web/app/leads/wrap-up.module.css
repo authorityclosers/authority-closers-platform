@@ -55,6 +55,11 @@
   color: var(--sx-ink);
 }
 
+/* It holds the keyboard between two steps; nothing on it is chosen then. */
+.screen:focus {
+  outline: none;
+}
+
 @media (min-width: 760px) {
   /* The page under the card blurred as well as dimmed, so the lead's own
      words beside the card don't read as part of it (v1.96 device polish:
@@ -647,7 +652,21 @@
   }
 }
 
-.saveRow > :only-child {
+/* A slow save: said over what is above Save, which keeps its place. */
+.slow {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  left: 0;
+  margin: 0;
+  padding: 8px var(--wrap-pad);
+  background: var(--wrap-bg);
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.saveRow > .save:first-child {
   grid-column: 1 / -1;
 }
 

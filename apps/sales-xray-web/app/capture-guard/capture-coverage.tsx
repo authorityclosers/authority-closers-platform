@@ -8,6 +8,7 @@ import {
 } from "react";
 import { CircleHelp, PhoneOff, RefreshCwOff } from "lucide-react";
 
+import { everyWhileSeen } from "../ui/while-seen";
 import { Panel } from "../ui/kit";
 import { useWorkspaceAccess } from "../workspace-access";
 import { CAPTURE_SETUP_PATH } from "../capture-setup/capture-setup-client";
@@ -218,10 +219,10 @@ function OwnCoverage({ visual }: { visual: boolean }) {
       }
     };
     void read();
-    const timer = setInterval(() => void read(), 60_000);
+    const stop = everyWhileSeen(() => void read(), 60_000);
     return () => {
       controller.abort();
-      clearInterval(timer);
+      stop();
     };
   }, []);
   // Someone who makes no calls has no recordings to look for: no card.

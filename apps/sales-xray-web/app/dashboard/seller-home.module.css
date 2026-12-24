@@ -3172,3 +3172,27 @@ a.nextName:active::after,
     display: none;
   }
 }
+
+/* A WebView without color-mix() (Chrome before 111) drops the whole colour it
+   stands in: what carries white words keeps its fill. */
+@supports not (color: color-mix(in oklab, red, blue)) {
+  .next a[class*="capsule"],
+  .next button[class*="capsule"],
+  .homeBand a[class*="capsule"],
+  .homeBand button[class*="capsule"] {
+    background: var(--lx-home-primary) !important;
+  }
+
+  .sideBadge {
+    background: var(--lx-danger);
+  }
+
+  .next[data-lead] > .nextFace,
+  .nextArt {
+    background: var(--lx-home-primary);
+  }
+
+  .next[data-lead][data-side="cold"] > .nextFace {
+    background: var(--lx-home-cold);
+  }
+}

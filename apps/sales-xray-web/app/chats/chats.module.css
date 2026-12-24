@@ -2927,3 +2927,18 @@
     clip-path: inset(50%);
   }
 }
+
+/* An Android WebView from before Chrome 108 does not know dvh: without a height
+   these grew past the screen, their buttons with them. */
+@supports not (height: 1dvh) {
+  .sheet {
+    max-height: min(86vh, 760px);
+  }
+  @media (max-width: 899.98px) {
+    .composeBox textarea,
+    .composeBox textarea:focus,
+    .composeBox textarea:focus-visible {
+      max-height: min(132px, 30vh);
+    }
+  }
+}

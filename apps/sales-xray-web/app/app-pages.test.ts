@@ -11,7 +11,6 @@ const APP = __dirname;
 const OUTSIDE = [
   // Before signing in, and the site's own pages.
   "/account-closed",
-  "/analysis/sample",
   "/apps",
   "/auth/complete",
   "/connect",

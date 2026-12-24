@@ -140,7 +140,8 @@ export function routeLoadingKind(pathname: string | null): RouteLoadingKind {
   if (under(route, "/review")) return "review";
   if (!isShellRoute(route)) return "plain";
   if (route === "/" || under(route, "/analysis/new")) return "new";
-  if (callIdFromPath(route) !== null) return "call";
+  if (callIdFromPath(route) !== null || under(route, "/analysis/sample"))
+    return "call";
   if (under(route, "/dashboard")) return "dashboard";
   if (under(route, "/growth")) return "growth";
   if (under(route, "/ask-dipak")) return "ask";

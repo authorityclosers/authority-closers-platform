@@ -19,6 +19,7 @@ import { displayName } from "../display-name";
 import { notify } from "../notice-center";
 import { ActionList, ActionRow, Avatar, Button, Field } from "../ui/kit";
 import { Sheet } from "../ui/sheet";
+import { SteadyWord } from "./steady-word";
 import styles from "./give-lead.module.css";
 import {
   LeadsError,
@@ -157,7 +158,7 @@ export function GiveLeadSheet({
             data-sx-feature="give_lead_sent"
             onClick={() => void give()}
           >
-            {busy ? "Giving…" : "Give lead"}
+            <SteadyWord busy={busy} rest="Give lead" going="Giving…" />
           </Button>
         </>
       }

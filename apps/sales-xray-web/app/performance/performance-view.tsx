@@ -480,7 +480,7 @@ export function PerformanceView({
             <Segmented
               data-sx-feature="performance_main_performance_for"
               telemetryValues={{ "1": "days_1", "7": "days_7", month: "month" }}
-              label="Performance for"
+              label="Growth for"
               value={isPastMonth(period) ? "month" : period}
               onChange={(key) => change(key as Period)}
               items={PERIODS.map(({ key, label }) => ({ key, label }))}
@@ -495,7 +495,7 @@ export function PerformanceView({
           <PerformanceLoading visual={visual} />
         ) : state.status === "error" || !effort ? (
           <p className={styles.quiet} role="alert">
-            {visual ? "Growth" : "Performance"} didn&apos;t load.{" "}
+            Growth didn&apos;t load.{" "}
             <button
               data-sx-feature="performance_main_try_again"
               type="button"

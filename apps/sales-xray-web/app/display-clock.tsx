@@ -60,6 +60,12 @@ function browserKey() {
 
 const subscribeToNothing = () => () => {};
 
+/** The day in India the server drew this page on; null where it drew none. */
+export function useServerDay(): string | null {
+  const server = useContext(DisplayDatesContext);
+  return server?.timeZone === INDIA_TIME ? server.today : null;
+}
+
 /** How this screen writes dates now (see above). */
 export function useDisplayDates(): DisplayDates {
   const server = useContext(DisplayDatesContext);

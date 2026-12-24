@@ -63,6 +63,8 @@ it("loads every place with its own outline, never New analysis", () => {
   expect(
     routeLoadingKind("/analysis/calls/0b6e7c52-3f0e-4a8e-9a55-2d4f1c9e8b10"),
   ).toBe("call");
+  // A report's own outline, not the list of calls.
+  expect(routeLoadingKind("/analysis/sample")).toBe("call");
   expect(routeLoadingKind("/prospects")).toBe("prospects");
   expect(
     routeLoadingKind("/prospects/0b6e7c52-3f0e-4a8e-9a55-2d4f1c9e8b10"),

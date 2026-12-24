@@ -250,3 +250,11 @@
     transition: none;
   }
 }
+
+/* A WebView without color-mix() (Chrome before 111) drops the whole colour it
+   stands in: the day looked at keeps its green. */
+@supports not (color: color-mix(in oklab, red, blue)) {
+  .tube[data-lit] {
+    background: var(--lx-home-primary);
+  }
+}

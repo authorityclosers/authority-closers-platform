@@ -63,6 +63,7 @@ import type { Effort, SellerEffort, SideEffort } from "./performance-client";
 import type { ListMoved } from "../leads/leads-client";
 import { daysOf, isPastMonth, movedHref } from "./growth-months";
 import { shortCount } from "./short-count";
+import { useStillNew } from "./still-new";
 
 const n = shortCount;
 const share = (part: number, whole: number) =>
@@ -269,19 +270,9 @@ function Fact({
 const stepRate = (part: number, whole: number) =>
   part && part <= whole ? share(part, whole) : null;
 
-function Funnel({
-  effort,
-  day,
-  over = false,
-}: {
-  effort: Effort;
-  day: string | null;
-  /** A month that is over: its leads reached are fewer than its calls. */
-  over?: boolean;
-}) {
-  const links = tileLinks(effort, null, day);
+function Funnel({ effort, day }: { effort: Effort; day: string | null }) {
   // An older day has no list of its own in Calls: its numbers are only numbers.
-  const list = (href: string) => (href === "/analysis/calls" ? null : href);
+  const links = tileLinks(effort, null, day);
   const [reached, interested, meetings, held] = (
     ["reached", "interested", "meetings"] as const
   )
@@ -296,7 +287,7 @@ function Funnel({
       value: calls,
       words: calls === 1 ? "call" : "calls",
       rate: null,
-      href: list(links.attempted),
+      href: links.attempted,
       Icon: Phone,
     },
     {
@@ -304,7 +295,7 @@ function Funnel({
       value: connected,
       words: "connected",
       rate: share(connected, known(effort.inbound) + known(effort.cold)),
-      href: list(links.connected),
+      href: links.connected,
       Icon: PhoneCall,
     },
     {
@@ -312,7 +303,8 @@ function Funnel({
       value: reached!,
       words: "leads reached",
       rate: null,
-      href: over ? null : list(links.connected),
+      // Leads, not calls: a lead called twice is two rows in Calls.
+      href: null,
       Icon: UserRoundCheck,
     },
     {
@@ -372,7 +364,8 @@ function Funnel({
 function Needs({ effort, day }: { effort: Effort; day: string | null }) {
   // Late and not called yet are how the leads stand now, not on a past day.
   const overdue = useLate(effort, null, day);
-  const rows = attention(effort, overdue).filter(
+  const still = useStillNew(effort, null, !day);
+  const rows = attention(still.effort, overdue, still.waits).filter(
     (row) => !day || (row.key !== "late" && row.key !== "backlog"),
   );
   if (!rows.length) return null;
@@ -407,7 +400,7 @@ function Needs({ effort, day }: { effort: Effort; day: string | null }) {
           <Link
             key={row.key}
             data-sx-feature={`growth_needs_${row.key}`}
-            href={needHref(row.key, effort, { day, overdue })}
+            href={needHref(row.key, still.effort, { day, overdue })}
             data-need={row.key}
             onClick={() => tick()}
           >
@@ -533,7 +526,12 @@ function callPairs(effort: Effort): Pair[] {
 /** What the calls led to and what is still waiting: Performance's other
  *  numbers, one tap away on Growth and open on Performance. A number still
  *  zero on both sides is named once, under the rows. */
-function morePairs(effort: EffortOf, past: boolean, late: Overdue) {
+function morePairs(
+  effort: EffortOf,
+  past: boolean,
+  late: Overdue,
+  newWaits: boolean,
+) {
   const leads = (query: Record<string, string>) => (side: "inbound" | "cold") =>
     leadsHref(side, {
       ...query,
@@ -603,6 +601,7 @@ function morePairs(effort: EffortOf, past: boolean, late: Overdue) {
           },
           {
             row: pair("Still new", effort, (day) => day.backlog, {
+              show: (value) => (newWaits ? "–" : n(value)),
               href: leads({ tab: "all", stage: "new" }),
             }),
             of: (day: SideEffort) => day.backlog,
@@ -687,19 +686,23 @@ export function SideGlass({
   const at = 328 * split;
   // The New layout's lists on a computer leave older leads out: its Overdue is
   // the Inbound list's own length.
+  // A team's number adds up its sellers: one with no seller yet is in the list.
+  const calm = useDesktopUi();
   const late = useOverdue(
-    useDesktopUi() && all && !past && effort.inbound.late > 0,
+    all && !past && (effort.team || (calm && effort.inbound.late > 0)),
     {
       who: effort.team ? "team" : (effort.person ?? "mine"),
       side: "inbound",
     },
   );
+  const still = useStillNew(effort, effort.person ?? null, all && !past);
   const more = morePairs(
     typeof late === "number"
-      ? { ...effort, inbound: { ...effort.inbound, late } }
-      : effort,
+      ? { ...still.effort, inbound: { ...still.effort.inbound, late } }
+      : still.effort,
     past,
     late,
+    still.waits,
   );
   return (
     <section className={styles.block} aria-labelledby="growth-sides">
@@ -946,7 +949,7 @@ export function GrowthPhone({
           {(yesterday, on) => <Funnel effort={yesterday} day={on} />}
         </GrowthQuiet>
       ) : (
-        <Funnel effort={effort} day={of.day} over={over} />
+        <Funnel effort={effort} day={of.day} />
       )}
       {came}
       {effort.team && cards.length ? (
@@ -1093,23 +1096,31 @@ export function GrowthDesk({
   // Nobody has called: one line and yesterday, no empty cards.
   const quiet = both(effort, "attempted") === 0;
   const over = isPastMonth(of);
+  // And no day to beat: a dial without a hand says what the line says. What
+  // waits and the line stand side by side, as low as they are.
+  const [alone, setAlone] = useState(false);
+  const line = quiet && (of !== "1" || alone);
+  const dial = !line || effort.inbound.first_call_minutes !== null;
   return (
     <div
       className={desk.desk}
       data-own={effort.team ? undefined : ""}
       data-quiet={quiet || undefined}
+      data-line={line && !dial ? "" : undefined}
     >
       <div className={desk.card} data-at="speed">
-        <SpeedDial minutes={effort.inbound.first_call_minutes} past={over} />
+        {dial ? (
+          <SpeedDial minutes={effort.inbound.first_call_minutes} past={over} />
+        ) : null}
         {over ? null : <Needs effort={effort} day={null} />}
       </div>
       <div className={desk.card} data-at="funnel">
         {quiet ? (
-          <GrowthQuiet period={of} team={effort.team}>
+          <GrowthQuiet period={of} team={effort.team} onLine={setAlone}>
             {(yesterday, on) => <Funnel effort={yesterday} day={on} />}
           </GrowthQuiet>
         ) : (
-          <Funnel effort={effort} day={null} over={over} />
+          <Funnel effort={effort} day={null} />
         )}
       </div>
       {came ? (

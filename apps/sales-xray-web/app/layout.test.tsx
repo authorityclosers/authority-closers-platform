@@ -8,6 +8,7 @@ vi.mock("next/font/local", () => ({
 
 import Layout from "./layout";
 import { themeInitScript } from "./lightbox/theme";
+import { oldWebViewScript } from "./old-webview";
 import { glassInitScript, themePreviewScript } from "./ui/look";
 
 afterEach(() => vi.unstubAllEnvs());
@@ -51,6 +52,13 @@ it("follows the phone's theme in production from the first paint, unless held li
   const held = await markup();
   expect(held).toContain('data-theme="light"');
   expect(held).not.toContain("sales-xray-theme-init");
+});
+
+it("gives an old Android WebView AbortSignal.any before the app starts", async () => {
+  // Without it a report's own reads stopped the whole screen (Chrome 100-115).
+  expect(await markup()).toContain(
+    `<script id="sales-xray-old-webview">${oldWebViewScript()}</script>`,
+  );
 });
 
 it("draws under phone notches and keeps zoom allowed (native-wrapper ready)", async () => {

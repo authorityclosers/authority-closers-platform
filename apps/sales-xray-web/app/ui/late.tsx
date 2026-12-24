@@ -27,8 +27,9 @@ export type LatePart<Props> = ((props: Props) => ReactElement | null) & Loads;
 
 export function late<Props extends object>(
   load: () => Promise<ComponentType<Props>>,
-  /** What holds the part's place until its code is here. */
-  Waiting: ComponentType | null = null,
+  /** What holds the part's place until its code is here; it gets the part's
+   *  own props, so it can offer the same way back. */
+  Waiting: ComponentType<Props> | null = null,
 ): LatePart<Props> {
   const none: Now<Props> = { Part: null, cause: null };
   let now = none;
@@ -64,7 +65,7 @@ export function late<Props extends object>(
     // The page's own error screen says it, with Try again (try-screen-again.ts).
     if (cause) throw cause;
     if (Part) return <Part {...props} />;
-    return Waiting ? <Waiting /> : null;
+    return Waiting ? <Waiting {...props} /> : null;
   }
   Late.load = begin;
   return Late;

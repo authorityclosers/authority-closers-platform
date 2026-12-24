@@ -70,8 +70,9 @@ export function eventText(event: LeadEvent): {
           ) ?? undefined,
       };
     case "result": {
+      // A date that has gone by is no longer what comes next.
       const next = event.next_action_at
-        ? ` · next ${when(event.next_action_at)}`
+        ? ` · ${new Date(event.next_action_at) < new Date() ? "follow-up was" : "next"} ${when(event.next_action_at)}`
         : "";
       return event.connected
         ? {

@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { everyWhileSeen } from "../ui/while-seen";
 import { Panel } from "../ui/kit";
 import { displayName } from "../display-name";
 import {
@@ -65,10 +66,10 @@ export function CaptureRates({ personId }: { personId?: string } = {}) {
         }
       });
     read();
-    const timer = setInterval(read, 60_000);
+    const stop = everyWhileSeen(read, 60_000);
     return () => {
       active = false;
-      clearInterval(timer);
+      stop();
     };
   }, []);
   if (rates)

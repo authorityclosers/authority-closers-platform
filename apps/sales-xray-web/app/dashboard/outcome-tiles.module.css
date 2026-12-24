@@ -876,3 +876,11 @@
     column-gap: 4px;
   }
 }
+
+/* A WebView without color-mix() (Chrome before 111) drops the whole colour it
+   stands in: the chosen period keeps its green. */
+@supports not (color: color-mix(in oklab, red, blue)) {
+  .periods > [role="group"] > span {
+    background: var(--lx-home-primary);
+  }
+}

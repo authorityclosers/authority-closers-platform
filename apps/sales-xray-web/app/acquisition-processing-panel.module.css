@@ -689,6 +689,13 @@
   }
 }
 
+/* A low window: the voice gives way, so the call's name stays in sight. */
+@media (min-width: 900px) and (max-height: 799.98px) {
+  .panel {
+    grid-template-rows: auto clamp(180px, 30vh, 240px) auto auto auto auto;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .menu,
   .swap > span,

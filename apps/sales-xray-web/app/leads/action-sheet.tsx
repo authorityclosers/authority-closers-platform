@@ -8,9 +8,16 @@
  */
 
 import { X } from "lucide-react";
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+} from "react";
 
 import { closeAsBack, useBackClose } from "../ui/back-close";
+import { closeToOpener, rememberOpener } from "../ui/focus-return";
 import styles from "./leads.module.css";
 
 export function ActionSheet({
@@ -37,10 +44,18 @@ export function ActionSheet({
     if (!dialog) return;
     if (open && !dialog.open) {
       openedAt.current = Date.now();
+      rememberOpener(dialog);
       dialog.showModal();
     }
-    if (!open && dialog.open) dialog.close();
+    if (!open && dialog.open) closeToOpener(dialog);
   }, [open]);
+  // Taken off the page while open: closed first, so focus goes back too.
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    return () => {
+      if (dialog?.open) closeToOpener(dialog);
+    };
+  }, []);
   return (
     <dialog
       ref={ref}

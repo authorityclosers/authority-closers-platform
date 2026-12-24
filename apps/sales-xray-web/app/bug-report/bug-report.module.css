@@ -663,3 +663,14 @@
     transition: none;
   }
 }
+
+/* An Android WebView from before Chrome 108 does not know dvh: without a height
+   these grew past the screen, their buttons with them. */
+@supports not (height: 1dvh) {
+  .markupFrame {
+    max-height: min(56vh, 560px);
+  }
+  .markupCanvas {
+    max-height: min(56vh, 560px);
+  }
+}

@@ -438,3 +438,11 @@
     animation: none;
   }
 }
+
+/* A WebView without color-mix() (Chrome before 111) drops the whole colour it
+   stands in: the main button keeps its fill. */
+@supports not (color: color-mix(in oklab, red, blue)) {
+  .box.box form > div > button[data-variant="primary"] {
+    background: var(--sx-accent);
+  }
+}

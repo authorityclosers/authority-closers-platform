@@ -37,6 +37,9 @@ const SHELL_ROUTES = new Set([
   "/analysis",
   "/analysis/new",
   "/analysis/calls",
+  // The sample report Home links to: without it a computer's side list lost
+  // Leads, Tasks and the company's name (24 Dec 2026).
+  "/analysis/sample",
   // Coaching keeps the signed-in session across navigation, so it opens
   // without re-checking the account (AUT-1678).
   "/coaching",
