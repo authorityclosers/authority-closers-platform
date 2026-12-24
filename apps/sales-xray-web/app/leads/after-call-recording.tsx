@@ -17,6 +17,7 @@ import {
   readPhoneReason,
   type Track,
 } from "./auto-capture-state";
+import { SteadyWord } from "./steady-word";
 import styles from "./wrap-up.module.css";
 
 /**
@@ -210,7 +211,11 @@ function RecordingControl({
             Choose Don&apos;t upload to keep this recording on your phone.
           </small>
           <button type="button" disabled={busy} onClick={() => void decline()}>
-            {busy ? "Stopping upload…" : "Don't upload"}
+            <SteadyWord
+              busy={busy}
+              rest="Don't upload"
+              going="Stopping upload…"
+            />
           </button>
         </>
       ) : null}
