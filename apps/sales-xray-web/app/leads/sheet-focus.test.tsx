@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { resetBackCloseForTests } from "../ui/back-close";
 import { Sheet } from "../ui/sheet";
+import { closeToOpener, rememberOpener } from "../ui/focus-return";
 import { ActionSheet } from "./action-sheet";
 
 (
@@ -94,3 +95,55 @@ it.each(["sheet", "action"] as const)(
     expect(document.activeElement?.textContent).toBe("More");
   },
 );
+
+/** Opened by its button, and once by the page itself. */
+function Alone() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        Notes
+      </button>
+      <div data-by-itself="" onClick={() => setOpen(true)} />
+      <Sheet open={open} title="Notes sheet" onClose={() => setOpen(false)}>
+        <button type="button" onClick={() => setOpen(false)}>
+          Done
+        </button>
+      </Sheet>
+    </>
+  );
+}
+
+it("opened by nothing on screen, it doesn't send focus to an earlier opener", async () => {
+  await act(async () => root.render(<Alone />));
+  await press("Notes");
+  await press("Done");
+  expect(document.activeElement?.textContent).toBe("Notes");
+  (document.activeElement as HTMLElement).blur();
+  await act(async () => {
+    document.querySelector<HTMLElement>("[data-by-itself]")!.click();
+    await vi.advanceTimersByTimeAsync(500);
+  });
+  await press("Done");
+  expect(document.querySelector("dialog[open]")).toBeNull();
+  expect(document.activeElement).toBe(document.body);
+});
+
+it("passes over an opener that can't take focus any more", () => {
+  host.innerHTML =
+    "<button>More</button><dialog><button>Row</button></dialog><dialog><button>Done</button></dialog>";
+  const [more, row, done] = host.querySelectorAll("button");
+  const [first, second] = host.querySelectorAll("dialog");
+  more.focus();
+  rememberOpener(first);
+  first.showModal();
+  row.focus();
+  rememberOpener(second);
+  second.showModal();
+  done.focus();
+  // The first sheet has closed since: its row is there, out of sight.
+  first.close();
+  row.focus = () => undefined;
+  closeToOpener(second);
+  expect(document.activeElement).toBe(more);
+});

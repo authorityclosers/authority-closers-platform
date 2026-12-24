@@ -11,6 +11,8 @@ const openers = new WeakMap<Element, HTMLElement[]>();
 /** Just before the dialog opens. */
 export function rememberOpener(dialog: HTMLElement) {
   const active = document.activeElement;
+  // Opened by nothing on screen: not back to what opened it another time.
+  openers.delete(dialog);
   if (!(active instanceof HTMLElement) || active === document.body) return;
   const around = active.closest("dialog");
   openers.set(dialog, [
@@ -37,8 +39,10 @@ export function closeToOpener(dialog: HTMLDialogElement) {
   }
   const now = document.activeElement;
   if (now && now !== document.body && !dialog.contains(now)) return;
-  openers
-    .get(dialog)
-    ?.find((item) => item.isConnected && !dialog.contains(item))
-    ?.focus({ preventScroll: true });
+  // The nearest one that can take it: a button may be off or out of sight now.
+  for (const item of openers.get(dialog) ?? []) {
+    if (!item.isConnected || dialog.contains(item)) continue;
+    item.focus({ preventScroll: true });
+    if (document.activeElement === item) return;
+  }
 }
