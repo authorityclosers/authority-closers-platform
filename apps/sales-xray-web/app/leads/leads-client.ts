@@ -7,8 +7,9 @@
  */
 
 import { withDisplayNames } from "../display-name";
-import { sendWrite } from "../sync/write-queue";
+import { sendWrite, writesNow } from "../sync/write-queue";
 import { earlyFetch, forgetSharedReads } from "../early-reads";
+import { onWorkspaceChange } from "../workspace-change";
 import { noteLeadMoved } from "./lead-moves";
 import type { Badge } from "./badge-client";
 import type { MeetingView, MoveOption } from "./pipeline/pipeline-client";
@@ -719,31 +720,54 @@ export const AHEAD_MS = 60_000;
 const AHEAD_MOST = 12;
 // A read ahead that failed: the opening reads for itself.
 const FAILED = Symbol("failed");
-const ahead = new Map<string, { at: number; p: Promise<unknown> }>();
+const ahead = new Map<
+  string,
+  { at: number; p: Promise<unknown>; stop: AbortController }
+>();
 let aheadScope: string | null = null;
+
+/** Nothing read ahead so far is shown; what is still on its way ends, so that
+ *  no later read joins it. */
+function dropAhead() {
+  for (const { stop } of ahead.values()) stop.abort();
+  ahead.clear();
+}
+/** Still as the lead is: not too old, and begun after the last change that
+ *  arrived, also one that had waited on this phone and went by itself. */
+const holds = (at: number) =>
+  Date.now() - at <= AHEAD_MS && at > writesNow().savedAt;
 
 /** Whose reads these are (person, session, workspace); a change drops them. */
 export function setAheadScope(scope: string | null) {
-  // Another person or workspace: nothing read for the last one is shared.
+  // Another person or workspace: nothing read for the last one is shared. The
+  // first one of a page's life has no last one: its own first answers stay.
   if (scope !== aheadScope) {
-    ahead.clear();
-    forgetSharedReads();
+    dropAhead();
+    if (aheadScope !== null) forgetSharedReads();
   }
   aheadScope = scope;
 }
+// A switch on its way, landed or undone: they were the other workspace's.
+onWorkspaceChange(() => {
+  dropAhead();
+  forgetSharedReads();
+});
 
 function readAhead(path: string) {
   if (!aheadScope) return;
   const known = ahead.get(path);
-  if (known && Date.now() - known.at <= AHEAD_MS) return;
+  if (known && holds(known.at)) return;
+  known?.stop.abort();
   while (ahead.size >= AHEAD_MOST) {
     const oldest = ahead.keys().next().value;
     if (oldest === undefined) break;
     ahead.delete(oldest);
   }
+  const stop = new AbortController();
   ahead.set(path, {
     at: Date.now(),
-    p: request<unknown>(path).catch(() => FAILED),
+    p: request<unknown>(path, { signal: stop.signal }).catch(() => FAILED),
+    stop,
   });
 }
 
@@ -751,7 +775,14 @@ function readAhead(path: string) {
 function takeAhead<T>(path: string, signal?: AbortSignal): Promise<T> | null {
   const known = ahead.get(path);
   ahead.delete(path);
-  if (!known || Date.now() - known.at > AHEAD_MS) return null;
+  if (!known) return null;
+  if (!holds(known.at)) {
+    known.stop.abort();
+    return null;
+  }
+  // It is the opened lead's own read from here: closed on a stuck line, it ends,
+  // so opening the lead again asks anew.
+  signal?.addEventListener("abort", () => known.stop.abort(), { once: true });
   return known.p.then((value) => {
     if (signal?.aborted)
       throw new DOMException("The read was cancelled.", "AbortError");
@@ -760,6 +791,9 @@ function takeAhead<T>(path: string, signal?: AbortSignal): Promise<T> | null {
 }
 
 const leadPath = (leadId: string) => `/leads/${encodeURIComponent(leadId)}`;
+/** As a lead's page asks for it: the new layout asks for the older marks too. */
+const openPath = (leadId: string, markOlder: boolean) =>
+  leadPath(leadId) + (markOlder ? "?older_marks=1" : "");
 
 function nextPath(skip?: string, pipeline?: string | null, fresh = false) {
   const query = new URLSearchParams();
@@ -770,9 +804,10 @@ function nextPath(skip?: string, pipeline?: string | null, fresh = false) {
   return asked ? `/next?${asked}` : "/next";
 }
 
-/** Start reading a lead's details now, for its sheet to take when it opens. */
-export function readLeadAhead(leadId: string) {
-  readAhead(leadPath(leadId));
+/** Start reading a lead's details now, for its sheet to take when it opens:
+ *  with `markOlder` as readLead's, or the sheet asks a second time. */
+export function readLeadAhead(leadId: string, markOlder = false) {
+  readAhead(openPath(leadId, markOlder));
 }
 
 /** Start reading Start calling's first lead now, in the pipeline To call shows. */
@@ -830,7 +865,7 @@ async function request<T>(
   const write = (init.method ?? "GET").toUpperCase() !== "GET";
   // A write may change any lead: nothing read ahead or shared is shown after it.
   if (write) {
-    ahead.clear();
+    dropAhead();
     forgetSharedReads();
   }
   const options: RequestInit = {
@@ -854,7 +889,8 @@ async function request<T>(
     if (write) {
       // A seller's entry stays on this phone until the server has it, and
       // goes again by itself (owner's P0, 24 Oct 2026: nothing lost).
-      const sent = await sendWrite(`${API}${path}`, options);
+      // Nor is one read ahead while it was on its way.
+      const sent = await sendWrite(`${API}${path}`, options).finally(dropAhead);
       if (sent.kind === "kept")
         throw new LeadsError(
           sent.onDevice ? KEPT_MESSAGE : HELD_MESSAGE,
@@ -1838,7 +1874,7 @@ export function readLead(
   fresh = false,
   markOlder = false,
 ) {
-  const path = leadPath(leadId) + (markOlder ? "?older_marks=1" : "");
+  const path = openPath(leadId, markOlder);
   if (fresh) ahead.delete(path);
   // Read ahead: taken as it lands (or read now, if that read failed).
   return (

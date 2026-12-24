@@ -30,6 +30,7 @@ import { resetBackCloseForTests } from "../ui/back-close";
 import { WorkspaceAccessContext } from "../workspace-access";
 import { HANDED_FOR_MS, takeHandedLead } from "./lead-handoff";
 import { handOverLink, linkWords } from "./lead-link";
+import { setAheadScope } from "./leads-client";
 import { LeadsRoute } from "./leads-page";
 import type { ServerLeads } from "./leads-seed";
 import { useLeadLink } from "./use-lead-link";
@@ -118,6 +119,7 @@ afterEach(async () => {
   host.remove();
   takeHandedLead();
   resetBackCloseForTests();
+  setAheadScope(null);
   vi.unstubAllGlobals();
 });
 
@@ -129,7 +131,19 @@ function Address({ next }: { next: string | null }) {
   return null;
 }
 
-const settle = () => act(() => new Promise((done) => setTimeout(done, 60)));
+const wait = (ms: number) =>
+  act(() => new Promise((done) => setTimeout(done, ms)));
+/** A lead's outline is painted first; the lead then takes its place. */
+const settle = async () => {
+  await wait(60);
+  for (
+    let tries = 0;
+    tries < 40 &&
+    document.querySelector('[data-sx-feature="leads_lead_coming_close"]');
+    tries += 1
+  )
+    await wait(25);
+};
 const show = async (address: string | null = null, there = true) => {
   await act(async () =>
     root.render(
@@ -281,6 +295,9 @@ it("opens the phone app's push over an open lead, and the same push twice", asyn
   expect(await arrive(ONE)).toEqual(["201"]);
   expect(await arrive(TWO)).toEqual(["202"]);
   expect(window.location.hash).toBe("");
+  // Its first read is still on its way and would be taken: forgotten, so that
+  // the second opening shows.
+  setAheadScope("again");
   expect(await arrive(ONE)).toEqual(["201"]);
 });
 
