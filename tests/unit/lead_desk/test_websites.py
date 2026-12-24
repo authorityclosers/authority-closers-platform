@@ -296,3 +296,57 @@ def test_a_lead_sent_again_counts_from_when_it_was_first_sent() -> None:
     assert websites.sent_at(int((AT + timedelta(hours=1)).timestamp() * 1000), AT) == AT
     assert websites.sent_at("yesterday", AT) == AT
     assert websites.sent_at(10**30, AT) == AT
+
+
+def test_tracking_codes_are_ids_and_never_script() -> None:
+    tags = websites.SiteTags
+    assert websites.clean_tags(tags()) == {}
+    assert websites.clean_tags(
+        tags(
+            meta_pixel=" 123456789012345 ",
+            google_analytics="g-ab12cd34ef",
+            google_ads="AW-123456789/AbC-D_efG12",
+        )
+    ) == {
+        "meta_pixel": "123456789012345",
+        "google_analytics": "G-AB12CD34EF",
+        "google_ads": "AW-123456789",
+        "google_ads_label": "AbC-D_efG12",
+    }
+    for bad in (
+        tags(meta_pixel="<script>alert(1)</script>"),
+        tags(meta_pixel="123456789012345');alert(1)//"),
+        tags(meta_pixel="12345"),
+        tags(google_analytics="GTM-ABC1234"),
+        tags(google_analytics="G-AB12&l=x"),
+        tags(google_ads="AW-123456789 x"),
+        tags(google_ads="AW-123456789", google_ads_label="a/b\"c'd<e>"),
+        tags(google_ads_label="AbC-D_efG12"),
+    ):
+        with pytest.raises(websites.DeskError) as refused:
+            websites.clean_tags(bad)
+        assert refused.value.status == 422
+
+
+def test_a_sites_codes_come_out_only_for_that_site_and_only_well_shaped() -> None:
+    config = {
+        "website": {
+            "key": "sxw_x",
+            "tags": {
+                "a.in": {"meta_pixel": "123456789012345", "google_ads": "x' onload='"},
+                "b.in": "broken",
+            },
+        }
+    }
+    assert websites.tags_of(config, "a.in") == {"meta_pixel": "123456789012345"}
+    assert websites.tags_of(config, "b.in") == {}
+    assert websites.tags_of(config, "c.in") == {}
+    assert websites.tags_of({"website": {"key": "sxw_x"}}, "a.in") == {}
+    assert websites.tags_of(None, "a.in") == {}
+
+
+def test_the_pages_event_id_is_kept_only_when_it_is_one() -> None:
+    good = "3f2b8c1e-0000-4000-8000-1234567890ab"
+    assert websites.event_id(good) == good
+    for bad in (None, 5, "", "short", "a" * 41, "<b>0123456789abcdef</b>"):
+        assert websites.event_id(bad) is None

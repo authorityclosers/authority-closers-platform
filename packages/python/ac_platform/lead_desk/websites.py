@@ -32,6 +32,11 @@ where the visit came from: the page, the referrer, the UTM tags and the ad click
   a few leads (``http/rate_limits.py``), each site at most ``SITE_LEADS_PER_WINDOW`` in
   ``SITE_WINDOW``, and a workspace's sites that no one added by hand together at most
   ``SEEN_SITES_LEADS_PER_WINDOW``.
+- **Tracking codes are IDs, never script.** A manager may give a site its own Meta pixel ID,
+  GA4 measurement ID and Google Ads conversion (``clean_tags``, each checked for its exact
+  shape, kept in the website source's config under the site's host). The script gets them
+  with the answer to its hello and starts them only when the page has none of its own. The
+  browser's lead event and the server's event for the same lead share one id (``event_id``).
 """
 
 from __future__ import annotations
@@ -153,6 +158,36 @@ _LINK = re.compile(r"(https?://|www\.|<\s*/?\s*[a-z]+[^>]*>)", re.IGNORECASE)
 ROLES: Final[frozenset[str]] = frozenset(
     {"name", "first_name", "last_name", "phone", "email", "company", "city", "message"}
 )
+
+
+# The ID a tracking platform shows its customer, and nothing else: the script puts these into
+# the platform's own address, so a value of any other shape is refused.
+TAG_SHAPES: Final[dict[str, tuple[re.Pattern[str], str]]] = {
+    "meta_pixel": (
+        re.compile(r"^[1-9][0-9]{12,16}$"),
+        "A Meta pixel ID is only digits, about 15 or 16 of them. Copy it from Events Manager.",
+    ),
+    "google_analytics": (
+        re.compile(r"^G-[A-Z0-9]{6,14}$"),
+        "A Google Analytics ID looks like G-AB12CD34EF.",
+    ),
+    "google_ads": (
+        re.compile(r"^AW-[0-9]{8,12}$"),
+        "A Google Ads ID looks like AW-123456789.",
+    ),
+    "google_ads_label": (
+        re.compile(r"^[A-Za-z0-9_-]{8,40}$"),
+        "The conversion label is the part after the / in Google Ads, like AbC-D_efG12.",
+    ),
+}
+# What the script calls each one in the answer to its hello.
+TAG_NAMES: Final[dict[str, str]] = {
+    "meta_pixel": "meta",
+    "google_analytics": "ga4",
+    "google_ads": "ads",
+    "google_ads_label": "label",
+}
+_EVENT_ID = re.compile(r"^[A-Za-z0-9-]{16,40}$")
 
 
 class WebsiteError(DeskError):
@@ -503,6 +538,11 @@ def resend_ref(host: str, phone: str | None, email: str | None, now: datetime) -
     return "web:" + hashlib.sha256(f"{host}|{phone or email}|{window}".encode()).hexdigest()[:40]
 
 
+def event_id(raw: object) -> str | None:
+    """The id the page's own lead event carried, so a platform told twice counts one."""
+    return raw if isinstance(raw, str) and _EVENT_ID.fullmatch(raw) else None
+
+
 def snippet(script_url: str, key: str) -> str:
     return f'<script src="{script_url}" data-key="{key}" async></script>'
 
@@ -562,6 +602,16 @@ class PageView(BaseModel):
     last_day: date
 
 
+class SiteTags(BaseModel):
+    """A site's own tracking codes: IDs only, each None until someone enters it."""
+
+    model_config = ConfigDict(extra="forbid")
+    meta_pixel: str | None = Field(default=None, max_length=80)
+    google_analytics: str | None = Field(default=None, max_length=80)
+    google_ads: str | None = Field(default=None, max_length=80)
+    google_ads_label: str | None = Field(default=None, max_length=80)
+
+
 class SiteView(BaseModel):
     site_id: UUID
     host: str
@@ -581,6 +631,7 @@ class SiteView(BaseModel):
     blocked: int
     rate: float | None
     pages: tuple[PageView, ...]
+    tags: SiteTags = SiteTags()
 
 
 class Websites(BaseModel):
@@ -605,6 +656,41 @@ class NewSite(BaseModel):
 class SiteStatus(BaseModel):
     model_config = ConfigDict(extra="forbid")
     status: Literal["active", "paused"]
+
+
+def clean_tags(given: SiteTags) -> dict[str, str]:
+    """The IDs as kept, or the plain reason one isn't an ID. ``AW-…/label`` pasted whole, as
+    Google shows it, fills both boxes."""
+    raw = {name: (getattr(given, name) or "").strip() for name in TAG_SHAPES}
+    if "/" in raw["google_ads"]:
+        raw["google_ads"], label = raw["google_ads"].split("/", 1)
+        raw["google_ads_label"] = raw["google_ads_label"] or label
+    for name in ("google_analytics", "google_ads"):
+        raw[name] = raw[name].upper()
+    found: dict[str, str] = {}
+    for name, (shape, words) in TAG_SHAPES.items():
+        if not raw[name]:
+            continue
+        if not shape.fullmatch(raw[name]):
+            raise DeskError(422, words)
+        found[name] = raw[name]
+    if "google_ads_label" in found and "google_ads" not in found:
+        raise DeskError(422, "Add the Google Ads ID (AW-…) the label belongs to.")
+    return found
+
+
+def tags_of(config: Mapping[str, Any] | None, host: str) -> dict[str, str]:
+    """A site's kept IDs, checked again on the way out."""
+    website = (config or {}).get("website")
+    kept = website.get("tags") if isinstance(website, Mapping) else None
+    mine = kept.get(host) if isinstance(kept, Mapping) else None
+    if not isinstance(mine, Mapping):
+        return {}
+    return {
+        name: mine[name]
+        for name, (shape, _) in TAG_SHAPES.items()
+        if isinstance(mine.get(name), str) and shape.fullmatch(mine[name])
+    }
 
 
 def _rate(fills: int, views: int) -> float | None:
@@ -664,6 +750,12 @@ class SiteBook:
         self.db.add(found)
         await self.db.flush()
         return found
+
+    async def key(self) -> str | None:
+        """The organisation's website key, for a manager; None before anyone started."""
+        self.desk._require_manager()
+        source = await self.source(create=False)
+        return str((source.config or {})["website"]["key"]) if source is not None else None
 
     async def read(self) -> Websites:
         self.desk._require_manager()
@@ -796,6 +888,7 @@ class SiteBook:
                     blocked=blocked,
                     rate=_rate(fills, views),
                     pages=tuple(pages.get(site.id, [])),
+                    tags=SiteTags(**tags_of(source.config if source else None, site.host)),
                 )
             )
         all_views = sum(site.views for site in shown if not site.test)
@@ -862,6 +955,34 @@ class SiteBook:
         site.updated_at = self.desk.now
         await self.db.flush()
 
+    async def _locked_source(self) -> LeadSource:
+        """The website source, held until this change is in: its config keeps the key and
+        every site's tracking codes, and two changes at once must not undo each other."""
+        made = await self.source(create=True)
+        assert made is not None
+        held: LeadSource | None = await self.db.scalar(
+            select(LeadSource)
+            .where(LeadSource.id == made.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        assert held is not None
+        return held
+
+    async def set_tags(self, site_id: UUID, given: SiteTags) -> None:
+        """This site's tracking codes, all at once; an empty box takes its code off."""
+        site = await self._site(site_id)
+        tags = clean_tags(given)
+        source = await self._locked_source()
+        website = dict((source.config or {})["website"])
+        kept = {k: v for k, v in dict(website.get("tags") or {}).items() if k != site.host}
+        if tags:
+            kept[site.host] = tags
+        website["tags"] = kept
+        source.config = {**(source.config or {}), "website": website}
+        source.updated_at = self.desk.now
+        await self.db.flush()
+
     async def remove(self, site_id: UUID) -> None:
         site = await self._site(site_id)
         site.status = "removed"
@@ -906,11 +1027,11 @@ class SiteBook:
 
     async def rotate(self) -> None:
         self.desk._require_manager()
-        source = await self.source(create=True)
-        assert source is not None
+        source = await self._locked_source()
         key = new_key()
         source.token_sha256 = key_hash(key)
-        source.config = {**(source.config or {}), "website": {"key": key}}
+        website = dict((source.config or {}).get("website") or {})
+        source.config = {**(source.config or {}), "website": {**website, "key": key}}
         source.updated_at = self.desk.now
         await self.db.flush()
 
@@ -1086,17 +1207,25 @@ async def _count_page(
     )
 
 
-async def hello(db: Any, body: Mapping[str, Any], origin: str | None) -> str:
-    """A page with the line was opened: the site is seen, the page counted. Returns the
-    site's state for the script ("active", "paused", "removed", "full")."""
+@dataclass(frozen=True, slots=True)
+class Greeting:
+    """What the script hears back: the site's state ("active", "paused", "removed", "full")
+    and, for an active site whose owner entered them, its tracking codes."""
+
+    state: str
+    tags: dict[str, str]
+
+
+async def hello(db: Any, body: Mapping[str, Any], origin: str | None) -> Greeting:
+    """A page with the line was opened: the site is seen, the page counted."""
     visit = read_visit(body, origin)
     source = await _source_for(db, visit.key)
     now = utcnow()
     site = await _site_for(db, source, visit.host, now)
     if site is None:
-        return "full"
+        return Greeting("full", {})
     if site.status == "removed":
-        return "removed"
+        return Greeting("removed", {})
     forms = body.get("f")
     forms = min(forms, 50) if isinstance(forms, int) and forms >= 0 else 0
     platform = platform_of(body.get("p"))
@@ -1121,7 +1250,8 @@ async def hello(db: Any, body: Mapping[str, Any], origin: str | None) -> str:
         db, site, visit.path, day=now.date(), now=now, title=visit.title, views=1, forms=forms
     )
     await db.flush()
-    return site.status
+    tags = tags_of(source.config, site.host) if site.status == "active" else {}
+    return Greeting(site.status, {TAG_NAMES[name]: value for name, value in tags.items()})
 
 
 @dataclass(frozen=True, slots=True)
@@ -1174,18 +1304,17 @@ async def file_lead(
     if contact.phone is None and contact.email is None:
         return Filed("no_contact")
     attribution = clean_attribution(body.get("a"), page=visit.page, title=visit.title)
-    record, mapping = record_of(
-        fields,
-        attribution=attribution,
-        website={
-            "host": visit.host,
-            "path": visit.path,
-            "form": _text(body.get("form"), 120),
-            "platform": platform_of(body.get("p")),
-            "user_agent": _text(body.get("ua"), 300),
-        },
-        host=visit.host,
-    )
+    website: dict[str, Any] = {
+        "host": visit.host,
+        "path": visit.path,
+        "form": _text(body.get("form"), 120),
+        "platform": platform_of(body.get("p")),
+        "user_agent": _text(body.get("ua"), 300),
+    }
+    shared = event_id(body.get("eid"))
+    if shared is not None:
+        website["event_id"] = shared
+    record, mapping = record_of(fields, attribution=attribution, website=website, host=visit.host)
     # The lead takes the phone and email the contact check chose, not just the first marked.
     for name, label in (("phone", contact.phone_label), ("email", contact.email_label)):
         if label is not None:

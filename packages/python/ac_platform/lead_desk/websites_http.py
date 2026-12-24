@@ -26,7 +26,7 @@ from ac_platform.http.auth import require_safe_origin
 from ac_platform.http.routes import RouteContext
 from ac_platform.identity.models import Person
 from ac_platform.kernel.errors import DomainError
-from ac_platform.lead_desk import websites
+from ac_platform.lead_desk import website_check, websites
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer, person_name
 from ac_platform.tenancy.models import Membership, Organisation
 
@@ -101,12 +101,14 @@ def install_websites_http(application: FastAPI, ctx: RouteContext) -> None:
         try:
             body = await _json(request, HELLO_MAX)
             async with ctx.sessions() as database, database.begin():
-                state = await websites.hello(database, body, origin)
+                said = await websites.hello(database, body, origin)
         except DeskError as error:
             return JSONResponse(
                 {"ok": False, "detail": str(error)}, status_code=error.status, headers=headers
             )
-        return JSONResponse({"ok": True, "site": state}, headers=headers)
+        # Tracking codes only where the site's owner entered some (IDs, already public).
+        tags = {"tags": said.tags} if said.tags else {}
+        return JSONResponse({"ok": True, "site": said.state, **tags}, headers=headers)
 
     @router.post("/site/lead", status_code=202)
     async def site_lead(request: Request) -> JSONResponse:
@@ -217,12 +219,31 @@ def install_websites_http(application: FastAPI, ctx: RouteContext) -> None:
             await book.add(command)
             return await book.read()
 
+    @router.post("/websites/check", response_model=website_check.SiteCheck)
+    async def check_website(
+        command: websites.NewSite, request: Request, response: Response
+    ) -> website_check.SiteCheck:
+        """Opens the site's own page once and says whether the line is on it, or why not."""
+        async with book_for(request, response, write=True) as book:
+            key = await book.key()
+        # Outside the database's hands: a slow website holds nothing here.
+        return await website_check.check(command.address, key=key, script_url=book.script_url)
+
     @router.post("/websites/{site_id}/status", response_model=websites.Websites)
     async def website_status(
         site_id: UUID, command: websites.SiteStatus, request: Request, response: Response
     ) -> websites.Websites:
         async with book_for(request, response, write=True) as book:
             await book.set_status(site_id, command.status)
+            return await book.read()
+
+    @router.put("/websites/{site_id}/tags", response_model=websites.Websites)
+    async def website_tags(
+        site_id: UUID, command: websites.SiteTags, request: Request, response: Response
+    ) -> websites.Websites:
+        """This site's Meta pixel, Google Analytics and Google Ads IDs."""
+        async with book_for(request, response, write=True) as book:
+            await book.set_tags(site_id, command)
             return await book.read()
 
     @router.delete("/websites/{site_id}", response_model=websites.Websites)

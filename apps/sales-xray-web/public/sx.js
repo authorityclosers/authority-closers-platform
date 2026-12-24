@@ -12,7 +12,14 @@
  *   form itself goes on exactly as before.
  * - Never sends passwords, card, OTP or identity-number fields, hidden fields or files.
  *
+ * - Only if the site's owner entered them in Sales XRay for this site: starts their own
+ *   Meta pixel, Google Analytics or Google Ads tag by its ID, unless the page already has
+ *   one, and tells it "a lead was sent" with a random id. Never who the lead is.
+ *
  * Options on the script tag: data-forms="marked" takes only forms marked data-sx.
+ * data-consent="wait" starts no tracking code until window.sx("consent", true). To call it
+ * before this file has loaded, put this first:
+ *   window.sx=window.sx||Object.assign(function(){sx.q.push(arguments)},{q:[]})
  * A form or area marked data-sx-off is never read. For a form that isn't a <form>, call
  * window.sx("lead", { name: "...", phone: "...", email: "..." }) when it is sent.
  * Add ?sx_check=1 to a page's address to see "connected" on the page; ?sx_debug=1 logs.
@@ -158,6 +165,197 @@
     var gcl = cookie("_gcl_aw");
     if (gcl && !last.gclid) last.gclid = gcl.split(".").slice(2).join(".");
     return { last: last, first: visitTags.first || null };
+  }
+
+  /* ---------- the owner's own tracking codes, by ID ---------- */
+
+  var SHAPES = {
+    meta: /^[1-9]\d{12,16}$/,
+    ga4: /^G-[A-Z0-9]{6,14}$/,
+    ads: /^AW-\d{8,12}$/,
+    label: /^[\w-]{8,40}$/,
+  };
+  var tags = {}; // what hello answered: nothing at all until the owner enters an ID
+  var on = {}; // per code: "ours" (started here), "own" (the page has one), "waits"
+  var consent = me.getAttribute("data-consent") !== "wait";
+
+  function layer() {
+    return Array.isArray(w.dataLayer) ? w.dataLayer : [];
+  }
+
+  // Google's consent mode, as the page's own banner set it. A "denied" for some regions
+  // only is Google's to judge (its tag knows the region); Meta's pixel waits for a yes.
+  function refused(name, strict) {
+    var state = "";
+    var somewhere = false;
+    layer().forEach(function (said) {
+      if (!said || said[0] !== "consent" || !said[2] || !said[2][name]) return;
+      if (said[1] === "default" && said[2].region) {
+        if (said[2][name] === "denied") somewhere = true;
+        return;
+      }
+      state = said[2][name];
+      if (said[1] === "update") somewhere = false;
+    });
+    return state === "denied" || (strict && somewhere);
+  }
+
+  function hasGoogle(prefix) {
+    var names = [prefix, "GT-"]; // GT- is Google's tag for several products at once
+    return names.some(function (start) {
+      return (
+        d.querySelector('script[src*="/gtag/js?id=' + start + '"]') ||
+        Object.keys(w.google_tag_manager || {}).some(function (name) {
+          return name.indexOf(start) === 0;
+        }) ||
+        layer().some(function (said) {
+          return (
+            said && said[0] === "config" && String(said[1]).indexOf(start) === 0
+          );
+        })
+      );
+    });
+  }
+
+  function load(src) {
+    var script = d.createElement("script");
+    script.async = true;
+    script.src = src;
+    d.head.appendChild(script);
+  }
+
+  function gtag() {
+    w.dataLayer = w.dataLayer || [];
+    w.dataLayer.push(arguments);
+  }
+
+  function startMeta() {
+    if (w.fbq || w._fbq || d.querySelector('script[src*="/fbevents.js"]'))
+      return "own";
+    var fbq = (w.fbq = function () {
+      if (fbq.callMethod) fbq.callMethod.apply(fbq, arguments);
+      else fbq.queue.push(arguments);
+    });
+    w._fbq = fbq;
+    fbq.push = fbq;
+    fbq.loaded = true;
+    fbq.version = "2.0";
+    fbq.queue = [];
+    load("https://connect.facebook.net/en_US/fbevents.js");
+    fbq("init", tags.meta); // no name, phone or email with it
+    fbq("trackSingle", tags.meta, "PageView");
+    return "ours";
+  }
+
+  function startGoogle(name, prefix) {
+    if (hasGoogle(prefix)) return "own";
+    if (on.ga4 !== "ours" && on.ads !== "ours") {
+      load("https://www.googletagmanager.com/gtag/js?id=" + tags[name]);
+      gtag("js", new Date());
+    }
+    gtag("config", tags[name]);
+    return "ours";
+  }
+
+  function start(name, storage, begin) {
+    if (!tags[name] || on[name] === "ours" || on[name] === "own") return;
+    on[name] =
+      !consent || refused(storage, name === "meta") ? "waits" : begin();
+  }
+
+  var listening = false;
+
+  function startTags() {
+    try {
+      start("meta", "ad_storage", startMeta);
+      start("ga4", "analytics_storage", function () {
+        return startGoogle("ga4", "G-");
+      });
+      start("ads", "ad_storage", function () {
+        return startGoogle("ads", "AW-");
+      });
+      var waits = Object.keys(on).some(function (name) {
+        return on[name] === "waits";
+      });
+      if (waits && !listening) {
+        // The answer to a consent banner is a click: look again just after one.
+        listening = true;
+        d.addEventListener("click", soon(startTags, 500), true);
+      }
+      log("tags", on);
+    } catch (e) {
+      log("tags", e);
+    }
+  }
+
+  function takeTags(given) {
+    Object.keys(SHAPES).forEach(function (name) {
+      var id = given && given[name];
+      if (!tags[name] && typeof id === "string" && SHAPES[name].test(id))
+        tags[name] = id;
+    });
+    startTags();
+  }
+
+  // One lead, one event: the same person again within half an hour keeps the first id.
+  function leadEvent(fields) {
+    if (
+      !consent ||
+      (on.meta !== "ours" && on.ga4 !== "ours" && on.ads !== "ours")
+    )
+      return null;
+    var who = 5381;
+    var contact = fields.filter(function (field) {
+      return field.r === "phone" || field.r === "email";
+    });
+    (contact.length ? contact : fields)
+      .map(function (field) {
+        return field.v.toLowerCase().replace(/[\s().-]/g, "");
+      })
+      .join("|")
+      .split("")
+      .forEach(function (letter) {
+        who = ((who * 33) ^ letter.charCodeAt(0)) >>> 0;
+      });
+    var last = store("sx_e");
+    if (last && last.w === who && Date.now() - last.at < 1800000)
+      return last.id;
+    var id =
+      w.crypto && w.crypto.randomUUID
+        ? w.crypto.randomUUID()
+        : (Math.random().toString(16) + Math.random().toString(16)).replace(
+            /[^a-f0-9]/g,
+            "",
+          ) + Date.now().toString(16);
+    store("sx_e", { w: who, at: Date.now(), id: id });
+    if (on.meta === "ours" && !refused("ad_storage", true))
+      w.fbq("trackSingle", tags.meta, "Lead", {}, { eventID: id });
+    if (on.ga4 === "ours")
+      gtag("event", "generate_lead", { send_to: tags.ga4, event_id: id });
+    if (on.ads === "ours" && tags.label)
+      gtag("event", "conversion", {
+        send_to: tags.ads + "/" + tags.label,
+        transaction_id: id,
+      });
+    return id;
+  }
+
+  function tagWords() {
+    var names = {
+      meta: "Meta pixel",
+      ga4: "Google Analytics",
+      ads: "Google Ads",
+    };
+    var states = {
+      ours: " is on.",
+      own: ": this page has its own, so ours stays off.",
+      waits: " waits for the visitor's consent.",
+    };
+    return Object.keys(on)
+      .map(function (name) {
+        return " " + names[name] + states[on[name]];
+      })
+      .join("");
   }
 
   /* ---------- which builder the site is on ---------- */
@@ -450,6 +648,14 @@
     if (text === lastSent.text && Date.now() - lastSent.at < 10000) return; // one press, two hooks
     lastSent = { at: Date.now(), text: text };
     var now = Date.now();
+    var event = null;
+    try {
+      // A bot's form is no lead: no event for it.
+      if (trap !== true && navigator.webdriver !== true)
+        event = leadEvent(fields);
+    } catch (e) {
+      log("event", e);
+    }
     var item = {
       id: Math.random().toString(36).slice(2) + now.toString(36),
       at: now,
@@ -470,6 +676,7 @@
         p: platform(),
       },
     };
+    if (event) item.body.eid = event;
     queue(function (waiting) {
       return waiting.concat([item]);
     });
@@ -571,11 +778,15 @@
       },
       function (status, answer) {
         log("hello", status, answer);
+        if (answer && answer.tags) takeTags(answer.tags);
         if (!CHECK) return;
         var site = answer && answer.site;
         if (status === 200 && site === "active")
           badge(
-            "Sales XRay is connected. Lead forms on this page: " + forms + ".",
+            "Sales XRay is connected. Lead forms on this page: " +
+              forms +
+              "." +
+              tagWords(),
             true,
           );
         else if (site === "paused")
@@ -661,9 +872,22 @@
       log("lead", e);
     }
   };
-  if (w.sx === undefined) {
+  // The page's consent banner says yes or no; a no stops every later event from here.
+  w.__salesXray.consent = function (yes) {
+    consent = yes === true;
+    if (on.meta === "ours") w.fbq("consent", consent ? "grant" : "revoke");
+    if (on.ga4 === "ours") w["ga-disable-" + tags.ga4] = !consent;
+    if (consent) startTags();
+  };
+  // Calls made before this file loaded wait in our own stand-in's list (see the top).
+  var early = w.sx && Array.isArray(w.sx.q) ? w.sx.q : null;
+  if (w.sx === undefined || early) {
     w.sx = function (command, data) {
       if (command === "lead") w.__salesXray.lead(data);
+      if (command === "consent") w.__salesXray.consent(data);
     };
+    (early || []).forEach(function (call) {
+      w.sx(call[0], call[1]);
+    });
   }
 })();
