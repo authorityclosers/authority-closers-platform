@@ -1987,14 +1987,21 @@ export function LeadsRoute({
     sort: more.sort,
     order: more.order,
   };
+  // A stage the address named wears a chip in the same row (kindPicked), and so
+  // does a pipeline: Clear takes them away too, as each chip's × does.
+  const kindOn = stageView && !!kindPicked(view, null, null, side);
+  const cleared = kindOn
+    ? { stage: OPENING_STAGE, more: { ...keptWork, view: "all" as const } }
+    : { stage: view, more: keptWork };
   const clearFilters = () => {
     setSellerOwner(null);
     setScopeChoice(null);
     setSearch("");
     setQuery("");
-    setMore(keptWork);
+    setMore(cleared.more);
     setOpenedWith(null);
-    writeListAddress(viewHref(view, pipeline, { more: keptWork }));
+    setPicked({ view: cleared.stage, at: addressKey, pipeline: null });
+    writeListAddress(viewHref(cleared.stage, null, { more: cleared.more }));
   };
   const tabs = [
     { key: "desk", label: "To call", count: toCall },
@@ -3103,12 +3110,12 @@ export function LeadsRoute({
               }
               onClearAll={() =>
                 applyView({
-                  stage: view,
+                  stage: cleared.stage,
                   pipeline: null,
                   who: defaultWho,
                   q: query,
                   // Clear resets the stage too, and keeps the sort (Leads part 03).
-                  more: keptWork,
+                  more: cleared.more,
                 })
               }
               sellers={stageView && view !== TEST ? sellersToPick : []}
