@@ -2359,11 +2359,14 @@ export function MyTasks({
   desk,
   side,
   team = false,
+  named = null,
 }: {
   desk: HomeDesk;
   side: FloorSide;
   /** On the Team Home, not the owner's own Me. */
   team?: boolean;
+  /** The lead the page's Next up already names: not said here again. */
+  named?: string | null;
 }) {
   // Late ones too, first and in red (owner, live bench, 11 Dec 2026: a task
   // past its time never showed on Home).
@@ -2377,7 +2380,8 @@ export function MyTasks({
           ),
           ...tasks,
         ];
-  const upcoming = nextFollowUps(desk.sides, side);
+  const planned = nextFollowUps(desk.sides, side);
+  const upcoming = planned.filter((lead) => lead.lead_id !== named);
   // Held here, not by the quiet line: tasks that land while one is being
   // written take the line away, never the sheet.
   const [adding, setAdding] = useState(false);
@@ -2407,7 +2411,7 @@ export function MyTasks({
           words={
             waiting
               ? null
-              : upcoming.length
+              : planned.length
                 ? "No tasks today"
                 : "No tasks or follow-ups today"
           }

@@ -102,7 +102,7 @@ it.each([false, true])(
     )!;
     expect(coverage).toBeDefined();
     const period = host.querySelector(
-      '[role="group"][aria-label="Performance for"]',
+      '[role="group"][aria-label="Growth for"]',
     );
     expect(period).not.toBeNull();
     expect(
@@ -164,6 +164,9 @@ it("reads the recordings at once, and shows them with the page's numbers", async
       </WorkspaceAccessContext.Provider>,
     ),
   );
+  // The older address, a past month's too, goes by the page's one name.
+  expect(host.querySelector("h1")?.textContent).toBe("Growth");
+  expect(host.textContent).not.toContain("Performance");
   const foot = () => host.querySelector("[data-growth-foot]")!;
   expect(asked.some((address) => address.endsWith("/coverage"))).toBe(true);
   expect(foot().getAttribute("data-growth-foot")).toBe("waits");

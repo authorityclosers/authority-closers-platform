@@ -69,13 +69,41 @@ const clock = (at: string | null): string => {
     : `${dayPart(when)} · ${timePart(when)}`;
 };
 
+/** How long since a moment, in one part: "45 min", "5 h", "3 days". */
+const since = (at: string): string => {
+  const minutes = Math.max(
+    1,
+    Math.floor((Date.now() - new Date(at).getTime()) / 60_000),
+  );
+  if (minutes < 60) return `${minutes} min`;
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} h`;
+  const days = Math.floor(minutes / (24 * 60));
+  return `${days} ${days === 1 ? "day" : "days"}`;
+};
+
+/** How late a promised time is: "5 h late". */
+const lateWords = (at: string | null) => (at ? `${since(at)} late` : "Late");
+
+/** Why a lead is urgent, in one tag: its follow-up is late, or a new enquiry
+ *  still waits for its first call. Null when it isn't: a Cold list waits on
+ *  nobody (leads/desk-view.tsx, waiting). */
+const urgentWords = (lead: LeadRow): string | null =>
+  !lead.overdue
+    ? null
+    : lead.next_action_at || lead.stage !== "new"
+      ? lateWords(lead.next_action_at)
+      : lead.side === "cold"
+        ? null
+        : `Waiting ${since(lead.created_at)}`;
+
 const leadHref = (id: string) => `/leads?lead=${id}`;
 
 function NextUp({ lead }: { lead: LeadRow | null }) {
   if (!lead) return null;
   const name = displayName(lead.name);
+  const urgent = urgentWords(lead);
   return (
-    <p className={styles.nextUp} data-late={lead.overdue ? "" : undefined}>
+    <p className={styles.nextUp} data-late={urgent ? "" : undefined}>
       <span className={styles.nextLabel}>Next up</span>
       <Link
         data-sx-feature="home_me_desk_next_name"
@@ -86,9 +114,12 @@ function NextUp({ lead }: { lead: LeadRow | null }) {
       </Link>
       <span className={styles.nextWhy}>
         {lead.why}
-        {lead.next_action_at ? ` · ${clock(lead.next_action_at)}` : ""}
+        {/* A late one's tag says the time: how long ago it was. */}
+        {lead.next_action_at && !urgent
+          ? ` · ${clock(lead.next_action_at)}`
+          : ""}
       </span>
-      {lead.overdue ? <span className={styles.tagLate}>Overdue</span> : null}
+      {urgent ? <span className={styles.tagLate}>{urgent}</span> : null}
       <Link
         data-sx-feature="home_me_desk_open_lead"
         className={styles.nextOpen}
@@ -128,7 +159,7 @@ function Row({ row, me }: { row: InboxRow; me: string | null }) {
           <small>{taskWho(task, me)}</small>
         </Link>
         <span className={row.late ? styles.tagLate : styles.tagTime}>
-          {row.late ? `Late · ${clock(row.at)}` : clock(row.at)}
+          {row.late ? lateWords(row.at) : clock(row.at)}
         </span>
         <Link
           data-sx-feature="home_me_desk_open"
@@ -143,6 +174,7 @@ function Row({ row, me }: { row: InboxRow; me: string | null }) {
   const lead = row.lead;
   const name = displayName(lead.name);
   const first = lead.stage === "new";
+  const urgent = urgentWords(lead);
   return (
     <li className={styles.row}>
       <span className={styles.rowIcon} data-kind="lead" aria-hidden="true">
@@ -154,16 +186,10 @@ function Row({ row, me }: { row: InboxRow; me: string | null }) {
         href={leadHref(lead.lead_id)}
       >
         <b>{name}</b>
-        <small>
-          {first ? "First call" : lead.why}
-          {/* The time stands once: here for a late one, else on the right. */}
-          {row.late && lead.next_action_at && !first
-            ? ` · ${clock(lead.next_action_at)}`
-            : ""}
-        </small>
+        <small>{first ? "First call" : lead.why}</small>
       </Link>
-      <span className={row.late ? styles.tagLate : styles.tagTime}>
-        {row.late ? "Overdue" : first ? "New" : clock(row.at) || "Due"}
+      <span className={urgent ? styles.tagLate : styles.tagTime}>
+        {urgent ?? (first ? "New" : clock(row.at) || "Due")}
       </span>
       <Link
         data-sx-feature="home_me_desk_open"
@@ -204,7 +230,7 @@ const SHOWN = 6;
 /** The inbox's rows, from what Home already read: the desk's queue on this
  *  side, its next planned follow-ups, and today's tasks with the late ones.
  *  The queue is the day's first leads of both sides, so a long Cold list can
- *  leave an Inbound lead out: the one Next up names is always here too. */
+ *  leave an Inbound lead out: the one Next up names is always in its tab. */
 function buildRows(
   side: Side,
   queue: LeadRow[],
@@ -260,18 +286,25 @@ const afterToday = (row: InboxRow) => {
   return when.getTime() > Date.now() && !sameDay(when);
 };
 
+/** A promised call whose time hasn't come yet. */
+const stillAhead = (lead: { next_action_at: string | null }) =>
+  timeOf(lead.next_action_at) > Date.now();
+
 /** What waits while a tab has no row to show: the day's queue holds only its
- *  first leads. Empty when nothing does. */
+ *  first leads. Empty when nothing does. Under Priority `named` is a first call
+ *  Next up already says, and `today` the follow-ups no card here shows. */
 function leftOut(
   tab: Tab,
   total: Record<Tab, number | "wait" | null>,
   today = 0,
+  named = false,
 ): string {
   const say = (count: number, one: string, end: string) =>
     `${count} ${one}${count === 1 ? "" : "s"} ${end} Open the full list to see ${count === 1 ? "it" : "them"}.`;
-  const first = Number(total.first) || 0;
+  const more = tab === "priority" && named;
+  const first = (Number(total.first) || 0) - (more ? 1 : 0);
   if ((tab === "first" || tab === "priority") && first > 0)
-    return say(first, "first call", "waiting.");
+    return say(first, more ? "more first call" : "first call", "waiting.");
   if (tab === "priority" && today > 0)
     return say(today, "follow-up", "due today.");
   if (tab !== "follow") return "";
@@ -313,13 +346,28 @@ function WorkInbox({
     tasks,
   );
   // What needs you today; a call promised for later waits under Follow-ups.
+  // Nothing is said twice: Next up right above names its lead, and Upcoming
+  // follow-ups below holds the calls still ahead.
+  const named = own?.next_lead ?? null;
+  const later = (own?.upcoming ?? []).filter(stillAhead);
+  const ahead = new Set(later.map((lead) => lead.lead_id));
+  const told = [
+    ...later.filter((lead) => lead.lead_id !== named?.lead_id),
+    ...(named && named.stage !== "new" ? [named] : []),
+  ].filter(
+    (lead) => lead.next_action_at && sameDay(new Date(lead.next_action_at)),
+  ).length;
+  const elsewhere = (row: InboxRow) =>
+    row.kind === "lead" &&
+    (row.lead.lead_id === named?.lead_id ||
+      (!row.late && ahead.has(row.lead.lead_id)));
   const priority = [
     ...follows.filter((row) => row.late),
     ...taskRows.filter((row) => row.late),
     ...firsts,
     // A task still to come stands in My tasks right below, not here too.
     ...follows.filter((row) => !row.late && !afterToday(row)),
-  ];
+  ].filter((row) => !elsewhere(row));
   const lists: Record<Tab, InboxRow[]> = {
     priority,
     first: firsts,
@@ -353,7 +401,14 @@ function WorkInbox({
   const shown = Math.min(rows.length, SHOWN);
   const count = total[tab];
   const unseen =
-    rows.length === 0 ? leftOut(tab, total, own?.counts?.follow_ups_today) : "";
+    rows.length === 0
+      ? leftOut(
+          tab,
+          total,
+          (own?.counts?.follow_ups_today ?? 0) - told,
+          named?.stage === "new",
+        )
+      : "";
   return (
     <section className={styles.inbox} aria-labelledby="me-inbox-title">
       <nav className={styles.tabs} aria-label="Work inbox">
@@ -414,6 +469,8 @@ function WorkInbox({
           </p>
         ) : unseen ? (
           <p className={styles.quiet}>{unseen}</p>
+        ) : rows.length === 0 && tab === "priority" && (named || told) ? (
+          <p className={styles.quiet}>Nothing else right now.</p>
         ) : rows.length === 0 && onOther && tab !== "tasks" ? (
           <p className={styles.quiet}>
             Nothing left on {SIDE_WORD[side]}.{" "}
@@ -629,7 +686,11 @@ export function MeDesk({
         />
         {desk ? (
           <div className={styles.pair}>
-            <MyTasks desk={desk} side={shown} />
+            <MyTasks
+              desk={desk}
+              side={shown}
+              named={own?.next_lead?.lead_id ?? null}
+            />
           </div>
         ) : null}
         {desk ? (

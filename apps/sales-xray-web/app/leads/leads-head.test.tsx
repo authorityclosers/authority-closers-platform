@@ -441,3 +441,28 @@ it("opens export, outreach and notes from the list's own menu", async () => {
   });
   expect(document.body.textContent).toContain("Outreach");
 });
+
+it("clears the stage an address named with the other filters", async () => {
+  // Growth's "Still new" opens this list; a day picked after it is a second chip.
+  const chips = () =>
+    [...host.querySelectorAll("button")]
+      .map((button) => button.getAttribute("aria-label") ?? "")
+      .filter((words) => /^Remove (stage )?filter /.test(words));
+  await goTo(
+    "tab=all&stage=new&side=inbound&since=2026-12-01&until=2026-12-20",
+  );
+  expect(chips()).toHaveLength(2);
+  expect(chips().join()).toContain("Remove stage filter");
+  const clear = [...host.querySelectorAll("button")].find(
+    (button) => button.textContent === "Clear",
+  )!;
+  await act(async () => clear.click());
+  const written = new URLSearchParams(window.location.search);
+  expect(written.get("stage")).toBeNull();
+  expect(written.get("since")).toBeNull();
+  // The tab the leads were on stays.
+  expect(written.get("view")).toBe("all");
+  await goTo(written.toString());
+  expect(chips()).toEqual([]);
+  expect(openList()).toBe("All Leads");
+});

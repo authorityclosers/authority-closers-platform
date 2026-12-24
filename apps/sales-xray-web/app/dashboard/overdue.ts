@@ -43,6 +43,26 @@ export function useOverdue(
   return read.value ?? (read.failed ? null : "wait");
 }
 
+/** The leads still at the first stage on one lead type, as the list Growth's
+ *  "Still new" opens counts them: a lead with no seller yet is in both. "wait"
+ *  until it is read, null where it isn't asked for or didn't come. */
+export function useStillNewCount(
+  asked: boolean,
+  who: string,
+  side: Side,
+): number | "wait" | null {
+  const fresh = useDesktopUi();
+  const scope = who === "team" || who === "mine" ? who : `team&owner=${who}`;
+  const path = `/leads?scope=${scope}${sideParam(side)}&view=all&stage=new${fresh ? "&fresh=1" : ""}&offset=${COUNT_ONLY}`;
+  const read = useHomeRead<number | null>(
+    asked ? `still-new:${path}` : `still-new:none:${side}`,
+    async (signal) =>
+      asked ? (await deskRequest<LeadPage>(path, { signal })).total : null,
+  );
+  if (!asked) return null;
+  return read.value ?? (read.failed ? null : "wait");
+}
+
 /** Your own open leads with a next step planned, on one lead type: the length
  *  of the New layout's Follow-ups list. "wait" until read, null if it failed. */
 export function useFollowUpCount(side: Side): number | "wait" | null {

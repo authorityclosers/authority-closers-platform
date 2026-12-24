@@ -49,6 +49,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ComponentProps,
   type CSSProperties,
   type ReactNode,
 } from "react";
@@ -2183,7 +2184,19 @@ function QuietLast({ last }: { last: LastDay }) {
   );
 }
 
-function FloorHero({
+/** A number under the ring and the calls it counts; an older day has no list
+ *  of its own calls, so there it is only a number (an anchor with no address,
+ *  in the same look). */
+function HeroNumber({
+  href,
+  ...rest
+}: { href: string | null } & Omit<ComponentProps<typeof Link>, "href">) {
+  if (href) return <Link href={href} {...rest} />;
+  return <a>{rest.children}</a>;
+}
+
+/** Exported for its test. */
+export function FloorHero({
   effort,
   side,
   past,
@@ -2212,9 +2225,6 @@ function FloorHero({
   const [explain, setExplain] = useState<Explaining | null>(null);
   const flipping = Boolean(day && day.attempted);
   const showing = useRingTurn(flipping);
-  // An older day has no list of its own calls: Calls opens as it is.
-  const lists = (outcome: string) =>
-    callsOf(side, past, outcome) ?? "/analysis/calls";
   return (
     <section
       className={styles.hero}
@@ -2353,9 +2363,9 @@ function FloorHero({
         ))}
       </div>
       <div className={styles.foot}>
-        <Link
+        <HeroNumber
           data-sx-feature="home_contact_connected_open"
-          href={lists("connected")}
+          href={callsOf(side, past, "connected")}
         >
           <span className={styles.statName}>
             <ShareRing
@@ -2366,10 +2376,10 @@ function FloorHero({
             Connected
           </span>
           <b>{day ? count(day.connected) : <Wait />}</b>
-        </Link>
-        <Link
+        </HeroNumber>
+        <HeroNumber
           data-sx-feature="home_contact_not_connected_open"
-          href={lists("not_connected")}
+          href={callsOf(side, past, "not_connected")}
         >
           <span className={styles.statName}>
             <ShareRing
@@ -2380,16 +2390,16 @@ function FloorHero({
             Not connected
           </span>
           <b>{day ? count(notConnected) : <Wait />}</b>
-        </Link>
+        </HeroNumber>
         {unknown ? (
-          <Link
+          <HeroNumber
             data-sx-feature="home_team_floor_unknown"
-            href={lists("known")}
+            href={callsOf(side, past, "unknown")}
             data-unknown=""
           >
             <span>Unknown</span>
             <b>{count(unknown)}</b>
-          </Link>
+          </HeroNumber>
         ) : null}
       </div>
       <ExplainSheet

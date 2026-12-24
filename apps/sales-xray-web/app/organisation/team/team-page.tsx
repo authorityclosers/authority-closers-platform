@@ -373,15 +373,35 @@ export function TeamRoute() {
           mayInvite={can(workspace.role, "members.manage")}
         />
       ) : (
-        <div className={styles.empty}>
-          <p>This page is for whoever leads the team.</p>
-          <Link
-            data-sx-feature="team_home"
-            className={family.neutral}
-            href="/dashboard"
-          >
-            Home
-          </Link>
+        <div className={styles.page}>
+          <section className={family.hero} data-ringless="">
+            <div className={family.heroBody}>
+              <h2 className={family.heroTitle}>
+                This page is for whoever leads the team.
+              </h2>
+              <div className={family.heroActions}>
+                {/* A seller's own calls and leads, in the same words. */}
+                {workspace &&
+                can(workspace.role, "leads.work") &&
+                access.context ? (
+                  <Link
+                    data-sx-feature="team_own_day"
+                    className={family.primary}
+                    href={`/organisation/people/${encodeURIComponent(access.context.personId)}`}
+                  >
+                    See your day
+                  </Link>
+                ) : null}
+                <Link
+                  data-sx-feature="team_home"
+                  className={family.neutral}
+                  href="/dashboard"
+                >
+                  Home
+                </Link>
+              </div>
+            </div>
+          </section>
         </div>
       )}
     </AcquisitionShell>

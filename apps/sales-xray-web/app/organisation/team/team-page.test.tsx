@@ -215,6 +215,16 @@ it.each(["member", "viewer", "finance"] as const)(
     await show(role);
     expect(host.textContent).toContain("for whoever leads the team");
     expect(desk()).toEqual([]);
+    // In the page's own card, not a line lost on a wide screen; who works
+    // leads goes on to their own day.
+    expect(host.querySelector("section h2")?.textContent).toContain(
+      "whoever leads the team",
+    );
+    expect(
+      host
+        .querySelector('[data-sx-feature="team_own_day"]')
+        ?.getAttribute("href") ?? null,
+    ).toBe(role === "member" ? `/organisation/people/${ME}` : null);
   },
 );
 

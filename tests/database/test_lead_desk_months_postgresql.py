@@ -355,3 +355,57 @@ def test_a_months_calls_are_as_many_as_their_number(postgres_harness: Any, tmp_p
                 monkeypatch.undo()
 
     run(exercise())
+
+
+def test_a_days_numbers_and_the_lists_they_open_agree(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    """Today's calls opened from a number leave out a test lead's, as the number does; the
+    team's leads still new are counted from their own list, which has one with no seller."""
+
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            ours, trial, nobodys = [
+                UUID(await here.add(f"Fictional Same {n}", f"98760 6835{n}")) for n in (1, 2, 3)
+            ]
+            now = datetime.now(UTC)
+            async with here.setup.sessions() as db, db.begin():
+                await db.execute(update(Lead).where(Lead.id == trial).values(test_data=True))
+                await db.execute(
+                    update(Lead)
+                    .where(Lead.id == nobodys)
+                    .values(owner_person_id=None, assigned_at=None)
+                )
+                for lead in (ours, trial):
+                    db.add(
+                        LeadEvent(
+                            id=uuid4(),
+                            tenant_id=here.tenant_id,
+                            lead_id=lead,
+                            kind="call",
+                            actor_person_id=here.seller.person_id,
+                            data={"via": "phone", "direction": "outgoing", "duration_seconds": 40},
+                            created_at=now - timedelta(seconds=5),
+                        )
+                    )
+            here.as_admin()
+
+            async def read(path: str) -> Any:
+                answer = await here.client.get(f"{BASE}{path}")
+                assert answer.status_code == 200, answer.text
+                return answer.json()
+
+            number = (await read("/performance/sellers?days=1"))["inbound"]
+            for day in ("today", "week"):
+                calls = await read(f"/activity?day={day}&team=1&kind=call")
+                assert [item["lead_id"] for item in calls["items"]] == [str(ours)]
+            assert number["attempted"] == 1
+            # What a team did still shows the test lead's call.
+            everything = await read("/activity?day=today&team=1")
+            assert sum(item["event"]["kind"] == "call" for item in everything["items"]) == 2
+            still_new = "/leads?scope=team&side=inbound&view=all&stage=new"
+            listed = {lead["lead_id"] for lead in (await read(still_new))["leads"]}
+            assert str(nobodys) in listed
+            assert (await read(f"{still_new}&offset=100000"))["total"] == len(listed)
+
+    run(exercise())
