@@ -133,7 +133,7 @@ def test_meta_lead_ads_say_honestly_where_meta_review_stands(
     assert review.state == "pending" and review.since.isoformat() == "2026-10-19"
     # Meta lets an app under review read only its testers' test leads, never ad leads.
     assert "testers" in review.works_now and "only test leads" in review.works_now
-    assert "Website form" in review.works_now and review.after
+    assert "Your own app or CRM" in review.works_now and review.after
     dumped = review.model_dump(by_alias=True)
     assert "worksNow" in dumped and dumped["state"] == "pending"
 
@@ -144,8 +144,8 @@ def test_lead_ads_say_why_ad_leads_dont_come_yet_and_where_to_bring_them_in(
     monkeypatch.setattr(apps, "META_REVIEW", ("pending", date(2026, 10, 19)))
     [blocker] = apps.meta_blockers()
     assert "19 Oct" in blocker.reason and "not leads from your ads" in blocker.reason
-    assert "Website form" in blocker.fix and blocker.page == apps.SOURCES_PAGE
-    assert blocker.action == "Add a Website form" and "test leads only" in blocker.short
+    assert "Your own app or CRM" in blocker.fix and blocker.page == apps.SOURCES_PAGE
+    assert blocker.action == "Open Lead sources" and "test leads only" in blocker.short
     dumped = blocker.model_dump(by_alias=True)
     assert set(dumped) == {"short", "reason", "fix", "page", "action"}
 

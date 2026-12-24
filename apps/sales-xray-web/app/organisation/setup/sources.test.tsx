@@ -409,7 +409,7 @@ it("keeps the other source controls on the screen, without a second Facebook car
     details.dispatchEvent(new Event("toggle"));
   });
   expect(host.querySelector('[data-brand="google"]')).not.toBeNull();
-  expect(host.textContent).toContain("Website form");
+  expect(host.textContent).toContain("Your own app or CRM");
   expect(
     calls.filter((call) => call.path.endsWith("/meta/status")),
   ).toHaveLength(1);

@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { SourceView } from "./leads-client";
+import { appMessage } from "./other-sources";
 import { googleLine, SourcesView, type GoogleAccount } from "./sources-view";
 
 vi.mock("next/navigation", () => ({
@@ -57,6 +58,21 @@ beforeEach(() => {
       }
       if (url.endsWith("/meta/status"))
         return json({ configured: false, pages: [] });
+      if (url.endsWith("/lead-desk/sources") && method === "POST") {
+        const asked = JSON.parse(String(init?.body));
+        const made = {
+          ...sheet({ source_id: "made-1", received: 0, sheet_url: null }),
+          kind: asked.kind,
+          label: asked.label,
+          sheet_url: asked.sheet_url ?? null,
+          endpoint:
+            asked.kind === "webhook"
+              ? "https://sx.example/v1/lead-desk/capture/made-1"
+              : null,
+        };
+        sources = [...sources, made];
+        return json({ ...made, token: "made-up-key" });
+      }
       return json({ sources, meta: "not_configured" });
     }),
   );
@@ -118,12 +134,85 @@ it("connects with Google and turns an account on in one tap", async () => {
   expect(tile.textContent).toContain("Check now");
 });
 
-it("stays 'Coming soon' until AC's Google Ads app is set up", async () => {
+const tap = async (text: string, within: ParentNode = host) => {
+  const button = [...within.querySelectorAll("button")].find(
+    (item) => item.textContent?.trim() === text,
+  );
+  expect(button, text).toBeTruthy();
+  await act(async () => button!.click());
+};
+const cardOf = (title: string) =>
+  host.querySelector(`section[aria-label="${title}"]`) as HTMLElement;
+
+it("offers the lead form by hand until signing in with Google is set up", async () => {
   configured = false;
   accounts = [];
   await render();
-  expect(google().textContent).toContain("Coming soon");
+  expect(google().textContent).not.toContain("Coming soon");
   expect(google().querySelector("a")).toBeNull();
+  await tap("Get the two values", google());
+  expect(google().textContent).toContain("On, by hand");
+  expect(google().textContent).toContain(
+    "https://sx.example/v1/lead-desk/capture/made-1/google-ads",
+  );
+  expect(google().textContent).toContain("made-up-key");
+});
+
+it("connects the owner's own app in one tap, and says when its leads come", async () => {
+  await render();
+  const card = () => cardOf("Your own app or CRM");
+  expect(card().textContent).toContain("Not connected");
+  await tap("Connect", card());
+  expect(card().textContent).toContain("Waiting for the first lead");
+  // The key is there once, with one copy that says everything.
+  expect(card().textContent).toContain("Copy for my developer or AI");
+  const message = appMessage("https://sx.example/capture/x", "made-up-key");
+  expect(message).toContain("POST https://sx.example/capture/x");
+  expect(message).toContain("x-lead-desk-key: made-up-key");
+  expect(card().querySelector("a")?.getAttribute("href")).toBe(
+    "/settings/developers",
+  );
+  // A Google Ads form set up by hand is never counted as an app.
+  expect(google().textContent).not.toContain("made-up-key");
+});
+
+it("says a connected app's last lead", async () => {
+  sources = [
+    sheet({
+      source_id: "app-1",
+      kind: "webhook",
+      label: "Website form",
+      endpoint: "https://sx.example/v1/lead-desk/capture/app-1",
+      last_received_at: new Date(Date.now() - 5 * 60_000).toISOString(),
+    }),
+  ];
+  await render();
+  expect(cardOf("Your own app or CRM").textContent).toContain(
+    "Connected, last lead",
+  );
+  expect(cardOf("Google Sheet").textContent).toContain("Not connected");
+});
+
+it("connects a Google Sheet from its own card", async () => {
+  await render();
+  const card = () => cardOf("Google Sheet");
+  await tap("Connect", card());
+  const save = () =>
+    [...card().querySelectorAll("button")].find(
+      (item) => item.textContent?.trim() === "Connect sheet",
+    )!;
+  expect(save().disabled).toBe(true);
+  const input = card().querySelector("input")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )!.set!.call(input, "https://docs.google.com/spreadsheets/d/made-up");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => save().click());
+  expect(card().textContent).toContain("Connected");
+  expect(card().querySelector("form")).toBeNull();
 });
 
 /** The app's SXPhone object: answers status (this app can open the browser) and openConnect. */
@@ -254,30 +343,23 @@ const sheet = (extra: Partial<SourceView> = {}): SourceView => ({
   ...extra,
 });
 
-const otherWays = () => host.querySelector("details") as HTMLDetailsElement;
-
-it("says why a connected sheet isn't read, with the section open", async () => {
+it("says on the sheet's own card why it can't be read", async () => {
   const share =
     "Sales XRay can't open this sheet. In Google Sheets, choose Share, then sync again.";
   sources = [sheet({ problem: share })];
   await render();
-  expect(otherWays().open).toBe(true);
-  expect(otherWays().querySelector('[role="status"]')?.textContent).toBe(share);
-
-  // Closed by hand it stays closed: only a new read with a problem opens it.
-  await act(async () => {
-    otherWays().open = false;
-    otherWays().dispatchEvent(new Event("toggle"));
-  });
-  expect(otherWays().open).toBe(false);
+  const card = cardOf("Google Sheet");
+  expect(card.textContent).toContain("Can't be read");
+  expect(card.querySelector('[role="status"]')?.textContent).toBe(share);
 });
 
-it("keeps the section closed while every sheet is read", async () => {
+it("a sheet that is switched off keeps its old words to itself", async () => {
   sources = [
     sheet(),
     sheet({ source_id: "sheet-2", active: false, problem: "Old words." }),
   ];
   await render();
-  expect(otherWays().open).toBe(false);
-  expect(otherWays().textContent).not.toContain("Old words.");
+  const card = cardOf("Google Sheet");
+  expect(card.textContent).toContain("Connected");
+  expect(card.textContent).not.toContain("Old words.");
 });
