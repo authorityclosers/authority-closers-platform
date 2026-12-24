@@ -74,3 +74,19 @@ it("says a lead was added by hand, and where every other one came in from", () =
   expect(came("Website form")).toBe("Came in from Website form");
   expect(came(null)).toBe("Came in from a source");
 });
+
+// Seen on the lead's page, 24 Dec 2026: "next yesterday 2:09 pm".
+it("says a follow-up that has gone by was, and one to come is next", () => {
+  const result = (hours: number) =>
+    eventText(
+      changed({
+        kind: "result",
+        actor_name: "Priya Fictional",
+        connected: true,
+        stage_label: "Interested",
+        next_action_at: new Date(Date.now() + hours * 3_600_000).toISOString(),
+      }),
+    ).title;
+  expect(result(-24)).toMatch(/Interested · follow-up was yesterday /);
+  expect(result(24)).toMatch(/Interested · next tomorrow /);
+});
