@@ -42,10 +42,3 @@
   color: var(--lx-muted);
   font: var(--lx-text-meta);
 }
-
-/* A phone's bar ends where the page begins: the note keeps off it. */
-@media (max-width: 899.98px) {
-  .banner {
-    margin-top: 12px;
-  }
-}
