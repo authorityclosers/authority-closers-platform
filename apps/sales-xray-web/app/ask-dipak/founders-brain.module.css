@@ -1202,3 +1202,11 @@
     transform: none;
   }
 }
+
+/* A WebView without color-mix() (Chrome before 111) drops the whole colour it
+   stands in: the microphone keeps its fill. */
+@supports not (color: color-mix(in oklab, red, blue)) {
+  .micDisc {
+    background: var(--sx-accent);
+  }
+}

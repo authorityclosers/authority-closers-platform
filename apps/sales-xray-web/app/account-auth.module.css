@@ -1424,3 +1424,11 @@
     transition: none;
   }
 }
+
+/* A WebView without color-mix() (Chrome before 111) drops the whole colour it
+   stands in: the film stays dark under its light words. */
+@supports not (color: color-mix(in oklab, red, blue)) {
+  .stage {
+    background: var(--lx-film);
+  }
+}

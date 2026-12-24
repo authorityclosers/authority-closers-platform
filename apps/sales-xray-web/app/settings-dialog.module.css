@@ -81,3 +81,19 @@
 .dialog:has([data-purchase-shell])::backdrop {
   display: none;
 }
+
+/* An Android WebView from before Chrome 108 does not know dvh: without a height
+   these grew past the screen, their buttons with them. */
+@supports not (height: 1dvh) {
+  .dialog {
+    height: min(620px, calc(100vh - 48px));
+  }
+  .dialog:has([data-purchase-shell]) {
+    height: 100vh;
+  }
+  @media (max-width: 760px) {
+    .dialog {
+      height: 100vh;
+    }
+  }
+}

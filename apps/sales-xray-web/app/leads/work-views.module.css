@@ -1591,3 +1591,17 @@
     color: var(--sx-surface);
   }
 }
+
+/* A WebView without color-mix() (Chrome before 111) drops the whole colour it
+   stands in: the pinned head is solid, so no lead shows
+   through its tabs. */
+@supports not (color: color-mix(in oklab, red, blue)) {
+  @media (max-width: 899.98px) {
+    .head,
+    .head::before,
+    :global([data-scrolled]) .head,
+    :global(html:not([data-theme="dark"])) :global([data-scrolled]) .head {
+      background-color: var(--sx-paper);
+    }
+  }
+}

@@ -891,3 +891,11 @@
     padding: 18px 18px 24px;
   }
 }
+
+/* An Android WebView from before Chrome 108 does not know dvh: without a height
+   these grew past the screen, their buttons with them. */
+@supports not (height: 1dvh) {
+  .stage {
+    height: calc(100vh - 200px);
+  }
+}

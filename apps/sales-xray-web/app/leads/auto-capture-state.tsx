@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { everyWhileSeen } from "../ui/while-seen";
 import {
   autoCaptureAnalyseNow,
   autoCaptureStates,
@@ -712,7 +713,7 @@ type Watch = {
 const watchers = new Map<string, Watch>();
 let reading: Promise<void> | null = null;
 let again = false;
-let timer: ReturnType<typeof setInterval> | null = null;
+let stopTimer: (() => void) | null = null;
 let stopSignal: (() => void) | null = null;
 async function readAll(): Promise<void> {
   const revision = recorderRevision;
@@ -795,8 +796,8 @@ export function watchCapture(
   const set = watch.listeners;
   set.add(tell);
   watchers.set(key, watch);
-  if (!timer) {
-    timer = setInterval(look, 30_000);
+  if (!stopTimer) {
+    stopTimer = everyWhileSeen(look, 30_000);
     stopSignal = onPhoneSignal((signal) => {
       if (["recordings", "resume", "folder", "setup"].includes(signal)) {
         forgetRecorder();
@@ -808,9 +809,9 @@ export function watchCapture(
   return () => {
     set.delete(tell);
     if (!set.size) watchers.delete(key);
-    if (!watchers.size && timer) {
-      clearInterval(timer);
-      timer = null;
+    if (!watchers.size && stopTimer) {
+      stopTimer();
+      stopTimer = null;
       stopSignal?.();
       stopSignal = null;
       forgetRecorder();

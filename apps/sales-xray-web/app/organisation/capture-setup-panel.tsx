@@ -1,4 +1,5 @@
 "use client";
+import { everyWhileSeen } from "../ui/while-seen";
 import type { CaptureCoverage } from "../capture-guard/capture-coverage";
 
 /**
@@ -366,10 +367,10 @@ export function useCaptureTeam(on = true): {
       busy = false;
     };
     void read();
-    const timer = setInterval(() => void read(), 60_000);
+    const stop = everyWhileSeen(() => void read(), 60_000);
     return () => {
       controller.abort();
-      clearInterval(timer);
+      stop();
     };
   }, [on, account, turn]);
   return {

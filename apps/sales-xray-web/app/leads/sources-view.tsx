@@ -22,6 +22,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 
+import { everyWhileSeen } from "../ui/while-seen";
 import { Badge, Button, Field } from "../ui/kit";
 import {
   AppCard,
@@ -608,8 +609,7 @@ function MetaTile() {
   );
   useEffect(() => {
     if (!filling) return;
-    const timer = setInterval(() => void load(), 20000);
-    return () => clearInterval(timer);
+    return everyWhileSeen(() => void load(), 20000);
   }, [filling]);
 
   const live = status?.pages.filter((page) => page.active).length ?? 0;

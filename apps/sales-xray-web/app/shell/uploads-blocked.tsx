@@ -16,6 +16,7 @@
 
 import { useEffect, useRef } from "react";
 
+import { everyWhileSeen } from "../ui/while-seen";
 import { PLAY_LISTING } from "../app-compatibility-provider";
 import { inCompanyWorkspace } from "../capture-setup/company-call-log";
 import {
@@ -115,13 +116,13 @@ export function UploadsBlockedBanner() {
       if (event === "resume" || event === "calls" || event === "recordings")
         void read();
     });
-    const look = window.setInterval(() => void read(), LOOK_MS);
+    const rest = everyWhileSeen(() => void read(), LOOK_MS);
     const moved = () => void read();
     window.addEventListener("popstate", moved);
     return () => {
       live = false;
       stop();
-      window.clearInterval(look);
+      rest();
       window.removeEventListener("popstate", moved);
       if (shown.current) dismissNotice(UPLOADS_BLOCKED_ID);
       shown.current = null;

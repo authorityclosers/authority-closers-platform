@@ -11714,3 +11714,30 @@ fieldset.form {
   width: 25px;
   height: 25px;
 }
+
+/* A WebView without color-mix() (Chrome before 111) drops the whole colour it
+   stands in: Call keeps its fill. */
+@supports not (color: color-mix(in oklab, red, blue)) {
+  .leadFace .quickAct[data-channel="call"],
+  .leadFace[data-compact] .leadQuick .quickAct[data-channel="call"] {
+    background: var(--sx-accent);
+  }
+}
+
+/* An Android WebView from before Chrome 108 does not know dvh: without a height
+   these grew past the screen, their buttons with them. */
+@supports not (height: 1dvh) {
+  .leadSheetFrame .sheetLoading {
+    min-height: 100vh;
+  }
+  .actionSheet {
+    max-height: min(88vh, 720px);
+  }
+  .leadOverPage {
+    --sheet-max-height: 94vh;
+  }
+  .leadOverPage [class*="panel"] {
+    min-height: 88vh;
+    max-height: 94vh;
+  }
+}
