@@ -210,6 +210,12 @@
   overflow-wrap: anywhere;
 }
 
+/* "Saving…" stands on the line the tile beside it stands on, also when big
+   text breaks the answer it replaces over two lines. */
+.tile > span {
+  align-items: end;
+}
+
 .tile:active {
   transform: scale(0.98);
 }

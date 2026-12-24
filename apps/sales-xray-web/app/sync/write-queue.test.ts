@@ -631,6 +631,28 @@ describe("two changes to one lead", () => {
   });
 });
 
+it("leaves a change alone while its own send is under way, and sends it again once that has ended", async () => {
+  vi.useFakeTimers();
+  try {
+    const slow = vi.fn(() => new Promise<Response>(() => undefined));
+    vi.stubGlobal("fetch", slow);
+    const saving = sendWrite(DISPOSE, post("c-slow"));
+    await vi.advanceTimersByTimeAsync(3000);
+    await replayWrites();
+    expect(sentBodies(slow)).toHaveLength(1);
+
+    await vi.advanceTimersByTimeAsync(SAVE_WAIT_MS);
+    expect((await saving).kind).toBe("kept");
+    const back = vi.fn(async () => ok());
+    vi.stubGlobal("fetch", back);
+    await replayWrites({ force: true });
+    expect(sentBodies(back).map((body) => body.command_id)).toEqual(["c-slow"]);
+    expect(unsentWrites()).toHaveLength(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("sends a refused change again on the lead as it is now, once asked", async () => {
   vi.stubGlobal(
     "fetch",
