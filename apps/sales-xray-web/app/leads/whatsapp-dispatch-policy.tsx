@@ -12,10 +12,10 @@ import {
 } from "./whatsapp-client";
 
 const MODES = [
-  ["MANUAL_ONLY", "People only"],
-  ["DRY_RUN", "Test without sending"],
+  ["MANUAL_ONLY", "Only what people send"],
+  ["DRY_RUN", "Nobody, just test"],
   ["ALLOWLIST_ONLY", "Test phones only"],
-  ["LIVE", "Live sends"],
+  ["LIVE", "Everyone"],
 ] as const;
 
 function policyKey(id: string, policy: WaDispatchPolicy | undefined) {
@@ -180,7 +180,7 @@ export function WhatsAppDispatchPolicy({
     save,
   } = useDispatchPolicy(number, onSaved);
   return (
-    <Group title="Send controls">
+    <Group title="Who can get messages">
       <StatusPill
         tone={current?.globalStop || current?.paused ? "warn" : "neutral"}
       >
@@ -212,7 +212,7 @@ export function WhatsAppDispatchPolicy({
           />
           <label className={cardStyles.field}>
             <span className={cardStyles.fieldLabel}>
-              <strong>Send mode</strong>
+              <strong>Send to</strong>
             </span>
             <select
               value={mode ?? "DRY_RUN"}

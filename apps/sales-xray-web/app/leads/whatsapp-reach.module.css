@@ -1,0 +1,90 @@
+/* Why automatic messages don't reach leads: one tinted line over a WhatsApp
+   settings screen, and its one button. */
+.line {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  border-radius: 18px;
+  background: var(--sx-tone-action-soft);
+}
+
+.words {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 10px;
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.words > svg {
+  color: var(--sx-tone-action);
+}
+
+.cure {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: 14px;
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+}
+
+.cure:focus-visible,
+.send:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.send {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 64px;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--sx-fill);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.send:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.sent {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  color: var(--sx-tone-good);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+}
+
+@media (min-width: 900px) {
+  .line {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+}

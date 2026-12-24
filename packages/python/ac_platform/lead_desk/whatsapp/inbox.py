@@ -21,7 +21,7 @@ Message text is the customer's own data: it lives only in
 from __future__ import annotations
 
 import logging
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
@@ -68,6 +68,8 @@ DEFAULT_CONFIG: Final[dict[str, Any]] = {
         "who": "form_yes",
         "agreed_by": None,
         "agreed_at": None,
+        # Since when it is on: a lead from before missed nothing (reach.missed).
+        "on_since": None,
         # A file from the workspace's WhatsApp files (0162): in the template's header when
         # it has one; otherwise sent after it while the chat is open. ``media_rules`` let
         # the stage or the ad form pick another file.
@@ -77,6 +79,22 @@ DEFAULT_CONFIG: Final[dict[str, Any]] = {
     "out_of_hours": {"on": False, "text": None},
 }
 MEDIA_RULES_LIMIT: Final[int] = 20
+CONNECTED_AT: Final[str] = "connected_at"  # in a number's config: when it was last connected
+# What an automatic message can fill in: the lead's first name and the business (auto_values).
+AUTO_BLANKS: Final[int] = 2
+TOO_MANY_BLANKS: Final[str] = (
+    "This message has more blanks than their name and your business. Pick another one."
+)
+
+
+# How many leads one pass greets, and how many it looks through to find them: people who may
+# not be messaged never take the place of those behind them.
+FIRST_REPLIES_AT_ONCE: Final[int] = 50
+FIRST_REPLY_LOOK: Final[int] = 500
+
+
+def first_reply_sources(every: bool) -> tuple[str, ...]:
+    return EVERY_LEAD_SOURCES if every else ("meta", "webhook")
 
 
 def first_reply_fits(lead: Lead, now: datetime) -> bool:
@@ -221,6 +239,8 @@ async def connect_number(
     row.display_number = facts["display_number"]
     row.verified_name = facts["verified_name"] or None
     row.quality = facts["quality"] or None
+    # A refusal from before this connection says nothing about it (reach.blocks).
+    row.config = {**(row.config or {}), CONNECTED_AT: desk.now.isoformat()}
     row.updated_at = desk.now
     await desk.db.flush()
     if facts.get("on_app") == "yes":
@@ -252,13 +272,15 @@ def save_auto_replies(
     now: datetime | None = None,
     files: Mapping[UUID, str] | None = None,
     headers: Mapping[tuple[str, str], str | None] | None = None,
+    blanks: Mapping[tuple[str, str], int] | None = None,
 ) -> None:
     """A manager's auto replies for one number. A first reply needs an approved template,
     and either the lead form's WhatsApp consent question (ad leads who said yes) or, for
     every new lead, the manager's word that the people who reach them agreed to WhatsApp
     (kept with who gave it and when). ``files`` are the workspace's live files (id: kind)
     and ``headers`` each approved template's file header, if any: a template with a file
-    header needs a file of that kind."""
+    header needs a file of that kind. ``blanks`` says how many parts each one has: an
+    automatic message fills in two at most (``auto_values``)."""
     first = dict(settings.get("first_reply") or {})
     late = dict(settings.get("out_of_hours") or {})
     before = number_config(row)["first_reply"]
@@ -286,6 +308,8 @@ def save_auto_replies(
         pair = (str(first.get("template") or ""), str(first.get("language") or ""))
         if pair not in approved:
             raise DeskError(422, "Pick an approved template for the first reply.")
+        if (blanks or {}).get(pair, 0) > AUTO_BLANKS:
+            raise DeskError(422, TOO_MANY_BLANKS)
         needs = (headers or {}).get(pair)
         if needs:
             chosen = [UUID(str(media_id))] if media_id is not None else []
@@ -310,6 +334,14 @@ def save_auto_replies(
                 "Name the lead form question where people agree to WhatsApp: the first "
                 "reply goes only to those who said yes.",
             )
+    on_since = None
+    if first.get("on"):
+        # On before this was kept: the manager's word is as old as the switch, or unknown.
+        on_since = (
+            before.get("on_since") or before.get("agreed_at")
+            if before.get("on")
+            else (now or datetime.now(UTC)).isoformat()
+        )
     first["consent_question"] = question
     text_value = str(late.get("text") or "").strip()
     if late.get("on") and not text_value:
@@ -325,6 +357,7 @@ def save_auto_replies(
             "who": who,
             "agreed_by": agreed_by,
             "agreed_at": agreed_at,
+            "on_since": on_since,
             "media_id": str(media_id) if media_id is not None else None,
             "media_rules": rules,
         },
@@ -937,6 +970,13 @@ async def send(
     parts = 0
     header_kind: str | None = None
     attached = await files.one(desk.db, desk.tenant_id, media_id) if media_id is not None else None
+    if not auto:
+        # The same request again while the first is still on its way waits for its answer.
+        await desk.db.execute(
+            select(
+                func.pg_advisory_xact_lock(func.hashtextextended(f"whatsapp-send:{command_id}", 0))
+            )
+        )
     seen = await desk.db.scalar(
         select(LeadEvent).where(
             LeadEvent.tenant_id == desk.tenant_id, LeadEvent.command_id == command_id
@@ -1609,6 +1649,39 @@ def _saved_first(save: Save | None) -> Callable[[LeadWhatsAppMessage], Awaitable
     return before
 
 
+async def chatting(
+    db: AsyncSession, tenant_id: UUID, phones: Collection[str], *, wrote_counts: bool = True
+) -> set[str]:
+    """Which of these WhatsApp ids have a chat with the workspace already, on whatever lead or
+    none (someone answered from the WhatsApp Business app). A message that failed is no chat,
+    nor is a test of a template (connected_apps.py): whoever tries their own form after it is
+    greeted like anyone. ``wrote_counts`` off: only our own messages to them count."""
+    if not phones:
+        return set()
+    a_test = and_(
+        LeadWhatsAppMessage.lead_id.is_(None),
+        LeadWhatsAppMessage.kind == "template",
+        LeadWhatsAppMessage.sent_by_person_id.is_not(None),
+    )
+    spoke = and_(LeadWhatsAppMessage.status != "failed", ~a_test)
+    if not wrote_counts:
+        spoke = and_(spoke, LeadWhatsAppMessage.direction == "out")
+    return set(
+        (
+            await db.scalars(
+                select(LeadWhatsAppMessage.wa_id)
+                .where(
+                    LeadWhatsAppMessage.tenant_id == tenant_id,
+                    LeadWhatsAppMessage.wa_id.in_(phones),
+                    LeadWhatsAppMessage.erased_at.is_(None),
+                    spoke,
+                )
+                .distinct()
+            )
+        ).all()
+    )
+
+
 async def first_replies(
     db: AsyncSession,
     cfg: cloud.WhatsAppConfig,
@@ -1658,18 +1731,37 @@ async def first_replies(
                     # first_reply_fits, in SQL: real leads that reached us just now.
                     now - FIRST_REPLY_WITHIN <= ARRIVED,
                     Lead.test_data.is_(False),
-                    Lead.source.in_(EVERY_LEAD_SOURCES if every else ("meta", "webhook")),
+                    Lead.binned_at.is_(None),
+                    Lead.merged_into_id.is_(None),
+                    Lead.source.in_(first_reply_sources(every)),
                     Lead.phone.is_not(None),
                     ~chat.exists(),
                 )
                 .order_by(Lead.created_at)
-                .limit(50)
+                .limit(FIRST_REPLY_LOOK)
                 .with_for_update(skip_locked=True)
             )
         ).all()
+        if not leads:
+            continue
+        # The workspace's Not leads list never gets an automatic message, nor does someone a
+        # chat is going on with already on another lead or on none.
+        listed = await not_leads.listed_numbers(db, row.tenant_id)
+        talking = await chatting(
+            db,
+            row.tenant_id,
+            {wa for lead in leads if (wa := cloud.wa_id(lead.phone)) is not None},
+            wrote_counts=every,
+        )
+        tried = 0
         for lead in leads:
+            if tried >= FIRST_REPLIES_AT_ONCE:
+                break
             if not first_reply_fits(lead, now):
                 continue  # the same rule again, right before a message leaves
+            wa = cloud.wa_id(lead.phone)
+            if wa is None or wa in talking or cloud.e164(wa) in listed:
+                continue
             if save is not None and await db.scalar(
                 select(LeadWhatsAppMessage.id)
                 .where(
@@ -1695,6 +1787,7 @@ async def first_replies(
                 now=now,
             )
             file_id = files.pick(rule.get("media_rules"), lead, rule.get("media_id"))
+            tried += 1
             try:
                 message = await send(
                     desk,

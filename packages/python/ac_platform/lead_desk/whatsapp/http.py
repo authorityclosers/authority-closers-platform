@@ -21,6 +21,7 @@ import json
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import asdict
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated, Any, Literal
 from uuid import UUID, uuid5
@@ -48,7 +49,7 @@ from ac_platform.lead_desk.models import (
 from ac_platform.lead_desk.social import inbox as social_inbox
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer, person_name
 from ac_platform.lead_desk.whatsapp import campaigns as wa_campaigns
-from ac_platform.lead_desk.whatsapp import cloud, dispatch, inbox, not_leads, runner
+from ac_platform.lead_desk.whatsapp import cloud, dispatch, inbox, not_leads, reach, runner
 from ac_platform.lead_desk.whatsapp import media as wa_media
 from ac_platform.tenancy.models import Membership, Organisation
 
@@ -126,6 +127,54 @@ class DispatchCommand(_Command):
     confirm_live: bool = Field(default=False, alias="confirmLive")
 
 
+class BlockView(BaseModel):
+    """What keeps a number's automatic replies from leads, and where a person cures it."""
+
+    key: str
+    short: str
+    reason: str
+    fix: str
+    page: str | None = None
+    action: str | None = None
+
+
+class ReasonView(BaseModel):
+    key: str
+    words: str
+    count: int
+
+
+class MissedView(BaseModel):
+    """New leads who got no first message lately, and why (whatsapp/reach.py)."""
+
+    days: int
+    count: int
+    reasons: list[ReasonView]
+
+
+class MissedLeadView(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+    lead_id: UUID = Field(alias="leadId")
+    name: str
+    at: datetime
+    reason: str
+    # Someone has called or written to them since.
+    contacted: bool
+    # They can be sent it by a person: a WhatsApp number and a recorded yes.
+    ready: bool
+    # Only their yes to WhatsApp is missing.
+    needs_yes: bool = Field(alias="needsYes")
+    # Their message's id, the same for everyone who has the list open.
+    command_id: UUID | None = Field(alias="commandId")
+    # The template's blanks for them: their first name and the business.
+    values: list[str]
+
+
+class MissedLeadsView(MissedView):
+    model_config = ConfigDict(populate_by_name=True)
+    leads: list[MissedLeadView]
+
+
 class NumberView(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
     id: UUID
@@ -134,6 +183,11 @@ class NumberView(BaseModel):
     quality: str | None = None
     auto_replies: AutoReplies = Field(alias="autoReplies")
     dispatch_policy: dict[str, Any] = Field(default_factory=dict, alias="dispatchPolicy")
+    # For owners and admins, on the settings' own read; None elsewhere.
+    blocks: list[BlockView] | None = None
+    missed: MissedView | None = None
+    # Whose phone "Send me a test" goes to.
+    test_phone: str | None = Field(default=None, alias="testPhone")
 
 
 class TemplateView(BaseModel):
@@ -647,6 +701,33 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
             ),
         )
 
+    def missed_view(items: list[reach.Missed]) -> MissedView:
+        return MissedView(
+            days=reach.MISSED_DAYS,
+            count=len(items),
+            reasons=[
+                ReasonView(key=key, words=reach.REASONS[key], count=count)
+                for key, count in reach.by_reason(items)
+            ],
+        )
+
+    async def settings_view(desk: LeadDesk, row: LeadWhatsAppNumber) -> NumberView:
+        """A number on its settings' screens: for a manager also what keeps its automatic
+        replies from leads and who missed theirs."""
+        view = number_view(row, manager=desk.viewer.can_manage)
+        if not desk.viewer.can_manage:
+            return view
+        country = await not_leads.country(desk.db, desk.tenant_id)
+        return view.model_copy(
+            update={
+                "blocks": [
+                    BlockView(**asdict(block)) for block in await reach.blocks(desk.db, row)
+                ],
+                "missed": missed_view(await reach.missed(desk.db, row, now=desk.now)),
+                "test_phone": await reach.own_phone(desk.db, row, desk.viewer.person_id, country),
+            }
+        )
+
     async def status_view(desk: LeadDesk) -> WhatsAppStatus:
         cfg = cloud.config()
         rows = await inbox.numbers(desk.db, desk.tenant_id)
@@ -670,7 +751,7 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
             app_id=cfg.app_id if cfg else None,
             config_id=cfg.config_id if cfg else None,
             graph_version=cfg.graph_version if cfg else None,
-            numbers=[number_view(row, manager=desk.viewer.can_manage) for row in rows],
+            numbers=[await settings_view(desk, row) for row in rows],
             templates=[template_view(t) for t in unique.values()],
         )
 
@@ -878,6 +959,38 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
             await dispatch.change(desk, number_id, **command.model_dump())
             return await status_view(desk)
 
+    @router.get(
+        "/whatsapp/numbers/{number_id}/missed",
+        response_model=MissedLeadsView,
+        response_model_by_alias=True,
+    )
+    async def whatsapp_missed(
+        number_id: UUID, request: Request, response: Response
+    ) -> MissedLeadsView:
+        """The leads who got no first message lately. Read only: each one's message is sent by
+        a person, through the lead's own send and its checks."""
+        async with desk_for(request, response) as desk:
+            desk._require_manager()
+            row = await inbox.number(desk.db, desk.tenant_id, number_id)
+            items = await reach.missed(desk.db, row, now=desk.now)
+            return MissedLeadsView(
+                **missed_view(items).model_dump(),
+                leads=[
+                    MissedLeadView(
+                        lead_id=item.lead_id,
+                        name=item.name,
+                        at=item.at,
+                        reason=reach.REASONS[item.reason],
+                        contacted=item.contacted,
+                        ready=item.ready,
+                        needs_yes=item.needs_yes,
+                        command_id=item.command_id,
+                        values=item.values,
+                    )
+                    for item in await reach.to_send(desk.db, row, items[: reach.LISTED])
+                ],
+            )
+
     @router.put(
         "/whatsapp/numbers/{number_id}/auto-replies",
         response_model=WhatsAppStatus,
@@ -916,6 +1029,12 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
                 files={m.id: m.kind for m in await wa_media.library(desk.db, desk.tenant_id)},
                 headers={
                     (t.name, t.language): cloud.media_header(t.components or []) for t in templates
+                },
+                blanks={
+                    (t.name, t.language): cloud.placeholders(
+                        cloud.template_text(t.components or [])
+                    )
+                    for t in templates
                 },
             )
             row.updated_at = desk.now
@@ -982,7 +1101,7 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
             return await status_view(desk)
 
     async def message_views(
-        desk: LeadDesk, messages: list[LeadWhatsAppMessage], *, plain_failure: bool = False
+        desk: LeadDesk, messages: list[LeadWhatsAppMessage]
     ) -> list[MessageView]:
         names = await desk._names(m.sent_by_person_id for m in messages)
         return [
@@ -993,9 +1112,7 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
                 text=m.body,
                 template=m.template_name,
                 status=m.status,
-                error=cloud.delivery_failure(m.error_code)
-                if plain_failure and m.status == "failed" and m.wamid
-                else m.error_title,
+                error=reach.plain(m),
                 auto=m.auto,
                 at=m.meta_time or m.created_at,
                 by=names.get(m.sent_by_person_id) if m.sent_by_person_id else None,
@@ -1030,7 +1147,7 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
             configured=cloud.config() is not None,
             connected=chat.number.status == "active",
             numbers=[number_view(chat.number, manager=False)],
-            messages=await message_views(desk, chat.messages, plain_failure=True),
+            messages=await message_views(desk, chat.messages),
             window_open=open_now,
             window_closes_at=cloud.window_closes(chat.last_inbound) if open_now else None,
             opted_in=False,

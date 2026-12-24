@@ -78,15 +78,23 @@ async def social_pass(
         if not done:
             break
         out["sent"] += done
-    for name, work in (
-        ("comments", inbox.comment_replies),
-        ("first", inbox.first_replies),
-        ("late", inbox.out_of_hours_replies),
-    ):
+    async with sessions() as db, db.begin():
+        if not await _locked(db):
+            return out
+        out["comments"] = await inbox.comment_replies(db, cfg, api, now=now)
+    # Each automatic reply is saved on its own, before it leaves and after, so the lock is
+    # held by a session of its own.
+    async with sessions() as pass_lock, pass_lock.begin():
+        if not await _locked(pass_lock):
+            return out
         async with sessions() as db, db.begin():
-            if not await _locked(db):
-                return out
-            out[name] = await work(db, cfg, api, now=now)
+            await inbox.settle_interrupted(db, now)
+        async with sessions() as db:
+            out["first"] = await inbox.first_replies(db, cfg, api, now=now, save=db.commit)
+            await db.commit()
+        async with sessions() as db:
+            out["late"] = await inbox.out_of_hours_replies(db, cfg, api, now=now, save=db.commit)
+            await db.commit()
     async with sessions() as db, db.begin():
         out["erased"] = await inbox.erasure_sweep(db, now)
     return out

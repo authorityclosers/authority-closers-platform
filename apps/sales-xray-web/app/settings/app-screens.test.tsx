@@ -244,7 +244,7 @@ it("saves the automatic replies only once something changed", async () => {
 
 it("never opens sending to real leads without the second yes", async () => {
   await show("whatsapp/sending");
-  await tap(button("Every lead"));
+  await tap(button("Everyone"));
   expect(button("Save")?.disabled).toBe(true);
   await tap(host.querySelector('[aria-label="Send to real leads"]'));
   expect(button("Save")?.disabled).toBe(false);

@@ -2964,6 +2964,8 @@ class TouchView(Model):
     template_name: str | None = None
     attachment: dict[str, Any] | None = None
     status: str
+    # Why a WhatsApp message didn't go, in plain words.
+    error: str | None = Field(default=None, exclude_if=lambda value: value is None)
     status_at: datetime | None = None
     sent_at: datetime
     counted: bool

@@ -67,8 +67,10 @@ from ac_platform.lead_desk.store import (
     phone_devices,
     phone_health,
 )
-from ac_platform.lead_desk.whatsapp import cloud, dispatch
+from ac_platform.lead_desk.whatsapp import cloud, dispatch, reach
 from ac_platform.lead_desk.whatsapp import inbox as wa_inbox
+from ac_platform.lead_desk.whatsapp import media as wa_media
+from ac_platform.lead_desk.whatsapp import not_leads as wa_not_leads
 
 App = Literal[
     "meta_leads",
@@ -541,16 +543,26 @@ async def _meta_leads(db: AsyncSession, tenant_id: UUID) -> AppHealth:
 
 
 def _wa_failure_words(message: LeadWhatsAppMessage) -> str:
-    if message.wamid:
-        return cloud.delivery_failure(message.error_code)
-    return message.error_title or "WhatsApp couldn't send the message."
+    return reach.plain(message) or "WhatsApp couldn't send the message."
 
 
 async def _whatsapp(db: AsyncSession, tenant_id: UUID) -> AppHealth:
     configured = cloud.config() is not None
     rows = await wa_inbox.numbers(db, tenant_id)
     connections = []
+    blockers: list[Blocker] = []
     for row in rows:
+        held = await reach.blocks(db, row) if configured else []
+        blockers.extend(
+            Blocker(
+                short=f"{row.display_number}: {block.short}" if len(rows) > 1 else block.short,
+                reason=block.reason,
+                fix=block.fix,
+                page=block.page,
+                action=block.action,
+            )
+            for block in held
+        )
         settings = wa_inbox.number_config(row)
         autos = [
             label
@@ -606,7 +618,11 @@ async def _whatsapp(db: AsyncSession, tenant_id: UUID) -> AppHealth:
             at=failed.status_at or failed.created_at,
             words=_wa_failure_words(failed),
         )
-        if failed is not None and (last is None or failed.created_at >= last - timedelta(days=1))
+        if failed is not None
+        # Held back by the number's own send controls: a choice, said by the blocker, not
+        # something wrong with WhatsApp.
+        and reach.cause(failed.error_code, failed.error_title) not in reach.CHOICES
+        and (last is None or failed.created_at >= last - timedelta(days=1))
         else None
     )
     words = (
@@ -632,6 +648,7 @@ async def _whatsapp(db: AsyncSession, tenant_id: UUID) -> AppHealth:
         tests=[TestOffer(kind="send_test", label="Send a test message", needs=["to"])]
         if rows
         else [],
+        blockers=blockers,
     )
 
 
@@ -1307,6 +1324,112 @@ async def test_whatsapp(
                 language=template.language,
                 values=values,
             )
+        message.status, message.status_at = "sent", desk.now
+    except cloud.WhatsAppError as error:
+        message.status = "failed"
+        message.error_code = str(error.code) if error.code is not None else "refused"
+        message.error_title = str(error)[:200]
+    await desk.db.flush()
+    return whatsapp_view(message)
+
+
+async def test_first_message(
+    desk: LeadDesk, number_id: UUID | None, *, store: Any = None, api: Any = None
+) -> TestResult:
+    """The automatic first message as a new lead would get it, to the person's own phone: the
+    same template, words, file and send controls. What stops it for leads stops it here."""
+    cfg = _require(cloud.config())
+    rows = await wa_inbox.numbers(desk.db, desk.tenant_id)
+    row = next((r for r in rows if number_id is None or r.id == number_id), None)
+    if row is None:
+        raise DeskError(404, "That WhatsApp number isn't connected here.")
+    rule = wa_inbox.number_config(row)["first_reply"]
+    if not rule["on"]:
+        raise DeskError(409, "Turn on the first message and save it, then test it.")
+    phone = await reach.own_phone(
+        desk.db,
+        row,
+        desk.viewer.person_id,
+        await wa_not_leads.country(desk.db, desk.tenant_id),
+    )
+    wa = cloud.wa_id(phone)
+    if wa is None:
+        raise DeskError(409, "Add your WhatsApp number to your profile, then test again.")
+    template = next(
+        (
+            t
+            for t in await wa_inbox.approved_templates(desk.db, row)
+            if (t.name, t.language) == (rule["template"], rule["language"])
+        ),
+        None,
+    )
+    if template is None:
+        raise DeskError(409, "WhatsApp hasn't approved this message. Pick another one.")
+    words = cloud.template_text(template.components)
+    parts = cloud.placeholders(words)
+    if parts > wa_inbox.AUTO_BLANKS:
+        raise DeskError(409, wa_inbox.TOO_MANY_BLANKS)
+    values = [
+        wa_inbox.first_name(desk.viewer.name),
+        await wa_inbox.business_name(desk.db, row),
+    ][:parts]
+    header = cloud.media_header(template.components)
+    file = None
+    if header is not None:
+        if not rule.get("media_id"):
+            raise DeskError(409, f"This message sends a {header}: pick the file first.")
+        file = await wa_media.one(desk.db, desk.tenant_id, UUID(str(rule["media_id"])))
+    message = LeadWhatsAppMessage(
+        id=uuid4(),
+        tenant_id=desk.tenant_id,
+        number_id=row.id,
+        lead_id=None,
+        wa_id=wa,
+        direction="out",
+        kind="template",
+        body=cloud.fill(words, values),
+        template_name=template.name,
+        template_language=template.language,
+        status="queued",
+        sent_by_person_id=desk.viewer.person_id,
+        auto=None,
+        created_at=desk.now,
+    )
+    desk.db.add(message)
+    client = api or cloud.Cloud(cfg)
+
+    async def allowed() -> None:
+        await dispatch.guard(
+            desk.db, tenant_id=desk.tenant_id, number_id=row.id, to=wa, automatic=True
+        )
+
+    try:
+        await allowed()
+        extra: dict[str, Any] = {}
+        if file is not None:
+            if store is None or not getattr(store, "available", False):
+                raise cloud.WhatsAppError("Files for WhatsApp can't be sent from here yet.")
+            uploaded = await wa_media.meta_id(
+                desk.db,
+                cfg,
+                client,
+                store,
+                file,
+                row,
+                token=wa_inbox.token(cfg, row),
+                now=desk.now,
+            )
+            extra["header"] = {"kind": header, "id": uploaded, "filename": file.filename}
+            await allowed()
+        message.wamid = await client.send_template(
+            row.phone_number_id,
+            wa_inbox.token(cfg, row),
+            to=wa,
+            name=template.name,
+            language=template.language,
+            values=values,
+            **extra,
+        )
         message.status, message.status_at = "sent", desk.now
     except cloud.WhatsAppError as error:
         message.status = "failed"
