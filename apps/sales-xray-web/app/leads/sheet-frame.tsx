@@ -20,6 +20,7 @@ export function Sheet({
   onClose,
   children,
   footer,
+  settled,
   className,
 }: {
   open: boolean;
@@ -27,6 +28,8 @@ export function Sheet({
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
+  /** It takes the place of its outline (lead-coming.tsx): no second rise. */
+  settled?: boolean;
   /** The frame's own room, beside the sheet look (the lead sheet's, ph2-35). */
   className?: string;
 }) {
@@ -37,6 +40,7 @@ export function Sheet({
       title={label}
       hideTitle
       closeButton={false}
+      settled={settled}
       className={className ? `${styles.sheet} ${className}` : styles.sheet}
       footer={footer}
     >

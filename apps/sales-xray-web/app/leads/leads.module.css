@@ -8505,6 +8505,13 @@ fieldset.form {
   min-height: 88dvh;
   max-height: 94dvh;
 }
+/* While the lead opens: its outline where its cards will be, the sheet as tall
+   as it gets, so nothing moves when they come (lead-coming.module.css too). */
+.leadOverPage .sheetLoading[data-outline] {
+  min-height: 94dvh;
+  padding: 0;
+  text-align: inherit;
+}
 .leadOverMenu {
   position: absolute;
   top: 6px;
@@ -11739,5 +11746,8 @@ fieldset.form {
   .leadOverPage [class*="panel"] {
     min-height: 88vh;
     max-height: 94vh;
+  }
+  .leadOverPage .sheetLoading[data-outline] {
+    min-height: 94vh;
   }
 }

@@ -192,6 +192,9 @@ export type SheetProps = {
   wide?: Wide;
   /** The round close button in the head (default on). */
   closeButton?: boolean;
+  /** It takes the place of its own outline, already on screen as a sheet: the
+   *  first opening stands at once, with no second rise. */
+  settled?: boolean;
   className?: string;
   "data-sx-feature"?: string;
 };
@@ -207,6 +210,7 @@ export function Sheet({
   children,
   wide = "right",
   closeButton = true,
+  settled = false,
   className,
   "data-sx-feature": feature,
 }: SheetProps) {
@@ -238,8 +242,9 @@ export function Sheet({
       rememberOpener(dialog);
       dialog.showModal?.();
       if (!dialog.open) dialog.setAttribute("open", "");
+      const first = openedAt.current === -Infinity;
       openedAt.current = performance.now();
-      enter(panel, scrim, wide);
+      if (!(settled && first)) enter(panel, scrim, wide);
       return;
     }
     if (!dialog.open) return;
@@ -253,11 +258,12 @@ export function Sheet({
     return () => {
       cancelled = true;
     };
-  }, [open, shown, wide]);
+  }, [open, shown, wide, settled]);
   // Taken off the page while open: closed first, so focus goes back too.
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
     return () => {
+      openedAt.current = -Infinity;
       if (dialog?.open) closeToOpener(dialog);
     };
   }, []);
