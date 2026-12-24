@@ -1,0 +1,16 @@
+{
+  "name": "sales-xray-connect-website",
+  "version": "1.0.0",
+  "description": "Adds the one Sales XRay line to this website's code.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "bin": {
+    "connect-website": "connect.mjs"
+  },
+  "files": [
+    "connect.mjs"
+  ],
+  "engines": {
+    "node": ">=18"
+  }
+}

@@ -6,17 +6,23 @@ landing pages, migration 0145 and `apps/sales-xray-web/public/sx.js`.
 
 ## What the customer does
 
-1. Leads → Sources → **Add website**. The sheet shows one line with the organisation's key:
+1. Leads → Sources → **Add website** opens one sheet with three steps. First, where the site is made: a row of marks
+   (WordPress, Elementor, Shopify, Wix, Webflow, Framer, Next.js, React, Tag Manager, Other). The right one is picked by
+   itself once a page of the site was seen or looked at.
+2. **Copy one thing**: the line with that builder's steps, a prompt for an AI agent, a command (for sites kept as code),
+   or a message for whoever runs the site (WhatsApp or email). All carry the organisation's own key
+   (`app/leads/websites/install-guide.ts`).
 
    ```html
    <script src="https://app.salesxray.in/sx.js" data-key="sxw_…" async></script>
    ```
 
-2. They copy it (or tap **Email it to your web person**) and paste it where their builder takes a head script. The sheet
-   has two or three steps for WordPress (WPCode), Elementor, Webflow, Framer, Wix, Shopify and anything else.
-3. They type their address and tap **Open site**. The site opens with `?sx_check=1`, which shows "Sales X-Ray is
-   connected" on the page, and the sheet says **We saw yoursite.com at 10:42 · 2 lead forms found** by itself (it reads
-   the card every 3 s while open).
+3. **Connected** comes by itself. They type their address and tap **Open site**: the site opens with `?sx_check=1`, which
+   says "Sales XRay is connected" on the page, and the sheet says **We saw yoursite.com at 10:42 · 2 lead forms found** (it
+   reads the card every 3 s while open), with **Send test lead** and the site's tracking codes beside it. With no hello
+   20 s after Open site, or on **Not connected?**, the server looks at that one page and the sheet says why: the line isn't
+   there, it has another key, the site's own content rules block it, the page didn't open, or the line is there and only a
+   visit is missing (`lead_desk/website_check.py`).
 
 From then on every lead form on every page with the line becomes a lead. New hosts that carry the line appear in the
 list by themselves (landing pages on a subdomain, a second site). Each site opens a sheet with its pages: visits, lead
@@ -35,8 +41,8 @@ The full note, with sources, is in the session notes (`website-connect-20261030/
 - Webhooks from Elementor, Typeform, WPForms or Google Forms carry no UTM or click ids unless hidden fields add them,
   and Zapier's catch hook is a paid plan. A hosted form is the right fallback for sites with no code box.
 
-So the line is the primary path; the generic **Website form** source (address + secret key, for Make, Pabbly, Zapier,
-Elementor Pro webhooks and developers) stays under Other ways to add leads.
+So the line is the primary path; an address with a secret key (for Make, Pabbly, Zapier, Elementor Pro webhooks and
+developers) is the card **Your own app or CRM** on the same page.
 
 ## How it works
 
@@ -48,6 +54,37 @@ Elementor Pro webhooks and developers) stays under Other ways to add leads.
 | The record   | The form's answers at the top (shown on the lead's sheet), `Page` and `Came from` in plain words ("Google Ads · Diwali offer"), and the raw tags under `attribution` (with `first_touch`) and the site under `website`.                                                                                                                                                                                                                                                                                                                                          |
 | Counters     | `lead_desk_site_pages`: per page and day, views, lead forms, form fills, new leads and bot fills turned away. No visitor id, no IP address.                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | The key      | A `webhook` source with `config.website`, hidden from the generic Sources list. It is public (it sits in the page), so the generic `/capture/{id}` route refuses it, and a new key stops the old line everywhere.                                                                                                                                                                                                                                                                                                                                                |
+
+### Tracking codes
+
+Each site keeps up to four IDs in its source's JSON config (`config.website.tags`): a Meta pixel, a Google Analytics `G-…`,
+a Google Ads `AW-…` and its conversion label. IDs only, checked for their shape in the browser, on the server and again in
+`sx.js`; script text is never accepted. The hello of that site's own pages answers them, and only then does `sx.js` load
+anything:
+
+| Entered                | Loaded, after the hello's answer                                | On a sent lead form                                                         |
+| ---------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Meta pixel             | `connect.facebook.net/en_US/fbevents.js`, `init` and `PageView` | `Lead` with an `eventID`; the server's event for that lead uses the same id |
+| Google Analytics       | `googletagmanager.com/gtag/js`, `config`                        | `generate_lead` with the same id                                            |
+| Google Ads (and label) | the same one `gtag/js`, `config`                                | `conversion` with the same id as `transaction_id`, only with a label        |
+| Nothing                | nothing                                                         | nothing                                                                     |
+
+- A page that has its own pixel or Google tag keeps it, and ours stays off there.
+- Google consent mode is respected: a denied state waits. With `data-consent="wait"` on the line nothing starts until
+  `window.sx("consent", true)`. Both are about tracking codes; leads arrive as before.
+- No name, phone or email goes to these tags. The same person within 30 minutes is one event. Bots cause none.
+- `?sx_check=1` says on the page which codes run.
+
+### The command and the WordPress plugin
+
+`apps/sales-xray-web/site-kit/` holds their source and `node scripts/build-site-kit.mjs` writes the two files our site
+serves (`site-kit.test.ts` fails when they are older than the source):
+
+- `npx --yes https://app.salesxray.in/developers/connect-website.tgz sxw_…` finds the one file every page comes from,
+  shows the change, asks, and writes only that file. `--yes`, `--dry`, `--file <path>`.
+- `/developers/sales-xray-wordpress.zip`: Plugins → Add new → Upload, then the key under Settings → Sales XRay.
+
+Neither needs an account. The npm registry and WordPress.org would only make them easier to find.
 
 ### Ad platforms
 
