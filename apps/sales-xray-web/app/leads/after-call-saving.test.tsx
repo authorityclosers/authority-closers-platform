@@ -296,3 +296,53 @@ it("gives the keyboard back to Log a call when its question is closed", async ()
   expect(screen()).toBeNull();
   expect(document.activeElement).toBe(button("Log a call"));
 });
+
+it("asks nothing again when the seller goes back to the lead while it is saved", async () => {
+  await missedCall();
+  await act(async () => button("Save").click());
+  await flush();
+  await act(async () =>
+    document
+      .querySelector<HTMLButtonElement>(
+        '[aria-label="Back to Fictional Meera"]',
+      )!
+      .click(),
+  );
+  await flush();
+  expect(screen()).toBeNull();
+  // No second question under way, so nothing can be saved twice.
+  expect(document.body.textContent).not.toContain("How did it go?");
+  expect(button("Save & Close")).toBeUndefined();
+  expect(button("Log a call")).toBeDefined();
+
+  onServer = lead(4, { stage: "not_connected", stage_label: "Not Connected" });
+  await act(async () => answer!(Response.json(onServer)));
+  await flush();
+  expect(screen()?.textContent).toContain("Not Connected");
+  expect(saves()).toHaveLength(1);
+});
+
+it("asks again on the lead when a save it was left with is refused", async () => {
+  await missedCall();
+  await act(async () => button("Save").click());
+  await flush();
+  await act(async () =>
+    document
+      .querySelector<HTMLButtonElement>(
+        '[aria-label="Back to Fictional Meera"]',
+      )!
+      .click(),
+  );
+  await flush();
+  await act(async () =>
+    answer!(
+      Response.json(
+        { detail: "Pick a time that's still ahead." },
+        { status: 422 },
+      ),
+    ),
+  );
+  await flush();
+  expect(document.body.textContent).toContain("How did it go?");
+  expect(button("Save & Close").disabled).toBe(false);
+});

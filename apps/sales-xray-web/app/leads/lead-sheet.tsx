@@ -7327,6 +7327,8 @@ export function LeadSheet({
   // the question left the screen between the tap and the Saved screen.
   const [savingFor, setSavingFor] = useState<string | null>(null);
   const answering = leadId !== null && savingFor === leadId;
+  // Back to the lead meanwhile: its question isn't asked a second time there.
+  const [leftSaving, setLeftSaving] = useState(false);
   const waits = !answering && answerWaits(leadId);
   const asking = after?.ask === true && !waits;
   // Opened to log a call: asked until it is saved or skipped, not again while
@@ -7388,7 +7390,8 @@ export function LeadSheet({
     if (shutCall) leadDidntOpen(shutCall);
   }, [shutCall]);
   const questionOpen =
-    asking || logIntent || logging === leadId || mustAnswer || answering;
+    !(answering && leftSaving) &&
+    (asking || logIntent || logging === leadId || mustAnswer || answering);
   // The wrap-up screen (round-2 board 1, option B): the question on a screen
   // of its own; Back keeps it on the lead instead, unless it must be answered.
   const [wrapLater, setWrapLater] = useState<string | null>(null);
@@ -7617,6 +7620,7 @@ export function LeadSheet({
       key={wrapping || answering ? (heldKey ?? freshKey) : freshKey}
       onSaving={(on) => {
         if (on) setHeldKey((key) => key ?? freshKey);
+        setLeftSaving(false);
         setSavingFor((now) => (on ? leadId : now === leadId ? null : now));
       }}
       onTouched={
@@ -7828,7 +7832,10 @@ export function LeadSheet({
                 ) : (
                   <LogThis
                     hint={after?.ask === false ? after.hint : null}
-                    onOpen={() => setLogging(leadId)}
+                    onOpen={() => {
+                      setLeftSaving(false);
+                      setLogging(leadId);
+                    }}
                   />
                 )
               }
@@ -7924,6 +7931,7 @@ export function LeadSheet({
               : () => {
                   setHeldKey(null);
                   setWrapLater(leadId);
+                  setLeftSaving(answering);
                 }
           }
         >
