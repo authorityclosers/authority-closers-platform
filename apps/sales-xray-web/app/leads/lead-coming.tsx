@@ -7,61 +7,94 @@
  * page takes over its place in the Back history when it comes (back-close.ts).
  */
 import { ArrowLeft, X } from "lucide-react";
+import { useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
 
 import { useBackClose } from "../ui/back-close";
+import { Sheet } from "../ui/sheet";
 import styles from "./lead-coming.module.css";
 import { LeadOpeningSkeleton } from "./lead-opening-skeleton";
+
+let standing = 0;
+/** Is a lead's outline on screen now? Read while the real lead is first drawn,
+ *  so it takes the outline's place instead of rising a second time. */
+export const leadComingStands = () => standing > 0;
+
+type Props = {
+  inline?: boolean;
+  framed?: "page" | "sheet";
+  leadId: string | null;
+  onClose: () => void;
+};
 
 export function LeadComing({
   inline,
   framed = "page",
   leadId,
   onClose,
-}: {
-  inline?: boolean;
-  framed?: "page" | "sheet";
-  leadId: string | null;
-  onClose: () => void;
-}) {
-  useBackClose(!inline && !!leadId, onClose);
+}: Props) {
   // Beside a computer's list the pane comes in its own place.
   if (inline || !leadId || typeof document === "undefined") return null;
-  const over = framed === "sheet";
-  const inside = (
-    <>
+  return framed === "sheet" ? (
+    <OverHome onClose={onClose} />
+  ) : (
+    <Page onClose={onClose} />
+  );
+}
+
+/** Over Home: the lead's own sheet (its size, X, grabber and drag to close). */
+function OverHome({ onClose }: Pick<Props, "onClose">) {
+  useLayoutEffect(() => {
+    standing += 1;
+    return () => {
+      standing -= 1;
+    };
+  }, []);
+  return (
+    <Sheet
+      open
+      title="Lead"
+      hideTitle
+      closeButton={false}
+      onClose={onClose}
+      className={styles.sheet}
+    >
+      <div className={styles.over}>
+        <button
+          data-sx-feature="leads_lead_coming_close"
+          type="button"
+          className={styles.overClose}
+          aria-label="Close"
+          onClick={onClose}
+        >
+          <X size={18} aria-hidden="true" />
+        </button>
+        <div className={styles.overBar} aria-hidden="true" />
+        <LeadOpeningSkeleton />
+      </div>
+    </Sheet>
+  );
+}
+
+function Page({ onClose }: Pick<Props, "onClose">) {
+  useBackClose(true, onClose);
+  return createPortal(
+    <section className={styles.page} aria-label="Lead">
       <div className={styles.bar}>
         <button
           data-sx-feature="leads_lead_coming_close"
           type="button"
           className={styles.close}
-          aria-label={over ? "Close" : "Back"}
+          aria-label="Back"
           onClick={onClose}
         >
-          {over ? (
-            <X size={20} aria-hidden="true" />
-          ) : (
-            <ArrowLeft size={24} aria-hidden="true" />
-          )}
+          <ArrowLeft size={24} aria-hidden="true" />
         </button>
       </div>
       <div className={styles.body}>
         <LeadOpeningSkeleton />
       </div>
-    </>
-  );
-  return createPortal(
-    over ? (
-      <div className={styles.scrim}>
-        <section className={styles.sheet} aria-label="Lead">
-          {inside}
-        </section>
-      </div>
-    ) : (
-      <section className={styles.page} aria-label="Lead">
-        {inside}
-      </section>
-    ),
+    </section>,
     document.body,
   );
 }

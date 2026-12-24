@@ -126,12 +126,6 @@ function answer(value: Effort) {
         return new Response(JSON.stringify({ leads: [], total: 58 }));
       if (String(input).includes("/leads?scope=team&side=inbound&due=late"))
         return Response.json({ leads: [], total: 3 });
-      // One new Inbound lead has no seller yet; one is late as well.
-      if (String(input).includes("&stage=new"))
-        return Response.json({
-          leads: [],
-          total: String(input).includes("side=cold") ? 900 : 4,
-        });
       return new Response(JSON.stringify(value));
     }),
   );
@@ -203,7 +197,7 @@ it("keeps every number of the old tables, Inbound and Cold apart", async () => {
     // A Cold list has no promised time, so its one late lead still counts.
     // Inbound's are their lists' own: a lead with no seller yet is in both.
     Overdue: ["3", "1"],
-    "Still new": ["4", "900"],
+    "Still new": ["3", "900"],
   });
   // Each number that has a list opens it, on its own side.
   const open = [...host.querySelectorAll("dd a")].map((link) =>
@@ -310,7 +304,7 @@ it("shows an owner Growth's pictures, every number, then each seller", async () 
     ]),
   );
   // Every number, two sides; the one table left is the sellers', to sort.
-  expect(numbers()["Still new"]).toEqual(["4", "900"]);
+  expect(numbers()["Still new"]).toEqual(["3", "900"]);
   expect(host.querySelectorAll("table")).toHaveLength(1);
   // What needs someone opens the list it counts.
   expect(

@@ -316,6 +316,7 @@ import {
   uploadProblem,
 } from "./another-recording";
 import styles from "./leads.module.css";
+import { leadComingStands } from "./lead-coming";
 import { LeadOpeningSkeleton } from "./lead-opening-skeleton";
 import lens from "../ui/call-lens/call-lens.module.css";
 import { LeadBrief } from "./lead-brief";
@@ -8073,6 +8074,8 @@ function PaneOrSheet({
   // Beside the list too, Back closes the lead before it leaves Leads, and the
   // lead's address entry is its own (the open lead in the address).
   useBackClose(inline && open, onClose);
+  // Its outline stood there first (a slow line): the lead fills it in place.
+  const [settled] = useState(leadComingStands);
   // Over Home: the springy sheet, its X, its grabber and drag down to close;
   // the lead's ⋯ sits at its top beside the X.
   if (!inline && framed === "sheet")
@@ -8082,6 +8085,7 @@ function PaneOrSheet({
         label={label}
         onClose={onClose}
         footer={footer ? <div className={now.overFoot}>{footer}</div> : null}
+        settled={settled}
         className={styles.leadOverPage}
       >
         <div className={styles.leadOverMenu} ref={menuSlot} data-lead-over="" />

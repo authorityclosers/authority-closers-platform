@@ -23,10 +23,15 @@
   max-width: 100%;
 }
 
-/* On a computer the three periods are one short switch. */
+/* On a computer the three periods are one short switch, as long as its words. */
 @media (min-width: 900px) {
   .page > :first-child {
+    width: fit-content;
     max-width: 420px;
+  }
+
+  .page > .periodRoom:first-child {
+    width: 212px;
   }
 }
 

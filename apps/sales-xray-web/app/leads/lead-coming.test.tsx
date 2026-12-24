@@ -1,4 +1,4 @@
-import { act } from "react";
+import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -6,7 +6,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { resetBackCloseForTests, useBackClose } from "../ui/back-close";
 import { late } from "../ui/late";
-import { LeadComing } from "./lead-coming";
+import { Sheet } from "../ui/sheet";
+import { LeadComing, leadComingStands } from "./lead-coming";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -116,9 +117,58 @@ it("Back while it stands closes it", async () => {
   expect(onClose).toHaveBeenCalledTimes(1);
 });
 
-it("on a computer no sheet rises from below for one that comes from the side", () => {
-  const css = readFileSync(join(__dirname, "lead-coming.module.css"), "utf8");
-  expect(css).toMatch(
-    /@media \(min-width: 900px\) \{\s*\.scrim \{\s*display: none;/,
-  );
+it("over Home the lead fills its outline's sheet, with no second rise", async () => {
+  const played: Element[] = [];
+  Element.prototype.animate = function (this: Element) {
+    played.push(this);
+    return { finished: Promise.resolve(), cancel: () => undefined } as never;
+  };
+  try {
+    let come: () => void = () => undefined;
+    const Lead = late<Props>(
+      () =>
+        new Promise((resolve) => {
+          come = () =>
+            resolve(function Real({ leadId, onClose }: Props) {
+              const [settled] = useState(leadComingStands);
+              return (
+                <Sheet
+                  open={!!leadId}
+                  title="The lead"
+                  onClose={onClose}
+                  settled={settled}
+                >
+                  <p id="lead">The lead</p>
+                </Sheet>
+              );
+            });
+        }),
+      LeadComing,
+    );
+    const draw = (leadId: string | null) =>
+      act(async () =>
+        root.render(<Lead framed="sheet" leadId={leadId} onClose={vi.fn()} />),
+      );
+    await draw("lead-1");
+    expect(outline()?.closest("dialog")?.open).toBe(true);
+    expect(played.length).toBeGreaterThan(0);
+
+    played.length = 0;
+    await act(async () => come());
+    expect(outline()).toBeNull();
+    expect(
+      document.querySelector("#lead")?.closest("dialog")?.hasAttribute("open"),
+    ).toBe(true);
+    expect(played).toHaveLength(0);
+    expect(leadComingStands()).toBe(false);
+
+    // Closed and opened again, it rises as any sheet does.
+    await draw(null);
+    await act(async () => new Promise((done) => setTimeout(done, 400)));
+    played.length = 0;
+    await draw("lead-2");
+    expect(played.length).toBeGreaterThan(0);
+  } finally {
+    delete (Element.prototype as Partial<Element>).animate;
+  }
 });

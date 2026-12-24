@@ -26,26 +26,79 @@
   }
 }
 
-.scrim {
-  position: fixed;
-  z-index: 1100;
-  inset: 0;
-  background: var(--sx-scrim);
+/* Over Home: as the lead's own sheet, .leadOverPage in leads.module.css. */
+.sheet {
+  --sx-sheet-width: 560px;
+  --sheet-max-height: 94dvh;
 }
 
-.sheet {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
+.sheet [class*="panel"] {
+  min-height: 94dvh;
+  max-height: 94dvh;
+}
+
+@supports not (height: 1dvh) {
+  .sheet {
+    --sheet-max-height: 94vh;
+  }
+
+  .sheet [class*="panel"] {
+    min-height: 94vh;
+    max-height: 94vh;
+  }
+}
+
+@media (min-width: 1280px) {
+  .sheet {
+    --sx-sheet-width: 640px;
+  }
+}
+
+.over {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 16px;
   box-sizing: border-box;
-  height: 88vh;
-  max-width: 640px;
-  margin-inline: auto;
-  overflow: hidden;
-  border-radius: var(--sx-radius-xl) var(--sx-radius-xl) 0 0;
-  background: var(--sx-paper);
-  color: var(--sx-ink);
+  padding: 8px 0 16px;
+}
+
+/* The lead's name stands here once it is known (.overBar, lead-now). */
+.overBar {
+  display: none;
+}
+
+@media (max-width: 599.98px) {
+  .over {
+    padding: 2px 0 12px;
+  }
+
+  .overBar {
+    display: block;
+    min-height: 56px;
+  }
+}
+
+.overClose {
+  position: absolute;
+  z-index: 1;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--sx-radius-sm);
+  background: transparent;
+  color: var(--sx-muted);
+  cursor: pointer;
+}
+
+.overClose:focus-visible {
+  outline: 2px solid var(--sx-accent);
+  outline-offset: -2px;
 }
 
 .bar {
@@ -54,11 +107,6 @@
   align-items: center;
   min-height: 56px;
   padding: env(safe-area-inset-top, 0px) 4px 0;
-}
-
-.sheet .bar {
-  justify-content: flex-end;
-  padding: 0 4px;
 }
 
 .close {
@@ -83,11 +131,4 @@
 .body {
   min-width: 0;
   padding: 8px 16px;
-}
-
-/* On a computer the lead's sheet comes from the side: no outline from below. */
-@media (min-width: 900px) {
-  .scrim {
-    display: none;
-  }
 }
