@@ -200,3 +200,8 @@ it("a tap on a row in Leads paints the outline before the lead is drawn; over Ho
     /const LeadSheet = late\([^;]*LeadComing,[^;]*\(\{ inline \}\) => !inline,\s*\);/,
   );
 });
+
+it("the lead's page draws its outline where the tap's outline stood", () => {
+  const css = readFileSync(join(__dirname, "lead-page.module.css"), "utf8");
+  expect(css).toMatch(/\.body > \[data-outline\] \{\s*padding: 0;\s*\}/);
+});
