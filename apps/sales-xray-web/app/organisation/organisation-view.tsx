@@ -2380,7 +2380,8 @@ function MembersPanel({
               if (openLeads)
                 extra.push({
                   key: "leads",
-                  label: `See ${openLeads.words}`,
+                  // Their list holds won and lost leads too: no count to disagree with.
+                  label: "See their leads",
                   icon: <Users size={20} />,
                   tone: "accent",
                   href: openLeads.href,

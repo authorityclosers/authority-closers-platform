@@ -15,6 +15,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { AcquisitionShell } from "../../acquisition-shell";
 import type { OrgRole } from "../organisation-api";
+import { indiaToday } from "../../dashboard/home-day";
 import { useDisplayDates } from "../../display-clock";
 import { dismissNotice, notify } from "../../notice-center";
 import { usePhoneHead } from "../../shell/phone-head";
@@ -68,6 +69,11 @@ import { ManagerDay } from "./manager-day";
 import { PersonWork } from "./person-work";
 import { SellerSections } from "./seller-profile";
 import { PersonSkeleton } from "./person-skeleton";
+
+/** One person's calls this month, with and without a recording: the list Calls
+ *  keeps for a person. The page of reports has only the recorded ones. */
+const personCallsHref = (personId: string) =>
+  `/analysis/calls?day=${indiaToday().slice(0, 7)}&person=${encodeURIComponent(personId)}`;
 
 /** Reports read for outcomes and skills: this person's newest ready calls. */
 const REPORTS_READ = 12;
@@ -351,9 +357,7 @@ function PersonPage({
   const firstName = (member ? memberName(member) : "This person").split(
     /\s+/,
   )[0];
-  const callsHref = personId
-    ? `/analysis/calls?rep=${encodeURIComponent(personId)}`
-    : null;
+  const callsHref = personId ? personCallsHref(personId) : null;
   return (
     <>
       {member ? (
@@ -674,7 +678,7 @@ function PersonActivityView({
       <PersonCalls
         data={data}
         dates={dates}
-        callsHref={`/analysis/calls?rep=${encodeURIComponent(personId)}`}
+        callsHref={personCallsHref(personId)}
         opens={opens}
       />
     </>

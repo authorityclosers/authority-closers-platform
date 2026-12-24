@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 
 import type { StageView } from "./journey/journey-client";
-import { StageTabs, stageTabs } from "./stage-tabs";
+import { kindPicked, StagePicked, StageTabs, stageTabs } from "./stage-tabs";
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -191,4 +191,70 @@ it("keeps a selected chip 16 px inside the strip's left edge", async () => {
     await act(async () => root.unmount());
     host.remove();
   }
+});
+
+// 24 Dec 2026: Growth's "41 Still new" opened a tab that said 46, and nothing
+// on a phone said the list was narrower.
+it("names the kind of stage an address asked for, with its own count", () => {
+  const journey = {
+    stages: [
+      stage("New", "new"),
+      stage("Site visit booked", "interested"),
+      stage("Negotiation", "interested"),
+      stage("Booked", "won"),
+    ],
+  };
+  const counts = { new: 41, interested: 3, won: 2 };
+  expect(kindPicked("new", journey, counts, "inbound")).toEqual({
+    name: "New",
+    count: 41,
+    open: true,
+  });
+  // Cold calls a new lead Unworked; several stages of a kind go by its word.
+  expect(kindPicked("new", journey, counts, "cold")?.name).toBe("Unworked");
+  expect(kindPicked("interested", journey, counts, "inbound")?.name).toBe(
+    "Interested",
+  );
+  // Won leads are not among All Leads' open ones.
+  expect(kindPicked("won", journey, counts, "inbound")).toEqual({
+    name: "Booked",
+    count: 2,
+    open: false,
+  });
+  expect(kindPicked("new", null, null, "inbound")?.count).toBeNull();
+  // The whole list and the work views are no stage.
+  for (const view of ["open", "desk", "board", "test"])
+    expect(kindPicked(view, journey, counts, "inbound")).toBeNull();
+});
+
+it("says how many of the tab's leads a stage leaves, and takes it away", async () => {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const onClear = vi.fn();
+  const draw = (total: number | null) =>
+    act(async () =>
+      root.render(
+        <StagePicked
+          name="New"
+          count={41}
+          total={total}
+          words="leads"
+          onClear={onClear}
+        />,
+      ),
+    );
+  await draw(46);
+  expect(host.textContent).toBe("New41 of 46 leads");
+  await act(async () =>
+    host
+      .querySelector<HTMLButtonElement>(
+        '[aria-label="Remove stage filter New"]',
+      )
+      ?.click(),
+  );
+  expect(onClear).toHaveBeenCalledOnce();
+  // A count the tab doesn't hold is not set against it.
+  await draw(null);
+  expect(host.textContent).toBe("New");
+  act(() => root.unmount());
 });

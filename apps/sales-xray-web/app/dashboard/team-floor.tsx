@@ -254,7 +254,11 @@ function needs(
           count: effort.inbound.not_called_back,
           label: "Missed calls not called back",
           tone: "rose",
-          href: leadsHref("inbound", { view: "to_call" }),
+          // The missed calls themselves where Calls has that day's list; To Call
+          // holds every lead that is due, and showed its own larger count.
+          href:
+            callsOf("inbound", past, "missed") ??
+            leadsHref("inbound", { view: "to_call" }),
         }
       : null,
     counts
