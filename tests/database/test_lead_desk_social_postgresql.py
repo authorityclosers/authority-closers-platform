@@ -593,6 +593,18 @@ def test_messenger_and_instagram_conversations_and_comment_replies(
                     assert cut is not None
                     assert (cut.status, cut.error_code) == ("failed", inbox.INTERRUPTED)
 
+                # ----- two messages in one delivery from a new person: one first reply -----
+                quick = "2400000000000057"
+                both = _dm("page", PAGE, quick, "m.in6", "hello")
+                both["entry"][0]["messaging"] += _dm("page", PAGE, quick, "m.in7", "price?")[
+                    "entry"
+                ][0]["messaging"]
+                assert (await deliver(both))["messages"] == 2
+                await runner.social_pass(
+                    setup.sessions, cfg, cast(Any, FakeGraph(cfg)), now=datetime.now(UTC)
+                )
+                assert [item.get("to") for item in FakeGraph.sent].count(quick) == 1
+
                 # ----- taking a message back removes its words -----
                 taken = _dm("page", PAGE, newcomer, "m.in4", "")
                 taken["entry"][0]["messaging"][0]["message"] = {"mid": "m.in4", "is_deleted": True}

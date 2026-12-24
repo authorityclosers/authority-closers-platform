@@ -1159,7 +1159,12 @@ async def first_replies(
                 .limit(50)
             )
         ).all()
+        greeted: set[tuple[str, str]] = set()
         for message in waiting:
+            # Two messages that came in together are one person's first contact.
+            if (message.channel, message.user_id) in greeted:
+                continue
+            greeted.add((message.channel, message.user_id))
             sent += await _auto_send(
                 db, cfg, api, row, message, rule["text"], "first_reply", now, save
             )
