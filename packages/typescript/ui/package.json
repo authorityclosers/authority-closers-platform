@@ -11,6 +11,7 @@
     "./kit": "./src/kit/index.ts",
     "./kit/haptics": "./src/kit/haptics.ts",
     "./kit/back-close": "./src/kit/back-close.ts",
+    "./kit/focus-return": "./src/kit/focus-return.ts",
     "./kit/sheet": "./src/kit/sheet.tsx",
     "./kit/kit": "./src/kit/kit.tsx",
     "./kit/side-scroll": "./src/kit/side-scroll.tsx",
