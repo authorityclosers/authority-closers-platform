@@ -663,6 +663,29 @@ it("shows a computer no empty cards before the first call", async () => {
   expect(host.querySelector('[data-at="outcomes"]')).toBeNull();
 });
 
+it("draws no empty dial beside the line when there is no day to beat either", async () => {
+  width(1440);
+  noCallsYet(null);
+  await mount();
+  await settle();
+  const card = (at: string) => host.querySelector(`[data-at="${at}"]`)!;
+  expect(card("funnel").textContent).toContain("No calls yet today");
+  // "No first call yet" under an empty dial said the same on a tall card.
+  expect(named("Speed to new lead")).toBeNull();
+  expect(host.textContent).not.toContain("No first call yet");
+  expect(card("speed").querySelector('[data-need="late"]')).not.toBeNull();
+  expect(card("speed").parentElement!.hasAttribute("data-line")).toBe(true);
+});
+
+it("keeps the dial beside yesterday's picture before the first call", async () => {
+  width(1440);
+  noCallsYet(team);
+  await mount();
+  await settle();
+  expect(named("Speed to new lead")).not.toBeNull();
+  expect(host.querySelector("[data-line]")).toBeNull();
+});
+
 // 24 Dec 2026: Calls has no list of a day before yesterday, so "2 calls" there
 // opened every call there is, and "Missed calls" opened To Call.
 it("opens nothing from an older day's calls, where Calls has no list of that day", async () => {

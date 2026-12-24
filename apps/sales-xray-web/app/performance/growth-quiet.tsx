@@ -53,6 +53,7 @@ export function GrowthQuiet({
   period,
   day = null,
   team,
+  onLine,
   children,
 }: {
   period: GrowthPeriod;
@@ -60,6 +61,8 @@ export function GrowthQuiet({
   day?: string | null;
   /** The numbers are the team's, not one seller's own. */
   team: boolean;
+  /** Whether the line stands alone: no day to beat was found. */
+  onLine?: (alone: boolean) => void;
   /** The page's own picture of a day, drawn here for the day to beat. */
   children: (effort: Effort, day: string) => ReactNode;
 }) {
@@ -87,6 +90,8 @@ export function GrowthQuiet({
     if (before === "wait" || before === "failed" || !room.current) return;
     keepRoom("growthquiet", Math.max(1, room.current.offsetHeight));
   }, [before]);
+  const alone = !today || before === "none" || before === "failed";
+  useLayoutEffect(() => onLine?.(alone), [alone, onLine]);
   return (
     <section className={styles.quiet} aria-label="From calls to meetings">
       <div className={styles.line}>
