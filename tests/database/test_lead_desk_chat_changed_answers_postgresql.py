@@ -329,6 +329,53 @@ def test_an_answer_to_two_messages_goes_when_neither_changed(
     run(story)
 
 
+@pytest.mark.parametrize("message", ["wamid.one", "wamid.two"])
+def test_words_changed_as_the_answer_is_about_to_leave_are_no_stop(
+    run: Any, monkeypatch: pytest.MonkeyPatch, message: str
+) -> None:
+    """The look has the answer on its list when the change takes it back."""
+
+    async def story(world: World) -> None:
+        await drafted(world, PARKING, SOON)
+        real = cast(Any, runner)._settle_one
+        done: list[int] = []
+
+        async def slow(*args: Any, **kwargs: Any) -> Any:
+            if not done:
+                done.append(1)
+                await arrives(world, edit("Is the lift working?", message))
+            return await real(*args, **kwargs)
+
+        monkeypatch.setattr(runner, "_settle_one", slow)
+        await look(world)
+        assert FakeCloud.sent == []
+        async with world.setup.sessions() as db:
+            lead = await db.get(Lead, world.ids.asha)
+            assert lead is not None and await gate.standing(db, lead, "whatsapp") is None
+        await rest(world)
+        assert len(FakeCloud.sent) == 1 and "Is the lift working?" in str(world.model.asked[-1])
+        assert (await turn(world)).state == "quiet"
+
+    run(story)
+
+
+def test_an_answer_asked_for_by_a_look_that_began_before_the_message(run: Any) -> None:
+    async def story(world: World) -> None:
+        await arrives(world, PARKING)
+        came = world.now
+        world.now = came - timedelta(milliseconds=200)
+        await look(world)
+        world.now = came
+        await think(world)
+        await arrives(world, LIFT)
+        await look(world)
+        assert FakeCloud.sent == []
+        await rest(world)
+        assert len(FakeCloud.sent) == 1 and "Is the lift working?" in str(world.model.asked[-1])
+
+    run(story)
+
+
 def test_a_comma_in_the_first_of_two_messages_takes_nothing_back(run: Any) -> None:
     async def story(world: World) -> None:
         await drafted(world, PARKING, SOON)

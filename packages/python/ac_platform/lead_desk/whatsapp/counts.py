@@ -16,7 +16,7 @@ make it wait again: it carries when they came and which words were answered (``A
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Final
 
 from sqlalchemy import ColumnElement, and_, func
@@ -47,6 +47,9 @@ def for_ai(m: str) -> str:
     )
 
 
+# A change comes within minutes and is delivered again for a week at most. A look for new ones
+# passes older messages by on their time alone, before it reads what is kept beside them.
+CHANGED_WITHIN: Final = timedelta(days=8)
 AGAIN: Final = "again"  # {"at": when other words came, "of": the words from before}
 
 

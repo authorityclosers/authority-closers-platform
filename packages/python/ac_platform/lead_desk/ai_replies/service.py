@@ -538,7 +538,8 @@ _TO_DRAFT = f"""
              {counts.again("w")} AS again
       FROM lead_desk_whatsapp_messages w
       WHERE w.tenant_id = :tenant AND w.direction = 'in' AND w.lead_id IS NOT NULL
-        AND w.erased_at IS NULL AND {counts.last_came("w")} >= :since AND {counts.for_ai("w")}
+        AND w.erased_at IS NULL AND w.created_at > :oldest
+        AND {counts.last_came("w")} >= :since AND {counts.for_ai("w")}
       UNION ALL
       SELECT s.id, s.lead_id, CAST(s.channel AS text), s.account_id, s.kind, s.created_at,
              COALESCE(s.meta_time, s.created_at), CAST(NULL AS timestamptz)
@@ -585,7 +586,12 @@ async def prepare_drafts(db: AsyncSession, admin: Mapping[str, Any], *, now: dat
             row
             for row in (
                 await db.execute(
-                    text(_TO_DRAFT), {"tenant": saved.tenant_id, "since": now - AUTO_WITHIN}
+                    text(_TO_DRAFT),
+                    {
+                        "tenant": saved.tenant_id,
+                        "since": now - AUTO_WITHIN,
+                        "oldest": now - AUTO_WITHIN - counts.CHANGED_WITHIN,
+                    },
                 )
             ).all()
             if row.channel in settings.channels

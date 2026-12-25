@@ -61,6 +61,14 @@ async def hold(db: AsyncSession, lead: Lead, message: LeadWhatsAppMessage) -> li
             LeadAiReply.requested_by_person_id.is_(None),
             or_(
                 LeadAiReply.created_at >= message.created_at,
+                # A look that began just before the message came gives its row that earlier time.
+                LeadAiReply.message_id.in_(
+                    select(LeadWhatsAppMessage.id).where(
+                        LeadWhatsAppMessage.tenant_id == message.tenant_id,
+                        LeadWhatsAppMessage.lead_id.in_({lead.id, message.lead_id}),
+                        LeadWhatsAppMessage.created_at >= message.created_at,
+                    )
+                ),
                 # Put aside for this message: it is asked for again when they take this one back.
                 and_(
                     LeadAiReply.reason == SUPERSEDED,

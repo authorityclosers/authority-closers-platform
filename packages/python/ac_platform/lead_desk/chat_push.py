@@ -190,7 +190,7 @@ _NEW = """
 _NEW_IN: Final = (
     _NEW.format(
         table="lead_desk_whatsapp_messages",
-        only=f" AND {counts.asks('m')}",
+        only=f" AND m.created_at > :oldest AND {counts.asks('m')}",
         came=counts.last_came("m"),
     ),
     _NEW.format(table="lead_desk_social_messages", only="", came="m.created_at"),
@@ -200,8 +200,11 @@ _NEW_IN: Final = (
 async def _chats(db: AsyncSession, now: datetime) -> dict[UUID, set[UUID]]:
     """Leads that wrote just now, and those a notice is still open for, by workspace."""
     found: dict[UUID, set[UUID]] = defaultdict(set)
-    for query in _NEW_IN:
-        rows = await db.execute(text(query), {"since": now - WINDOW, "now": now})
+    whatsapp, social = _NEW_IN
+    since = {"since": now - WINDOW, "now": now}
+    oldest = {"oldest": now - WINDOW - counts.CHANGED_WITHIN}
+    for query, more in ((whatsapp, oldest), (social, {})):
+        rows = await db.execute(text(query), {**since, **more})
         for tenant_id, lead_id in rows.tuples():
             found[tenant_id].add(lead_id)
     kept = await db.execute(
