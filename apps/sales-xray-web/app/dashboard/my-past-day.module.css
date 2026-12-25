@@ -159,3 +159,34 @@
 .grid > li {
   grid-template-rows: 28px 53px 18px;
 }
+
+/* A phone page in the one language (ui/one): the calendar alone, round, beside
+   the lead types; its words stay for a screen reader. */
+@media (max-width: 899.98px) {
+  [data-one] .pill {
+    justify-content: center;
+    box-sizing: border-box;
+    width: 46px;
+    height: 46px;
+    padding: 0;
+    border: var(--one-edge);
+    background: var(--one-plate);
+    box-shadow: var(--one-depth);
+  }
+
+  [data-one] .pill svg {
+    width: 20px;
+    height: 20px;
+    color: var(--sx-ink-3);
+    stroke-width: 1.75;
+  }
+
+  [data-one] .pill > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

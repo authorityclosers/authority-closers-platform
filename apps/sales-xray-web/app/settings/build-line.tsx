@@ -7,6 +7,7 @@
  * "Build 3b08990 · App 1.0.84". A long press copies it, for a bug report.
  */
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { phoneStatus } from "../leads/native-phone";
@@ -155,23 +156,32 @@ export function BuildLine() {
   };
   const letGo = () => window.clearTimeout(hold.current);
   return (
-    <p
-      className={styles.line}
-      aria-live="polite"
-      onPointerDown={(event) => {
-        touch.current = event.pointerType === "touch";
-        letGo();
-        hold.current = window.setTimeout(copy, HOLD_MS);
-      }}
-      onPointerUp={letGo}
-      onPointerLeave={letGo}
-      onPointerCancel={letGo}
-      // A held finger copies; the phone's own selection menu stays away.
-      onContextMenu={(event) => {
-        if (touch.current) event.preventDefault();
-      }}
-    >
-      {copied ? "Copied" : line}
-    </p>
+    <div className={styles.foot}>
+      <p
+        className={styles.line}
+        aria-live="polite"
+        onPointerDown={(event) => {
+          touch.current = event.pointerType === "touch";
+          letGo();
+          hold.current = window.setTimeout(copy, HOLD_MS);
+        }}
+        onPointerUp={letGo}
+        onPointerLeave={letGo}
+        onPointerCancel={letGo}
+        // A held finger copies; the phone's own selection menu stays away.
+        onContextMenu={(event) => {
+          if (touch.current) event.preventDefault();
+        }}
+      >
+        {copied ? "Copied" : line}
+      </p>
+      <Link
+        data-sx-feature="settings_build_updates"
+        href="/settings/app-updates"
+        className={styles.updates}
+      >
+        App updates
+      </Link>
+    </div>
   );
 }

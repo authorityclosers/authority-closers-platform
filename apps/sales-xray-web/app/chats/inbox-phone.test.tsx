@@ -59,9 +59,17 @@ let root: Root;
 let host: HTMLDivElement;
 let now: InboxFilter;
 
+const width = (px: number) =>
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("min-width: 900px") ? px >= 900 : px < 900,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.clearAllMocks();
+  width(390);
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -72,7 +80,17 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-function Inbox({ manages }: { manages: boolean }) {
+function Inbox({
+  manages,
+  binned = false,
+}: {
+  manages: boolean;
+  /** The last chat's lead is in the Bin. */
+  binned?: boolean;
+}) {
+  const chats = threads.map((thread, at) =>
+    at === threads.length - 1 ? { ...thread, binned } : thread,
+  );
   const [filter, setFilter] = useState(NO_INBOX_FILTER);
   useEffect(() => {
     now = filter;
@@ -81,8 +99,8 @@ function Inbox({ manages }: { manages: boolean }) {
     <InboxBar
       filter={filter}
       onChange={setFilter}
-      threads={threads}
-      views={inboxOf(threads, filter, {}).views}
+      threads={chats}
+      views={inboxOf(chats, filter, {}).views}
       manages={manages}
     />
   );
@@ -111,14 +129,53 @@ it("finds a chat by its name or its number, the team's number too", () => {
   expect(find("  PARTNER ")).toEqual(["e"]);
   expect(find("123 45")).toEqual(["c"]);
   expect(find("54321")).toEqual(["e"]);
+  // What was said last, and a number behind a name.
+  expect(
+    keys(
+      inboxOf(
+        [
+          thread("x", { lastText: "Is parking free?" }),
+          thread("y", { phone: "+91 00000 77788" }),
+        ],
+        { ...NO_INBOX_FILTER, search: "parking" },
+        {},
+      ).shown,
+    ),
+  ).toEqual(["x"]);
+  expect(
+    keys(
+      inboxOf(
+        [thread("y", { phone: "+91 00000 77788" })],
+        { ...NO_INBOX_FILTER, search: "77788" },
+        {},
+      ).shown,
+    ),
+  ).toEqual(["y"]);
   // Two digits are too few to mean a number.
   expect(find("54")).toEqual([]);
+});
+
+it("keeps a chat of a lead in the Bin out of every view but its own", () => {
+  const { views, shown } = inboxOf(
+    [thread("a"), thread("z", { binned: true, waiting: true, unread: 3 })],
+    NO_INBOX_FILTER,
+    {},
+  );
+  expect(keys(shown)).toEqual(["a"]);
+  expect(views.reply).toEqual([]);
+  expect(views.unread).toEqual([]);
+  expect(keys(views.bin)).toEqual(["z"]);
 });
 
 it("counts each view, and moves between them", async () => {
   await show();
   expect(view("all")!.textContent).toBe("5All");
-  expect(view("no_seller")!.textContent).toBe("1No seller");
+  expect(view("reply")!.textContent).toBe("1Reply");
+  expect(
+    [...host.querySelectorAll("[data-view]")].map(
+      (node) => (node as HTMLElement).dataset.view,
+    ),
+  ).toEqual(["all", "reply", "unread", "mine"]);
   // A view with nothing in it is its sign and name, never a bare 0.
   await act(async () =>
     root.render(
@@ -131,7 +188,7 @@ it("counts each view, and moves between them", async () => {
       />,
     ),
   );
-  expect(view("no_seller")!.textContent).toBe("No seller");
+  expect(view("reply")!.textContent).toBe("Reply");
   await show();
   await act(async () => view("reply")!.click());
   expect(now.view).toBe("reply");
@@ -140,8 +197,11 @@ it("counts each view, and moves between them", async () => {
 
 it("shows a seller no No-seller view and no seller list", async () => {
   await show(false);
-  expect(view("no_seller")).toBeNull();
+  expect(view("mine")).toBeNull();
   await act(async () => button("Filters")!.click());
+  const only = document.querySelector('[aria-label="Show only"]')!;
+  expect(only.textContent).toContain("Not sent");
+  expect(only.textContent).not.toContain("No seller");
   expect(document.querySelector('[aria-label="Seller"]')).toBeNull();
   expect(document.querySelector('[aria-label="App"]')).not.toBeNull();
 });
@@ -160,11 +220,40 @@ it("filters by app and by seller, and says how many are on", async () => {
   expect(button("Filters, 1 on")).toBeDefined();
 });
 
+it("counts the same chats for all sellers as on the page: none in the Bin", async () => {
+  await act(async () => root.render(<Inbox manages binned />));
+  await act(async () => button("Filters")!.click());
+  const all = threads.length - 1;
+  expect(view("all")!.textContent).toBe(`${all}All`);
+  expect(
+    document.querySelector('[aria-label="Seller"] button')!.textContent,
+  ).toBe(`All sellers${all}`);
+});
+
 it("closes its search with nothing left filtered", async () => {
   await show();
   await act(async () => button("Find a chat")!.click());
   const field = host.querySelector<HTMLInputElement>('input[type="search"]')!;
   expect(document.activeElement).toBe(field);
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )!.set!.call(field, "partner");
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(now.search).toBe("partner");
+  await act(async () => button("Close search")!.click());
+  expect(now.search).toBe("");
+});
+
+it("keeps the search open on a computer, with nothing to close until it is used", async () => {
+  width(1280);
+  await show();
+  const field = host.querySelector<HTMLInputElement>('input[type="search"]')!;
+  expect(field).not.toBeNull();
+  expect(button("Find a chat")).toBeUndefined();
+  expect(button("Close search")).toBeUndefined();
   await act(async () => {
     Object.getOwnPropertyDescriptor(
       HTMLInputElement.prototype,
@@ -229,11 +318,11 @@ it("draws the outline's views only where the last look found a chat", async () =
     return host.querySelectorAll("small").length;
   };
   window.localStorage.clear();
-  expect(await outline("one")).toBeGreaterThan(3);
+  expect(await outline("one")).toBeGreaterThan(2);
   noteChats(`${ASHA}:one`, true);
   expect(await outline("one")).toBe(0);
   // Another company's outline is its own; and a first chat brings them back.
-  expect(await outline("two")).toBeGreaterThan(3);
+  expect(await outline("two")).toBeGreaterThan(2);
   noteChats(`${ASHA}:one`, false);
-  expect(await outline("one")).toBeGreaterThan(3);
+  expect(await outline("one")).toBeGreaterThan(2);
 });

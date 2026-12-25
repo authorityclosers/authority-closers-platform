@@ -57,6 +57,7 @@ import {
 } from "./phone-rows";
 import { PhoneSetupPanel, VibrationPanel } from "./phone-panel";
 import { PrivacySettings } from "./privacy";
+import { AppUpdatesPage } from "../updates/app-updates-page";
 import { CallUploads } from "./call-uploads/call-uploads";
 import { ProfileDetailsPanel } from "./profile-details";
 import profileStyles from "./profile-details.module.css";
@@ -417,6 +418,8 @@ export function SettingsSectionView({
       return <PhoneAndAlerts />;
     case "call-uploads":
       return <CallUploads />;
+    case "app-updates":
+      return <AppUpdatesPage />;
     case "devices":
       return <AppsAndDevices />;
   }

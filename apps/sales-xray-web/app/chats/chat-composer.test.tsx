@@ -4,6 +4,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { Composer } from "./chat-composer";
 import type { ChatDetail, ChatMessage } from "./chats-client";
+import { resetHere, startHere } from "./here";
+import { outgoing, resetOutbox, retry } from "./outbox";
 
 const LEAD = "11111111-1111-4111-8111-111111111111";
 const ACCOUNT = "33333333-3333-4333-8333-333333333333";
@@ -21,6 +23,7 @@ let root: Root;
 let host: HTMLDivElement;
 let calls: { url: string; method: string; body: unknown; headers: Headers }[];
 let refuse: boolean;
+let ai: Record<string, unknown> | null;
 
 const width = (px: number) =>
   vi.stubGlobal("matchMedia", (query: string) => ({
@@ -54,6 +57,7 @@ beforeEach(() => {
   width(390);
   calls = [];
   refuse = false;
+  ai = null;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init: RequestInit = {}) => {
@@ -70,7 +74,9 @@ beforeEach(() => {
           headers: { "content-type": "application/json" },
         });
       if (String(url).endsWith("/whatsapp/media")) return json([FILE]);
-      if (method === "POST" && refuse) return json({ detail: "No" }, 502);
+      if (/\/ai(-turn)?$/.test(String(url)))
+        return ai ? json(ai) : json({ detail: "No" }, 404);
+      if (method === "POST" && refuse) return json({ detail: "No" }, 409);
       return json(talk(["files"]));
     }),
   );
@@ -81,33 +87,40 @@ beforeEach(() => {
 
 afterEach(async () => {
   await act(async () => root.unmount());
+  resetOutbox();
+  resetHere();
   host.remove();
   document.querySelectorAll("dialog").forEach((node) => node.remove());
   localStorage.clear();
   vi.unstubAllGlobals();
 });
 
-const sendReply = vi.fn(async () => null);
+/** What went to the server from here, as it was sent. */
+const sent = () =>
+  calls
+    .filter((call) => call.method === "POST" && call.url.endsWith("/whatsapp"))
+    .map((call) => JSON.parse(String(call.body)) as Record<string, unknown>);
 
 async function show(
   can: string[],
   quote: ChatMessage | null = null,
   draftKey = `chat:whatsapp:${LEAD}`,
+  more: Partial<ChatDetail> = {},
+  binned = false,
+  manages = false,
 ) {
-  sendReply.mockClear();
   await act(async () =>
     root.render(
       <Composer
-        detail={detail(can)}
-        leadId={LEAD}
+        detail={{ ...detail(can), ...more }}
+        to={{ channel: "whatsapp", leadId: LEAD, accountId: ACCOUNT }}
+        leadName="Asha Fictional"
+        binned={binned}
+        manages={manages}
         draftKey={draftKey}
-        sendReply={sendReply}
         quote={quote}
         onQuoteDone={() => {}}
-        inTurn={(send) => send()}
-        onSent={() => {}}
-        onPending={() => {}}
-        onGone={() => {}}
+        onChat={() => {}}
       />,
     ),
   );
@@ -143,6 +156,74 @@ async function leave() {
 }
 const written = () => host.querySelector("textarea")!.value;
 
+it("says once whose chat it is, and only where a reply can go", async () => {
+  ai = {
+    channels: ["whatsapp"],
+    mode: "auto",
+    ready: true,
+    available: true,
+    handoffs: [],
+    turns: { whatsapp: { who: "ai" } },
+  };
+  await show([]);
+  expect(
+    host.querySelectorAll('[data-sx-feature="chats_ai_turn"]').length,
+  ).toBe(1);
+  expect(button("Take over")).toBeTruthy();
+  // One thing about AI at a time: no draft to ask for while it answers itself.
+  expect(button("Suggest a reply")).toBeUndefined();
+  await show([], null, "chat:b", {
+    held: { key: "budget", words: "This month's WhatsApp limit is reached." },
+  });
+  expect(host.textContent).toContain("limit is reached");
+  expect(button("Take over")).toBeUndefined();
+});
+
+it("fills a template's title as well as its words", async () => {
+  await show([], null, "chat:t", {
+    windowOpen: false,
+    templates: [
+      {
+        name: "visit",
+        language: "en",
+        category: "UTILITY",
+        status: "APPROVED",
+        title: "Visit to {{2}}",
+        text: "Hi {{1}}, see you soon.",
+        parts: 2,
+        blanks: [
+          { means: "name", label: "Their name", example: "" },
+          { means: "other", label: "Project", example: "" },
+        ],
+      },
+    ],
+  });
+  await act(async () =>
+    host
+      .querySelector<HTMLButtonElement>(
+        '[data-sx-feature="chats_template_composer_open"]',
+      )!
+      .click(),
+  );
+  await act(async () => button("Send template")!.click());
+  expect(sent()).toEqual([]);
+  const project = host.querySelector<HTMLInputElement>(
+    'input[aria-label="Project"]',
+  )!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )!.set!.call(project, "Fictional Park");
+    project.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => button("Send template")!.click());
+  expect(sent()[0]).toMatchObject({
+    template: "visit",
+    values: ["Asha", "Fictional Park"],
+  });
+});
+
 it("keeps a half-written reply in its own chat until it is sent", async () => {
   await show([]);
   await type("The fee is 12,000 and");
@@ -153,25 +234,168 @@ it("keeps a half-written reply in its own chat until it is sent", async () => {
   await show([]);
   expect(written()).toBe("The fee is 12,000 and");
   await act(async () => button("Send")!.click());
-  expect(sendReply).toHaveBeenCalledWith("The fee is 12,000 and");
+  expect(sent()).toMatchObject([{ text: "The fee is 12,000 and" }]);
   await leave();
   await show([]);
   expect(written()).toBe("");
 });
 
-it("keeps the words of a reply that failed after the person left the chat", async () => {
-  await show([]);
-  let fail: (reason: Error) => void = () => {};
-  sendReply.mockImplementationOnce(
-    () => new Promise<null>((_, reject) => (fail = reject)),
+it("takes over a draft an earlier version kept under the number", async () => {
+  localStorage.setItem(`sx-draft:chat:whatsapp:${LEAD}:${ACCOUNT}`, "Half");
+  await act(async () =>
+    root.render(
+      <Composer
+        detail={detail([])}
+        to={{ channel: "whatsapp", leadId: LEAD, accountId: ACCOUNT }}
+        draftKey={`chat:whatsapp:${LEAD}`}
+        oldDraftKey={`chat:whatsapp:${LEAD}:${ACCOUNT}`}
+        quote={null}
+        onQuoteDone={() => {}}
+        onChat={() => {}}
+      />,
+    ),
   );
+  expect(written()).toBe("Half");
+  expect(
+    localStorage.getItem(`sx-draft:chat:whatsapp:${LEAD}:${ACCOUNT}`),
+  ).toBeNull();
+});
+
+it("the box is free the moment Send is tapped, whatever the server does", async () => {
+  await show([]);
+  refuse = true;
   await type("We open at ten");
   await act(async () => button("Send")!.click());
   expect(written()).toBe("");
-  await leave();
-  await act(async () => fail(new Error("offline")));
-  await show([]);
-  expect(written()).toBe("We open at ten");
+  // Refused: it stays in the chat with its reason, never lost.
+  expect(outgoing()).toMatchObject([
+    { text: "We open at ten", state: "failed", error: "No" },
+  ]);
+  refuse = false;
+  await type("Come any time");
+  await act(async () => button("Send")!.click());
+  expect(sent().at(-1)).toMatchObject({ text: "Come any time" });
+});
+
+it("a quick reply joins what is typed, with their name in it", async () => {
+  await show([], null, "chat:q", {
+    fill: { name: "Asha", business: "Fictional Homes", me: "Neha Rao" },
+    quick: [
+      {
+        key: "missed_call",
+        label: "Tried calling",
+        text: "Hi {first_name}, this is {my_name} from {org}.",
+      },
+    ],
+  });
+  await type("One more thing");
+  await act(async () => button("Quick replies")!.click());
+  const ready = [...document.querySelectorAll("button")].find((node) =>
+    node.textContent?.startsWith("Tried calling"),
+  )!;
+  await act(async () => ready.click());
+  expect(written()).toBe(
+    "One more thing\nHi Asha, this is Neha Rao from Fictional Homes.",
+  );
+  expect(sent()).toEqual([]);
+});
+
+it.each([
+  [
+    "a number that isn't connected",
+    { held: { key: "disconnected", words: "This number isn't connected." } },
+    false,
+    "This number isn't connected.",
+  ],
+  [
+    "sending that is paused",
+    { held: { key: "paused", words: "WhatsApp sending is paused." } },
+    false,
+    "WhatsApp sending is paused.",
+  ],
+  ["a lead in the Bin", {}, true, "This lead is in the Bin."],
+  ["a STOP", { stopped: true }, false, "They asked you to stop."],
+])("offers no box to write in for %s", async (_, more, binned, words) => {
+  await show(["files", "voice"], null, "chat:h", more, binned);
+  expect(host.querySelector("textarea")).toBeNull();
+  expect(button("Record a voice note")).toBeUndefined();
+  expect(button("Quick replies")).toBeUndefined();
+  expect(host.textContent).toContain(words);
+});
+
+it("a quick reply waiting in the box holds AI, as typed words do", async () => {
+  startHere();
+  await show([], null, "chat:hold", {
+    quick: [{ key: "thanks", label: "Thank you", text: "Thank you!" }],
+  });
+  await act(async () => button("Quick replies")!.click());
+  const ready = [...document.querySelectorAll("button")].find((node) =>
+    node.textContent?.startsWith("Thank you"),
+  )!;
+  await act(async () => ready.click());
+  const here = calls.filter((call) => call.url.endsWith("/chats/here"));
+  expect(JSON.parse(String(here.at(-1)?.body))).toMatchObject({
+    leadId: LEAD,
+    doing: "typing",
+  });
+});
+
+it.each([
+  ["who can raise it goes straight there", true],
+  ["who can't is told who can", false],
+])("a full month: %s", async (_, manages) => {
+  const full = "This month's WhatsApp limit is reached.";
+  const who = " An owner or admin can raise it in WhatsApp settings.";
+  const held = { key: "budget", words: full + who };
+  await show([], null, "chat:full", { held }, false, manages);
+  expect(host.querySelector("p")!.textContent).toBe(
+    manages ? full : full + who,
+  );
+  const link = host.querySelector("a");
+  expect(link?.getAttribute("href")).toBe(
+    manages ? "/settings/apps/whatsapp/limit" : undefined,
+  );
+});
+
+it("leads to the lead where only a phone number is missing", async () => {
+  await show([], null, "chat:n", {
+    held: { key: "number_hidden", words: "WhatsApp hides their number." },
+  });
+  expect(
+    [...host.querySelectorAll("a")].map((one) => [
+      one.textContent,
+      one.getAttribute("href"),
+    ]),
+  ).toEqual([["Open the lead", `/leads#lead=${LEAD}`]]);
+});
+
+it("after a STOP only written words of their yes open the chat again", async () => {
+  await show([], null, "chat:s", { stopped: true, optedIn: false });
+  await act(async () => button("They said yes again")!.click());
+  expect(button("Save")!.disabled).toBe(true);
+  expect(calls.filter((call) => call.method === "POST")).toEqual([]);
+  // Nothing ready to tap undoes a STOP, nor does a word the server won't take.
+  expect(button("Said yes on a call")).toBeUndefined();
+  const field = host.querySelector<HTMLInputElement>(
+    'input[aria-label="How they agreed"]',
+  )!;
+  const write = (words: string) =>
+    act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!.call(field, words);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  await write("yes");
+  expect(button("Save")!.disabled).toBe(true);
+  await write("Asked for our prices by mail today");
+  await act(async () => button("Save")!.click());
+  const saved = calls.find((call) => call.url.endsWith("/opt-in"))!;
+  expect(JSON.parse(String(saved.body))).toMatchObject({
+    agreed: true,
+    how: "Asked for our prices by mail today",
+  });
 });
 
 it("offers the microphone only where the server takes voice notes", async () => {
@@ -195,10 +419,10 @@ it("answers the quoted message", async () => {
   } as ChatMessage);
   await type("Yes, today");
   await act(async () => button("Send")!.click());
-  expect(sendReply).toHaveBeenCalledWith("Yes, today", "m1");
+  expect(sent()).toMatchObject([{ text: "Yes, today", replyToId: "m1" }]);
 });
 
-it("keeps the file and its words when sending fails", async () => {
+it("sends the file with its words, and keeps both when it is refused", async () => {
   await show(["files"]);
   const input = document.querySelector<HTMLInputElement>('input[type="file"]');
   if (!input) {
@@ -217,12 +441,13 @@ it("keeps the file and its words when sending fails", async () => {
   await type("Our prices");
   refuse = true;
   await act(async () => button("Send")!.click());
-  const sent = calls.find((call) => call.url.includes("/whatsapp/file?"))!;
-  expect(sent.method).toBe("POST");
-  expect(sent.url).toContain("filename=campus.pdf");
-  expect(sent.headers.get("x-caption")).toBe("Our%20prices");
-  expect(host.textContent).toContain("campus.pdf");
-  expect(host.querySelector("textarea")!.value).toBe("Our prices");
+  const file = calls.find((call) => call.url.includes("/whatsapp/file?"))!;
+  expect(file.method).toBe("POST");
+  expect(file.url).toContain("filename=campus.pdf");
+  expect(file.headers.get("x-caption")).toBe("Our%20prices");
+  expect(outgoing()).toMatchObject([
+    { filename: "campus.pdf", text: "Our prices", state: "failed" },
+  ]);
 });
 
 it("keeps typed words beside a sound file, which takes no caption", async () => {
@@ -239,9 +464,9 @@ it("keeps typed words beside a sound file, which takes no caption", async () => 
     pick.dispatchEvent(new Event("change", { bubbles: true }));
   });
   await act(async () => button("Send")!.click());
-  const sent = calls.find((call) => call.url.includes("/whatsapp/file?"))!;
-  expect(sent.headers.has("x-caption")).toBe(false);
-  expect(sent.url).not.toContain("voice=1");
+  const file = calls.find((call) => call.url.includes("/whatsapp/file?"))!;
+  expect(file.headers.has("x-caption")).toBe(false);
+  expect(file.url).not.toContain("voice=1");
   expect(host.textContent).not.toContain("jingle.mp3");
   expect(host.querySelector("textarea")!.value).toBe("Listen to this");
 });
@@ -273,10 +498,141 @@ it("keeps a voice note that didn't go, and sends it again as one", async () => {
   await act(async () => button("Send the voice note")!.click());
   const notes = () => calls.filter((call) => call.url.includes("voice=1"));
   expect(notes()).toHaveLength(1);
-  expect(host.textContent).toContain("Voice note");
+  expect(outgoing()).toMatchObject([{ voice: true, state: "failed" }]);
   refuse = false;
-  await act(async () => button("Send")!.click());
+  await act(async () => retry(outgoing()[0].id));
   expect(notes()).toHaveLength(2);
-  expect(host.textContent).not.toContain("Voice note");
+  expect(outgoing()).toEqual([]);
   Reflect.deleteProperty(navigator, "mediaDevices");
+});
+
+const M1 = "55555555-5555-4555-8555-555555555551";
+const M2 = "55555555-5555-4555-8555-555555555552";
+const said = (id: string, direction: "in" | "out" = "in") =>
+  ({ id, direction, kind: "text", text: "Price?", at: "" }) as ChatMessage;
+const suggests = (more: Record<string, unknown> = {}) => ({
+  channels: ["whatsapp"],
+  mode: "suggest",
+  ready: true,
+  available: true,
+  handoffs: [],
+  turns: {
+    whatsapp: {
+      who: "person",
+      state: "waiting_for_person",
+      why: "price",
+      newestId: M1,
+    },
+  },
+  readyNow: {
+    whatsapp: { messageId: M1, text: "I'll ask and write here.", byAi: true },
+  },
+  ...more,
+});
+const words = "I'll ask and write here.";
+const ready = () =>
+  host.querySelector('[data-sx-feature="chats_ready_edit"]')?.textContent;
+
+it("has the ready answer in the box by itself, and one tap sends it once", async () => {
+  ai = suggests();
+  await show([], null, "chat:r1", { messages: [said(M1)] });
+  expect(ready()).toBe(`AI draft${words}`);
+  // Nothing to ask for while it stands there.
+  expect(button("Suggest a reply")).toBeUndefined();
+  expect(written()).toBe("");
+  await act(async () => button("Send this answer")!.click());
+  expect(sent()).toEqual([
+    expect.objectContaining({ text: words, ready: true, seenId: M1 }),
+  ]);
+  expect(ready()).toBeUndefined();
+  expect(button("Send this answer")).toBeUndefined();
+});
+
+it("asks once for a file too: the newest message on screen goes with it", async () => {
+  ai = suggests();
+  await show(["files"], null, "chat:r-file", { messages: [said(M1)] });
+  await act(async () => button("Add a photo, file or template")!.click());
+  const pick = document.querySelector<HTMLInputElement>(
+    'input[aria-label="Choose a document"]',
+  )!;
+  Object.defineProperty(pick, "files", {
+    value: [new File(["fictional"], "plan.pdf", { type: "application/pdf" })],
+  });
+  await act(async () => {
+    pick.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await act(async () => button("Send")!.click());
+  const file = calls.find((call) => call.url.includes("/whatsapp/file?"))!;
+  expect(new URL(file.url, "http://x").searchParams.get("seenId")).toBe(M1);
+});
+
+it("takes the ready answer to change, and what is typed is theirs", async () => {
+  ai = suggests();
+  await show([], null, "chat:r2", { messages: [said(M1)] });
+  await act(async () =>
+    host
+      .querySelector<HTMLButtonElement>('[data-sx-feature="chats_ready_edit"]')!
+      .click(),
+  );
+  expect(written()).toBe(words);
+  expect(ready()).toBeUndefined();
+  // Emptied on purpose: it doesn't come back over the box.
+  await type("");
+  expect(ready()).toBeUndefined();
+
+  await show([], null, "chat:r3", { messages: [said(M1)] });
+  await leave();
+  await show([], null, "chat:r3", { messages: [said(M1)] });
+  expect(ready()).toContain(words);
+  await type("H");
+  expect(written()).toBe("H");
+  expect(ready()).toBeUndefined();
+});
+
+it("never lays an answer over words that were there first", async () => {
+  ai = suggests({ readyNow: {} });
+  await show([], null, "chat:r4", { messages: [said(M1)] });
+  await type("I was writing");
+  ai = suggests({
+    readyNow: { whatsapp: { messageId: M2, text: words, byAi: false } },
+  });
+  await show([], null, "chat:r4", { messages: [said(M1), said(M2)] });
+  expect(written()).toBe("I was writing");
+  expect(ready()).toBeUndefined();
+  await type("");
+  expect(ready()).toBe(`Ready answer${words}`);
+});
+
+it("sets the call back they asked for in one tap, also where AI only suggests", async () => {
+  const at = "2027-01-05T11:30:00.000Z";
+  ai = suggests({
+    readyNow: {},
+    followUp: {
+      whatsapp: { at, label: "Follow up tomorrow 5:00 pm", revision: 4 },
+    },
+  });
+  await show([], null, "chat:r5", { messages: [said(M1)] });
+  ai = suggests({ readyNow: {} });
+  await act(async () => button("Follow up tomorrow 5:00 pm")!.click());
+  const set = calls.filter((call) => call.url.endsWith("/follow-up"));
+  expect(set).toHaveLength(1);
+  expect(JSON.parse(String(set[0].body))).toMatchObject({
+    expected_revision: 4,
+    at,
+  });
+  expect(button("Follow up tomorrow 5:00 pm")).toBeUndefined();
+});
+
+it("says once what AI did here, until they answer", async () => {
+  ai = suggests({
+    readyNow: {},
+    meanwhile: {
+      whatsapp: { answered: 3, words: "AI answered 3, they want a visit" },
+    },
+  });
+  await show([], null, "chat:r6", { messages: [said(M1)] });
+  expect(host.textContent).toContain("AI answered 3, they want a visit");
+  await type("Sunday at 11 works.");
+  await act(async () => button("Send")!.click());
+  expect(host.textContent).not.toContain("AI answered 3");
 });

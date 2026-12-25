@@ -141,7 +141,12 @@ import {
   type WorkView,
 } from "./leads-client";
 import { MessageSetup } from "./message-context";
-import { markPushLink, pushLinkDone, useReportLink } from "./push-links";
+import {
+  markPushLink,
+  pushLinkDone,
+  useChatLink,
+  useReportLink,
+} from "./push-links";
 import { linkWords, onLinkWords } from "./lead-link";
 import { forgetUnknown, onPhoneSignal } from "./native-phone";
 import { INSIDE_LEADS, insideWait, LeadsSkeleton } from "./leads-skeleton";
@@ -198,6 +203,7 @@ import {
   type RoundNumbers,
 } from "./call-round";
 import { FloorSides } from "../dashboard/floor-sides";
+import { one } from "../ui/one/one";
 import { SideSelector } from "../ui/side-selector";
 import { stageName, stageTone } from "./journey/stage-look";
 import { ViewTools } from "./view-switch";
@@ -554,6 +560,7 @@ export function LeadsRoute({
     [router],
   );
   const reportPending = useReportLink(hash, replaceWith);
+  const chatLink = useChatLink(hash, replaceWith);
   const afterCallLink = linkedAfterCall(hash);
   // A lead's own link, /leads?lead=<id> (Liquid Glass, 22 Oct 2026): its sheet
   // opens on arrival and a refresh keeps it; closing it takes the id away.
@@ -1873,7 +1880,11 @@ export function LeadsRoute({
 
   // A phone alert's lead opens once; closing it leaves the desk.
   const fromLink =
-    linked && linkDone !== hash && !reportPending && !pushLinkDone(hash)
+    linked &&
+    linkDone !== hash &&
+    !chatLink &&
+    !reportPending &&
+    !pushLinkDone(hash)
       ? linked
       : null;
   const addressOpen =
@@ -2517,7 +2528,7 @@ export function LeadsRoute({
         <DrawnAt.Provider value={drawnAt}>
           <div
             ref={area}
-            className={styles.root}
+            {...one(styles.root)}
             data-tab={manage ?? (stageView ? "all" : "desk")}
             // The table's wide frame stays while a lead is open beside the list.
             data-table-chosen={
@@ -3076,6 +3087,7 @@ export function LeadsRoute({
               index={
                 stageView && !wide && view !== TEST
                   ? {
+                      staged: view !== OPENING_STAGE || !!stepShown,
                       stage: (
                         <StagePicker
                           inline

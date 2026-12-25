@@ -45,6 +45,7 @@ import {
 
 import { dismissNotice, notify } from "../notice-center";
 import { Button } from "../ui/kit";
+import { one } from "../ui/one/one";
 import { Sheet } from "../ui/sheet";
 import type {
   FollowUpWhen,
@@ -236,6 +237,18 @@ export function filtersOn(filters: LeadFilters, defaultWho: Scope): number {
     (more.moved ? 1 : 0)
   );
 }
+
+/** Whether anything narrows the list, the page's own picks included: only then
+ *  has Clear filters something to do. The sort, the side, the work view and
+ *  its Follow-ups split are not filters. */
+const narrows = (filters: LeadFilters, defaultWho: Scope): boolean =>
+  filtersOn(filters, defaultWho) > 0 ||
+  Object.entries(filters.more ?? {}).some(
+    ([key, value]) =>
+      !!value &&
+      (!Array.isArray(value) || value.length > 0) &&
+      !["sort", "order", "view", "side", "when"].includes(key),
+  );
 
 const MOVED_WORDS: Record<ListMoved, string> = {
   interested: "Interested",
@@ -536,7 +549,13 @@ export function FilterSheet({
   /** On a phone the sheet is one index of every filter, its value beside it
    *  (Codex's "Filter index", owner, 16 Dec 2026: "sorting and filter both
    *  must work properly"): the stage, came-in and tag rows, drawn by the page. */
-  index?: { stage: ReactNode; came: ReactNode; tag: ReactNode };
+  index?: {
+    stage: ReactNode;
+    came: ReactNode;
+    tag: ReactNode;
+    /** A stage is picked. */
+    staged?: boolean;
+  };
   open: boolean;
   onClose: () => void;
   filters: LeadFilters;
@@ -648,9 +667,17 @@ export function FilterSheet({
       title={index ? "Filter leads" : "Filter Leads"}
       wide="center"
       footer={
-        <div className={styles.filterActions}>
+        <div {...one(styles.filterActions)}>
           <Button
             variant="ghost"
+            className={styles.filterClear}
+            // On a phone it comes once there is something to clear, in room
+            // that is always its own.
+            data-idle={
+              index && !index.staged && !narrows(draft, defaultWho)
+                ? ""
+                : undefined
+            }
             onClick={() => {
               if (onClearAll) {
                 onClearAll();
@@ -944,7 +971,7 @@ function FilterIndex({
     />
   );
   return (
-    <div className={styles.filterIndex} data-sx-feature="leads_filter_index">
+    <div {...one(styles.filterIndex)} data-sx-feature="leads_filter_index">
       <h3 className={styles.indexHead}>Essentials</h3>
       <div className={styles.indexGroup}>
         <IndexRow icon={<Layers />}>{index.stage}</IndexRow>
@@ -1105,14 +1132,14 @@ export function SortViewSheet({
       title="Sort & view"
       wide="center"
       footer={
-        <div className={styles.filterActions}>
+        <div {...one(styles.filterActions)}>
           <Button variant="primary" onClick={onClose}>
             Done
           </Button>
         </div>
       }
     >
-      <div className={styles.filterIndex} data-sx-feature="leads_sortview">
+      <div {...one(styles.filterIndex)} data-sx-feature="leads_sortview">
         <h3 className={styles.indexHead}>Sort by</h3>
         <div
           className={styles.indexGroup}
@@ -1143,14 +1170,15 @@ export function SortViewSheet({
           ))}
         </div>
         {layoutSlot ? (
-          <>
-            <h3 className={styles.indexHead}>
-              <LayoutList size={14} aria-hidden="true" /> Show as
+          <div className={styles.sortView}>
+            <h3>
+              <LayoutList size={20} strokeWidth={1.75} aria-hidden="true" />
+              Show as
             </h3>
             <div className={styles.sortLayout} ref={layoutRow}>
               <span ref={layoutSlot} />
             </div>
-          </>
+          </div>
         ) : null}
       </div>
     </Sheet>

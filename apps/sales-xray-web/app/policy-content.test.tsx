@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 
@@ -121,7 +123,43 @@ it("names Google (Gemini) for AI-drafted replies, and what is never sent", () =>
   );
   // Dated 28 Oct 2026: a new version naming Microsoft Clarity (usage analytics notice v3).
   // Before it, 27 Oct 2026: what a connected AI assistant can read (the owner approved it).
-  expect(markup).toContain('dateTime="2026-12-20"');
+  expect(markup).toContain('dateTime="2026-12-25"');
+});
+
+it("names every company the server may send a chat to for AI replies", () => {
+  const file =
+    "../../../packages/python/ac_platform/lead_desk/ai_replies/companies.py";
+  const server = readFileSync(new URL(file, import.meta.url), "utf8");
+  const sent = /ON_THE_PRIVACY_PAGE: [^=]+= \(([^)]*)\)/.exec(server)?.[1];
+  const companies = [...(sent ?? "").matchAll(/"([a-z_]+)"/g)].map(
+    (match) => match[1],
+  );
+  expect(companies).toContain("gemini");
+  const names: Record<string, string> = {
+    gemini: "Google (the Gemini API, provided by Google LLC)",
+    anthropic: "Anthropic (the Claude API, provided by Anthropic PBC, USA)",
+  };
+  const markup = renderToStaticMarkup(<PolicyPage slug="privacy" />);
+  const section = markup.slice(
+    markup.indexOf("AI replies to messages</h2>"),
+    markup.indexOf("Ask Dipak&#x27;s AI</h2>"),
+  );
+  for (const company of companies) {
+    expect(names[company], company).toBeTruthy();
+    expect(section, company).toContain(names[company]);
+    // In the list of who we share with, too.
+    expect(markup).toContain(
+      `${names[company]}, to draft replies to messages, only for a business that switches on AI replies.`,
+    );
+  }
+});
+
+it("says what Anthropic gets for AI replies, and what it may do with it", () => {
+  const markup = renderToStaticMarkup(<PolicyPage slug="privacy" />);
+  expect(markup).toContain("It gets the same as Google and never more");
+  expect(markup).toContain("no call recording or transcript");
+  expect(markup).toContain("it may not train its models on this data");
+  expect(markup).toContain("Anthropic keeps it for up to 30 days");
 });
 
 it("names Microsoft Clarity: masked replays and heatmaps, only while usage analytics is on", () => {

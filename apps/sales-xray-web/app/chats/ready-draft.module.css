@@ -1,0 +1,102 @@
+/* The ready answer in the reply box (ready-draft.tsx): the box's own shape in
+   AI's tint, so it never looks like words somebody typed. */
+.ready {
+  position: relative;
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 22px;
+  background: linear-gradient(
+    120deg,
+    color-mix(in oklab, var(--lx-missed) 12%, var(--sx-surface)),
+    color-mix(in oklab, var(--lx-teal) 14%, var(--sx-surface))
+  );
+  animation: ready-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.edit {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  max-height: min(168px, 34dvh);
+  margin: 0;
+  padding: 8px 16px 11px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--sx-ink);
+  font: inherit;
+  text-align: start;
+  cursor: text;
+  scrollbar-width: none;
+}
+
+.own {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  width: 40px;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 0 22px 0 16px;
+  background: transparent;
+  color: var(--sx-ink-2);
+  cursor: pointer;
+}
+
+/* 44 px to tap in the corner. */
+.own::before {
+  position: absolute;
+  inset: 0 0 -12px -6px;
+  content: "";
+}
+
+.mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--lx-missed-ink);
+  font-size: var(--sx-text-xs);
+  font-weight: 700;
+  line-height: var(--sx-leading-16);
+}
+
+.words {
+  font-size: var(--sx-text-md);
+  line-height: var(--sx-leading-24);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.edit:active {
+  opacity: 0.88;
+}
+
+.edit:focus-visible,
+.own:focus-visible {
+  outline: 2px solid transparent;
+  box-shadow: var(--sx-focus-ring);
+}
+
+@keyframes ready-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ready {
+    animation: none;
+  }
+}

@@ -1,68 +1,80 @@
 "use client";
 
 /**
- * One conversation, the way people know chats: bubbles, a day line between
- * days, sent / delivered / read ticks, and a reply box that knows Meta's
- * 24-hour window and says plainly why it can't send when it can't. Photos,
- * voice notes, videos and files show in the bubble (message-media.tsx). A
- * message goes out as "Sending…" and turns into ticks, or into the reason it
- * didn't go with a "Send again".
+ * One conversation, the way people know chats: bubbles (bubble.tsx), a day line
+ * between days, a line where the unread ones start, and a reply box that says
+ * what to do when nothing can be written (chat-composer.tsx). A message stands
+ * here the moment it is sent, with a clock, and the outbox (outbox.ts) sees it
+ * through; its ticks, or the reason it didn't go, take the clock's place.
  */
 
 import {
+  ArrowDown,
   ArrowLeft,
-  Camera,
-  ChevronDown,
-  ExternalLink,
-  FileText,
-  Image as ImageIcon,
-  MapPin,
-  Mic,
-  Paperclip,
   Phone,
-  RotateCcw,
-  Smile,
-  Sticker,
   UserRound,
-  Video,
+  UserRoundPlus,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import Link from "next/link";
 
-import { LeadsError } from "../leads/leads-client";
+import { askFeedback } from "../feedback/ask";
+import { displayName } from "../display-name";
+import { editLead, LeadsError, readLead } from "../leads/leads-client";
+import { useLeadLink } from "../leads/use-lead-link";
 import { dismissNotice, notify } from "../notice-center";
 import { SlideText } from "../report-library/call-parts";
 import { useOnPhone } from "../ui/desk";
 import { Skeleton } from "../ui/kit";
+import { Bubble, type BubbleActs } from "./bubble";
 import { ChatAvatar } from "./channel-mark";
 import {
-  attachmentLabel,
-  clockTime,
   composerState,
   dayGroups,
-  hasMedia,
+  noWhatsApp,
+  readEarlier,
   readThread,
-  sendTeamReply,
+  selfNamed,
   sendReaction,
-  sendText,
   TEAM_CHAT_LABEL,
   threadKey,
-  type ChatChannel,
   type ChatDetail,
   type ChatMessage,
   type ChatThread,
+  type ThreadAddress,
 } from "./chats-client";
-import { Composer, deliver, notSent, type Delivery } from "./chat-composer";
+import { Composer } from "./chat-composer";
+import { useManagesChats } from "./chats-skeleton";
 import styles from "./chats.module.css";
-import { MessageMedia } from "./message-media";
-import { MessageMenu, useBubbleTouch } from "./message-menu";
-import { Ticks } from "./ticks";
-import { useLeadLink } from "../leads/use-lead-link";
+import { MessageMenu } from "./message-menu";
+import { NotTeam } from "./not-team";
+import {
+  asMessage,
+  chatOf,
+  enqueue,
+  onAnswered,
+  onCrossed,
+  previewOf,
+  retry,
+  sentAgain,
+  useOutgoing,
+  withdraw,
+  type Outgoing,
+} from "./outbox";
 
-// The open chat reads again every 10 s while in view (a shared server).
-const POLL_MS = 10 * 1000;
-const MIN_GAP_MS = 5 * 1000;
+export { Quote } from "./bubble";
+
+// The open chat reads again every 6 s while in view (a shared server).
+const POLL_MS = 6 * 1000;
+const MIN_GAP_MS = 4 * 1000;
 const SENDING_EVERY_MS = 2 * 1000;
 const SENDING_FOR_MS = 60 * 1000;
 const STICK_PX = 96;
@@ -70,171 +82,6 @@ const STICK_PX = 96;
 const DAY_SHOWS_MS = 900;
 /** A day line moved further than this from its own place covers a message. */
 const DAY_REST_PX = 14;
-
-const AUTO: Record<string, string> = {
-  first_reply: "Automatic first reply",
-  out_of_hours: "Automatic after-hours reply",
-  comment_reply: "Private reply to their comment",
-  ai: "AI reply",
-};
-
-const ATTACHMENT_ICONS: Record<string, typeof Paperclip> = {
-  image: ImageIcon,
-  video: Video,
-  audio: Mic,
-  document: FileText,
-  file: FileText,
-  sticker: Sticker,
-  location: MapPin,
-  share: ExternalLink,
-  story_reply: Camera,
-  story_mention: Camera,
-  reaction: Smile,
-};
-
-/** The message being answered, small, above the answer. */
-export function Quote({ of }: { of: NonNullable<ChatMessage["replyTo"]> }) {
-  return (
-    <span className={styles.quote}>
-      <strong>{of.direction === "out" ? (of.by ?? "You") : "They said"}</strong>
-      <span>{of.text || attachmentLabel(of.kind) || "Message"}</span>
-    </span>
-  );
-}
-
-function Bubble({
-  channel,
-  message,
-  first,
-  last,
-  onRetry,
-  callLink,
-  onMenu,
-  onReply,
-}: {
-  channel: ChatChannel;
-  message: ChatMessage;
-  first: boolean;
-  last: boolean;
-  /** A written message that didn't go: send the same words again. */
-  onRetry?: () => void;
-  /** An automatic message that didn't go: reach the lead by phone instead. */
-  callLink?: ReturnType<ReturnType<typeof useLeadLink>>;
-  /** Reactions, Reply and Copy; none where the chat can't take them. */
-  onMenu?: () => void;
-  onReply?: () => void;
-}) {
-  const touch = useBubbleTouch(onMenu ? { onMenu, onReply } : null);
-  const media = !message.localUrl && hasMedia(message);
-  const attachment = media ? null : attachmentLabel(message.kind);
-  const Icon = ATTACHMENT_ICONS[message.kind] ?? Paperclip;
-  const out = message.direction === "out";
-  const who = message.auto
-    ? (AUTO[message.auto] ?? "Automatic reply")
-    : out
-      ? (message.by ?? null)
-      : null;
-  return (
-    <li
-      className={styles.bubbleRow}
-      data-dir={message.direction}
-      data-first={first || undefined}
-      data-last={last || undefined}
-    >
-      <div
-        className={styles.bubble}
-        data-failed={message.status === "failed" || undefined}
-        data-reacted={message.reactions?.length ? "" : undefined}
-        data-holds={onMenu ? "" : undefined}
-        {...touch}
-      >
-        {onMenu ? (
-          <button
-            data-sx-feature="chats_message_menu"
-            type="button"
-            className={styles.bubbleMore}
-            aria-label="Message options"
-            aria-haspopup="dialog"
-            onClick={onMenu}
-          >
-            <ChevronDown size={16} aria-hidden="true" />
-          </button>
-        ) : null}
-        {message.replyTo ? <Quote of={message.replyTo} /> : null}
-        {message.localUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element -- a photo still on this phone
-          <img className={styles.localPhoto} src={message.localUrl} alt="" />
-        ) : null}
-        {message.kind === "comment" ? (
-          <span className={styles.bubbleTag}>Comment on your post</span>
-        ) : null}
-        {message.template ? (
-          <span className={styles.bubbleTag}>Template</span>
-        ) : null}
-        {media ? <MessageMedia channel={channel} message={message} /> : null}
-        {attachment ? (
-          <span className={styles.attachment}>
-            <Icon size={16} aria-hidden="true" />
-            {attachment}
-          </span>
-        ) : null}
-        {message.text ? (
-          <p className={styles.bubbleText}>{message.text}</p>
-        ) : null}
-        {!message.text && !attachment && !media ? (
-          <p className={styles.bubbleText} data-quiet>
-            {message.kind === "comment"
-              ? "(comment removed)"
-              : "A message this app can't show"}
-          </p>
-        ) : null}
-        <span className={styles.bubbleMeta}>
-          {who ? <span className={styles.bubbleWho}>{who}</span> : null}
-          {message.humanAgent ? <span>Answered personally</span> : null}
-          {message.status === "queued" ? (
-            <span className={styles.sending}>Sending…</span>
-          ) : (
-            <time dateTime={message.at}>{clockTime(message.at)}</time>
-          )}
-          {out ? <Ticks status={message.status} size={14} /> : null}
-        </span>
-        {message.reactions?.length ? (
-          <span
-            className={styles.reactions}
-            aria-label={`Reactions: ${message.reactions.map((each) => each.emoji).join(" ")}`}
-          >
-            {message.reactions.map((each) => each.emoji).join("")}
-          </span>
-        ) : null}
-      </div>
-      {message.status === "failed" ? (
-        <p className={styles.failedLine}>
-          Not sent{message.error ? `: ${message.error}` : "."}
-          {onRetry ? (
-            <button
-              data-sx-feature="chats_thread_send_again"
-              type="button"
-              className={styles.retryButton}
-              onClick={onRetry}
-            >
-              <RotateCcw size={13} aria-hidden="true" />
-              Send again
-            </button>
-          ) : callLink ? (
-            <Link
-              data-sx-feature="chats_thread_call_instead"
-              className={styles.retryButton}
-              {...callLink}
-            >
-              <Phone size={13} aria-hidden="true" />
-              Call instead
-            </Link>
-          ) : null}
-        </p>
-      ) : null}
-    </li>
-  );
-}
 
 function MessagesSkeleton() {
   return (
@@ -272,6 +119,71 @@ function notReacted(reason?: unknown) {
   });
 }
 
+/**
+ * What stands in the chat: the server's messages with what is on its way. One
+ * sent again stands once, in its own place; a photo keeps showing from this
+ * device after it went, so nothing blinks.
+ */
+function together(server: ChatMessage[], mine: Outgoing[]): ChatMessage[] {
+  const gone = sentAgain();
+  const there = new Set(server.map((message) => message.commandId));
+  const again = new Map(mine.map((entry) => [entry.again, entry]));
+  const shown = server
+    .filter((message) => !gone.has(message.id))
+    .map((message) => {
+      const entry = again.get(message.id);
+      if (entry) {
+        const { status, error, local } = asMessage(entry);
+        return { ...message, status, error, local };
+      }
+      const localUrl = message.commandId && previewOf(message.commandId);
+      return localUrl ? { ...message, localUrl } : message;
+    });
+  const own = mine
+    .filter((entry) => !entry.again && !there.has(entry.id))
+    .map(asMessage);
+  const refused = own.filter((message) => message.status === "failed");
+  return [
+    ...(refused.length
+      ? [...shown, ...refused].sort(
+          (a, b) => new Date(a.at).getTime() - new Date(b.at).getTime(),
+        )
+      : shown),
+    ...own.filter((message) => message.status !== "failed"),
+  ];
+}
+
+/** The chat as this screen holds it: the server's newest ones, and those before
+ *  them that were read here, which a newer answer no longer carries. */
+type Held = { detail: ChatDetail; past: ChatMessage[]; older: boolean };
+
+function hold(before: Held | null, next: ChatDetail): Held {
+  if (!before) return { detail: next, past: [], older: Boolean(next.older) };
+  const fresh = new Set(next.messages.map((message) => message.id));
+  const start = next.messages[0]?.at;
+  const past = start
+    ? [...before.past, ...before.detail.messages].filter(
+        (message) =>
+          // Meta's times are whole seconds: the ones beside the first stay too.
+          !fresh.has(message.id) && new Date(message.at) <= new Date(start),
+      )
+    : before.past;
+  return {
+    detail: next,
+    past,
+    older: before.past.length ? before.older : Boolean(next.older),
+  };
+}
+
+type UnreadFrom = { id: string; count: number };
+
+/** The first of their last `count` messages; none when all were read. */
+function unreadFrom(chat: ChatDetail, count: number): UnreadFrom | null {
+  const theirs = chat.messages.filter((message) => message.direction === "in");
+  const from = theirs[theirs.length - Math.min(count, theirs.length)];
+  return count && from ? { id: from.id, count } : null;
+}
+
 export function ThreadView({
   thread,
   leadShown = false,
@@ -279,12 +191,15 @@ export function ThreadView({
   onBack,
   onChanged,
   onSeen,
+  onMadeLead,
 }: {
   thread: Pick<
     ChatThread,
     "key" | "channel" | "leadId" | "accountId" | "waId"
   > &
-    Partial<Pick<ChatThread, "leadName" | "place" | "binned">>;
+    Partial<
+      Pick<ChatThread, "leadName" | "place" | "binned" | "unread" | "unnamed">
+    >;
   /** The lead's panel is open beside the chat. */
   leadShown?: boolean;
   /** Show or hide the lead (a sheet on phones). */
@@ -294,17 +209,29 @@ export function ThreadView({
   onChanged: () => void;
   /** Read up to this message (its time) while on screen: the read mark. */
   onSeen?: (at: string, accountId: string | null) => void;
+  /** A chat under Team & partners became this lead's. */
+  onMadeLead?: (leadId: string) => void;
 }) {
   const leadLink = useLeadLink();
-  const [detail, setDetail] = useState<ChatDetail | null>(null);
+  const manages = useManagesChats() === true;
+  // The Not leads list is the owners' and admins'.
+  const setsUp = useManagesChats("org.manage") === true;
+  const [held, setHeld] = useState<Held | null>(null);
+  const detail = held?.detail ?? null;
   const [failed, setFailed] = useState<string | null>(null);
-  // Messages on their way, oldest first, under the ones the server has.
-  const [pending, setPending] = useState<ChatMessage[]>([]);
-  const line = useRef<Promise<unknown>>(Promise.resolve());
+  /** Said by the server (given to somebody else, gone), not by a bad line. */
+  const [told, setTold] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const { channel, leadId, accountId, waId } = thread;
   const findingTeamChat = !leadId && !waId && thread.leadName === undefined;
+  // Messenger and Instagram: the Page the server answered for; WhatsApp: the
+  // number of the list's row, for a server that doesn't pick it itself.
+  const answersAs =
+    channel === "whatsapp" ? accountId : (detail?.accountId ?? accountId);
+  const to: ThreadAddress = { channel, leadId, accountId: answersAs, waId };
+  const chat = chatOf(to);
+  const mine = useOutgoing(chat);
 
   const [menu, setMenu] = useState<ChatMessage | null>(null);
   const [quote, setQuote] = useState<ChatMessage | null>(null);
@@ -315,6 +242,17 @@ export function ThreadView({
   // dev pass, 20 Oct: the new bubble vanished until a later poll).
   const epoch = useRef(0);
   const readAt = useRef(0);
+  const setDetail = useCallback(
+    (next: ChatDetail) => setHeld((before) => hold(before, next)),
+    [],
+  );
+
+  // Where the unread ones start, as the list counted them at the opening.
+  // Opened from an alert, the chat may be here before the list is.
+  const unread = thread.unread ?? null;
+  const [mark, setMark] = useState<UnreadFrom | null | undefined>(undefined);
+  if (mark === undefined && detail && unread !== null)
+    setMark(unreadFrom(detail, unread));
 
   useEffect(() => {
     if (findingTeamChat) return;
@@ -323,20 +261,60 @@ export function ThreadView({
     readAt.current = Date.now();
     readThread({ channel, leadId, accountId, waId }, controller.signal)
       .then((next) => {
-        if (started !== epoch.current) return;
-        setDetail(next);
+        if (controller.signal.aborted) return;
         setFailed(next ? null : "This chat isn't here any more.");
+        setTold(!next);
+        if (!next || started !== epoch.current) return;
+        setDetail(next);
       })
       .catch((reason: unknown) => {
         if (controller.signal.aborted) return;
+        setTold(
+          reason instanceof LeadsError && [403, 404].includes(reason.status),
+        );
         setFailed(
-          reason instanceof LeadsError
+          reason instanceof LeadsError && reason.status
             ? reason.message
             : "This chat didn't load. Try again.",
         );
       });
     return () => controller.abort();
-  }, [channel, leadId, accountId, waId, findingTeamChat, round]);
+  }, [channel, leadId, accountId, waId, findingTeamChat, round, setDetail]);
+
+  // One of ours went: the server's chat takes the place of its bubble.
+  const changed = useRef(onChanged);
+  useEffect(() => {
+    changed.current = onChanged;
+  });
+  useEffect(
+    () =>
+      onAnswered((entry, next) => {
+        if (entry.chat !== chat) return;
+        epoch.current += 1;
+        if (next) setDetail(next);
+        changed.current();
+        askFeedback("chats_used");
+      }),
+    [chat, setDetail],
+  );
+  // Ours didn't go because an answer went first: show that one now.
+  useEffect(
+    () =>
+      onCrossed((entry) => {
+        if (entry.chat === chat) setRound((value) => value + 1);
+      }),
+    [chat],
+  );
+  // Sent: the newest is what they look at.
+  const latest = mine.at(-1)?.id;
+  const lastSent = useRef(latest);
+  useEffect(() => {
+    // One that was waiting here already is no reason to drop the first read.
+    if (!latest || latest === lastSent.current) return;
+    lastSent.current = latest;
+    stick.current = true;
+    setMark(null);
+  }, [latest]);
 
   // New messages while it is open: every 10 s in view, none while hidden, and
   // once on coming back (at most every 5 s).
@@ -381,39 +359,112 @@ export function ThreadView({
     return () => window.clearInterval(timer);
   }, [sending]);
 
-  // The newest message on screen is read (while the page is in view).
+  const messages = held
+    ? together([...held.past, ...held.detail.messages], mine)
+    : [];
+
+  // Away from the newest: a button leads back, with how many came meanwhile.
+  const [away, setAway] = useState(false);
+  const newest = detail?.messages[detail.messages.length - 1]?.at ?? null;
+  const [seenTo, setSeenTo] = useState<string | null>(null);
+  const missed =
+    away && seenTo
+      ? messages.filter(
+          (message) =>
+            message.direction === "in" &&
+            new Date(message.at) > new Date(seenTo),
+        ).length
+      : 0;
+
+  // The newest message on screen is read (while the page is in view, and only
+  // once they are down there: reading above leaves it unread).
   const seenRef = useRef(onSeen);
   useEffect(() => {
     seenRef.current = onSeen;
   });
-  const newest = detail?.messages[detail.messages.length - 1]?.at ?? null;
   const shownAccount = detail?.accountId ?? null;
   useEffect(() => {
-    if (newest && document.visibilityState === "visible")
-      seenRef.current?.(newest, shownAccount);
-  }, [newest, shownAccount]);
+    if (!newest || away || document.visibilityState !== "visible") return;
+    seenRef.current?.(newest, shownAccount);
+    queueMicrotask(() => setSeenTo(newest));
+  }, [newest, away, shownAccount, round]);
 
-  const count = (detail?.messages.length ?? 0) + pending.length;
+  const count = messages.length;
+  // Earlier messages came in above: what is being read stays where it is.
+  const above = useRef<number | null>(null);
+  const markLine = useRef<HTMLLIElement>(null);
+  const placed = useRef(false);
   useLayoutEffect(() => {
     const box = scroller.current;
-    if (box && stick.current) box.scrollTop = box.scrollHeight;
+    if (!box) return;
+    if (above.current !== null) {
+      box.scrollTop += box.scrollHeight - above.current;
+      above.current = null;
+      return;
+    }
+    if (!placed.current && count) {
+      placed.current = true;
+      const line = markLine.current;
+      box.scrollTop = box.scrollHeight;
+      // Unread ones that don't fit: start at the first of them.
+      if (line) {
+        const over =
+          box.getBoundingClientRect().top +
+          48 -
+          line.getBoundingClientRect().top;
+        if (over > 0) {
+          box.scrollTop -= over;
+          stick.current = false;
+          queueMicrotask(() => setAway(true));
+        }
+      }
+      return;
+    }
+    if (stick.current) box.scrollTop = box.scrollHeight;
   }, [count]);
+
+  const [earlier, setEarlier] = useState<"idle" | "reading" | "failed">("idle");
+  const readBefore = async () => {
+    const oldest = held && [...held.past, ...held.detail.messages][0];
+    if (!leadId || !oldest || earlier === "reading") return;
+    setEarlier("reading");
+    try {
+      const more = await readEarlier(leadId, oldest.id);
+      above.current = scroller.current?.scrollHeight ?? null;
+      setHeld((now) => {
+        if (!now) return now;
+        const known = new Set(
+          [...now.past, ...now.detail.messages].map((message) => message.id),
+        );
+        const fresh = more.messages.filter((message) => !known.has(message.id));
+        if (!fresh.length) above.current = null;
+        return {
+          ...now,
+          past: [...fresh, ...now.past],
+          older: more.older && fresh.length > 0,
+        };
+      });
+      setEarlier("idle");
+    } catch {
+      setEarlier("failed");
+    }
+  };
 
   const phone = useOnPhone();
   const loaded = detail !== null;
-  // On a phone the keyboard opening or the reply box growing takes room from the
+  // The keyboard opening or the reply box growing takes room from the
   // messages, and a photo or file fills its bubble once it has loaded: the
   // newest stays in view, as on WhatsApp.
   useEffect(() => {
     const box = scroller.current;
-    if (!phone || !box || typeof ResizeObserver === "undefined") return;
+    if (!box || typeof ResizeObserver === "undefined") return;
     const watch = new ResizeObserver(() => {
       if (stick.current) box.scrollTop = box.scrollHeight;
     });
     watch.observe(box);
     for (const child of Array.from(box.children)) watch.observe(child);
     return () => watch.disconnect();
-  }, [phone, loaded, count]);
+  }, [loaded, count]);
 
   // iPhones lay the keyboard over the page: the chat keeps that much room free,
   // so the reply box stands on the keyboard. Android shrinks the page itself.
@@ -445,6 +496,7 @@ export function ThreadView({
     if (!box) return;
     stick.current =
       box.scrollHeight - box.scrollTop - box.clientHeight < STICK_PX;
+    setAway(!stick.current);
     // The day over the messages shows while they move, then leaves.
     box.dataset.moving = "";
     window.clearTimeout(resting.current);
@@ -458,47 +510,41 @@ export function ThreadView({
     }, DAY_SHOWS_MS);
   };
 
-  const messages = [...(detail?.messages ?? []), ...pending];
-  const delivery: Delivery = {
-    inTurn: (send) => {
-      const turn = line.current.then(send);
-      line.current = turn.catch(() => undefined);
-      return turn;
-    },
-    onPending: (message) => {
-      epoch.current += 1;
-      stick.current = true;
-      setPending((now) => [...now, message]);
-    },
-    onSent: (next, id) => {
-      epoch.current += 1;
-      if (id) setPending((now) => now.filter((one) => one.id !== id));
-      if (next) setDetail(next);
-      onChanged();
-    },
-    onGone: (id) => {
-      epoch.current += 1;
-      setPending((now) => now.filter((one) => one.id !== id));
-    },
+  const toNewest = () => {
+    const box = scroller.current;
+    if (!box) return;
+    stick.current = true;
+    setAway(false);
+    setMark(null);
+    box.scrollTo?.({
+      top: box.scrollHeight,
+      behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+        ? "auto"
+        : "smooth",
+    });
   };
-  // Holding or swiping a message on a phone, where the server takes it.
-  const can = phone && leadId ? (detail?.can ?? []) : [];
+  // Holding, swiping or its small arrow, where the server takes it.
+  const state = detail && composerState(detail);
+  const can =
+    leadId && !thread.binned && !detail?.stopped && !detail?.held
+      ? (detail?.can ?? [])
+      : [];
   const answers = can.includes("replies");
   const reacts = can.includes("reactions");
   const react = (message: ChatMessage, emoji: string) => {
     if (!leadId) return;
     const turn = ++epoch.current;
     const show = (reactions: ChatMessage["reactions"]) =>
-      setDetail((now) =>
-        now
-          ? {
-              ...now,
-              messages: now.messages.map((each) =>
-                each.id === message.id ? { ...each, reactions } : each,
-              ),
-            }
-          : now,
-      );
+      setHeld((now) => {
+        if (!now) return now;
+        const put = (each: ChatMessage) =>
+          each.id === message.id ? { ...each, reactions } : each;
+        return {
+          ...now,
+          past: now.past.map(put),
+          detail: { ...now.detail, messages: now.detail.messages.map(put) },
+        };
+      });
     const before = message.reactions ?? [];
     show([
       ...before.filter((one) => one.direction === "in"),
@@ -523,22 +569,108 @@ export function ThreadView({
       },
     );
   };
-  const sendReply =
-    detail && (leadId || waId)
-      ? (words: string, replyToId?: string) =>
-          leadId
-            ? sendText(leadId, detail, words, replyToId)
-            : sendTeamReply(thread, words)
-      : null;
-  const retry = (words: string) => {
-    // One more tap while it goes again doesn't send it twice.
-    if (!detail || !sendReply || pending.some((one) => one.text === words))
-      return;
-    if (waId && !composerState(detail).canWrite) return;
-    deliver(sendReply, words, delivery).catch(notSent);
+  /** What can be done with one message, by where it stands. */
+  const acts = (message: ChatMessage): BubbleActs => {
+    const { local } = message;
+    const entry = local && mine.find((each) => each.id === local.id);
+    if (entry)
+      return {
+        onRetry:
+          !entry.lost &&
+          !entry.useless &&
+          (entry.state === "failed" || entry.state === "ask")
+            ? () => retry(entry.id)
+            : undefined,
+        onRemove:
+          entry.state === "failed" || entry.state === "ask" || local.stuck
+            ? () => withdraw(entry.id)
+            : undefined,
+        leadLink: entry.limits && leadId ? leadLink(leadId) : undefined,
+      };
+    // Nothing left to answer.
+    if (message.deleted) return {};
+    if (message.status !== "failed")
+      return answers || reacts
+        ? {
+            onMenu: () => setMenu(message),
+            ...(answers ? { onReply: () => setQuote(message) } : {}),
+          }
+        : {};
+    if (message.direction !== "out") return {};
+    const free = !thread.binned && !detail?.held && !detail?.stopped;
+    const unreachable = noWhatsApp(message.error);
+    const callLink =
+      leadId && (message.auto || unreachable)
+        ? leadLink(leadId, true)
+        : undefined;
+    if (unreachable || message.useless) return { callLink };
+    // A template may go when the 24 hours are over; words can't.
+    if (!free || !(message.template || state?.canWrite)) return { callLink };
+    if (message.again)
+      return {
+        onRetry: () =>
+          enqueue({
+            to,
+            kind: message.kind,
+            text: message.text ?? "",
+            again: message.id,
+          }),
+      };
+    if (
+      message.again === undefined &&
+      message.kind === "text" &&
+      message.text &&
+      !message.template &&
+      !message.auto
+    )
+      return {
+        onRetry: () =>
+          enqueue({
+            to,
+            kind: "text",
+            text: message.text ?? "",
+            humanAgent: detail?.humanAgent,
+            numberId: detail?.sendFrom,
+            replaces: message.id,
+          }),
+      };
+    return { callLink };
+  };
+
+  // Their WhatsApp name on a lead that is only a number: one tap keeps it.
+  const [naming, setNaming] = useState(false);
+  const profile =
+    thread.unnamed && detail?.profile ? displayName(detail.profile) : null;
+  const saveName = async () => {
+    if (!leadId || !profile) return;
+    setNaming(true);
+    try {
+      const { lead } = await readLead(leadId);
+      await editLead(lead, { name: profile });
+      onChanged();
+      notify({
+        id: "chats-name",
+        tone: "success",
+        title: `Saved as ${profile}`,
+      });
+    } catch (reason) {
+      setNaming(false);
+      notify({
+        id: "chats-name",
+        tone: "error",
+        title: "Name not saved",
+        message:
+          reason instanceof LeadsError
+            ? reason.message
+            : "That didn't work. Try again.",
+      });
+    }
   };
   // Undefined while the list loads; empty when the chat is older than it.
-  const name = thread.leadName;
+  const name =
+    profile && thread.leadName !== undefined
+      ? selfNamed(profile)
+      : thread.leadName;
   return (
     <section
       ref={pane}
@@ -571,7 +703,18 @@ export function ThreadView({
             </strong>
           )}
           <small>
-            {waId ? (
+            {profile ? (
+              <button
+                data-sx-feature="chats_thread_save_name"
+                type="button"
+                className={styles.saveName}
+                disabled={naming}
+                onClick={() => void saveName()}
+              >
+                <UserRoundPlus size={14} aria-hidden="true" />
+                {naming ? "Saving" : "Save this name"}
+              </button>
+            ) : waId ? (
               TEAM_CHAT_LABEL
             ) : phone ? (
               <SlideText>
@@ -582,9 +725,6 @@ export function ThreadView({
             )}
           </small>
         </span>
-        {thread.binned ? (
-          <span className={styles.channelTag}>In the Bin</span>
-        ) : null}
         {leadId ? (
           <Link
             data-sx-feature="chats_thread_call"
@@ -607,86 +747,143 @@ export function ThreadView({
             <span>Lead</span>
           </button>
         ) : null}
+        {!leadId && waId && setsUp && onMadeLead ? (
+          <NotTeam to={to} onMade={onMadeLead} />
+        ) : null}
       </header>
-      <div
-        ref={scroller}
-        className={styles.messages}
-        onScroll={onScroll}
-        aria-live="polite"
-        aria-busy={!detail && !failed}
-      >
-        {detail ? (
-          <ol className={styles.days}>
-            {dayGroups(messages).map((group) => (
-              <li key={group.day}>
-                <p className={styles.dayLine} data-day="">
-                  <span>{group.day}</span>
-                </p>
-                <ol className={styles.bubbles}>
-                  {group.items.map((item) => (
-                    <Bubble
-                      key={item.message.id}
-                      channel={channel}
-                      message={item.message}
-                      first={item.first}
-                      last={item.last}
-                      {...((answers || reacts) &&
-                      !pending.includes(item.message) &&
-                      item.message.status !== "failed"
-                        ? {
-                            onMenu: () => setMenu(item.message),
-                            ...(answers
-                              ? { onReply: () => setQuote(item.message) }
-                              : {}),
-                          }
-                        : {})}
-                      onRetry={
-                        item.message.direction === "out" &&
-                        item.message.status === "failed" &&
-                        item.message.kind === "text" &&
-                        item.message.text &&
-                        !item.message.auto &&
-                        (!waId || composerState(detail).canWrite)
-                          ? () => retry(item.message.text ?? "")
-                          : undefined
-                      }
-                      callLink={
-                        leadId && item.message.auto
-                          ? leadLink(leadId, true)
-                          : undefined
-                      }
-                    />
-                  ))}
-                </ol>
-              </li>
-            ))}
-          </ol>
-        ) : failed ? (
-          <div className={styles.listEmpty}>
-            <p className={styles.emptyTitle}>{failed}</p>
-            <button
-              data-sx-feature="chats_thread_try_again"
-              type="button"
-              className={styles.linkButton}
-              onClick={again}
-            >
-              Try again
-            </button>
-          </div>
-        ) : (
-          <MessagesSkeleton />
-        )}
+      <div className={styles.talk}>
+        {detail && failed ? (
+          <p className={styles.offline} role="status">
+            {told ? failed : "Connection lost. Trying again."}
+          </p>
+        ) : null}
+        <div
+          ref={scroller}
+          className={styles.messages}
+          onScroll={onScroll}
+          aria-live="polite"
+          aria-busy={!detail && !failed}
+        >
+          {detail ? (
+            <>
+              {held?.older && leadId && channel === "whatsapp" ? (
+                <button
+                  data-sx-feature="chats_thread_earlier"
+                  type="button"
+                  className={styles.earlier}
+                  disabled={earlier === "reading"}
+                  onClick={() => void readBefore()}
+                >
+                  {earlier === "failed"
+                    ? "Didn't load. Try again"
+                    : "Earlier messages"}
+                </button>
+              ) : null}
+              <ol className={styles.days}>
+                {dayGroups(messages).map((group, at, all) => (
+                  // An older one of ours may wait under today's: that day twice.
+                  <li
+                    key={
+                      all.findIndex((each) => each.day === group.day) === at
+                        ? group.day
+                        : `${group.day}, ${at}`
+                    }
+                  >
+                    <p className={styles.dayLine} data-day="">
+                      <span>{group.day}</span>
+                    </p>
+                    <ol className={styles.bubbles}>
+                      {group.items.map(({ message, first, last }) => (
+                        <Fragment key={message.commandId ?? message.id}>
+                          {mark?.id === message.id ? (
+                            <li ref={markLine} className={styles.unreadLine}>
+                              <span>
+                                {mark.count} new message
+                                {mark.count === 1 ? "" : "s"}
+                              </span>
+                            </li>
+                          ) : null}
+                          <Bubble
+                            channel={channel}
+                            message={message}
+                            first={first}
+                            last={last}
+                            {...acts(message)}
+                          />
+                        </Fragment>
+                      ))}
+                    </ol>
+                  </li>
+                ))}
+              </ol>
+            </>
+          ) : failed ? (
+            <div className={styles.listEmpty}>
+              <p className={styles.emptyTitle}>{failed}</p>
+              <button
+                data-sx-feature="chats_thread_try_again"
+                type="button"
+                className={styles.linkButton}
+                onClick={again}
+              >
+                Try again
+              </button>
+            </div>
+          ) : (
+            <MessagesSkeleton />
+          )}
+        </div>
+        {away ? (
+          <button
+            data-sx-feature="chats_thread_to_newest"
+            type="button"
+            className={styles.toNewest}
+            aria-label={
+              missed
+                ? `${missed} new message${missed === 1 ? "" : "s"}, go to the newest`
+                : "Go to the newest message"
+            }
+            onClick={toNewest}
+          >
+            <ArrowDown size={20} strokeWidth={2} aria-hidden="true" />
+            {missed ? <span>{missed > 99 ? "99+" : missed}</span> : null}
+          </button>
+        ) : null}
       </div>
-      {detail && sendReply ? (
+      {detail && (leadId || waId) ? (
         <Composer
+          // The yes, the STOP or the 24 hours changed: what was typed stays.
+          key={chat}
           detail={detail}
-          leadId={leadId}
+          to={to}
           leadName={name}
-          draftKey={`chat:${leadId ? threadKey(channel, leadId, detail.accountId) : thread.key}`}
-          sendReply={sendReply}
+          binned={thread.binned}
+          manages={manages}
+          draftKey={
+            leadId
+              ? channel === "whatsapp"
+                ? `chat:${threadKey(channel, leadId)}`
+                : `chat:${threadKey(channel, leadId, detail.accountId)}`
+              : `chat:${thread.key}`
+          }
+          oldDraftKey={
+            leadId && channel === "whatsapp"
+              ? `chat:${threadKey(channel, leadId, detail.accountId)}`
+              : undefined
+          }
           quote={quote}
           onQuoteDone={() => setQuote(null)}
-          {...delivery}
+          onChat={(next) => {
+            epoch.current += 1;
+            setDetail(next);
+            onChanged();
+          }}
+          stuck={mine.some(
+            (entry) => entry.state === "waiting" && entry.tries > 0,
+          )}
+          templateGoing={mine.some(
+            (entry) => entry.template && entry.state !== "failed",
+          )}
         />
       ) : (
         <div className={styles.composer} aria-hidden="true">

@@ -110,8 +110,8 @@ import { useTabAgain } from "../shell/tab-again";
 import { OVERLAY_DEPTH_KEY } from "../ui/back-close";
 import {
   avatarTone,
-  CallLengthDial,
   DayStrip,
+  durationWords,
   firstName,
   initials,
   SlideText,
@@ -121,6 +121,7 @@ import { useDesk } from "../ui/desk";
 import { Meter } from "../ui/kit";
 import { SectionBoundary } from "../ui/section-boundary";
 import { VoiceMark } from "../voice-stage/voice-mark";
+import { one } from "../ui/one/one";
 import { Sheet } from "../ui/sheet";
 import { FilterSheet } from "./filter-sheet";
 import {
@@ -517,7 +518,7 @@ function LibraryBody({
   // Exactly one green button: the hero's. Review when calls wait, else Analyse.
 
   return (
-    <div className={styles.page} ref={top} data-reports-v4="" data-tab={tab}>
+    <div {...one(styles.page)} ref={top} data-reports-v4="" data-tab={tab}>
       {/* The bar names the page; this is its heading for screen readers. */}
       <h1 className={styles.srOnly}>{CALLS_PAGE_NAME}</h1>
       {/* The reports come first; how this phone records follows them. */}
@@ -554,7 +555,6 @@ function LibraryBody({
         <ListSwitch
           value={tab === "ready" ? "reports" : "calls"}
           calls={countWords(load, calls)}
-          reports={countWords(load, ready)}
           loading={load.status === "loading" && load.rows.length === 0}
           onChange={(next) => showTab(next === "reports" ? "ready" : "all")}
         />
@@ -924,11 +924,14 @@ function CallsHero({
         className={`${styles.primary} ${styles.heroButton} ${styles.heroCta}`}
         onClick={() => input.current?.click()}
         data-sx-feature="calls_analyse_choose"
+        aria-describedby="calls-hero-limit"
       >
         <Plus size={18} aria-hidden="true" />
         {dropping ? "Drop to analyse" : "Analyse a call"}
       </button>
-      <p className={styles.heroLimit}>Up to {CALL_LIMIT_MINUTES} min a call</p>
+      <p id="calls-hero-limit" className={styles.heroLimit}>
+        Up to {CALL_LIMIT_MINUTES} min a call
+      </p>
       <input
         ref={input}
         type="file"
@@ -1084,21 +1087,20 @@ function CallList({
 function ListSwitch({
   value,
   calls,
-  reports,
   loading,
   onChange,
 }: {
   value: "calls" | "reports";
-  /** Null when the calls didn't load: no number rather than a wrong 0. */
+  /** Null when the calls didn't load: no number rather than a wrong 0. The
+   *  reports' own number is the card's above, once on the page. */
   calls: string | null;
-  reports: string | null;
-  /** The counts are on their way: their room is kept. */
+  /** The count is on its way: its room is kept. */
   loading: boolean;
   onChange: (next: "calls" | "reports") => void;
 }) {
   const options = [
     { key: "calls", label: "Calls", count: calls, Icon: Phone },
-    { key: "reports", label: "Reports", count: reports, Icon: FileText },
+    { key: "reports", label: "Reports", count: null, Icon: FileText },
   ] as const;
   return (
     <div className={`${sideStyles.wrap} ${styles.listSwitch}`}>
@@ -1142,7 +1144,7 @@ function ListSwitch({
               {label}
               {count !== null ? (
                 <span className={styles.switchCount}>{count}</span>
-              ) : loading ? (
+              ) : loading && key === "calls" ? (
                 <i className={styles.switchWait} aria-hidden="true" />
               ) : null}
             </button>
@@ -1558,9 +1560,11 @@ function CallRow({
       >
         <Bookmark size={18} aria-hidden="true" />
       </button>
-      {/* How long the call was, as a small dial (phone): the arc fills as
-          the minutes run towards an hour (owner, live bench, 15 Dec 2026). */}
-      <CallLengthDial seconds={row.durationSeconds} />
+      {/* How long the call was, in words on a phone (25 Dec 2026): a ring
+          round them had no whole to be a part of. */}
+      <span className={styles.rowLength} aria-hidden="true">
+        {durationWords(row.durationSeconds)}
+      </span>
       {/* A phone: one button for the call's options (owner, 15 Dec 2026: "no
           report icon and Save, one icon with the options in it"). */}
       <button
@@ -1771,11 +1775,7 @@ function MoreLinks({
               </span>
               <span>
                 <b>Your phone calls</b>
-                <small>
-                  {desk
-                    ? "This week’s calls, newest first"
-                    : "Calls and recordings on this phone, newest first"}
-                </small>
+                {desk ? <small>This week’s calls, newest first</small> : null}
               </span>
               <ChevronRight size={18} aria-hidden="true" />
             </Link>
@@ -1824,7 +1824,7 @@ function AnalyseScreen({ onBack }: { onBack: () => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [chosen, setChosen] = useState<string | null>(null);
   return (
-    <div className={styles.page} data-reports-analyse="">
+    <div {...one(styles.page)} data-reports-analyse="">
       {/* No visible title or line (owner, 15 Dec 2026: "remove h1 h2 or
           subtitle"): the upload box says it all; screen readers keep a name. */}
       <h1 className={styles.srOnly}>Analyse a call</h1>
@@ -1954,7 +1954,7 @@ function YourCalls({
   const desk = useDesk();
   const day = !desk && Boolean(filter);
   return (
-    <div className={styles.page} data-reports-calls={day ? "day" : ""}>
+    <div {...one(styles.page)} data-reports-calls={day ? "day" : ""}>
       {day || desk ? null : (
         <Link href={CALLS_PATH} className={styles.back}>
           <ChevronLeft size={20} aria-hidden="true" />

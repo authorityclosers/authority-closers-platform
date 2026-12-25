@@ -309,8 +309,11 @@ function install() {
       ],
     }),
     // Connections → AI replies (owner bug #46): suggesting, not yet offered.
+    // `&aimode=auto` shows the one that answers by itself.
     "/v1/lead-desk/ai-replies/settings": () => ({
-      mode: "suggest",
+      mode: window.location.search.includes("aimode=auto") ? "auto" : "suggest",
+      backIn: 5,
+      backOut: 1,
       channels: ["whatsapp"],
       quotePrices: false,
       businessName: "Fictional Homes",

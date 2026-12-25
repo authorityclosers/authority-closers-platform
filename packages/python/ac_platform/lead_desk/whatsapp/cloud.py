@@ -18,10 +18,11 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import os
 import re
 import secrets
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
@@ -35,6 +36,7 @@ GRAPH: Final[str] = "https://graph.facebook.com"
 WINDOW: Final[timedelta] = timedelta(hours=24)
 TEXT_LIMIT: Final[int] = 4096
 WA_ID: Final[re.Pattern[str]] = re.compile(r"^[0-9]{6,20}$")
+USER_ID: Final[re.Pattern[str]] = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,149}$")
 META_ID: Final[re.Pattern[str]] = re.compile(r"^[0-9]{5,32}$")
 TEMPLATE_NAME: Final[re.Pattern[str]] = re.compile(r"^[a-z0-9_]{1,512}$")
 LANGUAGE: Final[re.Pattern[str]] = re.compile(r"^[a-z]{2,3}(_[A-Z]{2})?$")
@@ -53,15 +55,45 @@ KINDS: Final[frozenset[str]] = frozenset(
         "reaction",
     }
 )
-STATUSES: Final[tuple[str, ...]] = ("sent", "delivered", "read", "failed")
+STATUSES: Final[tuple[str, ...]] = ("sent", "delivered", "read", "played", "failed")
+# What comes in and isn't words, a file or a place, by the mark it carries in ``media``:
+# ``counts.py`` says which of them are a message of theirs and which count for nothing.
+ASIDE: Final[str] = "aside"
+FORM, ORDER, EDITED, NEW_NUMBER = "form", "order", "edit", "number"
+# Something Meta doesn't pass on and doesn't name: mostly an edit or a delete.
+UNSHOWN: Final[str] = "unshown"
+# Meta's codes for a file it can't take, whoever it goes to.
+REFUSED_FILES: Final[frozenset[int]] = frozenset({131051, 131053})
+TYPE: Final[str] = "type"  # Meta's own name of a kind this app doesn't show
+
+
+# Nobody knows whether these messages left: the month's limit keeps counting them (budget.py).
+NO_ANSWER: Final = "WhatsApp didn't answer. Try again in a minute."
+NOT_TAKEN: Final = "WhatsApp didn't take the message. Try again."
+# Meta was never asked: nothing left, nothing is counted.
+NOT_REACHED: Final = "WhatsApp couldn't be reached. Try again in a minute."
+_NEVER_ASKED: Final = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
 
 
 class WhatsAppError(ValueError):
-    """Something about WhatsApp failed; the message is safe to show a person."""
+    """Something about WhatsApp failed; the message is safe to show a person. ``unsure``: the
+    request had left when the line broke, so Meta may have done what it asked."""
 
-    def __init__(self, message: str, code: int | None = None) -> None:
+    def __init__(
+        self,
+        message: str,
+        code: int | None = None,
+        *,
+        subcode: int | None = None,
+        said: str | None = None,
+        unsure: bool = False,
+    ) -> None:
         super().__init__(message)
         self.code = code
+        # Meta's finer code, and its own explanation for a person, when it gave one.
+        self.subcode = subcode
+        self.said = said
+        self.unsure = unsure
 
 
 @dataclass(frozen=True, slots=True)
@@ -163,6 +195,18 @@ def e164(wa: str) -> str:
     return f"+{wa}"
 
 
+def stand_in(user_id: str) -> str:
+    """Somebody whose number WhatsApp keeps back (people with a username): always the same
+    digits for the same person. No phone number begins with 0, so it is never one, and
+    nothing is ever sent to it (``hidden``)."""
+    return f"0{int(hashlib.sha256(user_id.encode()).hexdigest(), 16) % 10**19:019d}"
+
+
+def hidden(wa: str | None) -> bool:
+    """Whether this stands for a person whose number we don't have."""
+    return bool(wa) and str(wa).startswith("0")
+
+
 def window_open(last_inbound: datetime | None, now: datetime) -> bool:
     """Free text is allowed for 24 hours after the person's last message."""
     return last_inbound is not None and now - last_inbound < WINDOW
@@ -196,23 +240,69 @@ def media_header(components: list[Any]) -> str | None:
     return None
 
 
+def header_component(components: Sequence[Any] | None) -> Mapping[str, Any] | None:
+    """A template's title made of words (a header with a file has none), if it has one."""
+    for component in components or []:
+        if (
+            isinstance(component, Mapping)
+            and str(component.get("type")).upper() == "HEADER"
+            and str(component.get("format") or "").upper() == "TEXT"
+        ):
+            return component
+    return None
+
+
+BLANK: Final[re.Pattern[str]] = re.compile(r"\{\{\s*([A-Za-z0-9_]{1,60})\s*\}\}")
+
+
+def blanks(text: str) -> list[str]:
+    """The parts a text asks for, in the order their values come: 1, 2, 3, or, for a template
+    made with names in WhatsApp Manager, each name as it first stands there."""
+    found = list(dict.fromkeys(BLANK.findall(text)))
+    if all(token.isdigit() for token in found):
+        return [str(n + 1) for n in range(max((int(token) for token in found), default=0))]
+    return found
+
+
 def placeholders(text: str) -> int:
-    """How many {{n}} values a template's body asks for."""
-    numbers = {int(found) for found in re.findall(r"\{\{(\d{1,2})\}\}", text)}
-    return max(numbers) if numbers else 0
+    """How many values a template's body asks for."""
+    return len(blanks(text))
+
+
+def template_parts(components: list[Any]) -> int:
+    """How many values one send of a template needs: its body's, then its title's."""
+    title = header_component(components)
+    return placeholders(template_text(components)) + (
+        placeholders(str(title.get("text") or "")) if title is not None else 0
+    )
 
 
 def fill(text: str, values: list[str]) -> str:
     """The body as the person will read it."""
-    return re.sub(
-        r"\{\{(\d{1,2})\}\}",
-        lambda match: (
-            values[int(match.group(1)) - 1]
-            if 0 < int(match.group(1)) <= len(values)
-            else match.group(0)
-        ),
-        text,
-    )
+    order = {token: index for index, token in enumerate(blanks(text))}
+
+    def value(match: re.Match[str]) -> str:
+        at = order.get(match.group(1), len(values))
+        return values[at] if at < len(values) else match.group(0)
+
+    return BLANK.sub(value, text)
+
+
+def template_send(components: list[Any], values: list[str]) -> dict[str, Any]:
+    """``send_template``'s values for this template, and what only some need besides: the
+    names of named parts, and the title's own value."""
+    tokens = blanks(template_text(components))
+    out: dict[str, Any] = {"values": values[: len(tokens)]}
+    if tokens and not tokens[0].isdigit():
+        out["names"] = tokens
+    title = header_component(components)
+    asked = blanks(str(title.get("text") or "")) if title is not None else []
+    if asked and len(values) > len(tokens):
+        out["title"] = {
+            "text": values[len(tokens)],
+            **({} if asked[0].isdigit() else {"parameter_name": asked[0]}),
+        }
+    return out
 
 
 # ----- webhook -------------------------------------------------------------------------
@@ -235,6 +325,22 @@ class Inbound:
     media: dict[str, Any] | None
     at: datetime
     profile_name: str | None
+    # Meta's own id for this person, the same with and without their number.
+    user_id: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Change:
+    """A message already here was edited or deleted by whoever wrote it."""
+
+    phone_number_id: str
+    wamid: str  # the message that changed
+    direction: str
+    deleted: bool
+    body: str | None
+    at: datetime
+    # Who wrote it, for one whose message isn't here (yet): Meta keeps no order.
+    who: Inbound
 
 
 @dataclass(frozen=True, slots=True)
@@ -253,8 +359,23 @@ class TemplateUpdate:
     meta_id: str
     name: str | None
     language: str | None
-    status: str
-    reason: str | None
+    # Only what this notice is about; the rest is None.
+    status: str | None = None
+    reason: str | None = None
+    note: str | None = None  # Meta's own explanation of a refusal
+    category: str | None = None
+    quality: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Preference:
+    """Someone stopped (or allowed again) this business's offers inside WhatsApp."""
+
+    phone_number_id: str
+    wa_id: str
+    stop: bool
+    at: datetime
+    user_id: str | None = None
 
 
 @dataclass(slots=True)
@@ -263,9 +384,11 @@ class Delivery:
     # Sent by the business from the WhatsApp Business app on the same number; ``wa_id`` is
     # the person it went to.
     echoes: list[Inbound] = field(default_factory=list)
+    changes: list[Change] = field(default_factory=list)
     statuses: list[Status] = field(default_factory=list)
     templates: list[TemplateUpdate] = field(default_factory=list)
     quality: list[tuple[str, str]] = field(default_factory=list)  # (display number, rating)
+    preferences: list[Preference] = field(default_factory=list)
 
 
 def _time(value: Any) -> datetime:
@@ -275,6 +398,127 @@ def _time(value: Any) -> datetime:
         return datetime.now(UTC)
 
 
+CHOICE: Final[str] = "choice"  # the id of the button or the row they tapped
+STOPPED: Final[str] = "stopped"  # that id says stop, whatever words the button shows
+
+
+def _form(reply: Mapping[str, Any]) -> tuple[str | None, dict[str, Any]]:
+    """The answers of a WhatsApp form, a line for each."""
+    try:
+        found = json.loads(str(reply.get("response_json") or "{}"))
+    except ValueError:
+        found = {}
+    lines: list[str] = []
+    for key, value in list(found.items())[:30] if isinstance(found, Mapping) else []:
+        if key == "flow_token" or value in (None, "", [], {}):
+            continue
+        if isinstance(value, list) and not any(isinstance(one, Mapping | list) for one in value):
+            value = ", ".join(str(one) for one in value)
+        elif isinstance(value, Mapping | list):
+            continue
+        name = " ".join(re.sub(r"[_\W]+", " ", str(key)).split())
+        lines.append(f"{name[:1].upper()}{name[1:]}: {str(value)[:300]}")
+    words = "\n".join(lines) or str(reply.get("body") or "")
+    return words[:TEXT_LIMIT] or None, {ASIDE: FORM}
+
+
+def _price(amount: str, currency: str) -> str:
+    return f"₹{amount}" if currency.upper() == "INR" else f"{amount} {currency}".rstrip()
+
+
+def _order(order: Any) -> tuple[str | None, dict[str, Any]]:
+    """What they ordered from the catalogue, a line for each thing, and their words."""
+    order = order if isinstance(order, Mapping) else {}
+    items = order.get("product_items")
+    lines = [
+        f"{str(item.get('quantity') or 1)[:6]} × {str(item.get('product_retailer_id') or '')[:80]}"
+        + (
+            f", {_price(str(item['item_price'])[:12], str(item.get('currency') or '')[:3])}"
+            if item.get("item_price")
+            else ""
+        )
+        for item in (items[:30] if isinstance(items, list) else [])
+        if isinstance(item, Mapping)
+    ]
+    said = str(order.get("text") or "").strip()
+    words = "\n".join([*lines, *([said] if said else [])])
+    return words[:TEXT_LIMIT] or None, {ASIDE: ORDER}
+
+
+def _unshown(message: Mapping[str, Any], raw_kind: str) -> tuple[None, dict[str, Any]]:
+    """What this app can't show: the name Meta gives it, when it gives one. A poll is a
+    message of theirs; what has no name, or is a change of another message, is none."""
+    part = message.get("unsupported")
+    named = part.get("type") if isinstance(part, Mapping) else None
+    name = str(named or raw_kind)
+    name = name if re.fullmatch(r"[a-z][a-z_]{0,39}", name) else "unknown"
+    if name in ("unsupported", "unknown") or re.search(r"edit|revoke|delet|protocol|welcome", name):
+        return None, {ASIDE: UNSHOWN, TYPE: name}
+    return None, {TYPE: name}
+
+
+def _aside(message: Mapping[str, Any], raw_kind: str) -> tuple[str | None, dict[str, Any]] | None:
+    """An order, or a person's new number: kept as such (the table has no kind for them)."""
+    if raw_kind == "order":
+        return _order(message.get("order"))
+    if raw_kind != "system":
+        return None if raw_kind in KINDS - {"unsupported"} else _unshown(message, raw_kind)
+    system = message.get("system")
+    system = system if isinstance(system, Mapping) else {}
+    new = str(system.get("wa_id") or system.get("new_wa_id") or "")
+    words = (
+        f"They have a new WhatsApp number: {e164(new)}"
+        if WA_ID.fullmatch(new)
+        else str(system.get("body") or "")[:300] or None
+    )
+    return words, {ASIDE: NEW_NUMBER}
+
+
+def _change(
+    number: str, message: Mapping[str, Any], raw_kind: str, direction: str, as_new: Inbound
+) -> Change | None:
+    """An edit or a delete, by the message it is about."""
+    part = message.get(raw_kind)
+    part = part if isinstance(part, Mapping) else {}
+    target = str(part.get("original_message_id") or "")[:200]
+    if not target:
+        return None
+    if raw_kind == "revoke":
+        return Change(number, target, direction, True, None, as_new.at, as_new)
+    inner = part.get("message")
+    inner = inner if isinstance(inner, Mapping) else {}
+    words, _ = _body(inner, str(inner.get("type") or ""))
+    return Change(number, target, direction, False, words, as_new.at, as_new)
+
+
+def _user_id(value: Any) -> str | None:
+    """Meta's own id for a person ("IN.1a2b…")."""
+    found = str(value or "")
+    return found if USER_ID.fullmatch(found) else None
+
+
+def _filed(
+    number: str, message: Mapping[str, Any], *, who: str, user_id: str | None, name: str | None
+) -> Inbound | None:
+    wamid = str(message.get("id") or "")[:200]
+    if not wamid:
+        return None
+    raw_kind = str(message.get("type") or "")
+    kind = raw_kind if raw_kind in KINDS else "unsupported"
+    body, media = _aside(message, raw_kind) or _body(message, kind)
+    return Inbound(
+        number,
+        who,
+        wamid,
+        kind,
+        body,
+        _with_context(message, media),
+        _time(message.get("timestamp")),
+        name,
+        user_id,
+    )
+
+
 def _body(message: Mapping[str, Any], kind: str) -> tuple[str | None, dict[str, Any] | None]:
     """The words of a message, and what a media message carries (ids only, no download)."""
     found = message.get(kind)
@@ -282,13 +526,25 @@ def _body(message: Mapping[str, Any], kind: str) -> tuple[str | None, dict[str, 
     if kind == "text":
         return str(part.get("body") or "")[:TEXT_LIMIT] or None, None
     if kind == "button":
-        return str(part.get("text") or "")[:TEXT_LIMIT] or None, None
+        choice = str(part.get("payload") or "")[:256]
+        words = str(part.get("text") or "")[:TEXT_LIMIT] or None
+        return words, {CHOICE: choice} if choice else None
     if kind == "interactive":
+        if isinstance(part.get("nfm_reply"), Mapping):
+            return _form(part["nfm_reply"])
         reply = part.get("button_reply") or part.get("list_reply") or {}
-        title = reply.get("title") if isinstance(reply, Mapping) else None
-        return (str(title)[:TEXT_LIMIT] if title else None), None
+        reply = reply if isinstance(reply, Mapping) else {}
+        title = str(reply.get("title") or "")[:TEXT_LIMIT] or None
+        kept = {
+            key: str(reply[name])[:300]
+            for key, name in ((CHOICE, "id"), ("line", "description"))
+            if reply.get(name)
+        }
+        return title, kept or None
     if kind == "reaction":
-        return str(part.get("emoji") or "")[:16] or None, None
+        # An empty emoji takes the reaction back; either way it belongs to one message.
+        target = str(part.get("message_id") or "")[:200]
+        return str(part.get("emoji") or "")[:16] or None, {"target": target} if target else None
     if kind in {"image", "audio", "video", "document", "sticker"}:
         media = {
             key: str(part[key])[:300] for key in ("id", "mime_type", "filename") if part.get(key)
@@ -297,8 +553,134 @@ def _body(message: Mapping[str, Any], kind: str) -> tuple[str | None, dict[str, 
         return caption, media or None
     if kind == "location":
         name = part.get("name") or part.get("address")
-        return (str(name)[:300] if name else None), None
+        return (str(name)[:300] if name else None), _place(part)
+    if kind == "contacts":
+        cards = _cards(found)
+        return (cards[0]["name"] if cards else None), {"contacts": cards} if cards else None
     return None, None
+
+
+TEMPLATE_NOTICES: Final[tuple[str, ...]] = (
+    "message_template_status_update",
+    "template_category_update",
+    "message_template_quality_update",
+)
+
+
+def _template_update(waba_id: str, name: str, value: Mapping[str, Any]) -> TemplateUpdate | None:
+    """One notice about a template: its review, its kind or its quality."""
+    meta_id = str(value.get("message_template_id") or "")
+    if not META_ID.fullmatch(meta_id):
+        return None
+    status = reason = note = category = quality = None
+    if name == "message_template_status_update":
+        status = str(value.get("event") or "").upper()[:24] or None
+        reason = str(value.get("reason") or "")[:200] or None
+        found = value.get("rejection_info")
+        info: Mapping[str, Any] = found if isinstance(found, Mapping) else {}
+        note = (
+            " ".join(str(info[key]) for key in ("reason", "recommendation") if info.get(key))
+            or None
+        )
+    elif name == "template_category_update":
+        new = str(value.get("new_category") or "").upper()
+        category = new if new in ("MARKETING", "UTILITY", "AUTHENTICATION") else None
+    else:
+        quality = str(value.get("new_quality_score") or "").upper()[:16] or None
+    if not (status or category or quality):
+        return None
+    return TemplateUpdate(
+        waba_id,
+        meta_id,
+        str(value.get("message_template_name") or "") or None,
+        str(value.get("message_template_language") or "") or None,
+        status,
+        reason,
+        note,
+        category,
+        quality,
+    )
+
+
+def _place(part: Mapping[str, Any]) -> dict[str, Any] | None:
+    """Where they are: the point, and the name and address when they sent them."""
+    try:
+        latitude, longitude = float(part["latitude"]), float(part["longitude"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+        return None
+    words = {key: str(part[key])[:300] for key in ("name", "address") if part.get(key)}
+    return {"latitude": latitude, "longitude": longitude, **words}
+
+
+def _cards(found: Any) -> list[dict[str, Any]]:
+    """The people on a contact card: a name and up to three numbers each."""
+    cards: list[dict[str, Any]] = []
+    for card in found[:5] if isinstance(found, list) else []:
+        if not isinstance(card, Mapping):
+            continue
+        named = card.get("name")
+        name = named.get("formatted_name") if isinstance(named, Mapping) else None
+        phones: list[str] = []
+        listed = card.get("phones")
+        for phone in listed[:3] if isinstance(listed, list) else []:
+            if not isinstance(phone, Mapping):
+                continue
+            number = str(phone.get("phone") or "").strip()
+            if not number and phone.get("wa_id"):
+                number = f"+{phone['wa_id']}"
+            if number:
+                phones.append(number[:40])
+        if name or phones:
+            cards.append({"name": str(name or phones[0])[:200], "phones": phones})
+    return cards
+
+
+def _with_context(
+    message: Mapping[str, Any], media: dict[str, Any] | None
+) -> dict[str, Any] | None:
+    """The message this one answers (Meta's id), kept beside whatever else it carries."""
+    context = message.get("context")
+    answered = str(context.get("id") or "")[:200] if isinstance(context, Mapping) else ""
+    return {**(media or {}), "context": answered} if answered else media
+
+
+def _who(
+    message: Mapping[str, Any], side: str, people: Sequence[Mapping[str, Any]] = ()
+) -> tuple[str | None, str | None]:
+    """The person at one side of a message: their number, or the stand-in for it when Meta
+    gives only its own id for them; and that id. ``people``: whom the delivery is about."""
+    number = str(message.get(side) or "")
+    user_id = _user_id(message.get(f"{side}_user_id"))
+    if WA_ID.fullmatch(number):
+        same = (one.get("user_id") for one in people if str(one.get("wa_id")) == number)
+        return number, user_id or _user_id(next(same, None))
+    if user_id is None and len(people) == 1:
+        # Said only beside the message.
+        user_id = _user_id(people[0].get("user_id"))
+        known = str(people[0].get("wa_id") or "")
+        if not number and WA_ID.fullmatch(known):
+            return known, user_id
+    return (stand_in(user_id) if user_id else None), user_id
+
+
+def _keep(
+    out: Delivery,
+    into: list[Inbound],
+    message: Mapping[str, Any],
+    found: Inbound | None,
+    direction: str,
+) -> None:
+    if found is None:
+        return
+    raw_kind = str(message.get("type") or "")
+    if raw_kind in ("edit", "revoke"):
+        change = _change(found.phone_number_id, message, raw_kind, direction, found)
+        if change is not None:
+            out.changes.append(change)
+            return
+    into.append(found)
 
 
 def parse(payload: Mapping[str, Any]) -> Delivery:
@@ -321,35 +703,26 @@ def parse(payload: Mapping[str, Any]) -> Delivery:
                 number = str(metadata.get("phone_number_id") or "")
                 if not META_ID.fullmatch(number):
                     continue
-                profiles = {
-                    str(contact.get("wa_id")): str(
-                        (contact.get("profile") or {}).get("name") or ""
-                    )[:200]
-                    for contact in value.get("contacts") or []
-                    if isinstance(contact, Mapping)
-                }
+                profiles: dict[str, str] = {}
+                people = [one for one in value.get("contacts") or [] if isinstance(one, Mapping)]
+                for contact in people:
+                    profile = contact.get("profile")
+                    profile = profile if isinstance(profile, Mapping) else {}
+                    called = str(profile.get("name") or profile.get("username") or "")[:200]
+                    for key in ("wa_id", "user_id"):
+                        if contact.get(key):
+                            profiles[str(contact[key])] = called
                 for message in value.get("messages") or []:
                     if not isinstance(message, Mapping):
                         continue
-                    sender = str(message.get("from") or "")
-                    wamid = str(message.get("id") or "")[:200]
-                    if not WA_ID.fullmatch(sender) or not wamid:
+                    sender, user_id = _who(message, "from", people)
+                    if sender is None:
                         continue
-                    raw_kind = str(message.get("type") or "")
-                    kind = raw_kind if raw_kind in KINDS else "unsupported"
-                    body, media = _body(message, kind)
-                    out.inbound.append(
-                        Inbound(
-                            number,
-                            sender,
-                            wamid,
-                            kind,
-                            body,
-                            media,
-                            _time(message.get("timestamp")),
-                            profiles.get(sender) or None,
-                        )
+                    called = profiles.get(sender) or profiles.get(user_id or "") or ""
+                    found = _filed(
+                        number, message, who=sender, user_id=user_id, name=called or None
                     )
+                    _keep(out, out.inbound, message, found, "in")
                 for status in value.get("statuses") or []:
                     if not isinstance(status, Mapping) or status.get("status") not in STATUSES:
                         continue
@@ -374,31 +747,42 @@ def parse(payload: Mapping[str, Any]) -> Delivery:
                 for echo in value.get("message_echoes") or []:
                     if not isinstance(echo, Mapping):
                         continue
-                    to = str(echo.get("to") or "")
-                    wamid = str(echo.get("id") or "")[:200]
-                    if not WA_ID.fullmatch(to) or not wamid:
+                    to, user_id = _who(echo, "to")
+                    if to is None:
                         continue
-                    raw_kind = str(echo.get("type") or "")
-                    kind = raw_kind if raw_kind in KINDS else "unsupported"
-                    body, media = _body(echo, kind)
-                    out.echoes.append(
-                        Inbound(
-                            number, to, wamid, kind, body, media, _time(echo.get("timestamp")), None
-                        )
+                    found = _filed(number, echo, who=to, user_id=user_id, name=None)
+                    _keep(out, out.echoes, echo, found, "out")
+            elif name in TEMPLATE_NOTICES:
+                update = _template_update(waba_id, name, value)
+                if update is not None:
+                    out.templates.append(update)
+            elif name == "user_preferences":
+                meta_info = value.get("metadata")
+                metadata = meta_info if isinstance(meta_info, Mapping) else {}
+                number = str(metadata.get("phone_number_id") or "")
+                if not META_ID.fullmatch(number):
+                    continue
+                for wish in value.get("user_preferences") or []:
+                    if not isinstance(wish, Mapping):
+                        continue
+                    wanted = str(wish.get("value") or "")
+                    who, user_id = _who(
+                        {"wa_id": wish.get("wa_id"), "wa_id_user_id": wish.get("user_id")}, "wa_id"
                     )
-            elif name == "message_template_status_update":
-                meta_id = str(value.get("message_template_id") or "")
-                if META_ID.fullmatch(meta_id) and value.get("event"):
-                    out.templates.append(
-                        TemplateUpdate(
-                            waba_id,
-                            meta_id,
-                            str(value.get("message_template_name") or "") or None,
-                            str(value.get("message_template_language") or "") or None,
-                            str(value["event"]).upper()[:24],
-                            str(value.get("reason") or "")[:200] or None,
+                    if (
+                        who is not None
+                        and wish.get("category") == "marketing_messages"
+                        and wanted in ("stop", "resume")
+                    ):
+                        out.preferences.append(
+                            Preference(
+                                number,
+                                who,
+                                wanted == "stop",
+                                _time(wish.get("timestamp")),
+                                user_id,
+                            )
                         )
-                    )
             elif name == "phone_number_quality_update":
                 number = str(value.get("display_phone_number") or "")
                 rating = str(value.get("event") or value.get("current_limit") or "")
@@ -435,14 +819,19 @@ class Cloud:
                 json=json,
                 headers=headers,
             )
+        except _NEVER_ASKED:
+            raise WhatsAppError(NOT_REACHED) from None
         except httpx.HTTPError:
-            raise WhatsAppError("WhatsApp didn't answer. Try again in a minute.") from None
+            raise WhatsAppError(NO_ANSWER, unsure=True) from None
         try:
             body = response.json()
         except ValueError:
             body = {}
         if response.status_code >= 400 or (isinstance(body, dict) and "error" in body):
             error = body.get("error", {}) if isinstance(body, dict) else {}
+            if response.status_code >= 500 and not error:
+                # Something in between answered, not Meta: it may have been done all the same.
+                raise WhatsAppError(NO_ANSWER, unsure=True)
             raise refusal(error if isinstance(error, Mapping) else {})
         return body if isinstance(body, dict) else {}
 
@@ -540,7 +929,10 @@ class Cloud:
             json={"messaging_product": "whatsapp", "sync_type": kind},
         )
 
-    async def send_text(self, phone_number_id: str, token: str, *, to: str, body: str) -> str:
+    async def send_text(
+        self, phone_number_id: str, token: str, *, to: str, body: str, context: str | None = None
+    ) -> str:
+        """``context`` is the message this one answers (Meta's id)."""
         reply = await self._call(
             "POST",
             f"{phone_number_id}/messages",
@@ -551,6 +943,7 @@ class Cloud:
                 "to": to,
                 "type": "text",
                 "text": {"preview_url": False, "body": body[:TEXT_LIMIT]},
+                **_answers(context),
             },
         )
         return _wamid(reply)
@@ -565,8 +958,12 @@ class Cloud:
         language: str,
         values: list[str],
         header: Mapping[str, str] | None = None,
+        names: list[str] | None = None,
+        title: Mapping[str, str] | None = None,
     ) -> str:
-        """``header`` fills a file header: {"kind", "id", "filename"} (Meta's upload id)."""
+        """``header`` fills a file header: {"kind", "id", "filename"} (Meta's upload id).
+        ``names`` are the parts of a template made with names; ``title`` fills the one part of
+        a title: {"text"}, with its "parameter_name" when it has one."""
         template: dict[str, Any] = {"name": name, "language": {"code": language}}
         components: list[dict[str, Any]] = []
         if header:
@@ -575,13 +972,13 @@ class Cloud:
             if kind == "document" and header.get("filename"):
                 part["filename"] = header["filename"]
             components.append({"type": "header", "parameters": [{"type": kind, kind: part}]})
+        elif title:
+            components.append({"type": "header", "parameters": [{"type": "text", **title}]})
         if values:
-            components.append(
-                {
-                    "type": "body",
-                    "parameters": [{"type": "text", "text": value[:1024]} for value in values],
-                }
-            )
+            parameters = [{"type": "text", "text": value[:1024]} for value in values]
+            for parameter, given in zip(parameters, names or [], strict=False):
+                parameter["parameter_name"] = given
+            components.append({"type": "body", "parameters": parameters})
         if components:
             template["components"] = components
         reply = await self._call(
@@ -608,10 +1005,16 @@ class Cloud:
         media_id: str,
         filename: str | None = None,
         caption: str | None = None,
+        context: str | None = None,
+        voice: bool = False,
     ) -> str:
-        """A file inside the 24-hour window (a document, picture or video by Meta's id)."""
+        """A file inside the 24-hour window (a document, picture, video or sound by Meta's
+        id). A sound takes no caption. ``voice``: a recording, shown as a voice note; only
+        then does Meta say when they played it."""
         part: dict[str, Any] = {"id": media_id}
-        if caption:
+        if voice and kind == "audio":
+            part["voice"] = True
+        if caption and kind != "audio":
             part["caption"] = caption[:1024]
         if kind == "document" and filename:
             part["filename"] = filename
@@ -625,6 +1028,25 @@ class Cloud:
                 "to": to,
                 "type": kind,
                 kind: part,
+                **_answers(context),
+            },
+        )
+        return _wamid(reply)
+
+    async def send_reaction(
+        self, phone_number_id: str, token: str, *, to: str, target: str, emoji: str
+    ) -> str:
+        """React to one message; an empty emoji takes the reaction back."""
+        reply = await self._call(
+            "POST",
+            f"{phone_number_id}/messages",
+            token=token,
+            json={
+                "messaging_product": "whatsapp",
+                "recipient_type": "individual",
+                "to": to,
+                "type": "reaction",
+                "reaction": {"message_id": target, "emoji": emoji},
             },
         )
         return _wamid(reply)
@@ -645,7 +1067,8 @@ class Cloud:
                 timeout=60,
             )
         except httpx.HTTPError:
-            raise WhatsAppError("WhatsApp didn't answer. Try again in a minute.") from None
+            # Only the file was on its way; the message itself was never asked for.
+            raise WhatsAppError(NOT_REACHED) from None
         finally:
             if self._client is None:
                 await client.aclose()
@@ -702,21 +1125,10 @@ class Cloud:
         body: str,
         example: list[str],
         header: Mapping[str, str] | None = None,
+        buttons: list[str] | None = None,
     ) -> dict[str, Any]:
-        """``header``: a file header, {"kind", "handle"} (an example from ``upload_handle``)."""
-        component: dict[str, Any] = {"type": "BODY", "text": body}
-        if example:
-            component["example"] = {"body_text": [example]}
-        components: list[dict[str, Any]] = [component]
-        if header:
-            components.insert(
-                0,
-                {
-                    "type": "HEADER",
-                    "format": header["kind"].upper(),
-                    "example": {"header_handle": [header["handle"]]},
-                },
-            )
+        """``header``: a file header, {"kind", "handle"} (an example from ``upload_handle``).
+        ``buttons``: answers the person can tap."""
         return await self._call(
             "POST",
             f"{waba_id}/message_templates",
@@ -725,8 +1137,25 @@ class Cloud:
                 "name": name,
                 "language": language,
                 "category": category,
-                "components": components,
+                "components": template_components(body, example, header=header, buttons=buttons),
             },
+        )
+
+    async def edit_template(
+        self,
+        meta_id: str,
+        token: str,
+        *,
+        components: list[dict[str, Any]],
+        category: str | None = None,
+    ) -> dict[str, Any]:
+        """New words for a template Meta has decided on; it is reviewed again. ``category``
+        only where Meta lets it change (never for an approved one)."""
+        return await self._call(
+            "POST",
+            meta_id,
+            token=token,
+            json={"components": components, **({"category": category} if category else {})},
         )
 
     async def upload_handle(
@@ -756,7 +1185,7 @@ class Cloud:
                 timeout=60,
             )
         except httpx.HTTPError:
-            raise WhatsAppError("WhatsApp didn't answer. Try again in a minute.") from None
+            raise WhatsAppError(NO_ANSWER) from None
         finally:
             if self._client is None:
                 await client.aclose()
@@ -770,8 +1199,52 @@ class Cloud:
             raise refusal(error if isinstance(error, Mapping) else {})
         return handle
 
-    async def delete_template(self, waba_id: str, token: str, *, name: str) -> None:
-        await self._call("DELETE", f"{waba_id}/message_templates", token=token, name=name)
+    async def delete_template(
+        self, waba_id: str, token: str, *, name: str, meta_id: str | None = None
+    ) -> None:
+        """Every language of the name, or, with ``meta_id``, only that one."""
+        await self._call(
+            "DELETE",
+            f"{waba_id}/message_templates",
+            token=token,
+            name=name,
+            **({"hsm_id": meta_id} if meta_id else {}),
+        )
+
+
+def template_components(
+    body: str,
+    example: list[str],
+    *,
+    header: Mapping[str, str] | None = None,
+    buttons: list[str] | None = None,
+) -> list[dict[str, Any]]:
+    """A template as Meta takes it."""
+    component: dict[str, Any] = {"type": "BODY", "text": body}
+    if example:
+        component["example"] = {"body_text": [example]}
+    components: list[dict[str, Any]] = [component]
+    if header:
+        components.insert(
+            0,
+            {
+                "type": "HEADER",
+                "format": header["kind"].upper(),
+                "example": {"header_handle": [header["handle"]]},
+            },
+        )
+    if buttons:
+        components.append(
+            {
+                "type": "BUTTONS",
+                "buttons": [{"type": "QUICK_REPLY", "text": words} for words in buttons],
+            }
+        )
+    return components
+
+
+def _answers(context: str | None) -> dict[str, Any]:
+    return {"context": {"message_id": context}} if context else {}
 
 
 def _wamid(reply: Mapping[str, Any]) -> str:
@@ -779,11 +1252,24 @@ def _wamid(reply: Mapping[str, Any]) -> str:
     first = messages[0] if messages and isinstance(messages[0], Mapping) else {}
     wamid = str(first.get("id") or "")
     if not wamid:
-        raise WhatsAppError("WhatsApp didn't take the message. Try again.")
+        raise WhatsAppError(NOT_TAKEN, unsure=True)
     return wamid[:200]
 
 
 def refusal(error: Mapping[str, Any]) -> WhatsAppError:
+    """A Cloud API error in words a seller or manager can act on, with Meta's own beside them."""
+    found = _refusal(error)
+    subcode = error.get("error_subcode")
+    said = " ".join(str(error.get("error_user_msg") or "").split())[:300]
+    return WhatsAppError(
+        str(found),
+        found.code,
+        subcode=subcode if isinstance(subcode, int) and not isinstance(subcode, bool) else None,
+        said=said or None,
+    )
+
+
+def _refusal(error: Mapping[str, Any]) -> WhatsAppError:
     """A Cloud API error in words a seller or manager can act on."""
     raw = error.get("code")
     code = raw if isinstance(raw, int) and not isinstance(raw, bool) else None
@@ -813,6 +1299,21 @@ def refusal(error: Mapping[str, Any]) -> WhatsAppError:
         )
     if code == 131050:
         return WhatsAppError("They turned off offers from your business on WhatsApp.", code)
+    if code == 132007:
+        return WhatsAppError(
+            "WhatsApp doesn't allow the words of this message. Change them, or pick another one.",
+            code,
+        )
+    if code == 131064:
+        return WhatsAppError(
+            "WhatsApp isn't taking messages about an enquiry from this account for some days,"
+            " because offers were sent as such.",
+            code,
+        )
+    if code == 130472:
+        return WhatsAppError("WhatsApp is not showing this person offers right now.", code)
+    if code in REFUSED_FILES:
+        return WhatsAppError("WhatsApp doesn't take this kind of file. Pick another one.", code)
     if code in (132015, 132016):
         return WhatsAppError("WhatsApp paused this template. Pick another one.", code)
     if code == 131042:

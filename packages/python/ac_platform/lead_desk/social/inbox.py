@@ -306,6 +306,8 @@ async def receive(
 ) -> Received:
     """File one webhook delivery (the caller commits). ``names`` are the profile names
     the webhook already asked Meta for, outside any transaction."""
+    from ac_platform.lead_desk.ai_replies import gate
+
     out = Received()
     names = names or {}
     cache: dict[tuple[str, str], LeadSocialAccount | None] = {}
@@ -350,6 +352,8 @@ async def receive(
             out.leads_created += created
             if lead is not None:
                 lead.updated_at = now
+                # A stop or a plain no counts whether or not AI replies are on.
+                await gate.heard(db, lead, message.channel, message.body, now=now)
     for echo in delivery.echoes:
         # Sales Xray's own sends are stored already; this keeps replies a person typed in
         # Meta's own inbox on the conversation too (no event: Sales Xray didn't send it).
@@ -562,6 +566,19 @@ async def _lead(desk: LeadDesk, lead_id: UUID) -> Lead:
     return lead
 
 
+async def _auto_lead(desk: LeadDesk, lead_id: UUID) -> Lead:
+    """The lead an automation answers: any lead of the workspace, whoever has it. The person
+    who connected the Page (the automation's own viewer) need not be its seller."""
+    lead = await desk.db.scalar(
+        select(Lead)
+        .where(Lead.id == lead_id, Lead.tenant_id == desk.tenant_id, Lead.binned_at.is_(None))
+        .with_for_update()
+    )
+    if lead is None:
+        raise DeskError(404, "That lead isn't here.")
+    return lead
+
+
 def _last_inbound(messages: Sequence[LeadSocialMessage]) -> datetime | None:
     # A comment doesn't open the messaging window; a message does.
     return max(
@@ -650,7 +667,7 @@ async def send(
         if existing is not None:
             return existing
         raise DeskError(409, "That request was already used.")
-    lead = await desk._lead(lead_id, lock=True) if auto else await _lead(desk, lead_id)
+    lead = await _auto_lead(desk, lead_id) if auto else await _lead(desk, lead_id)
     if not auto and lead.binned_at is not None:
         raise DeskError(409, "This lead is in the Bin. Restore it to reply.")
     text_value = body.strip()
@@ -969,6 +986,8 @@ async def comment_replies(
     db: AsyncSession, cfg: graph.SocialConfig, api: graph.Graph, *, now: datetime
 ) -> int:
     """One private reply (and the rule's public answer) to each comment a rule matched."""
+    from ac_platform.lead_desk.ai_replies import gate
+
     sent = 0
     pending = (
         await db.scalars(
@@ -993,6 +1012,8 @@ async def comment_replies(
             if rule is None
             else "too_old"
             if now - written > graph.COMMENT_REPLY_WINDOW
+            else "said_stop"
+            if not await gate.may_send_fixed(db, comment.lead_id, comment.channel, now)
             else "bad_id"
             if comment.comment_id is None
             else None
@@ -1105,13 +1126,24 @@ async def settle_interrupted(db: AsyncSession, now: datetime) -> int:
         .where(
             LeadSocialMessage.direction == "out",
             LeadSocialMessage.status == "queued",
-            LeadSocialMessage.auto.in_(("first_reply", "out_of_hours")),
+            LeadSocialMessage.auto.in_(("first_reply", "out_of_hours", "ai_reply")),
             LeadSocialMessage.created_at < now - IN_FLIGHT,
         )
         .values(status="failed", status_at=now, error_code=INTERRUPTED, error_title=NOT_CONFIRMED)
         .returning(LeadSocialMessage.id)
     )
     return len(done.all())
+
+
+async def _fixed_text_fits(db: AsyncSession, message: LeadSocialMessage, now: datetime) -> bool:
+    """Not to somebody who said stop or no, and not on a message the AI answers."""
+    from ac_platform.lead_desk.ai_replies import gate
+
+    return await gate.may_send_fixed(
+        db, message.lead_id, message.channel, now
+    ) and not await gate.ai_has(
+        db, message.lead_id, message.channel, message.id, message.body, message.created_at, now
+    )
 
 
 def _first_contact() -> Any:
@@ -1165,6 +1197,8 @@ async def first_replies(
             if (message.channel, message.user_id) in greeted:
                 continue
             greeted.add((message.channel, message.user_id))
+            if not await _fixed_text_fits(db, message, now):
+                continue
             sent += await _auto_send(
                 db, cfg, api, row, message, rule["text"], "first_reply", now, save
             )
@@ -1202,7 +1236,7 @@ async def out_of_hours_replies(
                     LeadSocialMessage.created_at >= now - timedelta(minutes=30),
                     LeadSocialMessage.lead_id.is_not(None),
                 )
-                .order_by(LeadSocialMessage.created_at)
+                .order_by(LeadSocialMessage.created_at.desc())  # their newest message
                 .limit(50)
             )
         ).all()
@@ -1227,7 +1261,7 @@ async def out_of_hours_replies(
                     LeadSocialMessage.created_at >= now - OUT_OF_HOURS_EVERY,
                 )
             )
-            if recent:
+            if recent or not await _fixed_text_fits(db, message, now):
                 continue
             sent += await _auto_send(
                 db, cfg, api, row, message, rule["text"], "out_of_hours", now, save

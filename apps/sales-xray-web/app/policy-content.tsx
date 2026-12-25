@@ -29,8 +29,8 @@ const TITLES: Record<PolicySlug, string> = {
 const UPDATED: Record<PolicySlug, [string, string]> = {
   pricing: ["2026-10-03", "3 October 2026"],
   terms: ["2026-10-03", "3 October 2026"],
-  // The iPhone app, and Google Gemini in Ask Dipak.
-  privacy: ["2026-12-20", "20 December 2026"],
+  // Anthropic for AI replies to messages, beside Google.
+  privacy: ["2026-12-25", "25 December 2026"],
   refunds: ["2026-10-16", "16 October 2026"],
   delivery: ["2026-10-03", "3 October 2026"],
   contact: ["2026-10-16", "16 October 2026"],
@@ -306,6 +306,7 @@ const SECTIONS: Partial<Record<PolicySlug, Section[]>> = {
         // The owner agreed these words (20 Dec 2026): lead_desk/journey/providers.
         "If a business connects an ad account (Meta, Google Ads, LinkedIn, TikTok or Microsoft Advertising) and switches on sending, we tell that platform when a lead reaches a stage: the stage or event name and the time, the lead's email address and phone number in scrambled (hashed) form, and the platform's own lead, click or browser ID if we have it. LinkedIn does not get the phone number. We may also send our own ID for the lead or event and, to Meta, the lead's country, both hashed. This can include leads the team typed in, not only leads from ads. We do not send names, notes, deal amounts or call details.",
         "Google (the Gemini API, provided by Google LLC), to draft replies to messages, only for a business that switches on AI replies. See AI replies to messages, below.",
+        "Anthropic (the Claude API, provided by Anthropic PBC, USA), to draft replies to messages, only for a business that switches on AI replies. See AI replies to messages, below.",
         "Google (the Gemini API, provided by Google LLC), to write answers in Ask Dipak. See Ask Dipak's AI, below.",
         "Google (Firebase Crashlytics, provided by Google LLC), for crash reports from the Android app. From app version 1.0.26 they follow the usage analytics switch. See Usage analytics, below.",
         "Microsoft (Microsoft Clarity, provided by Microsoft Corporation, USA), for masked replays and heatmaps of how pages are used, only while usage analytics is on. See Usage analytics, below.",
@@ -340,6 +341,9 @@ const SECTIONS: Partial<Record<PolicySlug, Section[]>> = {
       paragraphs: [
         "A business that uses Sales XRay can switch on AI replies for the messages people send it on WhatsApp, Messenger or Instagram. To draft a reply, Sales XRay then sends Google (the Gemini API, provided by Google LLC) the business's own description of itself and the words of up to the last 10 messages in that one conversation. If the person did not come from a Facebook or Instagram lead form, their first name is sent too.",
         "Sales XRay does not send Google the answers given in Facebook or Instagram lead forms, or the phone number or email address saved with a lead.",
+        // Named here before anything is sent: lead_desk/ai_replies/companies.py (a test holds them together).
+        "Anthropic (the Claude API, provided by Anthropic PBC, USA) can draft the reply in place of Google. It gets the same as Google and never more: no lead form answers, no saved phone number or email address, and no call recording or transcript. If one of the two does not answer in time, Sales XRay asks the other.",
+        "Under Anthropic's commercial terms it may not train its models on this data. Anthropic keeps it for up to 30 days, or longer if it was flagged for breaking Anthropic's usage policy (up to 2 years; safety scores about it for up to 7 years) or if the law requires it. It may process the data outside India.",
         "The business chooses whether a person at the business reads each draft before it is sent, or whether replies are sent automatically. AI replies answer only about the business, hand the conversation to a person on complaints, on anything they cannot answer from the business's own description, or when you ask for a person, and stop when you reply STOP.",
       ],
     },

@@ -28,9 +28,11 @@ import {
   readWaFiles,
   tooBig,
   type ChatDetail,
+  type ThreadAddress,
   type WaFile,
 } from "./chats-client";
-import { TemplateComposer } from "./template-composer";
+import { shrinkPhoto } from "./shrink-photo";
+import { TemplateBox } from "./template-composer";
 
 /** What WhatsApp takes from here, and the most each may weigh. */
 export const PHOTO_TYPES = "image/jpeg,image/png,video/mp4,video/3gpp";
@@ -57,23 +59,37 @@ export type Picked =
     }
   | { saved: WaFile };
 
+/** The file as it can go: a big photo made smaller; null when it can't. */
+export async function checked(file: File): Promise<File | null> {
+  const fits = tooBig(file) ? await shrinkPhoto(file) : file;
+  const why = tooBig(fits);
+  if (!why) return fits;
+  notify({
+    id: "chats-send",
+    tone: "error",
+    title: "Too big to send",
+    message: why,
+  });
+  return null;
+}
+
 export function AttachSheet({
   open,
   onClose,
   detail,
-  leadId,
+  to,
   leadName,
+  manages,
   onPick,
-  onSent,
 }: {
   open: boolean;
   onClose: () => void;
   detail: ChatDetail;
-  leadId: string;
+  to: ThreadAddress;
   leadName?: string | null;
+  manages?: boolean;
   /** A file was chosen: it waits over the reply box until Send. */
   onPick: (picked: Picked) => void;
-  onSent: (next: ChatDetail) => void;
 }) {
   const takesFiles = Boolean(detail.can?.includes("files"));
   const [picking, setTemplates] = useState(false);
@@ -107,18 +123,11 @@ export function AttachSheet({
     event.target.value = "";
     if (!file) return;
     close();
-    const why = tooBig(file);
-    if (why)
-      notify({
-        id: "chats-send",
-        tone: "error",
-        title: "Too big to send",
-        message: why,
-      });
-    else onPick({ file });
+    void checked(file).then((fits) => fits && onPick({ file: fits }));
   };
   return (
     <Sheet
+      wide="center"
       open={open}
       onClose={close}
       title={templates ? "Send a template" : "Send"}
@@ -131,6 +140,7 @@ export function AttachSheet({
             ref={photo}
             hidden
             type="file"
+            data-shows-file=""
             accept={PHOTO_TYPES}
             aria-label="Choose a photo or video"
             onChange={chosen}
@@ -139,6 +149,7 @@ export function AttachSheet({
             ref={camera}
             hidden
             type="file"
+            data-shows-file=""
             accept="image/jpeg,image/png"
             capture="environment"
             aria-label="Take a photo"
@@ -148,6 +159,7 @@ export function AttachSheet({
             ref={paper}
             hidden
             type="file"
+            data-shows-file=""
             accept={DOCUMENT_TYPES}
             aria-label="Choose a document"
             onChange={chosen}
@@ -167,14 +179,12 @@ export function AttachSheet({
               Back
             </button>
           ) : null}
-          <TemplateComposer
+          <TemplateBox
             detail={detail}
-            leadId={leadId}
+            to={to}
             leadName={leadName}
-            onSent={(next) => {
-              close();
-              onSent(next);
-            }}
+            manages={manages}
+            onSent={close}
           />
         </div>
       ) : (

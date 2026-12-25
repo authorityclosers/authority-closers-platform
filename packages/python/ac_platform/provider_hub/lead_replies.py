@@ -20,7 +20,7 @@ from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select, text, update
+from sqlalchemy import exists, or_, select, text, update
 from sqlalchemy.engine import Engine
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -29,12 +29,13 @@ from ac_platform.audit.models import AuditEvent
 from ac_platform.audit.service import AuditRepository
 from ac_platform.conversation_intelligence.service_config import read_private_file
 from ac_platform.integrations import sealed
-from ac_platform.lead_desk.ai_replies import admin_settings, prompt, registry, service
+from ac_platform.lead_desk.ai_replies import admin_settings, companies, prompt, registry, service
 from ac_platform.lead_desk.models import (
     Lead,
     LeadAiReply,
     LeadAiSettings,
     LeadDeskSettings,
+    LeadEvent,
     LeadSocialMessage,
     LeadWhatsAppMessage,
 )
@@ -191,6 +192,20 @@ def source_digest(database: Any, reply_id: UUID) -> str:
     return digest(values)
 
 
+def _said_yes_since() -> Any:
+    """Their own later yes, as ``ai_replies.gate`` reads it."""
+    return exists().where(
+        LeadEvent.tenant_id == LeadAiReply.tenant_id,
+        LeadEvent.lead_id == LeadAiReply.lead_id,
+        LeadEvent.created_at > LeadAiReply.created_at,
+        or_(
+            LeadEvent.data["whatsapp_opt_in"].as_string() == "true",
+            LeadEvent.data["said"].as_string() == "false",
+            LeadEvent.data["ai_talk"].as_string() == "open",
+        ),
+    )
+
+
 class Runtime:
     def __init__(
         self,
@@ -258,6 +273,7 @@ class Runtime:
                         LeadAiReply.lead_id == row.lead_id,
                         LeadAiReply.channel == row.channel,
                         LeadAiReply.outcome == "opted_out",
+                        ~_said_yes_since(),
                     )
                     .limit(1)
                 ).first()
@@ -300,6 +316,8 @@ class Runtime:
             ]
             if len(matches) != 1:
                 raise Failure("route_destination_not_approved")
+            if not (companies.named(candidate.provider) and companies.named(candidate.kind)):
+                raise Failure("route_company_not_on_privacy_page")
             target = matches[0]
             return plans.Grant(
                 digest(
@@ -364,13 +382,17 @@ class Runtime:
                 if row.outcome == "queued":
                     row.outcome, row.reason, row.settled_at = "failed", "route_interrupted", now
                 return {"reply": str(reply_id), "mode": row.mode, "outcome": row.outcome}
+            if row.outcome != "queued":
+                # It went to a person while the ones before it were answered: nobody is asked.
+                return {"reply": str(reply_id), "mode": row.mode, "outcome": row.outcome}
             try:
                 before = await db.run_sync(lambda sync: source_digest(sync, reply_id))
                 ready = await service.prepare_row(db, row, now=now)
                 after = await db.run_sync(lambda sync: source_digest(sync, reply_id))
             except Failure:
                 before, after = "", "changed"
-            late = None if ready is None or row.mode != "auto" else service.gone_by(row, ready)
+            by_itself = ready is not None and service.by_itself(row)
+            late = service.gone_by(row, ready) if by_itself and ready is not None else None
             if before != after:
                 result = service.Outcome("failed", "source_changed")
             elif ready is None or late is not None:
@@ -422,6 +444,11 @@ class Runtime:
                         text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"),
                         {"k": "ac.ai-route-budget"},
                     )
+                    # One company's part first: the others keep theirs.
+                    if await admin_settings.spent(
+                        db, config, now, tenant_id=row.tenant_id
+                    ) + ceiling > Decimal(admin_settings.company_cap(config)):
+                        raise Failure("route_company_budget")
                     if await admin_settings.spent(db, config, now) + ceiling > Decimal(
                         config["cap_inr"]
                     ):
@@ -457,12 +484,18 @@ class Runtime:
                 except Failure as error:
                     plan = None
                     result = service.Outcome(
-                        "waiting"
+                        "handoff"
+                        if error.code == "route_company_budget" and row.mode == "auto"
+                        else "paused"
+                        if error.code == "route_company_budget"
+                        else "waiting"
                         if error.code == "route_budget" and row.mode == "auto"
                         else "paused"
                         if error.code == "route_budget"
                         else "failed",
-                        "budget" if error.code == "route_budget" else "route_refused",
+                        "budget"
+                        if error.code in ("route_budget", "route_company_budget")
+                        else "route_refused",
                     )
             mode = row.mode
         if plan is not None and context is not None and ready is not None:

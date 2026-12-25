@@ -2016,9 +2016,7 @@ a.repName {
   font-size: var(--sx-text-xs);
 }
 
-.waCompose,
-.waTemplate,
-.waOptIn {
+.waCompose {
   display: grid;
   gap: 6px;
 }
@@ -2041,8 +2039,6 @@ a.repName {
 }
 
 .waCompose textarea,
-.waTemplate input,
-.waOptIn input,
 .waRules textarea {
   min-width: 0;
   min-height: var(--sx-control-h);
@@ -2052,15 +2048,6 @@ a.repName {
   background: var(--sx-surface);
   color: var(--sx-ink);
   font: inherit;
-}
-
-.waPreview {
-  margin: 0;
-  padding: 6px 10px;
-  border-radius: var(--sx-radius-sm);
-  background: var(--sx-sunken);
-  font-size: var(--sx-text-sm);
-  overflow-wrap: anywhere;
 }
 
 .waInbox ul,
@@ -3048,39 +3035,6 @@ a.repName {
 
 .viewSave {
   width: 100%;
-}
-
-/* Select → Actions → Send a WhatsApp: the template, its parts, who gets it. */
-.bulkSend {
-  display: grid;
-  gap: 12px;
-}
-
-.bulkText {
-  margin: 0;
-  padding: 12px 14px;
-  border-radius: var(--sx-radius-md);
-  background: var(--sx-sunken);
-  color: var(--sx-ink);
-  font-size: var(--sx-text-sm);
-  white-space: pre-wrap;
-}
-
-.bulkPlan {
-  display: grid;
-  gap: 4px;
-  color: var(--sx-ink-2);
-  font-size: var(--sx-text-sm);
-}
-
-.bulkPlan strong {
-  color: var(--sx-ink);
-}
-
-.bulkActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
 }
 
 /* Select → Actions: give, re-stage or move many leads (22 Oct 2026). */
@@ -11749,5 +11703,581 @@ fieldset.form {
   }
   .leadOverPage .sheetLoading[data-outline] {
     min-height: 94vh;
+  }
+}
+
+/* ---------- A phone in the one language (ui/one, 25 Dec 2026): Leads ----------
+   Each lead is one plate with nothing filled on it but its two round buttons:
+   the name, where and when it came and whose it is, then, under a hairline,
+   the stage and the next step. Only the list's own Call Next is bright. */
+@media (max-width: 899.98px) {
+  [data-one] .listPanel:has(> .leadList) > .leadList > .leadLine,
+  [data-one] .listPanel:has(> .leadList) > .leadList > .leadLine + .leadLine {
+    padding-bottom: 12px;
+  }
+
+  [data-one] .listPanel:has(> .leadList) > .leadList > .leadLine > .leadFace {
+    border: var(--one-edge);
+    box-shadow: var(--one-depth);
+  }
+
+  [data-one]
+    .listPanel:has(> .leadList)
+    > .leadList
+    > .leadLine:not([data-fresh])
+    > .leadFace:not([data-picked]) {
+    background: var(--one-plate);
+  }
+
+  [data-one] .listPanel:has(> .leadList) > .leadList > .leadLine > .swipeBack {
+    bottom: 12px;
+  }
+
+  [data-one] .leadFace[data-compact] .leadQuick .quickAct[data-channel="call"] {
+    border: 0;
+    background: var(--sx-fill);
+    box-shadow: none;
+    color: var(--one-chosen-ink);
+  }
+
+  [data-one]
+    .leadFace[data-compact]
+    .leadQuick
+    .quickAct[data-channel="call"]:active {
+    background: var(--sx-fill-strong);
+  }
+
+  [data-one]
+    .leadFace[data-compact]
+    .leadQuick
+    .quickAct[data-channel="call"]
+    > svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  [data-one] .sideRow[data-direct-tabs] [role="radio"] {
+    font-size: min(var(--sx-text-sm), 6.2cqi);
+  }
+
+  /* The first row stands where Home's does, so a change of tab moves nothing. */
+  [data-one].root:is([data-tab="desk"], [data-tab="all"]) {
+    margin-top: -4px;
+    padding-top: 0;
+  }
+
+  /* The switch, Filter and Sort share Home's height and plate. */
+  [data-one] .sideRow[data-direct-tabs] {
+    gap: 8px;
+  }
+
+  [data-one] .sideRow[data-direct-tabs] > button {
+    width: 46px;
+    height: 46px;
+    border: var(--one-edge);
+    background: var(--one-plate);
+    box-shadow: var(--one-depth);
+    color: var(--sx-ink-3);
+  }
+
+  [data-one] .sideRow[data-direct-tabs] > button[data-on] {
+    border-color: transparent;
+    background: var(--one-chosen);
+    color: var(--one-chosen-ink);
+  }
+
+  [data-one] .sideRow[data-direct-tabs] > button > svg {
+    stroke-width: 1.75;
+  }
+
+  /* An empty list, or one that did not load: a plate, its icon bare. */
+  [data-one] .listPanel:has(> .inlineEmpty),
+  [data-one] .listPanel[data-card]:has(> .inlineEmpty) {
+    border: var(--one-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--one-plate);
+    box-shadow: var(--one-depth);
+  }
+
+  [data-one] .listPanel .inlineEmpty {
+    grid-template-columns: 20px minmax(0, 1fr);
+    min-height: 128px;
+    padding: 16px;
+    background: none;
+  }
+
+  [data-one] .inlineEmptyIcon {
+    width: 20px;
+    height: 24px;
+    border-radius: 0;
+    background: none;
+    color: var(--sx-ink-3);
+  }
+
+  [data-one] .inlineEmptyIcon > svg {
+    width: 20px;
+    height: 20px;
+    stroke-width: 1.75;
+  }
+
+  [data-one] .inlineEmptyWords strong {
+    font-weight: 650;
+    line-height: var(--sx-leading-24);
+  }
+
+  [data-one] .inlineEmptyWords small {
+    font-weight: 500;
+    line-height: var(--sx-leading-20);
+  }
+
+  /* The outline while the leads come: the page's own shapes, one after the
+     other in the same place, so nothing blinks when one outline takes over
+     from the last. */
+  [data-one] .listPanel:has(> .listSkeleton) {
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  [data-one] .skeletonHead {
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  [data-one] .skeletonTools {
+    gap: 8px;
+  }
+
+  [data-one] .skeletonTools > * {
+    height: 46px !important;
+  }
+
+  [data-one] .skeletonTools > :not(:first-child) {
+    width: 46px !important;
+  }
+}
+
+@media (max-width: 767px) {
+  [data-one] .listSkeleton:has(.listLoadingRow) {
+    gap: 0;
+  }
+
+  [data-one] .listLoadingRow {
+    padding-bottom: 12px;
+    animation: none;
+  }
+
+  [data-one] .ghostCard {
+    height: 126px;
+    grid-template-columns: 40px minmax(0, 1fr) 44px 44px;
+    grid-template-rows: 44px 19px 31px;
+    align-content: start;
+    row-gap: 4px;
+    padding: 12px 16px;
+    background: var(--sx-tile-fill);
+    box-shadow: var(--sx-tile-depth);
+  }
+
+  :global(:root[data-theme="dark"]) [data-one] .ghostCard {
+    background: var(--lx-surface);
+    background: color-mix(in oklab, var(--sx-tone-good) 4%, var(--lx-surface));
+    box-shadow: inset 0 1px 0 color-mix(in oklab, white 10%, transparent);
+  }
+
+  [data-one] .ghostCard > [data-ghost="face"] {
+    width: 40px;
+    height: 40px;
+  }
+
+  [data-one] .ghostCard > :is([data-ghost="call"], [data-ghost="chat"]) {
+    background: var(--sx-fill);
+  }
+
+  /* The stage's line, not a box. */
+  [data-one] .ghostCard > [data-ghost="band"] {
+    align-self: end;
+    width: 34%;
+    height: 12px;
+    margin-bottom: 4px;
+    border-radius: 999px;
+    background: color-mix(in oklab, var(--sx-ink) 9%, transparent);
+  }
+}
+
+@media (max-width: 599.98px) {
+  [data-one] .leadLine > .leadFace[data-compact] .leadButton {
+    padding: 12px 16px;
+  }
+
+  /* The face Home and Calls have: dark letters on a quiet round. */
+  [data-one]
+    .leadLine
+    > .leadFace[data-compact]
+    .leadAvatar
+    > span:not(.leadTick, .leadTickRing) {
+    background: var(--sx-fill-strong);
+    color: var(--sx-ink-2);
+    font-weight: 650;
+  }
+
+  [data-one] .leadLine > .leadFace[data-compact] > .leadEnd[data-quick] {
+    top: 12px;
+    right: 16px;
+  }
+
+  /* One line, whatever the name and the text size: a longer one slides. */
+  [data-one] .leadLine > .leadFace[data-compact] .leadName {
+    display: block;
+    align-self: center;
+    min-height: 0;
+    margin-right: 104px;
+    font-weight: 650;
+    line-height: var(--sx-leading-24);
+    -webkit-line-clamp: none;
+    line-clamp: none;
+  }
+
+  [data-one] .leadLine > .leadFace[data-compact] .leadNameText,
+  [data-one] .leadLine > .leadFace[data-compact] .leadNameText[data-long] {
+    display: block;
+    font-size: inherit;
+    line-height: inherit;
+    -webkit-line-clamp: none;
+  }
+
+  /* Where, when, whose: one weight, no clock (a time says it is one). */
+  [data-one] .leadLine > .leadFace[data-compact] .leadSub[data-aged] {
+    row-gap: 0;
+    padding: 0;
+  }
+
+  [data-one] .leadLine > .leadFace[data-compact] .leadSub[data-aged] .leadMeta {
+    column-gap: 12px;
+    height: calc(var(--sx-text-xs) * var(--sx-leading-20));
+    max-height: none;
+    margin: 6px 0 17px;
+    font-weight: 500;
+    line-height: var(--sx-leading-20);
+  }
+
+  [data-one] .leadLine > .leadFace[data-compact] .leadSubAge > .metaIcon {
+    display: none;
+  }
+
+  [data-one]
+    .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]
+    .leadMeta
+    > .leadSourcePart {
+    font-weight: 500;
+  }
+
+  /* The seller's name keeps at least a word's room beside their face and
+     slides in it; with less than that it is the face alone. */
+  [data-one]
+    .leadLine
+    > .leadFace[data-compact]
+    .leadMeta
+    > .leadOwnerWord
+    > .ownerName {
+    flex: 1 1 40px;
+    min-width: 0;
+    max-width: max-content;
+    overflow: hidden;
+  }
+
+  /* The stage and the next step on the plate, under a hairline. */
+  [data-one] .leadLine > .leadFace[data-compact] .leadSub[data-aged]::before {
+    inset: calc(14px + var(--sx-text-xs) * var(--sx-leading-20)) 0 auto;
+    height: 0.5px;
+    border: 0;
+    border-radius: 0;
+    background: var(--sx-hairline);
+  }
+
+  /* The stage's mark in its colour, on the plate itself. */
+  [data-one] .leadLine > .leadFace[data-compact] .leadSubWords > .stageGlyph {
+    margin-left: -2px;
+    background: none !important;
+  }
+
+  [data-one] .leadLine > .leadFace[data-compact] .stageGlyph > svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  /* With large text the two still share their line. */
+  [data-one] .leadLine > .leadFace[data-compact] .leadSubWords > .leadStage,
+  [data-one]
+    .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]
+    > .leadWhy {
+    font-size: min(var(--sx-text-xs), 15.5px);
+  }
+
+  [data-one] .leadLine > .leadFace[data-compact] .leadSubWords > .leadStage {
+    max-width: calc(100% - 26px);
+    font-weight: 500;
+    line-height: var(--sx-leading-20);
+  }
+
+  [data-one]
+    .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]
+    > .leadWhy {
+    margin: 0 0 0 12px;
+    font-weight: 500;
+    line-height: var(--sx-leading-20);
+  }
+
+  /* The whole card opens the lead: no arrow says it again. */
+  [data-one]
+    .leadLine
+    > .leadFace[data-compact]
+    .leadSub[data-aged]
+    > .leadStripEnd {
+    display: none;
+  }
+}
+
+/* ---------- The phone's Filter and Sort sheets in the one language ----------
+   Two plates with a gap between them and no capitals over them (the headings
+   stay for a screen reader), plain marks, and what is on in the page's green. */
+@media (max-width: 899.98px) {
+  .filterIndex[data-one] {
+    gap: 12px;
+    padding: 2px 0 8px;
+  }
+
+  .filterIndex[data-one] .indexHead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .filterIndex[data-one] .indexGroup {
+    padding: 4px 16px;
+    border: var(--one-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--one-plate);
+    box-shadow: none;
+  }
+
+  .filterIndex[data-one] .indexRow {
+    grid-template-columns: 32px minmax(0, 1fr);
+  }
+
+  .filterIndex[data-one] .indexRow + .indexRow {
+    border-top: 0.5px solid var(--sx-hairline);
+  }
+
+  .filterIndex[data-one] .indexRow[data-nested] {
+    margin: 0;
+    padding-left: 32px;
+    border-radius: 0;
+    background: none;
+  }
+
+  .filterIndex[data-one] .indexIcon {
+    padding-left: 0;
+    justify-content: start;
+    color: var(--sx-ink-3);
+  }
+
+  .filterIndex[data-one] .indexIcon > svg {
+    stroke-width: 1.75;
+  }
+
+  .filterIndex[data-one] .indexRow [data-mode="inline"] > button {
+    padding: 0;
+    font-weight: 500;
+  }
+
+  .filterIndex[data-one]
+    .indexRow
+    [data-mode="inline"]
+    > button
+    > span:last-of-type {
+    font-size: var(--sx-text-sm);
+  }
+
+  .filterIndex[data-one]
+    .indexRow
+    [data-mode="inline"]
+    > button:not([data-value=""])
+    > span:last-of-type {
+    color: var(--sx-primary-ink);
+    font-weight: 650;
+  }
+
+  /* The quiet button comes with the first choice, in room kept for it. */
+  .filterActions[data-one] > .filterClear {
+    font-weight: 500;
+    transition:
+      opacity var(--sx-dur-base) var(--sx-ease-out),
+      visibility 0s;
+  }
+
+  .filterActions[data-one] > .filterClear[data-idle] {
+    visibility: hidden;
+    opacity: 0;
+  }
+
+  .filterActions[data-one][data-one] > button:last-child {
+    min-height: 56px;
+    border: 0;
+    border-radius: var(--sx-radius-pill);
+    background: var(--one-main);
+    box-shadow: var(--one-main-depth);
+    color: var(--one-main-ink);
+    font-size: var(--sx-text-md);
+    font-weight: 650;
+  }
+
+  .filterActions[data-one][data-one] > button:last-child:focus-visible {
+    box-shadow: var(--sx-focus-ring);
+  }
+
+  /* List or table: one row on a plate of its own. */
+  .filterIndex[data-one] .sortView {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 60px;
+    padding: 0 12px 0 16px;
+    border: var(--one-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--one-plate);
+  }
+
+  .filterIndex[data-one] .sortView > h3 {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+    font-size: var(--sx-text-md);
+    font-weight: 500;
+    line-height: var(--sx-leading-24);
+  }
+
+  .filterIndex[data-one] .sortView svg {
+    color: var(--sx-ink-3);
+  }
+
+  .filterIndex[data-one] .sortRow {
+    gap: 12px;
+    padding: 0;
+    font-weight: 500;
+  }
+
+  .filterIndex[data-one] .sortRow + .sortRow {
+    border-top: 0.5px solid var(--sx-hairline);
+  }
+
+  .filterIndex[data-one] .sortRow[aria-checked="true"] {
+    color: var(--sx-primary-ink);
+    font-weight: 650;
+  }
+
+  .filterIndex[data-one] .sortRow[aria-checked="true"] .sortRadio {
+    border-color: var(--sx-primary-ink);
+  }
+
+  .filterIndex[data-one] .sortRow[aria-checked="true"] .sortRadio::after {
+    background: var(--sx-primary-ink);
+  }
+}
+
+@media (max-width: 899.98px) and (prefers-reduced-motion: reduce) {
+  .filterActions[data-one] > .filterClear {
+    transition: none;
+  }
+}
+
+/* A lead's recording row on a phone: a row of the page's one plate, its
+   Upload a quiet button (the one main button is Call). */
+@media (max-width: 599.98px) {
+  [data-one][data-one] .recordPick,
+  [data-one][data-one] .panel[data-sample] > .recordPick {
+    gap: 12px;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  [data-one] .recordPick .wayIcon {
+    width: 20px;
+    height: 24px;
+    border-radius: 0;
+    background: none;
+    color: var(--sx-ink-3);
+  }
+
+  [data-one] .recordPick .wayIcon > svg {
+    width: 20px;
+    height: 20px;
+    stroke-width: 1.75;
+  }
+
+  [data-one] .recordPick strong {
+    font-weight: 500;
+    line-height: var(--sx-leading-20);
+  }
+
+  [data-one] .recordPick .recordGo {
+    min-height: 44px;
+    padding: 0 16px;
+    background: var(--sx-fill);
+    color: var(--sx-ink);
+    font-size: var(--sx-text-sm);
+    font-weight: 500;
+  }
+}
+
+@media (max-width: 899.98px) and (prefers-reduced-motion: no-preference) {
+  [data-one] .leadLine:not([data-row-kind]) {
+    animation-duration: 220ms;
+  }
+}
+
+/* The stage without its path (Home's own sheet of a lead) reads as the row
+   with a path does: a hairline over it, the dot and the word, no chip. */
+@media (max-width: 599.98px) {
+  [data-one] [data-lead-head] .stageRow {
+    display: flex;
+    width: 100%;
+    min-height: 52px;
+    padding: 0;
+    border-top: 0.5px solid var(--sx-hairline);
+    border-radius: 0;
+  }
+
+  [data-one] [data-lead-head] .stageRow > small {
+    display: none;
+  }
+
+  [data-one] [data-lead-head] .stageRow > .stageChip {
+    gap: 12px;
+    padding: 0 6px;
+    background: none;
+    font-size: var(--sx-text-md);
+    font-weight: 650;
+  }
+
+  [data-one] [data-lead-head] .stageRow > svg {
+    margin-inline-start: auto;
+    color: var(--sx-ink-3);
   }
 }

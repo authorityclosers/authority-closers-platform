@@ -1,20 +1,20 @@
 "use client";
 
 /**
- * Unread chats: how many conversations have a message this person hasn't
- * opened yet, for the desktop rail's Chats icon and the phone's Leads tab
- * (owner, 20 Oct: five phone tabs, Chats inside Leads). The list comes from
+ * Chats that wait for a person, for the desktop rail's Chats icon and the
+ * phone's Leads tab (owner, 20 Oct: five phone tabs, Chats inside Leads): the
+ * same number everywhere (countWaiting). The list comes from
  * the one shared reader (chats-store.ts) with the server's unread counts (read
  * marks, every device); this browser's marks only bridge the moments between
  * reading a chat and the server's next count.
  */
 
 import { MessagesSquare } from "lucide-react";
-import { useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 
 import { useWorkspaceAccess } from "../workspace-access";
 import {
-  isUnread,
+  countWaiting,
   markRead,
   markSeen,
   readSeen,
@@ -23,6 +23,7 @@ import {
 } from "./chats-client";
 import styles from "./chats-badge.module.css";
 import { useChats } from "./chats-store";
+import { startOutbox } from "./outbox";
 
 const NONE: SeenMarks = {};
 
@@ -84,22 +85,31 @@ export function useSeenMarks(personId: string | null): SeenMarks {
   );
 }
 
-/** How many chats have unopened messages, for this person in this browser. */
-export function useUnreadChats(live: boolean): number {
+/** This person's messages on their way go while the app is open, on any screen. */
+export function useOutbox(who: string | null, known: boolean): void {
+  useEffect(() => {
+    if (known) startOutbox(who);
+  }, [who, known]);
+}
+
+/** How many chats wait for a person now. */
+export function useWaitingChats(live: boolean): number {
   const access = useWorkspaceAccess();
   const personId = live ? (access?.context?.personId ?? null) : null;
+  const context = access?.context;
+  useOutbox(
+    context ? `${context.personId}:${context.tenantId}` : null,
+    live && !!context,
+  );
   const { list } = useChats({ live });
   const marks = useSeenMarks(personId);
   return useMemo(
-    () =>
-      live && list
-        ? list.threads.filter((thread) => isUnread(thread, marks)).length
-        : 0,
+    () => (live && list ? countWaiting(list.threads, marks) : 0),
     [live, list, marks],
   );
 }
 
-/** The Chats icon with its unread count, for the desktop rail. */
+/** The Chats icon with that number, for the desktop rail. */
 export function ChatsTabIcon({
   size = 20,
   strokeWidth,
@@ -110,7 +120,7 @@ export function ChatsTabIcon({
   /** Signed in, loaded and not under test; otherwise no badge and no read. */
   live: boolean;
 }) {
-  const count = useUnreadChats(live);
+  const count = useWaitingChats(live);
   return (
     <span className={styles.tabIcon}>
       <MessagesSquare
@@ -118,7 +128,7 @@ export function ChatsTabIcon({
         strokeWidth={strokeWidth}
         aria-hidden="true"
       />
-      {/* Hidden: the link says it after its label ("Chats, 2 unread"). */}
+      {/* Hidden: the link says it after its label ("Chats, 2 waiting"). */}
       {count ? (
         <span className={styles.tabBadge} aria-hidden="true">
           {count > 99 ? "99+" : count}

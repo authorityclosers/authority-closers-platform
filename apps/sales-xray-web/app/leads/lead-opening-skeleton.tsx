@@ -6,12 +6,13 @@
  * then "Before you call" with its rows. The words stay for screen readers.
  */
 import { Skeleton } from "../ui/kit";
+import { one } from "../ui/one/one";
 import styles from "./lead-opening-skeleton.module.css";
 
 export function LeadOpeningSkeleton() {
   return (
     <div
-      className={styles.root}
+      {...one(styles.root)}
       aria-busy="true"
       aria-label="Opening the lead"
       data-lead-opening=""
@@ -30,7 +31,9 @@ export function LeadOpeningSkeleton() {
           <Skeleton width="58%" height={18} />
           <Skeleton width="70%" height={14} />
         </div>
-        <Skeleton width="100%" height={56} radius={16} />
+        <span className={styles.next}>
+          <Skeleton width="100%" height={56} radius={16} />
+        </span>
         <div className={styles.stage}>
           <Skeleton width={128} height={18} />
           <Skeleton width={72} height={14} />

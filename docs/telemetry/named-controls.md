@@ -809,6 +809,7 @@ The screen headings describe where the control is defined. Shared controls repor
 | Name                                      | Kind                                | Values                                      |
 | ----------------------------------------- | ----------------------------------- | ------------------------------------------- |
 | `chats_ai_chip_ask`                       | `tap`                               | —                                           |
+| `chats_ai_turn`                           | `tap`, `change`                     | `done`, `give`, `keep`, `take`              |
 | `chats_composer_message`                  | `tap`                               | —                                           |
 | `chats_composer_send`                     | `tap`                               | —                                           |
 | `chats_desk_desk_open`                    | `tap`                               | —                                           |
@@ -819,6 +820,7 @@ The screen headings describe where the control is defined. Shared controls repor
 | `chats_filter_search_clear`               | `tap`                               | —                                           |
 | `chats_filter_search_open`                | `tap`                               | —                                           |
 | `chats_filter_waiting`                    | `change`, `toggle`                  | `all`, `waiting`                            |
+| `chats_follow_up_set`                     | `tap`                               | —                                           |
 | `chats_lead_add_a_note`                   | `tap`                               | —                                           |
 | `chats_lead_call`                         | `tap`                               | —                                           |
 | `chats_lead_close_the_lead`               | `tap`                               | —                                           |
@@ -828,6 +830,9 @@ The screen headings describe where the control is defined. Shared controls repor
 | `chats_lead_phone_call`                   | `tap`                               | —                                           |
 | `chats_lead_save`                         | `tap`                               | —                                           |
 | `chats_lead_try_again`                    | `tap`                               | —                                           |
+| `chats_line_act`                          | `tap`                               | `let_ai`, `send_ready`                      |
+| `chats_line_close`                        | `tap`                               | —                                           |
+| `chats_line_open`                         | `tap`                               | —                                           |
 | `chats_message_media_async`               | `tap`                               | —                                           |
 | `chats_message_media_audio`               | `tap`                               | —                                           |
 | `chats_message_media_file`                | `tap`                               | —                                           |
@@ -837,6 +842,9 @@ The screen headings describe where the control is defined. Shared controls repor
 | `chats_owner_picker`                      | `open`, `close`                     | —                                           |
 | `chats_owner_picker_open`                 | `tap`                               | —                                           |
 | `chats_owner_search`                      | `tap`, `searched`, `search_cleared` | —                                           |
+| `chats_ready_edit`                        | `tap`                               | —                                           |
+| `chats_ready_own`                         | `tap`                               | —                                           |
+| `chats_ready_send`                        | `tap`                               | —                                           |
 | `chats_route_set_up_an_organisation_open` | `tap`                               | —                                           |
 | `chats_route_try_again_open`              | `tap`                               | —                                           |
 | `chats_template_composer_how_they_agreed` | `tap`                               | —                                           |

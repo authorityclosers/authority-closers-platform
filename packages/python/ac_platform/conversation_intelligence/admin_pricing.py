@@ -295,6 +295,51 @@ PRICING_SNAPSHOTS[("openai", "gpt-6-luna:flex")] = PricingSnapshot(
 )
 
 
+def _claude_snapshot(
+    model: str, rates: tuple[str, str, str, str], long: tuple[str, str, str, str] | None = None
+) -> PricingSnapshot:
+    """Anthropic's list price: fresh input, cached input, a five-minute cache write, output;
+    ``long`` for a whole request above 100,000 tokens where that costs more."""
+    facts = f"Claude API pricing facts|2026-12-25|{model}|{','.join(rates)}|{','.join(long or ())}"
+    fresh, cached, written, output = (Decimal(rate) for rate in rates)
+    more: tuple[Decimal | None, ...] = (None, None, None, None)
+    if long:
+        more = tuple(Decimal(rate) for rate in long)
+    return PricingSnapshot(
+        provider_id="anthropic",
+        model_id=model,
+        pricing_ref=f"ref:pricing/{model}-20261225",
+        evidence_sha256=hashlib.sha256(facts.encode()).hexdigest(),
+        source_url="https://platform.claude.com/docs/en/about-claude/pricing",
+        rate_basis="per_million_tokens_with_cache_categories",
+        evidence_release_sha=None,
+        source_date="2026-12-25",
+        input_usd_per_million_tokens=fresh,
+        output_usd_per_million_tokens=output,
+        cached_input_usd_per_million_tokens=cached,
+        cache_write_usd_per_million_tokens=written,
+        long_context_threshold_tokens=100_000 if long else None,
+        long_input_usd_per_million_tokens=more[0],
+        long_cached_input_usd_per_million_tokens=more[1],
+        long_cache_write_usd_per_million_tokens=more[2],
+        long_output_usd_per_million_tokens=more[3],
+    )
+
+
+PRICING_SNAPSHOTS.update(
+    {
+        ("anthropic", "claude-haiku-5-5"): _claude_snapshot(
+            "claude-haiku-5-5", ("0.10", "0.01", "0.125", "0.50"), ("0.50", "0.05", "0.625", "2.50")
+        ),
+        ("anthropic", "claude-sonnet-5-6"): _claude_snapshot(
+            "claude-sonnet-5-6", ("2", "0.10", "2.50", "10")
+        ),
+    }
+)
+# Google reads a cached prompt at a tenth of the model's input price, before and after a
+# price change; its sealed entries above don't say so, and stay as approvals name them.
+_GEMINI_CACHED_SHARE = Decimal("0.1")
+
 _FLASH_FROM = date(2027, 1, 1)
 
 
@@ -364,6 +409,45 @@ def tokens_inr(
     dollars = (
         Decimal(input_tokens or 0) * (snapshot.input_usd_per_million_tokens or 0)
         + Decimal(output_tokens or 0) * (snapshot.output_usd_per_million_tokens or 0)
+    ) / _MILLION
+    return (dollars * _FX_USD_TO_INR).quantize(Decimal("0.0001"))
+
+
+def usage_inr(
+    provider_id: str,
+    model_id: str,
+    *,
+    fresh: int = 0,
+    cached: int = 0,
+    written: int = 0,
+    output: int = 0,
+    at: datetime | date | None = None,
+) -> Decimal:
+    """List-price rupees of one answer by the kinds of tokens the maker bills: input it read
+    fresh, input from its cache, input it wrote to its cache, and output with the thinking."""
+    snapshot = snapshot_on(provider_id, model_id, at)
+    if snapshot is None or snapshot.input_usd_per_million_tokens is None:
+        raise ValueError("rate_unavailable")
+    whole = fresh + cached + written
+    limit = snapshot.long_context_threshold_tokens
+    if limit is not None and whole > limit:
+        fresh_rate = snapshot.long_input_usd_per_million_tokens
+        cached_rate = snapshot.long_cached_input_usd_per_million_tokens
+        written_rate = snapshot.long_cache_write_usd_per_million_tokens
+        output_rate = snapshot.long_output_usd_per_million_tokens
+    else:
+        fresh_rate = snapshot.input_usd_per_million_tokens
+        cached_rate = snapshot.cached_input_usd_per_million_tokens
+        written_rate = snapshot.cache_write_usd_per_million_tokens
+        output_rate = snapshot.output_usd_per_million_tokens
+    fresh_rate = fresh_rate or Decimal(0)
+    if cached_rate is None:
+        cached_rate = fresh_rate * (_GEMINI_CACHED_SHARE if provider_id == "gemini" else 1)
+    dollars = (
+        Decimal(fresh) * fresh_rate
+        + Decimal(cached) * cached_rate
+        + Decimal(written) * (fresh_rate if written_rate is None else written_rate)
+        + Decimal(output) * (output_rate or 0)
     ) / _MILLION
     return (dollars * _FX_USD_TO_INR).quantize(Decimal("0.0001"))
 
@@ -619,4 +703,5 @@ __all__ = [
     "estimate_provider_usage",
     "snapshot_on",
     "tokens_inr",
+    "usage_inr",
 ]

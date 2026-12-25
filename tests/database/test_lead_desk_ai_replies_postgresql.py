@@ -216,9 +216,9 @@ def test_ai_replies_answer_hand_off_stop_and_wait_for_budget(
             async def tick() -> dict[str, int]:
                 """The API claims, the runner answers, the API acts."""
                 async with httpx.AsyncClient() as client:
-                    first = await runner.tick(setup.sessions, client, None, now=datetime.now(UTC))
+                    first = await runner.tick(setup.sessions, client, now=datetime.now(UTC))
                     await think()
-                    second = await runner.tick(setup.sessions, client, None, now=datetime.now(UTC))
+                    second = await runner.tick(setup.sessions, client, now=datetime.now(UTC))
                 return {
                     key: first.get(key, 0) + second.get(key, 0)
                     for key in ("claimed", "sent", "handoff", "stopped", "failed")
@@ -315,7 +315,11 @@ def test_ai_replies_answer_hand_off_stop_and_wait_for_budget(
                 done = await tick()
                 assert (done["claimed"], done["sent"]) == (1, 1)
                 assert (await tick())["claimed"] == 0  # one try per message
-                assert FakeCloud.sent[-1] == {"to": CALLER, "text": "Yes, every day 10am to 7pm."}
+                assert FakeCloud.sent[-1] == {
+                    "to": CALLER,
+                    "text": "Yes, every day 10am to 7pm.\n\n"
+                    "This is the AI assistant of Fictional Homes.",
+                }
                 system, user = model.asked[-1]
                 assert "Fictional Homes" in system and "site visit on Sunday" in user
                 reply = await outcome(first)
@@ -344,11 +348,12 @@ def test_ai_replies_answer_hand_off_stop_and_wait_for_budget(
                     assert event is not None and event.actor_person_id is None
                     assert event.data["auto"] == "ai_reply"
 
-                # ----- they ask for a person: handed to the seller, no model, no reply -----
+                # ----- they ask for a person: handed to the seller, no model, one fixed line -----
                 asked = len(model.asked)
                 await whatsapp_in("Please call me, I want to talk to someone")
                 assert (await tick())["handoff"] == 1
-                assert len(model.asked) == asked and len(FakeCloud.sent) == 1
+                assert len(model.asked) == asked and len(FakeCloud.sent) == 2
+                assert "will write to you here" in FakeCloud.sent[-1]["text"]
                 state = (await http.get(f"{BASE}/leads/{ids['asha']}/ai")).json()
                 assert state["mode"] == "auto" and state["ready"] is True
                 assert state["available"] is True and state["paused"] is False
@@ -374,7 +379,7 @@ def test_ai_replies_answer_hand_off_stop_and_wait_for_budget(
                     assert agreed is False and how and "stop" in how
                 await whatsapp_in("Is parking covered?")
                 assert (await tick())["handoff"] == 1
-                assert len(FakeCloud.sent) == 2  # only the seller's own reply went after
+                assert len(FakeCloud.sent) == 3  # only the seller's own reply went after
                 assert len(model.asked) == asked
 
                 # ----- Messenger, the same way -----

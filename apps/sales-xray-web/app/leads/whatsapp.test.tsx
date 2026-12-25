@@ -222,7 +222,7 @@ it("says how long free replies last, fills templates, and shows the share in tim
   ).toBe("You can reply freely for 20 more min.");
   expect(
     windowLine(chat({ windowOpen: false, windowClosesAt: null }), NOW),
-  ).toContain("send an approved template");
+  ).toBe("Send a template: you can write freely once they answer.");
   // Only our own message so far (a form lead's first reply): no "last message".
   const ours = chat().messages.map((message) => ({
     ...message,
@@ -233,9 +233,7 @@ it("says how long free replies last, fills templates, and shows the share in tim
       chat({ windowOpen: false, windowClosesAt: null, messages: ours }),
       NOW,
     ),
-  ).toBe(
-    "They haven't written to you here yet: start with an approved template.",
-  );
+  ).toBe("They haven't written yet: start with a template.");
   expect(filled("Hi {{1}}, see you {{2}}", ["Asha"])).toBe(
     "Hi Asha, see you {{2}}",
   );
@@ -262,23 +260,107 @@ it("replies inside the 24-hour window", async () => {
   expect(host.textContent).toContain("Sent");
 });
 
-it("after 24 hours offers only approved templates, filled in", async () => {
-  current = chat({ windowOpen: false, windowClosesAt: null });
-  await act(async () => root.render(<WhatsAppThread leadId="l1" canSend />));
-  expect(host.querySelector("textarea")).toBeNull();
-  expect(button("Send template").disabled).toBe(true);
-  await type(
-    host.querySelector('input[aria-label="Part 1"]') as HTMLInputElement,
-    "Asha",
+it("after 24 hours offers a template with their name in it, never the welcome", async () => {
+  current = chat({
+    windowOpen: false,
+    windowClosesAt: null,
+    templates: [
+      TEMPLATE,
+      {
+        ...TEMPLATE,
+        name: "visit_day",
+        text: "Hi {{1}}, your visit is on {{2}}.",
+        parts: 2,
+      },
+    ],
+  });
+  await act(async () =>
+    root.render(<WhatsAppThread leadId="l1" name="Asha Patil" canSend />),
   );
-  expect(host.textContent).toContain("Hi Asha, thanks for your enquiry.");
-  await act(async () => button("Send template").click());
+  expect(host.querySelector("textarea")).toBeNull();
+  expect(host.textContent).toContain("Visit day");
+  expect(host.textContent).not.toContain("Welcome lead");
+  const send = host.querySelector<HTMLButtonElement>(
+    '[aria-label="Send template"]',
+  )!;
+  await act(async () => send.click());
+  // An open part never goes out.
+  expect(calls.some((call) => call.method === "POST")).toBe(false);
+  await type(
+    host.querySelector('input[aria-label="Date"]') as HTMLInputElement,
+    "Sunday",
+  );
+  await act(async () => send.click());
   const sent = calls.find((call) => call.method === "POST");
   expect(sent?.body).toMatchObject({
-    template: "welcome_lead",
+    template: "visit_day",
     language: "en",
-    values: ["Asha"],
+    values: ["Asha", "Sunday"],
   });
+});
+
+it("sends a message once when the answer got lost and it is tapped again", async () => {
+  const closed = () =>
+    chat({
+      windowOpen: false,
+      windowClosesAt: null,
+      templates: [
+        { ...TEMPLATE, name: "follow_up", text: "Hi {{1}}, any questions?" },
+      ],
+    });
+  current = closed();
+  const answers = globalThis.fetch;
+  let lost = 1;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST" && lost-- > 0) {
+        await answers(input, init);
+        current = closed();
+        throw new TypeError("Failed to fetch");
+      }
+      return answers(input, init);
+    }),
+  );
+  await act(async () =>
+    root.render(<WhatsAppThread leadId="l1" name="Asha Patil" canSend />),
+  );
+  const send = () =>
+    host.querySelector<HTMLButtonElement>('[aria-label="Send template"]')!;
+  await act(async () => send().click());
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+    "nobody gets it twice",
+  );
+  await act(async () => send().click());
+  const ids = calls
+    .filter((call) => call.method === "POST")
+    .map((call) => call.body?.commandId);
+  expect(ids).toHaveLength(2);
+  expect(ids[0]).toBe(ids[1]);
+});
+
+it("sends the same words again under the same id when the answer was lost", async () => {
+  await act(async () => root.render(<WhatsAppThread leadId="l1" canSend />));
+  const real = globalThis.fetch;
+  let lost = true;
+  const ids: unknown[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        ids.push(JSON.parse(String(init.body)).commandId);
+        if (lost) throw new TypeError("offline");
+      }
+      return real(input, init);
+    }),
+  );
+  await type(host.querySelector("textarea")!, "Yes, it is!");
+  await act(async () => button("Send").click());
+  expect(host.querySelector("textarea")!.value).toBe("Yes, it is!");
+  lost = false;
+  await act(async () => button("Send").click());
+  expect(ids).toHaveLength(2);
+  expect(ids[0]).toBe(ids[1]);
 });
 
 it("asks for the person's yes before the first message", async () => {
@@ -291,13 +373,14 @@ it("asks for the person's yes before the first message", async () => {
   });
   await act(async () => root.render(<WhatsAppThread leadId="l1" canSend />));
   expect(host.textContent).toContain("Not agreed yet");
+  await act(async () => button("Yes").click());
   await type(
     host.querySelector(
       'input[aria-label="How they agreed"]',
     ) as HTMLInputElement,
     "Said yes on the call",
   );
-  await act(async () => button("They agreed to WhatsApp").click());
+  await act(async () => button("Save").click());
   expect(
     calls.find((call) => call.url.endsWith("/opt-in"))?.body,
   ).toMatchObject({
@@ -305,6 +388,35 @@ it("asks for the person's yes before the first message", async () => {
     how: "Said yes on the call",
   });
   expect(host.textContent).toContain("Agreed · Said yes on the call");
+});
+
+it("says that they asked to stop, and takes no reply then", async () => {
+  current = chat({ optedIn: false, optInHow: "They wrote STOP on WhatsApp" });
+  await act(async () => root.render(<WhatsAppThread leadId="l1" canSend />));
+  expect(host.textContent).toContain("Asked to stop");
+  expect(host.querySelector("textarea")).toBeNull();
+  await act(async () => button("They said yes again").click());
+  expect(calls.some((call) => call.method === "POST")).toBe(false);
+  expect(host.textContent).toContain("Open in Chats");
+});
+
+it("keeps the words typed for a lead when its page is closed", async () => {
+  await act(async () => root.render(<WhatsAppThread leadId="l1" canSend />));
+  const field = () => host.querySelector("textarea")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value",
+    )!.set!.call(field(), "The flat is free from June");
+    field().dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => root.render(null));
+  await act(async () => root.render(<WhatsAppThread leadId="l1" canSend />));
+  expect(field().value).toBe("The flat is free from June");
+  await act(async () => button("Send").click());
+  expect(field().value).toBe("");
+  // Sent, so Chats finds no words waiting for this lead either.
+  expect(JSON.stringify({ ...localStorage })).not.toContain("free from June");
 });
 
 it("shows nothing on a lead while no WhatsApp number is connected", async () => {

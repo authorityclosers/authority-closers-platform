@@ -9,23 +9,23 @@
 
 import { MessageCircle } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { chatHref } from "../chats/chats-client";
+import { chatHref, fromWhatsApp, threadKey } from "../chats/chats-client";
+import { OptInBox, TemplateBox } from "../chats/template-composer";
 import { Badge, Button } from "../ui/kit";
-import { Picker } from "../ui/picker";
 import { AiHelp, useLeadAi } from "./ai-replies";
+import { useDraft } from "./drafts";
 import { ago, heldByLimits, LeadsError } from "./leads-client";
 import { SendGuard, useOutreach } from "./outreach";
 import styles from "./leads.module.css";
 import {
-  filled,
+  askedToStop,
   sendWhatsApp,
   waCall,
   windowLine,
   type WaConversation,
   type WaMessage,
-  type WaTemplate,
 } from "./whatsapp-client";
 
 // The drawer keeps the latest few; the whole chat lives in Chats (owner, 20 Oct).
@@ -59,79 +59,6 @@ function Bubble({ message }: { message: WaMessage }) {
   );
 }
 
-function TemplatePicker({
-  templates,
-  onSend,
-  busy,
-}: {
-  templates: WaTemplate[];
-  onSend: (template: WaTemplate, values: string[]) => void;
-  busy: boolean;
-}) {
-  const [picked, setPicked] = useState<WaTemplate | null>(templates[0] ?? null);
-  const [values, setValues] = useState<string[]>([]);
-  if (!templates.length)
-    return (
-      <p className={styles.hint}>
-        No approved templates yet. A manager adds them in Settings →
-        Integrations → WhatsApp.
-      </p>
-    );
-  return (
-    <div className={styles.waTemplate}>
-      <Picker
-        title="Template"
-        ariaLabel="Template"
-        value={picked ? `${picked.name}|${picked.language}` : null}
-        options={templates.map((template) => ({
-          key: `${template.name}|${template.language}`,
-          label: `${template.name} (${template.language})`,
-        }))}
-        onChange={(key) => {
-          const [name, language] = (key ?? "").split("|");
-          setPicked(
-            templates.find((t) => t.name === name && t.language === language) ??
-              null,
-          );
-          setValues([]);
-        }}
-      />
-      {picked
-        ? Array.from({ length: picked.parts }, (_, index) => (
-            <input
-              key={index}
-              aria-label={`Part ${index + 1}`}
-              placeholder={`Part ${index + 1}`}
-              value={values[index] ?? ""}
-              maxLength={200}
-              onChange={(event) =>
-                setValues((current) => {
-                  const next = [...current];
-                  next[index] = event.target.value;
-                  return next;
-                })
-              }
-            />
-          ))
-        : null}
-      {picked ? (
-        <p className={styles.waPreview}>{filled(picked.text, values)}</p>
-      ) : null}
-      <Button
-        variant="primary"
-        disabled={
-          busy ||
-          !picked ||
-          values.filter((value) => value.trim()).length < (picked?.parts ?? 0)
-        }
-        onClick={() => picked && onSend(picked, values)}
-      >
-        Send template
-      </Button>
-    </div>
-  );
-}
-
 export function WhatsAppThread({
   leadId,
   name = "this lead",
@@ -161,10 +88,11 @@ export function WhatsAppThread({
   const reads = !shared;
   const chat =
     own?.leadId === leadId ? own.chat : shared ? (shared.chat ?? null) : null;
-  const [text, setText] = useState("");
-  const [how, setHow] = useState("");
+  // The same draft as in Chats: closing the lead never loses what was typed.
+  const [text, setText] = useDraft(`chat:${threadKey("whatsapp", leadId)}`);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const lostSend = useRef<{ what: string; id: string } | null>(null);
   const ai = useLeadAi(leadId);
   // A template outside the 24 hours is outreach: its counter and guard first
   // (v1.95). A reply inside them is a conversation and never counted.
@@ -192,7 +120,33 @@ export function WhatsAppThread({
   }, [leadId, reads]);
 
   if (!chat?.configured || !chat.connected) return null;
+  const stopped = askedToStop(chat);
+  const held = chat.held ?? null;
 
+  // A send whose answer never came keeps its id: tapped again, it goes once.
+  const sendOnce = async (body: Parameters<typeof sendWhatsApp>[1]) => {
+    const what = JSON.stringify([leadId, body]);
+    const id =
+      lostSend.current?.what === what
+        ? lostSend.current.id
+        : crypto.randomUUID();
+    lostSend.current = null;
+    try {
+      return await sendWhatsApp(leadId, { ...body, commandId: id });
+    } catch (reason) {
+      if (
+        reason instanceof LeadsError &&
+        reason.status >= 400 &&
+        reason.status < 500
+      )
+        throw reason;
+      lostSend.current = { what, id };
+      throw new LeadsError(
+        "We lost the connection, so it may have gone already. Send again: nobody gets it twice.",
+        0,
+      );
+    }
+  };
   const run = async (work: () => Promise<WaConversation>) => {
     setBusy(true);
     setNote(null);
@@ -200,9 +154,10 @@ export function WhatsAppThread({
       const next = await work();
       setChat(next);
       const last = next.messages[next.messages.length - 1];
-      if (last?.status === "failed")
-        setNote(last.error ?? "WhatsApp didn't take it.");
+      const refused = last?.direction === "out" && last.status === "failed";
+      if (refused) setNote(last.error ?? "WhatsApp didn't take it.");
       onChanged?.();
+      return !refused;
     } catch (reason) {
       setNote(
         reason instanceof LeadsError ? reason.message : "That didn't work.",
@@ -212,9 +167,23 @@ export function WhatsAppThread({
         reload();
         onChanged?.();
       }
+      return false;
     } finally {
       setBusy(false);
     }
+  };
+
+  const agreed = async (how: string) => {
+    await run(() =>
+      waCall<WaConversation>(`/leads/${leadId}/whatsapp/opt-in`, {
+        method: "POST",
+        body: JSON.stringify({
+          commandId: crypto.randomUUID(),
+          agreed: true,
+          how,
+        }),
+      }),
+    );
   };
 
   return (
@@ -222,22 +191,23 @@ export function WhatsAppThread({
       <div className={styles.waHead}>
         <MessageCircle size={16} aria-hidden="true" />
         <h3 className={styles.stepLabel}>WhatsApp</h3>
-        {chat.optedIn ? (
+        {stopped ? (
+          <Badge tone="bad">Asked to stop</Badge>
+        ) : chat.optedIn ? (
           <Badge tone="good">
             Agreed{chat.optInHow ? ` · ${chat.optInHow}` : ""}
           </Badge>
         ) : (
           <Badge>Not agreed yet</Badge>
         )}
-        {chat.messages.length ? (
-          <Link
-            className={styles.openChats}
-            href={chatHref("whatsapp", leadId)}
-            prefetch={false}
-          >
-            Open in Chats
-          </Link>
-        ) : null}
+        <Link
+          data-sx-feature="lead_whatsapp_open_chats"
+          className={styles.openChats}
+          href={chatHref("whatsapp", leadId)}
+          prefetch={false}
+        >
+          Open in Chats
+        </Link>
       </div>
       {chat.messages.length > RECENT ? (
         <p className={styles.hint}>
@@ -254,14 +224,22 @@ export function WhatsAppThread({
       ) : (
         <p className={styles.hint}>No WhatsApp with this lead yet.</p>
       )}
-      {canSend ? (
+      {canSend && held && !stopped ? (
+        <p className={styles.hint}>{held.words}</p>
+      ) : canSend && stopped ? (
+        <OptInBox stopped onSave={agreed} />
+      ) : canSend ? (
         <>
-          <p className={styles.hint}>{windowLine(chat)}</p>
+          {chat.optedIn ? (
+            <p className={styles.hint}>{windowLine(chat)}</p>
+          ) : null}
           <AiHelp
             ai={ai}
             leadId={leadId}
             channel="whatsapp"
-            onDraft={setText}
+            onDraft={(words) =>
+              setText(text.trim() ? `${text.trimEnd()}\n${words}` : words)
+            }
           />
           {chat.windowOpen ? (
             <div className={styles.waCompose}>
@@ -278,9 +256,7 @@ export function WhatsAppThread({
                 disabled={busy || !text.trim()}
                 onClick={() =>
                   run(async () => {
-                    const next = await sendWhatsApp(leadId, {
-                      text: text.trim(),
-                    });
+                    const next = await sendOnce({ text: text.trim() });
                     setText("");
                     return next;
                   })
@@ -297,51 +273,19 @@ export function WhatsAppThread({
               manager={manager}
               onPassed={reload}
             >
-              <TemplatePicker
-                templates={chat.templates}
+              <TemplateBox
+                detail={fromWhatsApp(chat)}
+                to={{ channel: "whatsapp", leadId, accountId: null }}
+                leadName={name === "this lead" ? null : name}
+                manages={manager}
                 busy={busy}
-                onSend={(template, values) =>
-                  run(() =>
-                    sendWhatsApp(leadId, {
-                      template: template.name,
-                      language: template.language,
-                      values,
-                    }),
-                  )
+                onSend={({ name: template, ...rest }) =>
+                  run(() => sendOnce({ template, ...rest }))
                 }
               />
             </SendGuard>
           ) : (
-            <div className={styles.waOptIn}>
-              <p className={styles.hint}>
-                WhatsApp needs their yes before you message first. When they say
-                yes, note how and save it.
-              </p>
-              <input
-                aria-label="How they agreed"
-                placeholder="e.g. Said yes on the call"
-                value={how}
-                maxLength={200}
-                onChange={(event) => setHow(event.target.value)}
-              />
-              <Button
-                disabled={busy}
-                onClick={() =>
-                  run(() =>
-                    waCall<WaConversation>(`/leads/${leadId}/whatsapp/opt-in`, {
-                      method: "POST",
-                      body: JSON.stringify({
-                        commandId: crypto.randomUUID(),
-                        agreed: true,
-                        how: how.trim() || "Told the seller",
-                      }),
-                    }),
-                  )
-                }
-              >
-                They agreed to WhatsApp
-              </Button>
-            </div>
+            <OptInBox stopped={false} onSave={agreed} />
           )}
         </>
       ) : null}

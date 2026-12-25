@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import ModuleType
 from typing import Any, cast
-from unittest.mock import AsyncMock
+from unittest.mock import ANY, AsyncMock
 from uuid import uuid4
 
 import pytest
@@ -361,5 +361,10 @@ async def test_team_reply_checks_the_window_and_dispatch_before_sending(
         connection.scalar.assert_not_called()
     else:
         guard.assert_awaited_once_with(
-            connection, tenant_id=TENANT, number_id=row.id, to=PARTNER, automatic=False
+            connection,
+            tenant_id=TENANT,
+            number_id=row.id,
+            to=PARTNER,
+            automatic=False,
+            message_id=ANY,
         )

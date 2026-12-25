@@ -1,7 +1,7 @@
 "use client";
 
 import { controlChoiceValue } from "../ui/kit";
-import { ListChecks, RefreshCw } from "lucide-react";
+import { CalendarClock, ListChecks, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useDesktopUi } from "../shell/calm/desktop-ui";
 import {
@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ReactNode,
 } from "react";
 import { displayName } from "../display-name";
 import { handOverCall, handOverLead } from "../leads/lead-handoff";
@@ -25,6 +26,7 @@ import { notify } from "../notice-center";
 import { indiaToday } from "./home-day";
 import { homeFailed, keepHome, useHomeKept } from "./home-load";
 import { tellQueueOverdue } from "./queue-overdue";
+import { Fold, look, one, PlateRow } from "../ui/one/one";
 import styles from "./work-queue.module.css";
 import { useWideHome } from "./wide-home";
 
@@ -48,6 +50,45 @@ const EMPTY: Record<Tab, string> = {
   visits: "No site visits today or tomorrow.",
   hot: "No hot leads yet. Returning buyers waiting for a call appear here.",
 };
+
+/** On a phone the queue is one row, late work counted on it, and opens in its
+ *  place: Today's list and Next action above say what is next. */
+function PhoneQueue({
+  late = 0,
+  open = false,
+  onOpen,
+  children,
+}: {
+  late?: number;
+  open?: boolean;
+  onOpen?: (open: boolean) => void;
+  children?: ReactNode;
+}) {
+  return (
+    <section
+      {...one(`${look.plate} ${styles.phone}`)}
+      aria-label="Work queue"
+      aria-busy={onOpen ? undefined : true}
+      inert={!onOpen}
+    >
+      <h2>
+        <PlateRow
+          data-sx-feature="home_work_queue_open"
+          icon={<ListChecks size={20} strokeWidth={1.75} />}
+          tone={late ? "late" : undefined}
+          name="Work queue"
+          value={late ? <span data-late="">{`${late} late`}</span> : null}
+          open={open}
+          controls="queue-fold"
+          onClick={() => onOpen?.(!open)}
+        />
+      </h2>
+      <Fold id="queue-fold" open={open}>
+        {children}
+      </Fold>
+    </section>
+  );
+}
 
 /** A line as its bare words, so a name is found only whole ("Om" is not in
  *  "Come back"), in any script. */
@@ -105,6 +146,16 @@ export function WorkQueue() {
     },
     () => "priority" as Tab,
   );
+  // An address that names a tab came for the queue: it stands open.
+  const named = useSyncExternalStore(
+    (change) => {
+      window.addEventListener("popstate", change);
+      return () => window.removeEventListener("popstate", change);
+    },
+    () => new URLSearchParams(window.location.search).has("queue"),
+    () => false,
+  );
+  const [opened, setOpened] = useState<boolean | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -192,7 +243,9 @@ export function WorkQueue() {
     setAttempt((n) => n + 1);
   };
   if (!queue)
-    return failed ? (
+    return !failed && !wide ? (
+      <PhoneQueue />
+    ) : failed ? (
       // The failed queue keeps its card, on a phone as on a computer, not a
       // bare grey button (owner, desktop bench and live bench, 12 Dec 2026).
       <AppCard
@@ -258,6 +311,7 @@ export function WorkQueue() {
   // Nothing in any list: on a phone the parts above have said so already.
   if (!wide && empty && !tabs.length) return null;
   const selected = (next: Tab) => {
+    setOpened(true);
     const url = new URL(window.location.href);
     url.searchParams.set("queue", next);
     window.history.replaceState(
@@ -267,26 +321,8 @@ export function WorkQueue() {
     );
     window.dispatchEvent(new Event("sx:queue-tab"));
   };
-  return (
-    <AppCard
-      title="Work queue"
-      logo={logo}
-      action={
-        // It reads itself again every half minute and on coming back.
-        wide ? (
-          <button
-            data-sx-feature="home_work_queue_refresh"
-            type="button"
-            className={styles.refresh}
-            onClick={refresh}
-            disabled={busy}
-          >
-            <RefreshCw size={16} aria-hidden="true" />
-            {busy ? "Refreshing…" : "Refresh"}
-          </button>
-        ) : null
-      }
-    >
+  const lists = (
+    <>
       <div
         ref={tabStrip}
         role="tablist"
@@ -372,7 +408,16 @@ export function WorkQueue() {
                 >
                   <strong>{task.title}</strong>
                   <small data-late={late || undefined}>
-                    {late ? "Late · " : ""}
+                    {late ? (
+                      <>
+                        <CalendarClock
+                          size={14}
+                          strokeWidth={2}
+                          aria-hidden="true"
+                        />
+                        {"Late · "}
+                      </>
+                    ) : null}
                     {when(task.starts_at)}
                     {who && !named ? ` · ${who}` : ""}
                   </small>
@@ -418,6 +463,37 @@ export function WorkQueue() {
           </p>
         ) : null}
       </div>
+    </>
+  );
+  if (!wide)
+    return (
+      <PhoneQueue
+        late={queue.counts.overdue ?? 0}
+        open={opened ?? named}
+        onOpen={setOpened}
+      >
+        <div className={styles.phoneLists}>{lists}</div>
+      </PhoneQueue>
+    );
+  return (
+    <AppCard
+      title="Work queue"
+      logo={logo}
+      action={
+        // It reads itself again every half minute and on coming back.
+        <button
+          data-sx-feature="home_work_queue_refresh"
+          type="button"
+          className={styles.refresh}
+          onClick={refresh}
+          disabled={busy}
+        >
+          <RefreshCw size={16} aria-hidden="true" />
+          {busy ? "Refreshing…" : "Refresh"}
+        </button>
+      }
+    >
+      {lists}
     </AppCard>
   );
 }

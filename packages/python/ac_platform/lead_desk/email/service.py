@@ -396,6 +396,10 @@ async def eligible(desk: LeadDesk, lead: Lead, *, automated: bool) -> None:
     if "email" in await outreach.opt_outs(desk.db, desk.tenant_id, lead.id):
         raise DeskError(409, "This lead asked not to receive email.")
     if automated:
+        from ac_platform.lead_desk.ai_replies import gate
+
+        if await gate.standing(desk.db, lead) is not None:
+            raise DeskError(409, "This lead asked for no more messages.")
         await consent_proof(desk, lead)
     await guard_email(desk, lead, automated=automated)
 

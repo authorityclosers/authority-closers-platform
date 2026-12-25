@@ -306,3 +306,70 @@ it("shows AI replies to leads with this period's spend, and offers a raise only 
   expect(unread.unavailable).toBe("Not deployed here");
   expect(unread.rows).toEqual([]);
 });
+
+it("says what Claude is missing for AI replies, and shows its two levels", () => {
+  const answer = {
+    revision: 4,
+    config: {
+      enabled: true,
+      provider: "gemini",
+      model: "gemini-3.8-flash",
+      cap_inr: 100,
+      period: "daily",
+      everyday_model: "claude-haiku-5-5",
+      everyday_thinking: "low",
+      hard_model: "claude-sonnet-5-6",
+      hard_thinking: "medium",
+      hard_share: 15,
+    },
+    provider_label: "Google Gemini",
+    models: [],
+    reply_models: [
+      {
+        provider: "anthropic",
+        model: "claude-haiku-5-5",
+        label: "Claude Haiku 5.5",
+      },
+      {
+        provider: "anthropic",
+        model: "claude-sonnet-5-6",
+        label: "Claude Sonnet 5.6",
+      },
+    ],
+    claude: { state: "no_key", words: "Add the Claude key: here.", href: "/x" },
+    status: {},
+    history: [],
+  };
+  const rows = leadDeskAiArea(ok(answer)).rows;
+  expect(rows.slice(2, 8).map((row) => [row.label, row.value])).toEqual([
+    ["AI replies: Claude", "Key missing"],
+    ["AI replies: everyday model", "Claude Haiku 5.5"],
+    ["AI replies: everyday thinking", "A little"],
+    ["AI replies: model for hard chats", "Claude Sonnet 5.6"],
+    ["AI replies: thinking for hard chats", "More"],
+    ["AI replies: hard chats, at most in 100", "15"],
+  ]);
+  expect(rows[2].note).toBe("Add the Claude key: here.");
+
+  for (const [state, value] of [
+    ["answers", "On"],
+    ["silent", "Not answering"],
+    ["not_open", "Key not in use"],
+    ["stand_in", "Stand-in"],
+  ])
+    expect(
+      leadDeskAiArea(ok({ ...answer, claude: { state, words: "Why." } }))
+        .rows[2],
+    ).toMatchObject({ value, note: "Why." });
+
+  const off = leadDeskAiArea(
+    ok({ ...answer, claude: { state: "not_named", words: "Off." } }),
+  );
+  expect(off.rows.map((row) => row.id ?? row.label)).toEqual([
+    "lead_desk_ai.enabled",
+    "lead_desk_ai.model",
+    "AI replies: Claude",
+    "lead_desk_ai.cap_inr",
+    "lead_desk_ai.period",
+  ]);
+});

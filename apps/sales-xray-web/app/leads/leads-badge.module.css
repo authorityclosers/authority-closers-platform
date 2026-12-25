@@ -34,6 +34,13 @@
   color: var(--lx-on-teal);
 }
 
+/* On a phone in the tab bar's own green (ui/one), not a second one. */
+@media (max-width: 899.98px) {
+  .tabBadge[data-tone="accent"] {
+    background: var(--sx-tone-good);
+  }
+}
+
 .srOnly {
   position: absolute;
   width: 1px;

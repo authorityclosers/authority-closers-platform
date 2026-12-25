@@ -40,6 +40,8 @@ let screens = 0;
 // until the app comes back to the front or the workspace changes (Lead OS,
 // 27 Oct 2026).
 let forbidden = false;
+// How far back the list looks; undefined: the last month, as every badge does.
+let days: number | undefined;
 // A badge's first read, waiting for the page's first paint.
 let firstWait: (() => void) | null = null;
 const listeners = new Set<() => void>();
@@ -55,7 +57,7 @@ export function refreshChats({ force = false } = {}): Promise<void> {
   readAt = Date.now();
   // An answer for a workspace the page has left is dropped (owner bug #17).
   const asked = workspaceGeneration();
-  const request = readChats()
+  const request = readChats(days)
     .then((list) => {
       if (asked !== workspaceGeneration()) return;
       state = { list, error: null, version: state.version + 1 };
@@ -83,12 +85,25 @@ export function refreshChats({ force = false } = {}): Promise<void> {
   return request;
 }
 
+/** The steps "Older chats" takes; a server without them answers the same. */
+const FURTHER = [90, 365];
+
+/** Whether the list can look further back than it does. */
+export const canLookBack = () => days !== FURTHER.at(-1);
+
+/** Chats from before the last month too. */
+export function lookBack(): Promise<void> {
+  days = FURTHER.find((step) => step > (days ?? 30)) ?? days;
+  return refreshChats({ force: true });
+}
+
 // The workspace changed in place: the list was the old workspace's.
 onWorkspaceChange((reread) => {
   state = { list: null, error: null, version: state.version + 1 };
   inflight = null;
   readAt = 0;
   forbidden = false;
+  days = undefined;
   emit();
   if (reread && listeners.size) void refreshChats({ force: true });
 });
@@ -181,4 +196,5 @@ export function resetChatsStore(): void {
   readAt = 0;
   screens = 0;
   forbidden = false;
+  days = undefined;
 }

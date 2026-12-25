@@ -48,6 +48,7 @@ const EXACT = [
   "shell/offline-watch.tsx",
   "shell/screen-transition.ts",
   "shell/shell-worker.tsx",
+  "updates/calm.ts",
 ];
 const COMPARED =
   /\.pathname\s*[!=]==|[!=]==\s*(?:\w+\.)*location\.pathname\b|\[[^\]]*\]\.includes\(\s*pathname\s*\)/;

@@ -1,0 +1,790 @@
+[
+  {
+    "talk": "asked the price",
+    "source": "webhook",
+    "days": 9,
+    "messages": [
+      {
+        "way": "in",
+        "hours": 30,
+        "text": "2 BHK, what is the price?"
+      }
+    ],
+    "true": ["enquired"],
+    "fits": {
+      "follow_up": 0
+    },
+    "first": "follow_up en"
+  },
+  {
+    "talk": "asked the price, was answered, went quiet",
+    "source": "webhook",
+    "days": 9,
+    "messages": [
+      {
+        "way": "in",
+        "hours": 80,
+        "text": "Price?"
+      },
+      {
+        "way": "out",
+        "hours": 79,
+        "text": "It starts at 45 lakh"
+      },
+      {
+        "way": "in",
+        "hours": 78,
+        "text": "ok"
+      }
+    ],
+    "true": ["enquired"],
+    "fits": {
+      "follow_up": 0
+    },
+    "first": "follow_up en"
+  },
+  {
+    "talk": "call later",
+    "source": "webhook",
+    "days": 9,
+    "messages": [
+      {
+        "way": "in",
+        "hours": 30,
+        "text": "I am busy now, call me later"
+      }
+    ],
+    "true": ["call_back", "enquired"],
+    "fits": {
+      "follow_up": 0,
+      "call_back": 8
+    },
+    "first": "call_back en"
+  },
+  {
+    "talk": "call later, in Hinglish",
+    "source": "webhook",
+    "days": 9,
+    "messages": [
+      {
+        "way": "in",
+        "hours": 30,
+        "text": "abhi nahi, kal shaam ko call karna"
+      }
+    ],
+    "true": ["call_back", "enquired"],
+    "fits": {
+      "follow_up": 0,
+      "call_back": 8
+    },
+    "first": "call_back en"
+  },
+  {
+    "talk": "call later, and was called since",
+    "source": "webhook",
+    "days": 9,
+    "messages": [
+      {
+        "way": "in",
+        "hours": 50,
+        "text": "Call me tomorrow"
+      }
+    ],
+    "calls": [
+      {
+        "direction": "outgoing",
+        "hours": 30,
+        "connected": true,
+        "duration_seconds": 90
+      }
+    ],
+    "true": ["enquired"],
+    "fits": {
+      "follow_up": 0
+    },
+    "first": "follow_up en"
+  },
+  {
+    "talk": "call later, called since and didn't pick up",
+    "source": "webhook",
+    "days": 9,
+    "messages": [
+      {
+        "way": "in",
+        "hours": 50,
+        "text": "Call me tomorrow"
+      }
+    ],
+    "calls": [
+      {
+        "direction": "outgoing",
+        "hours": 28,
+        "connected": false,
+        "duration_seconds": 0
+      }
+    ],
+    "true": ["enquired", "tried_calling"],
+    "fits": {
+      "follow_up": 0,
+      "tried_calling": 7
+    },
+    "first": "tried_calling en"
+  },
+  {
+    "talk": "says they will call",
+    "source": "webhook",
+    "days": 9,
+    "messages": [
+      {
+        "way": "in",
+        "hours": 30,
+        "text": "I will call back tomorrow"
+      }
+    ],
+    "true": ["enquired"],
+    "fits": {
+      "follow_up": 0
+    },
+    "first": "follow_up en"
+  },
+  {
+    "talk": "brochure asked",
+    "source": "webhook",
+    "days": 9,
+    "messages": [
+      {
+        "way": "in",
+        "hours": 30,
+        "text": "Please send brochure"
+      }
+    ],
+    "true": ["asked", "enquired"],
+    "fits": {
+      "follow_up": 0,
+      "details": 8
+    },
+    "first": "details en"
+  },
+  {
+    "talk": "brochure asked and sent",
+    "source": "webhook",
+    "days": 9,
+    "messages": [
+      {
+        "way": "in",
+        "hours": 30,
+        "text": "Please send brochure"
+      },
+      {
+        "way": "out",
+        "hours": 29,
+        "text": null,
+        "kind": "document"
+      }
+    ],
+    "true": ["enquired"],
+    "fits": {
+      "follow_up": 0
+    },
+    "first": "follow_up en"
+  },
+  {
+    "talk": "brochure asked, only promised in words",
+    "source": "webhook",
+    "days": 9,
+    "messages": [
+      {
+        "way": "in",
+        "hours": 30,
+        "text": "Please send brochure"
+      },
+      {
+        "way": "out",
+        "hours": 29,
+        "text": "Sure, will do"
+      }
+    ],
+    "true": ["asked", "enquired"],
+    "fits": {
+      "follow_up": 0,
+      "details": 8
+    },
+    "first": "details en"
+  },
+  {
+    "talk": "address asked and written back",
+    "source": "webhook",
+    "days": 9,
+    "messages": [
+      {
+        "way": "in",
+        "hours": 30,
+        "text": "What is the address?"
+      },
+      {
+        "way": "out",
+        "hours": 29,
+        "text": "Second floor, Main Road"
+      }
+    ],
+    "true": ["enquired"],
+    "fits": {
+      "follow_up": 0
+    },
+    "first": "follow_up en"
+  },
+  {
+    "talk": "praises the photos they got",
+    "source": "webhook",
+    "days": 9,
+    "messages": [
+      {
+        "way": "out",
+        "hours": 31,
+        "text": null,
+        "kind": "image"
+      },
+      {
+        "way": "in",
+        "hours": 30,
+        "text": "Nice photos"
+      }
+    ],
+    "true": ["enquired"],
+    "fits": {
+      "follow_up": 0
+    },
+    "first": "follow_up en"
+  },
+  {
+    "talk": "a file was promised on a call",
+    "source": "webhook",
+    "days": 9,
+    "messages": [
+      {
+        "way": "in",
+        "hours": 90,
+        "text": "Hello"
+      }
+    ],
+    "calls": [
+      {
+        "direction": "outgoing",
+        "hours": 40,
+        "connected": true,
+        "duration_seconds": 90
+      }
+    ],
+    "task": "send_file",
+    "true": ["asked", "enquired"],
+    "fits": {
+      "follow_up": 0,
+      "details": 8
+    },
+    "first": "details en"
+  },
+  {
+    "talk": "visit booked for next week",
+    "source": "webhook",
+    "days": 9,
+    "messages": [
+      {
+        "way": "in",
+        "hours": 30,
+        "text": "Ok"
+      }
+    ],
+    "meeting": {
+      "status": "scheduled",
+      "hours": 150,
+      "mode": "in_person"
+    },
+    "true": ["enquired", "meeting"],
+    "fits": {
+      "follow_up": 0,
+      "meeting_reminder": 6,
+      "meeting_confirmed": 10
+    },
+    "first": "meeting_confirmed en"
+  },
+  {
+    "talk": "visit tomorrow",
+    "source": "webhook",
+    "days": 9,
+    "messages": [
+      {
+        "way": "in",
+        "hours": 30,
+        "text": "Ok"
+      }
+    ],
+    "meeting": {
+      "status": "scheduled",
+      "hours": 20,
+      "mode": "in_person"
+    },
+    "true": ["enquired", "meeting"],
+    "fits": {
+      "follow_up": 0,
+      "meeting_reminder": 10,
+      "meeting_confirmed": 6
+    },
+    "first": "meeting_reminder en"
+  },
+  {
+    "talk": "visit tomorrow, reminded already",
+    "source": "webhook",
+    "days": 9,
+    "messages": [
+      {
+        "way": "in",
+        "hours": 60,
+        "text": "Ok"
+      },
+      {
+        "way": "out",
+        "hours": 40,
+        "text": "Your meeting is booked",
+        "kind": "template",
+        "template": "meeting_confirmed"
+      },
+      {
+        "way": "out",
+        "hours": 3,
+        "text": "A reminder",
+        "kind": "template",
+        "template": "meeting_reminder"
+      }
+    ],
+    "meeting": {
+      "status": "scheduled",
+      "hours": 20,
+      "mode": "in_person"
+    },
+    "true": ["enquired", "meeting"],
+    "fits": {
+      "follow_up": 0,
+      "meeting_reminder": 10,
+      "meeting_confirmed": 6
+    },
+    "first": "follow_up en"
+  },
+  {
+    "talk": "visit yesterday, they came",
+    "source": "webhook",
+    "days": 9,
+    "messages": [
+      {
+        "way": "in",
+        "hours": 60,
+        "text": "See you"
+      }
+    ],
+    "meeting": {
+      "status": "done",
+      "hours": -26,
+      "mode": "in_person"
+    },
+    "true": ["enquired", "visited"],
+    "fits": {
+      "follow_up": 0,
+      "feedback": 6
+    },
+    "first": "feedback en"
+  },
+  {
+    "talk": "talk on Zoom yesterday",
+    "source": "webhook",
+    "days": 9,
+    "messages": [
+      {
+        "way": "in",
+        "hours": 60,
+        "text": "See you"
+      }
+    ],
+    "meeting": {
+      "status": "done",
+      "hours": -26,
+      "mode": "zoom"
+    },
+    "true": ["enquired"],
+    "fits": {
+      "follow_up": 0
+    },
+    "first": "follow_up en"
+  },
+  {
+    "talk": "missed call this morning",
+    "source": "webhook",
+    "days": 9,
+    "messages": [
+      {
+        "way": "in",
+        "hours": 90,
+        "text": "Hello"
+      }
+    ],
+    "calls": [
+      {
+        "direction": "missed",
+        "hours": 5
+      }
+    ],
+    "true": ["enquired", "missed_call"],
+    "fits": {
+      "follow_up": 0,
+      "missed_call": 9
+    },
+    "first": "missed_call en"
+  },
+  {
+    "talk": "missed call, sorry said already",
+    "source": "webhook",
+    "days": 9,
+    "messages": [
+      {
+        "way": "in",
+        "hours": 90,
+        "text": "Hello"
+      },
+      {
+        "way": "out",
+        "hours": 4,
+        "text": "Sorry we missed your call",
+        "kind": "template",
+        "template": "missed_call"
+      }
+    ],
+    "calls": [
+      {
+        "direction": "missed",
+        "hours": 5
+      }
+    ],
+    "true": ["enquired", "missed_call"],
+    "fits": {
+      "follow_up": 0,
+      "missed_call": 9
+    },
+    "first": "follow_up en"
+  },
+  {
+    "talk": "missed call, called back since",
+    "source": "webhook",
+    "days": 9,
+    "messages": [
+      {
+        "way": "in",
+        "hours": 90,
+        "text": "Hello"
+      }
+    ],
+    "calls": [
+      {
+        "direction": "missed",
+        "hours": 5
+      },
+      {
+        "direction": "outgoing",
+        "hours": 4,
+        "connected": true,
+        "duration_seconds": 90
+      }
+    ],
+    "true": ["enquired"],
+    "fits": {
+      "follow_up": 0
+    },
+    "first": "follow_up en"
+  },
+  {
+    "talk": "missed call five days ago",
+    "source": "webhook",
+    "days": 9,
+    "messages": [
+      {
+        "way": "in",
+        "hours": 130,
+        "text": "Hello"
+      }
+    ],
+    "calls": [
+      {
+        "direction": "missed",
+        "hours": 120
+      }
+    ],
+    "true": ["enquired"],
+    "fits": {
+      "follow_up": 0
+    },
+    "first": "follow_up en"
+  },
+  {
+    "talk": "talked on the phone, never missed",
+    "source": "webhook",
+    "days": 9,
+    "messages": [
+      {
+        "way": "in",
+        "hours": 90,
+        "text": "Hello"
+      }
+    ],
+    "calls": [
+      {
+        "direction": "outgoing",
+        "hours": 30,
+        "connected": true,
+        "duration_seconds": 90
+      }
+    ],
+    "true": ["enquired"],
+    "fits": {
+      "follow_up": 0
+    },
+    "first": "follow_up en"
+  },
+  {
+    "talk": "long silence",
+    "source": "webhook",
+    "days": 60,
+    "messages": [
+      {
+        "way": "in",
+        "hours": 960,
+        "text": "Do you have weekend batches?"
+      },
+      {
+        "way": "out",
+        "hours": 959,
+        "text": "Yes, both days"
+      }
+    ],
+    "true": ["enquired"],
+    "fits": {
+      "follow_up": 0
+    },
+    "first": "follow_up en"
+  },
+  {
+    "talk": "came in this morning by a form",
+    "source": "webhook",
+    "days": 0.2,
+    "messages": [],
+    "true": ["enquired", "new"],
+    "fits": {
+      "follow_up": 0,
+      "welcome": 0
+    },
+    "first": "welcome en"
+  },
+  {
+    "talk": "came in this morning, was called and didn't pick up",
+    "source": "webhook",
+    "days": 0.2,
+    "messages": [],
+    "calls": [
+      {
+        "direction": "outgoing",
+        "hours": 2,
+        "connected": false,
+        "duration_seconds": 0
+      }
+    ],
+    "true": ["enquired", "tried_calling"],
+    "fits": {
+      "follow_up": 0,
+      "tried_calling": 7
+    },
+    "first": "tried_calling en"
+  },
+  {
+    "talk": "came in this morning and was talked to",
+    "source": "webhook",
+    "days": 0.2,
+    "messages": [],
+    "calls": [
+      {
+        "direction": "outgoing",
+        "hours": 2,
+        "connected": true,
+        "duration_seconds": 90
+      }
+    ],
+    "true": ["enquired"],
+    "fits": {
+      "follow_up": 0
+    },
+    "first": "follow_up en"
+  },
+  {
+    "talk": "came in ten days ago, nobody wrote",
+    "source": "webhook",
+    "days": 10,
+    "messages": [],
+    "true": ["enquired"],
+    "fits": {
+      "follow_up": 0
+    },
+    "first": "follow_up en"
+  },
+  {
+    "talk": "from a list somebody uploaded",
+    "source": "csv",
+    "days": 0.2,
+    "messages": [],
+    "true": [],
+    "fits": {},
+    "first": null
+  },
+  {
+    "talk": "plain no",
+    "source": "webhook",
+    "days": 9,
+    "messages": [
+      {
+        "way": "in",
+        "hours": 30,
+        "text": "Not interested"
+      }
+    ],
+    "true": ["enquired"],
+    "fits": {},
+    "first": null
+  },
+  {
+    "talk": "plain no, then a missed call",
+    "source": "webhook",
+    "days": 9,
+    "messages": [
+      {
+        "way": "in",
+        "hours": 90,
+        "text": "Not interested"
+      }
+    ],
+    "calls": [
+      {
+        "direction": "missed",
+        "hours": 5
+      }
+    ],
+    "true": ["enquired", "missed_call"],
+    "fits": {
+      "missed_call": 9
+    },
+    "first": "missed_call en"
+  },
+  {
+    "talk": "wrote in Marathi, asks the price",
+    "source": "webhook",
+    "days": 9,
+    "messages": [
+      {
+        "way": "in",
+        "hours": 30,
+        "text": "किंमत किती आहे?"
+      }
+    ],
+    "true": ["enquired"],
+    "fits": {
+      "follow_up": 0
+    },
+    "first": "follow_up mr"
+  },
+  {
+    "talk": "wrote in Marathi, wants information, then ok",
+    "source": "webhook",
+    "days": 9,
+    "messages": [
+      {
+        "way": "in",
+        "hours": 31,
+        "text": "मला माहिती पाठवा"
+      },
+      {
+        "way": "in",
+        "hours": 30,
+        "text": "ok"
+      }
+    ],
+    "true": ["asked", "enquired"],
+    "fits": {
+      "follow_up": 0,
+      "details": 8
+    },
+    "first": "details mr"
+  },
+  {
+    "talk": "wrote in Marathi, call tomorrow",
+    "source": "webhook",
+    "days": 9,
+    "messages": [
+      {
+        "way": "in",
+        "hours": 30,
+        "text": "उद्या फोन करा"
+      }
+    ],
+    "true": ["call_back", "enquired"],
+    "fits": {
+      "follow_up": 0,
+      "call_back": 8
+    },
+    "first": "call_back mr"
+  },
+  {
+    "talk": "wrote in Hindi, call tomorrow",
+    "source": "webhook",
+    "days": 9,
+    "messages": [
+      {
+        "way": "in",
+        "hours": 30,
+        "text": "कल कॉल करो"
+      }
+    ],
+    "true": ["call_back", "enquired"],
+    "fits": {
+      "follow_up": 0,
+      "call_back": 8
+    },
+    "first": "call_back hi"
+  },
+  {
+    "talk": "wrote in Hindi, asks the price",
+    "source": "webhook",
+    "days": 9,
+    "messages": [
+      {
+        "way": "in",
+        "hours": 30,
+        "text": "भाव क्या है?"
+      }
+    ],
+    "true": ["enquired"],
+    "fits": {
+      "follow_up": 0
+    },
+    "first": "follow_up hi"
+  },
+  {
+    "talk": "wrote in Tamil",
+    "source": "webhook",
+    "days": 9,
+    "messages": [
+      {
+        "way": "in",
+        "hours": 30,
+        "text": "விலை என்ன?"
+      }
+    ],
+    "true": ["enquired"],
+    "fits": {
+      "follow_up": 0
+    },
+    "first": "follow_up en"
+  }
+]

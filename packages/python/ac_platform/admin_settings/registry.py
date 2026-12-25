@@ -183,6 +183,8 @@ PROMPTS = tuple(
     for value in ("coaching-v3", "coaching-v4", "coaching-v5", "coaching-v6", "coaching-v10")
 )
 MODEL_MENU = ("/models", "model", "label")
+REPLY_MODELS = ("/reply_models", "model", "label")
+THINKING = (("low", "A little"), ("medium", "More"), ("high", "A lot"))
 ON_OFF = {"true": "On", "false": "Off"}
 
 SETTINGS: tuple[Setting, ...] = (
@@ -306,7 +308,45 @@ SETTINGS: tuple[Setting, ...] = (
         labels=ON_OFF,
         help="Lead messages go to the AI provider only while this is on, in this environment.",
     ),
-    _lead_desk_ai("model", "AI replies: model", "enum", options_from=MODEL_MENU),
+    _lead_desk_ai(
+        "model",
+        "AI replies: model",
+        "enum",
+        options_from=MODEL_MENU,
+        help="Google's model: it answers while there is no Claude key, and steps in when "
+        "Claude doesn't answer.",
+    ),
+    _lead_desk_ai(
+        "everyday_model",
+        "AI replies: everyday model",
+        "enum",
+        options_from=REPLY_MODELS,
+        help="Writes most replies once the Claude key is added.",
+    ),
+    _lead_desk_ai(
+        "everyday_thinking",
+        "AI replies: everyday thinking",
+        "enum",
+        options=THINKING,
+        help="How much Claude thinks before it writes. More costs more.",
+    ),
+    _lead_desk_ai(
+        "hard_model",
+        "AI replies: model for hard chats",
+        "enum",
+        options_from=REPLY_MODELS,
+        help="Long talks, two questions in one, an unclear or annoyed tone, mixed languages, a "
+        "refused draft, or a seller who asks for another one.",
+    ),
+    _lead_desk_ai("hard_thinking", "AI replies: thinking for hard chats", "enum", options=THINKING),
+    _lead_desk_ai(
+        "hard_share",
+        "AI replies: hard chats, at most in 100",
+        "int",
+        minimum=0,
+        maximum=100,
+        help="Of the last 100 answers, at most this many use the model for hard chats.",
+    ),
     _lead_desk_ai("cap_inr", "AI replies: cap (₹)", "int", minimum=0, maximum=50_000),
     _lead_desk_ai(
         "period",

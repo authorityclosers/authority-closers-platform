@@ -12,7 +12,6 @@ const BOXES: [file: string, box: string][] = [
   ["ask-dipak/mentor.module.css", ".mentor"],
   ["bug-report/bug-report.module.css", ".markupCanvas"],
   ["capture-setup/setup-walk.module.css", ".stage"],
-  ["chats/chats.module.css", ".sheet"],
   ["guide.module.css", ".card"],
   ["leads/leads.module.css", ".actionSheet"],
   ["leads/leads.module.css", ".leadOverPage"],

@@ -129,6 +129,7 @@ it("maps every section, and the old account sections, to an address of its own",
     ["Just me", "help"],
     ["This phone", "notifications"],
     ["This phone", "call-uploads"],
+    ["This phone", "app-updates"],
     ["This phone", "devices"],
   ]);
   // Organisation → Connections → Pulse (25 Oct 2026) lives in the organisation hub.
@@ -254,7 +255,7 @@ it("shows every setting on the Settings home too, one click each, in named cards
     ["Set once", 5],
     ["Company", 3],
     ["Just me", 5],
-    ["Your phone", 3],
+    ["Your phone", 4],
   ]);
   expect(host.querySelector('[data-hub] a[href*="/group/"]')).toBeNull();
   expect(host.querySelector("[data-hub] [data-scope]")).toBeNull();
@@ -413,7 +414,7 @@ it("keeps the Settings frame while the session is checked", async () => {
   expect(host.querySelector("h1")?.textContent).toBe("Settings");
   expect(
     host.querySelectorAll("[data-hub] section[aria-label] a[data-section]"),
-  ).toHaveLength(26);
+  ).toHaveLength(27);
 });
 
 // Round-2 board 7 (20 Nov 2026): the organisation's settings live in Settings

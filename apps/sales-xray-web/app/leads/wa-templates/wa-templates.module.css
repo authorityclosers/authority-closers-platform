@@ -1,0 +1,659 @@
+/* Message templates (leads/wa-templates): the message as WhatsApp shows it,
+   the writer, the list's open row and the picker. Tokens only. */
+
+/* ---------- The message ---------- */
+
+.paper {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 14px 14px 16px;
+  border-radius: 16px;
+  background: var(--sx-sunken);
+  background: color-mix(in srgb, var(--lx-warning-soft) 55%, var(--sx-sunken));
+}
+
+.message {
+  display: grid;
+  width: fit-content;
+  min-width: min(180px, 100%);
+  max-width: min(92%, 420px);
+  gap: 1px;
+}
+
+.bubble {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 7px 10px 8px;
+  border-radius: 0 12px 12px;
+  background: var(--sx-elevated);
+  box-shadow: var(--lx-shadow-1);
+  color: var(--sx-ink);
+}
+
+/* Its tail, at the top left as WhatsApp draws it. */
+.bubble::before {
+  position: absolute;
+  top: 0;
+  left: -8px;
+  width: 9px;
+  height: 12px;
+  background: var(--sx-elevated);
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+  content: "";
+}
+
+.bubble[data-buttons] {
+  border-radius: 0 12px 4px 4px;
+}
+
+.words {
+  margin: 0;
+  font-size: var(--sx-text-md);
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.words[data-empty] {
+  color: var(--sx-muted);
+}
+
+.words strong {
+  font-weight: 700;
+}
+
+/* The time never lies over the last words. */
+.timeRoom {
+  display: inline-block;
+  width: 62px;
+}
+
+.title {
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+.footer {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-16);
+}
+
+.time {
+  position: absolute;
+  right: 9px;
+  bottom: 5px;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-2xs);
+  line-height: var(--sx-leading-16);
+}
+
+.footer + .time {
+  bottom: 6px;
+}
+
+.link {
+  color: var(--sx-tone-info);
+}
+
+.file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  margin: -3px -6px 2px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: var(--sx-fill);
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.file:is([data-kind="image"], [data-kind="video"]) {
+  justify-content: center;
+  min-height: 120px;
+}
+
+.answer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 4px 10px;
+  border-radius: 4px;
+  background: var(--sx-elevated);
+  box-shadow: var(--lx-shadow-1);
+  color: var(--sx-accent);
+  font-size: var(--sx-text-md);
+  font-weight: 600;
+  text-align: center;
+}
+
+.answer:last-child {
+  border-radius: 4px 4px 12px 12px;
+}
+
+/* ---------- The writer ---------- */
+
+/* On a computer the words and the message stand side by side. */
+.sheet {
+  --sx-sheet-width: 860px;
+}
+
+.writer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-width: 0;
+}
+
+.side {
+  display: grid;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-width: 0;
+}
+
+@media (min-width: 900px) {
+  .writer {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 20px;
+  }
+
+  .writer[data-one] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+}
+
+.card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.box {
+  position: relative;
+  border-radius: 16px;
+  background: var(--sx-fill);
+}
+
+.box:focus-within {
+  box-shadow: var(--sx-focus-ring);
+}
+
+/* The copy under the box and the box: the same letters on the same lines. */
+.under,
+.box textarea {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 12px 14px;
+  border: 0;
+  font: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 500;
+  letter-spacing: normal;
+  line-height: var(--sx-leading-24);
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+  word-break: normal;
+}
+
+.under {
+  min-height: 132px;
+  color: transparent;
+  pointer-events: none;
+}
+
+.under mark {
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--lx-teal) 26%, transparent);
+  color: transparent;
+}
+
+.box textarea {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  height: 100%;
+  background: none;
+  color: var(--sx-ink);
+  resize: none;
+}
+
+.box textarea:focus {
+  outline: none;
+}
+
+.box textarea::placeholder {
+  color: var(--sx-muted);
+}
+
+.hidden {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.add,
+.languages,
+.files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.add button,
+.languages button,
+.files button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 40px;
+  padding: 4px 13px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--sx-fill);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+  text-align: start;
+  cursor: pointer;
+  transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.add button svg,
+.languages button svg,
+.files button svg {
+  flex: none;
+}
+
+.add button:active,
+.languages button:active,
+.files button:active {
+  transform: scale(0.97);
+}
+
+.languages button small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+}
+
+.languages button:is([aria-selected="true"], [aria-pressed="true"]),
+.files button[aria-pressed="true"] {
+  background: var(--sx-accent-soft);
+  color: var(--sx-accent);
+}
+
+.other,
+.examples {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  align-items: end;
+  gap: 10px 12px;
+  min-width: 0;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.field > span {
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+}
+
+.field input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--sx-fill);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 500;
+}
+
+.field input::placeholder {
+  color: var(--sx-muted);
+}
+
+.field input:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.kinds {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.kinds button {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 2px;
+  min-height: 60px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--sx-fill);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+  text-align: start;
+  cursor: pointer;
+  transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.kinds button:active {
+  transform: scale(0.98);
+}
+
+.kinds button small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  font-weight: 500;
+}
+
+.kinds button[aria-checked="true"] {
+  background: var(--sx-accent-soft);
+  color: var(--sx-accent);
+}
+
+.kinds button[aria-checked="true"] small {
+  color: inherit;
+}
+
+.foot {
+  flex: 1;
+  min-width: 0;
+}
+
+.send {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.plan {
+  display: grid;
+  gap: 4px;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.plan strong {
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+}
+
+.note,
+.problem,
+.why {
+  margin: 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.problem {
+  color: var(--sx-tone-problem);
+  font-weight: 600;
+}
+
+.why {
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--sx-tone-problem-soft);
+  color: var(--sx-ink);
+  font-weight: 600;
+}
+
+.primary,
+.secondary,
+.danger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  box-sizing: border-box;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 16px;
+  font: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+  cursor: pointer;
+  transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.primary {
+  background: var(--lx-home-primary);
+  color: var(--sx-gloss-ink);
+}
+
+.secondary {
+  background: var(--sx-fill);
+  color: var(--sx-ink);
+}
+
+.danger {
+  background: var(--sx-tone-problem-soft);
+  color: var(--sx-tone-problem);
+}
+
+.primary:active,
+.secondary:active,
+.danger:active {
+  transform: scale(0.98);
+}
+
+:is(.primary, .secondary, .danger, .pick):disabled {
+  cursor: default;
+  opacity: 0.45;
+  transform: none;
+}
+
+:is(.primary, .secondary, .danger, .pick):focus-visible,
+:is(.add, .languages, .files, .kinds, .choice) button:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+/* ---------- The list's open row ---------- */
+
+.open {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+
+.open .paper {
+  max-width: 520px;
+}
+
+.actions {
+  display: grid;
+  margin: 0 -14px -8px;
+  padding: 0;
+  list-style: none;
+}
+
+.sure {
+  display: grid;
+  gap: 10px;
+  padding: 8px 14px;
+}
+
+.sure p {
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.sure > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+/* ---------- The picker ---------- */
+
+.choices {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 900px) {
+  .choices {
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  }
+}
+
+.choice {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.choice > button {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  background: none;
+  color: var(--sx-ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.choice > button:active {
+  transform: scale(0.99);
+}
+
+.choice > button:disabled {
+  cursor: default;
+  opacity: 0.55;
+  transform: none;
+}
+
+.choice[data-picked] .paper {
+  box-shadow: 0 0 0 2px var(--sx-primary-ink);
+}
+
+.choiceHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  padding: 0 4px;
+}
+
+.choiceHead strong {
+  min-width: 0;
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.choiceHead small,
+.choice > button > small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+}
+
+.choiceHead svg {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--sx-primary-ink);
+}
+
+.pick {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--sx-fill);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+
+.pick span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pick small {
+  flex: none;
+  color: var(--sx-accent);
+  font-size: var(--sx-text-sm);
+}
+
+.pick svg {
+  flex: none;
+  color: var(--sx-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.add, .languages, .files, .kinds, .choice) button,
+  .primary,
+  .secondary,
+  .danger {
+    transition: none;
+  }
+}

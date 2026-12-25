@@ -649,6 +649,24 @@ class FieldValue(Model):
     value: str
 
 
+class PriceView(Model):
+    """What was said about a price: "none", "budget", "quoted" or "removed" (taken off the
+    lead), with whole rupees, or the words typed instead."""
+
+    said: str
+    amount: int | None = None
+    words: str | None = None
+
+
+class LeadPrice(PriceView):
+    """The price that stands on a lead, with who gave it and when. Talk, never revenue."""
+
+    at: datetime
+    by_person_id: UUID | None = None
+    by_name: str | None = None
+    by_photo_url: str | None = None
+
+
 class LeadEventView(Model):
     # A call's report on the lead page (``GET /leads/{id}?include_report=1`` only): the same
     # ``{id, state, eta_s}`` as an Activity call item. Left out of the JSON while null, so
@@ -722,6 +740,9 @@ class LeadEventView(Model):
     outcome_reason_label: str | None = None
     # A move to Won: what the deal was worth, in whole rupees, as that move said.
     amount: int | None = None
+    # A price that came up: with an after-call answer, or added or corrected later
+    # (price_talk.py). Left out of the JSON while there is none.
+    price: PriceView | None = None
     # A meeting's history: scheduled, rescheduled, done, missed or cancelled.
     meeting_action: str | None = None
     starts_at: datetime | None = None
@@ -755,6 +776,8 @@ class LeadEventView(Model):
             out.pop("report", None)
         if not out.get("mistake"):
             out.pop("mistake", None)
+        if out.get("price") is None:
+            out.pop("price", None)
         return out
 
 
@@ -1369,6 +1392,11 @@ class LeadDetail(Model):
     # A Won lead: what the deal was worth, the newest amount (a correction stands), whole
     # rupees; None while it is not Won or no amount was given (ph1-13, 1 Nov 2026).
     won_amount: int | None = None
+    # The budget they said or the price quoted, as it stands (price_talk.py); it never
+    # counts as won. ``takes_price``: an after-call answer may carry ``price``, and
+    # POST /leads/{id}/price is there; a page sends either only where it reads this.
+    price: LeadPrice | None = None
+    takes_price: bool = True
     # A seller may give this lead of theirs to a colleague, with a reason (the workspace's
     # "Sellers can reassign leads", owner, Wise Life, 19 Nov 2026); ``reps`` lists who.
     # Owners and admins use ``can_assign`` instead.
@@ -1910,6 +1938,40 @@ class NewLead(Command):
     side: Literal["live", "cold"] = "live"
 
 
+class PriceSaid(Command):
+    """Did a price come up (price_talk.py)? "none", "budget" (they said it) or "quoted" (we
+    did), with whole rupees, or the words typed when they were no single amount
+    ("2 to 3 lakh")."""
+
+    said: Literal["none", "budget", "quoted"]
+    amount: int | None = Field(default=None, ge=1, le=DEAL_AMOUNT_MAX)
+    words: str | None = Field(default=None, min_length=1, max_length=40)
+
+    @model_validator(mode="after")
+    def _one_amount(self) -> PriceSaid:
+        if self.said == "none" and (self.amount is not None or self.words is not None):
+            raise ValueError("No price came up, so there is no amount.")
+        if self.amount is not None and self.words is not None:
+            raise ValueError("Send the amount or the words, not both.")
+        return self
+
+
+class PriceCommand(Command):
+    """Add, correct or take off a lead's price outside a call's answer."""
+
+    command_id: UUID
+    said: Literal["budget", "quoted", "removed"]
+    amount: int | None = Field(default=None, ge=1, le=DEAL_AMOUNT_MAX)
+    words: str | None = Field(default=None, min_length=1, max_length=40)
+
+    @model_validator(mode="after")
+    def _one_amount(self) -> PriceCommand:
+        given = (self.amount is not None) + (self.words is not None)
+        if given != (0 if self.said == "removed" else 1):
+            raise ValueError("Add the amount, like 2.5 lakh.")
+        return self
+
+
 class Disposition(Command):
     """'Was the call connected?' and what follows (NeoDove's dispose screen)."""
 
@@ -1934,6 +1996,8 @@ class Disposition(Command):
     # False: ``follow_up_at`` is the time the question opened with, which the seller left as
     # it was. A day agreed in the call then sets the next call. Left out: they chose it.
     follow_up_chosen: bool | None = None
+    # Did a price come up in the call? Left out: not answered. Never the deal's amount.
+    price: PriceSaid | None = None
 
     @field_validator("deal_value")
     @classmethod

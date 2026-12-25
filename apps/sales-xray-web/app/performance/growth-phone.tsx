@@ -23,11 +23,19 @@ import {
   PhoneCall,
   Snowflake,
   ThumbsUp,
+  Timer,
   UserRoundCheck,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useId, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 
 import { breakLength } from "../dashboard/home-today";
 import { useOverdue } from "../dashboard/overdue";
@@ -37,8 +45,10 @@ import { talkOrDash } from "../dashboard/talk-time";
 import { displayName } from "../display-name";
 import { SlideText } from "../report-library/call-parts";
 import { useDesktopUi } from "../shell/calm/desktop-ui";
+import { keepRoom } from "../shell/kept-rooms";
 import { tick } from "../ui/haptics";
 import { late } from "../ui/late";
+import { look } from "../ui/one/one";
 import desk from "./growth-desk.module.css";
 import styles from "./growth-phone.module.css";
 import { GrowthQuiet } from "./growth-quiet";
@@ -141,6 +151,8 @@ type Step = {
   value: number;
   words: string;
   rate: string | null;
+  /** What the share is of, in the phone's words: "calls". */
+  base?: string;
   /** Null where there is no list of just these. */
   href: string | null;
   Icon: LucideIcon;
@@ -204,7 +216,15 @@ function Water({ halves }: { halves: readonly number[] }) {
 /** Calls flowing down to meetings: one stream of water at the side, as wide at
  *  each step as that step is; the counts stand beside it in their own columns
  *  (owner, 18 Dec 2026: "all text going outside"). */
-function Stream({ steps }: { steps: readonly Step[] }) {
+function Stream({
+  steps,
+  phone = false,
+}: {
+  steps: readonly Step[];
+  /** A phone: no icons, and a share stands under its word with what it is a
+   *  share of, so nothing is ever under the round +. */
+  phone?: boolean;
+}) {
   const most = Math.max(...steps.map((step) => step.value));
   return (
     <div className={styles.stream}>
@@ -213,7 +233,9 @@ function Stream({ steps }: { steps: readonly Step[] }) {
         const said = (
           <>
             <strong>{n(step.value)}</strong>
-            <step.Icon size={18} strokeWidth={2} aria-hidden="true" />
+            {phone ? null : (
+              <step.Icon size={18} strokeWidth={2} aria-hidden="true" />
+            )}
             {step.key === "held" ? (
               <span data-own="">
                 <SlideText>{step.words}</SlideText>
@@ -221,7 +243,12 @@ function Stream({ steps }: { steps: readonly Step[] }) {
             ) : (
               <span>{step.words}</span>
             )}
-            {step.rate ? <em>{step.rate}</em> : null}
+            {step.rate ? (
+              <em>
+                {step.rate}
+                {phone && step.base ? ` of ${step.base}` : null}
+              </em>
+            ) : null}
           </>
         );
         return step.href ? (
@@ -269,7 +296,15 @@ function Fact({
 const stepRate = (part: number, whole: number) =>
   part && part <= whole ? share(part, whole) : null;
 
-function Funnel({ effort, day }: { effort: Effort; day: string | null }) {
+function Funnel({
+  effort,
+  day,
+  phone = false,
+}: {
+  effort: Effort;
+  day: string | null;
+  phone?: boolean;
+}) {
   // An older day has no list of its own in Calls: its numbers are only numbers.
   const links = tileLinks(effort, null, day);
   const [reached, interested, meetings, held] = (
@@ -294,6 +329,11 @@ function Funnel({ effort, day }: { effort: Effort; day: string | null }) {
       value: connected,
       words: "connected",
       rate: share(connected, known(effort.inbound) + known(effort.cold)),
+      // Calls whose outcome nobody knows are left out of the share.
+      base:
+        known(effort.inbound) + known(effort.cold) === calls
+          ? "calls"
+          : "known calls",
       href: links.connected,
       Icon: PhoneCall,
     },
@@ -311,6 +351,7 @@ function Funnel({ effort, day }: { effort: Effort; day: string | null }) {
       value: interested!,
       words: "interested",
       rate: stepRate(interested!, reached!),
+      base: "reached",
       href: links.interested,
       Icon: ThumbsUp,
     },
@@ -319,6 +360,8 @@ function Funnel({ effort, day }: { effort: Effort; day: string | null }) {
       value: meetings!,
       words: meetings === 1 ? "meeting" : "meetings",
       rate: stepRate(meetings!, interested!),
+      // The line above says who; "of interested" ran under the +.
+      base: "them",
       href: links.meetings,
       Icon: CalendarPlus,
     },
@@ -330,6 +373,7 @@ function Funnel({ effort, day }: { effort: Effort; day: string | null }) {
             value: held!,
             words: effort.held_label,
             rate: stepRate(held!, meetings!),
+            base: "them",
             href: links.held,
             Icon: CalendarCheck,
           },
@@ -338,7 +382,7 @@ function Funnel({ effort, day }: { effort: Effort; day: string | null }) {
   ];
   return (
     <section className={styles.funnel} aria-label="From calls to meetings">
-      <Stream steps={steps} />
+      <Stream steps={steps} phone={phone} />
       <div className={styles.facts}>
         <Fact Icon={Clock} value={talkTime(talked)} words="talk time" />
         <Fact
@@ -350,7 +394,7 @@ function Funnel({ effort, day }: { effort: Effort; day: string | null }) {
           <Fact
             Icon={Crosshair}
             value={share(effort.cold.leads_attempted, effort.cold.eligible)!}
-            words="cold called"
+            words="cold leads called"
           />
         ) : null}
       </div>
@@ -427,7 +471,10 @@ function TalkBubbles({ sellers }: { sellers: readonly SellerEffort[] }) {
   );
   const row = sizes.reduce((sum, size) => sum + size, 0);
   return (
-    <section className={styles.block} aria-labelledby="growth-talk">
+    <section
+      className={`${styles.block} ${look.plate}`}
+      aria-labelledby="growth-talk"
+    >
       <h2 id="growth-talk">Who did the talking</h2>
       <ul className={styles.bubbles} aria-label="Talk time by seller">
         {shown.map(({ seller, seconds }, index) => (
@@ -696,7 +743,10 @@ export function SideGlass({
     late,
   );
   return (
-    <section className={styles.block} aria-labelledby="growth-sides">
+    <section
+      className={`${styles.block} ${look.plate}`}
+      aria-labelledby="growth-sides"
+    >
       <h2 id="growth-sides">Inbound and Cold</h2>
       <div
         className={styles.sides}
@@ -805,7 +855,10 @@ function HourWave({
   else if (rhythm.status === "error") words = `${name} didn't load`;
   else if (top) words = `Busiest ${period === "1" ? "at" : "on"} ${top.label}`;
   return (
-    <section className={styles.block} aria-labelledby="growth-hours">
+    <section
+      className={`${styles.block} ${look.plate}`}
+      aria-labelledby="growth-hours"
+    >
       <h2 id="growth-hours">{words}</h2>
       <div
         className={styles.wave}
@@ -929,18 +982,51 @@ export function GrowthPhone({
   const cards = every
     ? [...working, ...effort.sellers.filter((seller) => !sellerCalls(seller))]
     : working;
+  const minutes = effort.inbound.first_call_minutes;
+  // What waits comes before what was done, as on a computer.
+  const needs = over ? null : <Needs effort={effort} day={of.day} />;
+  // How tall the first plate stands, so its outline waits as tall next time.
+  const first = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (first.current) keepRoom("growthfirst", first.current.offsetHeight);
+  });
   return (
     <>
-      <SpeedDial minutes={effort.inbound.first_call_minutes} past={past} />
-      {/* What waits comes before what was done, as on a computer: high on the
-          page, its last number is never under the round +. */}
-      {over ? null : <Needs effort={effort} day={of.day} />}
+      {/* One plate says how it stands now. Nobody has called: that line says
+          it, and a dial without a hand has nothing to add. */}
       {quiet ? (
-        <GrowthQuiet period={of.period} day={of.day} team={effort.team}>
-          {(yesterday, on) => <Funnel effort={yesterday} day={on} />}
+        <GrowthQuiet
+          period={of.period}
+          day={of.day}
+          team={effort.team}
+          needs={needs}
+          plate={first}
+        >
+          {(yesterday, on) => <Funnel effort={yesterday} day={on} phone />}
         </GrowthQuiet>
       ) : (
-        <Funnel effort={effort} day={of.day} />
+        <>
+          <div
+            ref={first}
+            className={`${look.plate} ${styles.first}`}
+            data-dial={minutes === null ? undefined : ""}
+          >
+            {minutes === null ? (
+              <p className={styles.noDial}>
+                <Timer size={20} strokeWidth={1.75} aria-hidden="true" />
+                {past
+                  ? "No first call to a new lead"
+                  : "No first call to a new lead yet"}
+              </p>
+            ) : (
+              <SpeedDial minutes={minutes} past={past} />
+            )}
+            {needs}
+          </div>
+          <div className={look.plate}>
+            <Funnel effort={effort} day={of.day} phone />
+          </div>
+        </>
       )}
       {came}
       {effort.team && cards.length ? (
@@ -1038,9 +1124,16 @@ const WAIT = {
 export function GrowthPhoneWait() {
   return (
     <div className={`${desk.wait} ${desk.waitPhone}`} aria-hidden="true">
-      {WAIT.speed}
-      {WAIT.needs}
-      {WAIT.funnel}
+      <div className={`${look.plate} ${desk.waitFirst}`}>
+        <span>
+          <i />
+        </span>
+        <span>
+          <i />
+          <i />
+        </span>
+      </div>
+      <div className={look.plate}>{WAIT.funnel}</div>
     </div>
   );
 }

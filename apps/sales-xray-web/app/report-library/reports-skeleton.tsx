@@ -13,6 +13,7 @@ import { useSyncExternalStore, type CSSProperties } from "react";
 import { callsFilter } from "../calls/call-rows";
 import { CALLS_PAGE_NAME } from "../calls-page-name";
 import { useDesk } from "../ui/desk";
+import { one } from "../ui/one/one";
 import styles from "./report-library.module.css";
 
 const still = () => () => undefined;
@@ -37,7 +38,7 @@ export function ReportsSkeleton() {
   const day = asked === "day" || (desk && asked === "calls");
   return (
     <div
-      className={styles.page}
+      {...one(styles.page)}
       aria-busy="true"
       data-reports-loading=""
       // The page's own marks: a phone's shell shows no title row over it, so

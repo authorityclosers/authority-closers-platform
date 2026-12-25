@@ -16,6 +16,7 @@ import httpx
 import pytest
 
 from ac_platform.integrations import sealed
+from ac_platform.lead_desk.ai_replies import claude_key
 from ac_platform.provider_hub import envelope, runtime, workers
 from ac_platform.provider_hub.adapters import BASES, Failure
 from tests.unit.conversation_intelligence.test_service_config import manifest, write_config
@@ -143,6 +144,12 @@ def test_each_real_entrypoint_launches_with_only_its_exact_hub_key(
 
     monkeypatch.setattr(workers.os, "execvpe", execute)
     entry = importlib.import_module(module)
+    # The AI replies runner also looks for Claude's saved key; here there is none.
+    monkeypatch.setattr(
+        claude_key,
+        "create_engine",
+        lambda *args, **kwargs: SimpleNamespace(connect=Database(None).connect),
+    )
     with pytest.raises(Replaced):
         entry._reexec_inside_infisical(["--apply"], arguments)
     environment = captured["environment"]

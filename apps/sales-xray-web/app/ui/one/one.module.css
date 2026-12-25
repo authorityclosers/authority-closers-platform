@@ -1,0 +1,561 @@
+/* One language for the phone's main pages (25 Dec 2026): one ground, one plate,
+   one main button, one tint for what is chosen. A page wears `.one` on its own
+   outermost element, and on whatever it draws on the document's body; its
+   sheets then write `[data-one] .x` for their own pieces. Phones only: a
+   computer keeps every page as it is. Never on the shell: the call report
+   stands in the same one. */
+@media (max-width: 899.98px) {
+  .one {
+    /* What belongs together lies on one plate; nothing on it has a fill. */
+    --one-plate: var(--sx-tile-fill);
+    /* The plate's plain colour, for a row that slides over something. */
+    --one-solid: var(--lx-elevated);
+    --one-edge: var(--sx-tile-edge);
+    --one-depth: var(--sx-tile-depth);
+    /* The one main button in sight. */
+    --one-main: linear-gradient(
+      180deg,
+      color-mix(in oklab, white 9%, var(--lx-home-primary)),
+      var(--lx-home-primary) 60%,
+      color-mix(in oklab, black 4%, var(--lx-home-primary))
+    );
+    --one-main-ink: var(--sx-gloss-ink);
+    --one-main-depth:
+      inset 0 1px 0 color-mix(in oklab, white 22%, transparent),
+      0 10px 20px -12px
+        color-mix(in oklab, var(--lx-home-primary) 60%, transparent);
+    /* What a switch runs in, under the tint. */
+    --one-track: var(--sx-well-fill);
+    /* What is chosen in a switch: a tint, not a second button. */
+    --one-chosen: var(--sx-tone-good-soft);
+    --one-chosen-ink: var(--sx-primary-ink);
+    --one-chosen-cold: var(--sx-tone-calls-soft);
+    --one-chosen-cold-ink: var(--sx-tone-calls);
+    /* The one soft light of a page, in its strong plate, standing still. */
+    --one-light: radial-gradient(
+      70% 60% at 50% 0,
+      color-mix(in oklab, var(--sx-tone-good) 9%, transparent),
+      transparent
+    );
+  }
+
+  :global(:root[data-theme="dark"]) .one {
+    --one-plate: linear-gradient(
+      180deg,
+      color-mix(
+        in oklab,
+        var(--sx-tone-good) 5%,
+        color-mix(in oklab, var(--lx-elevated) 45%, var(--lx-surface))
+      ),
+      color-mix(in oklab, var(--sx-tone-good) 4%, var(--lx-sunken))
+    );
+    --one-solid: color-mix(in oklab, var(--sx-tone-good) 5%, var(--lx-surface));
+    --one-depth:
+      inset 0 1px 0 color-mix(in oklab, white 10%, transparent),
+      0 18px 30px -20px black;
+    --one-main: linear-gradient(
+      180deg,
+      color-mix(in oklab, white 12%, var(--sx-tone-good)),
+      var(--sx-tone-good) 60%,
+      color-mix(in oklab, black 4%, var(--sx-tone-good))
+    );
+    --one-main-ink: var(--lx-on-teal);
+    --one-main-depth:
+      inset 0 1px 0 color-mix(in oklab, white 45%, transparent),
+      0 10px 22px -12px
+        color-mix(in oklab, var(--sx-tone-good) 60%, transparent);
+    --one-track: color-mix(in oklab, var(--sx-tone-good) 3%, var(--lx-sunken));
+    --one-chosen: color-mix(
+      in oklab,
+      var(--sx-tone-good) 22%,
+      var(--lx-surface)
+    );
+    --one-chosen-cold: color-mix(
+      in oklab,
+      var(--sx-tone-calls) 22%,
+      var(--lx-surface)
+    );
+    --one-light: radial-gradient(
+      70% 60% at 50% 0,
+      color-mix(in oklab, var(--sx-tone-good) 14%, transparent),
+      transparent
+    );
+  }
+
+  /* ---------- The older greens ----------
+     Pieces made before this language (a kit button, a chat's Send, a link)
+     are painted with the older tokens. Under `.green` those are the one
+     green too, so no page shows a second and a third beside it. */
+  .green {
+    --lx-teal: var(--lx-home-primary);
+    --lx-teal-2: var(--lx-home-primary);
+    --lx-teal-hover: var(--lx-home-primary);
+    --lx-gradient-primary: var(--one-main);
+    --sx-accent: var(--lx-home-primary);
+    --sx-accent-ink: var(--lx-on-teal);
+    --sx-accent-soft: color-mix(in oklab, var(--sx-tone-good) 12%, transparent);
+  }
+
+  :global(:root[data-theme="dark"]) .green {
+    --lx-teal: var(--sx-tone-good);
+    --lx-teal-2: color-mix(in oklab, white 40%, var(--sx-tone-good));
+    --lx-teal-hover: var(--sx-tone-good);
+    --sx-accent: var(--sx-tone-good);
+    --sx-gloss: var(--one-main);
+    --sx-gloss-ink: var(--one-main-ink);
+    --sx-gloss-depth: var(--one-main-depth);
+  }
+
+  /* ---------- Plate ---------- */
+  .plate {
+    display: grid;
+    min-width: 0;
+    padding: 16px;
+    border: var(--one-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--one-plate);
+    box-shadow: var(--one-depth);
+  }
+
+  .head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-width: 0;
+    min-height: 24px;
+  }
+
+  .head > :is(h2, h3) {
+    min-width: 0;
+    margin: 0;
+    color: var(--sx-ink);
+    font-size: var(--sx-text-md);
+    font-weight: 650;
+    line-height: var(--sx-leading-24);
+    letter-spacing: 0;
+    overflow-wrap: anywhere;
+  }
+
+  /* ---------- Rows on a plate ---------- */
+  .rows {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .row {
+    position: relative;
+    display: flex;
+    box-sizing: border-box;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-width: 0;
+    min-height: 56px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--sx-ink);
+    font: inherit;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+    transition: transform var(--sx-dur-instant) var(--sx-ease-out);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .row[data-face] {
+    min-height: 64px;
+  }
+
+  .row:is(a, button):active {
+    transform: var(--sx-press-sink);
+  }
+
+  .row > .mark {
+    display: grid;
+    flex: none;
+    place-items: center;
+    min-width: 20px;
+    color: var(--sx-ink-3);
+  }
+
+  .row > .mark[data-tone="late"] {
+    color: var(--sx-tone-action);
+  }
+
+  .row > .mark[data-tone="problem"] {
+    color: var(--sx-tone-problem);
+  }
+
+  .row > .mark[data-tone="new"] {
+    color: var(--sx-tone-calls);
+  }
+
+  .row > .mark[data-tone="good"] {
+    color: var(--sx-tone-good);
+  }
+
+  .words {
+    display: grid;
+    flex: 1 1 0;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .name {
+    font-size: var(--sx-text-md);
+    font-weight: 650;
+    line-height: var(--sx-leading-24);
+  }
+
+  .note {
+    color: var(--sx-muted);
+    font-size: var(--sx-text-xs);
+    font-weight: 500;
+    line-height: var(--sx-leading-16);
+  }
+
+  .value {
+    flex: none;
+    color: var(--sx-ink);
+    font-size: var(--sx-text-md);
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    line-height: var(--sx-leading-24);
+    white-space: nowrap;
+  }
+
+  .chevron {
+    flex: none;
+    color: var(--sx-muted);
+    transition: rotate 320ms var(--sx-ease-out);
+  }
+
+  .row[aria-expanded="true"] > .chevron {
+    rotate: 180deg;
+  }
+
+  /* The line between two rows starts under the words, not under the icon. */
+  .rows > li + li {
+    position: relative;
+  }
+
+  .rows > li + li::before {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: var(--one-indent, 32px);
+    height: 0.5px;
+    background: var(--sx-hairline);
+    content: "";
+  }
+
+  .rows:has(> li > .row[data-face]) {
+    --one-indent: 52px;
+  }
+
+  /* What a row opens, in its place. */
+  .fold {
+    display: grid;
+    grid-template-rows: 0fr;
+    min-width: 0;
+    transition: grid-template-rows 320ms var(--sx-ease-out);
+  }
+
+  .fold[data-open] {
+    grid-template-rows: 1fr;
+  }
+
+  .fold > div {
+    min-width: 0;
+    overflow: hidden;
+    visibility: hidden;
+    transition: visibility 320ms;
+  }
+
+  .fold[data-open] > div {
+    visibility: visible;
+  }
+
+  /* ---------- A number ---------- */
+  .figure {
+    display: grid;
+    align-content: center;
+    gap: 2px;
+    min-width: 0;
+    color: var(--sx-ink);
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform var(--sx-dur-instant) var(--sx-ease-out);
+  }
+
+  .figure:is(a, button):active {
+    transform: var(--sx-press-sink);
+  }
+
+  .number {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    font-size: var(--sx-text-2xl);
+    font-weight: 750;
+    font-variant-numeric: tabular-nums;
+    line-height: var(--sx-leading-36);
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+  }
+
+  .number[data-zero] {
+    color: var(--sx-muted);
+  }
+
+  .number > svg {
+    flex: none;
+    color: var(--sx-ink-3);
+  }
+
+  .number small {
+    color: var(--sx-muted);
+    font-size: var(--sx-text-sm);
+    font-weight: 500;
+    letter-spacing: 0;
+  }
+
+  .word {
+    color: var(--sx-muted);
+    font-size: var(--sx-text-xs);
+    font-weight: 500;
+    line-height: var(--sx-leading-16);
+  }
+
+  /* ---------- Buttons: looks to put on the button that is there ---------- */
+  .main,
+  .quiet {
+    display: inline-flex;
+    box-sizing: border-box;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border: 0;
+    border-radius: var(--sx-radius-pill);
+    font: inherit;
+    line-height: var(--sx-leading-24);
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: transform var(--sx-dur-instant) var(--sx-ease-out);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .main {
+    min-height: 56px;
+    padding: 0 24px;
+    background: var(--one-main);
+    box-shadow: var(--one-main-depth);
+    color: var(--one-main-ink);
+    font-size: var(--sx-text-md);
+    font-weight: 650;
+  }
+
+  .quiet {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 16px;
+    background: var(--sx-fill);
+    color: var(--sx-ink);
+    font-size: var(--sx-text-sm);
+    font-weight: 500;
+  }
+
+  .quiet[data-round] {
+    width: 44px;
+    padding: 0;
+  }
+
+  .main:active,
+  .quiet:active {
+    transform: var(--sx-press-sink);
+  }
+
+  .link {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--one-chosen-ink);
+    font: inherit;
+    font-size: var(--sx-text-sm);
+    font-weight: 500;
+    line-height: var(--sx-leading-20);
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* 44 px to a finger on a 20 px line. */
+  .link::after {
+    position: absolute;
+    inset: -12px -8px;
+    content: "";
+  }
+
+  .link:active {
+    opacity: 0.7;
+  }
+
+  .row:focus-visible,
+  .figure:focus-visible,
+  .main:focus-visible,
+  .quiet:focus-visible,
+  .link:focus-visible {
+    outline: none;
+    border-radius: var(--sx-radius-sm);
+    box-shadow: var(--sx-focus-ring);
+  }
+
+  .main:focus-visible,
+  .quiet:focus-visible {
+    border-radius: var(--sx-radius-pill);
+  }
+
+  /* ---------- A switch: the look for one that has its own markup ---------- */
+  .track {
+    display: flex;
+    box-sizing: border-box;
+    gap: 4px;
+    height: 46px;
+    padding: 4px;
+    border: var(--sx-well-edge);
+    border-radius: var(--sx-radius-pill);
+    background: var(--one-track);
+  }
+
+  .option {
+    display: inline-flex;
+    flex: 1 1 0;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 0;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--sx-radius-pill);
+    background: none;
+    color: var(--sx-ink-3);
+    font: inherit;
+    font-size: var(--sx-text-sm);
+    font-weight: 500;
+    line-height: var(--sx-leading-20);
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background-color var(--sx-dur-base) var(--sx-ease-out),
+      color var(--sx-dur-base) var(--sx-ease-out);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .option:is(
+    [aria-checked="true"],
+    [aria-selected="true"],
+    [aria-pressed="true"]
+  ) {
+    background: var(--one-chosen);
+    color: var(--one-chosen-ink);
+    font-weight: 650;
+  }
+
+  /* ---------- One line, whatever its length: it slides, never "…" ---------- */
+  .slide {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .slide > span {
+    display: inline-block;
+    white-space: nowrap;
+  }
+
+  .slide[data-sliding] {
+    mask-image: linear-gradient(to right, black calc(100% - 12px), transparent);
+  }
+}
+
+@media (max-width: 899.98px) and (prefers-reduced-motion: no-preference) {
+  .slide[data-sliding] > span {
+    animation: one-slide var(--slide-time, 8s) ease-in-out infinite;
+  }
+}
+
+@keyframes one-slide {
+  0%,
+  30% {
+    transform: translateX(0);
+  }
+  70%,
+  78% {
+    transform: translateX(var(--slide-by, 0));
+  }
+  93%,
+  100% {
+    transform: translateX(0);
+  }
+}
+
+/* Nothing slides: a long line takes the lines it needs. */
+@media (max-width: 899.98px) and (prefers-reduced-motion: reduce) {
+  .slide,
+  .slide > span {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .slide[data-sliding] {
+    mask-image: none;
+  }
+
+  .row,
+  .figure,
+  .main,
+  .quiet,
+  .option,
+  .chevron,
+  .fold,
+  .fold > div {
+    transition-duration: 1ms;
+  }
+}
+
+/* A WebView without color-mix() (Chrome before 111): the nearest plain colours. */
+@supports not (color: color-mix(in oklab, red, blue)) {
+  @media (max-width: 899.98px) {
+    .one {
+      --one-light: none;
+      --one-main: var(--lx-home-primary);
+      --one-main-depth: var(--lx-shadow-1);
+    }
+
+    :global(:root[data-theme="dark"]) .one {
+      --one-plate: var(--lx-surface);
+      --one-solid: var(--lx-surface);
+      --one-track: var(--lx-sunken);
+      --one-depth: var(--lx-shadow-1);
+      --one-main: var(--sx-tone-good);
+      --one-main-depth: var(--lx-shadow-1);
+      --one-chosen: var(--sx-tone-good-soft);
+      --one-chosen-cold: var(--sx-tone-calls-soft);
+      --one-light: none;
+    }
+  }
+}

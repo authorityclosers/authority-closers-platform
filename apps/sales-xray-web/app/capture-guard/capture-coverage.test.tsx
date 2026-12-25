@@ -276,3 +276,47 @@ it("has no card for someone who makes no calls, and keeps it while there is some
     expect(Boolean(host.querySelector("h2")), name).toBe(shown);
   }
 });
+
+it("says in one row on Growth's phone that no recording was found, and where to set it up", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("max-width"),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async () =>
+      Response.json({
+        ...value,
+        periods: value.periods.map((period) => ({
+          ...period,
+          found: 0,
+          rate: period.answered ? 0 : null,
+        })),
+      }),
+    ),
+  );
+  await render(
+    <WorkspaceAccessContext.Provider
+      value={{
+        status: "ready",
+        authenticated: true,
+        context: {
+          personId: "fictional-member",
+          tenantId: "fictional-workspace",
+          sessionId: "fictional-session",
+        },
+        retry: () => {},
+      }}
+    >
+      <CaptureCoveragePanel visual />
+    </WorkspaceAccessContext.Provider>,
+  );
+  const row = host.querySelector<HTMLAnchorElement>(
+    '[data-sx-feature="growth_recordings_none"]',
+  );
+  expect(row?.textContent).toBe(COVERAGE_COPY.en.short.none);
+  expect(row?.getAttribute("href")).toBe("/settings/call-uploads");
+  // Three rows of 0 % are not drawn under it.
+  expect(host.textContent).not.toContain("0%");
+});

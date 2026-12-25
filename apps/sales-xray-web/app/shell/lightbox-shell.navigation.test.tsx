@@ -78,6 +78,20 @@ const ORG_OWNER: WorkspaceAccessValue = {
   retry: () => {},
 };
 
+it("has no + in Settings, where it stood on the Dark pill", () => {
+  const plus = (path: string) =>
+    renderToStaticMarkup(
+      <PathnameContext.Provider value={path}>
+        <AcquisitionShell authenticated homeHref="/">
+          <p>Page</p>
+        </AcquisitionShell>
+      </PathnameContext.Provider>,
+    ).match(/class="[^"]*barAdd/) !== null;
+  expect(plus("/performance")).toBe(true);
+  expect(plus("/settings")).toBe(false);
+  expect(plus("/settings/profile")).toBe(false);
+});
+
 it("only exposes cached recents for the matching account and workspace", () => {
   const cached = {
     recentCalls: [

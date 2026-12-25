@@ -23,7 +23,7 @@
  */
 
 import { HomeHello } from "./home-hello";
-import { ChartColumn, FileText, UsersRound } from "lucide-react";
+import { ChartColumn, FileText, UserRoundCog, UsersRound } from "lucide-react";
 import Link from "next/link";
 import {
   useEffect,
@@ -55,7 +55,7 @@ import {
   useHomeRead,
 } from "./home-load";
 import { PullMark, usePullToRefresh } from "../shell/pull-refresh";
-import { TeamDayCard } from "./day-cards";
+import { TeamDayCard, TeamDayRow, TeamDayWay } from "./day-cards";
 import { FoundersBrainLink } from "./founders-brain-link";
 import { RevenueBar } from "./revenue-bar";
 import { MoneyCard, MoneyOutline } from "./money-card";
@@ -65,6 +65,7 @@ import { useDesktopUi } from "../shell/calm/desktop-ui";
 import { OlderNotice } from "../shell/calm/older/older-notice";
 import { ScopeRow } from "./scope-row";
 import type { HomeDesk } from "./my-day-client";
+import { one, PlateRow } from "../ui/one/one";
 import styles from "./sales-home.module.css";
 
 /** The desk, read once (and again on Retry); the last good one if a read fails. */
@@ -199,6 +200,32 @@ export function TeamMore({ sellers }: { sellers: number }) {
   );
 }
 
+/** On a phone the last two rows of the Team plate: Performance is Growth, in the
+ *  bar below. */
+export function TeamDoors({ sellers }: { sellers: number }) {
+  return (
+    <>
+      <li>
+        <PlateRow
+          data-sx-feature="home_sales_way_tile"
+          href="/settings/team"
+          icon={<UserRoundCog size={20} strokeWidth={1.75} />}
+          name="Your team"
+          value={sellers || null}
+        />
+      </li>
+      <li>
+        <PlateRow
+          data-sx-feature="home_sales_way_tile"
+          href="/reports"
+          icon={<FileText size={20} strokeWidth={1.75} />}
+          name="Results"
+        />
+      </li>
+    </>
+  );
+}
+
 function TeamHome({
   manages,
   mine,
@@ -221,6 +248,8 @@ function TeamHome({
   older?: number;
 }) {
   const [side, setSide] = useTeamSide();
+  // A phone has one place about the team (team-floor.tsx, "Team").
+  const wide = useWideHome();
   return (
     <TeamFloor
       side={side}
@@ -230,7 +259,7 @@ function TeamHome({
       manages={manages}
       mine={
         <>
-          {manages ? <TeamDayCard /> : null}
+          {manages && wide ? <TeamDayCard /> : null}
           {mine ? <MyTasks desk={mine} side={side} team /> : null}
           <ChooseFaceLine />
         </>
@@ -241,7 +270,11 @@ function TeamHome({
       older={older}
       // The team's size is in the read the floor already makes (22 Dec 2026:
       // the week's whole report was read for this one badge).
-      more={(sellers) => <TeamMore sellers={sellers} />}
+      more={wide ? (sellers) => <TeamMore sellers={sellers} /> : null}
+      helpRow={
+        wide ? null : manages ? <TeamDayRow /> : asking ? <TeamDayWay /> : null
+      }
+      doors={(sellers) => <TeamDoors sellers={sellers} />}
       money={
         manages ? <MoneyCard side={side} /> : asking ? <MoneyOutline /> : null
       }
@@ -546,7 +579,7 @@ export function SalesHome({
     );
   return (
     <DayInScopeRow.Provider value={manager && works}>
-      <div className={styles.home} data-home="" ref={area}>
+      <div {...one(styles.home)} data-home="" ref={area}>
         <PullMark mark={spinner} />
         <HomeLoadWatch />
         <HomeHello>

@@ -16,21 +16,24 @@ workspace; managers (owners and admins) set things up, sellers see their own lea
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated, Any, Literal
+from urllib.parse import unquote
 from uuid import UUID, uuid5
 
 import structlog
 from fastapi import APIRouter, FastAPI, HTTPException, Path, Query, Request, Response
 from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from ac_platform.conversation_intelligence.sales_xray_tenants import SALES_XRAY_MEMBER_ROLES
 from ac_platform.http.auth import require_safe_origin
@@ -38,18 +41,34 @@ from ac_platform.http.routes import RouteContext
 from ac_platform.identity.models import Person
 from ac_platform.kernel.errors import DomainError
 from ac_platform.lead_desk import sla
+from ac_platform.lead_desk.ai_replies import gate
+from ac_platform.lead_desk.ai_replies.turns import TurnView
 from ac_platform.lead_desk.chats import reads as chat_reads
+from ac_platform.lead_desk.chats import waiting
 from ac_platform.lead_desk.connectors import app_return, meta
 from ac_platform.lead_desk.connectors.app_return import AppComplete, AppCompleted
 from ac_platform.lead_desk.models import (
+    Lead,
     LeadWhatsAppMessage,
     LeadWhatsAppNumber,
     LeadWhatsAppTemplate,
 )
 from ac_platform.lead_desk.social import inbox as social_inbox
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer, person_name
+from ac_platform.lead_desk.vocabulary import MESSAGE_TEMPLATES
+from ac_platform.lead_desk.whatsapp import (
+    budget,
+    chatfile,
+    cloud,
+    dispatch,
+    inbox,
+    moments,
+    not_leads,
+    reach,
+    runner,
+    template_rules,
+)
 from ac_platform.lead_desk.whatsapp import campaigns as wa_campaigns
-from ac_platform.lead_desk.whatsapp import cloud, dispatch, inbox, not_leads, reach, runner
 from ac_platform.lead_desk.whatsapp import media as wa_media
 from ac_platform.tenancy.models import Membership, Organisation
 
@@ -127,6 +146,32 @@ class DispatchCommand(_Command):
     confirm_live: bool = Field(default=False, alias="confirmLive")
 
 
+class LimitCommand(_Command):
+    """The month's limit in whole rupees; null takes it off."""
+
+    rupees: StrictInt | None
+    revision: int = Field(ge=0)
+    command_id: UUID = Field(alias="commandId")
+
+
+class LimitView(BaseModel):
+    """A number's month in rupees, by our own estimate (whatsapp/budget.py)."""
+
+    rupees: int | None
+    used: float
+    near: bool  # most of it is used
+    full: bool  # nothing more fits
+    revision: int
+
+
+class CostView(BaseModel):
+    """What a send to many would cost, and what the month still has room for (null: no limit)."""
+
+    rupees: float
+    left: float | None
+    fits: bool
+
+
 class BlockView(BaseModel):
     """What keeps a number's automatic replies from leads, and where a person cures it."""
 
@@ -186,8 +231,17 @@ class NumberView(BaseModel):
     # For owners and admins, on the settings' own read; None elsewhere.
     blocks: list[BlockView] | None = None
     missed: MissedView | None = None
+    monthly_limit: LimitView | None = Field(default=None, alias="monthlyLimit")
     # Whose phone "Send me a test" goes to.
     test_phone: str | None = Field(default=None, alias="testPhone")
+
+
+class BlankView(BaseModel):
+    """One part a send fills in: their name, the business, or something else."""
+
+    means: Literal["name", "business", "other"]
+    label: str = Field(max_length=60)
+    example: str = Field(default="", max_length=200)
 
 
 class TemplateView(BaseModel):
@@ -201,6 +255,32 @@ class TemplateView(BaseModel):
     rejected_reason: str | None = Field(default=None, alias="rejectedReason")
     # "document", "image" or "video" when its header carries a file (each send needs one).
     file: str | None = None
+    # What each value of a send stands for, in the order they go.
+    blanks: list[BlankView] = Field(default_factory=list)
+    title: str | None = None
+    footer: str | None = None
+    buttons: list[str] = Field(default_factory=list)
+    quality: str | None = None
+    # Why it can't be sent, plainly (refused, rested, stopped).
+    why: str | None = None
+    # Asked for as about an enquiry, and WhatsApp counts it as an offer.
+    turned: bool = False
+    # WhatsApp lets it be changed now, and this app can.
+    editable: bool = False
+    # Why this app can't send it although WhatsApp approved it.
+    cannot: str | None = None
+    # The parts were named by whoever wrote it, not read from the words around them.
+    told: bool = False
+    # In a chat: how well it fits this person now; None while it wouldn't be true of them.
+    fit: int | None = 0
+    # The numbers that can send it: a template belongs to one WhatsApp account.
+    number_ids: list[UUID] = Field(default_factory=list, alias="numberIds")
+    updated_at: datetime | None = Field(default=None, alias="updatedAt")
+
+
+class TemplateKey(BaseModel):
+    name: str
+    language: str
 
 
 class WhatsAppStatus(BaseModel):
@@ -211,6 +291,10 @@ class WhatsAppStatus(BaseModel):
     graph_version: str | None = Field(default=None, alias="graphVersion")
     numbers: list[NumberView]
     templates: list[TemplateView]
+    # What a message calls the business.
+    business: str | None = None
+    # The template just made: its name is made here.
+    made: TemplateKey | None = None
 
 
 class ConnectCommand(_Command):
@@ -220,14 +304,24 @@ class ConnectCommand(_Command):
 
 
 class NewTemplate(_Command):
-    name: str = Field(pattern=r"^[a-z0-9_]{1,512}$")
+    # None: a name is made from the words.
+    name: str | None = Field(default=None, pattern=r"^[a-z0-9_]{1,512}$")
     language: str = Field(pattern=r"^[a-z]{2,3}(_[A-Z]{2})?$")
     category: Literal["MARKETING", "UTILITY"]
-    body: str = Field(min_length=1, max_length=1024)
+    body: str = Field(min_length=1, max_length=2048)
     example: list[str] = Field(default_factory=list, max_length=10)
+    # What each part stands for, in order; its example is the one above.
+    parts: list[BlankView] = Field(default_factory=list, max_length=10)
     # A file from the workspace's WhatsApp files: the template gets a file header of its
     # kind, with this file as Meta's example.
     media_id: UUID | None = Field(default=None, alias="mediaId")
+
+
+class EditTemplate(_Command):
+    category: Literal["MARKETING", "UTILITY"]
+    body: str = Field(min_length=1, max_length=2048)
+    example: list[str] = Field(default_factory=list, max_length=10)
+    parts: list[BlankView] = Field(default_factory=list, max_length=10)
 
 
 class MediaView(BaseModel):
@@ -328,6 +422,8 @@ class CampaignView(BaseModel):
     per_minute: int = Field(alias="perMinute")
     created_at: datetime = Field(alias="createdAt")
     ended_at: datetime | None = Field(default=None, alias="endedAt")
+    # Why it paused by itself; None when a person paused it.
+    paused_why: str | None = Field(default=None, alias="pausedWhy")
     numbers: CampaignNumbers
 
 
@@ -351,6 +447,59 @@ class AnalyticsView(BaseModel):
     rows: list[AnalyticsRow]
 
 
+class AnsweredView(BaseModel):
+    """The message this one answers, as its small quote shows it."""
+
+    id: UUID
+    text: str | None = None
+    kind: str
+    direction: Literal["in", "out"]
+    by: str | None = None
+
+
+class ReactionView(BaseModel):
+    emoji: str
+    direction: Literal["in", "out"]
+    by: str | None = None
+
+
+class PlaceView(BaseModel):
+    latitude: float
+    longitude: float
+    name: str | None = None
+    address: str | None = None
+
+
+class ContactView(BaseModel):
+    name: str
+    phones: list[str] = Field(default_factory=list)
+
+
+class HeldView(BaseModel):
+    """Why nothing can go from this chat right now, before anyone writes."""
+
+    key: str
+    words: str
+
+
+class FillView(BaseModel):
+    """What the page fills a template with: their first name and the business."""
+
+    name: str | None = None
+    business: str | None = None
+    me: str | None = None
+    # The booked meeting's day and time.
+    when: str | None = None
+
+
+class QuickView(BaseModel):
+    """One of the team's ready messages; the page fills in the names."""
+
+    key: str
+    label: str
+    text: str
+
+
 class MessageView(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
     id: UUID
@@ -363,6 +512,25 @@ class MessageView(BaseModel):
     auto: str | None = None
     at: datetime
     by: str | None = None
+    reply_to: AnsweredView | None = Field(default=None, alias="replyTo")
+    reactions: list[ReactionView] = Field(default_factory=list)
+    place: PlaceView | None = None
+    contacts: list[ContactView] = Field(default_factory=list)
+    filename: str | None = None
+    # The page's own id of this send: it drops its waiting bubble when the message is here.
+    command_id: str | None = Field(default=None, alias="commandId")
+    # A failed message that can go again as it is.
+    again: bool = False
+    # Sending it again as it is can't work (reach.useless).
+    useless: bool = False
+    # Changed or taken back by whoever wrote it; the words of one taken back aren't here.
+    edited: bool = False
+    deleted: bool = False
+    # What came in without being a message: "form", "order", "edit", "number", "unshown"
+    # (WhatsApp doesn't say what it was); or "poll", which is one.
+    what: str | None = None
+    # They listened to this voice note.
+    played: bool = False
 
 
 class ConversationView(BaseModel):
@@ -376,6 +544,30 @@ class ConversationView(BaseModel):
     opted_in: bool = Field(alias="optedIn")
     opt_in_how: str | None = Field(default=None, alias="optInHow")
     templates: list[TemplateView]
+    # What a message calls the business.
+    business: str | None = None
+    # What this chat takes right now: "files", "voice", "replies", "reactions".
+    can: list[str] = Field(default_factory=list)
+    older: bool = False
+    # They asked us to stop, and haven't said yes since.
+    stopped: bool = False
+    stopped_at: datetime | None = Field(default=None, alias="stoppedAt")
+    held: HeldView | None = None
+    fill: FillView | None = None
+    quick: list[QuickView] = Field(default_factory=list)
+    # Their WhatsApp name, while the lead is only a number.
+    profile: str | None = None
+    # What matters about them, from the lead itself; nothing known, nothing said.
+    about: str | None = None
+
+
+def about_words(lead: Lead) -> str | None:
+    """One short line for whoever writes to them next: the promised step, else the interest."""
+    if lead.next_action_note and lead.next_action_note.strip():
+        return f"Next: {' '.join(lead.next_action_note.split())}"
+    if lead.interest and lead.interest.strip():
+        return f"Interested in: {' '.join(lead.interest.split())}"
+    return None
 
 
 class SendCommand(_Command):
@@ -388,9 +580,30 @@ class SendCommand(_Command):
     # A file from the workspace's WhatsApp files: in a file-header template, or on its own
     # (``text`` as its caption) inside the 24-hour window.
     media_id: UUID | None = Field(default=None, alias="mediaId")
+    reply_to_id: UUID | None = Field(default=None, alias="replyToId")
+    # A message that failed, sent once more as it was: nothing else is read then.
+    again: UUID | None = None
+    # The newest message on their screen: an answer that went meanwhile is said once, before
+    # theirs goes too. ``ready``: the answer that stood ready, sent as it was.
+    seen_id: UUID | None = Field(default=None, alias="seenId")
+    ready: bool = False
+
+
+class ReactCommand(_Command):
+    command_id: UUID = Field(alias="commandId")
+    emoji: str = Field(default="", max_length=16)
 
 
 WhatsAppAddress = Annotated[str, Path(pattern=cloud.WA_ID.pattern)]
+
+
+class MakeLeadCommand(_Command):
+    command_id: UUID = Field(alias="commandId")
+
+
+class MadeLeadView(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+    lead_id: UUID = Field(alias="leadId")
 
 
 class TeamReplyCommand(_Command):
@@ -407,7 +620,9 @@ class BulkWhatsAppCommand(_Command):
     number_id: UUID | None = Field(default=None, alias="numberId")
     template: str = Field(min_length=1, max_length=512)
     language: str = Field(min_length=1, max_length=16)
-    values: list[str] = Field(default_factory=list, max_length=10)
+    # {name} becomes each lead's first name, {business} the workspace's.
+    values: list[str] = Field(default_factory=list, max_length=11)
+    media_id: UUID | None = Field(default=None, alias="mediaId")
     confirm: int | None = Field(default=None, ge=0)
 
 
@@ -422,6 +637,7 @@ class CampaignPreview(BaseModel):
     ready: int
     skipped: list[SkipView]
     limit: int
+    cost: CostView | None = None
 
 
 class BulkWhatsAppView(BaseModel):
@@ -430,8 +646,13 @@ class BulkWhatsAppView(BaseModel):
     skipped: list[SkipView]
     sent: int = 0
     failed: int = 0
+    # Ready at the check, held when their turn came (a STOP or a limit in between).
+    held: int = 0
+    # Nobody knows yet whether these left: on their way, or cut off in between.
+    unsure: int = 0
     text: str
     limit: int
+    cost: CostView | None = None
 
 
 class OptInCommand(_Command):
@@ -464,6 +685,10 @@ class ThreadView(BaseModel):
     wa_id: str | None = Field(default=None, alias="waId")
     binned: bool = False
     key: str | None = None
+    phone: str | None = None  # the lead's WhatsApp number, for search
+    profile: str | None = None  # their WhatsApp name, while the lead is only a number
+    last_id: UUID | None = Field(default=None, alias="lastId")
+    last_error: str | None = Field(default=None, alias="lastError")
 
 
 class ChatThreadView(ThreadView):
@@ -473,6 +698,9 @@ class ChatThreadView(ThreadView):
     channel: Literal["whatsapp", "messenger", "instagram"]
     # Lead read marks follow the person across devices. Team chats use local seen marks.
     unread: int | None = 0
+    # Whose turn it is, for a lead's chat with something waiting (ai_replies/brain.py): the
+    # same answer the chat, the notices and the AI's runner read.
+    turn: TurnView | None = None
 
 
 class ChatsSla(BaseModel):
@@ -487,7 +715,7 @@ class ChatsView(BaseModel):
     threads: list[ChatThreadView]
 
 
-CHATS_LIMIT = 200
+CHATS_LIMIT = 500
 
 
 def _person_key(*parts: object) -> str:
@@ -649,17 +877,54 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
         except DomainError:
             raise HTTPException(401, "Sign in to see your leads.", headers=PRIVATE) from None
 
-    def template_view(template: Any) -> TemplateView:
-        body = cloud.template_text(template.components)
+    def template_parts(command: NewTemplate | EditTemplate) -> list[template_rules.Blank]:
+        return [
+            template_rules.Blank(part.means, part.label, example)
+            for part, example in zip(command.parts, command.example, strict=False)
+        ]
+
+    def template_view(
+        template: Any, number_ids: Sequence[UUID] = (), *, now: moments.Now | None = None
+    ) -> TemplateView:
+        components = template.components or []
+        body = cloud.template_text(components)
+        where = template_rules.standing(template.status)
+        kinds = {str(p.get("type")).upper(): p for p in components if isinstance(p, dict)}
+        title = cloud.header_component(components)
+        file = cloud.media_header(components)
         return TemplateView(
             name=template.name,
             language=template.language,
             category=template.category,
-            status=template.status,
+            status=where,
             text=body,
-            parts=cloud.placeholders(body),
+            parts=cloud.template_parts(components),
             rejected_reason=template.rejected_reason,
-            file=cloud.media_header(template.components or []),
+            file=file,
+            blanks=[
+                BlankView(means=part.means, label=part.label[:60], example=part.example[:200])
+                for part in template_rules.blanks(components)
+            ],
+            title=str(title.get("text") or "") or None if title is not None else None,
+            footer=str(kinds.get("FOOTER", {}).get("text") or "") or None,
+            buttons=[
+                str(button.get("text") or "")
+                for button in kinds.get("BUTTONS", {}).get("buttons") or []
+                if isinstance(button, dict) and button.get("text")
+            ],
+            quality=template.quality,
+            why=template_rules.why(template.status, template.rejected_reason),
+            turned=template.category == "MARKETING"
+            and template_rules.asked(components) == "UTILITY",
+            editable=where in template_rules.EDITABLE
+            and template.meta_id is not None
+            and title is None
+            and set(kinds) <= {"BODY", "FOOTER", "BUTTONS"},
+            cannot=template_rules.cannot_send(components),
+            told=template_rules.told(components),
+            fit=now.fit(template.name, body) if now else 0,
+            number_ids=list(number_ids),
+            updated_at=template.updated_at,
         )
 
     def number_view(row: LeadWhatsAppNumber, *, manager: bool = False) -> NumberView:
@@ -701,6 +966,22 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
             ),
         )
 
+    def limit_view(month: budget.Month) -> LimitView:
+        return LimitView(
+            rupees=month.limit,
+            used=budget.rupees(month.used),
+            near=month.near,
+            full=month.full,
+            revision=month.revision,
+        )
+
+    def cost_view(cost: int, month: budget.Month) -> CostView:
+        return CostView(
+            rupees=budget.rupees(cost),
+            left=None if month.left is None else month.left // 10_000 / 100,
+            fits=month.takes(cost),
+        )
+
     def missed_view(items: list[reach.Missed]) -> MissedView:
         return MissedView(
             days=reach.MISSED_DAYS,
@@ -721,14 +1002,16 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
         return view.model_copy(
             update={
                 "blocks": [
-                    BlockView(**asdict(block)) for block in await reach.blocks(desk.db, row)
+                    BlockView(**asdict(block))
+                    for block in await reach.blocks(desk.db, row, now=desk.now)
                 ],
                 "missed": missed_view(await reach.missed(desk.db, row, now=desk.now)),
+                "monthly_limit": limit_view(await budget.month(desk.db, row, desk.now)),
                 "test_phone": await reach.own_phone(desk.db, row, desk.viewer.person_id, country),
             }
         )
 
-    async def status_view(desk: LeadDesk) -> WhatsAppStatus:
+    async def status_view(desk: LeadDesk, *, made: tuple[str, str] | None = None) -> WhatsAppStatus:
         cfg = cloud.config()
         rows = await inbox.numbers(desk.db, desk.tenant_id)
         templates: list[LeadWhatsAppTemplate] = []
@@ -745,14 +1028,23 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
                     )
                 ).all()
             )
-        unique = {(t.waba_id, t.name, t.language): t for t in templates}
+        unique = {
+            (t.waba_id, t.name, t.language): t
+            for t in templates
+            if t.status.upper() not in template_rules.GONE
+        }
         return WhatsAppStatus(
             configured=cfg is not None,
             app_id=cfg.app_id if cfg else None,
             config_id=cfg.config_id if cfg else None,
             graph_version=cfg.graph_version if cfg else None,
             numbers=[await settings_view(desk, row) for row in rows],
-            templates=[template_view(t) for t in unique.values()],
+            templates=[
+                template_view(t, [row.id for row in rows if row.waba_id == t.waba_id])
+                for t in unique.values()
+            ],
+            business=await inbox.business_name(desk.db, rows[0]) if rows else None,
+            made=TemplateKey(name=made[0], language=made[1]) if made else None,
         )
 
     @router.get("/whatsapp/status", response_model=WhatsAppStatus, response_model_by_alias=True)
@@ -959,6 +1251,24 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
             await dispatch.change(desk, number_id, **command.model_dump())
             return await status_view(desk)
 
+    @router.put(
+        "/whatsapp/numbers/{number_id}/monthly-limit",
+        response_model=WhatsAppStatus,
+        response_model_by_alias=True,
+    )
+    async def whatsapp_monthly_limit(
+        number_id: UUID, command: LimitCommand, request: Request, response: Response
+    ) -> WhatsAppStatus:
+        async with desk_for(request, response, write=True) as desk:
+            await budget.change(
+                desk,
+                number_id,
+                limit=command.rupees,
+                revision=command.revision,
+                command_id=command.command_id,
+            )
+            return await status_view(desk)
+
     @router.get(
         "/whatsapp/numbers/{number_id}/missed",
         response_model=MissedLeadsView,
@@ -1031,9 +1341,9 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
                     (t.name, t.language): cloud.media_header(t.components or []) for t in templates
                 },
                 blanks={
-                    (t.name, t.language): cloud.placeholders(
-                        cloud.template_text(t.components or [])
-                    )
+                    (t.name, t.language): cloud.template_parts(t.components or [])
+                    if template_rules.auto_fits(t.components)
+                    else inbox.AUTO_BLANKS + 1
                     for t in templates
                 },
             )
@@ -1069,7 +1379,7 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
         cfg = whatsapp_config()
         async with desk_for(request, response, write=True) as desk:
             row = await inbox.number(desk.db, desk.tenant_id, number_id)
-            await inbox.create_template(
+            made = await inbox.create_template(
                 desk,
                 cfg,
                 cloud.Cloud(cfg),
@@ -1081,9 +1391,41 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
                 example=command.example,
                 media_id=command.media_id,
                 store=media_store,
+                parts=template_parts(command),
             )
             await desk.db.flush()
-            return await status_view(desk)
+            return await status_view(desk, made=made)
+
+    @router.put(
+        "/whatsapp/numbers/{number_id}/templates/{name}/{language}",
+        response_model=WhatsAppStatus,
+        response_model_by_alias=True,
+    )
+    async def whatsapp_edit_template(
+        number_id: UUID,
+        name: str,
+        language: str,
+        command: EditTemplate,
+        request: Request,
+        response: Response,
+    ) -> WhatsAppStatus:
+        """Correct a template and send it for review again, under the same name."""
+        cfg = whatsapp_config()
+        async with desk_for(request, response, write=True) as desk:
+            row = await inbox.number(desk.db, desk.tenant_id, number_id)
+            await inbox.edit_template(
+                desk,
+                cfg,
+                cloud.Cloud(cfg),
+                row,
+                name=name,
+                language=language,
+                category=command.category,
+                body=command.body,
+                example=command.example,
+                parts=template_parts(command),
+            )
+            return await status_view(desk, made=(name, language))
 
     @router.delete(
         "/whatsapp/numbers/{number_id}/templates/{name}",
@@ -1091,21 +1433,55 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
         response_model_by_alias=True,
     )
     async def whatsapp_delete_template(
-        number_id: UUID, name: str, request: Request, response: Response
+        number_id: UUID,
+        name: str,
+        request: Request,
+        response: Response,
+        language: str | None = Query(default=None, max_length=16),
     ) -> WhatsAppStatus:
+        """Delete one language of a template; without ``language``, all of them."""
         cfg = whatsapp_config()
         async with desk_for(request, response, write=True) as desk:
             row = await inbox.number(desk.db, desk.tenant_id, number_id)
-            await inbox.delete_template(desk, cfg, cloud.Cloud(cfg), row, name=name)
+            await inbox.delete_template(
+                desk, cfg, cloud.Cloud(cfg), row, name=name, language=language
+            )
             await desk.db.flush()
             return await status_view(desk)
 
     async def message_views(
-        desk: LeadDesk, messages: list[LeadWhatsAppMessage]
+        desk: LeadDesk,
+        messages: list[LeadWhatsAppMessage],
+        *,
+        answers: Mapping[str, LeadWhatsAppMessage] | None = None,
+        reactions: Mapping[str, Sequence[inbox.Reaction]] | None = None,
     ) -> list[MessageView]:
-        names = await desk._names(m.sent_by_person_id for m in messages)
-        return [
-            MessageView(
+        answers, reactions = answers or {}, reactions or {}
+        names = await desk._names(
+            person
+            for person in (
+                *(m.sent_by_person_id for m in messages),
+                *(m.sent_by_person_id for m in answers.values()),
+                *(one.by for row in reactions.values() for one in row),
+            )
+        )
+
+        def answered(m: LeadWhatsAppMessage) -> AnsweredView | None:
+            found = answers.get(str((m.media or {}).get(inbox.CONTEXT) or ""))
+            if found is None:
+                return None
+            return AnsweredView(
+                id=found.id,
+                text=(found.body or "")[:200] or None,
+                kind=found.kind,
+                direction="in" if found.direction == "in" else "out",
+                by=names.get(found.sent_by_person_id) if found.sent_by_person_id else None,
+            )
+
+        def view(m: LeadWhatsAppMessage) -> MessageView:
+            kept = m.media or {}
+            deleted = bool(kept.get(inbox.DELETED))
+            return MessageView(
                 id=m.id,
                 direction="in" if m.direction == "in" else "out",
                 kind=m.kind,
@@ -1116,26 +1492,141 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
                 auto=m.auto,
                 at=m.meta_time or m.created_at,
                 by=names.get(m.sent_by_person_id) if m.sent_by_person_id else None,
+                reply_to=answered(m),
+                reactions=[
+                    ReactionView(
+                        emoji=one.emoji,
+                        direction="in" if one.direction == "in" else "out",
+                        by=names.get(one.by) if one.by else None,
+                    )
+                    for one in reactions.get(m.wamid or "", ())
+                ],
+                place=PlaceView.model_validate(kept)
+                if m.kind == "location"
+                and "latitude" in kept
+                and "longitude" in kept
+                and not deleted
+                else None,
+                contacts=[ContactView.model_validate(card) for card in kept.get("contacts") or []]
+                if m.kind == "contacts" and not deleted
+                else [],
+                filename=str(kept["filename"]) if kept.get("filename") and not deleted else None,
+                # One whose own message never came says so by ``what``.
+                edited=bool(kept.get(inbox.EDITED))
+                and not deleted
+                and kept.get(cloud.ASIDE) != cloud.EDITED,
+                deleted=deleted,
+                what=str(kept[cloud.ASIDE])
+                if kept.get(cloud.ASIDE)
+                else "poll"
+                if "poll" in str(kept.get(cloud.TYPE) or "")
+                else None,
+                played=bool(kept.get(inbox.PLAYED)),
+                command_id=str(kept[inbox.COMMAND]) if kept.get(inbox.COMMAND) else None,
+                useless=reach.useless(m.status, m.error_code),
+                again=m.direction == "out"
+                and m.status == "failed"
+                and not reach.useless(m.status, m.error_code)
+                and m.lead_id is not None
+                and (
+                    m.kind in ("text", "template") or bool(kept.get("id") or kept.get("library_id"))
+                ),
             )
-            for m in messages
-        ]
 
-    async def conversation_view(desk: LeadDesk, lead_id: UUID) -> ConversationView:
-        chat = await inbox.conversation(desk, lead_id)
+        # A message sent again stands once, as the new one.
+        return [view(m) for m in messages if not (m.media or {}).get(inbox.RETRIED)]
+
+    def held_view(desk: LeadDesk, chat: inbox.Conversation, wrote: str | None) -> HeldView | None:
+        """Why nothing can go from here, so the page says it before anyone writes."""
+        if chat.lead.binned_at is not None:
+            return HeldView(key="bin", words="This lead is in the Bin. Restore it to reply.")
+        if cloud.config() is None:
+            return HeldView(key="not_ready", words="WhatsApp isn't switched on here yet.")
+        if not chat.numbers:
+            return HeldView(
+                key="disconnected",
+                words="No WhatsApp number is connected."
+                + (
+                    " Connect it in Settings."
+                    if desk.viewer.can_manage
+                    else " An owner or admin can connect it in Settings."
+                ),
+            )
+        # As ``send`` picks it: an answer goes where they wrote from.
+        to = wrote or cloud.wa_id(chat.lead.phone)
+        if to is None:
+            if any(cloud.hidden(m.wa_id) for m in chat.messages):
+                return HeldView(
+                    key="number_hidden",
+                    words="WhatsApp hides this number. Add their phone number to reply.",
+                )
+            return HeldView(key="no_phone", words="Add their phone number to write to them.")
+        found = reach.held(chat.numbers[0].config, to)
+        return HeldView(key=found[0], words=found[1]) if found else None
+
+    async def month_held(desk: LeadDesk, chat: inbox.Conversation) -> HeldView | None:
+        """The same when the number's monthly limit has no room for even one more answer."""
+        row = chat.numbers[0]
+        if budget.setting(row.config)["limit"] is None:
+            return None
+        if not (await budget.month(desk.db, row, desk.now)).full:
+            return None
+        key, words = reach.over_limit()
+        return HeldView(key=key, words=words)
+
+    async def conversation_view(
+        desk: LeadDesk, lead_id: UUID, *, before: UUID | None = None
+    ) -> ConversationView:
+        chat = await inbox.conversation(desk, lead_id, before=before)
         templates: list[TemplateView] = []
+        moment = await moments.now_for(desk, chat.lead, chat.messages)
         for row in chat.numbers[:1]:
-            templates = [template_view(t) for t in await inbox.approved_templates(desk.db, row)]
+            templates = [
+                template_view(t, [row.id], now=moment)
+                for t in await inbox.approved_templates(desk.db, row)
+                if template_rules.cannot_send(t.components) is None
+            ]
         open_now = cloud.window_open(chat.last_inbound, desk.now)
+        wrote = await inbox._wrote_from(desk.db, chat.lead) if open_now else None
+        held = held_view(desk, chat, wrote) or await month_held(desk, chat)
+        business = await inbox.business_name(desk.db, chat.numbers[0]) if chat.numbers else None
+        free = open_now and held is None and not chat.stopped
+        can = ["replies", "reactions", "files"] if free else []
+        if can and chatfile.voice_ready():
+            can.append("voice")
+        who = chat.lead.name if inbox.named(chat.lead) else chat.profile
+        name = inbox.first_name(who or "")
         return ConversationView(
             configured=cloud.config() is not None,
             connected=bool(chat.numbers),
             numbers=[number_view(row, manager=desk.viewer.can_manage) for row in chat.numbers],
-            messages=await message_views(desk, chat.messages),
+            messages=await message_views(
+                desk, chat.messages, answers=chat.answers, reactions=chat.reactions
+            ),
             window_open=open_now,
             window_closes_at=cloud.window_closes(chat.last_inbound) if open_now else None,
             opted_in=chat.opted_in,
             opt_in_how=chat.opt_in_how,
             templates=templates,
+            business=business,
+            can=can,
+            older=chat.older,
+            stopped=chat.stopped,
+            stopped_at=chat.stopped_at,
+            held=held,
+            fill=FillView(
+                name=None if name == "there" else name,
+                business=business,
+                me=desk.viewer.name,
+                when=moment.when,
+            )
+            if chat.numbers
+            else None,
+            quick=[QuickView(key=k, label=label, text=t) for k, label, t in MESSAGE_TEMPLATES]
+            if free
+            else [],
+            profile=chat.profile,
+            about=about_words(chat.lead),
         )
 
     async def team_conversation_view(
@@ -1190,14 +1681,42 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
             )
             return await team_conversation_view(desk, number_id, wa_id)
 
+    @router.post(
+        "/whatsapp/chats/{number_id}/{wa_id}/lead",
+        response_model=MadeLeadView,
+        response_model_by_alias=True,
+    )
+    async def team_whatsapp_is_a_lead(
+        number_id: UUID,
+        wa_id: WhatsAppAddress,
+        command: MakeLeadCommand,
+        request: Request,
+        response: Response,
+    ) -> MadeLeadView:
+        """Not team: this chat becomes a lead's (owners and admins)."""
+        async with desk_for(request, response, write=True) as desk:
+            lead = await inbox.treat_as_lead(desk, number_id, wa_id, command_id=command.command_id)
+            return MadeLeadView(lead_id=lead.id)
+
     @router.get(
         "/leads/{lead_id}/whatsapp", response_model=ConversationView, response_model_by_alias=True
     )
     async def lead_whatsapp(
-        lead_id: UUID, request: Request, response: Response
+        lead_id: UUID, request: Request, response: Response, before: UUID | None = None
     ) -> ConversationView:
+        """The chat; with ``before``, the page of earlier messages above that one."""
         async with desk_for(request, response) as desk:
-            return await conversation_view(desk, lead_id)
+            return await conversation_view(desk, lead_id, before=before)
+
+    async def ask_once(
+        desk: LeadDesk, lead_id: UUID, seen: UUID | None, command_id: UUID, *, ready: bool = False
+    ) -> None:
+        """AI or a colleague answered first: the sender reads that before theirs goes too."""
+        crossed = await gate.crossed(
+            desk, lead_id, "whatsapp", seen, command_id=command_id, ready=ready
+        )
+        if crossed is not None:
+            raise HTTPException(409, crossed, headers={**PRIVATE, "X-Chat-Crossed": "1"})
 
     @router.post(
         "/leads/{lead_id}/whatsapp", response_model=ConversationView, response_model_by_alias=True
@@ -1207,19 +1726,97 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
     ) -> ConversationView:
         cfg = whatsapp_config()
         async with desk_for(request, response, write=True) as desk:
+            await gate.hold(desk, lead_id)
+            if command.again is not None:
+                message = await inbox.send_again(
+                    desk,
+                    cfg,
+                    cloud.Cloud(cfg),
+                    lead_id,
+                    command.again,
+                    command_id=command.command_id,
+                    store=media_store,
+                )
+            else:
+                await ask_once(
+                    desk, lead_id, command.seen_id, command.command_id, ready=command.ready
+                )
+                message = await inbox.send(
+                    desk,
+                    cfg,
+                    cloud.Cloud(cfg),
+                    lead_id,
+                    command_id=command.command_id,
+                    number_id=command.number_id,
+                    body=command.text,
+                    template=command.template,
+                    language=command.language,
+                    values=command.values,
+                    media_id=command.media_id,
+                    store=media_store,
+                    reply_to=await inbox.answered(desk, lead_id, command.reply_to_id),
+                )
+            await desk.db.flush()
+            view = await conversation_view(desk, lead_id)
+            if message.status == "failed":
+                response.headers["X-WhatsApp-Error"] = "1"
+            return view
+
+    @router.post(
+        "/leads/{lead_id}/whatsapp/file",
+        response_model=ConversationView,
+        response_model_by_alias=True,
+    )
+    async def lead_whatsapp_file(
+        lead_id: UUID,
+        request: Request,
+        response: Response,
+        command_id: Annotated[UUID, Query(alias="commandId")],
+        filename: Annotated[str, Query(max_length=200)] = "",
+        voice: bool = False,
+        reply_to_id: Annotated[UUID | None, Query(alias="replyToId")] = None,
+        number_id: Annotated[UUID | None, Query(alias="numberId")] = None,
+        seen_id: Annotated[UUID | None, Query(alias="seenId")] = None,
+    ) -> ConversationView:
+        """Send one file from this person's phone to this chat: the request body is the file,
+        its caption the ``x-caption`` header (percent-encoded). It joins no shared list and
+        isn't kept here."""
+        cfg = whatsapp_config()
+        caption = unquote(request.headers.get("x-caption", "")).strip()
+        async with desk_for(request, response) as desk:
+            # May they write here at all? Asked before the file travels.
+            await inbox._lead(desk, lead_id)
+        raw = bytearray()
+        async for chunk in request.stream():
+            if len(raw) + len(chunk) > chatfile.MOST:
+                raise HTTPException(413, "Send a file under 16 MB.", headers=PRIVATE)
+            raw.extend(chunk)
+        try:
+            if voice:
+                sound = await asyncio.to_thread(chatfile.voice_note, bytes(raw))
+                upload = chatfile.PhoneFile(
+                    "audio", "audio/ogg", "voice-note.ogg", sound, voice=True
+                )
+            else:
+                upload = chatfile.identify(bytes(raw), filename)
+        except DeskError as error:
+            raise HTTPException(error.status, str(error), headers=PRIVATE) from None
+        async with desk_for(request, response, write=True) as desk:
+            await gate.hold(desk, lead_id)
+            await ask_once(desk, lead_id, seen_id, command_id)
             message = await inbox.send(
                 desk,
                 cfg,
                 cloud.Cloud(cfg),
                 lead_id,
-                command_id=command.command_id,
-                number_id=command.number_id,
-                body=command.text,
-                template=command.template,
-                language=command.language,
-                values=command.values,
-                media_id=command.media_id,
-                store=media_store,
+                command_id=command_id,
+                number_id=number_id,
+                body=caption or None,
+                template=None,
+                language=None,
+                values=(),
+                upload=upload,
+                reply_to=await inbox.answered(desk, lead_id, reply_to_id),
             )
             await desk.db.flush()
             view = await conversation_view(desk, lead_id)
@@ -1227,11 +1824,41 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
                 response.headers["X-WhatsApp-Error"] = "1"
             return view
 
-    async def bulk_whatsapp(
-        desk: LeadDesk, command: BulkWhatsAppCommand, *, send: bool
-    ) -> BulkWhatsAppView:
-        desk._require_manager()
+    @router.post(
+        "/leads/{lead_id}/whatsapp/messages/{message_id}/reaction",
+        response_model=ConversationView,
+        response_model_by_alias=True,
+    )
+    async def lead_whatsapp_reaction(
+        lead_id: UUID,
+        message_id: UUID,
+        command: ReactCommand,
+        request: Request,
+        response: Response,
+    ) -> ConversationView:
+        """React to one message; an empty emoji takes ours back."""
         cfg = whatsapp_config()
+        async with desk_for(request, response, write=True) as desk:
+            message = await inbox.react(
+                desk,
+                cfg,
+                cloud.Cloud(cfg),
+                lead_id,
+                message_id,
+                command_id=command.command_id,
+                emoji=command.emoji,
+            )
+            view = await conversation_view(desk, lead_id)
+            if message.status == "failed":
+                response.headers["X-WhatsApp-Error"] = "1"
+            return view
+
+    async def bulk_whatsapp(
+        desk: LeadDesk, command: BulkWhatsAppCommand
+    ) -> tuple[LeadWhatsAppNumber, list[UUID], BulkWhatsAppView]:
+        """The number it goes from, who gets it, and that as the page shows it."""
+        desk._require_manager()
+        whatsapp_config()
         rows = await inbox.numbers(desk.db, desk.tenant_id)
         row = next((r for r in rows if command.number_id in (None, r.id)), None)
         if row is None:
@@ -1240,49 +1867,50 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
         chosen = approved.get((command.template, command.language))
         if chosen is None:
             raise DeskError(422, "Pick an approved template.")
-        text = cloud.template_text(chosen.components)
-        needed = cloud.placeholders(text)
-        if len([value for value in command.values if value.strip()]) < needed:
+        if (cannot := template_rules.cannot_send(chosen.components)) is not None:
+            raise DeskError(422, cannot)
+        needed = cloud.template_parts(chosen.components)
+        if len([value for value in command.values[:needed] if value.strip()]) < needed:
             raise DeskError(422, f"Fill in all {needed} parts of the template.")
+        header = cloud.media_header(chosen.components)
+        if header is not None:
+            if command.media_id is None:
+                raise DeskError(422, f"This template sends a {header}: pick the file.")
+            file = await wa_media.one(desk.db, desk.tenant_id, command.media_id)
+            if file.kind != header:
+                raise DeskError(422, f"This template sends a {header}: pick a {header}.")
+        elif command.media_id is not None:
+            raise DeskError(422, "This template has no file: send the file in the chat.")
         ready, skipped = await inbox.bulk_plan(desk, row, command.lead_ids)
-        view = BulkWhatsAppView(
-            ready=len(ready),
-            skipped=[
-                SkipView(reason=key, words=inbox.SKIP_WORDS[key], count=count)
-                for key, count in skipped.items()
-            ],
-            text=cloud.fill(text, command.values[:needed]),
-            limit=inbox.BULK_LIMIT,
-        )
-        if not send:
-            return view
-        if command.command_id is None:
-            raise DeskError(422, "That send can't be told apart from another. Try again.")
-        if len(ready) > inbox.BULK_LIMIT:
-            raise DeskError(422, f"Send to {inbox.BULK_LIMIT} leads or fewer at a time.")
-        if command.confirm != len(ready):
-            raise DeskError(409, "Who gets it changed since you checked. Check again.")
-        api = cloud.Cloud(cfg)
-        sent = failed = 0
-        for lead in ready:
-            message = await inbox.send(
-                desk,
-                cfg,
-                api,
-                lead.id,
-                command_id=uuid5(command.command_id, str(lead.id)),
-                number_id=row.id,
-                body=None,
-                template=command.template,
-                language=command.language,
-                values=inbox.bulk_values(command.values[:needed], lead),
+        # A send that broke off goes on: who has theirs already costs nothing more.
+        reached = (
+            await inbox.bulk_reached(
+                desk.db, desk.tenant_id, command.command_id, [lead.id for lead in ready]
             )
-            if message.status == "failed":
-                failed += 1
-            else:
-                sent += 1
-        await desk.db.flush()
-        return view.model_copy(update={"sent": sent, "failed": failed})
+            if command.command_id is not None
+            else {}
+        )
+        cost = await budget.template_cost(
+            desk.db,
+            row,
+            command.template,
+            command.language,
+            [cloud.wa_id(lead.phone) or "" for lead in ready if lead.id not in reached],
+        )
+        return (
+            row,
+            [lead.id for lead in ready],
+            BulkWhatsAppView(
+                ready=len(ready),
+                skipped=[
+                    SkipView(reason=key, words=inbox.SKIP_WORDS[key], count=count)
+                    for key, count in skipped.items()
+                ],
+                text=cloud.fill(cloud.template_text(chosen.components), command.values[:needed]),
+                limit=inbox.BULK_LIMIT,
+                cost=cost_view(cost, await budget.month(desk.db, row, desk.now)),
+            ),
+        )
 
     @router.post(
         "/leads/bulk-whatsapp/preview",
@@ -1294,7 +1922,7 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
     ) -> BulkWhatsAppView:
         """Who one template would reach, and who is skipped and why. Sends nothing."""
         async with desk_for(request, response) as desk:
-            return await bulk_whatsapp(desk, command, send=False)
+            return (await bulk_whatsapp(desk, command))[2]
 
     @router.post(
         "/leads/bulk-whatsapp", response_model=BulkWhatsAppView, response_model_by_alias=True
@@ -1302,9 +1930,72 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
     async def bulk_whatsapp_send(
         command: BulkWhatsAppCommand, request: Request, response: Response
     ) -> BulkWhatsAppView:
-        """Send one approved template to every lead who said yes to WhatsApp."""
+        """Send one approved template to every lead who said yes to WhatsApp. Each person's
+        message is kept by itself, before it leaves and after: whatever breaks in between,
+        what went out is on record, and the same command again goes on where it stopped."""
         async with desk_for(request, response, write=True) as desk:
-            return await bulk_whatsapp(desk, command, send=True)
+            row, ready, view = await bulk_whatsapp(desk, command)
+            if command.command_id is None:
+                raise DeskError(422, "That send can't be told apart from another. Try again.")
+            reached = await inbox.bulk_reached(
+                desk.db, desk.tenant_id, command.command_id, command.lead_ids
+            )
+            rest = [lead_id for lead_id in ready if lead_id not in reached]
+            if len(reached) + len(rest) > inbox.BULK_LIMIT:
+                raise DeskError(422, f"Send to {inbox.BULK_LIMIT} leads or fewer at a time.")
+            # The send quotes the count the person saw. Trying again without a new check may
+            # find fewer (someone wrote STOP), never more.
+            if command.confirm != len(ready) and not (
+                reached and len(reached) + len(rest) <= (command.confirm or 0)
+            ):
+                raise DeskError(409, "Who gets it changed since you checked. Check again.")
+            if view.cost is not None and not view.cost.fits:
+                raise DeskError(
+                    409,
+                    "This costs more than is left under this month's WhatsApp limit."
+                    " Choose fewer people or raise the limit.",
+                )
+            viewer, number_id = desk.viewer, row.id
+            business = await inbox.business_name(desk.db, row)
+        cfg = whatsapp_config()
+        api = cloud.Cloud(cfg)
+        for lead_id in rest:
+            async with ctx.sessions() as database:
+                own = LeadDesk(database, viewer)
+                try:
+                    lead = await own._lead(lead_id)
+                    await inbox.send(
+                        own,
+                        cfg,
+                        api,
+                        lead_id,
+                        command_id=uuid5(command.command_id, str(lead_id)),
+                        number_id=number_id,
+                        body=None,
+                        template=command.template,
+                        language=command.language,
+                        values=inbox.bulk_values(command.values, lead, business),
+                        media_id=command.media_id,
+                        store=media_store,
+                        before=inbox._saved_first(database.commit),
+                        message_id=inbox.bulk_message_id(command.command_id, lead_id),
+                    )
+                    await database.commit()
+                except (DeskError, IntegrityError, budget.LimitReached):
+                    # Held since the check, the month has no room left for this one, or
+                    # another tap of the same send has them.
+                    await database.rollback()
+        async with ctx.sessions() as database:
+            told = await inbox.bulk_reached(
+                database, viewer.tenant_id, command.command_id, command.lead_ids
+            )
+        came_of_it = list(told.values())
+        return view.model_copy(
+            update={
+                **{word: came_of_it.count(word) for word in ("sent", "failed", "unsure")},
+                "held": sum(lead_id not in told for lead_id in rest),
+            }
+        )
 
     @router.post(
         "/leads/{lead_id}/whatsapp/opt-in",
@@ -1383,9 +2074,15 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
             )
 
     @router.get("/chats", response_model=ChatsView, response_model_by_alias=True)
-    async def chats(request: Request, response: Response) -> ChatsView:
+    async def chats(
+        request: Request,
+        response: Response,
+        days: Annotated[int, Query(ge=30, le=365)] = 30,
+    ) -> ChatsView:
         """WhatsApp, Messenger and Instagram conversations together (the Chats screen):
-        waiting ones first, then newest. A seller sees only the leads they own."""
+        the ones that wait for a person first, then what the AI is answering, then the
+        newest. A seller sees only the leads they own. ``days`` reaches further back, for
+        older chats."""
         async with desk_for(request, response) as desk:
             _, config = await desk.settings()
             target = sla.read(config)
@@ -1415,13 +2112,21 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
                     owner_id=thread.owner_id,
                     owner_name=thread.owner_name,
                     not_lead=thread.not_lead,
-                    wa_id=thread.wa_id if thread.team_chat else None,
+                    # Nobody's lead, also when they never answered: the chat still opens.
+                    wa_id=None if thread.lead_id else thread.wa_id,
                     binned=thread.binned,
+                    phone=cloud.e164(thread.wa_id) if thread.lead_id else None,
+                    profile=thread.profile,
+                    last_id=thread.message_id,
+                    last_error=thread.last_error,
                     unread=None
                     if thread.team_chat
-                    else unread_for("whatsapp", thread.number_id, thread.lead_id),
+                    else sum(
+                        unread_for("whatsapp", account, thread.lead_id)
+                        for account in thread.accounts
+                    ),
                 )
-                for thread in await inbox.inbox(desk)
+                for thread in await inbox.inbox(desk, days=days)
             ]
             rows += [
                 ChatThreadView(
@@ -1446,9 +2151,19 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
                     binned=thread.binned,
                     unread=unread_for(thread.channel, thread.account_id, thread.lead_id),
                 )
-                for thread in await social_inbox.inbox(desk)
+                for thread in await social_inbox.inbox(desk, days=days)
             ]
-            rows.sort(key=lambda row: (not row.waiting, -row.last_at.timestamp()))
+            stand = await waiting.turns(
+                desk, {(row.lead_id, row.channel) for row in rows if row.lead_id}, days=days
+            )
+            for row in rows:
+                turn = stand.get((row.lead_id, row.channel)) if row.lead_id else None
+                if row.lead_id is None:
+                    continue  # nobody's lead: the chat's own last word says it
+                row.turn = None if row.binned else turn
+                row.waiting = row.turn is not None and row.turn.state in waiting.NEEDS_A_PERSON
+                row.waiting_since = row.turn.waiting_since if row.turn is not None else None
+            rows.sort(key=waiting.order)
             return ChatsView(
                 generated_at=desk.now,
                 sla=ChatsSla(on=bool(target.on), minutes=int(target.minutes)),
@@ -1677,6 +2392,9 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
             per_minute=campaign.per_minute,
             created_at=campaign.created_at,
             ended_at=campaign.ended_at,
+            paused_why=budget.REACHED
+            if (campaign.audience or {}).get(wa_campaigns.PAUSED_BY) == "budget"
+            else None,
             numbers=CampaignNumbers(
                 people=counted["people"], reasons=counted["reasons"], **counted["messages"]
             ),
@@ -1733,6 +2451,7 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
                     for key, n in found.skipped.items()
                 ],
                 limit=wa_campaigns.BROADCAST_LIMIT,
+                cost=cost_view(found.cost, found.month) if found.month is not None else None,
             )
 
     @router.post(

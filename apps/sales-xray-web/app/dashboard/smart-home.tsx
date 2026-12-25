@@ -19,7 +19,9 @@ import { Check, ChevronRight, Phone } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { Slide } from "../ui/one/one";
 import styles from "./smart-home.module.css";
+import { useWideHome } from "./wide-home";
 
 export type CounterTone = "teal" | "amber" | "indigo" | "slate";
 
@@ -35,6 +37,8 @@ export function SmartCounter({
   unknown = false,
   href,
   marks,
+  flag,
+  zero = false,
 }: {
   /** Names the tile for its tests and its probes: data-card. */
   id: string;
@@ -50,6 +54,11 @@ export function SmartCounter({
   href: string;
   /** Under the caption, e.g. TaskMarks. */
   marks?: ReactNode;
+  /** On a phone, beside the number: what is late ("1 late"). The caption says
+   *  it for a screen reader. */
+  flag?: string | null;
+  /** The number is nought: it keeps its place and goes quiet on a phone. */
+  zero?: boolean;
 }) {
   // A tile that opens its list says so with a chevron after its number (the
   // 13 Nov 2026 meeting: what is tappable must look tappable; seller Flow 1,
@@ -65,12 +74,20 @@ export function SmartCounter({
         className={styles.value}
         aria-busy={(!unknown && value == null) || undefined}
         data-unknown={unknown || undefined}
+        data-zero={zero || undefined}
       >
         {unknown ? "–" : value == null ? " " : value}
         {unknown || value == null ? null : <Go />}
       </strong>
       <span className={styles.note}>{note}</span>
-      {marks ? <span className={styles.marks}>{marks}</span> : null}
+      {marks ? (
+        <span className={styles.marks} data-marks="">
+          {marks}
+        </span>
+      ) : null}
+      {flag ? (
+        <span className={styles.flag} data-flag={flag} aria-hidden="true" />
+      ) : null}
     </>
   );
   return unknown ? (
@@ -262,6 +279,7 @@ export function TodayRow({
   done = false,
   title,
   extra,
+  echo = false,
   now,
 }: {
   mark: ReactNode;
@@ -272,9 +290,12 @@ export function TodayRow({
   title: ReactNode;
   /** After the chips: the lead's name, a note. */
   extra?: ReactNode;
+  /** The note only says the title again: a phone leaves it out. */
+  echo?: boolean;
   /** Today, for the time's day; the clock's own by default. */
   now?: Date;
 }) {
+  const wide = useWideHome();
   return (
     <div
       className={styles.row}
@@ -287,7 +308,10 @@ export function TodayRow({
         {mark}
       </span>
       <span className={styles.words} data-col="title">
-        <span className={styles.title}>{title}</span>
+        {/* A phone's rows keep one height: a long name slides. */}
+        <span className={styles.title}>
+          {wide ? title : <Slide>{title}</Slide>}
+        </span>
         <span className={styles.chips}>
           <span
             className={styles.time}
@@ -300,7 +324,11 @@ export function TodayRow({
             {KIND_WORDS[kind]}
           </span>
           {late ? <span className={styles.late}>Late</span> : null}
-          {extra ? <span className={styles.extra}>{extra}</span> : null}
+          {extra ? (
+            <span className={styles.extra} data-echo={echo || undefined}>
+              {extra}
+            </span>
+          ) : null}
         </span>
       </span>
     </div>
@@ -354,6 +382,8 @@ export type DoneFigure = {
   share?: number | null;
 };
 
+const isZero = ({ value }: DoneFigure) => value === 0 || value === "0 min";
+
 /** A figure's words: its numbers at the figure's size, its units ("min",
  *  "h") a step smaller, so "4 min" and "4" stand alike. */
 function FigureWords({ value }: { value: ReactNode }) {
@@ -395,6 +425,8 @@ export function DoneToday({
   /** Under the numbers: a quiet line. */
   children?: ReactNode;
 }) {
+  // Four noughts say one thing: on a phone one line says it, in their room.
+  const none = !useWideHome() && figures.every(isZero);
   return (
     <section className={styles.card} aria-labelledby={id}>
       <div className={styles.cardHead}>
@@ -402,13 +434,15 @@ export function DoneToday({
         {end}
       </div>
       {note ? <p className={styles.doneNote}>{note}</p> : null}
-      <ul className={styles.done}>
+      {none ? <p className={styles.doneNone}>No calls yet today</p> : null}
+      <ul className={styles.done} hidden={none}>
         {figures.map((figure) => (
           <li key={figure.key}>
             <Link
               data-sx-feature="home_smart_link_open"
               href={figure.href}
               data-done={figure.key}
+              data-zero={isZero(figure) || undefined}
             >
               <span className={styles.doneLabel}>
                 <Words text={figure.label} end={<Go />} />
@@ -421,7 +455,10 @@ export function DoneToday({
                   <FigureWords value={figure.value} />
                 )}
                 {figure.value != null && figure.of != null ? (
-                  <span className={styles.doneUnit}>{` of ${figure.of}`}</span>
+                  <span
+                    className={styles.doneUnit}
+                    data-of=""
+                  >{` of ${figure.of}`}</span>
                 ) : null}
               </strong>
             </Link>

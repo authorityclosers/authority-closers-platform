@@ -392,3 +392,154 @@ def test_an_app_number_asks_meta_for_its_contacts_and_history() -> None:
     asyncio.run(_api(handler).sync_app_data("10001", TOKEN, "history"))
     assert seen[0].url.path == "/v23.0/10001/smb_app_data"
     assert json.loads(seen[0].content) == {"messaging_product": "whatsapp", "sync_type": "history"}
+
+
+def _in(*messages: dict, contacts: list[dict] | None = None) -> cloud.Delivery:
+    value = {
+        "metadata": {"phone_number_id": "10001"},
+        "contacts": contacts or [],
+        "messages": [{"timestamp": "1800000000", **message} for message in messages],
+    }
+    return cloud.parse(
+        {
+            "object": "whatsapp_business_account",
+            "entry": [{"id": "5", "changes": [{"field": "messages", "value": value}]}],
+        }
+    )
+
+
+def test_somebody_without_a_number_is_kept_under_the_same_digits_each_time() -> None:
+    contacts = [{"user_id": "IN.12ab", "profile": {"username": "asha.fictional"}}]
+    text = {"type": "text", "text": {"body": "Hello"}}
+    found = _in(
+        {"id": "wamid.1", "from_user_id": "IN.12ab", **text},
+        {"id": "wamid.2", "from_user_id": "IN.12ab", **text},
+        {"id": "wamid.3", "from_user_id": "IN.99zz", **text},
+        {"id": "wamid.4", "from": "919876543210", "from_user_id": "IN.12ab", **text},
+        {"id": "wamid.5", **text},
+        contacts=contacts,
+    ).inbound
+    assert [m.wamid for m in found] == [f"wamid.{n}" for n in range(1, 6)]
+    first, again, other, numbered, beside = found
+    # The last one is said only beside the message.
+    assert first.wa_id == again.wa_id == beside.wa_id != other.wa_id
+    assert _in({"id": "wamid.6", **text}).inbound == []
+    assert cloud.WA_ID.fullmatch(first.wa_id) and cloud.hidden(first.wa_id)
+    assert (first.user_id, first.profile_name) == ("IN.12ab", "asha.fictional")
+    assert (numbered.wa_id, numbered.user_id) == ("919876543210", "IN.12ab")
+    assert not cloud.hidden(numbered.wa_id)
+
+
+def test_a_tapped_button_keeps_its_id() -> None:
+    found = _in(
+        {
+            "id": "wamid.1",
+            "from": "919876543210",
+            "type": "interactive",
+            "interactive": {"type": "button_reply", "button_reply": {"id": "stop", "title": "No"}},
+        },
+        {
+            "id": "wamid.2",
+            "from": "919876543210",
+            "type": "button",
+            "button": {"payload": "more", "text": "Tell me more"},
+        },
+    ).inbound
+    assert [(m.body, m.media) for m in found] == [
+        ("No", {"choice": "stop"}),
+        ("Tell me more", {"choice": "more"}),
+    ]
+
+
+def test_edits_and_deletes_name_their_message_and_forms_and_orders_have_words() -> None:
+    who = {"from": "919876543210"}
+    delivery = _in(
+        {
+            **who,
+            "id": "wamid.E",
+            "type": "edit",
+            "edit": {
+                "original_message_id": "wamid.1",
+                "message": {"type": "text", "text": {"body": "3 BHK"}},
+            },
+        },
+        {**who, "id": "wamid.D", "type": "revoke", "revoke": {"original_message_id": "wamid.2"}},
+        {
+            **who,
+            "id": "wamid.F",
+            "type": "interactive",
+            "interactive": {
+                "type": "nfm_reply",
+                "nfm_reply": {
+                    "name": "flow",
+                    "body": "Sent",
+                    "response_json": '{"visit_day": "Monday", "rooms": ["2", "3"],'
+                    ' "flow_token": "x"}',
+                },
+            },
+        },
+        {
+            **who,
+            "id": "wamid.O",
+            "type": "order",
+            "order": {
+                "text": "By Friday",
+                "product_items": [
+                    {
+                        "product_retailer_id": "CHAIR-1",
+                        "quantity": 2,
+                        "item_price": 500,
+                        "currency": "INR",
+                    }
+                ],
+            },
+        },
+        {**who, "id": "wamid.X", "type": "revoke", "revoke": {}},
+    )
+    assert [(c.wamid, c.deleted, c.body) for c in delivery.changes] == [
+        ("wamid.1", False, "3 BHK"),
+        ("wamid.2", True, None),
+    ]
+    assert [(m.wamid, m.body, (m.media or {})["aside"]) for m in delivery.inbound] == [
+        ("wamid.F", "Visit day: Monday\nRooms: 2, 3", "form"),
+        ("wamid.O", "2 × CHAIR-1, ₹500\nBy Friday", "order"),
+        # One that doesn't name its message is still shown.
+        ("wamid.X", None, "unshown"),
+    ]
+
+
+def test_what_whatsapp_does_not_pass_on_keeps_only_its_name() -> None:
+    who = {"from": "919876543210"}
+    unnamed = [{"code": 131051, "title": "Message type unknown"}]
+    found = _in(
+        {**who, "id": "wamid.1", "type": "unsupported", "errors": unnamed},
+        {**who, "id": "wamid.2", "type": "unsupported", "unsupported": {"type": "edit"}},
+        {**who, "id": "wamid.3", "type": "unsupported", "unsupported": {"type": "poll_creation"}},
+        {**who, "id": "wamid.4", "type": "poll", "poll": {"name": "Which day?"}},
+        {**who, "id": "wamid.5", "type": "+91 98765"},
+    ).inbound
+    assert [(m.kind, m.body, m.media) for m in found] == [
+        ("unsupported", None, {"aside": "unshown", "type": "unsupported"}),
+        ("unsupported", None, {"aside": "unshown", "type": "edit"}),
+        ("unsupported", None, {"type": "poll_creation"}),
+        ("unsupported", None, {"type": "poll"}),
+        ("unsupported", None, {"aside": "unshown", "type": "unknown"}),
+    ]
+
+
+def test_a_recording_goes_as_a_voice_note_and_a_sound_file_does_not() -> None:
+    seen: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(json.loads(request.content))
+        return httpx.Response(200, json={"messages": [{"id": "wamid.V1"}]})
+
+    async def go() -> None:
+        api = _api(handler)
+        for voice in (True, False):
+            await api.send_media(
+                "10001", TOKEN, to="919876543210", kind="audio", media_id="77", voice=voice
+            )
+
+    asyncio.run(go())
+    assert [one["audio"] for one in seen] == [{"id": "77", "voice": True}, {"id": "77"}]

@@ -134,6 +134,38 @@ it("doesn't make a second change when the same one is saved again while it waits
   expect(unsentWrites().map((item) => item.id)).toEqual(["c-1", "c-3"]);
 });
 
+it("sends a price after the answer that waits, and back to an earlier one last", async () => {
+  const fetchMock = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+  vi.stubGlobal("fetch", fetchMock);
+  const url = `/v1/lead-desk/leads/${LEAD}/price`;
+  const price = (id: string, amount: number) => ({
+    ...post(id),
+    body: JSON.stringify({ command_id: id, said: "quoted", amount }),
+  });
+  await sendWrite(DISPOSE, post("c-1"));
+  await sendWrite(url, price("c-2", 200_000));
+  // The same tapped again is the same change.
+  await sendWrite(url, price("c-3", 200_000));
+  await sendWrite(url, price("c-4", 250_000));
+  await sendWrite(url, price("c-5", 200_000));
+  expect(unsentWrites().map((item) => [item.id, item.label])).toEqual([
+    ["c-1", "A call result"],
+    ["c-2", "A price"],
+    ["c-4", "A price"],
+    ["c-5", "A price"],
+  ]);
+  const sent = vi.fn().mockImplementation(async () => ok());
+  vi.stubGlobal("fetch", sent);
+  await replayWrites({ force: true });
+  expect(sentBodies(sent).map((body) => body.command_id)).toEqual([
+    "c-1",
+    "c-2",
+    "c-4",
+    "c-5",
+  ]);
+  expect(unsentWrites()).toEqual([]);
+});
+
 it("holds a change the server refuses when sent again, never forcing it", async () => {
   vi.stubGlobal(
     "fetch",

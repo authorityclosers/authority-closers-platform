@@ -137,6 +137,7 @@ describe("the rows", () => {
 describe("Phone & alerts", () => {
   const prefs = {
     new_enquiry: true,
+    chats: true,
     follow_up_due: true,
     missed_follow_up: true,
     team_alerts: true,
@@ -168,6 +169,9 @@ describe("Phone & alerts", () => {
       path: "/v1/lead-desk/notifications",
       body: { missed_follow_up: false },
     });
+    // Chats are heard on their own, whatever New enquiry says.
+    await act(async () => named("Chats")!.click());
+    expect(sent.at(-1)?.body).toMatchObject({ chats: false });
     const early = host.querySelectorAll<HTMLElement>('[role="radio"]')[1]!;
     await act(async () => early.click());
     expect(sent.at(-1)).toMatchObject({

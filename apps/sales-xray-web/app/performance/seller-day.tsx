@@ -13,6 +13,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { indiaToday, shiftDay } from "../dashboard/home-day";
 import { BreakRow } from "../dashboard/home-today";
 import { deskRequest } from "../leads/leads-client";
+import { useOnPhone } from "../ui/desk";
 import { Sheet } from "../ui/sheet";
 import type { SellerEffort } from "./performance-client";
 import styles from "./performance.module.css";
@@ -34,6 +35,12 @@ export type DayItem = {
 };
 
 const CLOCK = new Intl.DateTimeFormat("en-US", {
+  hour: "numeric",
+  minute: "2-digit",
+  timeZone: "Asia/Kolkata",
+});
+/** A phone writes "1:28 am", as its other pages do. */
+const PHONE_CLOCK = new Intl.DateTimeFormat("en-IN", {
   hour: "numeric",
   minute: "2-digit",
   timeZone: "Asia/Kolkata",
@@ -70,6 +77,7 @@ export function SellerDay({
   /** Their work and red flags, above the day. */
   children?: ReactNode;
 }) {
+  const clock = useOnPhone() ? PHONE_CLOCK : CLOCK;
   // Keyed by the seller (performance-view.tsx): a new seller starts empty.
   const [items, setItems] = useState<DayItem[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -138,7 +146,7 @@ export function SellerDay({
             ) : entry.item ? (
               <li key={entry.item.event_id}>
                 <time dateTime={entry.at}>
-                  {CLOCK.format(new Date(entry.at))}
+                  {clock.format(new Date(entry.at))}
                 </time>
                 <span>
                   <strong>{entry.item.lead_name}</strong>{" "}

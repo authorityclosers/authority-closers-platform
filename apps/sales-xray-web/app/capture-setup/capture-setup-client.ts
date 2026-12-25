@@ -88,6 +88,8 @@ export type CaptureTeamDevice = Readonly<{
   name: string;
   recording: CaptureRecording | null;
   call_log_off: boolean;
+  /** This phone runs an older app than its store has. Absent from an older server. */
+  update_app?: boolean;
   capture_health?: {
     state: RecordingHealthState;
     cause: string;

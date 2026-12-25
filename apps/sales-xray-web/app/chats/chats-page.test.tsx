@@ -5,7 +5,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { WorkspaceAccessValue } from "../workspace-access";
 import { ChatsRoute } from "./chats-page";
 import { resetChatsStore } from "./chats-store";
+import { resetOutbox } from "./outbox";
 
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn(), back: vi.fn() }),
+}));
 const mocks = vi.hoisted(() => ({
   access: null as WorkspaceAccessValue | null,
 }));
@@ -171,6 +175,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await act(async () => root.unmount());
+  resetOutbox();
   host.remove();
   localStorage.clear();
   vi.unstubAllGlobals();
@@ -184,12 +189,12 @@ const settle = async () => {
     });
 };
 
-it("lists chats waiting first with the channel, unread dot and reply clock", async () => {
+it("lists the newest chat first with its channel, unread dot and reply clock", async () => {
   await act(async () => root.render(<ChatsRoute />));
   await settle();
   const rows = [
     ...host.querySelectorAll<HTMLButtonElement>(
-      "ul[aria-label='Chats'] button",
+      "ul[aria-label='Chats'] button[data-row-key]",
     ),
   ];
   expect(rows.map((row) => row.querySelector("strong")?.textContent)).toEqual([
@@ -198,7 +203,7 @@ it("lists chats waiting first with the channel, unread dot and reply clock", asy
   ]);
   expect(rows[0].hasAttribute("data-unread")).toBe(true);
   expect(rows[0].textContent).toContain("A photo, file or sticker");
-  expect(rows[0].textContent).toContain("4 min");
+  expect(rows[0].textContent).toContain("Unread");
   expect(rows[1].hasAttribute("data-unread")).toBe(false);
   // A seller sees their own chats only: no Mine / Unassigned switch.
   expect(
@@ -270,7 +275,7 @@ it("says plainly why a closed chat can't be answered", async () => {
   await act(async () => root.render(<ChatsRoute />));
   await settle();
   const chat = host.querySelector("section[aria-label^='Chat']")!;
-  expect(chat.textContent).toContain("more than 24 hours old");
+  expect(chat.textContent).toContain("You can answer when they write again.");
   expect(chat.querySelector("textarea")).toBeNull();
 });
 
@@ -367,6 +372,10 @@ it.each([true, false])(
     expect(chat.textContent).toContain("We are open tomorrow.");
     expect(chat.textContent).toContain("Are you open?");
     expect(chat.querySelector("header button[aria-pressed]")).toBeNull();
+    // Only who may change the Not leads list is offered a way out.
+    expect(
+      chat.querySelector('[data-sx-feature="chats_thread_menu"]'),
+    ).toBeNull();
 
     const box = chat.querySelector<HTMLTextAreaElement>(
       'textarea[aria-label="Write a reply"]',
@@ -374,7 +383,7 @@ it.each([true, false])(
     if (!windowOpen) {
       expect(box).toBeNull();
       expect(chat.textContent).toContain(
-        "you can answer when they write again",
+        "You can answer when they write again.",
       );
       return;
     }

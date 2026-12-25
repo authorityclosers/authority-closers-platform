@@ -2,7 +2,10 @@
 
 - ``/ai-replies/settings``: off, suggest or auto, the channels, price answers, and the
   business profile the AI answers from (owners and admins).
-- ``/leads/{id}/ai``: this lead's AI state (mode, channels, recent hand-offs).
+- ``/leads/{id}/ai``: this lead's AI state (mode, channels, recent hand-offs, and whose chat
+  it is on each channel); ``/leads/{id}/ai-turn``: "Take over" and "Give to AI";
+  ``/leads/{id}/chat-answer``: one tap on what waits, checked again here.
+- ``/chats/here``: where a person is in the app, and which chats need them.
 - ``/leads/{id}/ai-draft``: ask for a draft (suggest). What the rules settle comes back
   at once; anything else is queued for the AI replies runner, and
   ``/leads/{id}/ai-draft/{reply_id}`` says when the draft is ready, or why a person
@@ -26,6 +29,7 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -35,16 +39,35 @@ from ac_platform.http.auth import require_safe_origin
 from ac_platform.http.routes import RouteContext
 from ac_platform.identity.models import Person
 from ac_platform.kernel.errors import DomainError
-from ac_platform.lead_desk.ai_replies import admin_settings, rules, runner, service
-from ac_platform.lead_desk.models import LeadAiReply, LeadDeskSettings
+from ac_platform.lead_desk import chat_push
+from ac_platform.lead_desk.ai_replies import (
+    admin_settings,
+    answers,
+    brain,
+    gate,
+    here,
+    rules,
+    runner,
+    service,
+    turns,
+)
+from ac_platform.lead_desk.ai_replies.turns import (
+    FollowUpView,
+    MeanwhileView,
+    ReadyView,
+    TurnView,
+)
+from ac_platform.lead_desk.models import Lead, LeadAiReply, LeadDeskSettings
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer, person_name
 from ac_platform.tenancy.models import Membership, Organisation
 
 PRIVATE = {"Cache-Control": "private, no-store", "Vary": "Cookie"}
 NO_STORE = {"Cache-Control": "no-store"}
 WORDS: dict[str, str] = {
+    "not_interested": "They said they don't need this.",
     "human": "They asked for a person.",
     "complaint": "It sounds like a complaint.",
+    "payment": "They wrote about a payment.",
     "price": "They're asking about price.",
     "discount": "They want a better price.",
     "unsure": "The answer isn't in your business profile.",
@@ -54,9 +77,16 @@ WORDS: dict[str, str] = {
     "window": "It's more than 24 hours since their last message.",
     "no_profile": "Add your business profile in Settings → Integrations → AI replies.",
     "blocked_reply": "The draft said something your profile doesn't, so it wasn't used.",
+    "repeated": "They sent the same words three times.",
+    "late": "Their message waited too long for AI.",
+    "chat_cap": "AI wrote enough in this chat today.",
     "budget": "AI replies are paused for now.",
     "off": "AI replies are switched off for now.",
     "failed": "The AI couldn't answer just now.",
+    "child": "They may be under eighteen.",
+    "private": "It's about health or the law.",
+    "papers": "It's about ID papers.",
+    "switched": "AI answers were switched off.",
 }
 DraftStatus = Literal["queued", "drafted", "handoff", "paused", "failed"]
 _STATUS: dict[str, DraftStatus] = {
@@ -93,6 +123,10 @@ class AiSettingsCommand(_Command):
     offerings: str = Field(default="", max_length=rules.MAX_TEXT)
     faqs: list[Faq] = Field(default_factory=list, max_length=rules.MAX_FAQS)
     notes: str = Field(default="", max_length=rules.MAX_TEXT)
+    # After how many minutes the AI answers again when nobody does: in work hours, and
+    # outside them. An older page sends none, and they stay as they are.
+    back_in: int | None = Field(default=None, alias="backIn", ge=1, le=60)
+    back_out: int | None = Field(default=None, alias="backOut", ge=1, le=60)
 
 
 class AiSettingsView(BaseModel):
@@ -105,6 +139,8 @@ class AiSettingsView(BaseModel):
     offerings: str
     faqs: list[Faq]
     notes: str
+    back_in: int = Field(alias="backIn")
+    back_out: int = Field(alias="backOut")
     ready: bool
     available: bool  # switched on in Admin for this environment
     paused: bool  # at Admin's cap: no suggestions until it is raised
@@ -119,6 +155,12 @@ class HandoffView(BaseModel):
 
 class LeadAiView(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
+    turns: dict[str, TurnView] = Field(default_factory=dict)
+    # The answer that stands ready, by channel; a follow-up they asked for; what the AI did
+    # since this person was last here.
+    ready_now: dict[str, ReadyView] = Field(default_factory=dict, alias="readyNow")
+    follow_up: dict[str, FollowUpView] = Field(default_factory=dict, alias="followUp")
+    meanwhile: dict[str, MeanwhileView] = Field(default_factory=dict)
     mode: str
     channels: list[str]
     ready: bool
@@ -130,6 +172,46 @@ class LeadAiView(BaseModel):
 class DraftCommand(_Command):
     channel: Channel
     account_id: UUID | None = Field(default=None, alias="accountId")
+
+
+class TurnCommand(_Command):
+    """ "Take over" (person) and "Give to AI" (ai); ``keep``: the AI never comes back here by
+    itself."""
+
+    channel: Channel
+    who: Literal["ai", "person"]
+    keep: bool = False
+
+
+class AnswerCommand(_Command):
+    """One tap on what waits, from the chat, the list or a notice. ``messageId`` is the newest
+    message it was shown for: when they wrote again since, nothing is done."""
+
+    channel: Channel
+    what: Literal["send_ready", "let_ai", "mine", "keep", "done"]
+    message_id: UUID | None = Field(default=None, alias="messageId")
+    # The answer that was read, for "send_ready": another one may stand there by now.
+    text: str | None = Field(default=None, max_length=4096)
+
+
+class HereCommand(_Command):
+    """Where this person is in the app now; said while it is open, never kept for long."""
+
+    front: bool
+    lead_id: UUID | None = Field(default=None, alias="leadId")
+    channel: Channel | None = None
+    doing: here.Doing | None = None
+    on_call: bool | None = Field(default=None, alias="onCall")
+    # Which of their screens says it: one that only stands open never ends the typing on another.
+    device: str | None = Field(default=None, min_length=1, max_length=40)
+
+
+class HereView(BaseModel):
+    """``turn`` changes when the open chat's line has something new; ``alerts``: the chats
+    that need this person, for the line on top while they are elsewhere in the app."""
+
+    turn: str | None = None
+    alerts: list[chat_push.InApp] = Field(default_factory=list)
 
 
 class TryCommand(_Command):
@@ -240,12 +322,16 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
         except DomainError:
             raise HTTPException(401, "Sign in to see your leads.", headers=PRIVATE) from None
 
-    async def switch(db: AsyncSession) -> tuple[bool, bool]:
-        """Admin's switch for this environment, and whether its cap is reached."""
+    async def switch(db: AsyncSession, tenant_id: UUID) -> tuple[bool, bool]:
+        """Admin's switch for this environment, and whether its cap, or this company's part
+        of it, is reached."""
         config, _ = await admin_settings.read(db)
         if not config["enabled"]:
             return False, False
-        return True, await admin_settings.capped(db, config, datetime.now(UTC))
+        now = datetime.now(UTC)
+        return True, await admin_settings.capped(
+            db, config, now
+        ) or await admin_settings.company_capped(db, config, now, tenant_id)
 
     def settings_view(value: rules.Settings, available: bool, paused: bool) -> AiSettingsView:
         return AiSettingsView(
@@ -257,6 +343,8 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
             offerings=value.offerings,
             faqs=[Faq(question=q, answer=a) for q, a in value.faqs],
             notes=value.notes,
+            back_in=value.back_in,
+            back_out=value.back_out,
             ready=value.has_profile,
             available=available,
             paused=paused,
@@ -268,7 +356,8 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
             desk._require_manager()
             row = await desk.db.get(LeadDeskSettings, desk.tenant_id)
             return settings_view(
-                rules.read((row.config if row else None) or {}), *await switch(desk.db)
+                rules.read((row.config if row else None) or {}),
+                *await switch(desk.db, desk.tenant_id),
             )
 
     @router.put("/ai-replies/settings", response_model=AiSettingsView, response_model_by_alias=True)
@@ -277,6 +366,8 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
     ) -> AiSettingsView:
         async with desk_for(request, response, write=True) as desk:
             desk._require_manager()
+            row = await desk.db.get(LeadDeskSettings, desk.tenant_id, with_for_update=True)
+            before = rules.read((row.config if row else None) or {})
             value = rules.Settings(
                 mode=command.mode,
                 channels=tuple(dict.fromkeys(command.channels)),
@@ -290,8 +381,9 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
                     if faq.question and faq.answer
                 ),
                 notes=command.notes,
+                back_in=command.back_in or before.back_in,
+                back_out=command.back_out or before.back_out,
             )
-            row = await desk.db.get(LeadDeskSettings, desk.tenant_id, with_for_update=True)
             if row is None:
                 row = LeadDeskSettings(
                     tenant_id=desk.tenant_id,
@@ -304,29 +396,140 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
             # Its own part of the settings: the team settings form's revision stays.
             row.config = {**(row.config or {}), rules.KEY: rules.as_config(value)}
             await desk.db.flush()
-            return settings_view(value, *await switch(desk.db))
+            return settings_view(value, *await switch(desk.db, desk.tenant_id))
+
+    async def lead_view(desk: LeadDesk, lead: Lead) -> LeadAiView:
+        row = await desk.db.get(LeadDeskSettings, desk.tenant_id)
+        value = rules.read((row.config if row else None) or {})
+        handoffs = await service.recent_handoffs(desk.db, lead.id, now=desk.now)
+        available, paused = await switch(desk.db, desk.tenant_id)
+        now = desk.now
+        stands = await brain.read(desk.db, desk.tenant_id, [lead], now)
+        for channel in value.channels:
+            if (lead.id, channel) not in stands:
+                stands[(lead.id, channel)] = await gate.turn(desk.db, lead, channel, now)
+        seen = await turns.views(desk.db, stands, desk.viewer.person_id)
+        ready: dict[str, ReadyView] = {}
+        plans: dict[str, FollowUpView] = {}
+        away: dict[str, MeanwhileView] = {}
+        for (_, channel), turn in stands.items():
+            if available and turn.state in ("person", "waiting_for_person"):
+                found = await service.ready_now(desk.db, lead, channel, turn, now=now)
+                if found is not None:
+                    ready[channel] = ReadyView(
+                        message_id=found.message_id, text=found.text, by_ai=found.by_ai
+                    )
+            plan = await turns.follow_up(desk.db, lead, channel, now)
+            if plan is not None:
+                plans[channel] = plan
+            did = await turns.meanwhile(desk.db, lead, channel, desk.viewer.person_id, now)
+            if did is not None:
+                away[channel] = did
+        return LeadAiView(
+            turns={channel: shown for (_, channel), shown in seen.items()},
+            ready_now=ready,
+            follow_up=plans,
+            meanwhile=away,
+            mode=value.mode,
+            channels=list(value.channels),
+            ready=value.has_profile,
+            available=available,
+            paused=paused,
+            handoffs=[
+                HandoffView(
+                    channel=item.channel, reason=item.reason or "unsure", at=item.created_at
+                )
+                for item in handoffs
+            ],
+        )
 
     @router.get("/leads/{lead_id}/ai", response_model=LeadAiView, response_model_by_alias=True)
     async def lead_ai(lead_id: UUID, request: Request, response: Response) -> LeadAiView:
         async with desk_for(request, response) as desk:
+            return await lead_view(desk, await service.lead_for(desk, lead_id))
+
+    @router.post(
+        "/leads/{lead_id}/ai-turn", response_model=LeadAiView, response_model_by_alias=True
+    )
+    async def lead_ai_turn(
+        lead_id: UUID, command: TurnCommand, request: Request, response: Response
+    ) -> LeadAiView:
+        """Take the chat over from the AI, or give it to the AI: a line in the history."""
+        async with desk_for(request, response, write=True) as desk:
             lead = await service.lead_for(desk, lead_id)
-            row = await desk.db.get(LeadDeskSettings, desk.tenant_id)
-            value = rules.read((row.config if row else None) or {})
-            handoffs = await service.recent_handoffs(desk.db, lead.id, now=desk.now)
-            available, paused = await switch(desk.db)
-            return LeadAiView(
-                mode=value.mode,
-                channels=list(value.channels),
-                ready=value.has_profile,
-                available=available,
-                paused=paused,
-                handoffs=[
-                    HandoffView(
-                        channel=item.channel, reason=item.reason or "unsure", at=item.created_at
-                    )
-                    for item in handoffs
-                ],
+            await gate.hand(desk, lead, command.channel, command.who, keep=command.keep)
+            return await lead_view(desk, lead)
+
+    @router.post(
+        "/leads/{lead_id}/chat-answer", response_model=LeadAiView, response_model_by_alias=True
+    )
+    async def chat_answer(
+        lead_id: UUID, command: AnswerCommand, request: Request, response: Response
+    ) -> LeadAiView | JSONResponse:
+        """One tap on what waits. Checked again here, under the lead's lock: a tap that comes
+        late, twice or from a second phone never sends something old or a second answer."""
+        async with desk_for(request, response, write=True) as desk:
+            lead = await service.lead_for(desk, lead_id)
+            channel = command.channel
+            turn = await gate.fresh(desk, lead, channel)
+            if command.message_id is not None and turn.newest_id != command.message_id:
+                raise DeskError(
+                    409,
+                    "They wrote again. Read it first."
+                    if turn.newest_id is not None
+                    else "Somebody answered them already.",
+                )
+            if command.what == "done":
+                await gate.done(desk, lead, channel)
+            elif command.what == "keep":
+                await gate.hand(desk, lead, channel, "person", keep=True)
+            elif command.what == "mine":
+                await gate.mine(desk, lead, channel)
+            elif command.what == "let_ai":
+                if turn.newest_id is not None and turn.why in brain.ONLY_A_PERSON:
+                    raise DeskError(409, "Only a person can answer this one.")
+                await gate.hand(desk, lead, channel, "ai")
+            else:
+                if command.message_id is None or command.text is None:
+                    raise DeskError(409, "Open the chat and read the answer first.")
+                refused = await answers.send_ready(desk, lead, channel, turn, read=command.text)
+                if refused is not None:
+                    # It stays in the chat as not sent; the tap hears why.
+                    return JSONResponse({"detail": refused}, 409, headers=PRIVATE)
+            return await lead_view(desk, lead)
+
+    @router.post("/chats/here", response_model=HereView, response_model_by_alias=True)
+    async def chats_here(command: HereCommand, request: Request, response: Response) -> HereView:
+        """The app says every twenty seconds while it is in front (and once when it goes away)
+        where this person is; the answer says what needs them."""
+        async with desk_for(request, response, write=True) as desk:
+            me, now = desk.viewer.person_id, desk.now
+            _, config = await desk.settings()
+            lead = await desk.db.get(Lead, command.lead_id) if command.lead_id else None
+            own = lead is not None and (desk.viewer.can_manage or lead.owner_person_id == me)
+            if lead is not None and (lead.tenant_id != desk.tenant_id or not own):
+                lead = None
+            channel = command.channel if lead is not None else None
+            stood = None
+            if lead is not None and channel is not None and command.front:
+                stood = await turns.stamp(
+                    desk.db, await gate.turn(desk.db, lead, channel, now), channel
+                )
+            alerts = await chat_push.in_app(desk, config, now) if command.front else []
+            await here.say(
+                desk.db,
+                desk.tenant_id,
+                me,
+                here.read(config).get(me),
+                now,
+                front=command.front,
+                lead_id=lead.id if lead is not None else None,
+                channel=channel,
+                doing=command.doing,
+                call=command.on_call,
+                device=command.device,
             )
+            return HereView(turn=stood, alerts=alerts)
 
     @router.post(
         "/leads/{lead_id}/ai-draft", response_model=DraftView, response_model_by_alias=True
@@ -337,7 +540,7 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
         """Ask for a draft: settled by the rules at once, or queued for the runner."""
         async with desk_for(request, response, write=True) as desk:
             lead = await service.lead_for(desk, lead_id)
-            available, paused = await switch(desk.db)
+            available, paused = await switch(desk.db, desk.tenant_id)
             if not available:
                 raise DeskError(409, "AI replies are switched off for now.")
             ready = await service.prepare(
@@ -347,7 +550,9 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
                 raise DeskError(409, "AI replies are off. A manager turns them on in Settings.")
             if command.channel not in ready.settings.channels:
                 raise DeskError(409, "AI replies are off for this channel.")
-            settled = service.decide(ready)
+            again = await service.drafted_before(desk.db, ready.channel, ready.last_in_id)
+            settled = None if again else await service.ready_draft(desk.db, ready)
+            settled = settled or service.decide(ready)
             if settled is None and paused:
                 settled = service.Outcome("paused", "budget")
             row = service.audit(
@@ -386,7 +591,7 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
                 or row.mode != "suggest"
             ):
                 raise DeskError(404, "That draft isn't here.")
-            available, _ = await switch(desk.db)
+            available, _ = await switch(desk.db, desk.tenant_id)
             return draft_view(row, enabled=available)
 
     @router.post("/ai-replies/try", response_model=DraftView, response_model_by_alias=True)
@@ -394,7 +599,7 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
         """Try it: the reply the AI would draft for this message. Nothing is sent."""
         async with desk_for(request, response, write=True) as desk:
             desk._require_manager()
-            available, paused = await switch(desk.db)
+            available, paused = await switch(desk.db, desk.tenant_id)
             if not available:
                 raise DeskError(409, "AI replies are switched off for now.")
             ready = await service.prepare_try(
@@ -428,7 +633,7 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
             row = await desk.db.get(LeadAiReply, reply_id)
             if row is None or row.tenant_id != desk.tenant_id or row.mode != "try":
                 raise DeskError(404, "That try isn't here.")
-            available, _ = await switch(desk.db)
+            available, _ = await switch(desk.db, desk.tenant_id)
             return draft_view(row, enabled=available)
 
     application.include_router(router)

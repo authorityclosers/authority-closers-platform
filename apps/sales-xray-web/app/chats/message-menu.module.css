@@ -65,3 +65,9 @@
     transition: none;
   }
 }
+
+@media (min-width: 900px) {
+  .menu {
+    padding-top: 12px;
+  }
+}

@@ -2,6 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { resetOutbox } from "./outbox";
 import { ThreadView } from "./thread-view";
 
 const LEAD = "11111111-1111-4111-8111-111111111111";
@@ -156,6 +157,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await act(async () => root.unmount());
+  resetOutbox();
   host.remove();
   localStorage.clear();
   vi.unstubAllGlobals();
@@ -198,8 +200,13 @@ const view = (
 it("after 24 hours offers approved WhatsApp templates only, filled in and previewed", async () => {
   await act(async () => root.render(view("whatsapp")));
   await settle();
-  expect(host.textContent).toContain("only an approved template can go");
   expect(host.querySelector("textarea")).toBeNull();
+  // One bar with the message as they will read it; a tap opens it.
+  const bar = [...host.querySelectorAll("button")].find((button) =>
+    button.textContent?.includes("Send a template"),
+  )!;
+  expect(bar.textContent).toContain("Hi Asha, your site visit is on (date).");
+  await act(async () => bar.click());
   const picker = host.querySelector<HTMLButtonElement>(
     'button[aria-haspopup="listbox"]',
   )!;
@@ -207,21 +214,22 @@ it("after 24 hours offers approved WhatsApp templates only, filled in and previe
   const options = [...host.querySelectorAll('[role="option"]')].map(
     (o) => o.textContent,
   );
-  expect(options).toEqual(["Visit reminder (en)"]);
+  expect(options).toEqual(["Visit reminder"]);
   await act(async () => picker.click());
-  const send = [...host.querySelectorAll("button")].find((button) =>
-    button.textContent?.includes("Fill in 1 part"),
+  const send = host.querySelector<HTMLButtonElement>(
+    '[aria-label="Send template"]',
   )!;
-  expect(send.disabled).toBe(true);
-  const parts = host.querySelectorAll<HTMLInputElement>(
-    "input[aria-label^='Fill in part']",
-  );
   // "Hi {{1}}" greets the lead: their first name is there already.
-  expect(parts[0].value).toBe("Asha");
-  await type(parts[1], "Saturday");
-  expect(host.textContent).toContain(
-    "Hi Asha, your site visit is on Saturday.",
-  );
+  expect(
+    host.querySelector<HTMLInputElement>('[aria-label="Customer\'s name"]')!
+      .value,
+  ).toBe("Asha");
+  const date = host.querySelector<HTMLInputElement>('[aria-label="Date"]')!;
+  // An open part never goes out: Send leads to it.
+  await act(async () => send.click());
+  expect(document.activeElement).toBe(date);
+  expect(calls.some((call) => call.method === "POST")).toBe(false);
+  await type(date, "Saturday");
   await act(async () => send.click());
   await settle();
   expect(
@@ -239,7 +247,11 @@ it("before a yes, notes how they agreed instead", async () => {
   whatsapp = { ...whatsapp, optedIn: false, optInHow: null };
   await act(async () => root.render(view("whatsapp")));
   await settle();
-  expect(host.textContent).toContain("agreed to hear from you");
+  expect(host.textContent).toContain("Did they say yes to WhatsApp?");
+  const yes = [...host.querySelectorAll("button")].find(
+    (button) => button.textContent === "Yes",
+  )!;
+  await act(async () => yes.click());
   await type(
     host.querySelector<HTMLInputElement>(
       "input[aria-label='How they agreed']",
@@ -247,14 +259,14 @@ it("before a yes, notes how they agreed instead", async () => {
     "Said yes on the call",
   );
   const agreed = [...host.querySelectorAll("button")].find(
-    (button) => button.textContent === "They agreed",
+    (button) => button.textContent === "Save",
   )!;
   await act(async () => agreed.click());
   await settle();
   expect(
     calls.find((call) => call.url.endsWith("/opt-in"))?.body,
   ).toMatchObject({ agreed: true, how: "Said yes on the call" });
-  expect(host.querySelector('button[aria-haspopup="listbox"]')).not.toBeNull();
+  expect(host.textContent).toContain("Send a template");
 });
 
 it("shows no AI chip while AI replies are off", async () => {

@@ -22,6 +22,7 @@ export function Fold({
   onToggle,
   feature,
   sectionRef,
+  aside,
   children,
 }: {
   title: string;
@@ -34,6 +35,8 @@ export function Fold({
   onToggle: (open: boolean) => void;
   feature: string;
   sectionRef?: Ref<HTMLElement>;
+  /** One way on, in the head beside the arrow (a phone, ui/one). */
+  aside?: ReactNode;
   children: ReactNode;
 }) {
   const id = useId();
@@ -73,6 +76,7 @@ export function Fold({
           />
         </button>
       </h3>
+      {aside ? <div className={styles.foldAside}>{aside}</div> : null}
       <div id={id} className={styles.foldBody} hidden={!open}>
         {children}
       </div>

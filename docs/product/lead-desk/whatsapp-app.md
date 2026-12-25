@@ -22,11 +22,11 @@ Why separate from "Sales Xray Leads": WhatsApp has its own Tech Provider review,
 message rules and quality rating; kept apart, a WhatsApp restriction can't switch off
 lead capture (see `meta-apps.md`).
 
-| | App | Type | Where |
-| --- | --- | --- | --- |
-| production | **Sales Xray Messaging** (parent), app ID **856472050863115** | Business | Authority Closers portfolio 1027309697060163 |
-| staging | Sales Xray Messaging - staging (test app), app ID **1991172831554212** | from the parent | same |
-| dev | Sales Xray Messaging - dev (test app), app ID **1116775534070252** | from the parent | same |
+|            | App                                                                    | Type            | Where                                        |
+| ---------- | ---------------------------------------------------------------------- | --------------- | -------------------------------------------- |
+| production | **Sales Xray Messaging** (parent), app ID **856472050863115**          | Business        | Authority Closers portfolio 1027309697060163 |
+| staging    | Sales Xray Messaging - staging (test app), app ID **1991172831554212** | from the parent | same                                         |
+| dev        | Sales Xray Messaging - dev (test app), app ID **1116775534070252**     | from the parent | same                                         |
 
 The settings keep their `AC_WHATSAPP_*` names (section 5): they are this app's.
 
@@ -97,6 +97,7 @@ Products → WhatsApp → Configuration → Webhook, per app:
   - `messages` (incoming messages and delivery statuses)
   - `message_template_status_update`, `message_template_quality_update`,
     `template_category_update` (template review and quality)
+  - `user_preferences` (someone stopped our offers inside WhatsApp)
   - `phone_number_quality_update`, `account_update` (number rating, account bans)
 - Each customer's account is subscribed by Sales Xray itself after Embedded Signup
   (`POST /{waba_id}/subscribed_apps`); nothing per customer in the dashboard.
@@ -105,13 +106,13 @@ Products → WhatsApp → Configuration → Webhook, per app:
 
 ## 5. Settings the CRM will read (Infisical, per environment)
 
-| Name | What |
-| --- | --- |
-| `AC_WHATSAPP_APP_ID` | the app's ID (parent for production, test app for dev/staging) |
-| `AC_WHATSAPP_APP_SECRET` | the app secret (owner reveals it; `ac-secret.ps1`) |
-| `AC_WHATSAPP_CONFIG_ID` | the Embedded Signup configuration ID |
-| `AC_WHATSAPP_WEBHOOK_VERIFY_TOKEN` | generated (`ac-secret.ps1 -Generate token`) |
-| `AC_WHATSAPP_GRAPH_VERSION` | optional, default the same as the Leads app |
+| Name                               | What                                                           |
+| ---------------------------------- | -------------------------------------------------------------- |
+| `AC_WHATSAPP_APP_ID`               | the app's ID (parent for production, test app for dev/staging) |
+| `AC_WHATSAPP_APP_SECRET`           | the app secret (owner reveals it; `ac-secret.ps1`)             |
+| `AC_WHATSAPP_CONFIG_ID`            | the Embedded Signup configuration ID                           |
+| `AC_WHATSAPP_WEBHOOK_VERIFY_TOKEN` | generated (`ac-secret.ps1 -Generate token`)                    |
+| `AC_WHATSAPP_GRAPH_VERSION`        | optional, default the same as the Leads app                    |
 
 Customer tokens are sealed in the database with the existing
 `AC_LEAD_DESK_TOKEN_KEY`; no secret per customer anywhere else. The channel stays
@@ -126,8 +127,7 @@ through Align 3).
    `whatsapp_business_management`, with the two screencasts Meta asks for:
    sending a message from Sales Xray, and creating a message template from Sales
    Xray. Recorded on staging once Phase B is there.
-3. Access verification, after which onboarding grows from 10 new customers a week to
-   200.
+3. Access verification, after which onboarding grows from 10 new customers a week to 200.
 
 Until then only people with a role on the app can connect a number (same as Leads).
 
@@ -179,7 +179,6 @@ Then the two review screencasts, on dev with the test number:
 Each customer's WhatsApp account has its own billing with Meta: the customer adds a
 payment method in WhatsApp Manager during or after Embedded Signup. Authority Closers
 never pays for customers' messages and Sales Xray never shows a price.
-
 
 Domain migration (2 December 2026): these are the new canonical registration
 values. Add them to existing provider clients first; retain legacy callback

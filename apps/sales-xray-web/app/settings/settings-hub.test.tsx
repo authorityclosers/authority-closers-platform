@@ -270,6 +270,7 @@ it("gives a seller's computer the same list: recording on top, then their own se
       "notifications",
       "call-uploads",
       "devices",
+      "app-updates",
     ]);
     // A seller still reaches the team, the company and analysis time; no billing.
     expect(rows("Company")).toEqual(["team", "organisation", "analysis-time"]);
@@ -515,6 +516,7 @@ it("gives a seller's phone recording and alerts first, and no owner's rows", asy
       "security",
       "ai-apps",
       "devices",
+      "app-updates",
       "team",
       "organisation",
       "analysis-time",

@@ -205,6 +205,24 @@ async def view(desk: LeadDesk) -> NotLeads:
     )
 
 
+async def take_off(desk: LeadDesk, phone: str, command_id: UUID) -> str | None:
+    """One number off the list, as somebody said in its chat that they are a lead. Returns the
+    name the list had for it."""
+    _require_admin(desk)
+    row = await desk.db.get(LeadDeskSettings, desk.tenant_id, with_for_update=True)
+    config = dict(row.config or {}) if row is not None else {}
+    found = next((item for item in entries(config) if item["number"] == phone), None)
+    if found is None:
+        return None
+    await save(
+        desk,
+        [item for item in entries(config) if item is not found and item["number"] != phone],
+        expected_revision=revision_of(config),
+        command_id=command_id,
+    )
+    return found.get("label")
+
+
 async def save(
     desk: LeadDesk,
     values: Iterable[Mapping[str, Any]],

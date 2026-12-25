@@ -35,6 +35,7 @@ import {
   MicOff,
   Phone,
   PhoneMissed,
+  PhoneOff,
   RefreshCw,
   Rocket,
   ThumbsUp,
@@ -92,6 +93,8 @@ import { watchCarouselSwipe } from "../telemetry-controls";
 import { ControlsRoom } from "./team-controls";
 import styles from "./team-floor.module.css";
 import { talkOrDash } from "./talk-time";
+import { useWideHome } from "./wide-home";
+import { look } from "../ui/one/one";
 
 const everyHalfMinute = (onChange: () => void) => {
   const timer = window.setInterval(onChange, 30_000);
@@ -112,7 +115,11 @@ function Freshness({ at }: { at: number }) {
         ? "just now"
         : `${ago} min ago`;
   return (
-    <span className={styles.updated} title={`Read at ${CLOCK.format(at)}`}>
+    <span
+      className={styles.updated}
+      title={`Read at ${CLOCK.format(at)}`}
+      data-young={(ago !== null && ago < 5) || undefined}
+    >
       {/* Turns once when new numbers land (top bar v2, from v4). */}
       <RefreshCw
         key={at}
@@ -645,7 +652,12 @@ function Sellers({
   me,
   chosenDay = null,
   manages = false,
+  top = null,
+  end = null,
 }: {
+  /** On a phone: the rows before and after who has not started, on one plate. */
+  top?: ReactNode;
+  end?: ReactNode;
   /** May invite people (a Viewer sees no invite link; bug review, 12 Dec 2026). */
   manages?: boolean;
   effort: Effort | null;
@@ -658,15 +670,31 @@ function Sellers({
   // The sellers with no calls on this side: one row until opened.
   const [idleOpen, setIdleOpen] = useState(false);
   const idleListId = useId();
-  if (!effort) return <div className={styles.loading} aria-busy="true" />;
+  const plate = Boolean(top || end);
+  const rows = (idle: ReactNode) => (
+    <div className={`${look.plate} ${styles.teamPlate}`}>
+      <ul className={look.rows}>
+        {top ? <li>{top}</li> : null}
+        {idle ? <li>{idle}</li> : null}
+        {end}
+      </ul>
+    </div>
+  );
+  if (!effort)
+    return (
+      <>
+        <div className={styles.loading} aria-busy="true" />
+        {plate ? rows(null) : null}
+      </>
+    );
   const sellers = [...effort.sellers].sort(
     (a, b) => sellerDay(b, side).attempted - sellerDay(a, side).attempted,
   );
   // No one here yet: say who shows here and offer the one way to fix it
   // (owner, live bench, 11 Dec 2026: "needs a call to action, an easy way
   // to add a seller"). Team opens with its invite form (?invite=1).
-  if (!sellers.length)
-    return (
+  if (!sellers.length) {
+    const invite = (
       <div className={styles.noSellers}>
         <span className={styles.noSellersArt} aria-hidden="true">
           <UserPlus size={22} strokeWidth={2.2} />
@@ -694,6 +722,15 @@ function Sellers({
         ) : null}
       </div>
     );
+    return plate ? (
+      <>
+        {invite}
+        {rows(null)}
+      </>
+    ) : (
+      invite
+    );
+  }
   const tones = faceTones(sellers);
   const sideName = SIDE_WORD[side];
   const working = sellers.filter(
@@ -704,6 +741,90 @@ function Sellers({
   // The viewer always sees their own card among the five.
   const viewer = working.find((seller) => seller.person_id === me);
   if (viewer && !shown.includes(viewer)) shown[shown.length - 1] = viewer;
+  const notStarted = idle.length ? (
+    <section className={styles.notStarted} aria-label="Not started">
+      {/* One row: their faces and how many; who they are is a tap away
+                (22 Dec 2026: three tall rows for people with no calls). */}
+      <button
+        data-sx-feature="home_team_floor_idle_open"
+        type="button"
+        className={styles.notStartedHead}
+        aria-expanded={idleOpen}
+        aria-controls={idleListId}
+        onClick={() => setIdleOpen((open) => !open)}
+      >
+        <span className={styles.notStartedFaces} aria-hidden="true">
+          {idle.slice(0, IDLE_FACES).map((seller) => (
+            <span key={seller.person_id} className={styles.rowFace}>
+              <Face seller={seller} tone={tones.get(seller.person_id)} />
+            </span>
+          ))}
+        </span>
+        <span>
+          <b>{idle.length}</b> not started
+          {side === "all" ? "" : ` on ${sideName}`}
+        </span>
+        <ChevronDown size={18} strokeWidth={2.25} aria-hidden="true" />
+        <span className={styles.notStartedMark} aria-hidden="true">
+          <PhoneOff size={20} strokeWidth={1.75} />
+        </span>
+      </button>
+      <ul id={idleListId} hidden={!idleOpen}>
+        {(idleOpen ? idle : []).map((seller) => {
+          const elsewhereCalls =
+            side === "all"
+              ? 0
+              : seller[side === "cold" ? "inbound" : "cold"].attempted;
+          const late = seller.tasks_late;
+          return (
+            <li key={seller.person_id}>
+              <span className={styles.rowFace} aria-hidden="true">
+                <Face seller={seller} tone={tones.get(seller.person_id)} />
+              </span>
+              <span className={styles.notStartedWho}>
+                <strong>
+                  <SlideText>
+                    {seller.person_id === me ? "You" : displayName(seller.name)}
+                  </SlideText>
+                </strong>
+                {elsewhereCalls || late ? (
+                  <small>
+                    {elsewhereCalls
+                      ? `${elsewhereCalls} ${elsewhereCalls === 1 ? "call" : "calls"} on ${side === "cold" ? "Inbound" : "Cold"}`
+                      : null}
+                    {/* Late tasks as a small chip of their own that never
+                              breaks mid-word (owner, live bench, 11 Dec 2026). */}
+                    {late ? (
+                      <em title={`${late} task${late === 1 ? "" : "s"} late`}>
+                        <AlarmClock
+                          size={12}
+                          strokeWidth={2.4}
+                          aria-hidden="true"
+                        />
+                        {late} late
+                      </em>
+                    ) : null}
+                  </small>
+                ) : null}
+              </span>
+              <Link
+                data-sx-feature="home_team_floor_leads"
+                className={styles.notStartedGo}
+                href={leadsHref(side, {
+                  tab: "all",
+                  seller: seller.person_id,
+                })}
+                aria-label={`${displayName(seller.name)}'s ${side === "all" ? "" : `${sideName} `}leads`}
+              >
+                Leads
+                <ChevronRight size={16} strokeWidth={2.25} aria-hidden="true" />
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  ) : null;
   return (
     <>
       <div className={styles.sellerTable}>
@@ -741,98 +862,7 @@ function Sellers({
             ))}
           </SellerDeck>
         ) : null}
-        {idle.length ? (
-          <section className={styles.notStarted} aria-label="Not started">
-            {/* One row: their faces and how many; who they are is a tap away
-                (22 Dec 2026: three tall rows for people with no calls). */}
-            <button
-              data-sx-feature="home_team_floor_idle_open"
-              type="button"
-              className={styles.notStartedHead}
-              aria-expanded={idleOpen}
-              aria-controls={idleListId}
-              onClick={() => setIdleOpen((open) => !open)}
-            >
-              <span className={styles.notStartedFaces} aria-hidden="true">
-                {idle.slice(0, IDLE_FACES).map((seller) => (
-                  <span key={seller.person_id} className={styles.rowFace}>
-                    <Face seller={seller} tone={tones.get(seller.person_id)} />
-                  </span>
-                ))}
-              </span>
-              <span>
-                <b>{idle.length}</b> not started
-                {side === "all" ? "" : ` on ${sideName}`}
-              </span>
-              <ChevronDown size={18} strokeWidth={2.25} aria-hidden="true" />
-            </button>
-            <ul id={idleListId} hidden={!idleOpen}>
-              {(idleOpen ? idle : []).map((seller) => {
-                const elsewhereCalls =
-                  side === "all"
-                    ? 0
-                    : seller[side === "cold" ? "inbound" : "cold"].attempted;
-                const late = seller.tasks_late;
-                return (
-                  <li key={seller.person_id}>
-                    <span className={styles.rowFace} aria-hidden="true">
-                      <Face
-                        seller={seller}
-                        tone={tones.get(seller.person_id)}
-                      />
-                    </span>
-                    <span className={styles.notStartedWho}>
-                      <strong>
-                        <SlideText>
-                          {seller.person_id === me
-                            ? "You"
-                            : displayName(seller.name)}
-                        </SlideText>
-                      </strong>
-                      {elsewhereCalls || late ? (
-                        <small>
-                          {elsewhereCalls
-                            ? `${elsewhereCalls} ${elsewhereCalls === 1 ? "call" : "calls"} on ${side === "cold" ? "Inbound" : "Cold"}`
-                            : null}
-                          {/* Late tasks as a small chip of their own that never
-                              breaks mid-word (owner, live bench, 11 Dec 2026). */}
-                          {late ? (
-                            <em
-                              title={`${late} task${late === 1 ? "" : "s"} late`}
-                            >
-                              <AlarmClock
-                                size={12}
-                                strokeWidth={2.4}
-                                aria-hidden="true"
-                              />
-                              {late} late
-                            </em>
-                          ) : null}
-                        </small>
-                      ) : null}
-                    </span>
-                    <Link
-                      data-sx-feature="home_team_floor_leads"
-                      className={styles.notStartedGo}
-                      href={leadsHref(side, {
-                        tab: "all",
-                        seller: seller.person_id,
-                      })}
-                      aria-label={`${displayName(seller.name)}'s ${side === "all" ? "" : `${sideName} `}leads`}
-                    >
-                      Leads
-                      <ChevronRight
-                        size={16}
-                        strokeWidth={2.25}
-                        aria-hidden="true"
-                      />
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        ) : null}
+        {plate ? null : notStarted}
         {working.length > SELLERS_ON_HOME ? (
           <Link
             data-sx-feature="home_team_floor_view_all_sellers"
@@ -844,6 +874,7 @@ function Sellers({
           </Link>
         ) : null}
       </div>
+      {plate ? rows(notStarted) : null}
     </>
   );
 }
@@ -1143,6 +1174,14 @@ function DeckInfo({
   const teamRate = team.calls
     ? Math.round((team.connected / team.calls) * 100)
     : 0;
+  // A phone colours a real gap only: 28 % beside the team's 29 is no alarm.
+  const wide = useWideHome();
+  const tone =
+    rate >= teamRate
+      ? "up"
+      : wide || teamRate - rate >= 10
+        ? "down"
+        : undefined;
   const place =
     rank === 1
       ? "Most calls"
@@ -1165,9 +1204,7 @@ function DeckInfo({
           {place}
           {of > 1 && rank > 1 ? ` of ${of}` : ""}
         </strong>
-        <span data-tone={rate >= teamRate ? "up" : "down"}>
-          {rate}% picked up
-        </span>
+        <span data-tone={tone}>{rate}% picked up</span>
         <small>team {teamRate}%</small>
       </p>
       {onStep ? (
@@ -2433,6 +2470,10 @@ type FloorProps = {
   manages?: boolean;
   /** The ways on: Performance, the team (its size, once read), reports. */
   more: ReactNode | ((sellers: number) => ReactNode);
+  /** On a phone, the Team plate's first row (who needs help) and its last ones
+   *  (the team, its results), in place of `more`. */
+  helpRow?: ReactNode;
+  doors?: (sellers: number) => ReactNode;
   /** The money in the team's leads (money-card.tsx), for those who manage. */
   money?: ReactNode;
   /** The owner's own tasks and follow-ups, for those who work leads. */
@@ -2489,9 +2530,13 @@ export function TeamFloor(props: FloorProps) {
 export function FloorOutline({
   more,
   money,
+  helpRow,
+  doors,
 }: {
   more: ReactNode;
   money?: ReactNode;
+  helpRow?: ReactNode;
+  doors?: (sellers: number) => ReactNode;
 }) {
   return (
     <FloorBody
@@ -2500,6 +2545,8 @@ export function FloorOutline({
       controls={<ControlsRoom />}
       more={more}
       money={money}
+      helpRow={helpRow}
+      doors={doors}
       stages={undefined}
       effort={null}
       counts={null}
@@ -2859,6 +2906,8 @@ function FloorBody({
   stale = false,
   older,
   manages = false,
+  helpRow = null,
+  doors,
 }: FloorProps & {
   effort: Effort | null;
   /** The numbers are the last day's, while the chosen day's are read. */
@@ -2892,6 +2941,16 @@ function FloorBody({
     fresh && lastDay && lastDay !== "wait" && effort?.sellers.length
       ? lastDay
       : null;
+  // A phone has one place about the team: its cards when someone has called,
+  // then one plate of rows; with no card to show, the title is on the plate.
+  const team =
+    useWideHome() || calm
+      ? undefined
+      : !effort
+        ? "wait"
+        : effort.sellers.some((seller) => sellerDay(seller, side).attempted > 0)
+          ? "cards"
+          : "plate";
   // The next opening's outline: a day without calls is one line.
   const calls = day && !chosenDay && !stale && side === "all" ? day : null;
   const quiet = calls ? !calls.attempted : null;
@@ -2991,6 +3050,7 @@ function FloorBody({
             aria-labelledby="sellers-title"
             data-look="b"
             data-side={side}
+            data-team={team}
           >
             <div className={styles.head}>
               {calm ? (
@@ -2999,9 +3059,13 @@ function FloorBody({
                 </span>
               ) : null}
               <h2 id="sellers-title">
-                {chosenDay || lastSellers
-                  ? `Each seller · ${dayName(chosenDay ?? lastSellers!.day)}`
-                  : "Each seller today"}
+                {team
+                  ? chosenDay
+                    ? `Team · ${dayName(chosenDay)}`
+                    : "Team"
+                  : chosenDay || lastSellers
+                    ? `Each seller · ${dayName(chosenDay ?? lastSellers!.day)}`
+                    : "Each seller today"}
                 {calm ? (
                   <span className={styles.scope}>
                     {SIDE_WORD[side]}
@@ -3035,6 +3099,8 @@ function FloorBody({
                 me={me}
                 chosenDay={chosenDay}
                 manages={manages}
+                top={team ? helpRow : null}
+                end={team ? doors?.(effort?.sellers.length ?? 0) : null}
               />
             )}
           </section>

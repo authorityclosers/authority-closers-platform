@@ -4,8 +4,8 @@
   a reply to messages after work hours), while AC's WhatsApp app is set up.
 - Campaigns (0162): leads join live sequences; due sequence steps and broadcasts go out
   at each campaign's pace (campaigns.py).
-- Templates: each connected number's templates are read from Meta once a day (a
-  template's review result also arrives by webhook).
+- Templates: each connected number's templates are read from Meta once a day, and every 15
+  minutes while one waits for its review (whose result also arrives by webhook).
 - First-response SLA: new breaches are kept and the seller (and managers, if wanted)
   get a phone alert; breaches answered since get their reply time.
 - Erasure: a lead that leaves Lead Desk takes its WhatsApp words with it.
@@ -30,7 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ac_platform.lead_desk import outbound, push, sla
 from ac_platform.lead_desk.models import LeadWhatsAppNumber, LeadWhatsAppTemplate
-from ac_platform.lead_desk.whatsapp import campaigns, cloud, inbox
+from ac_platform.lead_desk.whatsapp import campaigns, cloud, inbox, template_rules
 from ac_platform.lead_desk.whatsapp.media import MediaStore
 
 log = logging.getLogger(__name__)
@@ -39,6 +39,8 @@ _TICK = 30
 _LAST_WORDS = 10  # seconds a message on its way gets when the app stops
 _LOCK = (1802, 1267)  # one pass across API processes and slots
 SYNC_EVERY = timedelta(days=1)
+# While Meta is checking a template: its notice normally comes first, this is for a lost one.
+SYNC_WAITING = timedelta(minutes=15)
 SETTLE_EVERY = timedelta(hours=1)
 
 
@@ -93,8 +95,18 @@ async def whatsapp_pass(
                 )
             ).tuples()
         }
+        waiting = set(
+            (
+                await db.scalars(
+                    select(LeadWhatsAppTemplate.waba_id)
+                    .where(LeadWhatsAppTemplate.status.in_(template_rules.WAITING))
+                    .distinct()
+                )
+            ).all()
+        )
     for row in rows:
-        if last.get(row.waba_id) and now - last[row.waba_id] < SYNC_EVERY:
+        every = SYNC_WAITING if row.waba_id in waiting else SYNC_EVERY
+        if last.get(row.waba_id) and now - last[row.waba_id] < every:
             continue
         try:
             async with sessions() as db, db.begin():

@@ -195,9 +195,16 @@ def verify_child(arguments: Namespace, module: str) -> None:
 
 
 def launch(
-    provider: dict[str, Any], arguments: Namespace, argv: list[str], module: str, inner: str
+    provider: dict[str, Any],
+    arguments: Namespace,
+    argv: list[str],
+    module: str,
+    inner: str,
+    *,
+    extra: dict[str, str] | None = None,
 ) -> bool:
-    """False for legacy; otherwise exec with one decrypted key and no master material."""
+    """False for legacy; otherwise exec with one decrypted key and no master material.
+    ``extra``: what one runner adds for its own child (``ai_replies.claude_key``)."""
     if provider.get("mode") != "provider_hub":
         return False
     environment: dict[str, str] = {}
@@ -248,6 +255,7 @@ def launch(
             for k, v in os.environ.items()
             if k in {"PATH", "HOME", "LANG", "PYTHONPATH", "PYTHONUNBUFFERED"}
         }
+        environment.update(extra or {})
         environment["GEMINI_API_KEY"] = key
         environment[BINDING] = json.dumps(
             {

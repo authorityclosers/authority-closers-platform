@@ -706,6 +706,13 @@ describe("Calls page", () => {
     expect(all("[data-step]").length).toBeGreaterThan(0);
   });
 
+  it("counts the calls on the switch, and the reports once: on the card above", async () => {
+    await open();
+    const sides = all("[role=radio]").map((side) => side.textContent ?? "");
+    expect(sides.some((side) => /^Calls\s*\d/.test(side))).toBe(true);
+    expect(sides).toContain("Reports");
+  });
+
   it("says how many calls the next page adds", () => {
     expect(moreWords(45)).toBe("Show 20 more calls");
     expect(moreWords(3)).toBe("Show 3 more calls");

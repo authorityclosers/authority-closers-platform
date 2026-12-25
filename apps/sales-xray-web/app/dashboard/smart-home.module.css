@@ -973,3 +973,240 @@ a.counter:active::after,
     background: var(--lx-home-primary) !important;
   }
 }
+
+/* What is late, beside a phone's number (ui/one): elsewhere the caption says
+   it. */
+.flag {
+  display: none;
+}
+
+.flag::before {
+  content: attr(data-flag);
+}
+
+/* A phone's one line for four noughts. */
+.doneNone {
+  margin: 0;
+}
+
+/* ---------- A phone in the one language (ui/one, 25 Dec 2026) ----------
+   Today's list and Done today as one plate each: rows and figures lie on it,
+   with nothing filled under them but the two round buttons. */
+@media (max-width: 899.98px) {
+  [data-one] .card {
+    gap: 4px;
+    padding: 16px;
+    border: var(--one-edge);
+    outline: none;
+    border-radius: var(--sx-tile-radius);
+    background: var(--one-plate);
+    box-shadow: var(--one-depth);
+  }
+
+  [data-one] .cardHead {
+    min-height: 24px;
+  }
+
+  [data-one] .cardHead h2 {
+    font-size: var(--sx-text-md);
+    font-weight: 650;
+    line-height: var(--sx-leading-24);
+    letter-spacing: 0;
+  }
+
+  [data-one] .cardHead > :not(h2) {
+    margin-block: -10px;
+  }
+
+  /* See details stands beside its title: at the right end the + lay on it. */
+  [data-one] .card:has(> .done) > .cardHead {
+    justify-content: flex-start;
+  }
+
+  [data-one] .card:has(> .rows) {
+    padding-bottom: 8px;
+  }
+
+  [data-one] .rows > li {
+    animation: none;
+  }
+
+  [data-one] .rows > li + li {
+    border-top: 0;
+  }
+
+  [data-one] .row {
+    column-gap: 12px;
+    padding: 10px 0 !important;
+  }
+
+  [data-one] .row:active {
+    transform: none;
+  }
+
+  [data-one] .words {
+    gap: 2px;
+  }
+
+  [data-one] .title {
+    font-size: var(--sx-text-md);
+    font-weight: 650;
+    line-height: var(--sx-leading-24);
+  }
+
+  /* When and what kind: one plain line, only the late one with a colour, on
+     its mark. */
+  [data-one] .chips {
+    gap: 0 12px;
+  }
+
+  [data-one] :is(.time, .kind, .late, .extra),
+  [data-one] .kind[data-kind] {
+    gap: 4px;
+    height: auto;
+    min-height: 0;
+    padding: 0;
+    background: none;
+    color: var(--sx-muted);
+    font-weight: 500;
+    line-height: var(--sx-leading-16);
+  }
+
+  [data-one] .time,
+  [data-one] .late,
+  [data-one] .time[data-late-time] {
+    color: var(--sx-ink-2);
+  }
+
+  [data-one] .time::before {
+    display: none;
+  }
+
+  [data-one] .late {
+    order: -1;
+  }
+
+  [data-one] .late::before {
+    background: var(--sx-tone-action);
+  }
+
+  [data-one] .extra[data-echo] {
+    display: none;
+  }
+
+  /* One Call in sight: a row's own is quiet. */
+  [data-one] .call,
+  [data-one] .row[data-late] .call {
+    width: 44px;
+    height: 44px;
+    background: var(--sx-fill) !important;
+    box-shadow: none;
+    color: var(--one-chosen-ink) !important;
+  }
+
+  [data-one] .call svg {
+    width: 20px;
+    height: 20px;
+    color: inherit !important;
+    stroke: currentColor;
+    stroke-width: 1.75;
+  }
+
+  [data-one] .tick > span,
+  [data-one] .row[data-late] .tick > span {
+    border-width: 1.5px;
+    color: var(--sx-ink-3);
+  }
+
+  [data-one] .tick input:checked + span {
+    border-color: transparent;
+    background: var(--one-chosen);
+    color: var(--one-chosen-ink);
+  }
+
+  /* Done today: four figures side by side. */
+  [data-one] .doneNote {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  [data-one] .doneNone {
+    display: grid;
+    align-items: center;
+    min-height: 56px;
+    margin: 0;
+    color: var(--sx-muted);
+    font-size: var(--sx-text-sm);
+    font-weight: 500;
+    line-height: var(--sx-leading-20);
+  }
+
+  [data-one] .done.done[hidden] {
+    display: none;
+  }
+
+  [data-one] .done.done {
+    grid-template-columns: repeat(4, auto);
+    justify-content: space-between;
+    gap: 0 8px;
+    padding: 0;
+  }
+
+  [data-one] .done.done > li {
+    container-type: normal;
+  }
+
+  [data-one] .done.done > li > a {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "value" "label";
+    align-content: center;
+    row-gap: 0;
+    min-height: 56px;
+    padding: 0;
+    border-radius: var(--sx-radius-sm);
+    background: none;
+    box-shadow: none;
+    transition: transform var(--sx-dur-instant) var(--sx-ease-out);
+  }
+
+  [data-one] .done.done > li > a:active {
+    transform: var(--sx-press-sink);
+  }
+
+  [data-one] .done.done :is(.ring, .go, [data-of]) {
+    display: none;
+  }
+
+  [data-one] .done.done .doneValue {
+    font-size: var(--sx-text-xl);
+    font-weight: 750;
+    line-height: var(--sx-leading-28);
+    white-space: nowrap;
+  }
+
+  [data-one] .done.done [data-zero] .doneValue {
+    color: var(--sx-muted);
+  }
+
+  [data-one] .done.done .doneUnit {
+    font-size: var(--sx-text-xs);
+  }
+
+  [data-one] .done.done .doneLabel {
+    line-height: var(--sx-leading-16);
+  }
+}
+
+/* Large text on a small phone: two by two. */
+@media (max-width: 899.98px) {
+  @container (max-width: 17rem) {
+    [data-one] .done.done {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      justify-content: stretch;
+    }
+  }
+}

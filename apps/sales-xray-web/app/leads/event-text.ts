@@ -8,6 +8,7 @@ import { lengthWords } from "../report-library/call-words";
 import { FIELD_LABELS, when, type LeadEvent } from "./leads-client";
 import { ownerNote } from "./owner-words";
 import { phoneCallText } from "./phone-call-text";
+import { priceLine } from "./price-talk";
 import { TASK_KINDS } from "./task-words";
 
 export const upperFirst = (text: string) =>
@@ -78,7 +79,7 @@ export function eventText(event: LeadEvent): {
         ? {
             title: `${who} talked to them: ${event.stage_label ?? ""}${next}`,
             detail:
-              [event.outcome_reason_label, event.note]
+              [event.outcome_reason_label, priceLine(event.price), event.note]
                 .filter(Boolean)
                 .join(" · ") || undefined,
           }
@@ -126,6 +127,14 @@ export function eventText(event: LeadEvent): {
             ? `Back to ${event.stage_label}`
             : undefined,
         };
+      // The price that came up, corrected or taken off (price-talk.ts).
+      if (event.price)
+        return event.price.said === "removed"
+          ? { title: `${who} took the price off` }
+          : {
+              title: `${who} changed the price`,
+              detail: priceLine(event.price) ?? undefined,
+            };
       return {
         title: `${who} changed ${(event.changed ?? [])
           .map((name) => changedWord(name))

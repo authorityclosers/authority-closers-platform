@@ -26,7 +26,11 @@ export type UpdateNotification = Readonly<{
     | "lead_new"
     // The founder answered Founders Brain questions (18 Dec 2026); two lines.
     | "founders_brain"
-    | "task_given";
+    | "task_given"
+    // A chat AI left to a person, or an answer that didn't go.
+    | "ai_reply"
+    // WhatsApp approved, refused or rested a message template; two lines.
+    | "whatsapp_template";
   title: string;
   href: string | null;
   urgent: boolean;
@@ -95,6 +99,8 @@ const KINDS = [
   "lead_new",
   "founders_brain",
   "task_given",
+  "ai_reply",
+  "whatsapp_template",
 ];
 function notification(value: unknown): UpdateNotification | null {
   const v = record(value);

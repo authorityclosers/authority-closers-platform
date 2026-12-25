@@ -1,0 +1,169 @@
+/* "Did a price come up?" (price-ask.tsx) and the price on the lead
+   (price-line.tsx): the pills are Interested in's (interest-pick.module.css). */
+
+.amount {
+  display: grid;
+  gap: 8px;
+  max-width: 560px;
+  min-width: 0;
+}
+
+/* The amount read back, or what a bare number means: one place, its height
+   kept from the start, so nothing under it moves while the seller types. */
+.back {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.back strong {
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+/* Four in one row at 360 px and big text: a second row would move the page
+   between two letters. */
+.unit {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px 8px;
+  border: var(--sx-well-edge);
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-well-fill);
+  color: var(--sx-ink);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.unit:active,
+.heard:active {
+  transform: var(--sx-press-sink, scale(0.98));
+}
+
+/* What the report heard: the amount to take, over the words it came from. */
+.heard {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  max-width: 560px;
+  min-width: 0;
+  min-height: 56px;
+  padding: 10px 14px;
+  border: 1px solid var(--sx-line-strong);
+  border-radius: 14px;
+  background: var(--sx-surface);
+  color: var(--sx-ink-2);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.heard strong {
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+}
+
+.unit:focus-visible,
+.heard:focus-visible,
+.line:focus-visible,
+.off:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+/* ---------- On the lead ---------- */
+
+.line {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--sx-radius-sm);
+  background: none;
+  color: var(--sx-ink-2);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  text-align: left;
+}
+
+button.line {
+  cursor: pointer;
+}
+
+p.line {
+  min-height: 0;
+}
+
+.line strong {
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.by {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.line > svg {
+  flex: none;
+  color: var(--sx-muted);
+}
+
+/* ---------- Its sheet ---------- */
+
+.sheet {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.error {
+  margin: 0;
+  color: var(--lx-danger);
+  font-size: var(--sx-text-sm);
+}
+
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.off {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: none;
+  color: var(--sx-ink-2);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  cursor: pointer;
+}

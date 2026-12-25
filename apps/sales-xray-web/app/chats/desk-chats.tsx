@@ -17,6 +17,7 @@ import {
   chatHref,
   CHATS_PATH,
   listTime,
+  needsPerson,
   previewLine,
   waitedFor,
   waitTone,
@@ -37,9 +38,11 @@ export function DeskChats() {
     return () => window.clearInterval(clock);
   }, []);
 
-  const open = (threads ?? []).filter((thread) => thread.leadId);
+  const open = (threads ?? []).filter(
+    (thread) => thread.leadId && !thread.binned,
+  );
   if (!open.length) return null;
-  const waiting = open.filter((thread) => thread.waiting);
+  const waiting = open.filter(needsPerson);
   const shown = (waiting.length ? waiting : open).slice(0, SHOWN);
   return (
     <section className={styles.deskChats} aria-label="Chats">
@@ -79,7 +82,7 @@ export function DeskChats() {
                 <strong>{thread.leadName}</strong>
                 <small>{previewLine(thread)}</small>
               </span>
-              {thread.waiting ? (
+              {needsPerson(thread) ? (
                 <span
                   className={styles.wait}
                   data-tone={waitTone(

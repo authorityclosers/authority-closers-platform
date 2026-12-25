@@ -25,6 +25,13 @@
   text-align: center;
 }
 
+/* On a phone in the tab bar's own green (ui/one), not a second one. */
+@media (max-width: 899.98px) {
+  .tabBadge {
+    background: var(--sx-tone-good);
+  }
+}
+
 .srOnly {
   position: absolute;
   width: 1px;

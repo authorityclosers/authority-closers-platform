@@ -39,6 +39,8 @@ import { keepData, useKept } from "../shell/kept-data";
 import { parseSignInMethods, type MethodKind } from "../sign-in-methods";
 import { readSounds, type SoundsView } from "../sounds/prefs";
 import { NONE } from "../sounds/sounds";
+import { kindOf, type Kind as UpdateKind } from "../updates/update-state";
+import { useAppUpdates } from "../updates/use-app-updates";
 import { useWorkspaceAccess } from "../workspace-access";
 import { useCanHere } from "../workspace-role";
 import { analysisTimeHeadline } from "./analysis-time";
@@ -514,6 +516,16 @@ const known = (values: SettingValues): SettingValues =>
     Object.entries(values).filter(([, value]) => value !== undefined),
   );
 
+/** Is this the newest version; undefined while that is still being checked. */
+function updatesWord(kind: UpdateKind): SettingValue | undefined {
+  if (kind === "waiting") return { text: "Ready", wants: true };
+  if (kind === "store" || kind === "old")
+    return { text: "Update", wants: true };
+  if (kind === "newest") return { text: "Newest" };
+  if (kind === "checking") return undefined;
+  return kind === "downloading" ? { text: "On its way" } : null;
+}
+
 /**
  * What each of these rows is set to: now, and until a read answers, what it
  * said last time.
@@ -545,6 +557,7 @@ export function useSettingValues(
   const uploads = usePhoneUploads();
   const phone = usePhoneSetup();
   const ai = useAiAppsValue();
+  const appUpdates = useAppUpdates();
   // The iPhone app says nothing about plans outside the plan's own page.
   const read = useReadValues(
     signedIn ? owner : null,
@@ -572,8 +585,20 @@ export function useSettingValues(
     // Turned off in Privacy, this phone's uploads stop; asked again, its calls wait for your yes.
     if (uploads !== undefined && phone !== undefined)
       now["call-uploads"] = uploadsWord(uploads, recording?.consent, phone);
+    now["app-updates"] = updatesWord(kindOf(appUpdates));
     return { ...now, ...(facts ? setupValues(facts) : {}) };
-  }, [ai, facts, pairs, phone, read, recording, role, split, uploads]);
+  }, [
+    ai,
+    appUpdates,
+    facts,
+    pairs,
+    phone,
+    read,
+    recording,
+    role,
+    split,
+    uploads,
+  ]);
   const values = useMemo(() => {
     const all = { ...before, ...known(fresh) };
     if (iPhone) delete all.plan;

@@ -441,7 +441,9 @@ function AppCard({
           {app.state === "problem" ? "Review" : "Set up"}
         </Link>
       ) : null
-    ) : app.state === "problem" && app.connect ? (
+    ) : app.state === "problem" &&
+      app.connect &&
+      app.lastError?.connect !== false ? (
       // Its own words ask to connect again: that is the one filled button.
       <Button
         data-sx-feature="settings_connected_apps_reconnect"

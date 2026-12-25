@@ -56,7 +56,12 @@ def postgres_harness() -> Any:
 
 
 def _install(setup: Any) -> None:
-    settings = setup.settings.model_copy(update={"public_learner_tenant_id": uuid4()})
+    settings = setup.settings.model_copy(
+        update={
+            "public_learner_tenant_id": uuid4(),
+            "app_recommended_android_version": "1.4.0",
+        }
+    )
     context = RouteContext(settings, setup.require_actor, setup.sessions)
     install_call_ai_http(setup.app, context)
     install_capture_setup_http(setup.app, context)
@@ -335,14 +340,24 @@ def test_a_seller_agrees_finishes_on_a_phone_and_team_sees_it(
                     role="member",
                     name="",
                 )
-                for at, model, family, checks in (
-                    (now - timedelta(minutes=1), "2406ERN9CI", "xiaomi", {"calls": True}),
-                    (now, "SM-A155F", "samsung", {"calls": True, "recorder": False}),
+                for at, model, family, version, checks in (
+                    (now - timedelta(minutes=1), "2406ERN9CI", "xiaomi", "1.4.0", {"calls": True}),
+                    (
+                        now,
+                        "SM-A155F",
+                        "samsung",
+                        "1.3.9",
+                        {"calls": True, "recorder": False},
+                    ),
                 ):
                     async with setup.sessions() as db, db.begin():
                         await LeadDesk(db, viewer, now=at).report_phone(
                             PhoneReport(
-                                device_id=uuid4(), family=family, model=model, checks=checks
+                                device_id=uuid4(),
+                                app_version=version,
+                                family=family,
+                                model=model,
+                                checks=checks,
                             )
                         )
                 team = await client.get(SETUP + "/team")
@@ -354,6 +369,10 @@ def test_a_seller_agrees_finishes_on_a_phone_and_team_sees_it(
                 devices = {device["name"]: device for device in row["devices"]}
                 assert set(devices) == {"Samsung SM-A155F", "Redmi 13 5G", "Redmi 13"}
                 assert row["devices"][0]["name"] == "Samsung SM-A155F"
+                # An app older than its store's (R17).
+                assert [d["name"] for d in row["devices"] if d["update_app"]] == [
+                    "Samsung SM-A155F"
+                ]
                 assert devices["Samsung SM-A155F"]["recording"]["state"] == "off"
                 assert devices["Samsung SM-A155F"]["recording"]["phone"] == "Samsung SM-A155F"
                 assert devices["Redmi 13 5G"]["recording"]["state"] == "late"
@@ -368,6 +387,27 @@ def test_a_seller_agrees_finishes_on_a_phone_and_team_sees_it(
                     f"{name} · Samsung SM-A155F",
                 ]
                 assert len({line.id for line in health.connections}) == 2
+                # An install the phone had before its newest one doesn't count as another
+                # phone that needs an update (R17).
+                async with setup.sessions() as db, db.begin():
+                    await LeadDesk(db, viewer, now=now - timedelta(minutes=2)).report_phone(
+                        PhoneReport(
+                            device_id=uuid4(),
+                            app_version="1.1.0",
+                            family="xiaomi",
+                            model="2406ERN9CI",
+                            checks={"calls": True},
+                        )
+                    )
+                team = await client.get(SETUP + "/team")
+                row = next(
+                    row
+                    for row in team.json()["people"]
+                    if row["person_id"] == str(seller.person_id)
+                )
+                assert [d["name"] for d in row["devices"] if d["update_app"]] == [
+                    "Samsung SM-A155F"
+                ]
                 as_(seller_token)
                 mine = await client.get(SETUP + "/missing")
                 assert mine.status_code == 200, mine.text

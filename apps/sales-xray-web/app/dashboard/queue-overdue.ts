@@ -42,7 +42,14 @@ export function openQueueOverdue(event: MouseEvent) {
   const tab = document.getElementById("queue-tab-overdue");
   if (!tab) return;
   event.preventDefault();
+  // On a phone the queue is folded: the tab opens it, and can be focused only
+  // once it is out.
+  const folded = tab.closest("[inert]") !== null;
   tab.click();
-  tab.focus({ preventScroll: true });
-  tab.scrollIntoView?.({ block: "center" });
+  const go = () => {
+    tab.focus({ preventScroll: true });
+    tab.scrollIntoView?.({ block: "center" });
+  };
+  if (folded) requestAnimationFrame(() => requestAnimationFrame(go));
+  else go();
 }

@@ -19,6 +19,7 @@ import {
   Clock,
   Hand,
   History,
+  IndianRupee,
   Info,
   Inbox,
   Layers,
@@ -56,21 +57,26 @@ import {
 } from "../leads/social-client";
 import { usePageSettings } from "../leads/social-settings";
 import {
-  waCall,
   type WaNumber,
   type WaStatus,
   type WaTemplate,
 } from "../leads/whatsapp-client";
 import { useDispatchPolicy } from "../leads/whatsapp-dispatch-policy";
+import { limitWords } from "../leads/whatsapp-money";
 import { ReachLine, repliesHeld } from "../leads/whatsapp-reach";
 import { useNotLeads } from "../leads/whatsapp-not-leads";
+import { QUALITY, useAutoReplies } from "../leads/whatsapp-settings";
+import { MessageBubble } from "../leads/wa-templates/bubble";
 import {
-  problem,
-  QUALITY,
-  readable,
-  TEMPLATE_STATUS,
-  useAutoReplies,
-} from "../leads/whatsapp-settings";
+  example as messageExample,
+  MessageList,
+  NewMessage,
+} from "../leads/wa-templates/message-list";
+import {
+  FileChoice,
+  MessagePicker,
+} from "../leads/wa-templates/message-picker";
+import { forNumber, standing } from "../leads/wa-templates/rules";
 import { notify } from "../notice-center";
 import { BrandMark } from "../report-entities";
 import { useDesk } from "../ui/desk";
@@ -124,6 +130,7 @@ import {
   PhoneRowsGhost,
   RowsOnDesk,
 } from "./phone-rows";
+import { LimitLine, MonthlyLimit } from "./whatsapp-limit";
 import { MissedLeads, MissedRow } from "./whatsapp-missed";
 import styles from "./app-screens.module.css";
 
@@ -218,24 +225,6 @@ function SaveDock({
         {busy ? "Saving…" : "Save"}
       </button>
     </div>
-  );
-}
-
-/** A message as WhatsApp shows it, its blanks as chips. */
-function Bubble({ text, named = false }: { text: string; named?: boolean }) {
-  return (
-    <p className={styles.bubble}>
-      {text.split(/(\{\{\d+\}\})/).map((part, index) => {
-        const blank = /^\{\{(\d+)\}\}$/.exec(part)?.[1];
-        return blank ? (
-          <span key={index} className={styles.blank}>
-            {named && blank === "1" ? "Name" : blank}
-          </span>
-        ) : (
-          part
-        );
-      })}
-    </p>
   );
 }
 
@@ -342,6 +331,45 @@ const turning = (name: string): ReactNode[] =>
     .filter(Boolean)
     .flatMap((part, index) => (index ? [<wbr key={index} />, part] : [part]));
 
+/** The page where it is cured: here, or at Meta in a new tab. */
+function Cure({
+  page,
+  className,
+  children,
+}: {
+  page: string;
+  className: string;
+  children: ReactNode;
+}) {
+  return page.startsWith("https://") ? (
+    <a
+      data-sx-feature="settings_app_blocker_open"
+      className={className}
+      href={page}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      {children}
+    </a>
+  ) : (
+    <Link
+      data-sx-feature="settings_app_blocker_open"
+      className={className}
+      href={page}
+    >
+      {children}
+    </Link>
+  );
+}
+
+/** What the head's button cures: exactly what the head's line says. */
+const cureOf = (app: AppHealth) =>
+  app.state === "problem" ? app.lastError : app.blockers[0];
+
+/** Connecting again cures it, as far as the app says. */
+const reconnects = (app: AppHealth) =>
+  Boolean(app.connect) && app.lastError?.connect !== false;
+
 function Hero({
   app,
   words,
@@ -358,6 +386,7 @@ function Hero({
   const blocker = app.blockers[0];
   const wrong = app.state === "problem" || Boolean(blocker);
   const good = app.state === "ready" && !blocker;
+  const cure = cureOf(app);
   const line =
     words ??
     (app.state === "problem" || !blocker ? cardWords(app) : blocker.short);
@@ -365,11 +394,11 @@ function Hero({
   const known = desk && one ? detailsOf(app, one) : [];
   const said = desk && one?.words !== line ? one?.words : null;
   // We connect a company's own number with them: its words say to message us.
+  const ended = app.state === "problem" && app.lastError?.connect === true;
   const assisted =
-    desk &&
     app.app === "whatsapp" &&
-    app.state === "not_connected" &&
-    !app.connect;
+    !app.connect &&
+    (ended || (desk && app.state === "not_connected"));
   const button =
     action !== undefined ? (
       action
@@ -378,12 +407,16 @@ function Hero({
         data-sx-feature="settings_app_ask_us"
         className={styles.primary}
         href={`mailto:support@authorityclosers.com?subject=${encodeURIComponent(
-          `Please ${assisted ? "connect" : "switch on"} ${app.name}`,
+          `Please ${assisted ? "connect" : "switch on"} ${app.name}${ended ? " again" : ""}`,
         )}`}
       >
         Ask us
       </a>
-    ) : app.state === "problem" && app.connect ? (
+    ) : cure?.page && cure.action ? (
+      <Cure page={cure.page} className={styles.primary}>
+        {cure.action}
+      </Cure>
+    ) : app.state === "problem" && reconnects(app) ? (
       <button
         type="button"
         className={styles.primary}
@@ -392,24 +425,6 @@ function Hero({
       >
         Connect again
       </button>
-    ) : blocker?.page?.startsWith("https://") && blocker.action ? (
-      <a
-        data-sx-feature="settings_app_blocker_open"
-        className={styles.primary}
-        href={blocker.page}
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        {blocker.action}
-      </a>
-    ) : blocker?.page && blocker.action ? (
-      <Link
-        data-sx-feature="settings_app_blocker_open"
-        className={styles.primary}
-        href={blocker.page}
-      >
-        {blocker.action}
-      </Link>
     ) : app.state === "not_connected" && app.connect ? (
       <button
         type="button"
@@ -475,8 +490,10 @@ function Hero({
 function WhatToDo({ app }: { app: AppHealth }) {
   const desk = useDesk();
   if (!app.blockers.length) return null;
-  // The first one's button is the head's, unless that one connects again.
-  const leads = desk && app.state === "problem" && app.connect ? 0 : 1;
+  // The first one's button is the head's, when the head says the same.
+  const first = app.blockers[0];
+  const inHead =
+    app.state === "problem" ? app.lastError?.page === first.page : true;
   return (
     <PhoneRows name="What to do">
       {app.blockers.map((item, index) => (
@@ -490,14 +507,10 @@ function WhatToDo({ app }: { app: AppHealth }) {
           <div className={styles.why}>
             <p>{item.reason}</p>
             <p>{item.fix}</p>
-            {item.page && item.action && index >= leads ? (
-              <Link
-                data-sx-feature="settings_app_blocker_open"
-                className={styles.textLink}
-                href={item.page}
-              >
+            {item.page && item.action && (index || !inHead) ? (
+              <Cure page={item.page} className={styles.textLink}>
                 {item.action}
-              </Link>
+              </Cure>
             ) : null}
           </div>
         </PhoneFold>
@@ -692,9 +705,11 @@ function WhatsAppParts({ app }: { app: AppHealth }) {
   if (!status) return <PhoneRowsGhost rows={[5]} />;
   if (!status.numbers.length) return null;
   const [number] = status.numbers;
-  const approved = status.templates.filter(
-    (item) => item.status === "APPROVED",
-  ).length;
+  const mine = forNumber(status.templates, number.id);
+  const approved = mine.filter((item) => standing(item) === "ready").length;
+  const fix = new Set(
+    mine.filter((item) => standing(item) === "fix").map((item) => item.name),
+  ).size;
   const at = appHref("whatsapp");
   const rows = (
     <PhoneRows name="WhatsApp settings">
@@ -709,7 +724,13 @@ function WhatsAppParts({ app }: { app: AppHealth }) {
         icon={Layers}
         tone="company"
         title="Message templates"
-        sub={approved ? `${approved} approved` : "None approved yet"}
+        sub={
+          fix
+            ? `${fix} ${fix === 1 ? "needs" : "need"} a fix`
+            : approved
+              ? `${approved} approved`
+              : "None approved yet"
+        }
         href={`${at}/templates`}
       />
       <TestRows app={app} />
@@ -720,19 +741,42 @@ function WhatsAppParts({ app }: { app: AppHealth }) {
         sub={sendingWords(number)}
         href={`${at}/sending`}
       />
+      {number.monthlyLimit ? (
+        <PhoneLink
+          icon={IndianRupee}
+          tone="company"
+          title="Monthly limit"
+          sub={limitWords(number.monthlyLimit)}
+          href={`${at}/limit`}
+        />
+      ) : null}
       <PhoneLink icon={UserRoundX} title="Not leads" href={`${at}/not-leads`} />
       {anotherRow(app, "Connect another number")}
     </PhoneRows>
   );
+  // The replies' own line says it once nothing goes out.
+  const line = status.numbers.map((item) =>
+    item.blocks?.some((block) => block.key === "budget") ? null : (
+      <LimitLine
+        key={item.id}
+        number={item}
+        named={status.numbers.length > 1}
+      />
+    ),
+  );
   return desk ? (
     <>
+      {line}
       {rows}
       <p className={styles.quiet}>
         Meta bills your business for its messages; Sales XRay adds nothing.
       </p>
     </>
   ) : (
-    rows
+    <>
+      {line}
+      {rows}
+    </>
   );
 }
 
@@ -1161,6 +1205,7 @@ function EachNumber({
     number: WaNumber,
     status: WaStatus,
     set: (next: WaStatus) => void,
+    look: () => void,
   ) => ReactNode;
 }) {
   const { value: status, failed, again, set } = useWhatsApp();
@@ -1179,7 +1224,7 @@ function EachNumber({
           {status.numbers.length > 1 ? (
             <h2 className={styles.which}>{number.displayNumber}</h2>
           ) : null}
-          {children(number, status, set)}
+          {children(number, status, set, again)}
         </section>
       ))}
     </div>
@@ -1228,34 +1273,48 @@ function WhatsAppReplies({
           }
         >
           <div className={styles.inside}>
-            {picked ? <Bubble text={picked.text} named /> : null}
-            <label className={styles.field}>
+            <div className={styles.field}>
               <span>Message</span>
-              <Picker
-                data-sx-feature="settings_app_reply_template"
-                title="Approved message"
+              <MessagePicker
+                title="First message"
+                templates={approved}
                 value={
                   first.template ? `${first.template}|${first.language}` : null
                 }
-                placeholder={
-                  approved.length
-                    ? "Pick an approved message"
-                    : "No approved message yet"
-                }
-                disabled={!approved.length}
-                options={approved.map((item) => ({
-                  key: `${item.name}|${item.language}`,
-                  label: `${readable(item.name)} (${item.language})`,
-                }))}
-                onChange={(key) => {
-                  const [template, language] = (key ?? "").split("|");
+                onPick={(item) =>
                   change({
                     ...rules,
-                    firstReply: { ...first, template, language },
-                  });
-                }}
+                    firstReply: {
+                      ...first,
+                      template: item.name,
+                      language: item.language,
+                      mediaId: null,
+                    },
+                  })
+                }
               />
-            </label>
+            </div>
+            {picked ? (
+              <MessageBubble
+                text={messageExample(picked)}
+                title={picked.title}
+                footer={picked.footer}
+                buttons={picked.buttons}
+                file={picked.file}
+              />
+            ) : null}
+            {picked?.file ? (
+              <FileChoice
+                kind={picked.file}
+                value={first.mediaId ?? null}
+                onPick={(file) =>
+                  change({
+                    ...rules,
+                    firstReply: { ...first, mediaId: file.id },
+                  })
+                }
+              />
+            ) : null}
             <label className={styles.field}>
               <span>Who gets it</span>
               <Picker
@@ -1413,246 +1472,39 @@ function AfterHours({
   );
 }
 
-function WhatsAppTemplates({
+/** One approved message to your own phone, with your own name in it. */
+function TryTemplate({
   number,
-  templates,
-  onSaved,
+  template,
 }: {
   number: WaNumber;
-  templates: WaTemplate[];
-  onSaved: (next: WaStatus) => void;
+  template: WaTemplate;
 }) {
-  const [busy, setBusy] = useState(false);
-  const sync = async () => {
-    setBusy(true);
-    try {
-      onSaved(
-        await waCall<WaStatus>(
-          `/whatsapp/numbers/${number.id}/templates/sync`,
-          {
-            method: "POST",
-          },
-        ),
-      );
-      notify({
-        id: "whatsapp-settings",
-        tone: "success",
-        title: "Templates brought in from Meta",
-        timeout: 4000,
-      });
-    } catch (reason) {
-      problem("That didn't work", reason);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const { result, run, clear } = useAppTest("whatsapp");
+  if (!number.testPhone) return null;
   return (
     <>
-      <PhoneRows name="Templates">
-        <PhoneLink
-          icon={Plus}
-          tone="leads"
-          title="New template"
-          href={`${appHref("whatsapp")}/new-template`}
-        />
-        <PhoneAction
-          icon={RefreshCw}
-          tone="company"
-          title={busy ? "Checking…" : "Check with Meta"}
-          busy={busy}
-          feature="settings_whatsapp_sync"
-          onTap={() => void sync()}
-        />
-      </PhoneRows>
-      {templates.length ? (
-        <ul className={styles.templates}>
-          {templates.map((item) => {
-            const state = TEMPLATE_STATUS[item.status];
-            const why =
-              item.rejectedReason &&
-              item.rejectedReason.toUpperCase() !== "NONE"
-                ? item.rejectedReason
-                : null;
-            return (
-              <li key={`${item.name}|${item.language}`}>
-                <Bubble text={item.text} />
-                <p className={styles.about}>
-                  <strong>{readable(item.name)}</strong>
-                  <span>{item.language}</span>
-                  <span data-tone={state?.tone}>
-                    {state?.words ?? item.status.toLowerCase()}
-                  </span>
-                </p>
-                {why ? <p className={styles.reason}>Meta said: {why}</p> : null}
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
-        <p className={styles.quiet}>
-          No templates yet. Meta checks a new one, usually within a day.
-        </p>
-      )}
+      <PhoneAction
+        icon={Send}
+        tone="leads"
+        title="Send me a test"
+        sub={number.testPhone}
+        busy={result?.status === "waiting"}
+        feature="whatsapp_message_test"
+        onTap={() =>
+          void run({
+            numberId: number.id,
+            template: template.name,
+            language: template.language,
+          })
+        }
+      />
+      {result ? (
+        <li className={styles.result}>
+          <Outcome result={result} onDismiss={clear} />
+        </li>
+      ) : null}
     </>
-  );
-}
-
-/** The blanks in a message, in order: {{1}}, {{2}}. */
-function blanksIn(body: string): number[] {
-  const found = [...body.matchAll(/\{\{(\d+)\}\}/g)].map((hit) =>
-    Number(hit[1]),
-  );
-  return [...new Set(found)].sort((a, b) => a - b);
-}
-
-function NewTemplate({
-  number,
-  onSaved,
-}: {
-  number: WaNumber;
-  onSaved: (next: WaStatus) => void;
-}) {
-  const [body, setBody] = useState("");
-  const [name, setName] = useState("");
-  const [kind, setKind] = useState<"UTILITY" | "MARKETING">("UTILITY");
-  const [examples, setExamples] = useState<Record<number, string>>({});
-  const [busy, setBusy] = useState(false);
-  const box = useRef<HTMLTextAreaElement>(null);
-  const blanks = blanksIn(body);
-  const ready =
-    Boolean(name && body.trim()) &&
-    blanks.every((blank) => examples[blank]?.trim());
-  const addBlank = () => {
-    const next = `{{${(blanks[blanks.length - 1] ?? 0) + 1}}}`;
-    const at = box.current?.selectionStart ?? body.length;
-    setBody(body.slice(0, at) + next + body.slice(at));
-    box.current?.focus();
-  };
-  const submit = async () => {
-    setBusy(true);
-    try {
-      onSaved(
-        await waCall<WaStatus>(`/whatsapp/numbers/${number.id}/templates`, {
-          method: "POST",
-          body: JSON.stringify({
-            name,
-            language: "en",
-            category: kind,
-            body: body.trim(),
-            example: blanks.map((blank) => examples[blank].trim()),
-          }),
-        }),
-      );
-      setBody("");
-      setName("");
-      setExamples({});
-      notify({
-        id: "whatsapp-template",
-        tone: "success",
-        title: "Sent to Meta for review",
-        message: "It shows as Meta is reviewing until Meta decides.",
-        timeout: 5000,
-      });
-    } catch (reason) {
-      problem("Template not sent", reason);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <form
-      className={styles.screen}
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (ready && !busy) void submit();
-      }}
-    >
-      <section className={styles.form} data-card="" aria-label="The message">
-        <textarea
-          data-sx-feature="settings_app_template_message"
-          ref={box}
-          className={styles.write}
-          data-plain=""
-          aria-label="Message"
-          placeholder="Hi {{1}}, your meeting is at {{2}}."
-          value={body}
-          maxLength={1024}
-          rows={4}
-          onChange={(event) => setBody(event.target.value)}
-        />
-        <button
-          data-sx-feature="settings_app_template_add_blank"
-          type="button"
-          className={styles.secondary}
-          onClick={addBlank}
-        >
-          <Plus size={16} aria-hidden="true" />
-          Add a blank to fill in
-        </button>
-        {blanks.map((blank) => (
-          <label key={blank} className={styles.field}>
-            <span>
-              Example for <i className={styles.blank}>{blank}</i>
-            </span>
-            <input
-              data-sx-feature="settings_app_template_example"
-              value={examples[blank] ?? ""}
-              maxLength={100}
-              placeholder={blank === 1 ? "Asha" : "11 am"}
-              onChange={(event) =>
-                setExamples({ ...examples, [blank]: event.target.value })
-              }
-            />
-          </label>
-        ))}
-      </section>
-      <PhoneRows name="Kind">
-        <PhoneChoice
-          feature="settings_app_template_kind"
-          icon={Users}
-          tone="leads"
-          title="About their enquiry"
-          picked={kind === "UTILITY"}
-          onPick={() => setKind("UTILITY")}
-        />
-        <PhoneChoice
-          feature="settings_app_template_kind"
-          icon={Send}
-          tone="calls"
-          title="An offer"
-          picked={kind === "MARKETING"}
-          onPick={() => setKind("MARKETING")}
-        />
-      </PhoneRows>
-      <section className={styles.form} data-card="" aria-label="Name">
-        <label className={styles.field}>
-          <span>Name, only your team sees it</span>
-          <input
-            data-sx-feature="settings_app_template_name"
-            value={name}
-            maxLength={60}
-            placeholder="meeting_reminder"
-            autoCapitalize="none"
-            onChange={(event) =>
-              setName(
-                event.target.value
-                  .toLowerCase()
-                  .replace(/[\s-]+/g, "_")
-                  .replace(/[^a-z0-9_]/g, ""),
-              )
-            }
-          />
-        </label>
-      </section>
-      <button
-        type="submit"
-        className={styles.primary}
-        disabled={!ready || busy}
-        data-sx-feature="settings_whatsapp_template_send"
-      >
-        {busy ? "Sending…" : "Send to Meta"}
-      </button>
-    </form>
   );
 }
 
@@ -1919,21 +1771,32 @@ function WhatsAppPart({ part }: { part: string }) {
   if (part === "not-leads") return <NotLeads />;
   return (
     <EachNumber>
-      {(number, status, set) =>
+      {(number, status, set, look) =>
         part === "replies" ? (
           <WhatsAppReplies
             number={number}
-            templates={status.templates}
+            templates={forNumber(status.templates, number.id)}
             onSaved={set}
           />
         ) : part === "templates" ? (
-          <WhatsAppTemplates
+          <MessageList
             number={number}
-            templates={status.templates}
+            status={status}
             onSaved={set}
+            onLook={look}
+            newHref={`${appHref("whatsapp")}/new-template`}
+            test={(template) => (
+              <TryTemplate number={number} template={template} />
+            )}
           />
         ) : part === "new-template" ? (
-          <NewTemplate number={number} onSaved={set} />
+          <NewMessage number={number} status={status} onSaved={set} />
+        ) : part === "limit" ? (
+          <MonthlyLimit
+            number={number}
+            onSaved={set}
+            dock={(state) => <SaveDock {...state} />}
+          />
         ) : part === "missed" ? (
           <MissedLeads number={number} templates={status.templates} />
         ) : (

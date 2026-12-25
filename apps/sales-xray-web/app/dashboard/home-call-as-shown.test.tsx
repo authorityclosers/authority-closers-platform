@@ -247,9 +247,15 @@ it.each([
         await new Promise((done) => setTimeout(done, ms));
       });
     for (let turn = 0; turn < 200 && !read; turn += 1) await pause(50);
-    for (let turn = 0; turn < 12 && !dialled.length; turn += 1) await pause(50);
-    // Either way the lead is open.
-    expect(document.body.textContent).toContain("+91");
+    // Either way the lead opens, however long its page takes to load here.
+    const opened = () => document.body.textContent!.includes("+91");
+    for (let turn = 0; turn < 200 && !opened(); turn += 1) await pause(50);
+    expect(opened()).toBe(true);
+    // The page decides as it opens: a call it wants is under way by now, so
+    // one empty turn is enough where none may go.
+    await pause(0);
+    for (let turn = 0; turn < 200 && dialled.length < dials; turn += 1)
+      await pause(50);
     expect(dialled).toHaveLength(dials);
   },
   30_000,

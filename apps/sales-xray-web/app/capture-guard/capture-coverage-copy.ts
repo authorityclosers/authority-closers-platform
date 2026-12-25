@@ -23,6 +23,7 @@ export const COVERAGE_COPY = {
      *  marks. */
     short: {
       title: "Your recordings found",
+      none: "No recordings found yet",
       sync: "Not synced",
       unconfirmed: "Unconfirmed",
       outcome: "No outcome",
@@ -46,6 +47,7 @@ export const COVERAGE_COPY = {
      *  marks. */
     short: {
       title: "आपकी मिली हुई रिकॉर्डिंग",
+      none: "अभी कोई रिकॉर्डिंग नहीं मिली",
       sync: "सिंक नहीं",
       unconfirmed: "पुष्टि नहीं",
       outcome: "नतीजा नहीं",
@@ -69,6 +71,7 @@ export const COVERAGE_COPY = {
      *  marks. */
     short: {
       title: "तुमच्या मिळालेल्या रेकॉर्डिंग",
+      none: "अजून एकही रेकॉर्डिंग मिळाली नाही",
       sync: "सिंक नाही",
       unconfirmed: "खात्री नाही",
       outcome: "निकाल नाही",

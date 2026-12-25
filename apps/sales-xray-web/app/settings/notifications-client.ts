@@ -7,6 +7,8 @@ export type DueLead = 0 | 15 | 60;
 
 export type NotifyPrefs = {
   new_enquiry: boolean;
+  /** A chat needs you; an older server has it with New enquiry. */
+  chats?: boolean;
   follow_up_due: boolean;
   missed_follow_up: boolean;
   team_alerts: boolean;
@@ -66,6 +68,7 @@ export const saveNotify = (
   next: Pick<
     NotifyPrefs,
     | "new_enquiry"
+    | "chats"
     | "follow_up_due"
     | "missed_follow_up"
     | "team_alerts"

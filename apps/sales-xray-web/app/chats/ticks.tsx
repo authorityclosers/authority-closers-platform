@@ -1,4 +1,4 @@
-import { Check, CheckCheck, CircleAlert, Clock } from "lucide-react";
+import { Check, CheckCheck, CircleAlert, Clock, Mic } from "lucide-react";
 
 import styles from "./chats.module.css";
 
@@ -7,10 +7,11 @@ const WORDS: Record<string, string> = {
   sent: "Sent",
   delivered: "Delivered",
   read: "Read",
+  played: "Played",
   failed: "Not sent",
 };
 
-/** Sent, delivered and read, the way people know them from WhatsApp. */
+/** Sent, delivered, read and played, the way people know them from WhatsApp. */
 export function Ticks({
   status,
   size = 15,
@@ -23,9 +24,11 @@ export function Ticks({
       ? Clock
       : status === "failed"
         ? CircleAlert
-        : status === "delivered" || status === "read"
-          ? CheckCheck
-          : Check;
+        : status === "played"
+          ? Mic
+          : status === "delivered" || status === "read"
+            ? CheckCheck
+            : Check;
   return (
     <span
       className={styles.ticks}

@@ -5,13 +5,16 @@
  * (orchestrator, 20 Oct: attachments shown, not just named). The file comes
  * from Meta through Sales Xray when the chat is open (/v1/lead-desk/chats/
  * media): never stored, never Meta's own link, and nothing reads it on the
- * way. Each kind keeps a fixed size while it loads, so the chat doesn't jump;
- * a file Meta no longer has falls back to its name.
+ * way. Each kind keeps a fixed size while it loads, so the chat doesn't jump.
+ * One that doesn't show asks why first: a file Meta no longer has says so; on a
+ * weak line it is only one more try away (24 Dec 2026).
  */
 
-import { Download, FileText, type LucideIcon } from "lucide-react";
+import { Download, FileText, RotateCcw } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { LeadsError } from "../leads/leads-client";
+import { SlideText } from "../report-library/call-parts";
 import { Sheet } from "../ui/sheet";
 import {
   fileSize,
@@ -24,11 +27,65 @@ import {
 } from "./chats-client";
 import styles from "./chats.module.css";
 
-function Gone({ icon: Icon, label }: { icon: LucideIcon; label: string }) {
+/** Why a file doesn't show: it is gone for good, or it just didn't load. */
+type Trouble = "gone" | "line" | null;
+
+const whyNot = (reason: unknown): Trouble =>
+  reason instanceof LeadsError && [404, 410].includes(reason.status)
+    ? "gone"
+    : "line";
+
+function useTrouble(channel: ChatChannel, message: ChatMessage) {
+  const [trouble, setTrouble] = useState<Trouble>(null);
+  const [round, setRound] = useState(0);
+  return {
+    trouble,
+    round,
+    setTrouble,
+    ask: () =>
+      void readMediaInfo(channel, message.id).then(
+        () => setTrouble("line"),
+        (reason: unknown) => setTrouble(whyNot(reason)),
+      ),
+    again: () => {
+      setTrouble(null);
+      setRound((now) => now + 1);
+    },
+  };
+}
+
+function Missing({
+  label,
+  message,
+  trouble,
+  onAgain,
+}: {
+  label: string;
+  message: ChatMessage;
+  trouble: Exclude<Trouble, null>;
+  onAgain: () => void;
+}) {
   return (
     <span className={styles.attachment}>
-      <Icon size={16} aria-hidden="true" />
-      {label}
+      <FileText size={16} aria-hidden="true" />
+      <span>
+        {trouble === "line"
+          ? `${label} didn't load.`
+          : message.direction === "out"
+            ? `${label} is no longer kept.`
+            : `${label} is no longer kept. Ask them to send it again.`}
+      </span>
+      {trouble === "line" ? (
+        <button
+          data-sx-feature="chats_message_media_again"
+          type="button"
+          className={styles.mediaRetry}
+          onClick={onAgain}
+        >
+          <RotateCcw size={14} aria-hidden="true" />
+          Try again
+        </button>
+      ) : null}
     </span>
   );
 }
@@ -42,14 +99,16 @@ function Photo({
   message: ChatMessage;
   sticker: boolean;
 }) {
-  const [broken, setBroken] = useState(false);
+  const { trouble, round, ask, again } = useTrouble(channel, message);
   const [open, setOpen] = useState(false);
   const label = sticker ? "Sticker" : "Photo";
-  if (broken)
+  if (trouble)
     return (
-      <Gone
-        icon={FileText}
-        label={`${label}: not available from Meta any more`}
+      <Missing
+        label={label}
+        message={message}
+        trouble={trouble}
+        onAgain={again}
       />
     );
   return (
@@ -63,11 +122,12 @@ function Photo({
       >
         {/* eslint-disable-next-line @next/next/no-img-element -- a private, signed-in file, not a static asset */}
         <img
+          key={round}
           src={mediaUrl(channel, message.id, { preview: !sticker })}
           alt={message.text ? `${label}: ${message.text}` : label}
           loading="lazy"
           decoding="async"
-          onError={() => setBroken(true)}
+          onError={ask}
         />
       </button>
       {sticker ? null : (
@@ -97,13 +157,15 @@ function Player({
   message: ChatMessage;
   video: boolean;
 }) {
-  const [broken, setBroken] = useState(false);
+  const { trouble, ask, again } = useTrouble(channel, message);
   const label = video ? "Video" : "Voice note";
-  if (broken)
+  if (trouble)
     return (
-      <Gone
-        icon={FileText}
-        label={`${label}: not available from Meta any more`}
+      <Missing
+        label={label}
+        message={message}
+        trouble={trouble}
+        onAgain={again}
       />
     );
   // Nothing loads until play is pressed (preload none): a chat full of voice
@@ -117,7 +179,7 @@ function Player({
       playsInline
       preload="none"
       aria-label={label}
-      onError={() => setBroken(true)}
+      onError={ask}
     />
   ) : (
     <audio
@@ -127,7 +189,7 @@ function Player({
       controls
       preload="none"
       aria-label={label}
-      onError={() => setBroken(true)}
+      onError={ask}
     />
   );
 }
@@ -140,28 +202,28 @@ function FileChip({
   message: ChatMessage;
 }) {
   const [info, setInfo] = useState<MediaInfo | null>(null);
-  const [gone, setGone] = useState(false);
+  const { trouble, round, setTrouble, again } = useTrouble(channel, message);
   useEffect(() => {
     const controller = new AbortController();
     readMediaInfo(channel, message.id, controller.signal)
       .then(setInfo)
-      .catch(() => {
-        if (!controller.signal.aborted) setGone(true);
+      .catch((reason: unknown) => {
+        if (!controller.signal.aborted) setTrouble(whyNot(reason));
       });
     return () => controller.abort();
-  }, [channel, message.id]);
+  }, [channel, message.id, round, setTrouble]);
   const name =
-    info?.name ?? (message.kind === "document" ? "Document" : "File");
+    message.filename ??
+    info?.name ??
+    (message.kind === "document" ? "Document" : "File");
   const size = fileSize(info?.size ?? null);
-  if (gone)
+  if (trouble)
     return (
-      <Gone
-        icon={FileText}
-        label={
-          message.direction === "out"
-            ? "File: not available any more"
-            : "File: not available from Meta any more"
-        }
+      <Missing
+        label={message.filename ?? "File"}
+        message={message}
+        trouble={trouble}
+        onAgain={again}
       />
     );
   return (
@@ -169,11 +231,13 @@ function FileChip({
       data-sx-feature="chats_message_media_file"
       className={styles.fileChip}
       href={mediaUrl(channel, message.id)}
-      download={info?.name ?? undefined}
+      download={message.filename ?? info?.name ?? undefined}
     >
       <FileText size={20} aria-hidden="true" />
       <span>
-        <strong>{name}</strong>
+        <strong>
+          <SlideText>{name}</SlideText>
+        </strong>
         <small>{size ?? " "}</small>
       </span>
       <Download size={16} aria-hidden="true" />

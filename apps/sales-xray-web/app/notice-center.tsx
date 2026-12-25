@@ -177,6 +177,27 @@ export function useNoticeShown(id: string): boolean {
 
 const EMPTY: readonly Notice[] = [];
 
+// ----- one line of the app's own, where a new lead's card lands ------------------------------
+
+let topLine: ReactNode = null;
+const topLineListeners = new Set<() => void>();
+function subscribeTopLine(listener: () => void) {
+  topLineListeners.add(listener);
+  return () => {
+    topLineListeners.delete(listener);
+  };
+}
+const topLineNow = () => topLine;
+const noTopLine = () => null;
+
+/** A slim line over the page, under its top bar, never in its flow: a chat that
+ *  needs a person (chats/chat-line.tsx). A new lead's card goes before it. */
+export function showTopLine(line: ReactNode) {
+  if (topLine === line) return;
+  topLine = line;
+  topLineListeners.forEach((listener) => listener());
+}
+
 // ----- the dock --------------------------------------------------------------------------
 
 /** New enquiries and work alerts; app problems keep the corner (owner, 31 Oct 2026). */
@@ -1359,6 +1380,7 @@ export function NoticeCenter() {
   const docking = sheet ? null : pageDock;
   const work = useNormalAlert();
   const typing = useSyncExternalStore(watchTyping, typingOnPhone, notTyping);
+  const line = useSyncExternalStore(subscribeTopLine, topLineNow, noTopLine);
   const [said, setSaid] = useState<{ lead: string; id: string } | null>(null);
   const onShown = useCallback((notice: Notice) => {
     const lead = leadNameOf(notice.title);
@@ -1798,7 +1820,7 @@ export function NoticeCenter() {
             docking,
           )
         : null}
-      {!typing && (islands.length || islandWork)
+      {!typing && (islands.length || islandWork || line)
         ? createPortal(
             <IslandStage>
               {islands.length ? (
@@ -1814,7 +1836,9 @@ export function NoticeCenter() {
                   leave={workGone}
                   onShown={onShown}
                 />
-              ) : null}
+              ) : (
+                line
+              )}
             </IslandStage>,
             document.body,
           )

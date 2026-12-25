@@ -1,0 +1,104 @@
+/* A new chat: find a lead, tap, write. The list keeps one height while it
+   searches, so nothing jumps under the thumb. */
+.body {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 8px;
+  height: min(62vh, 520px);
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-fill);
+  color: var(--sx-muted);
+}
+
+.search > svg {
+  flex: none;
+}
+
+.search:focus-within {
+  box-shadow: var(--sx-focus-ring);
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-md);
+}
+
+.search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.list {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.list button {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 60px;
+  padding: 6px 4px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--sx-ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.list button:hover {
+  background: var(--sx-sunken);
+}
+
+.list button:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.list button > span:last-child {
+  display: grid;
+  min-width: 0;
+}
+
+.list strong {
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.list small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.none {
+  margin: 24px 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  text-align: center;
+}

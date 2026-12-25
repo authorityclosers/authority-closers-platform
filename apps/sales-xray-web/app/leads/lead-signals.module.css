@@ -79,3 +79,38 @@
     color: var(--tone);
   }
 }
+
+/* A phone page in the one language (ui/one): each a mark and its words in its
+   tone, after where the lead is from, with nothing filled under it. */
+@media (max-width: 599.98px) {
+  [data-one] [data-lead-head] .signals > span {
+    order: 1;
+    min-height: 24px;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  [data-one] [data-lead-head] .signals > [data-signal="called"] {
+    --tone: var(--sx-muted);
+    color: var(--sx-muted);
+  }
+
+  [data-one] [data-lead-head] .signals > [data-signal="tried"],
+  [data-one] [data-lead-head] .signals > [data-late] {
+    --tone: var(--sx-tone-action);
+    color: var(--sx-tone-action);
+  }
+
+  .repeat[data-one] {
+    border: var(--one-edge);
+    border-radius: var(--sx-tile-radius);
+    padding: 14px 16px;
+    background: var(--one-plate);
+    box-shadow: var(--one-depth);
+  }
+
+  .repeat[data-one] strong {
+    font-weight: 650;
+  }
+}

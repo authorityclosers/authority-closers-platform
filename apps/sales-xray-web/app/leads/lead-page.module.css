@@ -2865,3 +2865,354 @@ section.pane {
     padding-inline: 8px;
   }
 }
+
+/* What only a phone in the one language says (below). */
+.followAsk,
+.tlWhy {
+  display: none;
+}
+
+/* ---------- A phone in the one language (ui/one, 25 Dec 2026) ----------
+   The lead's own plate says who, what they want and what now, in words with
+   nothing filled under them; the four actions are bare marks; Call is the one
+   bright thing. */
+@media (max-width: 599.98px) {
+  [data-one] .head[data-lead-head],
+  [data-one] .card,
+  [data-one] .row4 {
+    border: var(--one-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--one-plate);
+    box-shadow: var(--one-depth);
+  }
+
+  [data-one] .barName {
+    font-weight: 650;
+  }
+
+  [data-one] .barTitle > span:first-child {
+    background: var(--sx-fill-strong);
+    color: var(--sx-ink-2);
+    font-weight: 650;
+  }
+
+  /* Where from, when, whose: one quiet line. */
+  [data-one] .factAge {
+    align-self: start;
+    min-height: calc(var(--sx-text-sm) * var(--sx-leading-20));
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    font-weight: 500;
+  }
+
+  [data-one] .head[data-lead-head] .factRow > p[data-meta-time] {
+    font-weight: 500;
+  }
+
+  [data-one] .head[data-lead-head] .factChips {
+    gap: 0 6px;
+  }
+
+  [data-one] .head[data-lead-head] .factChips > p {
+    font-weight: 500;
+  }
+
+  [data-one] .factChips > .facts > .factMark {
+    display: none;
+  }
+
+  [data-one] .ownerRest {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* The next step: a row, its mark, its day. */
+  [data-one] .head[data-lead-head] .follow,
+  [data-one] .head[data-lead-head] .follow[data-unset],
+  [data-one] .head[data-lead-head] .follow[data-late] {
+    min-height: 44px;
+    margin-block: -4px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    font-weight: 500;
+    transition: opacity var(--sx-dur-instant) var(--sx-ease-out);
+  }
+
+  [data-one] .head[data-lead-head] .follow:active {
+    opacity: 0.7;
+    transform: none;
+  }
+
+  [data-one] .head[data-lead-head] .follow > svg:first-child {
+    color: var(--sx-ink-3);
+    stroke-width: 1.75;
+  }
+
+  [data-one] .head[data-lead-head] .follow > span:first-of-type {
+    display: block;
+  }
+
+  [data-one] .head[data-lead-head] .follow :is(.followWord, .lateWord) {
+    font-size: var(--sx-text-sm);
+    font-weight: 500;
+    line-height: var(--sx-leading-20);
+  }
+
+  [data-one] .head[data-lead-head] .follow .followDot {
+    display: inline;
+  }
+
+  [data-one] .head[data-lead-head] .follow .followWhen {
+    display: inline;
+    font-weight: 500;
+  }
+
+  [data-one] .head[data-lead-head] .follow[data-late] .lateWord,
+  [data-one] .head[data-lead-head] .follow[data-late] .followWhen,
+  [data-one] .head[data-lead-head] .follow[data-late] > svg:first-child {
+    color: var(--sx-tone-action);
+  }
+
+  [data-one] .head[data-lead-head] .follow[data-unset] > span:first-of-type {
+    display: none;
+  }
+
+  [data-one] .head[data-lead-head] .follow .followAsk {
+    display: block;
+    color: var(--one-chosen-ink);
+  }
+
+  /* Said here only when nobody may write or call now. */
+  [data-one] .outreachRow:not([data-stops]) {
+    display: none;
+  }
+
+  [data-one] .outreachRow > * {
+    grid-template-columns: 20px minmax(0, 1fr) auto;
+    column-gap: 12px;
+  }
+
+  [data-one] .outreachRow > * > :first-child {
+    width: 20px;
+    height: 24px;
+    border-radius: 0;
+    background: none;
+  }
+
+  [data-one] .head[data-lead-head] .stageTop {
+    border-top: 0.5px solid var(--sx-hairline);
+  }
+
+  [data-one] .stageNow > :first-child {
+    margin-inline-start: -3px;
+    background: none !important;
+  }
+
+  [data-one] .stageNow > :first-child > svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  [data-one] .stageNow strong {
+    font-weight: 650;
+  }
+
+  [data-one] .stageChange {
+    padding-inline-end: 0;
+    font-weight: 500;
+  }
+
+  /* The four actions: bare marks, WhatsApp its own logo. */
+  [data-one] .row4 {
+    padding: 0 4px;
+  }
+
+  [data-one] .act {
+    min-height: 76px;
+    justify-content: center;
+    gap: 4px;
+    padding-block: 12px;
+    font-size: min(var(--sx-text-xs), 14.5px);
+    font-weight: 500;
+  }
+
+  [data-one] .act .actCircle {
+    width: 28px;
+    height: 28px;
+    border-radius: 0;
+    background: none;
+    color: var(--sx-ink-2);
+  }
+
+  [data-one] .act .actCircle > svg {
+    width: 24px;
+    height: 24px;
+    stroke-width: 1.75;
+  }
+
+  [data-one] .act[data-channel="whatsapp"] .actCircle > svg {
+    width: 28px;
+    height: 28px;
+  }
+
+  [data-one] .act:focus-visible .actCircle {
+    border-radius: var(--sx-radius-sm);
+  }
+
+  /* Before you call: See more is a link where its words end. */
+  [data-one] .cardTitle {
+    font-weight: 650;
+  }
+
+  [data-one] .card {
+    gap: 8px;
+  }
+
+  [data-one] .card > .textAction {
+    position: relative;
+    justify-self: start;
+    min-height: 0;
+    margin: 0;
+    border: 0;
+    line-height: var(--sx-leading-20);
+    text-align: left;
+  }
+
+  [data-one] .card > .textAction::after {
+    position: absolute;
+    inset: -12px -8px;
+    content: "";
+  }
+
+  [data-one] .briefMore {
+    padding-top: 8px;
+    border-top: 0;
+  }
+
+  /* The history: a day is a word, not a chip. */
+  [data-one] .tlDay > span {
+    border: 0;
+    background: none;
+    font-weight: 500;
+  }
+
+  [data-one] .tlTitle {
+    font-weight: 500;
+  }
+
+  /* Why this person: a tap on the line opens it, the time stays. */
+  [data-one] .tlRow:has(.tlWhy) {
+    position: relative;
+  }
+
+  [data-one] .tlWhy {
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    display: flex;
+    align-items: flex-start;
+    align-self: stretch;
+    justify-content: flex-end;
+    justify-self: stretch;
+    width: 100%;
+    margin: 0;
+    padding: 8px 0 0;
+    border: 0;
+    background: none;
+    color: var(--sx-ink-3);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  [data-one] .tlWhy > svg {
+    transition: transform var(--sx-dur-base) var(--sx-ease-out);
+  }
+
+  [data-one] .tlWhy[aria-expanded="true"] > svg {
+    transform: rotate(180deg);
+  }
+
+  [data-one] .tlWhy:focus-visible {
+    outline: none;
+    border-radius: var(--sx-radius-sm);
+    box-shadow: var(--sx-focus-ring);
+  }
+
+  [data-one] .tlDetail[data-why]:not([data-open]) {
+    display: none;
+  }
+
+  /* The foot: Log a call is quiet, Call the one main button; one row at any
+     text size. */
+  [data-one] .dockLog button {
+    border: 0;
+    background: var(--sx-fill);
+    color: var(--sx-ink);
+    font-weight: 500;
+  }
+
+  [data-one] .dockLog button > svg {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    stroke-width: 1.75;
+  }
+
+  [data-one] a.callBand {
+    background: var(--one-main);
+    box-shadow: var(--one-main-depth);
+    color: var(--one-main-ink);
+    font-weight: 650;
+  }
+
+  [data-one] a.callBand:focus-visible {
+    box-shadow: var(--sx-focus-ring);
+  }
+
+  [data-one] .dock [data-dock-holds="log"] {
+    container-type: inline-size;
+  }
+}
+
+/* Where the two do not fit side by side (large text), Log a call keeps its
+   place as its mark alone, its words for a screen reader. */
+@media (max-width: 599.98px) {
+  @container (max-width: 18.4em) {
+    [data-one] .dockLog:not([data-news]) .dockWords {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    [data-one] [data-dock-holds="log"] > .dockLog:not([data-news]) {
+      flex: 0 0 56px;
+    }
+
+    [data-one] [data-dock-holds="log"] > .dockLog:not([data-news]) button {
+      width: 56px;
+      padding: 0;
+    }
+
+    [data-one] .dock [data-dock-holds="log"] > :not(.dockLog) {
+      min-width: 0;
+      padding-inline: 12px;
+    }
+  }
+}
+
+@media (max-width: 599.98px) and (prefers-reduced-motion: reduce) {
+  [data-one] .tlWhy > svg,
+  [data-one] .head[data-lead-head] .follow {
+    transition: none;
+  }
+}

@@ -22,6 +22,7 @@ import {
   Filter,
   Phone,
   Plug,
+  RefreshCw,
   CreditCard,
   Code,
   LifeBuoy,
@@ -66,6 +67,7 @@ export type SettingsSectionId =
   | "pulse"
   | "devices"
   | "call-uploads"
+  | "app-updates"
   | "help";
 
 export type SettingsGroup =
@@ -318,6 +320,14 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
     label: "Call uploads",
     hint: "Last upload, waiting and failed calls, recordings folder",
     icon: PhoneCall,
+    group: "This phone",
+  },
+  {
+    // Owner, 24 Dec 2026: is this the newest version, and what is new in it.
+    id: "app-updates",
+    label: "App updates",
+    hint: "Your version, what’s new and a check for a newer one",
+    icon: RefreshCw,
     group: "This phone",
   },
   {

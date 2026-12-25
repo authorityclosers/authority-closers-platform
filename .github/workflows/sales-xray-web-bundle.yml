@@ -61,6 +61,8 @@ jobs:
         env:
           AC_SALES_XRAY_STATIC_PREVIEW: "1"
           NEXT_TELEMETRY_DISABLED: "1"
+          # The pages say which release they are, as the website's do (next.config.ts).
+          AC_RELEASE_ID: ${{ inputs.frozen_sha }}
         run: pnpm --filter @ac/sales-xray-web build
       - name: Pack the bundle (web files only, sx-web.json, zip named by its SHA-256)
         shell: bash

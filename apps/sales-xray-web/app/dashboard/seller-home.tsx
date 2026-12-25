@@ -64,6 +64,7 @@ import { createPortal } from "react-dom";
 
 import { displayName } from "../display-name";
 import { ActionSheet } from "../leads/action-sheet";
+import { arrivedAt, cameInAt } from "../leads/arrival";
 import { AddTaskSheet } from "../leads/add-task-sheet";
 import { useTasksChanged } from "../leads/tasks-changed";
 import { forWhom, fromWhom } from "../leads/task-words";
@@ -121,7 +122,7 @@ import {
   useHomeKept,
 } from "./home-load";
 import { LaterSheet, SwipeRow, type Later } from "./home-swipe";
-import { noteHomeTasks } from "./home-shape";
+import { noteHomeShort, noteHomeTasks } from "./home-shape";
 import { breakLength } from "./home-today";
 import { Count } from "./metric-pager";
 import type { HomeDesk, HomeSide } from "./my-day-client";
@@ -146,6 +147,8 @@ import {
   type DoneFigure,
 } from "./smart-home";
 import { talkOrDash } from "./talk-time";
+import { phoneHome, useWideHome } from "./wide-home";
+import { one } from "../ui/one/one";
 
 /** Which lead types this seller works: GET /sides (Leads session, 31 Oct). */
 type SidesAccess = { inbound: boolean; cold: boolean };
@@ -221,7 +224,9 @@ const whenDay = (at: string | null) => {
   const day = IST_DATE.format(date);
   const today = IST_DATE.format(new Date());
   const tomorrow = IST_DATE.format(new Date(Date.now() + 86_400_000));
-  const time = CLOCK.format(date);
+  const said = CLOCK.format(date);
+  // One way to write a time on a phone: "10:00 am", as the rows do.
+  const time = phoneHome() ? said.toLowerCase() : said;
   if (day === today) return time;
   if (day === tomorrow) return `Tomorrow, ${time}`;
   return `${DAY.format(date)}, ${time}`;
@@ -614,17 +619,21 @@ function SideWait({ side }: { side: Side }) {
 export function SellerOutline({ access }: { access: SidesAccess | null }) {
   const side: Side =
     access && !access.inbound && access.cold ? "cold" : "inbound";
+  const both = !access || (access.inbound && access.cold);
   return (
     <SlotLayout
       plan={SELLER_HOME}
       className={styles.me}
       blocks={{
         finish: null,
-        side:
-          !access || (access.inbound && access.cold) ? (
+        side: both ? (
+          <div className={styles.sideRow} data-day="">
             <SideWait side={side} />
-          ) : null,
-        cards: <TodayCards side={side} own={null} tasks={null} />,
+          </div>
+        ) : null,
+        cards: (
+          <TodayCards side={side} own={null} tasks={null} dayBeside={both} />
+        ),
         next: <NextCall side={side} own={null} state="loading" />,
         list: <ListWait />,
         done: <TodayPerformance side={side} own={null} />,
@@ -643,6 +652,7 @@ export function TodayCards({
   lateTasks = null,
   failed = false,
   me = null,
+  dayBeside = false,
 }: {
   side: Side;
   own: HomeSide | null;
@@ -656,15 +666,23 @@ export function TodayCards({
   failed?: boolean;
   /** The signed-in person, whose past days the Past days sheet shows. */
   me?: string | null;
+  /** On a phone the past days stand beside the lead types, above. */
+  dayBeside?: boolean;
 }) {
   const cold = side === "cold";
   const counts = own?.counts;
   const dayInRow = useContext(DayInScopeRow);
+  const wide = useWideHome();
   // A box per task, where the day has any; the next opening holds their place.
   const boxes = taskMarks ? taskMarks.done + taskMarks.open > 0 : null;
   useEffect(() => {
     if (boxes !== null) noteHomeTasks(boxes);
   }, [boxes]);
+  // So the next opening's outline has as many tiles as the page.
+  const short = own ? !own.interested_key && !own.held_key : null;
+  useEffect(() => {
+    if (short !== null) noteHomeShort(short);
+  }, [short]);
   const cards: {
     key: string;
     label: string;
@@ -722,8 +740,10 @@ export function TodayCards({
     },
     {
       key: "follow_ups",
-      label: "Follow-ups",
-      note: "Due today",
+      // A phone shows only the label: Leads' Follow-ups counts every day, this
+      // one today's (25 Dec 2026: 5 here, 23 there, under one word).
+      label: wide ? "Follow-ups" : "Due today",
+      note: wide ? "Due today" : "Follow-ups",
       value: counts?.follow_ups_today,
       href: leadsHref(side, { view: "follow_ups", when: "today" }),
       icon: <CalendarDays />,
@@ -748,12 +768,16 @@ export function TodayCards({
   ];
   return (
     <section className={styles.block} aria-labelledby="today-title">
-      <div className={styles.overview} data-pill={dayInRow ? undefined : ""}>
+      <div
+        className={styles.overview}
+        data-pill={dayInRow ? undefined : ""}
+        data-bare={dayInRow || dayBeside ? "" : undefined}
+      >
         <h2 id="today-title">Today&apos;s overview</h2>
         {own ? (
           dayInRow ? (
             <ChosenDaySheet side={side} me={me} />
-          ) : (
+          ) : dayBeside ? null : (
             <PastDayButton side={side} me={me} />
           )
         ) : null}
@@ -775,7 +799,14 @@ export function TodayCards({
               !(own && card.key === "open" && own.open_key === null),
           )
           .map((card) => (
-            <li key={card.key}>
+            <li
+              key={card.key}
+              data-maybe={
+                !own && (card.key === "interested" || card.key === "held")
+                  ? ""
+                  : undefined
+              }
+            >
               <SmartCounter
                 id={card.key}
                 icon={card.icon}
@@ -791,6 +822,10 @@ export function TodayCards({
                   )
                 }
                 unknown={failed && card.value == null}
+                zero={card.value === 0}
+                flag={
+                  card.key === "tasks" && lateTasks ? `${lateTasks} late` : null
+                }
                 href={card.href}
                 marks={
                   card.key !== "tasks" || failed ? null : !taskMarks ? (
@@ -926,6 +961,11 @@ export function NextCall({
               Ready to call
             </span>
           ) : null}
+          {lead ? (
+            <time className={styles.nextCame} dateTime={arrivedAt(lead)}>
+              Came in {cameInAt(lead)}
+            </time>
+          ) : null}
         </div>
         {state === "loading" ? (
           <Fragment key="wait">
@@ -1052,7 +1092,11 @@ export function NextCall({
                   side={side}
                   disabled={false}
                   label={bandWords}
-                  className={`${styles.homeBand} ${cardCallSeen ? styles.bandAway : ""}`}
+                  className={
+                    one(
+                      `${styles.homeBand} ${cardCallSeen ? styles.bandAway : ""}`,
+                    ).className
+                  }
                   onStart={() => {
                     if (here && !(cold && !missed)) {
                       here.lead(lead.lead_id, "call", lead);
@@ -1598,9 +1642,12 @@ export function UpcomingFollowUps({
   side,
   own,
   team = false,
+  foot = null,
 }: {
   side: FloorSide;
   own: { upcoming: Upcoming[] } | null;
+  /** On a phone, the plate's last row: your tasks, when there is none. */
+  foot?: ReactNode;
   /** On the Team Home, beside the team's overdue count: say these are yours. */
   team?: boolean;
 }) {
@@ -1609,6 +1656,19 @@ export function UpcomingFollowUps({
   const [moved, setMoved] = useState<string[]>([]);
   const rows = (own?.upcoming ?? []).filter(
     (lead) => !moved.includes(lead.lead_id),
+  );
+  // A phone's way to them all stands beside the title.
+  const wide = useWideHome();
+  const all = (
+    <Link
+      data-sx-feature="home_seller_see_all_follow_ups"
+      className={wide ? styles.cardAction : styles.seeAll}
+      href={leadsHref(side, { view: "follow_ups" })}
+      aria-label={wide ? undefined : "See all follow-ups"}
+    >
+      {wide ? "See all follow-ups" : "See all"}
+      <ChevronRight size={16} aria-hidden="true" />
+    </Link>
   );
   const move = async (lead: Upcoming, time: Later) => {
     setLater(null);
@@ -1640,6 +1700,7 @@ export function UpcomingFollowUps({
             {rows.length} next
           </span>
         ) : null}
+        {wide ? null : all}
       </div>
       {rows.length ? (
         <ul className={`${styles.rows} ${styles.cardRows}`}>
@@ -1667,16 +1728,7 @@ export function UpcomingFollowUps({
       )}
       {/* Every follow-up: the next two can be later today and tomorrow,
           which are two of its lists (bug report #92). */}
-      <div className={styles.cardFoot}>
-        <Link
-          data-sx-feature="home_seller_see_all_follow_ups"
-          className={styles.cardAction}
-          href={leadsHref(side, { view: "follow_ups" })}
-        >
-          See all follow-ups
-          <ChevronRight size={16} aria-hidden="true" />
-        </Link>
-      </div>
+      {wide ? <div className={styles.cardFoot}>{all}</div> : foot}
       <LaterSheet
         open={later !== null}
         title={later ? displayName(later.name) : ""}
@@ -1881,6 +1933,9 @@ export function TodaysList({
             >{`Call back ${name}`}</Link>
           }
           extra={lead.next_action_note || null}
+          echo={
+            followWhy(lead.next_action_note ?? "", lead.name) === "Call back"
+          }
         />
       </SwipeRow>
     );
@@ -1895,6 +1950,13 @@ export function TodaysList({
   // tasks arriving between them.
   const waiting = tasks === null && !failed;
   const queueLate = useQueueOverdue();
+  const wide = useWideHome();
+  // A phone's Work queue is folded, far down: what is late there is said here,
+  // beside See all (without rows the empty line below says it).
+  const lateHere =
+    !wide && !waiting && rows.length > 0 && typeof queueLate === "number"
+      ? queueLate
+      : 0;
   // The Follow-ups tile's own number, less the ones moved here that the desk
   // still has under today.
   const due =
@@ -1903,7 +1965,25 @@ export function TodaysList({
     <TodayList
       id="list-title"
       title="Today's list"
-      end={<SeeAll href={seeAll} />}
+      end={
+        lateHere > 0 ? (
+          <span className={styles.headEnd}>
+            <Link
+              data-sx-feature="home_today_late_open"
+              className={styles.lateLink}
+              href={QUEUE_OVERDUE_HREF}
+              onClick={openQueueOverdue}
+              aria-label={`Open ${lateHere} late in Work queue`}
+            >
+              <CalendarClock size={16} strokeWidth={2} aria-hidden="true" />
+              {lateHere} late
+            </Link>
+            <SeeAll href={seeAll} />
+          </span>
+        ) : (
+          <SeeAll href={seeAll} />
+        )
+      }
       rows={waiting ? [] : rows}
       empty={
         failed ? null : waiting ? (
@@ -2216,6 +2296,13 @@ export function SellerBlocks({
   const own = desk?.sides?.[shown] ?? null;
   const go = useGo();
   const ready = desk !== null && state === "ready";
+  // On a phone a seller's past days are the round calendar beside Inbound and
+  // Cold, where Leads has its filters; with one lead type, or on a computer,
+  // they stay beside Today's overview.
+  const wide = useWideHome();
+  const dayInRow = useContext(DayInScopeRow);
+  const both = access ? access.inbound && access.cold : given === null;
+  const dayBeside = both && !wide && !dayInRow;
   // The other lead type slides in from its side; Home's first drawing takes
   // its outline's place and stands still.
   const [turned, setTurned] = useState(false);
@@ -2243,21 +2330,40 @@ export function SellerBlocks({
               />
             ) : null,
             side: access ? (
-              <SideBlock
-                side={shown}
-                access={access}
-                own={own}
-                inbound={desk?.sides?.inbound ?? null}
-                onSide={turnTo}
-              />
+              both ? (
+                <div
+                  className={styles.sideRow}
+                  data-day={dayBeside ? "" : undefined}
+                >
+                  <SideBlock
+                    side={shown}
+                    access={access}
+                    own={own}
+                    inbound={desk?.sides?.inbound ?? null}
+                    onSide={turnTo}
+                  />
+                  {dayBeside && own ? (
+                    <PastDayButton
+                      side={shown}
+                      me={desk?.me?.person_id ?? null}
+                    />
+                  ) : null}
+                </div>
+              ) : null
             ) : given === null ? (
-              <SideWait side={shown} />
+              <div
+                className={styles.sideRow}
+                data-day={dayBeside ? "" : undefined}
+              >
+                <SideWait side={shown} />
+              </div>
             ) : null,
             cards: (
               <TodayCards
                 side={shown}
                 own={own}
                 me={desk?.me?.person_id ?? null}
+                dayBeside={dayBeside}
                 failed={state === "error"}
                 tasks={
                   ready && tasks
@@ -2388,6 +2494,20 @@ export function MyTasks({
   // Still being read: the quiet line's own height, so most days nothing moves.
   const waiting = shown === null && !failed;
   const noTasks = waiting || (shown !== null && !shown.length);
+  const none = noTasks ? (
+    <NothingMine
+      words={
+        waiting
+          ? null
+          : planned.length
+            ? "No tasks today"
+            : "No tasks or follow-ups today"
+      }
+      onAdd={() => setAdding(true)}
+    />
+  ) : null;
+  // A phone says both on one plate.
+  const joined = !useWideHome() && upcoming.length > 0;
   return (
     <>
       {noTasks ? null : (
@@ -2404,20 +2524,14 @@ export function MyTasks({
         />
       )}
       {upcoming.length ? (
-        <UpcomingFollowUps side={side} own={{ upcoming }} team={team} />
-      ) : null}
-      {noTasks ? (
-        <NothingMine
-          words={
-            waiting
-              ? null
-              : planned.length
-                ? "No tasks today"
-                : "No tasks or follow-ups today"
-          }
-          onAdd={() => setAdding(true)}
+        <UpcomingFollowUps
+          side={side}
+          own={{ upcoming }}
+          team={team}
+          foot={joined ? none : null}
         />
       ) : null}
+      {joined ? null : none}
       <AddTaskSheet
         open={adding}
         onClose={() => setAdding(false)}

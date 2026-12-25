@@ -114,6 +114,18 @@ export function clearWords(
   return open === "0" ? "All clear" : "Nothing waiting";
 }
 
+/** The room a row takes: one job alone pulls the card's edges in (its margins),
+ *  and an outline of its bare height stood 16 px too tall (25 Dec 2026). */
+function roomOf(row: HTMLElement | null): number {
+  if (!row) return 0;
+  const { marginTop, marginBottom } = window.getComputedStyle(row);
+  return Math.round(
+    row.offsetHeight +
+      (parseFloat(marginTop) || 0) +
+      (parseFloat(marginBottom) || 0),
+  );
+}
+
 export function NeedsNow({
   jobs,
   open,
@@ -155,7 +167,7 @@ export function NeedsNow({
     // With the next frame, when Home is laid out: read here, it was laid out
     // once more for this alone.
     const next = window.requestAnimationFrame(() =>
-      noteHomeNeeds(shape, row.current?.offsetHeight),
+      noteHomeNeeds(shape, roomOf(row.current)),
     );
     return () => window.cancelAnimationFrame(next);
   }, [shape, rest.length]);
@@ -247,6 +259,11 @@ export function NeedsNow({
                         <strong>{shortCount(job.count)}</strong>
                       </span>
                       <span className={styles.name}>{short}</span>
+                      <ChevronRight
+                        className={styles.on}
+                        size={16}
+                        aria-hidden="true"
+                      />
                     </Link>
                   </li>
                 );

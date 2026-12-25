@@ -30,6 +30,7 @@ import {
 } from "./app-card";
 import { useAppConnect } from "./app-connect";
 import { LeadsError } from "./leads-client";
+import { KIND_QUESTION, KIND_WORDS, type Kind } from "./wa-templates/rules";
 import { WhatsAppDispatchPolicy } from "./whatsapp-dispatch-policy";
 import { WhatsAppNotLeads } from "./whatsapp-not-leads";
 import { ReachLine } from "./whatsapp-reach";
@@ -282,7 +283,7 @@ function NewTemplate({
 }) {
   const [name, setName] = useState("");
   const [body, setBody] = useState("");
-  const [category, setCategory] = useState<"UTILITY" | "MARKETING">("UTILITY");
+  const [category, setCategory] = useState<Kind | null>(null);
   const [example, setExample] = useState("");
   const [busy, setBusy] = useState(false);
   const submit = async () => {
@@ -340,21 +341,25 @@ function NewTemplate({
           </label>
           <label className={cardStyles.field}>
             <span className={cardStyles.fieldLabel}>
-              <strong>Kind</strong>
-              <small>
-                Utility is about their enquiry; marketing is offers.
-              </small>
+              <strong>{KIND_QUESTION}</strong>
             </span>
             <Picker
-              title="Kind"
+              title={KIND_QUESTION}
+              placeholder="Pick one"
               value={category}
               options={[
-                { key: "UTILITY", label: "Utility (about their enquiry)" },
-                { key: "MARKETING", label: "Marketing" },
+                {
+                  key: "UTILITY",
+                  label: `Yes: ${KIND_WORDS.UTILITY.toLowerCase()}`,
+                },
+                {
+                  key: "MARKETING",
+                  label: `No: ${KIND_WORDS.MARKETING.toLowerCase()}`,
+                },
               ]}
               onChange={(key) => {
                 if (key === null) return;
-                setCategory(key as "UTILITY" | "MARKETING");
+                setCategory(key as Kind);
               }}
             />
           </label>
@@ -390,7 +395,7 @@ function NewTemplate({
           <button
             type="button"
             className={cardStyles.primary}
-            disabled={busy || !name.trim() || !body.trim()}
+            disabled={busy || !category || !name.trim() || !body.trim()}
             onClick={() => void submit()}
           >
             {busy ? "Sending…" : "Send for review"}

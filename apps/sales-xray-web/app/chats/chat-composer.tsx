@@ -1,18 +1,22 @@
 "use client";
 
 /**
- * The reply box of a chat. On a phone, as people know it from WhatsApp (owner,
- * live bench, 18 Dec 2026): + for photos, files and templates, the words, and
- * one round button that is a microphone while nothing is typed and Send once
- * there is something to send. A photo or file waits above the box with its
- * caption until Send; nothing goes on a pick alone. Files and voice notes show
- * only where the server takes them (`can`). A computer has the words and Send.
+ * The reply box of a chat, as people know it from WhatsApp (owner, live bench,
+ * 18 Dec 2026; the same on a computer since 24 Dec): + for photos, files and
+ * templates, the words, and one round button that is a microphone while nothing
+ * is typed and Send once there is something to send. A photo or file waits above
+ * the box with its caption until Send; nothing goes on a pick alone. Files and
+ * voice notes show only where the server takes them (`can`).
+ *
+ * Send hands the message to the outbox (outbox.ts) and the box is free at once.
+ * Where nothing can go, one line says why instead of a box to write in.
  */
 
 import {
   FileText,
   Image as ImageIcon,
   Mic,
+  Phone,
   Plus,
   SendHorizontal,
   Trash2,
@@ -20,116 +24,49 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
+import Link from "next/link";
 import {
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
+  type ClipboardEvent,
   type KeyboardEvent,
 } from "react";
 
 import { olderThan, VOICE_APP_VERSION } from "../bug-report/voice-note";
-import { askFeedback } from "../feedback/ask";
 import { isIPhoneApp } from "../in-app";
 import { keepDraft, readDraft } from "../leads/drafts";
-import { LeadsError } from "../leads/leads-client";
 import { inPhoneApp, phoneStatus } from "../leads/native-phone";
-import { dismissNotice, notify } from "../notice-center";
+import { useLeadLink } from "../leads/use-lead-link";
+import { notify } from "../notice-center";
 import { useOnPhone } from "../ui/desk";
-import { AiChip, useLeadAiState } from "./ai-chip";
-import { AttachSheet, type Picked } from "./attach-sheet";
+import { AiChip } from "./ai-chip";
+import { AiTurn } from "./ai-turn";
+import turnStyles from "./ai-turn.module.css";
+import { AttachSheet, checked, type Picked } from "./attach-sheet";
 import {
   attachmentLabel,
   composerState,
   fileSize,
-  sendPhoneFile,
-  sendWaFile,
+  recordOptIn,
   type ChatDetail,
   type ChatMessage,
+  type ThreadAddress,
 } from "./chats-client";
 import styles from "./chats.module.css";
-import { OptInBox, TemplateComposer } from "./template-composer";
+import reply from "./composer.module.css";
+import { FollowUpChip } from "./follow-up-chip";
+import { showDoing } from "./here";
+import { enqueue, nudge } from "./outbox";
+import { QuickReplies } from "./quick-replies";
+import { ReadyDraft } from "./ready-draft";
+import { OptInBox, TemplateBar } from "./template-composer";
+import { useChatAi } from "./use-chat-ai";
 import { canRecord, useRecorder, VOICE_MAX_SECONDS } from "./use-recorder";
 
-export type Delivery = {
-  /** Runs a send once every message written before it has had its answer. */
-  inTurn: <T>(send: () => Promise<T>) => Promise<T>;
-  /** Its "Sending…" bubble. */
-  onPending: (message: ChatMessage) => void;
-  /** The chat as the server has it now; `id` is the bubble it answers. */
-  onSent: (next: ChatDetail | null, id?: string) => void;
-  /** The request failed: that bubble goes. */
-  onGone: (id: string) => void;
-};
-
-let sends = 0;
-
-/**
- * Send: a "Sending…" bubble at once, then the server's answer (queued, sent
- * or refused, with Meta's reason). Several can be on their way: they go in
- * the order they were written. Throws when the request itself failed, after
- * taking the bubble back.
- */
-export async function deliver(
-  send: (text: string) => Promise<ChatDetail | null>,
-  words: string,
-  { inTurn, onSent, onPending, onGone }: Delivery,
-  shown: Partial<ChatMessage> = {},
-): Promise<ChatDetail | null> {
-  const id = `pending-${++sends}`;
-  onPending({
-    id,
-    direction: "out",
-    kind: "text",
-    text: words || null,
-    status: "queued",
-    at: new Date().toISOString(),
-    ...shown,
-  });
-  try {
-    const next = await inTurn(() => send(words));
-    dismissNotice("chats-send");
-    onSent(next, id);
-    askFeedback("chats_used");
-    return next;
-  } catch (reason) {
-    onGone(id);
-    throw reason;
-  }
-}
-
-export function notSent(reason: unknown) {
-  notify({
-    id: "chats-send",
-    tone: "error",
-    title: "Not sent",
-    message:
-      reason instanceof LeadsError
-        ? reason.message
-        : "That didn't go. Try again.",
-  });
-}
-
-function LeadDraft({
-  detail,
-  leadId,
-  onDraft,
-}: {
-  detail: ChatDetail;
-  leadId: string;
-  onDraft: (text: string) => void;
-}) {
-  const ai = useLeadAiState(leadId);
-  return (
-    <AiChip
-      ai={ai}
-      leadId={leadId}
-      channel={detail.channel}
-      accountId={detail.accountId}
-      onDraft={onDraft}
-    />
-  );
-}
+/** WhatsApp's own limit for the words under a photo or file. */
+const CAPTION_MOST = 1024;
 
 const kindOf = (picked: Picked): string =>
   "saved" in picked
@@ -164,7 +101,7 @@ function Waiting({
       ? [picked.saved.label, picked.saved.sizeBytes]
       : [picked.voice ? "Voice note" : picked.file.name, picked.file.size];
   return (
-    <div className={styles.waiting}>
+    <div className={styles.waiting} data-file-waits="">
       {preview && kind === "image" ? (
         // eslint-disable-next-line @next/next/no-img-element -- a photo still on this phone
         <img src={preview} alt="" />
@@ -187,75 +124,152 @@ function Waiting({
   );
 }
 
+/** The settings screen that ends it; the number's own page for the rest. */
+const FIX_AT: Record<string, string> = {
+  budget: "limit",
+  paused: "sending",
+  people_only: "sending",
+  test_phones: "sending",
+  dry_run: "sending",
+};
+/** Who can change it: said to those who can't. */
+const WHO_CAN = / An owner or admin can [^.]*\.$/;
+
+type Fix = { href: string; label: string };
+
+/** What stands where the box would: why nothing can go, and who can fix it. */
+function Held({
+  held,
+  manages,
+  leadId,
+}: {
+  held: NonNullable<ChatDetail["held"]>;
+  manages: boolean;
+  leadId?: string | null;
+}) {
+  const leadLink = useLeadLink();
+  const fix: (Partial<ReturnType<typeof leadLink>> & Fix) | null =
+    held.key === "number_hidden" || held.key === "no_phone"
+      ? leadId
+        ? { ...leadLink(leadId), label: "Open the lead" }
+        : null
+      : held.key === "bin"
+        ? manages
+          ? { href: "/leads/shelf?shelf=bin", label: "Open the Bin" }
+          : null
+        : manages && held.key !== "stopped"
+          ? {
+              href: ["/settings/apps/whatsapp", FIX_AT[held.key]]
+                .filter(Boolean)
+                .join("/"),
+              label: held.key === "budget" ? "Raise it" : "Fix it",
+            }
+          : null;
+  return (
+    <div className={reply.line} data-held={held.key}>
+      <p>{fix ? held.words.replace(WHO_CAN, "") : held.words}</p>
+      {fix ? (
+        <Link
+          data-sx-feature="chats_composer_held_fix"
+          className={reply.lineGo}
+          href={fix.href}
+          onClick={fix.onClick}
+        >
+          {fix.label}
+        </Link>
+      ) : null}
+    </div>
+  );
+}
+
+const IN_THE_BIN = { key: "bin", words: "This lead is in the Bin." };
+
 export function Composer({
   detail,
-  leadId,
+  to,
   leadName,
+  binned = false,
+  manages = false,
   draftKey,
-  sendReply,
+  oldDraftKey,
   quote,
   onQuoteDone,
-  inTurn,
-  onSent,
-  onPending,
-  onGone,
+  onChat,
+  stuck = false,
+  templateGoing = false,
 }: {
   detail: ChatDetail;
-  leadId: string | null;
+  /** The conversation, for everything sent from here. */
+  to: ThreadAddress;
   leadName?: string | null;
+  binned?: boolean;
+  /** Owners and admins: they can fix a number or make a template. */
+  manages?: boolean;
   /** This chat's own draft on this device (leads/drafts.ts). */
   draftKey: string;
-  sendReply: (text: string, replyToId?: string) => Promise<ChatDetail | null>;
+  /** Where an earlier version kept it: taken over once. */
+  oldDraftKey?: string;
   /** The message being answered. */
   quote: ChatMessage | null;
   onQuoteDone: () => void;
-} & Delivery) {
+  /** The chat as the server has it, after a yes was noted. */
+  onChat: (next: ChatDetail) => void;
+  /** A message here waits for the line: an empty Send tries it now. */
+  stuck?: boolean;
+  /** A template of ours is on its way in this chat. */
+  templateGoing?: boolean;
+}) {
+  const leadId = to.leadId;
+  const leadLink = useLeadLink();
   // What is typed waits in its chat: a call, another chat or Back never loses
   // it. Sending empties the box, and the draft with it.
-  const [text, setText] = useState(() => readDraft(draftKey));
+  const [text, setText] = useState(
+    () => readDraft(draftKey) || (oldDraftKey ? readDraft(oldDraftKey) : ""),
+  );
   useEffect(() => {
     keepDraft(draftKey, text);
-  }, [draftKey, text]);
-  const here = useRef(true);
-  useEffect(() => {
-    here.current = true;
-    return () => {
-      here.current = false;
-    };
-  }, []);
-  /** A send that failed after the person left this chat: its words wait here. */
-  const keepIfGone = (words: string) => {
-    if (here.current || !words) return;
-    const since = readDraft(draftKey);
-    keepDraft(draftKey, since ? `${words}\n${since}` : words);
-  };
-  const [busy, setBusy] = useState(false);
+    if (oldDraftKey && oldDraftKey !== draftKey) keepDraft(oldDraftKey, "");
+  }, [draftKey, oldDraftKey, text]);
   const [adding, setAdding] = useState(false);
   const [picked, setPicked] = useState<Picked | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
-  /** Words that came back to the box because they never left, oldest first. */
-  const unsent = useRef("");
   const voice = useRecorder();
   const state = composerState(detail);
   const phone = useOnPhone();
-  const rich = phone && Boolean(leadId) && detail.channel === "whatsapp";
-  const takesFiles = Boolean(detail.can?.includes("files"));
+  const whatsapp = Boolean(leadId) && detail.channel === "whatsapp";
+  const takesFiles = whatsapp && Boolean(detail.can?.includes("files"));
   // + opens only on something to send: a file, or an approved template.
-  const adds = rich && (takesFiles || detail.templates.length > 0);
+  const adds = whatsapp && (takesFiles || detail.templates.length > 0);
   // WhatsApp gives a sound no caption: words typed beside one stay in the box.
   const silent = picked !== null && kindOf(picked) === "audio";
+  const held = binned && leadId ? IN_THE_BIN : detail.held;
+
+  const newest = detail.messages.at(-1)?.id;
+  const { ai, put, again } = useChatAi(leadId, detail.channel, newest);
+  // For a server that looks whether somebody answered meanwhile (outbox.ts).
+  const seenId = ai?.turns?.[detail.channel]?.state ? newest : undefined;
+  // Said once, as they came back; it stays until they do something here.
+  const meanwhile = ai?.meanwhile?.[detail.channel]?.words;
+  const [cameBackTo, setCameBackTo] = useState<string | null | undefined>();
+  if (cameBackTo === undefined && ai) setCameBackTo(meanwhile ?? null);
+  // The ready answer they took, sent or changed: it doesn't come back.
+  const [taken, setTaken] = useState<string | null>(null);
+  const readyNow = ai?.readyNow?.[detail.channel];
+
+  // Writing, recording or picking a file: AI waits. An empty box, or leaving,
+  // ends it (here.ts).
+  const busyWith =
+    voice.state.status !== "idle" ? "recording" : adding ? "choosing" : null;
+  useEffect(() => {
+    showDoing(busyWith);
+  }, [busyWith]);
 
   // The box grows with its words up to its CSS limit, then scrolls inside;
   // browsers with field-sizing do this alone.
   useLayoutEffect(() => {
     const field = box.current;
-    if (
-      !phone ||
-      !field ||
-      globalThis.CSS?.supports?.("field-sizing", "content")
-    )
-      return;
+    if (!field || globalThis.CSS?.supports?.("field-sizing", "content")) return;
     field.style.height = "auto";
     field.style.height = `${field.scrollHeight}px`;
   }, [text, phone]);
@@ -273,9 +287,10 @@ export function Composer({
         : null;
     });
     setPicked(next);
+    if (next) box.current?.focus();
   };
 
-  const shownQuote = quote
+  const answering = quote
     ? {
         replyTo: {
           id: quote.id,
@@ -287,105 +302,79 @@ export function Composer({
       }
     : {};
 
-  const go = async (
-    words: string,
-    send: (words: string) => Promise<ChatDetail | null>,
-    shown: Partial<ChatMessage>,
-    restore: () => void,
-  ) => {
-    setBusy(true);
-    setText("");
-    try {
-      const next = await deliver(
-        send,
-        words,
-        { inTurn, onSent, onPending, onGone },
-        { ...shown, ...shownQuote },
-      );
-      const last = next?.messages[next.messages.length - 1];
-      if (last?.direction === "out" && last.status === "failed") {
-        restore();
-        return false;
-      }
-      take(null);
-      onQuoteDone();
-      return true;
-    } catch (reason) {
-      restore();
-      keepIfGone(words);
-      notSent(reason);
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  // Words alone never hold the box: the next message can be written and sent
-  // while this one is still on its way. One WhatsApp refuses stays in the
-  // chat with its reason and Send again; one that never left comes back to
-  // the box, before anything written since.
-  const say = async (words: string) => {
-    setText("");
-    unsent.current = "";
-    try {
-      await deliver(sendReply, words, { inTurn, onSent, onPending, onGone });
-    } catch (reason) {
-      // Two that never left stand in the order they were written.
-      const before =
-        unsent.current && box.current?.value.startsWith(unsent.current)
-          ? unsent.current
-          : "";
-      const back = before ? `${before}\n${words}` : words;
-      unsent.current = back;
-      setText((now) => {
-        const since =
-          before && now.startsWith(before)
-            ? now.slice(before.length).replace(/^\n/, "")
-            : now;
-        return [back, since].filter((part) => part.trim()).join("\n");
-      });
-      keepIfGone(words);
-      notSent(reason);
-    }
-  };
-
-  const send = async () => {
+  // The queue has it, on this device, before the box is emptied: from here on
+  // it goes by itself, once (outbox.ts).
+  const send = () => {
     const words = text.trim();
-    if (busy || (!words && !picked)) return;
-    const file = picked;
-    const replyToId = quote?.id;
-    if (!file && !quote) {
-      await say(words);
+    if (!words && !picked) {
+      if (stuck) nudge();
       return;
     }
-    if (!file || !leadId) {
-      await go(
-        words,
-        (typed) => sendReply(typed, replyToId),
-        {},
-        () => setText(words),
+    const common = {
+      to,
+      numberId: detail.sendFrom,
+      seenId,
+      ...answering,
+    };
+    // Too long for a caption: the words follow the file as their own message.
+    const apart = picked !== null && !silent && words.length > CAPTION_MOST;
+    const caption = silent || apart ? "" : words;
+    if (!picked)
+      enqueue({
+        ...common,
+        kind: "text",
+        text: words,
+        humanAgent: detail.humanAgent,
+      });
+    else if ("file" in picked)
+      enqueue(
+        {
+          ...common,
+          kind: kindOf(picked),
+          text: caption,
+          upload: true,
+          voice: picked.voice,
+          filename: picked.voice ? undefined : picked.file.name,
+        },
+        picked.file,
       );
-      return;
-    }
-    // Shown as going out at once; it comes back to the box if it fails.
-    setPicked(null);
-    const sent = await go(
-      silent ? "" : words,
-      (typed) =>
-        "file" in file
-          ? sendPhoneFile(leadId, file.file, {
-              text: typed,
-              voice: file.voice,
-              replyToId,
-            })
-          : sendWaFile(leadId, file.saved.id, typed, replyToId),
-      { kind: kindOf(file), ...(preview ? { localUrl: preview } : {}) },
-      () => {
-        setText(words);
-        setPicked(file);
-      },
-    );
-    if (sent && silent) setText(words);
+    else
+      enqueue({
+        ...common,
+        kind: kindOf(picked),
+        text: caption,
+        savedId: picked.saved.id,
+        filename: picked.saved.label,
+      });
+    if (apart)
+      enqueue({
+        to,
+        numberId: detail.sendFrom,
+        seenId,
+        kind: "text",
+        text: words,
+      });
+    if (!silent) setText("");
+    showDoing(null);
+    setCameBackTo(null);
+    setTaken(readyNow?.messageId ?? null);
+    take(null);
+    onQuoteDone();
+  };
+
+  /** A draft or a ready message joins what is typed; it never replaces it. */
+  const add = (words: string) => {
+    setText((now) => (now.trim() ? `${now.trimEnd()}\n${words}` : words));
+    // Words stand in the box, so AI waits, as with typed ones.
+    showDoing("typing");
+    box.current?.focus();
+  };
+
+  const onPaste = (event: ClipboardEvent) => {
+    const file = event.clipboardData?.files?.[0];
+    if (!file || !takesFiles) return;
+    event.preventDefault();
+    void checked(file).then((fits) => fits && take({ file: fits }));
   };
 
   const record = async () => {
@@ -424,15 +413,21 @@ export function Composer({
 
   const sendVoice = async () => {
     const note = await voice.finish();
-    if (!note || !leadId) return;
-    const replyToId = quote?.id;
-    await go(
-      "",
-      () => sendPhoneFile(leadId, note.file, { voice: true, replyToId }),
-      { kind: "audio" },
-      // Recorded once is enough: it waits over the box for another Send.
-      () => take({ file: note.file, voice: true }),
+    if (!note) return;
+    enqueue(
+      {
+        to,
+        numberId: detail.sendFrom,
+        kind: "audio",
+        text: "",
+        upload: true,
+        voice: true,
+        seenId,
+        ...answering,
+      },
+      note.file,
     );
+    onQuoteDone();
   };
 
   const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -444,36 +439,135 @@ export function Composer({
       window.matchMedia("(pointer: fine)").matches
     ) {
       event.preventDefault();
-      void send();
+      send();
     }
   };
 
+  const agreed = async (how: string) => {
+    if (leadId) onChat(await recordOptIn(leadId, how));
+  };
   const recording = voice.state.status !== "idle";
+  const open = state.canWrite && !held && !(whatsapp && detail.stopped);
   const ready = Boolean(text.trim() || picked);
-  const speaks = rich && Boolean(detail.can?.includes("voice"));
+  // Only over an empty box, and only for the newest thing they wrote.
+  const standing =
+    open &&
+    !recording &&
+    !picked &&
+    !text &&
+    readyNow &&
+    readyNow.messageId !== taken
+      ? readyNow
+      : null;
+  const sendReady = () => {
+    if (!standing) return;
+    enqueue({
+      to,
+      numberId: detail.sendFrom,
+      ...answering,
+      kind: "text",
+      text: standing.text,
+      humanAgent: detail.humanAgent,
+      seenId,
+      ready: true,
+    });
+    setTaken(standing.messageId);
+    setCameBackTo(null);
+    onQuoteDone();
+  };
+  const editReady = () => {
+    if (!standing) return;
+    const words = standing.text;
+    setTaken(standing.messageId);
+    setText(words);
+    showDoing("typing");
+    const field = box.current;
+    field?.focus();
+    // The cursor stands behind the last word, once the box has them.
+    requestAnimationFrame(() =>
+      field?.setSelectionRange(words.length, words.length),
+    );
+  };
+  const followUp = leadId ? ai?.followUp?.[detail.channel] : undefined;
+  const speaks = whatsapp && Boolean(detail.can?.includes("voice"));
   return (
     <div className={styles.composer} data-notice-bar={phone ? "" : undefined}>
-      {state.line ? (
-        <p className={styles.windowLine} data-tone={state.tone}>
-          {state.line}
-        </p>
+      {open && cameBackTo ? (
+        <p className={turnStyles.meanwhile}>{cameBackTo}</p>
       ) : null}
-      {leadId && detail.channel === "whatsapp" && !detail.windowOpen ? (
+      {open && leadId ? (
+        <AiTurn
+          ai={ai}
+          leadId={leadId}
+          channel={detail.channel}
+          onAi={put}
+          onStale={again}
+        />
+      ) : null}
+      {/* A STOP first, then what else keeps a message here; then the box. */}
+      {whatsapp && detail.stopped && leadId && !binned ? (
+        <OptInBox stopped callLink={leadLink(leadId, true)} onSave={agreed} />
+      ) : held ? (
+        <Held held={held} manages={manages} leadId={to.leadId} />
+      ) : whatsapp && leadId && !state.canWrite ? (
         detail.optedIn ? (
-          <TemplateComposer
+          <TemplateBar
             detail={detail}
-            leadId={leadId}
+            to={to}
             leadName={leadName}
-            onSent={onSent}
+            manages={manages}
+            going={templateGoing}
           />
         ) : (
-          <OptInBox leadId={leadId} onSaved={onSent} />
+          <OptInBox stopped={false} onSave={agreed} />
         )
+      ) : !state.canWrite ? (
+        <div className={reply.line}>
+          <p>{state.line}</p>
+          {leadId ? (
+            <Link
+              data-sx-feature="chats_composer_call"
+              className={reply.lineGo}
+              {...leadLink(leadId, true)}
+            >
+              <Phone size={16} aria-hidden="true" />
+              Call
+            </Link>
+          ) : null}
+        </div>
       ) : null}
-      {leadId && state.canWrite ? (
-        <LeadDraft detail={detail} leadId={leadId} onDraft={setText} />
+      {open && (leadId || state.line) ? (
+        <div className={reply.helpers}>
+          {leadId ? (
+            <>
+              {followUp ? (
+                <FollowUpChip
+                  key={followUp.at}
+                  leadId={leadId}
+                  asked={followUp}
+                  onSet={again}
+                />
+              ) : null}
+              <AiChip
+                ai={ai}
+                leadId={leadId}
+                channel={detail.channel}
+                accountId={detail.accountId}
+                onDraft={add}
+                empty={!text}
+                stands={!!standing}
+              />
+              <QuickReplies detail={detail} leadName={leadName} onPick={add} />
+            </>
+          ) : null}
+          {state.line ? (
+            <span className={reply.left} data-tone={state.tone}>
+              {state.line}
+            </span>
+          ) : null}
+        </div>
       ) : null}
-      {state.canWrite && quote && !busy ? (
+      {open && quote ? (
         <div className={styles.answering}>
           <span className={styles.quote}>
             <strong>
@@ -493,10 +587,10 @@ export function Composer({
           </button>
         </div>
       ) : null}
-      {state.canWrite && picked ? (
+      {open && picked ? (
         <Waiting picked={picked} preview={preview} onDrop={() => take(null)} />
       ) : null}
-      {state.canWrite && recording ? (
+      {open && recording ? (
         <div className={styles.composeBox} data-recording="">
           <button
             data-sx-feature="chats_voice_discard"
@@ -531,7 +625,7 @@ export function Composer({
             <SendHorizontal size={18} aria-hidden="true" />
           </button>
         </div>
-      ) : state.canWrite ? (
+      ) : open ? (
         <div className={styles.composeBox}>
           {adds ? (
             <button
@@ -542,14 +636,24 @@ export function Composer({
                 takesFiles ? "Add a photo, file or template" : "Send a template"
               }
               aria-haspopup="dialog"
-              disabled={busy}
               onClick={() => setAdding(true)}
             >
               <Plus size={26} strokeWidth={2} aria-hidden="true" />
             </button>
           ) : null}
+          {standing ? (
+            <ReadyDraft
+              ready={standing}
+              onEdit={editReady}
+              onOwn={() => {
+                setTaken(standing.messageId);
+                box.current?.focus();
+              }}
+            />
+          ) : null}
           <textarea
             ref={box}
+            className={standing ? reply.under : undefined}
             data-sx-feature="chats_composer_message"
             aria-label={picked && !silent ? "Add a caption" : "Write a reply"}
             placeholder={picked && !silent ? "Add a caption" : "Write a reply"}
@@ -557,27 +661,43 @@ export function Composer({
             value={text}
             maxLength={
               picked && !silent
-                ? 1024
+                ? CAPTION_MOST
                 : detail.channel === "instagram"
                   ? 1000
                   : detail.channel === "messenger"
                     ? 2000
                     : 4096
             }
-            onChange={(event) => setText(event.target.value)}
+            onChange={(event) => {
+              setText(event.target.value);
+              showDoing(event.target.value ? "typing" : null);
+            }}
             onKeyDown={onKey}
+            onPaste={onPaste}
           />
-          {ready || !speaks ? (
+          {standing ? (
+            <button
+              data-sx-feature="chats_ready_send"
+              type="button"
+              className={styles.sendButton}
+              aria-label="Send this answer"
+              title="Send this answer"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={sendReady}
+            >
+              <SendHorizontal size={18} aria-hidden="true" />
+            </button>
+          ) : ready || stuck || !speaks ? (
             <button
               data-sx-feature="chats_composer_send"
               type="button"
               className={styles.sendButton}
               aria-label="Send"
               title="Send"
-              disabled={busy || !ready}
+              disabled={!ready && !stuck}
               // The keyboard stays up for the next message, as on WhatsApp.
               onMouseDown={(event) => event.preventDefault()}
-              onClick={() => void send()}
+              onClick={send}
             >
               <SendHorizontal size={18} aria-hidden="true" />
             </button>
@@ -588,7 +708,6 @@ export function Composer({
               className={styles.micButton}
               aria-label="Record a voice note"
               title="Record a voice note"
-              disabled={busy}
               onClick={() => void record()}
             >
               <Mic size={22} strokeWidth={2} aria-hidden="true" />
@@ -596,15 +715,15 @@ export function Composer({
           )}
         </div>
       ) : null}
-      {adds && leadId ? (
+      {open && adds ? (
         <AttachSheet
           open={adding}
           onClose={() => setAdding(false)}
           detail={detail}
-          leadId={leadId}
+          to={to}
           leadName={leadName}
+          manages={manages}
           onPick={take}
-          onSent={onSent}
         />
       ) : null}
     </div>

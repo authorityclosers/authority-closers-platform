@@ -37,7 +37,7 @@ from uuid import UUID
 from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from ac_platform.lead_desk.ai_replies import admin_settings, registry, service
+from ac_platform.lead_desk.ai_replies import admin_settings, claude_key, registry, service
 from ac_platform.lead_desk.models import Lead, LeadAiReply
 
 INNER: Final[str] = "--inner"
@@ -86,7 +86,11 @@ def _reexec_inside_infisical(argv: list[str], arguments: argparse.Namespace) -> 
     provider = _provider_config(arguments.service_config)
     from ac_platform.provider_hub.workers import launch
 
-    if launch(provider, arguments, argv, "ac_platform.lead_desk.ai_replies.cli", INNER):
+    # Claude's key from Admin, for this child only (nothing when there is none).
+    claude = claude_key.for_child(arguments)
+    if launch(
+        provider, arguments, argv, "ac_platform.lead_desk.ai_replies.cli", INNER, extra=claude
+    ):
         return
     token_file = arguments.token_file or Path(provider["token_file_ref"])
     token = token_file.read_text().strip()
@@ -97,6 +101,7 @@ def _reexec_inside_infisical(argv: list[str], arguments: argparse.Namespace) -> 
         for key, value in os.environ.items()
         if key in {"PATH", "HOME", "LANG", "PYTHONPATH", "PYTHONUNBUFFERED"}
     }
+    environment.update(claude)
     environment["INFISICAL_TOKEN"] = token
     command = [
         str(arguments.infisical or provider["executable"]),
@@ -161,6 +166,8 @@ async def thinking_pass(
 
         if routes is None:
             await db.run_sync(lambda sync: admit(sync, "lead_desk_ai", registry.model_name(config)))
+        # Never a late answer: what waited too long goes to a person.
+        await service.close_stale(db, now=now)
         # Under the cap: what waited for budget is asked again.
         await db.execute(
             update(LeadAiReply)
@@ -189,7 +196,11 @@ async def thinking_pass(
             lines.append(await routes.answer(sessions, reply_id, now=now))
         else:
             assert model is not None
-            lines.append(await _answer(sessions, model, reply_id, now=now))
+            lines.append(
+                await _answer(
+                    sessions, model, reply_id, now=now, spend_environment=spend_environment
+                )
+            )
         async with sessions() as db, db.begin():
             if await admin_settings.capped(db, config, now):
                 lines.append(await _wait_for_budget(db, config, now))
@@ -233,24 +244,44 @@ async def _answer(
     reply_id: UUID,
     *,
     now: datetime,
+    spend_environment: str | None = None,
 ) -> dict[str, Any]:
     async with sessions() as db:
         row = await db.get(LeadAiReply, reply_id)
         if row is None:
             return {"reply": str(reply_id), "outcome": "gone"}
-        ready = await service.prepare_row(db, row, now=now)
         mode = row.mode
-    late = None if ready is None or mode != "auto" else service.gone_by(row, ready)
+        if row.outcome != "queued":
+            # It went to a person while the ones before it were answered: nobody is asked.
+            return {"reply": str(reply_id), "mode": mode, "outcome": row.outcome}
+        ready = await service.prepare_row(db, row, now=now)
+        config, _ = await admin_settings.read(db)
+        model = await registry.allowed(
+            model, db, config, row, now=now, environment=spend_environment
+        )
+        used_up = await admin_settings.company_capped(db, config, now, row.tenant_id)
+    late = service.gone_by(row, ready) if ready is not None and service.by_itself(row) else None
     if ready is None:
         result = service.Outcome("failed", "lead_gone")
     elif late is not None:
         result = service.Outcome("failed", late)
     else:
-        result = await service.think(model, ready)
+        result = service.company_used_up(ready) if used_up else await service.think(model, ready)
     async with sessions() as db, db.begin():
         row = await db.get(LeadAiReply, reply_id, with_for_update=True)
         if row is None:
             return {"reply": str(reply_id), "outcome": "gone"}
+        if ready is not None:
+            result = service.in_all(row, result)
+        if row.outcome != "queued":
+            # A person has it by now: the answer came too late, only its cost is kept.
+            if ready is not None:
+                service.costs(row, ready, result, now=now)
+            return {"reply": str(reply_id), "mode": mode, "outcome": row.outcome}
+        if ready is not None and await _changed(db, row, ready, now=now):
+            service.costs(row, ready, result, now=now)
+            row.reason = None
+            return {"reply": str(reply_id), "mode": mode, "outcome": "queued"}
         if ready is not None:
             service.apply(row, ready, result, now=now)
         else:
@@ -264,6 +295,19 @@ async def _answer(
         if mode != "auto" or result.outcome in ("failed", "opted_out", "paused"):
             row.settled_at = now
     return {"reply": str(reply_id), "mode": mode, "outcome": result.outcome}
+
+
+async def _changed(
+    db: AsyncSession, row: LeadAiReply, ready: service.Prepared, *, now: datetime
+) -> bool:
+    """They changed the words of that message while the model answered the old ones. The next
+    pass asks again."""
+    again = await service.prepare_row(db, row, now=now)
+    return (
+        again is not None
+        and again.last_in_id == ready.last_in_id
+        and again.last_in_text != ready.last_in_text
+    )
 
 
 async def _run(
@@ -307,6 +351,11 @@ async def _run(
             print(json.dumps({"started": "lead-desk-ai", "apply": True}), flush=True)
             said: set[str] = set()
             while True:
+                async with sessions() as db:
+                    if arguments.loop and await claude_key.changed(db):
+                        # Its service starts it again, with the key as it is now.
+                        print(json.dumps({"stopped": "claude_key_changed"}), flush=True)
+                        return 0
                 stops: set[str] = set()
                 for line in await thinking_pass(
                     sessions,
@@ -365,10 +414,11 @@ def _inner(arguments: argparse.Namespace) -> int:
         )
     except SettingsError:
         raise SystemExit("lead_desk_ai_environment_missing") from None
+    rest = registry.Rest()  # which company was silent, for this runner's life
     return asyncio.run(
         _run(
             arguments,
-            lambda config: registry.ProviderModel(config),
+            lambda config: registry.ProviderModel(config, rest=rest),
             spend_environment=spend_environment,
         )
     )

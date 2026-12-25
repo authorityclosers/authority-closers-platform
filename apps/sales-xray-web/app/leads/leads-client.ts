@@ -12,7 +12,10 @@ import { earlyFetch, forgetSharedReads } from "../early-reads";
 import { onWorkspaceChange } from "../workspace-change";
 import { noteLeadMoved } from "./lead-moves";
 import type { Badge } from "./badge-client";
+import type { LeadPrice, PriceAnswer, PriceSaid } from "./price-talk";
 import type { MeetingView, MoveOption } from "./pipeline/pipeline-client";
+import type { WaTemplate } from "./whatsapp-client";
+import type { WaCost } from "./whatsapp-money";
 
 export const LEADS_PATH = "/leads";
 const API = "/v1/lead-desk";
@@ -275,6 +278,8 @@ export type LeadEvent = {
   outcome_reason_label?: string | null;
   /** A move to Won: what the deal was worth, whole rupees. */
   amount?: number | null;
+  /** A price that came up, with an after-call answer or corrected later. */
+  price?: PriceSaid | null;
   /** A meeting's history: scheduled, rescheduled, done, missed, cancelled. */
   meeting_action?: string | null;
   starts_at?: string | null;
@@ -330,6 +335,11 @@ export type LeadDetail = {
   undo_result?: { event_id: string; until: string } | null;
   /** A Won lead's newest deal amount, whole rupees (ph1-13). */
   won_amount?: number | null;
+  /** The budget they said or the price quoted, as it stands; never revenue. */
+  price?: LeadPrice | null;
+  /** The server keeps a price (an older one refuses a field it doesn't know, so
+   *  neither the question nor its answer is there without this). */
+  takes_price?: boolean;
   /** Its scheduled meeting, if one is booked. */
   meeting?: MeetingView | null;
   /** Its open tasks, the next one first (work-memory engine). */
@@ -1975,6 +1985,18 @@ export function addNote(
   );
 }
 
+/** Add, correct or take off the price that came up with a lead. */
+export function savePrice(
+  leadId: string,
+  price: { said: PriceAnswer | "removed"; amount?: number; words?: string },
+  command = commandId(),
+) {
+  return request<LeadDetail>(
+    `/leads/${encodeURIComponent(leadId)}/price`,
+    json("POST", { command_id: command, ...price }),
+  );
+}
+
 export type Disposition = {
   connected: boolean;
   reason?: string;
@@ -1994,6 +2016,8 @@ export type Disposition = {
   reason_note?: string;
   /** What the person wants ("Interested in"); left out, it stays. */
   interest?: string;
+  /** Did a price come up in the call (price-talk.ts)? Left out: not answered. */
+  price?: { said: PriceAnswer; amount?: number; words?: string };
   /** The meeting the call booked (Meeting Scheduled asks when and how). */
   meeting?: {
     starts_at: string;
@@ -2318,20 +2342,10 @@ export function bulkLeads(
   );
 }
 
-/** An approved WhatsApp template, as Meta last said (Settings → Connected apps). */
-export type WaTemplate = {
-  name: string;
-  language: string;
-  status: string;
-  text: string;
-  /** How many {{n}} parts it asks for. */
-  parts: number;
-};
-
 /** The organisation's approved WhatsApp templates; none when WhatsApp isn't set up. */
 export async function readApprovedTemplates(
   signal?: AbortSignal,
-): Promise<WaTemplate[]> {
+): Promise<{ templates: WaTemplate[]; business?: string | null }> {
   // Read as sent: a template's name is Meta's id ("welcome_lead"), not a person's.
   const response = await fetch(`${API}/whatsapp/status`, {
     credentials: "same-origin",
@@ -2339,13 +2353,26 @@ export async function readApprovedTemplates(
     signal,
     headers: { accept: "application/json" },
   });
-  if (!response.ok) return [];
+  // A server that doesn't answer is no "none approved".
+  if (response.status >= 500) throw new LeadsError(NO_ANSWER, response.status);
+  if (!response.ok) return { templates: [] };
   const status = (await response.json()) as {
-    numbers?: unknown[];
+    numbers?: { id: string }[];
     templates?: WaTemplate[];
+    business?: string | null;
   };
-  if (!status.numbers?.length) return [];
-  return (status.templates ?? []).filter((item) => item.status === "APPROVED");
+  // A send to many goes from the first number: only what its account has.
+  const [number] = status.numbers ?? [];
+  return {
+    templates: !number
+      ? []
+      : (status.templates ?? []).filter(
+          (item) =>
+            item.status === "APPROVED" &&
+            (!item.numberIds?.length || item.numberIds.includes(number.id)),
+        ),
+    business: status.business,
+  };
 }
 
 export type BulkWhatsApp = {
@@ -2353,14 +2380,21 @@ export type BulkWhatsApp = {
   skipped: { reason: string; words: string; count: number }[];
   sent: number;
   failed: number;
+  /** Ready at the check, held when their turn came. */
+  held?: number;
+  /** Nobody knows yet whether these left. */
+  unsure?: number;
   /** The template as a lead reads it ({name} stays as written). */
   text: string;
   limit: number;
+  /** By our own estimate; none from an older API. */
+  cost?: WaCost | null;
 };
 
 /**
  * One approved template to many leads (owners and admins). Without `confirm` it only
- * says who would get it; a send must quote the count that check showed.
+ * says who would get it and what it costs; a send must quote the count that check showed.
+ * A check may name a send that broke off (`commandId`): who has theirs costs nothing more.
  */
 export function bulkWhatsApp(
   body: {
@@ -2368,6 +2402,8 @@ export function bulkWhatsApp(
     template: string;
     language: string;
     values: string[];
+    mediaId?: string;
+    commandId?: string;
   },
   send: { commandId: string; confirm: number } | null = null,
 ) {

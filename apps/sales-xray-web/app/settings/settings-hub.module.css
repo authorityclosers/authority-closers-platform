@@ -57,6 +57,15 @@
   box-shadow: var(--sx-gloss-depth);
 }
 
+/* On a phone what is chosen in a switch is a tint, on every page (ui/one). */
+@media (max-width: 899.98px) {
+  .pill[aria-checked="true"] {
+    background: var(--one-chosen);
+    color: var(--one-chosen-ink);
+    box-shadow: none;
+  }
+}
+
 .pill:focus-visible {
   outline: none;
   box-shadow: var(--sx-focus-ring);

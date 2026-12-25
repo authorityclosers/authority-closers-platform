@@ -1605,3 +1605,118 @@
     }
   }
 }
+
+/* ---------- A phone in the one language (ui/one, 25 Dec 2026) ----------
+   The tabs: one neutral pill under the chosen one, and only its count is
+   tinted. At the top the head is clear, with no glass and no colour of its
+   own: it stands on the page, so nothing can show as a slab in the wrong
+   theme while the list comes in. The glass is there once leads move under it. */
+@media (max-width: 899.98px) {
+  [data-one] .head {
+    gap: 4px;
+    padding-bottom: 6px;
+    background: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    transition-property: margin, padding, box-shadow, top;
+    transition-duration: 220ms;
+  }
+
+  [data-one] .head::after,
+  :global([data-scrolled]) [data-one] .head::after {
+    transition-duration: 300ms;
+  }
+
+  :global([data-scrolled]) [data-one] .head {
+    background: color-mix(in oklab, var(--sx-paper) 94%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(1.6);
+    backdrop-filter: blur(18px) saturate(1.6);
+  }
+
+  :global(:root[data-theme="dark"]) :global([data-scrolled]) [data-one] .head {
+    background: color-mix(in oklab, var(--sx-paper) 72%, transparent);
+  }
+
+  [data-one] .filterBadge {
+    background: var(--one-chosen-ink);
+    color: var(--sx-paper);
+  }
+
+  [data-one] .callBandButton.callBandButton {
+    background: var(--one-main);
+    box-shadow: var(--one-main-depth);
+    color: var(--one-main-ink);
+  }
+
+  [data-one] .callBandButton.callBandButton:focus-visible {
+    box-shadow: var(--sx-focus-ring);
+  }
+
+  [data-one] .callBandWho {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 599.98px) {
+  [data-one] .viewTrack [role="tablist"]::before {
+    border: var(--one-edge);
+    background: var(--one-plate);
+    box-shadow: var(--one-depth);
+  }
+
+  [data-one] .viewTrack[data-placed] [role="tablist"]::before {
+    transition:
+      transform var(--sx-dur-base) var(--sx-ease-out),
+      width var(--sx-dur-base) var(--sx-ease-out);
+  }
+
+  [data-one] .head .viewTrack [role="tab"][role="tab"] {
+    color: var(--sx-ink-3);
+  }
+
+  [data-one] .head .viewTrack [role="tab"][role="tab"][aria-selected="true"] {
+    color: var(--sx-ink);
+  }
+
+  /* A count is a quiet figure beside its word; a tab without one is its word. */
+  [data-one]
+    .head
+    .viewTrack
+    [role="tab"][role="tab"]
+    > :last-child:last-child {
+    padding: 0;
+    background: none;
+    color: inherit;
+    font-size: inherit;
+    font-weight: inherit;
+  }
+
+  [data-one]
+    .head
+    .viewTrack
+    [role="tab"][role="tab"][aria-selected="true"]
+    > :last-child:not(:first-child) {
+    padding: 1px 7px;
+    background: var(--one-chosen);
+    color: var(--one-chosen-ink);
+  }
+}
+
+@media (max-width: 599.98px) and (prefers-reduced-motion: reduce) {
+  [data-one] .viewTrack[data-placed] [role="tablist"]::before {
+    transition: none;
+  }
+}
+
+/* A WebView without color-mix(): the head is solid once leads move under it. */
+@supports not (color: color-mix(in oklab, red, blue)) {
+  @media (max-width: 899.98px) {
+    :global([data-scrolled]) [data-one] .head,
+    :global(:root[data-theme="dark"])
+      :global([data-scrolled])
+      [data-one]
+      .head {
+      background: var(--sx-paper);
+    }
+  }
+}

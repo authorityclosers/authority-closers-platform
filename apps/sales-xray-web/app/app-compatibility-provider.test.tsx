@@ -6,8 +6,10 @@ import {
   FeatureGate,
   PLAY_LISTING,
   useFeatureEnabled,
+  useStoreVersion,
 } from "./app-compatibility-provider";
-import { type AppConfig, REMIND_AFTER_MS } from "./app-compatibility";
+import { type AppConfig } from "./app-compatibility";
+import { APP_STORE_URL } from "./apps/iphone";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -37,7 +39,12 @@ afterEach(async () => {
 });
 function Probe() {
   return (
-    <span>{useFeatureEnabled("press_feedback") ? "enabled" : "disabled"}</span>
+    <>
+      <span>
+        {useFeatureEnabled("press_feedback") ? "enabled" : "disabled"}
+      </span>
+      <i data-store="">{useStoreVersion()}</i>
+    </>
   );
 }
 async function mount(
@@ -61,11 +68,7 @@ async function mount(
     ),
   );
 }
-it("blocks below minimum without dismiss, even with a held reminder", async () => {
-  localStorage.setItem(
-    "sx-app-update-remind-after",
-    String(Date.now() + REMIND_AFTER_MS),
-  );
+it("blocks below minimum without dismiss", async () => {
   await mount();
   expect(host.querySelector("h1")?.textContent).toBe("Update Sales XRay");
   // The name stays whole on narrow phones: one unbreakable piece, in the
@@ -80,21 +83,30 @@ it("blocks below minimum without dismiss, even with a held reminder", async () =
     expect.objectContaining({ credentials: "omit" }),
   );
 });
-it("defers a recommended update for three days, including remount", async () => {
+it("never covers the app for a recommended version: it names it instead", async () => {
   await mount(config, "SalesXrayApp/1.2.0");
-  const later = [...host.querySelectorAll("button")].find(
-    (button) => button.textContent === "Not now",
-  );
-  expect(later).toBeTruthy();
-  await act(async () => later!.click());
   expect(host.textContent).toContain("Workspace");
-  const until = Number(localStorage.getItem("sx-app-update-remind-after"));
-  expect(until - Date.now()).toBeGreaterThan(REMIND_AFTER_MS - 1000);
+  expect(host.querySelector("h1")).toBeNull();
+  expect(host.querySelector("[data-store]")?.textContent).toBe("1.10.0");
   await act(async () => root.unmount());
   root = createRoot(host);
-  await mount(config, "SalesXrayApp/1.2.0");
-  expect(host.textContent).toContain("Workspace");
-  expect(host.textContent).not.toContain("Not now");
+  await mount(config, "SalesXrayApp/1.10.0");
+  expect(host.querySelector("[data-store]")?.textContent).toBe("");
+});
+it("says nothing while the server names no version", async () => {
+  await mount(
+    {
+      ...config,
+      min_app_version: { android: "0.0.0", ios: "0.0.0", desktop: "0.0.0" },
+      recommended_app_version: {
+        android: "0.0.0",
+        ios: "0.0.0",
+        desktop: "0.0.0",
+      },
+    },
+    "SalesXrayApp/1.0.0",
+  );
+  expect(host.querySelector("[data-store]")?.textContent).toBe("");
 });
 it("leaves browsers usable and switches a real feature off through the hook", async () => {
   await mount(
@@ -213,7 +225,8 @@ it("sends the iPhone app to the App Store, with no Google Play link or words", a
   expect(host.querySelector("p")?.textContent).toBe(
     "Update the app in the App Store to keep using Sales XRay.",
   );
-  expect(host.querySelector("a")).toBeNull();
+  expect(host.querySelector("a")?.getAttribute("href")).toBe(APP_STORE_URL);
+  expect(host.querySelector("a")?.textContent).toBe("Open App Store");
   expect(host.textContent).not.toMatch(/google|android/i);
 });
 

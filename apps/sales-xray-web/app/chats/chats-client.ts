@@ -9,6 +9,7 @@
  * read marks) and work without it, so the screen never waits on the server.
  */
 
+import type { AiTurnState } from "../leads/ai-replies-client";
 import { LeadsError } from "../leads/leads-client";
 import {
   sendSocial,
@@ -17,6 +18,7 @@ import {
   type SocialThread,
 } from "../leads/social-client";
 import {
+  askedToStop,
   sendWhatsApp,
   waAnswer,
   waCall,
@@ -26,6 +28,7 @@ import {
   type WaThread,
 } from "../leads/whatsapp-client";
 import { displayName, displayNameOf } from "../display-name";
+import { numbered } from "../leads/wa-templates/blanks";
 
 export const CHATS_PATH = "/chats";
 export const TEAM_CHAT_LABEL = "Team & partners";
@@ -59,11 +62,21 @@ export type ChatThread = {
   lastStatus?: string | null;
   /** Their first message after our last reply: when the reply clock started. */
   waitingSince?: string | null;
+  /** Whose turn it is, as the server decides it for the whole app
+   *  (ai_replies/brain.py); null where nobody's AI is (the team's own chats). */
+  turn?: AiTurnState | null;
   ownerId?: string | null;
   ownerName?: string | null;
   binned?: boolean;
   /** Their messages since this person last opened the chat (server read marks). */
   unread?: number | null;
+  /** Their WhatsApp number, for the search. */
+  phone?: string | null;
+  /** No name of their own yet: this is their WhatsApp name, or their number. */
+  unnamed?: boolean;
+  /** The newest message, and why it didn't go. */
+  lastId?: string | null;
+  lastError?: string | null;
 };
 
 export type ChatList = {
@@ -87,12 +100,16 @@ type Extra = Partial<
     | "lastDirection"
     | "lastStatus"
     | "waitingSince"
+    | "turn"
     | "ownerId"
     | "ownerName"
     | "binned"
     | "unread"
+    | "phone"
+    | "lastId"
+    | "lastError"
   >
->;
+> & { profile?: string | null };
 
 /** The address of one chat, for "Open in Chats" elsewhere in the app. */
 export function chatHref(
@@ -103,7 +120,8 @@ export function chatHref(
   return `${CHATS_PATH}#chat=${[channel, leadId, accountId].filter(Boolean).join(":")}`;
 }
 
-/** Two references to one conversation (an account id may be missing on one). */
+/** Two references to one conversation (an account id may be missing on one). A
+ *  lead has one WhatsApp chat, whichever of our numbers they wrote to. */
 export function sameThread(
   a: Pick<ChatThread, "channel" | "leadId" | "accountId">,
   b: Pick<ChatThread, "channel" | "leadId" | "accountId">,
@@ -112,7 +130,10 @@ export function sameThread(
     a.channel === b.channel &&
     !!a.leadId &&
     a.leadId === b.leadId &&
-    (!a.accountId || !b.accountId || a.accountId === b.accountId)
+    (a.channel === "whatsapp" ||
+      !a.accountId ||
+      !b.accountId ||
+      a.accountId === b.accountId)
   );
 }
 
@@ -127,6 +148,12 @@ export function threadKey(
     .filter((part, index) => index < 2 || part)
     .join(":");
 }
+
+/** A lead saved as a number only: no letter in its name. */
+export const isNumber = (name: string) => !!name.trim() && !/\p{L}/u.test(name);
+
+/** "~Asha": the name they gave themselves on WhatsApp, not one we saved. */
+export const selfNamed = (profile: string) => `~${displayName(profile)}`;
 
 function toThread(
   row: (SocialInboxThread | WaThread) & Extra,
@@ -143,6 +170,7 @@ function toThread(
     row.key.startsWith(`whatsapp:${row.accountId}:`)
       ? row.waId
       : null;
+  const unnamed = !row.leadName || isNumber(row.leadName);
   return {
     key:
       (waId && row.key) ||
@@ -151,9 +179,13 @@ function toThread(
     ...(waId ? { waId } : {}),
     leadId: row.leadId ?? null,
     // No name yet: say so, not just the app's name (owner, 22 Oct 2026).
-    leadName: row.leadName
-      ? displayName(row.leadName)
-      : `New ${CHANNEL_LABEL[channel]} contact`,
+    leadName:
+      unnamed && row.profile
+        ? selfNamed(row.profile)
+        : row.leadName
+          ? displayName(row.leadName)
+          : `New ${CHANNEL_LABEL[channel]} contact`,
+    ...(unnamed && row.leadId ? { unnamed: true } : {}),
     lastText: row.lastText ?? null,
     lastAt: row.lastAt,
     waiting: Boolean(row.waiting),
@@ -164,10 +196,14 @@ function toThread(
     lastDirection: row.lastDirection ?? (row.waiting ? "in" : null),
     lastStatus: row.lastStatus ?? null,
     waitingSince: row.waitingSince ?? null,
+    turn: row.turn && typeof row.turn === "object" ? row.turn : null,
     ownerId: row.ownerId ?? null,
     ownerName: displayNameOf(row.ownerName ?? null),
     ...(row.binned ? { binned: true } : {}),
     unread: typeof row.unread === "number" ? row.unread : null,
+    phone: row.phone ?? null,
+    lastId: row.lastId ?? null,
+    lastError: row.lastError ?? null,
   };
 }
 
@@ -176,11 +212,33 @@ const isRow = (value: unknown): value is SocialInboxThread =>
   typeof (value as SocialInboxThread).lastAt === "string" &&
   typeof (value as SocialInboxThread).leadName === "string";
 
-/** Waiting first, then the newest: the order a seller answers in. */
+/** Somebody of the company has to answer here: AI doesn't, or not yet. */
+export function needsPerson(thread: ChatThread): boolean {
+  if (!thread.waiting || thread.binned) return false;
+  const state = thread.turn?.state;
+  return !state || state === "waiting_for_person" || state === "person";
+}
+
+/** AI has what waits here. */
+export const withAi = (thread: ChatThread) =>
+  thread.waiting && thread.turn?.state === "ai";
+
+const rank = (thread: ChatThread) =>
+  !thread.turn?.state ? 2 : needsPerson(thread) ? 0 : withAi(thread) ? 1 : 2;
+
+/** Since when a person is owed an answer that can still be written; else null. */
+const owedSince = (thread: ChatThread) =>
+  rank(thread) === 0 && thread.windowOpen && thread.waitingSince
+    ? new Date(thread.waitingSince).getTime()
+    : null;
+
+/** Who needs a person first and of them the longest wait, then what AI has in
+ *  hand, then the newest first, as people know it. */
 export function sortThreads(threads: ChatThread[]): ChatThread[] {
   return [...threads].sort(
     (a, b) =>
-      Number(b.waiting) - Number(a.waiting) ||
+      rank(a) - rank(b) ||
+      (owedSince(a) ?? Infinity) - (owedSince(b) ?? Infinity) ||
       new Date(b.lastAt).getTime() - new Date(a.lastAt).getTime(),
   );
 }
@@ -207,8 +265,13 @@ function fromChats(value: unknown): ChatList | null {
   const seen = new Set<string>();
   return {
     threads: sortThreads(threads).filter((thread) => {
-      if (seen.has(thread.key)) return false;
-      seen.add(thread.key);
+      // One row a person: a lead has one WhatsApp chat (sameThread).
+      const one =
+        thread.channel === "whatsapp" && thread.leadId
+          ? `whatsapp:${thread.leadId}`
+          : thread.key;
+      if (seen.has(one)) return false;
+      seen.add(one);
       return true;
     }),
     owners: rows.some((row) => "ownerId" in row),
@@ -218,11 +281,14 @@ function fromChats(value: unknown): ChatList | null {
 
 /**
  * Every conversation of the last month across the three channels, in one read
- * (GET /chats). An older server without it answers from the two inboxes.
+ * (GET /chats); `days` looks further back. An older server without it answers
+ * from the two inboxes.
  */
-export async function readChats(): Promise<ChatList> {
+export async function readChats(days?: number): Promise<ChatList> {
   try {
-    const list = fromChats(await waCall<unknown>("/chats"));
+    const list = fromChats(
+      await waCall<unknown>(days ? `/chats?days=${days}` : "/chats"),
+    );
     if (list) return list;
   } catch (reason) {
     if (
@@ -308,6 +374,33 @@ export type ChatMessage = {
   reactions?: WaMessage["reactions"];
   /** A file still on its way out, shown from this phone. */
   localUrl?: string;
+  place?: WaMessage["place"];
+  contacts?: WaMessage["contacts"];
+  filename?: string | null;
+  /** The page's own id of this send (outbox.ts). */
+  commandId?: string | null;
+  /** A failed message the server can send again as it is; undefined where it
+   *  never says (Messenger, Instagram, an older API). */
+  again?: boolean;
+  /** Sending it again as it is can't work (WhatsApp only). */
+  useless?: boolean;
+  /** WhatsApp: changed or taken back by whoever wrote it. */
+  edited?: boolean;
+  deleted?: boolean;
+  /** WhatsApp: a form's answers, an order, an edit alone, a new number. */
+  what?: string | null;
+  /** WhatsApp: they listened to our voice note. */
+  played?: boolean;
+  /** Not with the server yet: how it stands in the outbox (outbox.ts). */
+  local?: {
+    id: string;
+    state: "waiting" | "sending" | "ask" | "failed";
+    /** It was tried and will be again by itself. */
+    stuck: boolean;
+    /** The server did answer: it isn't the internet. */
+    line: boolean;
+    lost: boolean;
+  };
 };
 
 export type ChatDetail = {
@@ -329,6 +422,22 @@ export type ChatDetail = {
   /** WhatsApp: files, voice notes, replies and reactions, where the server
    *  takes them. */
   can?: WaConversation["can"];
+  /** Earlier messages than these can be read. */
+  older?: boolean;
+  /** They asked us to stop, and haven't said yes since. */
+  stopped?: boolean;
+  /** Why nothing can go from here right now, in plain words. */
+  held?: { key: string; words: string } | null;
+  fill?: WaConversation["fill"];
+  quick?: WaConversation["quick"];
+  /** What matters about them, in one line. */
+  about?: string | null;
+  /** Their WhatsApp name, while the lead is only a number. */
+  profile?: string | null;
+  /** Which of our numbers answers, where the server doesn't pick it itself. */
+  sendFrom?: string;
+  /** The template new leads get by themselves: never for somebody who wrote. */
+  welcome?: string | null;
 };
 
 function fromSocial(
@@ -370,42 +479,99 @@ function fromSocial(
   };
 }
 
-function fromWhatsApp(chat: WaConversation): ChatDetail {
+/** Why nothing can go, from what an older API says about the number. */
+function heldBy(chat: WaConversation): ChatDetail["held"] {
+  if ("held" in chat) return chat.held ?? null;
   const number = chat.numbers?.[0];
+  if (chat.connected === false || !number)
+    return {
+      key: "disconnected",
+      words: "This WhatsApp number isn't connected.",
+    };
+  const policy = number.dispatchPolicy;
+  if (policy?.enforced && policy.globalStop)
+    return { key: "stopped", words: "WhatsApp sending is switched off." };
+  if (policy?.enforced && policy.paused)
+    return { key: "paused", words: "WhatsApp sending is paused." };
+  return null;
+}
+
+export function toMessage(message: WaMessage): ChatMessage {
+  return {
+    id: message.id,
+    direction: message.direction,
+    kind: message.kind,
+    text: message.text ?? null,
+    template: message.template ?? null,
+    status: message.status,
+    error: message.error ?? null,
+    auto: message.auto ?? null,
+    at: message.at,
+    by: message.by ?? null,
+    replyTo: message.replyTo ?? null,
+    reactions: message.reactions ?? [],
+    place: message.place ?? null,
+    contacts: message.contacts ?? [],
+    filename: message.filename ?? null,
+    commandId: message.commandId ?? null,
+    again: message.again,
+    useless: Boolean(message.useless),
+    edited: Boolean(message.edited),
+    deleted: Boolean(message.deleted),
+    what: message.what ?? null,
+    played: Boolean(message.played),
+  };
+}
+
+export function fromWhatsApp(
+  chat: WaConversation,
+  accountId?: string | null,
+): ChatDetail {
+  // A server that says "older" picks the number they wrote to by itself and
+  // names it first; before that the chat's own number is the one that answers.
+  const own =
+    "older" in chat
+      ? undefined
+      : chat.numbers?.find((each) => each.id === accountId);
+  const number = own ?? chat.numbers?.[0];
+  const first = number?.autoReplies?.firstReply;
   return {
     channel: "whatsapp",
     place: number
       ? `WhatsApp · ${number.verifiedName || number.displayNumber}`
       : "WhatsApp",
     accountId: number?.id ?? null,
-    messages: (chat.messages ?? []).map((message) => ({
-      id: message.id,
-      direction: message.direction,
-      kind: message.kind,
-      text: message.text ?? null,
-      template: message.template ?? null,
-      status: message.status,
-      error: message.error ?? null,
-      auto: message.auto ?? null,
-      at: message.at,
-      by: message.by ?? null,
-      replyTo: message.replyTo ?? null,
-      reactions: message.reactions ?? [],
-    })),
+    messages: (chat.messages ?? []).map(toMessage),
     windowOpen: chat.windowOpen,
     windowClosesAt: chat.windowClosesAt ?? null,
     humanAgent: false,
-    templates: (chat.templates ?? []).filter(
-      (template) => template.status === "APPROVED",
-    ),
+    templates: (chat.templates ?? [])
+      .filter((template) => template.status === "APPROVED")
+      .map(numbered),
     optedIn: Boolean(chat.optedIn),
     optInHow: chat.optInHow ?? null,
     can: chat.can ?? [],
     others: [],
+    // An older API sends the newest 200 and doesn't say whether that is all.
+    older: chat.older ?? (chat.messages ?? []).length >= 200,
+    stopped: askedToStop(chat),
+    held: heldBy(chat),
+    fill: {
+      name: chat.fill?.name ?? null,
+      business:
+        chat.fill?.business || chat.business || number?.verifiedName || null,
+      me: chat.fill?.me ?? null,
+      when: chat.fill?.when ?? null,
+    },
+    quick: chat.quick ?? [],
+    profile: chat.profile ?? null,
+    about: chat.about ?? null,
+    welcome: first?.template ?? null,
+    ...(own && chat.numbers.length > 1 ? { sendFrom: own.id } : {}),
   };
 }
 
-type ThreadAddress = Pick<
+export type ThreadAddress = Pick<
   ChatThread,
   "channel" | "leadId" | "accountId" | "waId"
 >;
@@ -419,6 +585,8 @@ function teamThreadPath(thread: ThreadAddress): string | null {
 function fromTeamWhatsApp(chat: WaConversation): ChatDetail {
   return {
     ...fromWhatsApp(chat),
+    held: null,
+    stopped: false,
     teamChat: { connected: chat.connected && chat.configured },
   };
 }
@@ -426,14 +594,28 @@ function fromTeamWhatsApp(chat: WaConversation): ChatDetail {
 export async function sendTeamReply(
   thread: ThreadAddress,
   text: string,
+  { commandId, signal }: Sending,
 ): Promise<ChatDetail | null> {
   const path = teamThreadPath(thread);
   if (!path) return null;
   const chat = await waCall<WaConversation>(path, {
     method: "POST",
-    body: JSON.stringify({ commandId: crypto.randomUUID(), text }),
+    body: JSON.stringify({ commandId, text }),
+    signal,
   });
   return fromTeamWhatsApp(chat);
+}
+
+/** Not team: this chat becomes a lead's, with everything in it. Its lead. */
+export async function makeLead(
+  thread: ThreadAddress,
+  commandId: string,
+): Promise<string> {
+  const made = await waCall<{ leadId: string }>(
+    `${teamThreadPath(thread)}/lead`,
+    { method: "POST", body: JSON.stringify({ commandId }) },
+  );
+  return made.leadId;
 }
 
 /** One conversation on one channel, oldest message first. */
@@ -452,7 +634,9 @@ export async function readThread(
     const chat = await waCall<WaConversation>(`/leads/${lead}/whatsapp`, {
       signal,
     });
-    return Array.isArray(chat?.messages) ? fromWhatsApp(chat) : null;
+    return Array.isArray(chat?.messages)
+      ? fromWhatsApp(chat, thread.accountId)
+      : null;
   }
   const chat = await waCall<SocialConversation>(`/leads/${lead}/social`, {
     signal,
@@ -462,44 +646,59 @@ export async function readThread(
     : null;
 }
 
-/**
- * Send a written reply. Meta's refusal comes back as the newest message with
- * status "failed" and its reason, so the bubble can say why.
- */
-export async function sendText(
+/** The messages before this one, oldest first, and whether there are more. */
+export async function readEarlier(
   leadId: string,
-  detail: ChatDetail,
-  text: string,
-  replyToId?: string,
-): Promise<ChatDetail | null> {
-  if (detail.channel === "whatsapp")
-    return fromWhatsApp(
-      await sendWhatsApp(leadId, {
-        text,
-        ...(replyToId ? { replyToId } : {}),
-      }),
-    );
-  const next = await sendSocial(leadId, {
-    channel: detail.channel,
-    accountId: detail.accountId ?? "",
-    text,
-    humanAgent: !detail.windowOpen && detail.humanAgent,
-  });
-  return fromSocial(next, detail.channel, detail.accountId);
+  before: string,
+): Promise<{ messages: ChatMessage[]; older: boolean }> {
+  const chat = await waCall<WaConversation>(
+    `/leads/${encodeURIComponent(leadId)}/whatsapp?before=${encodeURIComponent(before)}`,
+  );
+  return {
+    messages: (chat.messages ?? []).map(toMessage),
+    older: Boolean(chat.older),
+  };
 }
 
-/** Send an approved WhatsApp template, its parts filled in. */
-export async function sendTemplate(
-  leadId: string,
-  template: Pick<WaTemplate, "name" | "language">,
-  values: string[],
+/** Each send carries its own id: the same one again never sends twice. */
+export type Sending = { commandId: string; signal?: AbortSignal };
+
+/**
+ * Send a written reply on Messenger or Instagram. Meta's refusal comes back as
+ * the newest message with status "failed" and its reason.
+ */
+export async function sendSocialText(
+  thread: ThreadAddress,
+  text: string,
+  humanAgent: boolean,
+  { commandId, signal }: Sending,
+  seen: { seenId?: string; ready?: boolean } = {},
+): Promise<ChatDetail | null> {
+  const channel = thread.channel as "messenger" | "instagram";
+  const next = await sendSocial(
+    thread.leadId ?? "",
+    {
+      commandId,
+      channel,
+      accountId: thread.accountId ?? "",
+      text,
+      humanAgent,
+      ...seen,
+    },
+    signal,
+  );
+  return fromSocial(next, channel, thread.accountId);
+}
+
+/** Send words, a template or one of the workspace's files on WhatsApp. */
+export async function sendOnWhatsApp(
+  thread: ThreadAddress,
+  body: Omit<Parameters<typeof sendWhatsApp>[1], "commandId">,
+  { commandId, signal }: Sending,
 ): Promise<ChatDetail> {
   return fromWhatsApp(
-    await sendWhatsApp(leadId, {
-      template: template.name,
-      language: template.language,
-      values,
-    }),
+    await sendWhatsApp(thread.leadId ?? "", { commandId, ...body }, signal),
+    thread.accountId,
   );
 }
 
@@ -517,22 +716,6 @@ export async function readWaFiles(signal?: AbortSignal): Promise<WaFile[]> {
   return Array.isArray(files) ? files : [];
 }
 
-/** Send one of the workspace's files, the words typed as its caption. */
-export async function sendWaFile(
-  leadId: string,
-  mediaId: string,
-  text: string,
-  replyToId?: string,
-): Promise<ChatDetail> {
-  return fromWhatsApp(
-    await sendWhatsApp(leadId, {
-      mediaId,
-      ...(text ? { text } : {}),
-      ...(replyToId ? { replyToId } : {}),
-    }),
-  );
-}
-
 const MB = 1024 * 1024;
 /** WhatsApp's own limits, the server's too: pictures 5 MB, the rest 16 MB. */
 const PICTURE_MAX = 5 * MB;
@@ -546,38 +729,51 @@ export function tooBig(file: File): string | null {
   if (file.size <= most) return null;
   const size = `${(Math.ceil((file.size / MB) * 10) / 10).toLocaleString("en-IN")} MB`;
   return picture
-    ? `This picture is ${size}. WhatsApp takes pictures up to 5 MB: send a smaller one.`
+    ? `This picture is ${size}. WhatsApp takes pictures up to 5 MB.`
     : `This file is ${size}. You can send files up to 16 MB here.`;
 }
 
 /** Send a file from this phone to this one chat; it joins no shared list. */
 export async function sendPhoneFile(
-  leadId: string,
+  thread: ThreadAddress,
   file: File,
   {
     text = "",
     voice = false,
     replyToId,
-  }: { text?: string; voice?: boolean; replyToId?: string } = {},
+    numberId,
+    seenId,
+  }: {
+    text?: string;
+    voice?: boolean;
+    replyToId?: string;
+    numberId?: string;
+    seenId?: string;
+  },
+  { commandId, signal }: Sending,
 ): Promise<ChatDetail> {
   const query = new URLSearchParams({
-    commandId: crypto.randomUUID(),
+    commandId,
     filename: file.name.slice(0, 200),
     ...(voice ? { voice: "1" } : {}),
+    ...(numberId ? { numberId } : {}),
     ...(replyToId ? { replyToId } : {}),
+    ...(seenId ? { seenId } : {}),
   });
   return fromWhatsApp(
     await waCall<WaConversation>(
-      `/leads/${encodeURIComponent(leadId)}/whatsapp/file?${query}`,
+      `/leads/${encodeURIComponent(thread.leadId ?? "")}/whatsapp/file?${query}`,
       {
         method: "POST",
         body: file,
+        signal,
         headers: {
           "content-type": file.type || "application/octet-stream",
           ...(text ? { "x-caption": encodeURIComponent(text) } : {}),
         },
       },
     ),
+    thread.accountId,
   );
 }
 
@@ -598,7 +794,8 @@ export async function sendReaction(
   return { chat: fromWhatsApp(body), refused };
 }
 
-/** They said yes to WhatsApp: note how, so a template may go to them. */
+/** They said yes to WhatsApp: note how, in the seller's own words, so a
+ *  template may go to them. */
 export async function recordOptIn(
   leadId: string,
   how: string,
@@ -611,116 +808,55 @@ export async function recordOptIn(
         body: JSON.stringify({
           commandId: crypto.randomUUID(),
           agreed: true,
-          how: how.trim() || "Told the seller",
+          how: how.trim(),
         }),
       },
     ),
   );
 }
 
-/** Who can write now, and why not when they can't, in plain words. */
+/** Who can write now, and what to do when they can't, in few words. */
 export function composerState(
   detail: ChatDetail,
   now: Date = new Date(),
 ): { canWrite: boolean; line: string; tone: "neutral" | "warn" } {
-  if (detail.teamChat && !detail.teamChat.connected) {
-    return {
-      canWrite: false,
-      line: "Connect this WhatsApp number again to reply.",
-      tone: "warn",
-    };
-  }
-  if (
-    detail.teamChat &&
-    (!detail.windowOpen ||
-      (detail.windowClosesAt && new Date(detail.windowClosesAt) <= now))
-  ) {
-    return {
-      canWrite: false,
-      line: "Their last message is more than 24 hours old: you can answer when they write again.",
-      tone: "warn",
-    };
-  }
-  if (detail.windowOpen) {
+  const no = (line: string) => ({
+    canWrite: false,
+    line,
+    tone: "neutral" as const,
+  });
+  const closed =
+    !detail.windowOpen ||
+    (!!detail.windowClosesAt && new Date(detail.windowClosesAt) <= now);
+  if (detail.teamChat && !detail.teamChat.connected)
+    return no("Connect this WhatsApp number again to reply.");
+  if (detail.teamChat && closed)
+    return no("You can answer when they write again.");
+  if (detail.held || detail.stopped) return no("");
+  if (!closed) {
     const closes = detail.windowClosesAt
       ? new Date(detail.windowClosesAt).getTime() - now.getTime()
       : null;
-    if (closes !== null && closes < 60 * 60 * 1000) {
-      const minutes = Math.max(1, Math.round(closes / 60000));
+    if (closes !== null && closes < 60 * 60 * 1000)
       return {
         canWrite: true,
-        line: `Reply within ${minutes} min, while their last message is under 24 hours old.`,
+        line: `${Math.max(1, Math.round(closes / 60000))} min left to reply`,
         tone: "warn",
       };
-    }
     return { canWrite: true, line: "", tone: "neutral" };
   }
-  // A lead from a form may never have written here: no "last message" then.
-  if (
-    detail.channel === "whatsapp" &&
-    !detail.messages.some((message) => message.direction === "in")
-  )
-    return {
-      canWrite: false,
-      line: detail.optedIn
-        ? "They haven't written yet: send an approved template."
-        : "They haven't written yet. A template can go once they have agreed to hear from you: note how below.",
-      tone: "warn",
-    };
-  if (detail.channel === "whatsapp")
-    return {
-      canWrite: false,
-      line: detail.optedIn
-        ? "Their last message is more than 24 hours old: only an approved template can go."
-        : "Their last message is more than 24 hours old. A template can go once they have agreed to hear from you: note how below.",
-      tone: "warn",
-    };
+  // WhatsApp: the template bar, or their yes, stands where the box was.
+  if (detail.channel === "whatsapp") return no("");
   if (detail.humanAgent)
     return {
       canWrite: true,
-      line: "Their last message is more than 24 hours old. You can still answer yourself within 7 days.",
-      tone: "warn",
+      line: "You can answer for 7 days after their message.",
+      tone: "neutral",
     };
-  return {
-    canWrite: false,
-    line: `Their last message is more than 24 hours old: you can answer on ${CHANNEL_LABEL[detail.channel]} when they write again.`,
-    tone: "warn",
-  };
+  return no("You can answer when they write again.");
 }
 
 /* ---------- Reading the list ---------- */
-
-export type Scope = "all" | "mine" | "unassigned";
-
-export type ChatFilter = {
-  scope: Scope;
-  channel: ChatChannel | "all";
-  waitingOnly: boolean;
-  search: string;
-};
-
-export const NO_FILTER: ChatFilter = {
-  scope: "all",
-  channel: "all",
-  waitingOnly: false,
-  search: "",
-};
-
-export function filterThreads(
-  threads: ChatThread[],
-  filter: ChatFilter,
-  me: string | null,
-): ChatThread[] {
-  const words = filter.search.trim().toLowerCase();
-  return threads.filter(
-    (thread) =>
-      (filter.channel === "all" || thread.channel === filter.channel) &&
-      (!filter.waitingOnly || thread.waiting) &&
-      (filter.scope === "all" ||
-        (filter.scope === "mine" ? thread.ownerId === me : !thread.ownerId)) &&
-      (!words || thread.leadName.toLowerCase().includes(words)),
-  );
-}
 
 /* ---------- Seen marks (this browser only, ids and times) ---------- */
 
@@ -779,6 +915,18 @@ export function isUnread(thread: ChatThread, marks: SeenMarks): boolean {
   return thread.waiting && !readHere;
 }
 
+/**
+ * How many people wait for a person: the one number on Chats, the browser's tab
+ * and Home. Reading a chat takes nobody off it; an answer, AI or "No reply needed"
+ * does. A chat the server says nothing about counts until it was read.
+ */
+export function countWaiting(threads: ChatThread[], marks: SeenMarks): number {
+  return threads.filter(
+    (thread) =>
+      needsPerson(thread) && (thread.turn?.state || isUnread(thread, marks)),
+  ).length;
+}
+
 /* ---------- Read marks on the server (every device) ---------- */
 
 /**
@@ -813,6 +961,22 @@ const MEDIA_KINDS = new Set([
   "document",
   "file",
 ]);
+
+/** Why a message didn't go. One nobody can be sure about (whatsapp/inbox.py,
+ *  "Not confirmed: …") is never called not sent: it may have reached them. */
+export function notSentWords(error?: string | null): string {
+  if (!error) return "Not sent.";
+  return error.startsWith("Not confirmed") ? error : `Not sent: ${error}`;
+}
+
+/** Their number has no WhatsApp: sending the same again can't help, a call can. */
+export const noWhatsApp = (error?: string | null): boolean =>
+  /can't get WhatsApp|(n't|not) on WhatsApp/i.test(error ?? "");
+
+/** The same in a row of the list, beside its red mark: a reason that fits. */
+export function notSentShort(error?: string | null): string {
+  return noWhatsApp(error) ? "Not on WhatsApp" : notSentWords(error);
+}
 
 /** A message whose file Sales Xray can show (fetched from Meta when opened). */
 export function hasMedia(message: Pick<ChatMessage, "id" | "kind">): boolean {
@@ -1001,7 +1165,7 @@ const ATTACHMENTS: Record<string, string> = {
   share: "Shared post",
   story_reply: "Replied to your story",
   story_mention: "Mentioned you in their story",
-  reaction: "Reaction",
+  reaction: "Reacted",
   contacts: "Contact card",
 };
 
@@ -1017,7 +1181,7 @@ export function previewLine(thread: ChatThread): string {
     thread.lastText ||
     (thread.lastKind ? attachmentLabel(thread.lastKind) : null) ||
     "A photo, file or sticker";
-  return thread.lastDirection === "out" ? `You: ${words}` : words;
+  return words;
 }
 
 /** The place under the name, e.g. "Messenger · Fictional Homes". */

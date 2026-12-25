@@ -11,6 +11,7 @@ import {
   noteHomeNeeds,
   noteHomeQuiet,
   noteHomeRole,
+  noteHomeShort,
   noteHomeTasks,
 } from "./home-shape";
 import { SellerOutline, TodayCards } from "./seller-home";
@@ -106,6 +107,21 @@ it("holds the place of a seller's task boxes where their last Home had some", ()
   noteHomeTasks(false);
   open(MORNING);
   expect(html.hasAttribute("data-home-tasks")).toBe(false);
+});
+
+it("leaves out the two stage tiles where the company had neither last time", () => {
+  vi.setSystemTime(AFTERNOON);
+  // The very first opening: the four tiles every Home has.
+  html.removeAttribute("data-home-short");
+  open(MORNING);
+  expect(html.hasAttribute("data-home-short")).toBe(true);
+  noteHomeShort(true);
+  html.removeAttribute("data-home-short");
+  open(MORNING);
+  expect(html.hasAttribute("data-home-short")).toBe(true);
+  noteHomeShort(false);
+  open(MORNING);
+  expect(html.hasAttribute("data-home-short")).toBe(false);
 });
 
 // 23 Dec 2026: a seller's first Home of the day moved down twice when its

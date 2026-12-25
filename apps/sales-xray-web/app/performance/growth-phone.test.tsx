@@ -225,10 +225,10 @@ it("tells a phone each number once, from calls down to meetings", async () => {
   ].map((step) => step.parentElement!);
   expect(steps.map((step) => words(step))).toEqual([
     "100calls",
-    "28connected28%",
+    "28connected28% of calls",
     "25leads reached",
-    "7interested28%",
-    "2meetings29%",
+    "7interested28% of reached",
+    "2meetings29% of them",
   ]);
   expect(steps[0]!.getAttribute("href")).toBe(
     "/analysis/calls?day=today&team=1",

@@ -20,6 +20,8 @@ Sending happens in the WhatsApp loop (runner.py), one pass at a time across API 
 Each person is saved on their own (22 Dec 2026): that their message is on its way, then what
 came of it. After a restart the campaign goes on with the people still waiting; a message that
 was on its way at that moment is marked "not confirmed" and is never sent again by itself.
+A campaign that meets the number's monthly limit (budget.py) pauses by itself and goes on from
+the same person when a manager starts it again.
 A campaign is live, paused or ended; a broadcast ends by itself once everyone is done.
 """
 
@@ -28,7 +30,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import Any, Final
 from uuid import UUID, uuid4, uuid5
@@ -48,7 +50,7 @@ from ac_platform.lead_desk.models import (
     LeadWhatsAppNumber,
 )
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer
-from ac_platform.lead_desk.whatsapp import cloud, inbox
+from ac_platform.lead_desk.whatsapp import budget, cloud, counts, inbox
 
 log = logging.getLogger(__name__)
 
@@ -79,6 +81,8 @@ OUTREACH_LIMIT: Final = "outreach_limit"
 # A person whose message is on its way. Due again (inbox.IN_FLIGHT later) only when a restart
 # came in between: then it is settled, never sent a second time.
 SENDING: Final = "sending"
+# In ``audience``: why the campaign paused by itself. The number's monthly limit (budget.py).
+PAUSED_BY: Final = "paused_by"
 
 
 # ----- checking what a manager asks for ---------------------------------------------------
@@ -89,6 +93,9 @@ class Plan:
     ready: list[tuple[Lead, dict[str, Any]]] = field(default_factory=list)
     skipped: dict[str, int] = field(default_factory=dict)
     skipped_leads: list[tuple[Lead, str]] = field(default_factory=list)
+    # What sending it to everyone who is ready would cost, and the month it goes out in.
+    cost: int = 0
+    month: budget.Month | None = None
 
 
 def _clean_values(values: Any, needed: int) -> list[str]:
@@ -269,6 +276,17 @@ async def create(
         if len(leads) > BROADCAST_LIMIT:
             raise DeskError(422, f"Send to {BROADCAST_LIMIT:,} leads or fewer at a time.")
         found = await plan(desk, row, leads)
+        found = replace(
+            found,
+            cost=await budget.template_cost(
+                desk.db,
+                row,
+                stored[0]["template"],
+                stored[0]["language"],
+                [cloud.wa_id(lead.phone) or "" for lead, _ in found.ready],
+            ),
+            month=await budget.month(desk.db, row, max(send_at or desk.now, desk.now)),
+        )
         if dry_run:
             return None, found
         if confirm != len(found.ready):
@@ -378,6 +396,11 @@ async def set_status(desk: LeadDesk, campaign_id: UUID, status: str) -> LeadWhat
         if status == "ended":
             return campaign
         raise DeskError(409, "This campaign has ended. Start a new one.")
+    paused_by = (campaign.audience or {}).get(PAUSED_BY)
+    if paused_by and status == "live":
+        await _room_again(desk, campaign)
+    if paused_by:
+        campaign.audience = {k: v for k, v in campaign.audience.items() if k != PAUSED_BY}
     campaign.status = status
     campaign.updated_at = desk.now
     if status == "ended":
@@ -385,6 +408,30 @@ async def set_status(desk: LeadDesk, campaign_id: UUID, status: str) -> LeadWhat
         await _stop_waiting(desk.db, campaign.id, "ended", now=desk.now)
     await desk.db.flush()
     return campaign
+
+
+async def _room_again(desk: LeadDesk, campaign: LeadWhatsAppCampaign) -> None:
+    """A campaign the month's limit paused goes on only when its next message fits."""
+    row = await desk.db.get(LeadWhatsAppNumber, campaign.number_id)
+    if row is None or budget.setting(row.config)["limit"] is None:
+        return
+    costs = [
+        await budget.template_cost(desk.db, row, step["template"], step["language"], ["91"])
+        for step in campaign.steps or []
+    ]
+    if not (await budget.month(desk.db, row, desk.now)).takes(min(costs, default=0)):
+        raise DeskError(409, f"{budget.REACHED} Raise it in WhatsApp settings first.")
+
+
+async def _pause_for_limit(db: AsyncSession, campaign_id: UUID, now: datetime) -> None:
+    """The month's limit has no room for the next message: the campaign pauses, and everyone
+    still waiting keeps their place for when a manager starts it again."""
+    campaign = await db.get(
+        LeadWhatsAppCampaign, campaign_id, with_for_update=True, populate_existing=True
+    )
+    if campaign is not None and campaign.status == "live":
+        campaign.status, campaign.updated_at = "paused", now
+        campaign.audience = {**(campaign.audience or {}), PAUSED_BY: "budget"}
 
 
 async def _stop_waiting(db: AsyncSession, campaign_id: UUID, reason: str, *, now: datetime) -> None:
@@ -693,6 +740,9 @@ async def _send_one(
             campaign_step=row.step,
             before=on_its_way,
         )
+    except budget.LimitReached:
+        await _pause_for_limit(db, campaign_id, now)
+        return None
     except DeskError as error:
         row.status, row.reason, row.next_at = "failed", "refused", None
         log.warning("whatsapp campaign %s step not sent: %s", campaign.id, error)
@@ -741,8 +791,8 @@ async def _stop_reason(
 # ----- the numbers ---------------------------------------------------------------------------
 
 
-_COUNTS = """
-    SELECT {group}
+_COUNTS = f"""
+    SELECT {{group}}
       count(*) FILTER (WHERE m.status <> 'failed') AS sent,
       count(*) FILTER (WHERE m.status IN ('delivered', 'read')) AS delivered,
       count(*) FILTER (WHERE m.status = 'read') AS read,
@@ -751,7 +801,7 @@ _COUNTS = """
         WHERE m.status <> 'failed' AND EXISTS (
           SELECT 1 FROM lead_desk_whatsapp_messages i
           WHERE i.tenant_id = m.tenant_id AND i.number_id = m.number_id
-            AND i.wa_id = m.wa_id AND i.direction = 'in'
+            AND i.wa_id = m.wa_id AND i.direction = 'in' AND {counts.came("i")}
             AND COALESCE(i.meta_time, i.created_at) > m.created_at)
       ) AS replied,
       count(DISTINCT m.lead_id) FILTER (
@@ -761,9 +811,9 @@ _COUNTS = """
       ) AS won
     FROM lead_desk_whatsapp_messages m
     LEFT JOIN lead_desk_whatsapp_campaign_messages c ON c.message_id = m.id
-    WHERE m.tenant_id = :tenant AND m.direction = 'out' AND {where}
-    {group_by}
-"""
+    WHERE m.tenant_id = :tenant AND m.direction = 'out' AND {{where}}
+    {{group_by}}
+"""  # noqa: S608 - names from counts.py, nothing from outside
 COUNTED: Final[tuple[str, ...]] = ("sent", "delivered", "read", "failed", "replied", "won")
 
 

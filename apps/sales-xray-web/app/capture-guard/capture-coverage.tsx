@@ -6,8 +6,10 @@ import {
   useSyncExternalStore,
   type CSSProperties,
 } from "react";
-import { CircleHelp, PhoneOff, RefreshCwOff } from "lucide-react";
+import { AudioLines, CircleHelp, PhoneOff, RefreshCwOff } from "lucide-react";
 
+import { useOnPhone } from "../ui/desk";
+import { look, PlateRow } from "../ui/one/one";
 import { everyWhileSeen } from "../ui/while-seen";
 import { Panel } from "../ui/kit";
 import { useWorkspaceAccess } from "../workspace-access";
@@ -67,9 +69,6 @@ export function CaptureCoverageView({
     );
   }
   const copy = COVERAGE_COPY[language];
-  const { no_sync_24h, dials_without_outcome, unmatched_calls } = value.notes;
-  // A mark for each note that has something to say; none for a zero.
-  const marks = no_sync_24h || dials_without_outcome || unmatched_calls;
   return (
     <div className={styles.coverage} lang={language}>
       {/* One per window, each its share as a voice wave (owner, 15 Dec 2026:
@@ -128,40 +127,58 @@ export function CaptureCoverageView({
       {/* The same notes as marks in equal columns; the words above stay for a
           screen reader (owner, 18 Dec 2026: "better icons and text").
           That old calls are left out shows in words. */}
-      {marks ? (
-        <ul className={styles.coverageMarks} aria-hidden="true">
-          {no_sync_24h ? (
-            <li data-warn="">
-              <span>
-                <RefreshCwOff size={18} strokeWidth={2} />
-                <strong>{copy.short.day}</strong>
-              </span>
-              <small>{copy.short.sync}</small>
-            </li>
-          ) : null}
-          {dials_without_outcome ? (
-            <li>
-              <span>
-                <PhoneOff size={18} strokeWidth={2} />
-                <strong>{dials_without_outcome}</strong>
-              </span>
-              <small>{copy.short.outcome}</small>
-            </li>
-          ) : null}
-          {unmatched_calls ? (
-            <li>
-              <span>
-                <CircleHelp size={18} strokeWidth={2} />
-                <strong>{unmatched_calls}</strong>
-              </span>
-              <small>{copy.short.unconfirmed}</small>
-            </li>
-          ) : null}
-        </ul>
-      ) : null}
+      <CoverageMarks value={value} language={language} />
     </div>
   );
 }
+/** A mark for each note that has something to say; none for a zero. */
+function CoverageMarks({
+  value,
+  language,
+}: {
+  value: CaptureCoverage;
+  language: CoverageLanguage;
+}) {
+  const copy = COVERAGE_COPY[language];
+  const { no_sync_24h, dials_without_outcome, unmatched_calls } = value.notes;
+  if (!no_sync_24h && !dials_without_outcome && !unmatched_calls) return null;
+  return (
+    <ul className={styles.coverageMarks} aria-hidden="true">
+      {no_sync_24h ? (
+        <li data-warn="">
+          <span>
+            <RefreshCwOff size={18} strokeWidth={2} />
+            <strong>{copy.short.day}</strong>
+          </span>
+          <small>{copy.short.sync}</small>
+        </li>
+      ) : null}
+      {dials_without_outcome ? (
+        <li>
+          <span>
+            <PhoneOff size={18} strokeWidth={2} />
+            <strong>{dials_without_outcome}</strong>
+          </span>
+          <small>{copy.short.outcome}</small>
+        </li>
+      ) : null}
+      {unmatched_calls ? (
+        <li>
+          <span>
+            <CircleHelp size={18} strokeWidth={2} />
+            <strong>{unmatched_calls}</strong>
+          </span>
+          <small>{copy.short.unconfirmed}</small>
+        </li>
+      ) : null}
+    </ul>
+  );
+}
+/** Calls were answered and not one recording was found, in any window: three
+ *  noughts say it once, as a row that opens the phone's own call uploads. */
+const noneFound = ({ periods }: CaptureCoverage) =>
+  periods.some((period) => period.rate !== null) &&
+  periods.every((period) => !period.found);
 /** While they are read: the three windows where they will stand, their waves
  *  still unfilled. */
 function CoverageWait({ title, days }: { title: string; days: string }) {
@@ -197,6 +214,7 @@ function OwnCoverage({ visual }: { visual: boolean }) {
     () => "en" as const,
   );
   const copy = COVERAGE_COPY[language];
+  const phone = useOnPhone();
   // Undefined until the first answer; null when the counts can't be had.
   const [value, setValue] = useState<CaptureCoverage | null>();
   useEffect(() => {
@@ -227,6 +245,22 @@ function OwnCoverage({ visual }: { visual: boolean }) {
   }, []);
   // Someone who makes no calls has no recordings to look for: no card.
   if (value && nothing(value)) return null;
+  if (value && visual && phone && noneFound(value))
+    return (
+      <section
+        className={`${look.plate} ${styles.noneFound}`}
+        aria-label={copy.short.title}
+        lang={language}
+      >
+        <PlateRow
+          data-sx-feature="growth_recordings_none"
+          icon={<AudioLines size={20} strokeWidth={1.75} />}
+          name={copy.short.none}
+          href="/settings/call-uploads"
+        />
+        <CoverageMarks value={value} language={language} />
+      </section>
+    );
   return (
     <Panel
       title={copy.short.title}

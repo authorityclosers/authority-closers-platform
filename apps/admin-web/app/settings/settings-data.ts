@@ -393,6 +393,76 @@ const AI_PERIOD: Record<string, [string, string, string]> = {
   lifetime: ["In total", "in total", "in total"],
 };
 
+const CLAUDE_STATE: Record<string, string> = {
+  not_named: "Off",
+  no_key: "Key missing",
+  saved: "Key saved",
+  not_open: "Key not in use",
+  silent: "Not answering",
+  stand_in: "Stand-in",
+  answers: "On",
+};
+const AI_THINKING: Record<string, string> = {
+  low: "A little",
+  medium: "More",
+  high: "A lot",
+};
+
+/** Whether Claude writes the replies and what is missing, then its two levels (none from an
+ * older server; the levels only once the privacy page names the company). */
+function leadAiLevels(
+  data: Record<string, unknown>,
+  config: Record<string, unknown>,
+): SettingRow[] {
+  const claude = read.object(data.claude);
+  if (typeof claude.state !== "string") return [];
+  const menu = Array.isArray(data.reply_models) ? data.reply_models : [];
+  const model = (name: unknown) => {
+    const found = menu
+      .map((item) => read.object(item))
+      .find((item) => item.model === name);
+    return typeof found?.label === "string" ? found.label : String(name ?? "—");
+  };
+  const thinking = (value: unknown) => AI_THINKING[String(value)] ?? "—";
+  const rows: SettingRow[] = [
+    {
+      label: "AI replies: Claude",
+      value: CLAUDE_STATE[claude.state] ?? words(claude.state),
+      note: typeof claude.words === "string" ? claude.words : undefined,
+    },
+  ];
+  if (claude.state === "not_named") return rows;
+  return [
+    ...rows,
+    {
+      id: "lead_desk_ai.everyday_model",
+      label: "AI replies: everyday model",
+      value: model(config.everyday_model),
+    },
+    {
+      id: "lead_desk_ai.everyday_thinking",
+      label: "AI replies: everyday thinking",
+      value: thinking(config.everyday_thinking),
+    },
+    {
+      id: "lead_desk_ai.hard_model",
+      label: "AI replies: model for hard chats",
+      value: model(config.hard_model),
+    },
+    {
+      id: "lead_desk_ai.hard_thinking",
+      label: "AI replies: thinking for hard chats",
+      value: thinking(config.hard_thinking),
+    },
+    {
+      id: "lead_desk_ai.hard_share",
+      label: "AI replies: hard chats, at most in 100",
+      value:
+        typeof config.hard_share === "number" ? String(config.hard_share) : "—",
+    },
+  ];
+}
+
 /**
  * AI replies to leads (the Lead Desk's GET /v1/admin/lead-desk-ai, 20 Oct):
  * the switch, model, cap and how it is counted, each changed in place, with
@@ -459,6 +529,7 @@ export function leadDeskAiArea(result: Read<unknown>): SettingsArea {
                 ? config.model
                 : "—",
         },
+        ...leadAiLevels(data, config),
         {
           id: "lead_desk_ai.cap_inr",
           label: "AI replies: cap",

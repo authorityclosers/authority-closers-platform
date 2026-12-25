@@ -15,6 +15,7 @@ import { NotificationPrefs } from "./notification-prefs";
 // Competitor teardown 26 (1 Nov 2026): one place for what reaches the phone.
 const prefs = (manager: boolean) => ({
   new_enquiry: true,
+  chats: true,
   follow_up_due: true,
   missed_follow_up: true,
   team_alerts: true,
@@ -174,11 +175,11 @@ it("keeps its place while it reads, then shows the switches", async () => {
   await act(async () => root.render(<NotificationPrefs />));
   expect(host.textContent).toContain("Notifications");
   expect(host.querySelector('[aria-busy="true"]')).not.toBeNull();
-  expect(host.querySelectorAll("li")).toHaveLength(4);
+  expect(host.querySelectorAll("li")).toHaveLength(5);
   expect(toggle("New enquiry")).toBeNull();
   await answer();
   expect(host.querySelector('[aria-busy="true"]')).toBeNull();
-  expect(host.querySelectorAll("li")).toHaveLength(4);
+  expect(host.querySelectorAll("li")).toHaveLength(5);
   expect(toggle("New enquiry")).not.toBeNull();
 });
 
@@ -187,7 +188,7 @@ it("brings an owner's Daily summary with the rest, never a row later", async () 
   const answer = hold("/v1/lead-desk/owner-alerts");
   await act(async () => root.render(<NotificationPrefs />));
   expect(toggle("Team alerts")).toBeNull();
-  expect(host.querySelectorAll("li")).toHaveLength(4);
+  expect(host.querySelectorAll("li")).toHaveLength(5);
   await answer();
   expect(toggle("Team alerts")).not.toBeNull();
   expect(toggle("Daily summary")).not.toBeNull();
@@ -202,4 +203,26 @@ it("stays away where there are no Leads", async () => {
   for (let step = 0; step < 4; step += 1)
     await act(async () => Promise.resolve());
   expect(host.innerHTML).toBe("");
+});
+
+it("has a switch for chats, and none where the server keeps them with enquiries", async () => {
+  serve(false);
+  await act(async () => root.render(<NotificationPrefs />));
+  await act(async () => toggle("Chats")!.click());
+  expect(sent.at(-1)?.body).toMatchObject({ chats: false, new_enquiry: true });
+  expect(toggle("Chats")!.getAttribute("aria-checked")).toBe("false");
+  const older: Partial<ReturnType<typeof prefs>> = prefs(false);
+  delete older.chats;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string, init: RequestInit = {}) => {
+      const body = init.body ? JSON.parse(String(init.body)) : null;
+      if (body) sent.push({ method: "PUT", path, body });
+      return new Response(JSON.stringify({ ...older, ...body }));
+    }),
+  );
+  await act(async () => root.render(<NotificationPrefs key="older" />));
+  expect(toggle("Chats")).toBeNull();
+  await act(async () => toggle("Missed follow-up")!.click());
+  expect(sent.at(-1)?.body).not.toHaveProperty("chats");
 });

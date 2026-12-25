@@ -86,6 +86,8 @@ export type NativeStatus = {
   store?: "direct" | "play";
   /** The app takes the theme pick (Android's night mode follows it), from 1.0.25. */
   theme?: true;
+  /** The app draws its own copy of the pages. */
+  webShell?: true;
 };
 
 export type NativeSignInProvider = "google" | "facebook";
@@ -348,6 +350,7 @@ export async function phoneStatus(): Promise<NativeStatus | null> {
         ? { store: raw.store }
         : {}),
       ...(typeof raw.theme === "string" ? { theme: true as const } : {}),
+      ...(raw.webShell === true ? { webShell: true as const } : {}),
     };
   } catch {
     return null;
@@ -1678,4 +1681,125 @@ export async function recordingHealth(
   } catch {
     return null;
   }
+}
+
+/** The Android app's own copy of the pages and its updates (LiveWeb). */
+export type WebShell = {
+  /** The pages on screen come from the app's copy, not from the website. */
+  on: boolean;
+  /** The commit that copy was built from, and when. */
+  sha: string | null;
+  builtAt: number | null;
+  live: null | {
+    /** The app downloads newer copies by itself. */
+    enabled: boolean;
+    /** The version it draws: a release's number, or "app" for the built-in copy. */
+    serving: string | null;
+    /** Downloaded and checked: used from the app's next start. */
+    pending: { version: string; sha: string } | null;
+    checkedAt: number | null;
+    /** How the app's own last check ended. */
+    lastResult: string;
+  };
+  /** What this app can be asked to do (newer apps only). */
+  can: { check: boolean; restart: boolean; store: boolean };
+};
+
+export function parseWebShell(raw: unknown): WebShell | null {
+  if (!raw || typeof raw !== "object") return null;
+  const shell = raw as Record<string, unknown>;
+  const live =
+    shell.liveWeb && typeof shell.liveWeb === "object"
+      ? (shell.liveWeb as Record<string, unknown>)
+      : null;
+  const pending =
+    live?.pending && typeof live.pending === "object"
+      ? (live.pending as Record<string, unknown>)
+      : null;
+  const can = Array.isArray(shell.updates) ? shell.updates : [];
+  return {
+    on: shell.on === true,
+    sha: text(shell.sha) || null,
+    builtAt: count(shell.builtAtMs) || null,
+    live: live && {
+      enabled: live.enabled === true,
+      serving: text(live.serving) || null,
+      pending: pending && {
+        version: text(pending.version),
+        sha: text(pending.sha),
+      },
+      checkedAt: count(live.checkedAtMs) || null,
+      lastResult: text(live.lastResult),
+    },
+    can: {
+      check: can.includes("checkUpdate"),
+      restart: can.includes("restartIntoUpdate"),
+      store: can.includes("openStoreUpdate"),
+    },
+  };
+}
+
+/** The app's copy of the pages now; null in a browser and in older apps. */
+export async function webShell(): Promise<WebShell | null> {
+  if (!inPhoneApp()) return null;
+  try {
+    return parseWebShell(await ask("webShell", {}, 5_000));
+  } catch {
+    return null;
+  }
+}
+
+/** Asks the app to look for new pages now and waits for its answer. */
+export async function checkWebUpdate(): Promise<WebShell | null> {
+  return parseWebShell(await ask("checkUpdate", {}, 60_000));
+}
+
+/** The app changes to the waiting pages at once. False: it kept these. */
+export async function restartIntoWebUpdate(): Promise<boolean> {
+  try {
+    const raw = await ask<{ started?: boolean }>(
+      "restartIntoUpdate",
+      {},
+      10_000,
+    );
+    return raw?.started === true;
+  } catch {
+    return false;
+  }
+}
+
+/** The store's own update window, or its page. False: nothing opened. */
+export async function openStoreUpdate(): Promise<boolean> {
+  try {
+    const raw = await ask<{ opened?: boolean }>("openStoreUpdate", {}, 10_000);
+    return raw?.opened === true;
+  } catch {
+    return false;
+  }
+}
+
+type CapacitorApp = {
+  isPluginAvailable?: (name: string) => boolean;
+  Plugins?: { App?: { exitApp?: () => Promise<void> } };
+};
+
+const capacitor = () =>
+  (globalThis as { Capacitor?: CapacitorApp }).Capacitor ?? null;
+
+/** This Android app can close itself: its next opening is a fresh start. */
+export function closesItself(): boolean {
+  const app = capacitor();
+  try {
+    return (
+      inPhoneApp() &&
+      typeof app?.Plugins?.App?.exitApp === "function" &&
+      app.isPluginAvailable?.("App") !== false
+    );
+  } catch {
+    return false;
+  }
+}
+
+export async function closeApp(): Promise<void> {
+  await capacitor()?.Plugins?.App?.exitApp?.();
 }

@@ -23,6 +23,28 @@ it("keeps Call on one line and lets Log a call take its own row when they do not
   expect(block).toContain('[data-dock-holds="log"]');
 });
 
+// 25 Dec 2026: Log a call in a row of its own took 64 px more of a small phone
+// at large text. Where the two do not fit, it keeps its place beside Call as
+// its mark alone; its words stay for a screen reader, and the row that says
+// what just happened (data-news) keeps them in sight.
+it("keeps Log a call beside Call at large text, as its mark alone", () => {
+  const narrow = lead.slice(lead.indexOf("@container (max-width: 18.4em)"));
+  expect(narrow).toMatch(
+    /\.dockLog:not\(\[data-news\]\) \.dockWords \{[^}]*clip-path: inset\(50%\);/,
+  );
+  expect(narrow).toMatch(
+    /> \.dockLog:not\(\[data-news\]\) \{\s*flex: 0 0 56px;/,
+  );
+  expect(lead).toMatch(
+    /\[data-one\] \.dock \[data-dock-holds="log"\] \{\s*container-type: inline-size;/,
+  );
+  const sheet = readFileSync(
+    join(process.cwd(), "app/leads/lead-sheet.tsx"),
+    "utf8",
+  );
+  expect(sheet).toContain("<span className={page.dockWords}>Log a call</span>");
+});
+
 // Still three lines on his phone after v1.156.0: the dock's layout no longer
 // leans on :has(); the lead card names what the dock holds.
 it("lays out the call dock from the lead card's data-dock-holds, without :has()", () => {

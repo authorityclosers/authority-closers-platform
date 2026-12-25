@@ -18,6 +18,7 @@ app picks up each production web release by itself within minutes:
 2. `ac-web-bundle-after-release` on ac (timer, every 5 minutes) dispatches `sales-xray-web-bundle.yml` for the
    release's exact main commit. GitHub builds the same static export the app carries and packs it with
    `infra/application/scripts/sx-web-bundle pack`: web files only, `sx-web.json`, a zip named by its SHA-256.
+   The build passes the commit as `AC_RELEASE_ID`, so the pages in the app say which release they are.
 3. The hook downloads the artifact, signs the manifest with the Ed25519 key that only Infisical holds
    (prod `/app-web`, `AC_SX_WEB_BUNDLE_SIGNING_KEY`, injected by `ac-infisical-run` into the signer alone),
    checks the signed manifest with the public key the apps pin, and publishes both into the production API's

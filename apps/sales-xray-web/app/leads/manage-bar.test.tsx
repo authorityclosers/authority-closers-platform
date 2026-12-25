@@ -253,7 +253,7 @@ it("puts the laptop's actions on one bar, with no red Delete on it", async () =>
     host.querySelectorAll('[role="menuitem"]'),
     (item) => item.textContent,
   );
-  expect(items).toEqual(["Send a WhatsApp template", "Move to Bin…"]);
+  expect(items).toEqual(["Send a WhatsApp message", "Move to Bin…"]);
   await act(async () => button("Move to Bin…")?.click());
   expect(act1.onBin).toHaveBeenCalledOnce();
   expect(host.querySelector('[role="menu"]')).toBeNull();
@@ -274,7 +274,7 @@ it("gives the phone a dock of four, Archive and the Bin under More", async () =>
       host.querySelectorAll('[role="menuitem"]'),
       (item) => item.textContent,
     ),
-  ).toEqual(["Archive", "Send a WhatsApp template", "Move to Bin…"]);
+  ).toEqual(["Archive", "Send a WhatsApp message", "Move to Bin…"]);
   // Nothing ticked: nothing to act on.
   await act(async () =>
     root.render(<PhoneDock count={0} busy={false} actions={act1} />),
@@ -314,7 +314,7 @@ it("keeps Archive and the Bin off both bars while the switch is off (v1.78)", as
       host.querySelectorAll('[role="menuitem"]'),
       (item) => item.textContent,
     ),
-  ).toEqual(["Send a WhatsApp template"]);
+  ).toEqual(["Send a WhatsApp message"]);
   await act(async () => root.render(<></>));
   await act(async () =>
     root.render(<PhoneDock count={3} busy={false} actions={act1} />),
@@ -329,7 +329,7 @@ it("keeps Archive and the Bin off both bars while the switch is off (v1.78)", as
       host.querySelectorAll('[role="menuitem"]'),
       (item) => item.textContent,
     ),
-  ).toEqual(["Send a WhatsApp template"]);
+  ).toEqual(["Send a WhatsApp message"]);
 });
 
 it("assigns with each seller's load, previews the change and offers Undo", async () => {

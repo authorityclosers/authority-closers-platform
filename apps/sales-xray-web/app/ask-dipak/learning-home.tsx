@@ -21,7 +21,9 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { useOnPhone } from "../ui/desk";
 import { Skeleton } from "../ui/kit";
+import { look, PlateRow } from "../ui/one/one";
 import type { Mission } from "./coaching-client";
 import { yesLine } from "./copy";
 import { go } from "./nav";
@@ -106,6 +108,7 @@ export function LearningHome({
   onAbout: () => void;
 }) {
   const [formats, setFormats] = useState(false);
+  const phone = useOnPhone();
   return (
     <div className={`${css.welcome} ${styles.lessons}`}>
       {/* A library opens with its search. */}
@@ -173,52 +176,70 @@ export function LearningHome({
       {/* The seller's pinned skills, the few Dipak asks about after each call
           (Dipak's call of 12 Dec 2026: pin 3-5 of the 150, unpin once
           confident). */}
-      <section className={css.mentorPinned} aria-label="Pinned skills">
-        <div className={css.mentorHead}>
-          Pinned skills
-          <button
-            data-sx-feature="askdipak_learning_home_missions_open"
-            type="button"
-            aria-label="All pinned skills"
-            onClick={() => go({ kind: "missions" })}
-          >
-            {pinned?.length && maxPinned
-              ? `${pinned.length} of ${maxPinned}`
-              : "All"}
-            <ChevronRight size={16} aria-hidden="true" />
-          </button>
-        </div>
-        {!pinned ? (
-          <div className={css.mentorPinWait} aria-hidden="true">
-            <Skeleton width="92%" height={10} radius="pill" />
-            <Skeleton width="48%" height={10} radius="pill" />
+      {phone && pinned?.length === 0 ? (
+        // Nothing pinned: one row that opens where a skill is pinned.
+        <section
+          className={`${look.plate} ${css.mentorPinRow}`}
+          aria-label="Pinned skills"
+        >
+          <PlateRow
+            data-sx-feature="askdipak_learning_home_pin_first"
+            icon={<Pin size={20} strokeWidth={1.75} />}
+            name="Pin a skill from any lesson"
+            label="Pin a skill from any lesson. Dipak asks about it after your calls."
+            onClick={() => go({ kind: "topics" })}
+          />
+        </section>
+      ) : (
+        <section className={css.mentorPinned} aria-label="Pinned skills">
+          <div className={css.mentorHead}>
+            Pinned skills
+            <button
+              data-sx-feature="askdipak_learning_home_missions_open"
+              type="button"
+              aria-label="All pinned skills"
+              onClick={() => go({ kind: "missions" })}
+            >
+              {pinned?.length && maxPinned
+                ? `${pinned.length} of ${maxPinned}`
+                : "All"}
+              <ChevronRight size={16} aria-hidden="true" />
+            </button>
           </div>
-        ) : pinned.length ? (
-          <ul className={css.mentorPinList}>
-            {pinned.map((skill) => (
-              <li key={skill.question_id}>
-                <button
-                  data-sx-feature="askdipak_learning_home_lesson_open"
-                  type="button"
-                  onClick={() => go({ kind: "lesson", id: skill.question_id })}
-                >
-                  <Pin size={16} aria-hidden="true" />
-                  <span className={css.mentorPinWords}>
-                    <strong>{skill.title}</strong>
-                    <span>
-                      {yesLine(skill) ?? "Dipak asks after your next call"}
+          {!pinned ? (
+            <div className={css.mentorPinWait} aria-hidden="true">
+              <Skeleton width="92%" height={10} radius="pill" />
+              <Skeleton width="48%" height={10} radius="pill" />
+            </div>
+          ) : pinned.length ? (
+            <ul className={css.mentorPinList}>
+              {pinned.map((skill) => (
+                <li key={skill.question_id}>
+                  <button
+                    data-sx-feature="askdipak_learning_home_lesson_open"
+                    type="button"
+                    onClick={() =>
+                      go({ kind: "lesson", id: skill.question_id })
+                    }
+                  >
+                    <Pin size={16} aria-hidden="true" />
+                    <span className={css.mentorPinWords}>
+                      <strong>{skill.title}</strong>
+                      <span>
+                        {yesLine(skill) ?? "Dipak asks after your next call"}
+                      </span>
                     </span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className={css.mentorPinEmpty}>
-            Pin a skill from any lesson. Dipak asks about it after your calls.
-          </p>
-        )}
-      </section>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className={css.mentorPinEmpty}>
+              Pin a skill from any lesson. Dipak asks about it after your calls.
+            </p>
+          )}
+        </section>
+      )}
       {/* Dipak's ten categories, open on Mentor's first screen (Dipak, call
           of 12 Dec 2026: half of what a salesperson needs they'd never think
           to ask until they see it). */}
@@ -232,6 +253,12 @@ export function LearningHome({
                 key={category.id}
                 type="button"
                 className={`${css.mentorTopic} ${ad[toneOfCategory(category.id)]}`}
+                // Its Hindi line stands on the topic's own page on a phone.
+                aria-label={
+                  phone
+                    ? `${category.name}. ${CATEGORY_LABELS[category.id]}`
+                    : undefined
+                }
                 onClick={() => go({ kind: "category", id: category.id })}
               >
                 <span className={css.mentorTopicMark} aria-hidden="true">

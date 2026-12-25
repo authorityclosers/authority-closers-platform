@@ -352,7 +352,7 @@
   align-items: center;
   align-self: center;
   gap: 6px;
-  margin: 4px 0 64px;
+  margin: 4px 0 12px;
   padding: 0 12px;
   color: var(--sx-muted);
   font-size: var(--sx-text-xs);
@@ -364,12 +364,13 @@
   flex: none;
 }
 
-/* The way to Chat, always in the thumb's reach. */
+/* The way to Chat, always in the thumb's reach, in a strip of its own: the
+   page ends above it, so it never lies on a topic's words. */
 .askDock {
-  position: absolute;
-  z-index: 3;
-  right: 16px;
-  bottom: 16px;
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  padding: 4px 16px 8px;
 }
 
 .askDock .ask {
@@ -444,5 +445,99 @@
 @supports not (color: color-mix(in oklab, red, blue)) {
   .box.box form > div > button[data-variant="primary"] {
     background: var(--sx-accent);
+  }
+}
+
+/* ---------- A phone in the one language (ui/one, 25 Dec 2026) ---------- */
+@media (max-width: 899.98px) {
+  /* One soft green light behind him, in place of violet, blue and teal. */
+  [data-one] .stage::before {
+    background: radial-gradient(
+      62% 48% at 50% 46%,
+      color-mix(in oklab, var(--sx-tone-good) 18%, transparent),
+      transparent
+    );
+  }
+
+  [data-one] .question {
+    font-weight: 750;
+  }
+
+  [data-one] .box form > label {
+    border-color: var(--sx-line);
+    background: var(--one-plate);
+    box-shadow: var(--one-depth);
+  }
+
+  [data-one] .threads {
+    gap: 12px;
+  }
+
+  [data-one] .threads h3 {
+    color: var(--sx-ink);
+    font-size: var(--sx-text-md);
+    line-height: var(--sx-leading-24);
+  }
+
+  [data-one] .threads ul {
+    border: var(--one-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--one-plate);
+    box-shadow: var(--one-depth);
+  }
+
+  [data-one] .threads li + li {
+    border-top: 0.5px solid var(--sx-hairline);
+  }
+
+  [data-one] .threads li > button {
+    border-radius: var(--sx-tile-radius);
+    font-weight: 500;
+  }
+
+  [data-one] .threads .all {
+    color: var(--one-chosen-ink);
+    font-weight: 500;
+  }
+
+  [data-one] .lessons .search {
+    box-sizing: border-box;
+    min-height: 46px;
+    margin-bottom: 12px;
+    padding: 0 16px;
+    border: var(--one-edge);
+    border-radius: var(--sx-radius-pill);
+    background: var(--one-plate);
+    box-shadow: var(--one-depth);
+    font-size: var(--sx-text-sm);
+    line-height: var(--sx-leading-20);
+  }
+
+  [data-one] .lessons .search svg {
+    color: var(--sx-ink-3);
+    stroke-width: 1.75;
+  }
+
+  [data-one] .lessons .about {
+    padding-inline: 0;
+    font-weight: 500;
+  }
+
+  [data-one] .askDock .ask {
+    min-height: 48px;
+    background: var(--one-main);
+    box-shadow: var(--one-main-depth);
+    color: var(--one-main-ink);
+    font-weight: 650;
+  }
+}
+
+@media (max-width: 899.98px) and (prefers-reduced-motion: no-preference) {
+  [data-one] .askDock .ask {
+    animation-duration: 220ms;
+  }
+
+  [data-one] .stage::before {
+    animation-duration: 300ms;
   }
 }

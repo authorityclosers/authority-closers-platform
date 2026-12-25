@@ -12,17 +12,17 @@ password and confirms the declarations; Submit only on the owner's clear yes.
 
 ## 0. Before we can submit (read live 25 Oct)
 
-| Gate | State | Action |
-|---|---|---|
-| Another submission in review | `can_submit: false`, "Cannot submit to App Review while a previous submission is in review." This app has no history of its own, so the block is the Leads app's review 29297824896491997 (or the business's access verification) | Wait for it to close. Everything below is ready the same day |
-| Business verification, privacy policy | pass | none |
-| Tech Provider | accepted 20 Oct. Access verification for the AC business was "In review" | Owner checks Business Suite → Security center |
-| API calls per permission (`api_precheck`) | not complete for 9 permissions. Parent app: 0 calls in 30 days; dev test app 1116775534070252: also 0, although the 20 Oct dev test made calls inside the 30-day window (the counter may not count every call type; make fresh calls anyway) | One real call per permission within 30 days before submitting. Run the dev checklist in §4 the day before |
-| `test_page` step for pages_messaging | not complete | Meta wants a Page used for the test. Pick "Sales Xray Test Leads" 1326368220570095 in the form |
-| Prod webhooks | none on the parent; prod verify token held back on purpose | Owner's yes, then subscribe prod `whatsapp_business_account`, `page` (messages, messaging_postbacks, message_deliveries, message_reads, message_echoes, feed) and `instagram` (messages, messaging_postbacks, messaging_seen, comments) to app.salesxray.in, and set the prod verify token in Infisical. Reviewers test against production |
-| App icon | not uploaded (`app_icon_url: null`) | Upload with the file-input trick (the console's Choose file opens a native picker: patch `HTMLInputElement.prototype.click` to append the input, then upload to it) |
-| Contact email | `contact_email_verified: false` | Owner clicks Meta's verify mail |
-| Instagram test account | none linked to the test Page (20 Oct note §4) | Owner links an Instagram professional test account to the Page and turns on "Allow access to messages" |
+| Gate                                      | State                                                                                                                                                                                                                                        | Action                                                                                                                                                                                                                                                                                                                                     |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Another submission in review              | `can_submit: false`, "Cannot submit to App Review while a previous submission is in review." This app has no history of its own, so the block is the Leads app's review 29297824896491997 (or the business's access verification)            | Wait for it to close. Everything below is ready the same day                                                                                                                                                                                                                                                                               |
+| Business verification, privacy policy     | pass                                                                                                                                                                                                                                         | none                                                                                                                                                                                                                                                                                                                                       |
+| Tech Provider                             | accepted 20 Oct. Access verification for the AC business was "In review"                                                                                                                                                                     | Owner checks Business Suite → Security center                                                                                                                                                                                                                                                                                              |
+| API calls per permission (`api_precheck`) | not complete for 9 permissions. Parent app: 0 calls in 30 days; dev test app 1116775534070252: also 0, although the 20 Oct dev test made calls inside the 30-day window (the counter may not count every call type; make fresh calls anyway) | One real call per permission within 30 days before submitting. Run the dev checklist in §4 the day before                                                                                                                                                                                                                                  |
+| `test_page` step for pages_messaging      | not complete                                                                                                                                                                                                                                 | Meta wants a Page used for the test. Pick "Sales Xray Test Leads" 1326368220570095 in the form                                                                                                                                                                                                                                             |
+| Prod webhooks                             | none on the parent; prod verify token held back on purpose                                                                                                                                                                                   | Owner's yes, then subscribe prod `whatsapp_business_account`, `page` (messages, messaging_postbacks, message_deliveries, message_reads, message_echoes, feed) and `instagram` (messages, messaging_postbacks, messaging_seen, comments) to app.salesxray.in, and set the prod verify token in Infisical. Reviewers test against production |
+| App icon                                  | not uploaded (`app_icon_url: null`)                                                                                                                                                                                                          | Upload with the file-input trick (the console's Choose file opens a native picker: patch `HTMLInputElement.prototype.click` to append the input, then upload to it)                                                                                                                                                                        |
+| Contact email                             | `contact_email_verified: false`                                                                                                                                                                                                              | Owner clicks Meta's verify mail                                                                                                                                                                                                                                                                                                            |
+| Instagram test account                    | none linked to the test Page (20 Oct note §4)                                                                                                                                                                                                | Owner links an Instagram professional test account to the Page and turns on "Allow access to messages"                                                                                                                                                                                                                                     |
 
 ## 1. App use summary (paste into "Tell us how your app works")
 
@@ -32,6 +32,7 @@ Page (Messenger) and the Page's Instagram professional account from **Settings �
 Connected apps**. When a customer writes to them, the conversation appears in **Chats**
 and on that customer's lead record. Their sales team answers from Sales Xray within
 Meta's messaging windows.
+
 - Only people in that business's Sales Xray organisation see its conversations.
 - Tokens are stored encrypted.
 - Disconnecting removes our webhook subscription.
@@ -108,18 +109,19 @@ send (they watch the test phone).
 
 ## 5. Data handling (same answers as the Leads app, approved 19 Oct "as drafted")
 
-| Question | Answer |
-|---|---|
-| Processors | Hostinger International Limited (India), production hosting in Mumbai; Cloudflare, Inc. (India, US), network proxy; Google LLC (US), Drive backups |
-| Also listed | Google (Gemini), **only if** a business turns on AI reply suggestions. It's off by default, and its privacy page names it. **Owner confirms this line, because it differs from the Leads app** |
-| Responsible entity | Authority Closers, India |
-| National-security requests | none |
-| Policies | legality review and data minimisation |
+| Question                   | Answer                                                                                                                                                                                                                               |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Processors                 | Hostinger International Limited (India), production hosting in Mumbai; Cloudflare, Inc. (India, US), network proxy; Google LLC (US), Drive backups                                                                                   |
+| Also listed                | Google LLC (Gemini) and Anthropic PBC, USA (Claude), **only if** a business turns on AI reply suggestions. It's off by default, and the privacy page names both. **Owner confirms this line, because it differs from the Leads app** |
+| Responsible entity         | Authority Closers, India                                                                                                                                                                                                             |
+| National-security requests | none                                                                                                                                                                                                                                 |
+| Policies                   | legality review and data minimisation                                                                                                                                                                                                |
 
 ## 6. Owner-only steps
+
 - Upload the 3 videos (the pane can't open a file chooser).
 - Paste the reviewer password.
-- Confirm the data-handling answers, including the Gemini line.
+- Confirm the data-handling answers, including the line on Gemini and Claude.
 - Verify the contact email.
 - Link the test Instagram account.
 - Say yes to production webhooks and the verify token.
@@ -198,7 +200,6 @@ about a submission that seems stuck: developers.facebook.com/support → AI Deve
 Assistant → if it can't help, its prefilled support request (an app admin submits it),
 naming the app ID, the submission ID, business verification (16 Oct 2026) and Tech
 Provider status. Check the app's Required actions and the business's Alerts first.
-
 
 Domain migration (2 December 2026): these are the new canonical registration
 values. Add them to existing provider clients first; retain legacy callback

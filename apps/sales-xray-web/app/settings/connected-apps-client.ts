@@ -57,7 +57,15 @@ export type AppHealth = {
   connect: Link | null;
   connections: Connection[];
   lastEvent: { at: string; words: string } | null;
-  lastError: { at: string | null; words: string } | null;
+  lastError: {
+    at: string | null;
+    words: string;
+    /** Where exactly this is cured, and the button's words. */
+    page?: string | null;
+    action?: string | null;
+    /** Whether connecting again cures it; missing where the app doesn't say. */
+    connect?: boolean | null;
+  } | null;
   nextPullAt: string | null;
   lastDeliveryAt: string | null;
   /** A page in this app where the card's setup lives (lead stages). */
@@ -165,6 +173,14 @@ function ownPage(value: unknown): string | null {
     : null;
 }
 
+// Where a thing is cured: a page here, or WhatsApp Manager at Meta.
+function curePage(value: unknown): string | null {
+  const path = text(value);
+  return path?.startsWith("https://business.facebook.com/")
+    ? path
+    : ownPage(value);
+}
+
 // Only the back end's own routes are followed: same origin, under /v1/lead-desk.
 function link(value: unknown): Link | null {
   if (!isRecord(value)) return null;
@@ -202,7 +218,13 @@ function parseApp(value: unknown): AppHealth | null {
         : null,
     lastError:
       error && text(error.words)
-        ? { at: text(error.at), words: error.words as string }
+        ? {
+            at: text(error.at),
+            words: error.words as string,
+            page: curePage(error.page),
+            action: text(error.action),
+            connect: typeof error.connect === "boolean" ? error.connect : null,
+          }
         : null,
     nextPullAt: text(value.nextPullAt),
     lastDeliveryAt: isRecord(value.webhook)
@@ -226,7 +248,7 @@ function parseApp(value: unknown): AppHealth | null {
       .filter(isRecord)
       .filter((item) => text(item.short) && text(item.reason) && text(item.fix))
       .map((item) => {
-        const page = ownPage(item.page);
+        const page = curePage(item.page);
         const action = text(item.action);
         return {
           short: item.short as string,

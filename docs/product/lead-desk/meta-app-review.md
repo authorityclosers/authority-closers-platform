@@ -101,10 +101,15 @@ language. In "suggest" mode a seller reviews each AI draft and taps send; in "au
 mode it is sent within those guardrails. The AI never acts as a general assistant: it
 hands the conversation to a person (and alerts the seller) on complaints, price or
 discount talk, anything it can't answer from the business's information, or when the
-lead asks for a person, and it stops automatic messages when the lead says STOP.
+lead asks for a person, and it stops automatic messages when the lead says STOP. In
+"auto" mode the first message says that it comes from the business's AI assistant, and a
+hand-over is said to the lead in one fixed sentence ("... will write to you here"),
+which no AI writes.
 
-**Data handling (AI replies).** The processor is Google LLC (the Gemini API), which is
-named on the privacy page (/privacy, "AI replies to messages"). For each draft it gets
+**Data handling (AI replies).** The processors are Google LLC (the Gemini API) and
+Anthropic PBC, USA (the Claude API). The privacy page names both (/privacy, "AI replies to
+messages"). A draft is written by one of the two; if it does not answer in time, Sales
+XRay asks the other. Neither may train its models on the data. For each draft they get
 only the business's own profile, the words of up to the last 10 messages of that one
 conversation, and the lead's first name, but only when the lead did not come from lead
 ads. Nothing from Meta lead ads (`leads_retrieval`) is ever sent: no form answers, and

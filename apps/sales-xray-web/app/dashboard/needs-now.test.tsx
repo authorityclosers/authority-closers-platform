@@ -95,6 +95,25 @@ it("puts the worst job on the strip and every other job beside it, each with its
   ).toBe("31 in discussion");
 });
 
+it("remembers the room its row takes, its margins too, for the next outline", async () => {
+  const height = vi
+    .spyOn(HTMLElement.prototype, "offsetHeight", "get")
+    .mockReturnValue(56);
+  const styles = vi.spyOn(window, "getComputedStyle").mockReturnValue({
+    marginTop: "-4px",
+    marginBottom: "-12px",
+  } as CSSStyleDeclaration);
+  await draw({ side: "all" });
+  await act(
+    async () => void (await new Promise((next) => requestAnimationFrame(next))),
+  );
+  expect(
+    document.documentElement.style.getPropertyValue("--home-needs-row"),
+  ).toBe("40px");
+  height.mockRestore();
+  styles.mockRestore();
+});
+
 it("holds its place while the counts are read, with nothing to tap and no number claimed", async () => {
   await draw({ settled: false, known: false, jobs: [] });
   expect(host.querySelectorAll("a")).toHaveLength(0);

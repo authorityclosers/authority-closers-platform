@@ -14,6 +14,7 @@ import { readMyTargets, readTeamTargets } from "../leads/team-engine-client";
 import { Initials } from "../organisation/family";
 import { count, teamRows } from "../organisation/team/team-rows";
 import { readEffort } from "../performance/performance-client";
+import { PlateRow } from "../ui/one/one";
 import { useHomeRead } from "./home-load";
 import type { MetricProgress } from "./my-day-client";
 import styles from "./day-cards.module.css";
@@ -28,7 +29,8 @@ const everyMinute = (onChange: () => void) => {
 const thisMinute = () => Math.floor(Date.now() / 60_000);
 const noMinute = () => 0;
 
-export function TeamDayCard() {
+/** The sellers who need help now, worst first. */
+function useTeamHelp() {
   // The Team page's own keys and rule, so its first group is this number.
   const effort = useHomeRead("effort:1", (signal) => readEffort(1, signal));
   // The rest waits for the day's calls, which Home reads anyway: it never
@@ -59,7 +61,49 @@ export function TeamDayCard() {
         : [],
     [known, effort.value, team.value, aims.value, minute],
   );
-  const help = rows.filter((row) => row.needs.length);
+  return rows.filter((row) => row.needs.length);
+}
+
+type Help = ReturnType<typeof useTeamHelp>;
+
+/** The same way in as a row of a phone's Team plate (team-floor.tsx). */
+export function TeamDayRow() {
+  return <TeamDayWay help={useTeamHelp()} />;
+}
+
+export function TeamDayWay({ help = [] }: { help?: Help }) {
+  return (
+    <PlateRow
+      data-sx-feature="home_team_day_open"
+      href="/organisation/team"
+      icon={<UsersRound size={20} strokeWidth={1.75} />}
+      tone={help.length ? "late" : undefined}
+      name={
+        help.length
+          ? count(help.length, "needs your help", "need your help")
+          : "Day and targets"
+      }
+      value={
+        help.length ? (
+          <span className={styles.faces} aria-hidden="true">
+            {help.slice(0, FACES).map((row) => (
+              <Initials
+                key={row.personId}
+                name={row.name}
+                id={row.personId}
+                photo={row.photo}
+                size={28}
+              />
+            ))}
+          </span>
+        ) : null
+      }
+    />
+  );
+}
+
+export function TeamDayCard() {
+  const help = useTeamHelp();
   return (
     // A section: Home keeps it above Each seller (team-floor .mineBlock).
     <section aria-label="Team today">

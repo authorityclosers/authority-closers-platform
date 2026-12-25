@@ -14,13 +14,13 @@ import {
   draftReply,
   draftStatus,
   HANDOFF_WORDS,
-  leadAi,
   type AiDraft,
-  type AiLeadState,
 } from "../leads/ai-replies-client";
 import { LeadsError } from "../leads/leads-client";
 import type { ChatChannel } from "./chats-client";
 import styles from "./chats.module.css";
+import reply from "./composer.module.css";
+import { aiWorks, type ChatAi } from "./use-chat-ai";
 
 const SLOW_AFTER = 20_000;
 const DRAFT_LIMIT = 240_000;
@@ -30,39 +30,6 @@ function handoffWords(reason?: string | null): string {
   return reason && Object.hasOwn(HANDOFF_WORDS, reason)
     ? HANDOFF_WORDS[reason]
     : "AI left this one for you.";
-}
-
-/** This lead's AI state, or null when there is none (off, or not answering). */
-export function useLeadAiState(leadId: string): AiLeadState | null {
-  const [state, setState] = useState<AiLeadState | null>(null);
-  useEffect(() => {
-    let live = true;
-    leadAi(leadId)
-      .then(
-        (data) =>
-          live && setState(data && Array.isArray(data.handoffs) ? data : null),
-      )
-      .catch(() => live && setState(null));
-    return () => {
-      live = false;
-    };
-  }, [leadId]);
-  return state;
-}
-
-/** The chip shows for this channel only while drafts can come. */
-export function aiOffers(
-  ai: AiLeadState | null,
-  channel: ChatChannel,
-): boolean {
-  return (
-    !!ai &&
-    ai.available &&
-    ai.mode !== "off" &&
-    ai.channels.includes(channel) &&
-    ai.ready &&
-    !ai.paused
-  );
 }
 
 async function written(
@@ -101,12 +68,18 @@ export function AiChip({
   channel,
   accountId,
   onDraft,
+  empty,
+  stands,
 }: {
-  ai: AiLeadState | null;
+  ai: ChatAi;
   leadId: string;
   channel: ChatChannel;
   accountId?: string | null;
   onDraft: (text: string) => void;
+  /** Nothing is in the reply box. */
+  empty: boolean;
+  /** An answer stands ready in the box already: nothing to ask for. */
+  stands: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const request = useRef<AbortController | null>(null);
@@ -117,14 +90,33 @@ export function AiChip({
     },
     [],
   );
-  const [note, setNote] = useState<{ words: string; tone: string } | null>(
-    null,
-  );
+  const [note, setNote] = useState<{
+    words: string;
+    tone: string;
+    /** About the draft in the box: it goes with it. */
+    inBox?: boolean;
+  } | null>(null);
+  if (note?.inBox && empty) setNote(null);
   // Only while the organisation's AI replies are on for this channel.
   if (!ai?.available || ai.mode === "off" || !ai.channels.includes(channel))
     return null;
-  const handoff = ai.handoffs.find((item) => item.channel === channel);
-  if (!aiOffers(ai, channel) && !handoff) return null;
+  // AI answers here by itself: "Take over" is the one thing to do, and asking the
+  // same AI for a draft beside it would be a second.
+  const turn = ai.turns?.[channel];
+  if (
+    ai.mode === "auto" &&
+    turn?.who === "ai" &&
+    turn.state !== "waiting_for_person" &&
+    !busy &&
+    !note
+  )
+    return null;
+  // The line above the box says who should answer, and why.
+  const handoff = ai.turns?.[channel]
+    ? undefined
+    : ai.handoffs.find((item) => item.channel === channel);
+  const offers = aiWorks(ai, channel);
+  if (stands || (!offers && !handoff)) return null;
   const ask = async () => {
     if (request.current) return;
     const controller = new AbortController();
@@ -150,6 +142,7 @@ export function AiChip({
         setNote({
           words: "AI draft in the box: read it, change anything, then send.",
           tone: "accent",
+          inBox: true,
         });
       } else
         setNote({
@@ -183,7 +176,7 @@ export function AiChip({
   };
   return (
     <div className={styles.aiRow}>
-      {aiOffers(ai, channel) ? (
+      {offers ? (
         <button
           data-sx-feature="chats_ai_chip_ask"
           type="button"
@@ -193,7 +186,13 @@ export function AiChip({
           onClick={() => void ask()}
         >
           <Sparkles size={14} aria-hidden="true" />
-          {busy ? "Writing a draft…" : "Suggest a reply"}
+          {busy ? (
+            "Writing a draft…"
+          ) : (
+            <span>
+              Suggest<span className={reply.spare}> a reply</span>
+            </span>
+          )}
         </button>
       ) : null}
       {note ? (

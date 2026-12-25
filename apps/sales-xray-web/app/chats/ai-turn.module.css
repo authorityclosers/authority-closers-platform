@@ -1,0 +1,129 @@
+/* One thin line above the reply box: whose turn it is, and the one change. It is
+   as tall in every state, so the box under it never moves. */
+.line {
+  container: turn / inline-size;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  min-height: 32px;
+}
+
+.words {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+  animation: ai-turn-in 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.words > svg {
+  flex: none;
+}
+
+.since {
+  flex: none;
+  color: var(--sx-ink-2);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* The reason and the button come first; the time where it fits. */
+@container turn (max-width: 24em) {
+  .words[data-why] .since {
+    display: none;
+  }
+}
+
+@container turn (max-width: 19em) {
+  .spare,
+  .since {
+    display: none;
+  }
+}
+
+.line[data-tone="ai"] .words {
+  color: var(--lx-missed-ink);
+}
+
+.line[data-tone="waiting"] .words {
+  color: var(--lx-focus-ink);
+}
+
+.change {
+  position: relative;
+  flex: none;
+  min-height: 32px;
+  margin: 0;
+  padding: 0 2px;
+  border: 0;
+  border-radius: var(--sx-radius-sm);
+  background: none;
+  color: var(--sx-accent);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    opacity 140ms ease-out,
+    transform 140ms ease-out;
+}
+
+/* 44 px to tap in a line of 32. */
+.change::before {
+  position: absolute;
+  inset: -6px -8px;
+  content: "";
+}
+
+.change:active {
+  transform: scale(0.97);
+}
+
+.change[aria-busy="true"] {
+  opacity: 0.55;
+  cursor: progress;
+}
+
+.change:focus-visible {
+  outline: 2px solid transparent;
+  box-shadow: var(--sx-focus-ring);
+}
+
+/* What AI did here since they last looked, and the follow-up they asked for. */
+.meanwhile {
+  margin: 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+@keyframes ai-turn-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .words {
+    animation: none;
+  }
+
+  .change {
+    transition: none;
+  }
+
+  .change:active {
+    transform: none;
+  }
+}

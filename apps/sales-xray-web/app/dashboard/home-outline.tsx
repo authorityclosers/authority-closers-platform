@@ -19,10 +19,12 @@ import { FoundersBrainOutline } from "./founders-brain-link";
 import { useStarted } from "./home-first";
 import first from "./home-first.module.css";
 import { MoneyOutline } from "./money-card";
-import { TeamMore, useKeptSides } from "./sales-home";
+import { TeamDayWay } from "./day-cards";
+import { TeamDoors, TeamMore, useKeptSides } from "./sales-home";
 import { SellerOutline } from "./seller-home";
 import { FloorOutline } from "./team-floor";
 import { ScopeRow } from "./scope-row";
+import { one } from "../ui/one/one";
 import styles from "./sales-home.module.css";
 
 const nothing = () => {};
@@ -47,12 +49,7 @@ export function HomeOutline({ manager }: { manager: boolean }) {
 function Outline({ manager, started }: { manager: boolean; started: boolean }) {
   const sides = useKeptSides(null);
   return (
-    <div
-      className={styles.home}
-      aria-busy="true"
-      aria-label="Loading Home"
-      inert
-    >
+    <div {...one(styles.home)} aria-busy="true" aria-label="Loading Home" inert>
       {manager ? (
         <>
           <ScopeRow value="team" onChange={nothing} undated={!started} />
@@ -60,6 +57,8 @@ function Outline({ manager, started }: { manager: boolean; started: boolean }) {
           <div className={styles.mode} data-mode="team" data-still="">
             <FloorOutline
               more={<TeamMore sellers={0} />}
+              helpRow={<TeamDayWay />}
+              doors={() => <TeamDoors sellers={0} />}
               money={<MoneyOutline />}
             />
           </div>

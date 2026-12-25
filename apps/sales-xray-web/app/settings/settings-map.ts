@@ -43,7 +43,7 @@ export const MAP_OWNER: readonly MapCard[] = [
   },
   {
     label: "This phone",
-    ids: ["notifications", "call-uploads", "devices", "look"],
+    ids: ["notifications", "call-uploads", "devices", "app-updates", "look"],
   },
   {
     label: "Set once",
@@ -55,7 +55,7 @@ export const MAP_OWNER: readonly MapCard[] = [
 export const MAP_PERSONAL: readonly MapCard[] = [
   { ids: ["notifications", "call-uploads", "selling", "sounds"] },
   { ids: ["profile", "email", "security", "ai-apps"] },
-  { label: "This phone", ids: ["devices", "look"] },
+  { label: "This phone", ids: ["devices", "app-updates", "look"] },
   { ids: ["team", "organisation", "plan", "analysis-time"] },
   { ids: ["privacy", "help"] },
 ];
@@ -86,7 +86,7 @@ const ME: MapCard = {
 };
 const PHONE: MapCard = {
   label: "Your phone",
-  ids: ["notifications", "call-uploads", "devices"],
+  ids: ["notifications", "call-uploads", "devices", "app-updates"],
 };
 const ONCE: MapCard = {
   label: "Set once",

@@ -937,3 +937,22 @@
     font-size: min(var(--sx-text-xs), 13cqi);
   }
 }
+
+/* A phone in the one language (ui/one): 12 px between plates, whichever view. */
+@media (max-width: 899.98px) {
+  .home[data-one][data-one],
+  .home[data-one]:has(> [data-mode="mine"]) {
+    gap: 12px;
+  }
+
+  .home[data-one][data-one]:has(> [data-mode="mine"]) > [data-pull-still] {
+    margin-bottom: 0;
+  }
+}
+
+/* A phone's ways on are the Team plate's last rows (TeamDoors) and the bar. */
+@media (max-width: 899.98px) {
+  [data-one] .ways {
+    display: none;
+  }
+}

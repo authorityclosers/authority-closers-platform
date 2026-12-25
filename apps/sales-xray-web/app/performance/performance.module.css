@@ -607,3 +607,20 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 18px;
 }
+
+/* A phone in the one language (ui/one, 25 Dec 2026): plate to plate 12. */
+@media (max-width: 899.98px) {
+  [data-one].page,
+  [data-one] .kept,
+  [data-one] .phone {
+    gap: 12px;
+  }
+
+  [data-one].page {
+    padding-bottom: 12px;
+  }
+
+  [data-one] .quiet {
+    font-size: var(--sx-text-sm);
+  }
+}

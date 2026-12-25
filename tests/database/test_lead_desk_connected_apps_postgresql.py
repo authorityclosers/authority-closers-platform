@@ -378,7 +378,7 @@ def test_connected_apps_health_and_real_tests(
                     f"{BASE}/whatsapp/test", json={"to": "+91 98765 43210"}, headers=WRITE
                 )
                 assert no_template.status_code == 409
-                assert no_template.json()["detail"] == connected_apps.WA_TEST_NEEDS_TEMPLATE
+                assert no_template.json()["detail"] == connected_apps.WA_TEST_SAY_HI
                 assert not FakeCloud.sent
                 async with setup.sessions() as db, db.begin():
                     number = await db.scalar(select(LeadWhatsAppNumber))
@@ -433,7 +433,8 @@ def test_connected_apps_health_and_real_tests(
                 assert failure["words"] == "This number can't get WhatsApp messages."
                 health = (await http.get(f"{BASE}/health")).json()
                 wa_health = next(card for card in health["apps"] if card["app"] == "whatsapp")
-                assert wa_health["lastError"]["words"] == failure["words"]
+                # One person's number: said at the test, not at the company's number.
+                assert wa_health["lastError"] is None and wa_health["state"] == "ready"
                 assert (
                     await http.post(f"{BASE}/whatsapp/test", json={"to": "12"}, headers=WRITE)
                 ).status_code == 422

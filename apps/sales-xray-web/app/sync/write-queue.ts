@@ -365,6 +365,7 @@ const LEAD = /\/leads\/([0-9a-f-]{36})(?:\/|$)/i;
 const ONE_THING =
   /\/lead-desk\/(?:leads|tasks|calls|meetings|tags|views|availability|team)\/[0-9a-f-]{36}(?:\/|$)/i;
 const TASK = "A task";
+const PRICE = "A price";
 
 /** A seller's own entry, in words; null for a change that doesn't wait. */
 export function writeLabel(method: string, url: string): string | null {
@@ -372,6 +373,8 @@ export function writeLabel(method: string, url: string): string | null {
   if (method === "POST") {
     if (/\/leads\/[^/]+\/dispose$/.test(path)) return "A call result";
     if (/\/leads\/[^/]+\/notes$/.test(path)) return "A note";
+    // Behind an answer that waits: sent first, the older quote would stand.
+    if (/\/leads\/[^/]+\/price$/.test(path)) return PRICE;
     if (/\/leads\/[^/]+\/stage$/.test(path)) return "A stage change";
     if (/\/leads\/[^/]+\/follow-up$/.test(path)) return "A follow-up";
     if (/\/leads\/[^/]+\/calls\/phone$/.test(path)) return "A logged call";
@@ -559,13 +562,17 @@ export async function sendWrite(
       : { kind: "refused", response };
   }
   const same = essence(parsed);
-  const twin = items().find(
+  const alike = items().filter(
     (item) =>
       item.identity === who &&
       item.url === url &&
       item.method === method &&
-      item.state === "waiting" &&
-      essence(parseBody(item.body) ?? {}) === same,
+      item.state === "waiting",
+  );
+  // The newest price stands: back to an earlier one is a change of its own,
+  // after the one between, not that earlier one asked for again.
+  const twin = (label === PRICE ? alike.slice(-1) : alike).find(
+    (item) => essence(parseBody(item.body) ?? {}) === same,
   );
   const id = twin?.id ?? command;
   const body = JSON.stringify(withCommand(parsed, id));

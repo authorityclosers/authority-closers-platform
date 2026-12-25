@@ -289,3 +289,19 @@ it("keeps a Founders Brain line with both its lines", () => {
       .notifications,
   ).toEqual([brain]);
 });
+
+it("keeps WhatsApp's answer about a message", () => {
+  const answer = {
+    ...event,
+    id: "fictional-template",
+    kind: "whatsapp_template",
+    title: "WhatsApp refused “Offer”",
+    body: "Open it to see why and send it again.",
+    href: "/settings/apps/whatsapp/templates",
+    urgent: false,
+  };
+  expect(
+    parseNotifications({ notifications: [answer], unread_count: 1 })
+      .notifications,
+  ).toEqual([answer]);
+});

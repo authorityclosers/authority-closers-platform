@@ -3315,3 +3315,444 @@
     display: none;
   }
 }
+
+/* A call's length in words at the end of a phone's row. */
+.rowLength {
+  display: none;
+}
+
+/* ---------- A phone in the one language (ui/one, 25 Dec 2026) ----------
+   One light in the card, one bright button, the calls as rows on one plate a
+   day: a face, a name, when, how long. Only under the page's own mark: the
+   call report loads this file too. */
+@media (max-width: 899.98px) {
+  [data-one].page {
+    gap: 12px;
+  }
+
+  /* The card stands where Home's first row does. */
+  [data-one].page[data-reports-v4],
+  [data-one].page[data-reports-loading] {
+    margin-top: -4px;
+  }
+
+  [data-one] .panel {
+    gap: 12px;
+  }
+
+  [data-one] .listSwitch {
+    margin-bottom: 0;
+  }
+
+  /* Both sides are calls: neither is Cold's blue. */
+  [data-one] .listSwitch {
+    --one-chosen-cold: var(--one-chosen);
+  }
+
+  [data-one] .switchCount {
+    font-weight: inherit;
+    opacity: 1;
+  }
+
+  /* The card: the count and the week on one line, the button, the ring. */
+  [data-one] .hero.hero[data-look="count"],
+  [data-one] .ghostHero {
+    gap: 12px;
+    padding: 16px 16px 0;
+    border: var(--one-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--one-light), var(--one-plate);
+    box-shadow: var(--one-depth);
+  }
+
+  [data-one] .hero[data-look="count"]::before {
+    display: none;
+  }
+
+  [data-one] .heroTitle {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  [data-one] .heroCount {
+    font-weight: 750;
+    line-height: var(--sx-leading-36);
+    animation: none;
+  }
+
+  [data-one] .heroWords {
+    font-weight: 500;
+  }
+
+  [data-one] .hero[data-look="count"] .heroWeekChip {
+    align-self: center;
+    gap: 4px;
+    min-height: 0;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+    font-weight: 500;
+  }
+
+  [data-one] .heroWeekChip > b {
+    color: var(--sx-ink-2);
+    font-weight: 650;
+  }
+
+  [data-one] .hero[data-look="count"] .heroCta {
+    gap: 8px;
+    min-height: 56px;
+    background: var(--one-main);
+    box-shadow: var(--one-main-depth);
+    color: var(--one-main-ink);
+    font-size: var(--sx-text-md);
+    font-weight: 650;
+  }
+
+  /* Said by the button, and again where the file's plan is shown. */
+  [data-one] .heroLimit {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  [data-one] .heroRing {
+    margin: -8px -16px 0;
+  }
+
+  [data-one] .formatStage[data-compact] {
+    height: 84px;
+    margin-top: 0;
+  }
+
+  [data-one] .formatStage[data-compact]::after {
+    display: none;
+  }
+
+  [data-one] .formatStage[data-compact] .formatRing {
+    --r: 196px;
+
+    top: -32px;
+    scale: 0.7;
+  }
+
+  /* The search and its filters: the switch's height. */
+  [data-one] .search {
+    box-sizing: border-box;
+    min-height: 46px;
+    padding: 0 16px;
+    border: var(--sx-well-edge);
+    background: var(--one-track);
+    box-shadow: none;
+  }
+
+  [data-one] .search:focus-within {
+    border-color: var(--sx-tone-good);
+  }
+
+  [data-one] .search input {
+    min-height: 44px;
+  }
+
+  [data-one] .filters {
+    box-sizing: border-box;
+    min-height: 46px;
+    border: var(--one-edge);
+    background: var(--one-plate);
+    box-shadow: var(--one-depth);
+    color: var(--sx-ink-2);
+  }
+
+  [data-one] .groups {
+    gap: 24px;
+  }
+
+  [data-one] .dayHeadRow {
+    padding-inline: 4px;
+  }
+
+  [data-one] :is(.dayHead, .stepHead h2) {
+    padding-inline: 0;
+    font-family: inherit;
+    font-weight: 650;
+    letter-spacing: 0;
+  }
+
+  [data-one] :is(.dayWords, .stepCount) {
+    color: var(--sx-muted);
+    font-size: var(--sx-text-xs);
+    font-weight: 500;
+    line-height: var(--sx-leading-16);
+  }
+
+  /* A day in words: how many calls and how long. */
+  [data-one] .dayBars {
+    display: none;
+  }
+
+  [data-one] .rowsCard,
+  [data-one] .ghostCard,
+  [data-one] .links {
+    border: var(--one-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--one-plate);
+    box-shadow: var(--one-depth);
+  }
+
+  /* The line between two rows starts under the words. */
+  [data-one] .rowsCard > li + li,
+  [data-one] .callLog + .callLog {
+    position: relative;
+    border-top: 0;
+  }
+
+  [data-one] .rowsCard > li + li::before,
+  [data-one] .callLog + .callLog::before {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 68px;
+    height: 0.5px;
+    background: var(--sx-hairline);
+    content: "";
+  }
+
+  [data-one] .callLog + .callLog::before {
+    left: 48px;
+  }
+
+  /* One grey face for everybody, their letters in ink. */
+  [data-one] .avatar[data-tone][data-tone] {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: var(--sx-fill-strong);
+    box-shadow: none;
+    color: var(--sx-ink-2);
+    font-size: var(--sx-text-sm);
+    font-weight: 650;
+    letter-spacing: 0;
+  }
+
+  [data-one] .rowName,
+  [data-one] .reportName {
+    font-size: var(--sx-text-md);
+    font-weight: 650;
+    line-height: var(--sx-leading-24);
+  }
+
+  /* What a report says: plain lines under the name. */
+  [data-one] .stepHead {
+    gap: 12px;
+    padding-inline: 4px;
+  }
+
+  [data-one] .stepHead .stepIcon {
+    width: 20px;
+    height: 20px;
+    border-radius: 0;
+    background: none;
+  }
+
+  [data-one] .stepHead .stepIcon svg {
+    width: 20px;
+    height: 20px;
+    stroke-width: 1.75;
+  }
+
+  [data-one] .reportCard {
+    grid-template-columns: 40px minmax(0, 1fr);
+    padding: 12px 16px;
+  }
+
+  [data-one] .reportWhen {
+    color: var(--sx-muted);
+    font-weight: 500;
+  }
+
+  [data-one] .reportFocus {
+    padding: 0;
+    background: none;
+    color: var(--sx-ink-2);
+    font-weight: 500;
+  }
+
+  [data-one] .reportFocus > svg {
+    color: var(--sx-muted);
+  }
+
+  [data-one] .secondary,
+  [data-one] .stepMore {
+    min-height: 44px;
+    border: 0;
+    background: var(--sx-fill);
+    box-shadow: none;
+    font-weight: 500;
+  }
+
+  /* The links under the list. */
+  [data-one] .callLog {
+    grid-template-columns: 20px minmax(0, 1fr) 16px;
+    min-height: 56px;
+    padding: 10px 16px;
+  }
+
+  [data-one] .callLog .linkIcon {
+    width: 20px;
+    height: 20px;
+    border-radius: 0;
+    background: none;
+    color: var(--sx-ink-3);
+  }
+
+  [data-one] .callLog .linkIcon svg {
+    width: 20px;
+    height: 20px;
+    stroke-width: 1.75;
+  }
+
+  [data-one] .callLog small {
+    font-size: var(--sx-text-xs);
+    font-weight: 500;
+    line-height: var(--sx-leading-16);
+  }
+
+  /* Nothing here, or it didn't load: a plate like the list it stands for. */
+  [data-one] :is(.empty, .firstTime) {
+    border: var(--one-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--one-plate);
+    box-shadow: var(--one-depth);
+  }
+
+  [data-one] .callsEnd .endTitle {
+    font-weight: 650;
+  }
+
+  /* While it loads: the same heights, and the switch in its place. */
+  [data-one] .ghostHero {
+    grid-template-areas: "count chip" "cta cta" "tiles tiles";
+  }
+
+  [data-one] .ghostCount {
+    display: flex;
+    align-items: center;
+    height: calc(var(--sx-text-3xl) * var(--sx-leading-36));
+  }
+
+  [data-one] .ghostHero > .ghostChip {
+    align-self: center;
+    width: 88px;
+    height: 14px;
+  }
+
+  [data-one] .ghostHero > .ghostCta {
+    height: 56px;
+  }
+
+  [data-one] .ghostHero > .ghostLimit {
+    display: none;
+  }
+
+  [data-one] .ghostTiles {
+    height: 84px;
+    margin-top: -8px;
+  }
+
+  [data-one] .ghostTiles > i {
+    width: 46px;
+    height: 46px;
+    border-radius: var(--sx-radius-sm);
+  }
+
+  [data-one] .ghostSearch {
+    grid-template-columns: minmax(0, 1fr) 46px;
+    gap: 12px 8px;
+  }
+
+  [data-one] .ghostSearch::before {
+    grid-column: 1 / -1;
+    height: 46px;
+    box-sizing: border-box;
+    border: var(--sx-well-edge);
+    border-radius: var(--sx-radius-pill);
+    background: var(--one-track);
+    content: "";
+  }
+
+  [data-one] .ghostSearch > i {
+    height: 46px;
+  }
+
+  [data-one] .ghostRows {
+    gap: 8px;
+  }
+
+  [data-one] .ghostDay {
+    margin-block: 4px;
+  }
+
+  [data-one] .ghostRow {
+    border-bottom: 0;
+  }
+}
+
+@media (max-width: 599px) {
+  [data-one] .filters {
+    width: 46px;
+  }
+
+  /* A face, the name, when and who, how long, the options: 64 px. */
+  [data-one] .row {
+    box-sizing: border-box;
+    grid-template-columns: 40px max-content minmax(0, 1fr) auto 32px;
+    column-gap: 12px;
+    min-height: 64px;
+    padding: 10px 10px 10px 16px;
+  }
+
+  [data-one] .row .chipOwner {
+    margin-left: -8px;
+  }
+
+  [data-one] .row .rowMeta,
+  [data-one] .row .chipOwner {
+    color: var(--sx-muted);
+    font-weight: 500;
+  }
+
+  [data-one] .rowLength {
+    display: block;
+    grid-area: dial;
+    color: var(--sx-ink-2);
+    font-size: var(--sx-text-xs);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    line-height: var(--sx-leading-16);
+    white-space: nowrap;
+  }
+
+  [data-one] .ghostRow {
+    grid-template-columns: 40px minmax(0, 1fr) 36px 32px;
+    gap: 6px 12px;
+    min-height: 64px;
+    box-sizing: border-box;
+    padding: 10px 10px 10px 16px;
+  }
+
+  [data-one] .ghostRow > [data-ghost="face"] {
+    width: 40px;
+    height: 40px;
+  }
+
+  [data-one] .ghostRow > [data-ghost="dial"] {
+    width: 36px;
+    height: 11px;
+    background: color-mix(in oklab, var(--sx-ink) 9%, transparent);
+    box-shadow: none;
+  }
+}

@@ -675,3 +675,28 @@ it("refreshes admin phone state without reloading the page", async () => {
     vi.useRealTimers();
   }
 });
+
+it("says how many phones run an older app, and whose", async () => {
+  const phone = (name: string, update_app?: boolean) => ({
+    device: `install-${name}`,
+    name,
+    recording: { state: "ok" as const, last_at: null, fix: null },
+    call_log_off: false,
+    update_app,
+  });
+  await mount([
+    row("Asha Fictional", "set_up", {
+      devices: [phone("Redmi 13", true), phone("Samsung SM-A155F")],
+    }),
+    row("Karan Fictional", "set_up", { devices: [phone("Nord 4", true)] }),
+    row("Ravi Fictional", "set_up", { devices: [phone("Pixel 9", false)] }),
+  ]);
+  expect(host.textContent).toContain("2 phones need an update");
+  expect(host.textContent).toContain("App update needed on Redmi 13");
+  expect(host.textContent?.match(/App update needed/g)).toHaveLength(2);
+});
+
+it("says nothing about updates when an older server doesn't", async () => {
+  await mount([row("Karan Fictional", "set_up", { phone: "Redmi 13" })]);
+  expect(host.textContent).not.toContain("update");
+});

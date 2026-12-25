@@ -40,6 +40,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ac_platform.call_ai import capture_setup
 from ac_platform.identity.models import Person
 from ac_platform.lead_desk.ai_replies import admin_settings
+from ac_platform.lead_desk.capture import normalise_phone
 from ac_platform.lead_desk.connectors import google_ads_api as gads
 from ac_platform.lead_desk.connectors import google_pull, meta, meta_backfill, meta_pull
 from ac_platform.lead_desk.journey import engine as journey_engine
@@ -54,6 +55,7 @@ from ac_platform.lead_desk.models import (
     LeadSocialMessage,
     LeadSource,
     LeadWhatsAppMessage,
+    LeadWhatsAppNumber,
     LeadWhatsAppTemplate,
 )
 from ac_platform.lead_desk.social import graph
@@ -67,7 +69,7 @@ from ac_platform.lead_desk.store import (
     phone_devices,
     phone_health,
 )
-from ac_platform.lead_desk.whatsapp import cloud, dispatch, reach
+from ac_platform.lead_desk.whatsapp import budget, cloud, dispatch, reach, template_rules
 from ac_platform.lead_desk.whatsapp import inbox as wa_inbox
 from ac_platform.lead_desk.whatsapp import media as wa_media
 from ac_platform.lead_desk.whatsapp import not_leads as wa_not_leads
@@ -155,6 +157,10 @@ WA_TEST_NEEDS_TEMPLATE: Final[str] = (
     "Your welcome message is still with Meta for approval (usually minutes to hours). "
     "Meanwhile send 'Hi' from your phone to this number, then press Test again."
 )
+WA_TEST_SAY_HI: Final[str] = (
+    "WhatsApp lets us write first only with an approved message about an enquiry, and none "
+    "here fits a test. Send 'Hi' from your phone to this number, then press Test again."
+)
 CLEAR_LABEL: Final[str] = "Clear the form's earlier test lead"
 ASK_LABEL: Final[str] = "Ask Meta for a test lead"
 WAIT_LABEL: Final[str] = "Wait for it in Leads"
@@ -175,6 +181,11 @@ class Event(_View):
 class Problem(_View):
     at: datetime | None = None
     words: str
+    # Where exactly this is cured, and the button's words.
+    page: str | None = None
+    action: str | None = None
+    # Connecting again cures it; None where the app doesn't say.
+    connect: bool | None = None
 
 
 class Link(_View):
@@ -592,12 +603,13 @@ async def _whatsapp(db: AsyncSession, tenant_id: UUID) -> AppHealth:
             LeadWhatsAppMessage.status.in_(("delivered", "read", "failed")),
         )
     )
-    failed = await db.scalar(
-        select(LeadWhatsAppMessage)
-        .where(base, LeadWhatsAppMessage.status == "failed")
-        .order_by(LeadWhatsAppMessage.created_at.desc())
-        .limit(1)
+    # What is wrong with one of these numbers now; what concerns one person is in their chat.
+    failed = max(
+        [found for row in rows if (found := await reach.trouble(db, row)) is not None],
+        key=lambda message: message.created_at,
+        default=None,
     )
+    cure = reach.cure(failed) if failed is not None else (None, None)
     auto_at = await db.scalar(
         select(func.max(LeadWhatsAppMessage.created_at)).where(
             base,
@@ -617,12 +629,13 @@ async def _whatsapp(db: AsyncSession, tenant_id: UUID) -> AppHealth:
         Problem(
             at=failed.status_at or failed.created_at,
             words=_wa_failure_words(failed),
+            page=cure[0],
+            action=cure[1],
+            connect=reach.cause(failed.error_code, failed.error_title) == "connection",
         )
+        # Their messages still come in while ours can't go out: only a delivery ends that.
         if failed is not None
-        # Held back by the number's own send controls: a choice, said by the blocker, not
-        # something wrong with WhatsApp.
-        and reach.cause(failed.error_code, failed.error_title) not in reach.CHOICES
-        and (last is None or failed.created_at >= last - timedelta(days=1))
+        and (last is None or reach.lasting(failed) or failed.created_at >= last - timedelta(days=1))
         else None
     )
     words = (
@@ -1259,9 +1272,13 @@ async def test_whatsapp(
 ) -> TestResult:
     """Send a test from the selected number using its reply window or utility template."""
     cfg = _require(cloud.config())
-    wa = cloud.wa_id(to)
+    # As typed: a national number gets the company's country, and what no phone
+    # can have (two numbers run together) goes nowhere.
+    wa = cloud.wa_id(
+        normalise_phone(to, default_country=await wa_not_leads.country(desk.db, desk.tenant_id))
+    )
     if wa is None:
-        raise DeskError(422, "Enter the number with its country code, like +91 98765 43210.")
+        raise DeskError(422, "Enter a 10-digit number, or start with + and the country code.")
     rows = await wa_inbox.numbers(desk.db, desk.tenant_id)
     row = next((r for r in rows if number_id is None or r.id == number_id), None)
     if row is None:
@@ -1277,7 +1294,16 @@ async def test_whatsapp(
                 template, parts = candidate, needed
                 break
         if template is None:
-            raise DeskError(409, WA_TEST_NEEDS_TEMPLATE)
+            waiting = await desk.db.scalar(
+                select(LeadWhatsAppTemplate.id)
+                .where(
+                    LeadWhatsAppTemplate.tenant_id == desk.tenant_id,
+                    LeadWhatsAppTemplate.waba_id == row.waba_id,
+                    LeadWhatsAppTemplate.status.in_(template_rules.WAITING),
+                )
+                .limit(1)
+            )
+            raise DeskError(409, WA_TEST_NEEDS_TEMPLATE if waiting is not None else WA_TEST_SAY_HI)
     lead = await desk.db.scalar(
         select(Lead).where(Lead.tenant_id == desk.tenant_id, Lead.phone == f"+{wa}").limit(1)
     )
@@ -1305,11 +1331,18 @@ async def test_whatsapp(
         auto=None,
         created_at=desk.now,
     )
-    desk.db.add(message)
+    no_room = await budget.store(desk.db, row, message, automatic=False)
     client = api or cloud.Cloud(cfg)
     try:
+        if no_room is not None:
+            raise no_room
         await dispatch.guard(
-            desk.db, tenant_id=desk.tenant_id, number_id=row.id, to=wa, automatic=False
+            desk.db,
+            tenant_id=desk.tenant_id,
+            number_id=row.id,
+            to=wa,
+            automatic=False,
+            message_id=message.id,
         )
         if template is None:
             message.wamid = await client.send_text(
@@ -1365,20 +1398,97 @@ async def test_first_message(
     )
     if template is None:
         raise DeskError(409, "WhatsApp hasn't approved this message. Pick another one.")
-    words = cloud.template_text(template.components)
-    parts = cloud.placeholders(words)
-    if parts > wa_inbox.AUTO_BLANKS:
+    if cloud.template_parts(template.components) > wa_inbox.AUTO_BLANKS:
         raise DeskError(409, wa_inbox.TOO_MANY_BLANKS)
+    return await _template_to_own_phone(
+        desk,
+        cfg,
+        row,
+        wa,
+        template,
+        media_id=UUID(str(rule["media_id"])) if rule.get("media_id") else None,
+        automatic=True,
+        store=store,
+        api=api,
+    )
+
+
+async def test_template(
+    desk: LeadDesk,
+    number_id: UUID | None,
+    name: str,
+    language: str,
+    *,
+    media_id: UUID | None = None,
+    store: Any = None,
+    api: Any = None,
+) -> TestResult:
+    """One approved message to the person's own phone, as they are sent: their own name, the
+    business, and the example in every other part."""
+    cfg = _require(cloud.config())
+    rows = await wa_inbox.numbers(desk.db, desk.tenant_id)
+    row = next((r for r in rows if number_id is None or r.id == number_id), None)
+    if row is None:
+        raise DeskError(404, "That WhatsApp number isn't connected here.")
+    phone = await reach.own_phone(
+        desk.db,
+        row,
+        desk.viewer.person_id,
+        await wa_not_leads.country(desk.db, desk.tenant_id),
+    )
+    wa = cloud.wa_id(phone)
+    if wa is None:
+        raise DeskError(409, "Add your WhatsApp number to your profile, then test again.")
+    template = next(
+        (
+            t
+            for t in await wa_inbox.approved_templates(desk.db, row)
+            if (t.name, t.language) == (name, language)
+        ),
+        None,
+    )
+    if template is None:
+        raise DeskError(409, "WhatsApp hasn't approved this message yet.")
+    return await _template_to_own_phone(
+        desk, cfg, row, wa, template, media_id=media_id, automatic=False, store=store, api=api
+    )
+
+
+async def _template_to_own_phone(
+    desk: LeadDesk,
+    cfg: cloud.WhatsAppConfig,
+    row: LeadWhatsAppNumber,
+    wa: str,
+    template: LeadWhatsAppTemplate,
+    *,
+    media_id: UUID | None,
+    automatic: bool,
+    store: Any,
+    api: Any,
+) -> TestResult:
+    if (cannot := template_rules.cannot_send(template.components)) is not None:
+        raise DeskError(409, cannot)
+    words = cloud.template_text(template.components)
     values = [
-        wa_inbox.first_name(desk.viewer.name),
-        await wa_inbox.business_name(desk.db, row),
-    ][:parts]
+        value.strip() or "…"
+        for value in wa_inbox.own_values(
+            wa_inbox.first_name(desk.viewer.name),
+            await wa_inbox.business_name(desk.db, row),
+            template.components,
+        )
+    ]
+    if not automatic:
+        # A part that is neither shows its example.
+        values = [
+            part.example or value if part.means == template_rules.OTHER else value
+            for part, value in zip(template_rules.blanks(template.components), values, strict=True)
+        ]
     header = cloud.media_header(template.components)
     file = None
     if header is not None:
-        if not rule.get("media_id"):
+        if media_id is None:
             raise DeskError(409, f"This message sends a {header}: pick the file first.")
-        file = await wa_media.one(desk.db, desk.tenant_id, UUID(str(rule["media_id"])))
+        file = await wa_media.one(desk.db, desk.tenant_id, media_id)
     message = LeadWhatsAppMessage(
         id=uuid4(),
         tenant_id=desk.tenant_id,
@@ -1395,12 +1505,19 @@ async def test_first_message(
         auto=None,
         created_at=desk.now,
     )
-    desk.db.add(message)
+    no_room = await budget.store(desk.db, row, message, automatic=automatic)
     client = api or cloud.Cloud(cfg)
 
     async def allowed() -> None:
+        if no_room is not None:
+            raise no_room
         await dispatch.guard(
-            desk.db, tenant_id=desk.tenant_id, number_id=row.id, to=wa, automatic=True
+            desk.db,
+            tenant_id=desk.tenant_id,
+            number_id=row.id,
+            to=wa,
+            automatic=automatic,
+            message_id=message.id,
         )
 
     try:
@@ -1427,7 +1544,7 @@ async def test_first_message(
             to=wa,
             name=template.name,
             language=template.language,
-            values=values,
+            **cloud.template_send(template.components, values),
             **extra,
         )
         message.status, message.status_at = "sent", desk.now

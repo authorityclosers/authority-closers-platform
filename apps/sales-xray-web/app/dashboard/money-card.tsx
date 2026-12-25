@@ -186,8 +186,13 @@ function Card({
           )}
         </h2>
         <p className={styles.rule}>
-          Estimate · {money?.wins ?? DEFAULT_WINS} wins in 100,{" "}
-          {exactly(money?.deal ?? DEFAULT_DEAL)} a win
+          Estimate
+          {/* A phone says it where the sum opens (money-sum.tsx). */}
+          <span className={styles.ruleMore}>
+            {" · "}
+            {money?.wins ?? DEFAULT_WINS} wins in 100,{" "}
+            {exactly(money?.deal ?? DEFAULT_DEAL)} a win
+          </span>
         </p>
       </div>
       <div

@@ -410,7 +410,7 @@ def test_whatsapp_conversations_from_connect_to_sla(
                         "name": "visit_reminder",
                         "language": "en",
                         "category": "UTILITY",
-                        "body": "Hi {{1}}, see you at {{2}}.",
+                        "body": "Hi {{1}}, see you at {{2}} tomorrow.",
                         "example": ["Asha", "11 am"],
                     },
                     headers=WRITE,

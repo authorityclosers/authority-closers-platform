@@ -149,6 +149,7 @@ export function WorkspacePicker({
   onCreate,
   onKeep,
   menu = false,
+  sheet = false,
   picked = null,
   personName = null,
   personPhotoUrl = null,
@@ -173,6 +174,9 @@ export function WorkspacePicker({
   onCreate?: () => void;
   /** Inside a menu button's popup: menu roles for the items. */
   menu?: boolean;
+  /** The phone's workspace sheet (25 Dec 2026): each place says only your role
+   *  in it, the current one has a tick, nothing explains itself. */
+  sheet?: boolean;
   /** For Personal's tile: your initials. */
   personName?: string | null;
   personPhotoUrl?: string | null;
@@ -189,9 +193,10 @@ export function WorkspacePicker({
     branding && branding.tenantId === workspace.tenant_id
       ? branding.logoUrl
       : workspace.logo_url;
+  const line = sheet ? workspaceShortLine : workspaceLine;
   const itemRole = menu ? "menuitemradio" : undefined;
   return (
-    <div className={styles.picker}>
+    <div className={styles.picker} data-sheet={sheet ? "" : undefined}>
       {current ? (
         <button
           data-sx-feature="shell_workspace_picker_current"
@@ -214,9 +219,11 @@ export function WorkspacePicker({
           />
           <span className={styles.copy}>
             <b title={workspaceName(current)}>{workspaceName(current)}</b>
-            <small>{workspaceLine(current)}</small>
+            <small>{line(current)}</small>
           </span>
-          {picked && picked !== current.tenant_id ? null : (
+          {picked && picked !== current.tenant_id ? null : sheet ? (
+            <Check size={20} className={styles.check} aria-label="Current" />
+          ) : (
             <span className={styles.currentTag}>
               <Check size={14} strokeWidth={2.6} aria-label="Current" />
               <span aria-hidden="true">Current</span>
@@ -226,7 +233,7 @@ export function WorkspacePicker({
       ) : null}
       {others.length ? (
         <>
-          <p className={styles.label}>Switch to</p>
+          {sheet ? null : <p className={styles.label}>Switch to</p>}
           <div className={styles.group}>
             {others.map((workspace) => {
               return (
@@ -257,7 +264,7 @@ export function WorkspacePicker({
                     <b title={workspaceName(workspace)}>
                       {workspaceName(workspace)}
                     </b>
-                    <small>{workspaceLine(workspace)}</small>
+                    <small>{line(workspace)}</small>
                   </span>
                   {workspace.tenant_id === picked ? (
                     <Check
@@ -328,7 +335,9 @@ export function WorkspacePicker({
           </span>
           <span className={styles.copy}>
             <b>Create an organisation</b>
-            <small>For a team: sellers, calls and reports together</small>
+            {sheet ? null : (
+              <small>For a team: sellers, calls and reports together</small>
+            )}
           </span>
           <ChevronRight size={18} className={styles.go} aria-hidden="true" />
         </button>

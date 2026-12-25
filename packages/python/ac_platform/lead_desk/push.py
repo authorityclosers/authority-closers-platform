@@ -63,6 +63,7 @@ from sqlalchemy import and_, delete, exists, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ac_platform.lead_desk import (
+    chat_push,
     commitment_push,
     digest_push,
     hours,
@@ -495,6 +496,7 @@ async def send(
         | owner_alerts.OwnerAlert
         | report_push.ReportAlert
         | commitment_push.CommitmentAlert
+        | chat_push.ChatAlert
         | task_push.PersonalTaskAlert
         | BrainAlert
         | StoppedAlert
@@ -541,11 +543,13 @@ async def tick(
             | owner_alerts.OwnerAlert
             | report_push.ReportAlert
             | commitment_push.CommitmentAlert
+            | chat_push.ChatAlert
             | task_push.PersonalTaskAlert
             | BrainAlert
             | StoppedAlert
         ] = [
             *await collect(database, now),
+            *await chat_push.collect(database, now),
             *await nudge_push.collect(database, now),
             *await digest_push.collect(database, now),
             *await revenue_push.collect(database, now),

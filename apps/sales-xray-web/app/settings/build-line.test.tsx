@@ -59,12 +59,21 @@ it("says the web build, and the app's version in the phone app", async () => {
   expect(buildLine("v1.38.0", null)).toBe("Build v1.38.0");
   expect(buildLine(null, null)).toBe("Build dev");
   await mount();
-  expect(host.textContent).toBe("Build 3b08990");
+  expect(host.querySelector("p")?.textContent).toBe("Build 3b08990");
   await act(async () => root.unmount());
   root = createRoot(host);
   status.mockImplementation(async () => ({ version: "1.0.84" }));
   await mount();
-  expect(host.textContent).toBe("Build 3b08990 · App 1.0.84");
+  expect(host.querySelector("p")?.textContent).toBe(
+    "Build 3b08990 · App 1.0.84",
+  );
+});
+
+it("leads to App updates", async () => {
+  await mount();
+  expect(host.querySelector("a")?.getAttribute("href")).toBe(
+    "/settings/app-updates",
+  );
 });
 
 it("names the release when the published manifest is this very build", async () => {
@@ -86,14 +95,14 @@ it("names the release when the published manifest is this very build", async () 
   vi.stubGlobal("fetch", manifest(`3b08990${"a".repeat(33)}`));
   await mount();
   await act(async () => Promise.resolve());
-  expect(host.textContent).toBe("Version 1.53.0 · 3b08990");
+  expect(host.querySelector("p")?.textContent).toBe("Version 1.53.0 · 3b08990");
   // Another build's manifest names nothing.
   await act(async () => root.unmount());
   root = createRoot(host);
   vi.stubGlobal("fetch", manifest(`9c1d2e3${"b".repeat(33)}`));
   await mount();
   await act(async () => Promise.resolve());
-  expect(host.textContent).toBe("Build 3b08990");
+  expect(host.querySelector("p")?.textContent).toBe("Build 3b08990");
 });
 
 it("copies the line when it is held, and says so", async () => {
@@ -114,9 +123,11 @@ it("copies the line when it is held, and says so", async () => {
   await act(async () => vi.advanceTimersByTime(300));
   await act(async () => Promise.resolve());
   expect(writeText).toHaveBeenCalledWith("Build 3b08990 · App 1.0.84");
-  expect(host.textContent).toBe("Copied");
+  expect(host.querySelector("p")?.textContent).toBe("Copied");
   await act(async () => vi.advanceTimersByTime(2100));
-  expect(host.textContent).toBe("Build 3b08990 · App 1.0.84");
+  expect(host.querySelector("p")?.textContent).toBe(
+    "Build 3b08990 · App 1.0.84",
+  );
   expect(notify).not.toHaveBeenCalled();
 });
 

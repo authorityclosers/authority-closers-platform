@@ -90,7 +90,7 @@ def test_the_model_sees_only_the_business_the_lead_and_this_conversation() -> No
         ],
     )
     assert "Fictional Homes" in system and "Site office open 10am-7pm" in system
-    assert "Devanagari" in system and "Never give prices" in system
+    assert "Devanagari" in user and "Never give prices" in system
     assert "WhatsApp" in system and "not a general assistant" in system
     assert "Lead's first name: Asha" in user and "form" not in user.casefold()
     assert json.dumps("क्या साइट विजिट रविवार को हो सकती है?", ensure_ascii=False) in user
@@ -131,6 +131,7 @@ def test_no_lead_ads_data_reaches_the_model() -> None:
             direction="in",
             kind="text",
             body="Site visit on Sunday?",
+            media=None,
             meta_time=now,
             created_at=now,
         ),

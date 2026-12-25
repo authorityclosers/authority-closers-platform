@@ -1,8 +1,30 @@
-/* Chats on a phone, full screen (inbox-phone.tsx). Phones only: computers keep
-   the list beside the open chat. */
+/* The top of the chats list (inbox-phone.tsx): the whole width on a phone, over
+   the list beside the open chat on a computer, where the app's own menu leads
+   back. */
 @media (min-width: 900px) {
-  .top {
+  .tool[data-back] {
     display: none;
+  }
+
+  /* The page's own name stands over the list already. */
+  .top .title {
+    visibility: hidden;
+  }
+
+  .top .search {
+    max-width: 420px;
+    margin-right: auto;
+    gap: 8px;
+    padding: 0 12px;
+  }
+
+  /* Beside an open chat the list is narrow: its words still stand whole. */
+  .top .search input {
+    font-size: var(--sx-text-sm);
+  }
+
+  .top .views {
+    grid-auto-columns: minmax(max-content, 132px);
   }
 }
 
@@ -164,11 +186,7 @@
   color: var(--lx-home-emerald);
 }
 
-.views > [data-view="failed"] svg {
-  color: var(--lx-home-rose);
-}
-
-.views > [data-view="no_seller"] svg {
+.views > [data-view="mine"] svg {
   color: var(--lx-home-violet);
 }
 

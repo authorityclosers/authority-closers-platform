@@ -11,16 +11,14 @@ import { everyWhileSeen } from "./ui/while-seen";
 import {
   type AppConfig,
   type FeatureKey,
-  REMIND_AFTER_MS,
-  reminderHeld,
   updateState,
   validConfig,
 } from "./app-compatibility";
+import { APP_STORE_URL } from "./apps/iphone";
 import { isIPhoneApp, namesAndroid } from "./in-app";
 import { useIPhoneApp } from "./in-app-client";
 import { afterFirstPaint } from "./shell/after-first-paint";
 import { BrandMark } from "./shell/brand-lockup";
-import { Button } from "./ui/kit";
 import styles from "./app-compatibility.module.css";
 
 const FeaturesOff = createContext<readonly FeatureKey[]>([]);
@@ -38,7 +36,13 @@ export function FeatureGate({
 }
 export const PLAY_LISTING =
   "https://play.google.com/store/apps/details?id=com.authorityclosers.salesxray";
-const REMINDER_KEY = "sx-app-update-remind-after";
+/**
+ * The store's newer version of this app, when the server names one: Settings →
+ * App updates and its pop-up say it (24 Dec 2026). It never covers the app;
+ * only a version too old to work does.
+ */
+const StoreVersion = createContext<string | null>(null);
+export const useStoreVersion = () => useContext(StoreVersion);
 /** How often an open app asks for its settings; it also asks on every return. */
 const CONFIG_EVERY_MS = 5 * 60 * 1000;
 const NAME = "Sales XRay";
@@ -57,15 +61,7 @@ function withName(text: string): ReactNode {
   );
 }
 
-export function UpdateCard({
-  required,
-  message,
-  onLater,
-}: {
-  required: boolean;
-  message?: string | null;
-  onLater: () => void;
-}) {
+export function UpdateCard({ message }: { message?: string | null }) {
   // The iPhone app updates from the App Store: no Google Play words or link.
   const iPhone = useIPhoneApp();
   const said = iPhone && message && namesAndroid(message) ? null : message;
@@ -80,33 +76,18 @@ export function UpdateCard({
         <p>
           {withName(
             said ||
-              (required
-                ? iPhone
-                  ? `Update the app in the App Store to keep using ${NAME}.`
-                  : `Update the app to keep using ${NAME}.`
-                : iPhone
-                  ? "A newer version is in the App Store. Update when you have a moment."
-                  : "A newer version is ready. Update when you have a moment."),
+              (iPhone
+                ? `Update the app in the App Store to keep using ${NAME}.`
+                : `Update the app to keep using ${NAME}.`),
           )}
         </p>
-        {iPhone ? null : (
-          <a
-            data-sx-feature="shell_update_provider_open_google_play"
-            className={styles.update}
-            href={PLAY_LISTING}
-          >
-            Open Google Play
-          </a>
-        )}
-        {!required && (
-          <Button
-            data-sx-feature="shell_update_provider_not_now"
-            variant="ghost"
-            onClick={onLater}
-          >
-            Not now
-          </Button>
-        )}
+        <a
+          data-sx-feature="shell_update_provider_open_google_play"
+          className={styles.update}
+          href={iPhone ? APP_STORE_URL : PLAY_LISTING}
+        >
+          {iPhone ? "Open App Store" : "Open Google Play"}
+        </a>
       </section>
     </main>
   );
@@ -118,7 +99,6 @@ export function AppCompatibilityProvider({
   children: ReactNode;
 }) {
   const [config, setConfig] = useState<AppConfig | null>(null);
-  const [held, setHeld] = useState(false);
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
@@ -132,13 +112,6 @@ export function AppCompatibilityProvider({
         const next: unknown = await response.json();
         if (active && validConfig(next)) {
           setConfig(next);
-          try {
-            setHeld(
-              reminderHeld(localStorage.getItem(REMINDER_KEY), Date.now()),
-            );
-          } catch {
-            setHeld(false);
-          }
         }
       } catch {
         /* An unreachable config must not block the app. */
@@ -157,36 +130,32 @@ export function AppCompatibilityProvider({
       window.removeEventListener("focus", focus);
     };
   }, []);
+  const platform =
+    typeof window !== "undefined" && isIPhoneApp(navigator.userAgent, window)
+      ? "ios"
+      : "android";
   const state = config
     ? updateState(
-        typeof navigator === "undefined" ? "" : navigator.userAgent,
+        typeof window === "undefined" ? "" : navigator.userAgent,
         config,
-        typeof navigator !== "undefined" &&
-          isIPhoneApp(navigator.userAgent, window)
-          ? "ios"
-          : "android",
+        platform,
       )
     : null;
-  const show = state === "required" || (state === "recommended" && !held);
-  function later() {
-    try {
-      localStorage.setItem(REMINDER_KEY, String(Date.now() + REMIND_AFTER_MS));
-    } catch {
-      /* Still dismiss for this visit. */
-    }
-    setHeld(true);
-  }
   return (
     <FeaturesOff.Provider value={config?.features_off ?? []}>
-      {show ? (
-        <UpdateCard
-          required={state === "required"}
-          message={config?.message}
-          onLater={later}
-        />
-      ) : (
-        children
-      )}
+      <StoreVersion.Provider
+        value={
+          config && state === "recommended"
+            ? config.recommended_app_version[platform]
+            : null
+        }
+      >
+        {state === "required" ? (
+          <UpdateCard message={config?.message} />
+        ) : (
+          children
+        )}
+      </StoreVersion.Provider>
     </FeaturesOff.Provider>
   );
 }
