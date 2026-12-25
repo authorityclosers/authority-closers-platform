@@ -76,6 +76,16 @@ a.row:active {
   font-weight: 600;
 }
 
+/* Where the worth of one win comes from. */
+.row > span > small {
+  display: block;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+  line-height: var(--sx-leading-16);
+  text-wrap: pretty;
+}
+
 .row > b {
   flex: none;
   font-weight: 750;
@@ -278,8 +288,13 @@ a.row:active {
     font-weight: 750;
   }
 
+  [data-one] .row > span > small,
   [data-one] .total small {
     font-weight: 500;
+  }
+
+  [data-one] .row > span > small {
+    color: var(--sx-muted);
   }
 
   [data-one] .change {

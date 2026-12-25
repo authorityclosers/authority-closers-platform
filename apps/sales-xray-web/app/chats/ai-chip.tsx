@@ -15,11 +15,15 @@ import {
   draftStatus,
   HANDOFF_WORDS,
   type AiDraft,
+  type AiEnded,
+  type AiOffer,
 } from "../leads/ai-replies-client";
 import { LeadsError } from "../leads/leads-client";
+import { LATE_WORDS, type Late } from "./ai-words";
 import type { ChatChannel } from "./chats-client";
 import styles from "./chats.module.css";
 import reply from "./composer.module.css";
+import { WAITS_FOR } from "./ai-turn";
 import { aiWorks, type ChatAi } from "./use-chat-ai";
 
 const SLOW_AFTER = 20_000;
@@ -67,22 +71,44 @@ export function AiChip({
   leadId,
   channel,
   accountId,
+  said,
   onDraft,
+  onOffer,
   empty,
+  inBox,
   stands,
+  idle = false,
+  ended,
 }: {
   ai: ChatAi;
   leadId: string;
   channel: ChatChannel;
   accountId?: string | null;
-  onDraft: (text: string) => void;
-  /** Nothing is in the reply box. */
+  /** The chat's newest words (said.ts): a note is about these alone. */
+  said?: string;
+  /** Says why it stays out: they wrote again, or were answered, meanwhile. */
+  onDraft: (text: string, messageId?: string) => Late;
+  /** Where the shelf's things can go along: over an empty box the draft stands
+   *  there whole (ready-draft.tsx), to send or to change. */
+  onOffer?: (offer: AiOffer) => Late;
+  /** Nothing of a person's is in the reply box. */
   empty: boolean;
+  /** AI's words are in it. */
+  inBox: boolean;
   /** An answer stands ready in the box already: nothing to ask for. */
   stands: boolean;
+  /** Our answer is on its way: nothing waits for one. */
+  idle?: boolean;
+  /** AI looked at what waits now and wrote nothing. */
+  ended?: AiEnded;
 }) {
   const [busy, setBusy] = useState(false);
   const request = useRef<AbortController | null>(null);
+  // As the box is when the draft comes, not when it was asked for.
+  const alone = useRef(empty);
+  useEffect(() => {
+    alone.current = empty;
+  });
   useEffect(
     () => () => {
       request.current?.abort();
@@ -96,7 +122,12 @@ export function AiChip({
     /** About the draft in the box: it goes with it. */
     inBox?: boolean;
   } | null>(null);
-  if (note?.inBox && empty) setNote(null);
+  if (note?.inBox && !inBox) setNote(null);
+  const [about, setAbout] = useState(said);
+  if (about !== said) {
+    setAbout(said);
+    if (note) setNote(null);
+  }
   // Only while the organisation's AI replies are on for this channel.
   if (!ai?.available || ai.mode === "off" || !ai.channels.includes(channel))
     return null;
@@ -115,13 +146,31 @@ export function AiChip({
   const handoff = ai.turns?.[channel]
     ? undefined
     : ai.handoffs.find((item) => item.channel === channel);
-  const offers = aiWorks(ai, channel);
-  if (stands || (!offers && !handoff)) return null;
+  // Nobody waits for an answer: nothing to ask for (an older server doesn't say).
+  const offers = aiWorks(ai, channel) && turn?.newestId !== null && !idle;
+  // Why AI left the newest one, where the line above the box doesn't say it.
+  const left =
+    ended &&
+    (!turn || turn.newestId === ended.messageId) &&
+    !(turn?.state === "waiting_for_person" && turn.why && WAITS_FOR[turn.why])
+      ? ended.words
+      : null;
+  const line =
+    note ??
+    (left
+      ? { words: left, tone: "warn" }
+      : handoff && !stands
+        ? { words: handoffWords(handoff.reason), tone: "warn" }
+        : null);
+  const asks = (offers || busy) && !stands;
+  if (!asks && !line) return null;
   const ask = async () => {
     if (request.current) return;
     const controller = new AbortController();
     request.current = controller;
     const deadline = Date.now() + DRAFT_LIMIT;
+    // Words in the box already: the draft joins them, and nothing goes along.
+    const whole = Boolean(onOffer) && empty;
     const slow = setTimeout(() => {
       if (request.current === controller)
         setNote({ words: "Still working…", tone: "accent" });
@@ -132,18 +181,46 @@ export function AiChip({
     try {
       const answer = await written(
         leadId,
-        await draftReply(leadId, { channel, accountId }, controller.signal),
+        await draftReply(
+          leadId,
+          {
+            channel,
+            accountId,
+            ...(whole ? { things: true } : {}),
+          },
+          controller.signal,
+        ),
         controller.signal,
         deadline,
       );
       if (request.current !== controller) return;
-      if (answer.draft && !answer.handoff && answer.status !== "queued") {
-        onDraft(answer.draft);
-        setNote({
-          words: "AI draft in the box: read it, change anything, then send.",
-          tone: "accent",
-          inBox: true,
-        });
+      const offer = answer.offer;
+      if (
+        whole &&
+        offer &&
+        answer.status === "drafted" &&
+        (offer.thing || offer.buttons?.length)
+      ) {
+        const late = onOffer?.(offer);
+        if (late) setNote({ words: LATE_WORDS[late], tone: "warn" });
+      } else if (
+        answer.draft &&
+        !answer.handoff &&
+        answer.status !== "queued"
+      ) {
+        const under = !alone.current;
+        const late = onDraft(answer.draft, offer?.messageId);
+        setNote(
+          late
+            ? { words: LATE_WORDS[late], tone: "warn" }
+            : {
+                words: under
+                  ? "AI draft under your words: read it all, then send."
+                  : "AI draft in the box: read it, change anything, then send.",
+                tone: "accent",
+                inBox: true,
+              },
+        );
       } else
         setNote({
           words:
@@ -151,7 +228,7 @@ export function AiChip({
               ? SLOW_WORDS
               : answer.status === "handoff" ||
                   (!answer.status && answer.handoff)
-                ? handoffWords(answer.reason)
+                ? `${handoffWords(answer.reason)}${answer.earlier ? " Tap again to ask once more." : ""}`
                 : answer.words || HANDOFF_WORDS.failed,
           tone: "warn",
         });
@@ -176,7 +253,7 @@ export function AiChip({
   };
   return (
     <div className={styles.aiRow}>
-      {offers ? (
+      {asks ? (
         <button
           data-sx-feature="chats_ai_chip_ask"
           type="button"
@@ -195,13 +272,9 @@ export function AiChip({
           )}
         </button>
       ) : null}
-      {note ? (
-        <span className={styles.aiNote} data-tone={note.tone} role="status">
-          {note.words}
-        </span>
-      ) : handoff ? (
-        <span className={styles.aiNote} data-tone="warn" role="status">
-          {handoffWords(handoff.reason)}
+      {line ? (
+        <span className={styles.aiNote} data-tone={line.tone} role="status">
+          {line.words}
         </span>
       ) : null}
     </div>

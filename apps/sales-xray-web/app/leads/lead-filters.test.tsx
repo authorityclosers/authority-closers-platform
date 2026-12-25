@@ -708,6 +708,13 @@ it("counts Interested in as a filter, with its chip and its address", () => {
   expect(moreParams(on.more)).toEqual([["interest", "Fictional Course A"]]);
 });
 
+it("counts a list without test leads as filtered, with its chip and its address", () => {
+  const on: LeadFilters = { ...NONE, more: { test: "none" } };
+  expect(filtersOn(on, "team")).toBe(1);
+  expect(filterNames(on, "team")).toEqual(["No test leads"]);
+  expect(moreParams(on.more)).toEqual([["test", "none"]]);
+});
+
 // The sheet said "All stages", "Any day", "All sellers", "Every source", "Any"
 // and "All" for one and the same thing (22 Dec 2026).
 it("says Any on every row that filters nothing", async () => {

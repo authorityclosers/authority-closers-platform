@@ -45,6 +45,22 @@ export type Revenue = {
   sellers: SellerRevenue[];
 };
 
+export type OneSale = {
+  /** Null: nothing is known, and an estimate says that its amount is a guess. */
+  amount: number | null;
+  /** The average of its own last sales, or of the few it has; or as typed. */
+  source: "own" | "few" | "typed" | null;
+  /** How many sales the average is of. */
+  sales: number;
+  /** Whether an amount typed now would count. */
+  can_type: boolean;
+  /** What was typed counts for good, however many sales there are. */
+  stays: boolean;
+  /** One sale is worth what the company earns on it, not the price of what it
+   *  sold. */
+  earned?: boolean;
+};
+
 export type RevenueTargets = {
   month: string;
   currency: string;
@@ -57,6 +73,9 @@ export type RevenueTargets = {
   }[];
   sellers_set_own: boolean;
   typical_deal: number | null;
+  /** What one sale is worth in every estimate. Left out by a server that does
+   *  not say it yet. */
+  one_sale?: OneSale;
   /** Leads of 100 that buy, as the workspace set it; null: the usual 5. Left
    *  out by a server that does not keep it yet. */
   wins_in_100?: number | null;

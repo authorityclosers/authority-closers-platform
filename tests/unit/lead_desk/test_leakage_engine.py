@@ -280,6 +280,41 @@ def test_far_apart_prices_nobody_named_a_course_for_count_at_the_lower_end() -> 
     assert values.low == pytest.approx(values.overall)
 
 
+def test_one_sale_is_worth_here_what_it_is_on_home() -> None:
+    paths = [*leads(400, 20, wait=LATE, price=20_000), *leads(600, 90, price=20_000)]
+    # Home's figure is of the company's last sales, wherever they came from.
+    ours = replace(RULES, sales=(30_000,) * 5, typical_deal=70_000, earns="all")
+    values = engine.values_of(paths, ours)
+    assert (values.overall, values.source, values.deals) == (30_000, "own", 5)
+    few = engine.values_of(paths, replace(ours, sales=(30_000,) * 4))
+    assert (few.overall, few.source) == (70_000, "typical")
+    # Three or four sales alone are too few to price a gap with.
+    none = engine.values_of(paths, replace(ours, sales=(30_000,) * 4, typical_deal=None))
+    assert (none.overall, none.source) == (None, None)
+    # Nobody said what the company sells: what it typed counts, and what came in is what came in.
+    unsaid = replace(ours, earns=None)
+    assert engine.values_of(paths, unsaid).overall == 70_000
+    report = engine.report(engine.work(paths, unsaid, NOW), ALL, can_manage=True)
+    assert (report.basis.value, report.basis.value_from) == (70_000, "typical")
+    assert (report.basis.value_stays, report.basis.value_earned) == (True, False)
+    assert report.headline.now_amount == round(110 * 20_000 / 3 / 100) * 100
+
+
+def test_a_broker_loses_what_he_earns_not_the_price_of_the_flat() -> None:
+    paths = [
+        *leads(400, 20, wait=LATE, course=None, price=8_000_000),
+        *leads(600, 90, course=None, price=8_000_000),
+    ]
+    broker = replace(RULES, sales=(8_000_000,) * 9, typical_deal=160_000, earns="part")
+    report = engine.report(engine.work(paths, broker, NOW), ALL, can_manage=True)
+    late = row(report, "late_first_call")
+    assert late.value == 160_000 and late.amount is not None
+    assert report.basis.value_from == "typical" and report.basis.value == 160_000
+    assert report.basis.value_stays and report.basis.value_earned
+    assert report.headline.now_amount == round(110 * 160_000 / 3 / 100) * 100
+    assert report.headline.usual_amounts == 110
+
+
 def test_courses_at_nearly_one_price_count_together_each_at_its_own() -> None:
     near = [
         *leads(400, 20, wait=LATE, course="A", price=20_000),

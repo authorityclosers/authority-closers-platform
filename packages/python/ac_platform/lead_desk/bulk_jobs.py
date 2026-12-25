@@ -228,6 +228,7 @@ async def _selection(desk: LeadDesk, command: BulkJobCommand) -> list[UUID]:
         moved_to=chosen.moved_to,
         offset=0,
         test_only=chosen.test,
+        no_test=chosen.no_test,
         older_only=chosen.older,
         fresh=chosen.fresh,
         owner=chosen.owner,

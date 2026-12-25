@@ -73,6 +73,7 @@ async def _count(desk: LeadDesk, query: LeadFilter) -> int | None:
             tag=query.tag,
             offset=0,
             test_only=query.test,
+            no_test=query.no_test,
             older_only=query.older,
             owner=query.owner,
             pipeline=query.pipeline,

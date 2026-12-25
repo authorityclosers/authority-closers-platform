@@ -22,7 +22,7 @@
   font-size: var(--sx-text-sm);
 }
 .control a {
-  color: var(--sx-accent);
+  color: var(--sx-accent-words, var(--sx-accent));
   font-size: var(--sx-text-sm);
 }
 /* The state in its word and its colour, no dot (owner, 18 Dec 2026). */

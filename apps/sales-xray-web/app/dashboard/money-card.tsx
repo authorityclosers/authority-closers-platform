@@ -5,8 +5,9 @@
  * on a phone and in the New layout on a computer. Slipping away: leads that did
  * not connect and follow-ups that are late. Can still come: the interested ones
  * and the follow-ups still on time. Each lead counts once, so a late one is
- * slipping and no longer coming. The money is an estimate, 5 wins in 100 at the
- * workspace's typical deal (₹1 lakh) until it sets its own.
+ * slipping and no longer coming. The money is an estimate, 5 wins in 100 at
+ * what one sale of the workspace is worth (₹1 lakh, called a guess, while nothing
+ * is known of it).
  *
  * Each figure is a button: its sum opens under it, in place of the four counts
  * (money-sum.tsx). Until one was opened on this device a light passes over the
@@ -21,7 +22,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { useLeakageDoor } from "../leakage/leakage-door";
 import { LEAKAGE_HREF } from "../leakage/leaky-pipe";
-import { deskRequest, type LeadPage } from "../leads/leads-client";
+import { deskRequest, LeadsError, type LeadPage } from "../leads/leads-client";
 import { shortCount } from "../performance/short-count";
 import { useDesktopUi } from "../shell/calm/desktop-ui";
 import { useDesk } from "../ui/desk";
@@ -33,6 +34,7 @@ import { sideParam, type FloorSide } from "./home-side";
 import styles from "./money-card.module.css";
 import {
   amount,
+  dealOf,
   DEFAULT_DEAL,
   DEFAULT_WINS,
   exactly,
@@ -59,6 +61,7 @@ const DealSheet = late(() =>
 /** What a tap on the card opens. */
 const DEAL = [DealSheet];
 
+/** The leads by stage as the lists the card opens show them: no test lead. */
 async function readCounts(
   side: FloorSide,
   fresh: boolean,
@@ -69,8 +72,17 @@ async function readCounts(
       `/leads?scope=team${sideParam(side)}${more}${fresh ? "&fresh=1" : ""}&offset=${COUNT_ONLY}`,
       { signal },
     ).then((page) => page.stage_counts ?? {});
-  const [all, late] = await Promise.all([read(""), read(LATE_LEADS)]);
-  return { all, late };
+  const every = read("&test=none").then(
+    (all) => ({ all, noTest: true }),
+    async (reason: unknown) => {
+      // A server from before doesn't know the option.
+      if (!(reason instanceof LeadsError && reason.status === 422))
+        throw reason;
+      return { all: await read(""), noTest: false };
+    },
+  );
+  const [all, late] = await Promise.all([every, read(LATE_LEADS)]);
+  return { ...all, late };
 }
 
 /** Both figures at one size: the longer amount decides. Words in place of an
@@ -97,6 +109,7 @@ function Card({
   money,
   side,
   report = false,
+  dealFrom,
   onDeal,
 }: {
   /** Null while it is counted: the same card, its figures still to come. */
@@ -104,6 +117,8 @@ function Card({
   side: FloorSide;
   /** Revenue leakage is there for this person: the title opens it. */
   report?: boolean;
+  /** Where the worth of one win comes from, in a few words. */
+  dealFrom?: string;
   /** Opens the way to change the estimate, for people who may. */
   onDeal?: () => void;
 }) {
@@ -298,6 +313,7 @@ function Card({
                 money={money}
                 side={side}
                 report={report}
+                dealFrom={dealFrom}
                 onChange={onDeal}
               />
             ) : null}
@@ -336,7 +352,8 @@ export function MoneyCard({ side }: { side: FloorSide }) {
       : targets.value;
   if (!counts.value) return counts.failed ? null : <MoneyOutline />;
   if (!known && !targets.failed) return <MoneyOutline />;
-  const money = moneyIn(counts.value, known?.typical_deal, known?.wins_in_100);
+  const worth = dealOf(known);
+  const money = moneyIn(counts.value, worth.deal, known?.wins_in_100);
   if (!money.slipping.leads && !money.coming.leads) return null;
   return (
     <>
@@ -344,6 +361,8 @@ export function MoneyCard({ side }: { side: FloorSide }) {
         money={money}
         side={side}
         report={report}
+        // Not read: whose amount it is isn't known, so it isn't said.
+        dealFrom={known ? worth.from : undefined}
         onDeal={known?.can_manage ? () => setChanging(true) : undefined}
       />
       {known?.can_manage ? <ReadyParts parts={DEAL} /> : null}

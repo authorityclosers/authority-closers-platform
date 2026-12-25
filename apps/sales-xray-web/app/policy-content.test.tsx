@@ -121,6 +121,10 @@ it("names Google (Gemini) for AI-drafted replies, and what is never sent", () =>
   expect(markup).toContain(
     "does not send Google the answers given in Facebook or Instagram lead forms",
   );
+  // What ai_replies/offers.py tells the model of the things to send: ids and names.
+  expect(markup).toContain(
+    "If the business keeps things to send, such as a price list, their names are sent too, never the files or what is in them.",
+  );
   // Dated 28 Oct 2026: a new version naming Microsoft Clarity (usage analytics notice v3).
   // Before it, 27 Oct 2026: what a connected AI assistant can read (the owner approved it).
   expect(markup).toContain('dateTime="2026-12-25"');

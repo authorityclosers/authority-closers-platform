@@ -113,6 +113,17 @@ function readKept(key: string): Kept {
 const SAME_TAP_MS = 1500;
 const clock = () => Date.now();
 
+/** What this message costs, or that none is needed now; null: not known. */
+export function priceLine(
+  detail: Pick<ChatDetail, "freely">,
+  template: Pick<WaTemplate, "cost">,
+): string | null {
+  if (detail.freely) return "You can write freely now.";
+  return typeof template.cost === "number"
+    ? `About ₹${template.cost.toFixed(2)} to send (our estimate).`
+    : null;
+}
+
 export type SentTemplate = NonNullable<Outgoing["template"]>;
 
 /** The template as they will read it, its open parts written in place. */
@@ -198,6 +209,7 @@ export function TemplateBox({
     (value, index) => typed[key]?.[index] ?? value,
   );
   const parts = partsFor(picked);
+  const price = priceLine(detail, picked);
   // The one that fits next best, and round again after the last.
   const next = fitting[(fitting.indexOf(picked) + 1) % fitting.length];
   const shown = new Set<number>();
@@ -313,6 +325,7 @@ export function TemplateBox({
         ) : null}
         <p>{written(picked.text)}</p>
       </div>
+      {price ? <p className={styles.price}>{price}</p> : null}
       <div className={styles.templateFoot}>
         {fitting.some((template) => template !== picked) ? (
           <button
@@ -539,7 +552,7 @@ export function OptInBox({
         {stopped && callLink ? (
           <Link
             data-sx-feature="chats_stopped_call"
-            className={styles.lineGo}
+            className={styles.lineQuiet}
             {...callLink}
           >
             <Phone size={16} aria-hidden="true" />

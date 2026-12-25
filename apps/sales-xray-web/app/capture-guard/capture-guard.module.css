@@ -12,7 +12,7 @@
   min-height: 44px;
   display: inline-flex;
   align-items: center;
-  color: var(--sx-accent);
+  color: var(--sx-accent-words, var(--sx-accent));
   text-decoration: none;
 }
 .rows {
@@ -162,7 +162,7 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  color: var(--sx-accent);
+  color: var(--sx-accent-words, var(--sx-accent));
   text-decoration: none;
 }
 /* A call's Fix recording: a link-like button that opens the check over the call. */
@@ -173,7 +173,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--sx-accent);
+  color: var(--sx-accent-words, var(--sx-accent));
   font: inherit;
   text-decoration: none;
   cursor: pointer;

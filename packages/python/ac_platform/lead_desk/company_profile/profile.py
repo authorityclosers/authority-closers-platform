@@ -36,6 +36,7 @@ from sqlalchemy.exc import IntegrityError
 
 from ac_platform.lead_desk import revenue
 from ac_platform.lead_desk.company_profile import heard
+from ac_platform.lead_desk.company_profile.told import KEY, answers_of, stored, value_of
 from ac_platform.lead_desk.company_profile.trades import (
     OTHER,
     Branch,
@@ -57,7 +58,6 @@ from ac_platform.tenancy.models import Tenant
 if TYPE_CHECKING:
     from ac_platform.lead_desk.store import LeadDesk
 
-KEY: Final = "company_profile"
 # The settings row is read on nearly every request (checked by a test).
 MOST_BYTES: Final = 8000
 WORDS_MAX: Final = 80
@@ -264,27 +264,6 @@ class HeardView(Model):
 # ----- the kept answers -----------------------------------------------------------------
 
 
-def stored(config: Mapping[str, Any]) -> dict[str, Any]:
-    raw = config.get(KEY)
-    return dict(raw) if isinstance(raw, Mapping) else {}
-
-
-def _answers(profile: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
-    raw = profile.get("answers")
-    if not isinstance(raw, Mapping):
-        return {}
-    return {
-        str(key): dict(item)
-        for key, item in raw.items()
-        if isinstance(item, Mapping) and item.get("state") in ("typed", "confirmed", "later")
-    }
-
-
-def _value(answers: Mapping[str, Mapping[str, Any]], question: str) -> dict[str, Any]:
-    value = answers.get(question, {}).get("value")
-    return dict(value) if isinstance(value, Mapping) else {}
-
-
 @dataclass(frozen=True, slots=True)
 class Standing:
     """A profile as it reads today: an answer that is not on the list any more is none."""
@@ -336,11 +315,11 @@ class Standing:
 
 def standing(config: Mapping[str, Any]) -> Standing:
     profile = stored(config)
-    answers = _answers(profile)
-    trade = trades().get(_value(answers, "sells").get("trade"))
+    answers = answers_of(profile)
+    trade = trades().get(value_of(answers, "sells").get("trade"))
     if trade is None and answers.get("sells", {}).get("state") != "later":
         answers.pop("sells", None)
-    branch = trade.branch(_value(answers, "closest").get("branch")) if trade else None
+    branch = trade.branch(value_of(answers, "closest").get("branch")) if trade else None
     if branch is None and answers.get("closest", {}).get("state") != "later":
         answers.pop("closest", None)
     return Standing(profile, answers, trade, branch)
@@ -383,7 +362,7 @@ def plan(now: Standing) -> Plan | None:
     if now.trade is None:
         return None
     usual = journeys.from_profile(now.trade.stages_of(now.branch), _blank(), {})
-    change = _value(now.answers, "path")
+    change = value_of(now.answers, "path")
     labels = change.get("labels") if isinstance(change.get("labels"), Mapping) else {}
     off = set(change.get("removed") or ())
     renamed = tuple(
@@ -395,7 +374,7 @@ def plan(now: Standing) -> Plan | None:
         stages=stages,
         removed=tuple(s for s in renamed if s not in stages),
         good_call=good_call_of(
-            stages, _value(now.answers, "good_call").get("key"), now.trade.good_call
+            stages, value_of(now.answers, "good_call").get("key"), now.trade.good_call
         ),
     )
 
@@ -468,7 +447,7 @@ async def _path(desk: LeadDesk, now: Standing) -> PathView | None:
     mine = None
     if "keep" in offered:
         live = [stage for stage in journey.live if not stage.hidden]
-        good = good_call_of(live, _value(now.answers, "good_call").get("key"))
+        good = good_call_of(live, value_of(now.answers, "good_call").get("key"))
         mine = _stage_views(live, {}, good, removable=False)
     return PathView(
         state=now.path_state,
@@ -535,11 +514,13 @@ def _after_call(now: Standing) -> AfterCallView | None:
 def _answers_view(now: Standing) -> Answers:
     sells, closest, sale = (now.answers.get(key) for key in ("sells", "closest", "usual_sale"))
     return Answers(
-        sells=SellsAnswer(state=sells["state"], **_value(now.answers, "sells")) if sells else None,
-        closest=ClosestAnswer(state=closest["state"], **_value(now.answers, "closest"))
+        sells=SellsAnswer(state=sells["state"], **value_of(now.answers, "sells"))
+        if sells
+        else None,
+        closest=ClosestAnswer(state=closest["state"], **value_of(now.answers, "closest"))
         if closest
         else None,
-        usual_sale=SaleAnswer(state=sale["state"], **_value(now.answers, "usual_sale"))
+        usual_sale=SaleAnswer(state=sale["state"], **value_of(now.answers, "usual_sale"))
         if sale
         else None,
     )
@@ -594,7 +575,7 @@ async def words(desk: LeadDesk) -> WordsView:
     if now.path_state != "open":
         key = good_call_of(
             live,
-            _value(now.answers, "good_call").get("key"),
+            value_of(now.answers, "good_call").get("key"),
             change.good_call if change else None,
         )
         good = next((GoodCallView(key=s.key, label=s.label) for s in live if s.key == key), None)
@@ -621,6 +602,12 @@ def _skip(profile: dict[str, Any], now: datetime) -> None:
         return
     profile["skips"] = count + 1
     profile["ask_after"] = (now + PAUSE).isoformat()
+
+
+def _go_on(profile: dict[str, Any]) -> bool:
+    """An answer ends the wait of an earlier "Later". True when there was one."""
+    waited = [profile.pop(key, None) for key in ("skips", "ask_after")]
+    return any(item is not None for item in waited)
 
 
 def _fill_home(config: dict[str, Any], profile: dict[str, Any], low: int | None) -> bool:
@@ -774,13 +761,18 @@ async def answer(desk: LeadDesk, question: Question, command: AnswerCommand) -> 
         value = _usual_sale(now, command)
     else:
         value = _path_change(now, command)
+    # Somebody goes on with the questions: what is still open is asked again on Home.
+    waited = _go_on(profile)
     if answers.get(question, {}).get("value") == value:
-        return await _view(desk, config)
+        if not waited:
+            return await _view(desk, config)
+        config[KEY] = profile
+        return await _save(desk, row, config)
 
     answers[question] = _entry(
         desk, value, "confirmed" if command.source == "talk" else "typed", command
     )
-    if question == "sells" and _value(now.answers, "sells").get("trade") != value["trade"]:
+    if question == "sells" and value_of(now.answers, "sells").get("trade") != value["trade"]:
         for other in ("closest", "good_call", "path"):
             answers.pop(other, None)
     if question in ("sells", "closest"):

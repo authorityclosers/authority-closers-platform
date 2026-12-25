@@ -269,6 +269,18 @@ def test_later_is_a_week_and_the_second_time_for_good() -> None:
     assert not profile.card_of(config, "owner", NOW + timedelta(days=400)).show
 
 
+def test_an_answer_ends_the_wait_and_a_later_after_it_waits_again() -> None:
+    kept = dict(answered("property", "broker")[profile.KEY])
+    profile._skip(kept, NOW)
+    assert not profile.card_of({profile.KEY: kept}, "owner", NOW + timedelta(minutes=5)).show
+    assert profile._go_on(kept) and not profile._go_on(kept)
+    card = profile.card_of({profile.KEY: kept}, "owner", NOW + timedelta(minutes=5))
+    assert (card.show, card.kind, card.next) == (True, "go_on", "usual_sale")
+    profile._skip(kept, NOW + timedelta(minutes=9))
+    assert not profile.card_of({profile.KEY: kept}, "owner", NOW + timedelta(days=6)).show
+    assert profile.card_of({profile.KEY: kept}, "owner", NOW + timedelta(days=8)).show
+
+
 # ----- one sale's worth on Home ---------------------------------------------------------
 
 

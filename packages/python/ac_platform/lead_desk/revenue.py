@@ -26,13 +26,15 @@ from typing import TYPE_CHECKING, Any, Final
 from uuid import UUID, uuid5
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 
 from ac_platform.lead_desk import call_marks
 from ac_platform.lead_desk import hours as work_hours
+from ac_platform.lead_desk.company_profile.told import earns
 from ac_platform.lead_desk.contracts import (
     DealAmountCommand,
     LeadDetail,
+    OneSaleView,
     RevenueBreakdownView,
     RevenueNeedsView,
     RevenueSettingsCommand,
@@ -52,6 +54,7 @@ from ac_platform.lead_desk.models import (
     LeadEvent,
     LeadRevenueTarget,
 )
+from ac_platform.lead_desk.one_sale import MIN_SALES, OneSale, one_sale
 from ac_platform.lead_desk.targets import DEFAULT_HOURS
 
 if TYPE_CHECKING:
@@ -59,8 +62,7 @@ if TYPE_CHECKING:
 
 IST: Final = ZoneInfo("Asia/Kolkata")
 LOOKBACK: Final = timedelta(days=90)
-# Before the workspace's own average deal and rates count.
-MIN_DEALS: Final = 3
+# Before the workspace's own rates count.
 MIN_CALLS: Final = 50
 MIN_STEP: Final = 10
 # A typical inside-sales team: a win from three meetings, a meeting from about three
@@ -256,11 +258,6 @@ async def _targets(desk: LeadDesk, month: date) -> tuple[int | None, dict[UUID, 
     return organisation, {person: amount for person, amount in newest.items() if person and amount}
 
 
-async def _test_filter(desk: LeadDesk) -> tuple[Any, ...]:
-    # A sandbox organisation's own numbers count its test data; nobody else's do.
-    return () if await desk._sandbox_organisation() else (Lead.test_data.is_(False),)
-
-
 async def _deals(desk: LeadDesk, start: datetime, end: datetime) -> dict[UUID, LeadDealAmount]:
     """Each lead still Won with an amount won in the window: its newest amount."""
     rows = (
@@ -273,7 +270,7 @@ async def _deals(desk: LeadDesk, start: datetime, end: datetime) -> dict[UUID, L
                 LeadDealAmount.won_at < end,
                 Lead.tenant_id == desk.tenant_id,
                 Lead.stage == "won",
-                *await _test_filter(desk),
+                *await desk.real_leads(),
             )
             .order_by(LeadDealAmount.created_at.desc(), LeadDealAmount.id)
         )
@@ -319,7 +316,7 @@ async def _not_set(
                 LeadEvent.created_at < end,
                 Lead.tenant_id == desk.tenant_id,
                 Lead.stage == "won",
-                *await _test_filter(desk),
+                *await desk.real_leads(),
             )
         )
     ).all()
@@ -391,13 +388,63 @@ async def _counts(desk: LeadDesk, start: datetime, end: datetime) -> Counts:
     return Counts(calls, connected, len(interested), len(meetings), len(won))
 
 
-async def _average_deal(desk: LeadDesk, typical: int | None) -> tuple[int | None, bool]:
-    """The workspace's average deal over 90 days, or the typical deal it gave (an
-    estimate) while it has fewer than three of its own."""
-    deals = await _deals(desk, desk.now - LOOKBACK, desk.now + timedelta(seconds=1))
-    if len(deals) >= MIN_DEALS:
-        return round(sum(row.amount for row in deals.values()) / len(deals)), False
-    return typical, True
+async def last_sales(desk: LeadDesk) -> tuple[int, ...]:
+    """What the workspace's sales of the last 90 days brought, the newest first; with fewer
+    than five of them, its last five whenever they were."""
+    newest = (
+        select(
+            LeadDealAmount.amount,
+            LeadDealAmount.won_at,
+            LeadDealAmount.lead_id,
+            func.row_number()
+            .over(
+                partition_by=LeadDealAmount.lead_id,
+                order_by=(LeadDealAmount.created_at.desc(), LeadDealAmount.id.desc()),
+            )
+            .label("place"),
+        )
+        .join(Lead, Lead.id == LeadDealAmount.lead_id)
+        .where(
+            LeadDealAmount.tenant_id == desk.tenant_id,
+            LeadDealAmount.won_at <= desk.now,
+            Lead.tenant_id == desk.tenant_id,
+            Lead.stage == "won",
+            Lead.merged_into_id.is_(None),
+            Lead.binned_at.is_(None),
+            *await desk.real_leads(),
+        )
+        .subquery()
+    )
+    ranked = (
+        select(
+            newest.c.amount,
+            newest.c.won_at,
+            func.row_number()
+            .over(order_by=(newest.c.won_at.desc(), newest.c.lead_id))
+            .label("rank"),
+        )
+        .where(newest.c.place == 1)
+        .subquery()
+    )
+    since = desk.now - LOOKBACK
+    # One question, however many sales there are: a report asks a fixed number of them.
+    rows = (
+        await desk.db.execute(
+            select(ranked.c.amount, ranked.c.won_at)
+            .where(or_(ranked.c.won_at >= since, ranked.c.rank <= MIN_SALES))
+            .order_by(ranked.c.rank)
+        )
+    ).all()
+    lately = tuple(amount for amount, won_at in rows if won_at >= since)
+    if len(lately) >= MIN_SALES:
+        return lately
+    return tuple(amount for amount, _ in rows[:MIN_SALES])
+
+
+async def sale_worth(desk: LeadDesk, config: dict[str, Any]) -> OneSale:
+    """What one sale is worth: the figure Home, a target and the leakage report share."""
+    _, typed = settings_of(config)
+    return one_sale(await last_sales(desk), typed, earns=earns(config))
 
 
 async def revenue(desk: LeadDesk, scope: str) -> RevenueView:
@@ -408,7 +455,6 @@ async def revenue(desk: LeadDesk, scope: str) -> RevenueView:
     if scope == "team" and not desk.viewer.can_see_team:
         raise DeskError(403, "Only owners, admins and managers see the team's revenue.")
     config = (await desk.settings())[1]
-    _, typical = settings_of(config)
     month = month_of(desk.now)
     start, end = bounds(month)
     sellers = await _sellers(desk)
@@ -433,9 +479,9 @@ async def revenue(desk: LeadDesk, scope: str) -> RevenueView:
         )
 
     days_left = working_days_left(desk.now, month, work_hours.parse(config))
-    average, typical_used = await _average_deal(desk, typical)
+    worth = await sale_worth(desk, config)
     rates, default_rates = rates_from(await _counts(desk, desk.now - LOOKBACK, desk.now))
-    estimate = typical_used or default_rates
+    estimate = worth.source != "own" or default_rates
     if scope == "mine":
         me = desk.viewer.person_id
         mine = line(me, desk.viewer.name)
@@ -450,7 +496,7 @@ async def revenue(desk: LeadDesk, scope: str) -> RevenueView:
             deals=mine.deals,
             amount_not_set=mine.amount_not_set,
             needs=what_it_takes(
-                (mine.target or 0) - mine.won, average, rates, days_left, estimate=estimate
+                (mine.target or 0) - mine.won, worth.amount, rates, days_left, estimate=estimate
             )
             if mine.target
             else None,
@@ -468,7 +514,7 @@ async def revenue(desk: LeadDesk, scope: str) -> RevenueView:
         won=won,
         deals=len(deals),
         amount_not_set=sum(not_set.values()),
-        needs=what_it_takes(team_target - won, average, rates, days_left, estimate=estimate)
+        needs=what_it_takes(team_target - won, worth.amount, rates, days_left, estimate=estimate)
         if team_target
         else None,
         sellers=lines,
@@ -485,6 +531,7 @@ async def targets_view(desk: LeadDesk, month: date | None = None) -> RevenueTarg
     organisation, own = await _targets(desk, wanted)
     share = even_split(organisation, len(sellers))
     team = desk.viewer.can_see_team
+    worth = await sale_worth(desk, config)
     return RevenueTargetsView(
         month=wanted,
         currency="INR",
@@ -501,6 +548,14 @@ async def targets_view(desk: LeadDesk, month: date | None = None) -> RevenueTarg
         ),
         sellers_set_own=set_own,
         typical_deal=typical,
+        one_sale=OneSaleView(
+            amount=worth.amount,
+            source=worth.source,
+            sales=worth.sales,
+            can_type=worth.can_type,
+            stays=worth.stays,
+            earned=worth.part,
+        ),
         wins_in_100=wins_of(config),
         revision=revision,
         can_manage=desk.viewer.can_manage,

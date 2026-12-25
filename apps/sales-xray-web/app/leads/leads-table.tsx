@@ -327,8 +327,8 @@ const WIDE_WIDTH: Record<Exclude<Column, "name">, number> = {
   // An avatar and a first name whole: "Venkatesh" (73 px in the table's 15 px
   // words) beside its 20 px avatar and their gap.
   owner: 124,
-  // "Website" beside its mark.
-  source: 100,
+  // "WhatsApp" beside its mark.
+  source: 108,
   // "Yesterday" in bold (69 px).
   next: 100,
   // "Did not pick · 10 calls" on one line, a longer answer on two (v1.94

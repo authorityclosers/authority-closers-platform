@@ -234,7 +234,8 @@ export function filtersOn(filters: LeadFilters, defaultWho: Scope): number {
     (more.when && more.view !== "follow_ups" ? 1 : 0) +
     (more.contact ? 1 : 0) +
     (more.created || more.since || more.until ? 1 : 0) +
-    (more.moved ? 1 : 0)
+    (more.moved ? 1 : 0) +
+    (more.test ? 1 : 0)
   );
 }
 
@@ -256,6 +257,7 @@ const MOVED_WORDS: Record<ListMoved, string> = {
   held: "Demo or meeting held",
   won: "Won",
 };
+const NO_TEST = "No test leads";
 const movedWords = (more: ListMore) =>
   more.moved
     ? [MOVED_WORDS[more.moved], rangeWords(more.moved_from, more.moved_to)]
@@ -277,6 +279,7 @@ export function moreWords(more: ListMore | undefined): string[] {
       ? `Came in ${rangeWords(more.since, more.until)}`
       : null,
     movedWords(more),
+    more.test ? NO_TEST : null,
     more.source ? (SOURCE_WORDS[more.source] ?? more.source) : null,
     more.sort ? sortLabel(more) : null,
   ].filter((word): word is string => !!word);
@@ -390,6 +393,8 @@ function filterChips(
         more: { ...more, moved: null, moved_from: null, moved_to: null },
       },
     });
+  if (more.test)
+    chips.push({ key: "test", label: NO_TEST, clear: without("test") });
   if (more.source)
     chips.push({
       key: "source",

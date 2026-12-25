@@ -70,7 +70,8 @@ class LeakageHeadline(Model):
     leads: int = 0
     # Open leads somebody should act on now.
     need_now: int = 0
-    # Sales in ``now_amount`` nobody typed an amount for: the usual one counts there.
+    # Sales in ``now_amount`` that count at the usual one: nobody typed an amount, or it is
+    # not what the company earns.
     usual_amounts: int = 0
 
 
@@ -275,6 +276,10 @@ class LeakageBasis(Model):
     value: int | None = None
     value_from: Literal["own", "typical"] | None = None
     value_deals: int = 0
+    # What the company set counts for good, however many sales it has.
+    value_stays: bool = False
+    # One sale is worth what the company earns on it, not the price of what it sold.
+    value_earned: bool = False
     # More leads than one report reads: the newest were read.
     cut: bool = False
 

@@ -116,12 +116,16 @@ export function basisFacts(basis: LeakageBasis): BasisFact[] {
       notes:
         basis.value_from === "own"
           ? [
-              `The average of your ${count(basis.value_deals)} sales.`,
+              `The average of your last ${count(basis.value_deals)} sales.`,
               "A course with 5 or more uses its own price. Where it isn't clear which sale was lost, the lower price counts.",
             ]
           : [
               basis.value_from === "typical"
-                ? "The amount you set, until 5 sales have one."
+                ? basis.value_earned
+                  ? "The amount you set: what you earn on one sale."
+                  : basis.value_stays
+                    ? "The amount you set for one sale."
+                    : "The amount you set, until 5 sales have one."
                 : "It shows once 5 sales have an amount, or you set it.",
             ],
     },

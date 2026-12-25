@@ -341,6 +341,8 @@ export function ChatsRoute() {
               : undefined,
         unnamed: openThread?.unnamed ?? (!!unlisted && isNumber(unlisted)),
         unread: openThread?.unread,
+        lastId: openThread?.lastId,
+        lastAt: openThread?.lastAt,
         place: openThread?.place,
         waId: openThread?.waId,
         binned: openThread?.binned,

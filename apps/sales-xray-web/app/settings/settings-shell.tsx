@@ -209,7 +209,11 @@ function ScreenFrame({
             </Link>
             <h1 tabIndex={-1}>{title.name}</h1>
             <span className={styles.scope}>
-              <ScopeChip scope={title.scope} short />
+              <ScopeChip
+                scope={title.scope}
+                short
+                ownDevice={current === "app-updates"}
+              />
             </span>
           </div>
         </header>

@@ -78,6 +78,33 @@
   white-space: pre-wrap;
 }
 
+/* Why it can't go like this, in the words of the sheet it opens. */
+.wrong {
+  margin-top: 4px;
+  color: var(--sx-tone-problem);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+/* What goes along always shows; long words scroll over it. */
+.edit[data-along] {
+  max-height: none;
+  overflow: visible;
+}
+
+.edit[data-along] .words {
+  max-height: min(168px, 26dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+/* More of the answer follows below: it fades out, not cut off. */
+.ready[data-more] .edit:not([data-along], :focus-visible),
+.ready[data-more] .edit[data-along] .words {
+  mask-image: linear-gradient(to top, transparent, var(--sx-ink) 40px);
+}
+
 .edit:active {
   opacity: 0.88;
 }

@@ -4,7 +4,9 @@
  * The estimate behind the money card: what one win is worth and how many of 100
  * leads buy, and what both figures become with them, before it is saved. The
  * worth is the workspace's typical deal, the same one Team controls keeps, so
- * the month's target reads it too; the share is this card's own.
+ * the month's target reads it too; where its own sales say what one is worth, that
+ * is told here, and the usual sale still stands under it to change. The share is
+ * this card's own.
  */
 
 import { useState } from "react";
@@ -17,8 +19,9 @@ import { Sheet } from "../ui/sheet";
 import styles from "./money-card.module.css";
 import {
   amount,
-  DEFAULT_DEAL,
+  dealOf,
   DEFAULT_WINS,
+  exactly,
   moneyIn,
   type LeadCounts,
 } from "./money-math";
@@ -52,11 +55,17 @@ export function DealSheet({
   counts: LeadCounts;
   onSaved: (saved: RevenueTargets) => void;
 }) {
-  const now = targets.typical_deal || DEFAULT_DEAL;
+  const { deal: now, from, canType } = dealOf(targets);
   // An older server keeps no share of its own: then only the worth is asked.
   const asksWins = targets.wins_in_100 !== undefined;
   const winsNow = targets.wins_in_100 || DEFAULT_WINS;
   const [text, setText] = useState("");
+  // An amount typed or tapped here is theirs, also when it is the one shown.
+  const [picked, setPicked] = useState(false);
+  const pick = (next: string) => {
+    setText(next);
+    setPicked(true);
+  };
   const [winsText, setWinsText] = useState("");
   const [saving, setSaving] = useState(false);
   // Each opening starts from the deal in use.
@@ -64,25 +73,36 @@ export function DealSheet({
   if (open !== was) {
     setWas(open);
     setSaving(false);
+    setPicked(false);
     if (open) {
-      setText(GROUPED.format(now));
+      setText(
+        canType
+          ? GROUPED.format(now)
+          : targets.typical_deal
+            ? GROUPED.format(targets.typical_deal)
+            : "",
+      );
       setWinsText(String(winsNow));
     }
   }
-  const deal = amountOf(text);
+  const typed = amountOf(text);
+  const deal = canType ? typed : now;
+  // Under its own sales' average the usual sale may stay empty.
+  const reads = canType ? typed !== null : !text.trim() || typed !== null;
   const wins = asksWins ? winsOf(winsText) : winsNow;
   const money = moneyIn(counts, deal ?? now, wins ?? winsNow);
   const save = async () => {
-    if (!deal || !wins || saving) return;
-    if (deal === now && wins === winsNow) return onClose();
+    if (!deal || !reads || !wins || saving) return;
+    // What stands there untouched is not theirs: a guess stays a guess.
+    const typical = picked ? typed : targets.typical_deal;
+    if (typical === targets.typical_deal && wins === winsNow) return onClose();
     setSaving(true);
     try {
       onSaved(
         await saveRevenueSettings(
           targets.revision,
           targets.sellers_set_own,
-          // The usual amount is not theirs until they pick another.
-          deal === now ? targets.typical_deal : deal,
+          typical,
           asksWins && wins !== winsNow ? wins : undefined,
         ),
       );
@@ -109,7 +129,7 @@ export function DealSheet({
           variant="primary"
           className={styles.save}
           data-sx-feature="home_money_deal_save"
-          disabled={!deal || !wins || saving}
+          disabled={!deal || !reads || !wins || saving}
           onClick={() => void save()}
         >
           {saving ? "Saving" : "Save"}
@@ -124,31 +144,61 @@ export function DealSheet({
         }}
       >
         <h3 className={styles.ask}>One win is worth</h3>
-        <label className={styles.amount}>
-          <span aria-hidden="true">₹</span>
-          <input
-            data-sx-feature="home_money_deal_amount"
-            aria-label="What one win is worth, in rupees"
-            inputMode="decimal"
-            autoComplete="off"
-            value={text}
-            aria-invalid={text.trim() !== "" && deal === null}
-            onChange={(event) => setText(event.target.value)}
-          />
-        </label>
-        <div className={styles.quick} role="group" aria-label="Quick amounts">
-          {QUICK.map((value) => (
-            <button
-              key={value}
-              type="button"
-              data-sx-feature="home_money_deal_quick"
-              aria-pressed={deal === value}
-              onClick={() => setText(GROUPED.format(value))}
+        <p className={styles.from}>{from}</p>
+        {canType ? (
+          <>
+            <label className={styles.amount}>
+              <span aria-hidden="true">₹</span>
+              <input
+                data-sx-feature="home_money_deal_amount"
+                aria-label="What one win is worth, in rupees"
+                inputMode="decimal"
+                autoComplete="off"
+                value={text}
+                aria-invalid={text.trim() !== "" && deal === null}
+                onChange={(event) => pick(event.target.value)}
+              />
+            </label>
+            <div
+              className={styles.quick}
+              role="group"
+              aria-label="Quick amounts"
             >
-              {inr(value)}
-            </button>
-          ))}
-        </div>
+              {QUICK.map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  data-sx-feature="home_money_deal_quick"
+                  aria-pressed={deal === value}
+                  onClick={() => pick(GROUPED.format(value))}
+                >
+                  {inr(value)}
+                </button>
+              ))}
+            </div>
+          </>
+        ) : (
+          <>
+            <p className={styles.told}>{exactly(now)}</p>
+            <h3 className={styles.ask}>Your usual sale</h3>
+            <p className={styles.from}>
+              Used while fewer than 5 sales have an amount
+            </p>
+            <label className={styles.amount}>
+              <span aria-hidden="true">₹</span>
+              <input
+                data-sx-feature="home_money_deal_amount"
+                aria-label="Your usual sale, in rupees"
+                inputMode="decimal"
+                autoComplete="off"
+                placeholder="45,000"
+                value={text}
+                aria-invalid={!reads}
+                onChange={(event) => pick(event.target.value)}
+              />
+            </label>
+          </>
+        )}
         {asksWins ? (
           <>
             <h3 className={styles.ask}>Leads that buy, of 100</h3>

@@ -32,6 +32,7 @@ import { resetHomeReads } from "./home-load";
 import type { FloorSide } from "./home-side";
 import { MoneyCard, moneySize } from "./money-card";
 import { forgetMoneyOpened } from "./money-sum";
+import type { RevenueTargets } from "./revenue-client";
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -67,6 +68,7 @@ const targets = {
   sellers_set_own: true,
   typical_deal: null as number | null,
   wins_in_100: null as number | null | undefined,
+  one_sale: undefined as RevenueTargets["one_sale"],
   revision: 4,
   can_manage: true,
 };
@@ -154,10 +156,14 @@ it("says what is slipping and what can still come, and every count opens its own
   expect(host.textContent).toContain("₹1.8 LCan still come");
   expect(host.textContent).toContain("Estimate · 5 wins in 100, ₹1 L a win");
   expect(cells()).toEqual([
-    ["not_connected", "40", "/leads?tab=all&stage=not_connected&side=all"],
+    [
+      "not_connected",
+      "40",
+      "/leads?tab=all&stage=not_connected&test=none&side=all",
+    ],
     ["late", "23", "/leads?tab=all&due=late&side=all"],
-    ["interested", "30", "/leads?tab=all&stage=interested&side=all"],
-    ["follow_up", "20", "/leads?tab=all&stage=follow_up&side=all"],
+    ["interested", "30", "/leads?tab=all&stage=interested&test=none&side=all"],
+    ["follow_up", "20", "/leads?tab=all&stage=follow_up&test=none&side=all"],
   ]);
 });
 
@@ -166,10 +172,31 @@ it("reads and opens the lead type Home shows", async () => {
   await draw("cold");
   // The late ones as their list asks for them: To Call's, no test lead in it.
   expect(lists()).toEqual([
-    "/v1/lead-desk/leads?scope=team&side=cold&offset=100000",
+    "/v1/lead-desk/leads?scope=team&side=cold&test=none&offset=100000",
     "/v1/lead-desk/leads?scope=team&side=cold&due=late&view=to_call&offset=100000",
   ]);
-  expect(cells()[0]?.[2]).toBe("/leads?tab=all&stage=not_connected&side=cold");
+  expect(cells()[0]?.[2]).toBe(
+    "/leads?tab=all&stage=not_connected&test=none&side=cold",
+  );
+});
+
+it("counts and opens its lists as an older server knows them", async () => {
+  answer(ALL);
+  const ok = fetch;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async (input, init) =>
+      String(input).includes("test=none")
+        ? new Response('{"detail":"No"}', { status: 422 })
+        : ok(input, init),
+    ),
+  );
+  await draw();
+  expect(lists().sort()).toEqual([
+    "/v1/lead-desk/leads?scope=team&due=late&view=to_call&offset=100000",
+    "/v1/lead-desk/leads?scope=team&offset=100000",
+  ]);
+  expect(cells()[2]?.[2]).toBe("/leads?tab=all&stage=interested&side=all");
 });
 
 // 22 Dec 2026: "Overdue 40" stood over a list of 12.
@@ -178,7 +205,7 @@ it("counts what the New layout's lists show on a computer: no older leads", asyn
   answer(ALL);
   await draw();
   expect(lists()).toEqual([
-    "/v1/lead-desk/leads?scope=team&fresh=1&offset=100000",
+    "/v1/lead-desk/leads?scope=team&test=none&fresh=1&offset=100000",
     "/v1/lead-desk/leads?scope=team&due=late&view=to_call&fresh=1&offset=100000",
   ]);
   // The other layout's count is its own: it is asked for, never borrowed.
@@ -186,7 +213,7 @@ it("counts what the New layout's lists show on a computer: no older leads", asyn
   desktopUi.calm = false;
   await draw();
   expect(lists()).toEqual([
-    "/v1/lead-desk/leads?scope=team&offset=100000",
+    "/v1/lead-desk/leads?scope=team&test=none&offset=100000",
     "/v1/lead-desk/leads?scope=team&due=late&view=to_call&offset=100000",
   ]);
 });
@@ -242,7 +269,7 @@ it("opens each figure into its sum, one at a time, and closes it again", async (
     ),
   ).toEqual([
     "/leads?tab=all&due=late&side=all",
-    "/leads?tab=all&stage=not_connected&side=all",
+    "/leads?tab=all&stage=not_connected&test=none&side=all",
   ]);
   expect(host.querySelector("[data-cell]")?.closest("[inert]")).not.toBeNull();
 
@@ -429,4 +456,138 @@ it("only says the estimate to those who may not change it", async () => {
   // Not a round lakh: to the rupee, and what the figure above makes of it.
   expect(sum().at(-1)).toEqual(["worth", "= ₹1,78,125about ₹1.78 L"]);
   expect(half("slipping").textContent).toBe("₹1.78 LSlipping away");
+});
+
+const from = () =>
+  host.querySelector('[data-money-sum] [data-part="deal"] small')?.textContent;
+
+it("counts with the company's own usual sale, and calls a guess a guess", async () => {
+  // Nothing known: ₹1 lakh, and it says whose idea that is.
+  const none = { sales: 0, can_type: true, stays: false };
+  answer(ALL, { one_sale: { amount: null, source: null, ...none } });
+  await draw();
+  await tap(half("slipping"));
+  expect(from()).toBe("Our guess");
+  expect(sum().at(-2)).toEqual(["deal", "× ₹1 L"]);
+
+  await act(async () => root.render(null));
+  resetHomeReads();
+  answer(ALL, {
+    typical_deal: 70_000,
+    one_sale: { amount: 70_000, source: "typed", ...none },
+  });
+  await draw();
+  await tap(half("slipping"));
+  expect(from()).toBe("Your usual sale");
+  expect(sum().at(-2)).toEqual(["deal", "× ₹70,000"]);
+});
+
+it("tells what the company's own sales say, with the usual sale still there to change", async () => {
+  answer(ALL, {
+    typical_deal: 70_000,
+    one_sale: {
+      amount: 58_000,
+      source: "own",
+      sales: 12,
+      can_type: false,
+      stays: false,
+    },
+  });
+  await draw();
+  await openSheet();
+  expect(from()).toBe("Average of your last 12 sales");
+  const usual = document.querySelector<HTMLInputElement>(
+    '[aria-label="Your usual sale, in rupees"]',
+  )!;
+  expect(usual.value).toBe("70,000");
+  expect(document.querySelector("dialog")?.textContent).toContain(
+    "One win is worthAverage of your last 12 sales₹58,000",
+  );
+  await press("10");
+  await save();
+  // What was typed once is still there for the day it counts again.
+  expect(sent()).toEqual({
+    expected_revision: 4,
+    sellers_set_own: true,
+    typical_deal: 70_000,
+    wins_in_100: 10,
+  });
+});
+
+it("keeps the usual sale typed under the average, and none when it is emptied", async () => {
+  const one_sale = {
+    amount: 58_000,
+    source: "own" as const,
+    sales: 12,
+    can_type: false,
+    stays: false,
+  };
+  for (const [words, kept] of [
+    ["1.5 L", 150_000],
+    ["", null],
+  ] as const) {
+    asked = [];
+    answer(ALL, { typical_deal: 70_000, one_sale });
+    await draw();
+    await openSheet();
+    await act(async () => {
+      const box = document.querySelector<HTMLInputElement>(
+        '[aria-label="Your usual sale, in rupees"]',
+      )!;
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!.call(box, words);
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await save();
+    expect(sent().typical_deal).toBe(kept);
+    await act(async () => root.render(null));
+    resetHomeReads();
+  }
+});
+
+it("takes the guess as the company's own once somebody picks it", async () => {
+  const one = {
+    amount: null,
+    source: null,
+    sales: 0,
+    can_type: true,
+    stays: false,
+  };
+  answer(ALL, { one_sale: one });
+  await draw();
+  // Only the share: the guess stays ours.
+  await openSheet();
+  await press("10");
+  await save();
+  expect(sent().typical_deal).toBeNull();
+
+  await act(async () => root.render(null));
+  resetHomeReads();
+  asked = [];
+  answer(ALL, { one_sale: one });
+  await draw();
+  await openSheet();
+  await press("₹1 L");
+  await save();
+  expect(sent()).toEqual({
+    expected_revision: 4,
+    sellers_set_own: true,
+    typical_deal: 100_000,
+  });
+});
+
+it("says nothing of where an amount comes from when that wasn't read", async () => {
+  answer(ALL);
+  const reads = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (input, init) =>
+    String(input).endsWith("/revenue/targets")
+      ? new Response("{}", { status: 500 })
+      : reads(input, init),
+  );
+  await draw();
+  await tap(half("slipping"));
+  expect(sum().at(-2)).toEqual(["deal", "× ₹1 L"]);
+  expect(from()).toBeUndefined();
 });

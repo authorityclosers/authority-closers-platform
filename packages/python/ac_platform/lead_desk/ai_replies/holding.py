@@ -2,7 +2,7 @@
 them and none is asked. All of them stand here, so that a native reader changes them in one place.
 
 - ``words``: the plain line a person finds ready for what only a person may answer. It says that
-  the message was read and promises nothing else; the person reads it, changes it and sends it.
+  the message was read and that we write back; the person reads it, changes it and sends it.
 - ``told``: on automatic, what the buyer reads when the AI calls a person. Never a time.
 - ``i_am``: who writes, once in a chat, under the first message that goes out by itself.
 """
@@ -56,6 +56,21 @@ _WORDS: Final[dict[str, dict[Tongue, str]]] = {
         "mr": "लिहिल्याबद्दल धन्यवाद. सांगा, काय मदत करू?",
         "hinglish": "Likhne ke liye thank you. Bataiye, aapki kya help karein?",
         "minglish": "Lihilyabaddal thank you. Sanga, kay madat karu?",
+    },
+    # The answer isn't in the profile. "question": they asked one; "unsure": nobody can tell.
+    "question": {
+        "en": "Good question. I'll check and write to you here.",
+        "hi": "अच्छा सवाल है। देखकर आपको यहीं लिखते हैं।",
+        "mr": "चांगला प्रश्न आहे. पाहून तुम्हाला इथेच कळवतो.",
+        "hinglish": "Achha sawaal hai. Check karke aapko yahin batate hain.",
+        "minglish": "Chhan prashna aahe. Baghun tumhala ithech kalavto.",
+    },
+    "unsure": {
+        "en": "I'll check this and write to you here.",
+        "hi": "इसे देखकर आपको यहीं लिखते हैं।",
+        "mr": "हे पाहून तुम्हाला इथेच कळवतो.",
+        "hinglish": "Ise check karke aapko yahin batate hain.",
+        "minglish": "He baghun tumhala ithech kalavto.",
     },
     "other": {
         "en": "Thank you for telling me. I'll look at this myself and write to you here.",
@@ -118,7 +133,16 @@ _TOLD_FOR: Final[dict[str, str]] = {
     "human": "person",
     "papers": "papers",
     **dict.fromkeys(
-        ("child", "private", "unsure", "off_topic", "blocked_reply", "not_text", "budget"),
+        (
+            "child",
+            "private",
+            "unsure",
+            "off_topic",
+            "blocked_reply",
+            "not_text",
+            "budget",
+            "tapped",
+        ),
         "other",
     ),
 }
@@ -145,8 +169,8 @@ _FOR: Final[dict[str, str]] = {
     "child": "other",
     "private": "other",
     "papers": "other",
-    "unsure": "other",
-    "blocked_reply": "other",
+    "unsure": "unsure",
+    "blocked_reply": "unsure",
 }
 
 
@@ -163,6 +187,8 @@ def tongue(text: str | None) -> Tongue:
 def words(why: str | None, text: str | None) -> str | None:
     """The line for this reason in the buyer's own way of writing; None where none fits."""
     sort = _FOR.get(why or "")
+    if sort == "unsure" and intent.asks_something(text):
+        sort = "question"
     return _WORDS[sort][tongue(text)] if sort else None
 
 

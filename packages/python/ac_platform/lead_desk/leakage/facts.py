@@ -13,6 +13,7 @@ from typing import Final, Literal
 from uuid import UUID
 
 from ac_platform.lead_desk import hours as work_hours
+from ac_platform.lead_desk.one_sale import Earns
 
 # paid: the lead is Won. not_paid: it was closed without a sale. open: no result yet.
 Result = Literal["paid", "not_paid", "open"]
@@ -46,6 +47,12 @@ class Rules:
     # The company's follow-up routine: this many tries before giving up. None: not set.
     routine_tries: int | None = None
     typical_deal: int | None = None
+    # What the company's last sales brought (``revenue.last_sales``), so that this report and
+    # Home say the same of one sale. None: the sales among the leads that are read.
+    sales: tuple[int, ...] | None = None
+    # Whose money the amount of a sale is (``one_sale.Earns``). "part": one sale is worth what
+    # the company earns on it, as it typed it; the amount of a Won lead may be the whole price.
+    earns: Earns | None = None
     # The company has more leads than one report reads: the newest were read.
     cut: bool = False
 

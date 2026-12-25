@@ -16,6 +16,7 @@ import {
   FileText,
   Image as ImageIcon,
   Mic,
+  PencilLine,
   Phone,
   Plus,
   SendHorizontal,
@@ -28,6 +29,7 @@ import Link from "next/link";
 import {
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ClipboardEvent,
@@ -36,14 +38,15 @@ import {
 
 import { olderThan, VOICE_APP_VERSION } from "../bug-report/voice-note";
 import { isIPhoneApp } from "../in-app";
-import { keepDraft, readDraft } from "../leads/drafts";
+import type { AiOffer } from "../leads/ai-replies-client";
 import { inPhoneApp, phoneStatus } from "../leads/native-phone";
 import { useLeadLink } from "../leads/use-lead-link";
-import { notify } from "../notice-center";
+import { dismissNotice, notify } from "../notice-center";
 import { useOnPhone } from "../ui/desk";
 import { AiChip } from "./ai-chip";
 import { AiTurn } from "./ai-turn";
 import turnStyles from "./ai-turn.module.css";
+import { aboutNow, useReplyBox } from "./ai-words";
 import { AttachSheet, checked, type Picked } from "./attach-sheet";
 import {
   attachmentLabel,
@@ -56,14 +59,28 @@ import {
 } from "./chats-client";
 import styles from "./chats.module.css";
 import reply from "./composer.module.css";
+import { EarlierWords } from "./earlier-words";
 import { FollowUpChip } from "./follow-up-chip";
 import { showDoing } from "./here";
-import { enqueue, nudge } from "./outbox";
+import { chatOf, enqueue, nudge, onAnswered, useOutgoing } from "./outbox";
 import { QuickReplies } from "./quick-replies";
 import { ReadyDraft } from "./ready-draft";
+import { askedWith, saidNow } from "./said";
 import { OptInBox, TemplateBar } from "./template-composer";
+import { ThingsChip, ThingsSheet, useShelf, type Along } from "./things-sheet";
+import {
+  ready as readyThings,
+  whyNot,
+  written as asSent,
+} from "./things-client";
 import { useChatAi } from "./use-chat-ai";
+import { markMore, useMore } from "./use-more";
 import { canRecord, useRecorder, VOICE_MAX_SECONDS } from "./use-recorder";
+
+/** A ready answer that has just come under the finger: this soon nobody has read
+ *  it, so the tap was for what stood there before. */
+const UNREAD_MS = 400;
+const VOICE_NOTICE = "chats-voice";
 
 /** WhatsApp's own limit for the words under a photo or file. */
 const CAPTION_MOST = 1024;
@@ -182,6 +199,30 @@ function Held({
   );
 }
 
+/** Which answer this is: what it says and what goes along. */
+const answerOf = (offer: AiOffer) =>
+  JSON.stringify([
+    offer.text,
+    offer.thing?.id ?? null,
+    (offer.buttons ?? []).map((one) => one.title),
+  ]);
+
+/** The whole message, where more than words goes. */
+const alongOf = (offer: AiOffer): Along | null =>
+  offer.thing || offer.buttons?.length
+    ? {
+        words: offer.text,
+        thing: offer.thing ?? null,
+        choices: (offer.buttons ?? []).map((one) => ({
+          title: one.title,
+          ...(one.thing ? { thing: one.thing } : {}),
+        })),
+      }
+    : null;
+
+/** A finger on the round button: what stood there, and what was on the screen. */
+type Press = { on: string; seenId?: string };
+
 const IN_THE_BIN = { key: "bin", words: "This lead is in the Bin." };
 
 export function Composer({
@@ -221,19 +262,35 @@ export function Composer({
 }) {
   const leadId = to.leadId;
   const leadLink = useLeadLink();
-  // What is typed waits in its chat: a call, another chat or Back never loses
-  // it. Sending empties the box, and the draft with it.
-  const [text, setText] = useState(
-    () => readDraft(draftKey) || (oldDraftKey ? readDraft(oldDraftKey) : ""),
+  // Ours on their way from this device: one that is going answers them already.
+  const chat = chatOf(to);
+  const going = useOutgoing(chat);
+  const mine = useMemo(() => new Set(going.map((one) => one.id)), [going]);
+  const moving = going.some(
+    (one) => one.state === "waiting" || one.state === "sending",
   );
-  useEffect(() => {
-    keepDraft(draftKey, text);
-    if (oldDraftKey && oldDraftKey !== draftKey) keepDraft(oldDraftKey, "");
-  }, [draftKey, oldDraftKey, text]);
+  // What is typed waits in its chat: a call, another chat or Back never loses
+  // it. Sending empties the box, and the draft with it. AI's words there belong
+  // to the message they answer (ai-words.ts).
+  const written = useReplyBox(draftKey, detail.messages, {
+    oldKey: oldDraftKey,
+    mine,
+  });
+  const { text, write, went } = written;
+  useEffect(
+    () =>
+      onAnswered((entry, next) => {
+        if (entry.chat === chat && next) went(next.messages);
+      }),
+    [chat, went],
+  );
   const [adding, setAdding] = useState(false);
   const [picked, setPicked] = useState<Picked | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
+  // The microphone takes Send's place the moment a message went: the second tap
+  // of a double tap starts no recording.
+  const wentAt = useRef(0);
   const voice = useRecorder();
   const state = composerState(detail);
   const phone = useOnPhone();
@@ -246,21 +303,105 @@ export function Composer({
   const held = binned && leadId ? IN_THE_BIN : detail.held;
 
   const newest = detail.messages.at(-1)?.id;
-  const { ai, put, again } = useChatAi(leadId, detail.channel, newest);
+  // Their words can change under the same message: what stood ready goes.
+  const said = saidNow(detail.messages);
+  const { ai, fits, put, again } = useChatAi(leadId, detail.channel, said);
   // For a server that looks whether somebody answered meanwhile (outbox.ts).
   const seenId = ai?.turns?.[detail.channel]?.state ? newest : undefined;
+  const seenNow = seenId;
   // Said once, as they came back; it stays until they do something here.
   const meanwhile = ai?.meanwhile?.[detail.channel]?.words;
   const [cameBackTo, setCameBackTo] = useState<string | null | undefined>();
   if (cameBackTo === undefined && ai) setCameBackTo(meanwhile ?? null);
-  // The ready answer they took, sent or changed: it doesn't come back.
-  const [taken, setTaken] = useState<string | null>(null);
-  const readyNow = ai?.readyNow?.[detail.channel];
+  // The ready answer they took, sent or changed: it doesn't come back. Another
+  // one, for other words of theirs, does.
+  const [taken, setTaken] = useState<{
+    id: string;
+    asked: string;
+    answer: string;
+  } | null>(null);
+  // AI's words left the box by themselves: another answer may stand there now.
+  const [leftBefore, setLeftBefore] = useState(written.left);
+  if (leftBefore !== written.left) {
+    setLeftBefore(written.left);
+    setTaken(null);
+  }
+  const take = (offer: AiOffer | null | undefined) =>
+    setTaken(
+      offer
+        ? {
+            id: offer.messageId,
+            asked: askedWith(detail.messages, offer.messageId),
+            answer: answerOf(offer),
+          }
+        : null,
+    );
+  // The shelf (things-sheet.tsx): from the chip, or straight to one message.
+  const [sending, setSending] = useState<{
+    /** Each opening starts afresh; one that closes keeps what it showed. */
+    round: number;
+    open: boolean;
+    start: Along | null;
+    /** What stood on the screen it covers. */
+    seenId?: string;
+    said?: string;
+  }>({ round: 0, open: false, start: null });
+  const openThings = (start: Along | null = null) =>
+    setSending((was) => ({
+      round: was.round + 1,
+      open: true,
+      start,
+      seenId,
+      said,
+    }));
+  const takesThings = whatsapp && Boolean(detail.can?.includes("things"));
+  // A draft somebody asked for here: it stands until something new is said.
+  const [drafted, setDrafted] = useState<{
+    said?: string;
+    offer: AiOffer;
+  } | null>(null);
+  // Their tap asks for one thing: it stands ready with or without AI.
+  // Not one they took back, nor while another message waits for the answer.
+  const last = detail.messages.at(-1);
+  const waits = ai?.turns?.[detail.channel]?.newestId;
+  const tapped =
+    takesThings &&
+    last?.direction === "in" &&
+    !last.deleted &&
+    (!waits || waits === last.id)
+      ? (last.thing ?? null)
+      : null;
+  const offered = takesThings ? ai?.offers?.[detail.channel] : undefined;
+  const { shelf } = useShelf(
+    Boolean(tapped && tapped !== "pay" && ai !== undefined && !offered),
+  );
+  const wanted = tapped
+    ? readyThings(shelf).find((one) => one.id === tapped && !one.personOnly)
+    : undefined;
+  // The server's answer, read for the words that stand here now, and only once
+  // the message it answers is on the screen.
+  const standsFor = (offer: AiOffer | undefined) =>
+    fits &&
+    offer &&
+    detail.messages.some((message) => message.id === offer.messageId)
+      ? offer
+      : undefined;
+  const readyNow: AiOffer | undefined =
+    (drafted && drafted.said === said ? drafted.offer : undefined) ??
+    standsFor(offered) ??
+    (wanted && last
+      ? { messageId: last.id, text: wanted.words, byAi: false, thing: wanted }
+      : undefined) ??
+    standsFor(ai?.readyNow?.[detail.channel]);
 
   // Writing, recording or picking a file: AI waits. An empty box, or leaving,
   // ends it (here.ts).
   const busyWith =
-    voice.state.status !== "idle" ? "recording" : adding ? "choosing" : null;
+    voice.state.status !== "idle"
+      ? "recording"
+      : adding || sending.open
+        ? "choosing"
+        : null;
   useEffect(() => {
     showDoing(busyWith);
   }, [busyWith]);
@@ -273,13 +414,15 @@ export function Composer({
     field.style.height = "auto";
     field.style.height = `${field.scrollHeight}px`;
   }, [text, phone]);
+  // After the box has grown: while more follows below, its edge is soft.
+  useMore(box, text);
 
   // Answering a message: the words come next.
   useEffect(() => {
     if (quote) box.current?.focus();
   }, [quote]);
 
-  const take = (next: Picked | null) => {
+  const attach = (next: Picked | null) => {
     setPreview((old) => {
       if (old) URL.revokeObjectURL(old);
       return next && "file" in next && kindOf(next) === "image"
@@ -304,7 +447,10 @@ export function Composer({
 
   // The queue has it, on this device, before the box is emptied: from here on
   // it goes by itself, once (outbox.ts).
-  const send = () => {
+  const send = (press: Press | null = null) => {
+    // The words left while the finger was on Send.
+    if (press && press.on !== "words") return;
+    const seenId = press ? press.seenId : seenNow;
     const words = text.trim();
     if (!words && !picked) {
       if (stuck) nudge();
@@ -316,6 +462,10 @@ export function Composer({
       seenId,
       ...answering,
     };
+    // AI's words as they came are for that one message, as a ready answer is:
+    // the server looks again, once, whether they wrote or were answered since.
+    // Not behind one of ours that is just going: that is no other answer.
+    const asItCame = written.untouched && !moving ? { ready: true } : undefined;
     // Too long for a caption: the words follow the file as their own message.
     const apart = picked !== null && !silent && words.length > CAPTION_MOST;
     const caption = silent || apart ? "" : words;
@@ -325,6 +475,7 @@ export function Composer({
         kind: "text",
         text: words,
         humanAgent: detail.humanAgent,
+        ...asItCame,
       });
     else if ("file" in picked)
       enqueue(
@@ -354,30 +505,99 @@ export function Composer({
         kind: "text",
         text: words,
       });
-    if (!silent) setText("");
+    wentAt.current = Date.now();
+    dismissNotice(VOICE_NOTICE);
+    if (!silent) write("");
     showDoing(null);
     setCameBackTo(null);
-    setTaken(readyNow?.messageId ?? null);
-    take(null);
+    take(readyNow);
+    attach(null);
     onQuoteDone();
   };
 
-  /** A draft or a ready message joins what is typed; it never replaces it. */
-  const add = (words: string) => {
-    setText((now) => (now.trim() ? `${now.trimEnd()}\n${words}` : words));
-    // Words stand in the box, so AI waits, as with typed ones.
+  /** A message of the shelf: what the customer gets is built by the server. */
+  const sendAlong = (
+    { words, thing, choices }: Along,
+    ready = false,
+    seenId = seenNow,
+  ) => {
+    const { kind, body, pin } = asSent(words, thing, choices);
+    const common = { to, numberId: detail.sendFrom, seenId, ...answering };
+    enqueue(
+      whatsapp
+        ? {
+            ...common,
+            kind,
+            text: words,
+            shows: body,
+            ...(thing ? { thing: thing.id, mark: thing.mark } : {}),
+            ...(choices.length ? { options: choices } : {}),
+            ...(thing?.file?.kind === "document"
+              ? { filename: thing.file.filename }
+              : {}),
+            ...(pin && typeof thing?.place?.latitude === "number"
+              ? {
+                  place: {
+                    latitude: thing.place.latitude,
+                    longitude: thing.place.longitude ?? 0,
+                    name: thing.place.name,
+                    address: thing.place.address,
+                  },
+                }
+              : {}),
+            ...(ready ? { ready: true } : {}),
+          }
+        : {
+            ...common,
+            kind: "text",
+            text: body,
+            humanAgent: detail.humanAgent,
+          },
+    );
+    wentAt.current = Date.now();
+    take(readyNow);
+    setCameBackTo(null);
+    onQuoteDone();
+  };
+
+  /** Words stand in the box, so AI waits, as with typed ones. */
+  const stands = () => {
     showDoing("typing");
     box.current?.focus();
+  };
+  /** A ready message joins what is typed; it never replaces it. */
+  const add = (words: string) => {
+    written.join(words);
+    stands();
+  };
+  /** A draft, for the message that was the newest when it was asked for; else
+   *  why that one doesn't wait any more. */
+  const addDraft = (words: string, messageId?: string) => {
+    const late = written.draft(
+      words,
+      aboutNow(detail.messages, messageId, mine),
+    );
+    if (!late) stands();
+    return late;
+  };
+  const addOffer = (offer: AiOffer) => {
+    const late = written.late(aboutNow(detail.messages, offer.messageId, mine));
+    if (late) return late;
+    setTaken(null);
+    setDrafted({ said, offer });
+    if (written.untouched) write("");
+    return null;
   };
 
   const onPaste = (event: ClipboardEvent) => {
     const file = event.clipboardData?.files?.[0];
     if (!file || !takesFiles) return;
     event.preventDefault();
-    void checked(file).then((fits) => fits && take({ file: fits }));
+    void checked(file).then((fits) => fits && attach({ file: fits }));
   };
 
   const record = async () => {
+    if (Date.now() - wentAt.current < 600) return;
     // The Android app before 1.0.35 can't give a page the microphone.
     // An iPhone counts its own versions.
     const phone =
@@ -389,24 +609,26 @@ export function Composer({
       (phone?.version && olderThan(phone.version, VOICE_APP_VERSION))
     ) {
       notify({
-        id: "chats-voice",
+        id: VOICE_NOTICE,
         tone: "error",
-        title: "Can't record here",
-        message: "Update the app to send voice notes.",
+        title: "Update the app to send voice notes",
+        timeout: 8000,
       });
       return;
     }
     try {
       await voice.start();
+      dismissNotice(VOICE_NOTICE);
     } catch (reason) {
+      // What to do, in the line that stays when the card folds.
       notify({
-        id: "chats-voice",
+        id: VOICE_NOTICE,
         tone: "error",
-        title: "No microphone",
-        message:
+        title:
           reason instanceof DOMException && reason.name === "NotFoundError"
-            ? "This device has no microphone."
-            : "Allow the microphone for Sales XRay in your settings.",
+            ? "This device has no microphone"
+            : "Allow the microphone in your settings",
+        timeout: 8000,
       });
     }
   };
@@ -456,11 +678,44 @@ export function Composer({
     !picked &&
     !text &&
     readyNow &&
-    readyNow.messageId !== taken
+    !going.some(
+      (one) => one.state !== "failed" || one.text === readyNow.text,
+    ) &&
+    (readyNow.messageId !== taken?.id ||
+      (taken.asked !== askedWith(detail.messages, taken.id) &&
+        taken.answer !== answerOf(readyNow)))
       ? readyNow
       : null;
+  const whole = standing ? alongOf(standing) : null;
+  // WhatsApp's limits, said while it stands here and not after Send.
+  const wrong = whole ? whyNot(whole.words, whole.thing, whole.choices) : null;
+  // What a tap on the round button is for, as it stood when the finger came down.
+  const on = standing ? `ready:${answerOf(standing)}` : ready ? "words" : "";
+  const pressed = useRef<Press | null>(null);
+  const press = () => {
+    pressed.current = { on, seenId };
+  };
+  const released = () => {
+    const was = pressed.current;
+    pressed.current = null;
+    return was;
+  };
+  // Since when this answer stands there; the one that stood there on opening
+  // the chat took nothing's place.
+  const cameAt = useRef(0);
+  const opened = useRef(false);
+  useEffect(() => {
+    cameAt.current = opened.current && standing ? Date.now() : 0;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `on` names it
+  }, [on]);
+  useEffect(() => {
+    if (ai !== undefined) opened.current = true;
+  }, [ai]);
   const sendReady = () => {
-    if (!standing) return;
+    const was = released();
+    if (!standing || (was && was.on !== on)) return;
+    if (Date.now() - cameAt.current < UNREAD_MS) return;
+    if (whole) return wrong ? openThings(whole) : sendAlong(whole, true);
     enqueue({
       to,
       numberId: detail.sendFrom,
@@ -471,15 +726,17 @@ export function Composer({
       seenId,
       ready: true,
     });
-    setTaken(standing.messageId);
+    wentAt.current = Date.now();
+    take(standing);
     setCameBackTo(null);
     onQuoteDone();
   };
   const editReady = () => {
     if (!standing) return;
+    if (whole) return openThings(whole);
     const words = standing.text;
-    setTaken(standing.messageId);
-    setText(words);
+    take(standing);
+    written.draft(words, aboutNow(detail.messages, standing.messageId, mine));
     showDoing("typing");
     const field = box.current;
     field?.focus();
@@ -491,7 +748,11 @@ export function Composer({
   const followUp = leadId ? ai?.followUp?.[detail.channel] : undefined;
   const speaks = whatsapp && Boolean(detail.can?.includes("voice"));
   return (
-    <div className={styles.composer} data-notice-bar={phone ? "" : undefined}>
+    <div
+      className={styles.composer}
+      data-reply-area=""
+      data-notice-bar={phone ? "" : undefined}
+    >
       {open && cameBackTo ? (
         <p className={turnStyles.meanwhile}>{cameBackTo}</p>
       ) : null}
@@ -540,24 +801,35 @@ export function Composer({
         <div className={reply.helpers}>
           {leadId ? (
             <>
-              {followUp ? (
-                <FollowUpChip
-                  key={followUp.at}
-                  leadId={leadId}
-                  asked={followUp}
-                  onSet={again}
-                />
-              ) : null}
+              <FollowUpChip
+                leadId={leadId}
+                asked={followUp}
+                said={said}
+                onSet={again}
+              />
               <AiChip
                 ai={ai}
                 leadId={leadId}
                 channel={detail.channel}
                 accountId={detail.accountId}
-                onDraft={add}
-                empty={!text}
+                said={said}
+                onDraft={addDraft}
+                onOffer={takesThings ? addOffer : undefined}
+                empty={!text || written.untouched}
+                inBox={written.fromAi}
                 stands={!!standing}
+                ended={fits ? ai?.ended?.[detail.channel] : undefined}
+                idle={moving}
               />
-              <QuickReplies detail={detail} leadName={leadName} onPick={add} />
+              {takesThings || !whatsapp ? (
+                <ThingsChip onOpen={() => openThings()} />
+              ) : (
+                <QuickReplies
+                  detail={detail}
+                  leadName={leadName}
+                  onPick={add}
+                />
+              )}
             </>
           ) : null}
           {state.line ? (
@@ -587,8 +859,15 @@ export function Composer({
           </button>
         </div>
       ) : null}
+      {open && written.earlier && !recording ? (
+        <EarlierWords onClear={() => write("")} />
+      ) : null}
       {open && picked ? (
-        <Waiting picked={picked} preview={preview} onDrop={() => take(null)} />
+        <Waiting
+          picked={picked}
+          preview={preview}
+          onDrop={() => attach(null)}
+        />
       ) : null}
       {open && recording ? (
         <div className={styles.composeBox} data-recording="">
@@ -644,48 +923,58 @@ export function Composer({
           {standing ? (
             <ReadyDraft
               ready={standing}
+              wrong={wrong}
               onEdit={editReady}
               onOwn={() => {
-                setTaken(standing.messageId);
+                take(standing);
                 box.current?.focus();
               }}
             />
           ) : null}
-          <textarea
-            ref={box}
-            className={standing ? reply.under : undefined}
-            data-sx-feature="chats_composer_message"
-            aria-label={picked && !silent ? "Add a caption" : "Write a reply"}
-            placeholder={picked && !silent ? "Add a caption" : "Write a reply"}
-            rows={1}
-            value={text}
-            maxLength={
-              picked && !silent
-                ? CAPTION_MOST
-                : detail.channel === "instagram"
-                  ? 1000
-                  : detail.channel === "messenger"
-                    ? 2000
-                    : 4096
-            }
-            onChange={(event) => {
-              setText(event.target.value);
-              showDoing(event.target.value ? "typing" : null);
-            }}
-            onKeyDown={onKey}
-            onPaste={onPaste}
-          />
+          <span className={standing ? reply.under : styles.field} data-edge="">
+            <textarea
+              ref={box}
+              data-sx-feature="chats_composer_message"
+              aria-label={picked && !silent ? "Add a caption" : "Write a reply"}
+              placeholder={
+                picked && !silent ? "Add a caption" : "Write a reply"
+              }
+              rows={1}
+              value={text}
+              maxLength={
+                picked && !silent
+                  ? CAPTION_MOST
+                  : detail.channel === "instagram"
+                    ? 1000
+                    : detail.channel === "messenger"
+                      ? 2000
+                      : 4096
+              }
+              onChange={(event) => {
+                write(event.target.value);
+                showDoing(event.target.value ? "typing" : null);
+              }}
+              onKeyDown={onKey}
+              onPaste={onPaste}
+              onScroll={(event) => markMore(event.currentTarget)}
+            />
+          </span>
           {standing ? (
             <button
               data-sx-feature="chats_ready_send"
               type="button"
               className={styles.sendButton}
-              aria-label="Send this answer"
-              title="Send this answer"
+              aria-label={wrong ? "Shorten it first" : "Send this answer"}
+              title={wrong ? "Shorten it first" : "Send this answer"}
+              onPointerDown={press}
               onMouseDown={(event) => event.preventDefault()}
               onClick={sendReady}
             >
-              <SendHorizontal size={18} aria-hidden="true" />
+              {wrong ? (
+                <PencilLine size={18} aria-hidden="true" />
+              ) : (
+                <SendHorizontal size={18} aria-hidden="true" />
+              )}
             </button>
           ) : ready || stuck || !speaks ? (
             <button
@@ -695,9 +984,10 @@ export function Composer({
               aria-label="Send"
               title="Send"
               disabled={!ready && !stuck}
+              onPointerDown={press}
               // The keyboard stays up for the next message, as on WhatsApp.
               onMouseDown={(event) => event.preventDefault()}
-              onClick={send}
+              onClick={() => send(released())}
             >
               <SendHorizontal size={18} aria-hidden="true" />
             </button>
@@ -708,12 +998,35 @@ export function Composer({
               className={styles.micButton}
               aria-label="Record a voice note"
               title="Record a voice note"
-              onClick={() => void record()}
+              onPointerDown={press}
+              onClick={() => {
+                // Send stood here when the finger came down.
+                if (!released()?.on) void record();
+              }}
             >
               <Mic size={22} strokeWidth={2} aria-hidden="true" />
             </button>
           )}
         </div>
+      ) : null}
+      {open && leadId ? (
+        <ThingsSheet
+          key={sending.round}
+          open={sending.open}
+          start={sending.start}
+          onClose={() => setSending((was) => ({ ...was, open: false }))}
+          detail={detail}
+          leadName={leadName}
+          onWords={add}
+          // It covered the chat: what came meanwhile is read first.
+          onSend={(what) =>
+            sendAlong(
+              what,
+              Boolean(sending.start) && sending.said !== said,
+              sending.seenId,
+            )
+          }
+        />
       ) : null}
       {open && adds ? (
         <AttachSheet
@@ -723,7 +1036,7 @@ export function Composer({
           to={to}
           leadName={leadName}
           manages={manages}
-          onPick={take}
+          onPick={attach}
         />
       ) : null}
     </div>

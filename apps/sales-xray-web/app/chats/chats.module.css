@@ -548,6 +548,17 @@
   white-space: pre-wrap;
 }
 
+.bubbleText strong {
+  font-weight: 700;
+}
+
+.bubbleLine {
+  display: block;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
 .bubbleText[data-quiet] {
   color: var(--sx-muted);
   font-style: italic;
@@ -645,16 +656,33 @@
   background: var(--sx-sunken);
 }
 
+/* The box itself; its words scroll inside it. */
+.field {
+  display: flex;
+  flex: 1;
+  box-sizing: border-box;
+  min-width: 0;
+  border: 1px solid var(--sx-line);
+  border-radius: 22px;
+  background: var(--sx-sunken);
+}
+
+.field:focus-within {
+  border-color: var(--sx-accent);
+  background: var(--sx-surface);
+  box-shadow: var(--sx-focus-ring);
+}
+
 .composeBox textarea {
   flex: 1;
   box-sizing: border-box;
   min-width: 0;
-  min-height: 44px;
-  max-height: 148px;
-  padding: 11px 16px;
-  border: 1px solid var(--sx-line);
-  border-radius: 22px;
-  background: var(--sx-sunken);
+  min-height: 42px;
+  max-height: 146px;
+  padding: 10px 15px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
   color: var(--sx-ink);
   font: inherit;
   font-size: var(--sx-text-md);
@@ -664,10 +692,12 @@
 }
 
 .composeBox textarea:focus {
-  border-color: var(--sx-accent);
   outline: none;
-  background: var(--sx-surface);
-  box-shadow: var(--sx-focus-ring);
+}
+
+/* More of the words follows below: they fade out, not cut off. */
+.field[data-more] textarea {
+  mask-image: linear-gradient(to top, transparent, var(--sx-ink) 36px);
 }
 
 .addButton {
@@ -1212,11 +1242,9 @@
 
 /* ---------- AI suggested reply ---------- */
 
+/* The chip stands beside the others; what it says goes under them all. */
 .aiRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
+  display: contents;
 }
 
 .aiChip {
@@ -1246,6 +1274,8 @@
 }
 
 .aiNote {
+  flex: 1 0 100%;
+  order: 1;
   color: var(--sx-ink-2);
   font-size: var(--sx-text-xs);
   line-height: var(--sx-leading-16);
@@ -1455,11 +1485,20 @@
   aspect-ratio: 4 / 3;
 }
 
+/* The whole picture, tall or wide, in a place that never changes its size. */
 .mediaPhoto img {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+}
+
+/* Long words don't make the bubble wider than its picture. */
+.bubble[data-pictured] > .bubbleText,
+.bubble[data-pictured] > .quote {
+  box-sizing: border-box;
+  width: 0;
+  min-width: 100%;
 }
 
 .mediaSticker {
@@ -1909,9 +1948,8 @@
 
   .threadHead {
     gap: 8px;
-    height: 60px;
     min-height: 60px;
-    padding: 0 8px;
+    padding: 5px 8px;
     border-bottom-color: var(--sx-hairline);
     background: transparent;
   }
@@ -1944,6 +1982,26 @@
     font-weight: 750;
   }
 
+  /* A name on its way (ui/one, Slide) has two soft edges. They lie in room of
+     the line's own, beside the words' place, so the first letter is whole
+     where the name rests and the last one where it ends. */
+  .threadTitle .headSlides {
+    margin: 0 -8px 0 -4px;
+    padding: 0 8px 0 4px;
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      black 4px,
+      black calc(100% - 8px),
+      transparent
+    );
+  }
+
+  .threadTitle .headSlides > [data-sliding] {
+    overflow: visible;
+    mask-image: none;
+  }
+
   .headCall,
   .threadHead .headAction {
     display: grid;
@@ -1962,6 +2020,7 @@
   /* Its mark is small in its 44 px, so the name takes what is over. */
   .headCall {
     margin-right: -8px;
+    margin-left: -6px;
     color: var(--lx-home-emerald);
   }
 
@@ -1992,15 +2051,21 @@
   /* One quiet pill: + and the words; no ring when it is tapped, the cursor
      says it (owner, 18 Dec 2026: "WhatsApp has no highlight"). Long words
      scroll inside it and never take the chat's room. */
+  .field,
+  .field:focus-within {
+    border-color: transparent;
+    background: var(--sx-fill);
+    box-shadow: none;
+  }
+
   .composeBox textarea,
   .composeBox textarea:focus,
   .composeBox textarea:focus-visible {
-    max-height: min(132px, 30dvh);
+    max-height: min(130px, 30dvh);
     overflow-y: auto;
     overscroll-behavior: contain;
-    border-color: transparent;
     outline: none;
-    background: var(--sx-fill);
+    background: transparent;
     box-shadow: none;
     caret-color: var(--lx-home-emerald);
     scrollbar-width: none;
@@ -2222,7 +2287,7 @@
     .composeBox textarea,
     .composeBox textarea:focus,
     .composeBox textarea:focus-visible {
-      max-height: min(132px, 30vh);
+      max-height: min(130px, 30vh);
     }
   }
 }
@@ -2502,10 +2567,16 @@
 
 .contact > strong {
   display: flex;
+  min-width: 0;
+  overflow-wrap: anywhere;
   align-items: center;
   gap: 6px;
   font-size: var(--sx-text-md);
   font-weight: 650;
+}
+
+.contact > strong > svg {
+  flex: none;
 }
 
 .contact > a {
@@ -2631,5 +2702,30 @@
   .offline,
   .toNewest {
     animation: none;
+  }
+}
+
+/* The header's name rests at its start for most of the time, so it is read from
+   its first letter; then it slides to its end and comes back. */
+@media (max-width: 899.98px) and (prefers-reduced-motion: no-preference) {
+  .threadTitle .headSlides > [data-sliding] > span {
+    animation: head-name calc(var(--slide-time, 6s) * 2) ease-in-out infinite;
+  }
+}
+
+@keyframes head-name {
+  0%,
+  55% {
+    transform: translateX(0);
+  }
+
+  70%,
+  78% {
+    transform: translateX(var(--slide-by, 0));
+  }
+
+  93%,
+  100% {
+    transform: translateX(0);
   }
 }

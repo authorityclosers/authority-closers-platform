@@ -71,6 +71,9 @@ async def send_ready(
         raise DeskError(409, "There is no answer ready any more. Open the chat.")
     if read is not None and read.strip() != ready.text.strip():
         raise DeskError(409, "The ready answer is a new one. Read it first.")
+    if not ready.alone:
+        # A file or a link goes with it: it is seen and sent in the chat.
+        raise DeskError(409, "Open the chat and read the answer first.")
     command_id = await _command(desk, channel, ready.message_id)
     if channel == "whatsapp":
         cfg = cloud.config()

@@ -228,7 +228,7 @@
   padding: 0 12px;
   border: 0;
   background: transparent;
-  color: var(--sx-accent);
+  color: var(--sx-accent-words, var(--sx-accent));
   font: inherit;
   font-size: var(--sx-text-sm);
   text-decoration: none;
@@ -250,7 +250,7 @@
 }
 
 .link {
-  color: var(--sx-accent);
+  color: var(--sx-accent-words, var(--sx-accent));
   font-size: var(--sx-text-sm);
   font-weight: 600;
 }
@@ -316,7 +316,7 @@
 
 .badge[data-state="set_up"] {
   background: var(--sx-accent-soft);
-  color: var(--sx-accent);
+  color: var(--sx-accent-words, var(--sx-accent));
 }
 
 /* Finished, but the phone doesn't record: never Ready (phone personas ph1-46). */
@@ -375,7 +375,7 @@
   height: 36px;
   border-radius: var(--sx-radius-sm);
   background: var(--sx-accent-soft);
-  color: var(--sx-accent);
+  color: var(--sx-accent-words, var(--sx-accent));
 }
 
 .grants li[data-state="granted"] .grantIcon {
@@ -412,7 +412,7 @@
   display: flex;
   align-items: center;
   min-height: 44px;
-  color: var(--sx-accent);
+  color: var(--sx-accent-words, var(--sx-accent));
   font-size: var(--sx-text-sm);
   font-weight: 600;
   cursor: pointer;
@@ -454,7 +454,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--sx-accent);
+  color: var(--sx-accent-words, var(--sx-accent));
   font: inherit;
   font-weight: 600;
   text-align: left;
@@ -544,7 +544,7 @@
 }
 
 .missingLine button[data-fix] {
-  color: var(--sx-accent);
+  color: var(--sx-accent-words, var(--sx-accent));
   font-weight: 600;
 }
 

@@ -6,7 +6,7 @@
  * share unless they have their own, which the owner sets, or the seller where the
  * workspace allows it. This month and next sit side by side, a row per seller
  * (competitor teardown #8, 1 Nov 2026). The typical deal size stands in for "what it takes" until
- * there are three deals of its own. The Home session renders the card in its
+ * five sales have an amount (one_sale.py on the server). The Home session renders the card in its
  * list and the detail under its Back button (team-controls.tsx).
  */
 
@@ -99,6 +99,16 @@ export function takesChain(revenue: Revenue): string | null {
   if (!needs || revenue.target === null) return null;
   if (revenue.won >= revenue.target) return "This month's target is reached.";
   return `${inr(revenue.target - revenue.won)} to go → ${needs.wins} wins → ${needs.meetings} meetings → ${needs.interested} interested → about ${needs.calls_per_day} calls a day${needs.estimate ? " (estimate)" : ""}`;
+}
+
+/** What the typical deal is for, beside what the company's own sales say. */
+export function typicalNote(sale: RevenueTargets["one_sale"]): string {
+  if (sale?.source === "own" && sale.amount)
+    return `Your last ${sale.sales} sales count now: ${inr(sale.amount)} each`;
+  if (sale?.earned) return "What you earn on one sale";
+  return sale?.stays
+    ? "What one sale is usually worth"
+    : "Until 5 sales have an amount";
 }
 
 /** One month's cells: the organisation's amount and each seller's own, as typed. */
@@ -492,7 +502,7 @@ export function RevenueTargetDetail() {
           <label className={styles.row}>
             <span className={styles.rowLabel}>
               Typical deal
-              <small>Until there are three won deals</small>
+              <small>{typicalNote(first.one_sale)}</small>
             </span>
             <input
               data-sx-feature="home_revenue_target_card_typical"

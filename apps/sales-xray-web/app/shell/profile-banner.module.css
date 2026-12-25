@@ -346,7 +346,7 @@
 }
 
 .choice > svg {
-  color: var(--sx-accent);
+  color: var(--sx-accent-words, var(--sx-accent));
 }
 
 .choice:active {

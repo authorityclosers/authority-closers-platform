@@ -73,6 +73,21 @@ function daysOf(
   return [...days.values()];
 }
 
+/** Their running chat on the company's own WhatsApp number; null: nothing was
+ *  said there yet, so WhatsApp on the phone opens as before. */
+export function runningChat(
+  leadId: string,
+  wa: WaConversation | null | undefined,
+): string | null {
+  const runs =
+    wa?.configured &&
+    wa.connected &&
+    wa.messages.some(
+      (message) => message.direction === "in" || message.status !== "failed",
+    );
+  return runs ? chatHref("whatsapp", leadId) : null;
+}
+
 /** Every app's messages, one line per app per day, newest first. */
 export function chatDays(
   leadId: string,

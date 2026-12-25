@@ -487,3 +487,67 @@ it("the day over the messages shows while they move and leaves once they rest", 
     vi.useRealTimers();
   }
 });
+
+it("stays at the newest message while the window is made narrower", async () => {
+  await act(async () => root.render(view("messenger")));
+  await settle();
+  const box = host.querySelector<HTMLElement>("[aria-live][aria-busy]")!;
+  const size = (width: number, height: number, all: number, top: number) =>
+    Object.defineProperties(box, {
+      clientWidth: { configurable: true, value: width },
+      clientHeight: { configurable: true, value: height },
+      scrollHeight: { configurable: true, value: all },
+      scrollTop: { configurable: true, writable: true, value: top },
+    });
+  const scrolled = () =>
+    act(async () => void box.dispatchEvent(new Event("scroll")));
+  const back = () =>
+    host.querySelector('[data-sx-feature="chats_thread_to_newest"]');
+  size(900, 500, 2000, 1500);
+  await scrolled();
+  // The browser tells of a scroll when the next, narrower size is there.
+  size(700, 500, 2400, 1500);
+  await scrolled();
+  expect(back()).toBeNull();
+  // Their own scroll up, at a size that stands, still leaves the newest.
+  size(700, 500, 2400, 1000);
+  await scrolled();
+  expect(back()).not.toBeNull();
+});
+
+it("a jump up right after the window was resized still leaves the newest", async () => {
+  let resized = () => {};
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(tell: () => void) {
+        resized = tell;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  await act(async () => root.render(view("messenger")));
+  await settle();
+  const box = host.querySelector<HTMLElement>("[aria-live][aria-busy]")!;
+  const size = (width: number, top: number) =>
+    Object.defineProperties(box, {
+      clientWidth: { configurable: true, value: width },
+      clientHeight: { configurable: true, value: 500 },
+      scrollHeight: { configurable: true, value: 2000 },
+      scrollTop: { configurable: true, writable: true, value: top },
+    });
+  const scrolled = () =>
+    act(async () => void box.dispatchEvent(new Event("scroll")));
+  size(900, 1500);
+  await scrolled();
+  // Wider, no line broke differently: the browser tells of no scroll.
+  size(1000, 1500);
+  act(() => resized());
+  // One jump up (Page Up, a pull at the bar): one scroll, and it is theirs.
+  size(1000, 400);
+  await scrolled();
+  expect(
+    host.querySelector('[data-sx-feature="chats_thread_to_newest"]'),
+  ).not.toBeNull();
+});

@@ -86,6 +86,11 @@ import {
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
+const COMPUTER =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/141.0.0.0 Safari/537.36";
+const PHONE =
+  "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/141.0.0.0 Mobile Safari/537.36";
+
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
@@ -449,6 +454,28 @@ it("keeps the organisation's settings here, and its sections say who they affect
   expect(hubTabSetting("connections", null)).toBe("/settings/apps");
   expect(hubTabSetting("analytics", null)).toBeNull();
   expect(hubTabSetting(null, null)).toBe("/settings");
+});
+
+it.each([
+  ["a computer", COMPUTER, "app-updates", "This computer"],
+  ["a computer", COMPUTER, "call-uploads", "Your phone"],
+  ["a computer", COMPUTER, "selling", "Just me"],
+  ["a phone", PHONE, "app-updates", "This phone"],
+  ["a phone", PHONE, "call-uploads", "This phone"],
+])("says who a setting is for on %s (%#)", async (_, agent, section, words) => {
+  const device = vi.spyOn(navigator, "userAgent", "get").mockReturnValue(agent);
+  nav.pathname = `/settings/${section}`;
+  await act(async () =>
+    root.render(
+      <SettingsShell>
+        <p>its screen</p>
+      </SettingsShell>,
+    ),
+  );
+  const chip = host.querySelector("header [data-scope]");
+  expect(chip?.textContent).toBe(words);
+  expect(chip?.getAttribute("title")).toBe(words);
+  device.mockRestore();
 });
 
 it("lists only your own settings in a personal workspace", async () => {

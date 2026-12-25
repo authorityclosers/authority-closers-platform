@@ -391,6 +391,13 @@ export type ChatMessage = {
   what?: string | null;
   /** WhatsApp: they listened to our voice note. */
   played?: boolean;
+  /** WhatsApp: the answers to tap under it, and what opens them as a list. */
+  options?: WaMessage["options"];
+  opens?: string | null;
+  /** The thing of the shelf that went, or that their tap asks for. */
+  thing?: string | null;
+  /** The small line of the list's row they tapped. */
+  line?: string | null;
   /** Not with the server yet: how it stands in the outbox (outbox.ts). */
   local?: {
     id: string;
@@ -438,6 +445,8 @@ export type ChatDetail = {
   sendFrom?: string;
   /** The template new leads get by themselves: never for somebody who wrote. */
   welcome?: string | null;
+  /** Their 24 hours are open and nothing holds the chat: words cost nothing. */
+  freely?: boolean;
 };
 
 function fromSocial(
@@ -520,6 +529,10 @@ export function toMessage(message: WaMessage): ChatMessage {
     deleted: Boolean(message.deleted),
     what: message.what ?? null,
     played: Boolean(message.played),
+    options: message.options ?? [],
+    opens: message.opens ?? null,
+    thing: message.thing ?? null,
+    line: message.line ?? null,
   };
 }
 
@@ -567,6 +580,7 @@ export function fromWhatsApp(
     profile: chat.profile ?? null,
     about: chat.about ?? null,
     welcome: first?.template ?? null,
+    freely: Boolean(chat.freely),
     ...(own && chat.numbers.length > 1 ? { sendFrom: own.id } : {}),
   };
 }
@@ -1101,6 +1115,18 @@ export function clockTime(iso: string): string {
   return timeOfDay(new Date(iso));
 }
 
+/** A time to come: "today, 6:00 pm", else with its day and date, "Sat 26 Dec,
+ *  5:00 pm". "" where it is no time. */
+export function dayAndTime(iso: string, now: Date = new Date()): string {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return "";
+  if (sameDay(at, now)) return `today, ${timeOfDay(at)}`;
+  const day = [{ weekday: "short" }, { day: "numeric" }, { month: "short" }]
+    .map((part) => formatted(at, part as Intl.DateTimeFormatOptions))
+    .join(" ");
+  return `${day}, ${timeOfDay(at)}`;
+}
+
 /** The day separator between messages: Today, Yesterday, Monday, 12 October. */
 export function dayLabel(iso: string, now: Date = new Date()): string {
   const at = new Date(iso);
@@ -1171,7 +1197,8 @@ const ATTACHMENTS: Record<string, string> = {
 
 /** What a message without words is, in a word or two. */
 export function attachmentLabel(kind: string): string | null {
-  if (kind === "text" || kind === "comment" || kind === "template") return null;
+  if (["text", "comment", "template", "interactive"].includes(kind))
+    return null;
   return ATTACHMENTS[kind] ?? "Something this app can't show";
 }
 

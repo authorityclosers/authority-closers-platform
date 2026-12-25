@@ -183,6 +183,11 @@ it("freezes the list's own question, never its sort, as the bulk filter", () => 
     pipeline: "main",
     search: "pune",
   });
+  // A list without test leads changes none of them.
+  expect(filterOf({ scope: "team", more: { test: "none" } })).toEqual({
+    scope: "team",
+    no_test: true,
+  });
   expect(selectionRequest({ kind: "filter", filter, total: 155 })).toEqual({
     filter,
     expected_total: 155,

@@ -20,6 +20,7 @@ const SETTINGS: AiSettings = {
   notes: "",
   ready: true,
   available: true,
+  paused: false,
   backIn: 5,
   backOut: 1,
 };
@@ -99,6 +100,32 @@ it("sets the mode and the business profile in Settings", async () => {
     faqs: [{ question: "Sunday visits?", answer: "Yes, 10am to 7pm." }],
   });
   expect(host.textContent).toContain("Saved.");
+  // Nothing the server only tells: it takes no field it doesn't know.
+  expect(Object.keys(saved!.body!).sort()).toEqual(
+    [
+      "about",
+      "backIn",
+      "backOut",
+      "businessName",
+      "channels",
+      "faqs",
+      "faqsWere",
+      "mode",
+      "notes",
+      "offerings",
+      "quotePrices",
+    ].sort(),
+  );
+});
+
+it("says which questions it opened with, so that an answer of the shelf stays", async () => {
+  await act(async () => root.render(<AiRepliesSettings />));
+  await act(async () => button("Remove").click());
+  await act(async () => button("Save").click());
+  expect(calls.find((call) => call.method === "PUT")?.body).toMatchObject({
+    faqs: [],
+    faqsWere: SETTINGS.faqs,
+  });
 });
 
 it("asks how soon AI comes back, only where AI answers by itself", async () => {
@@ -152,7 +179,10 @@ it("puts the AI's draft in the reply box for the seller to send", async () => {
       <SuggestReply
         leadId="l1"
         channel="whatsapp"
-        onDraft={(text) => drafts.push(text)}
+        onDraft={(text) => {
+          drafts.push(text);
+          return null;
+        }}
       />,
     ),
   );
@@ -186,7 +216,10 @@ it("waits for a draft written in the background", async () => {
         <SuggestReply
           leadId="l1"
           channel="instagram"
-          onDraft={(text) => drafts.push(text)}
+          onDraft={(text) => {
+            drafts.push(text);
+            return null;
+          }}
         />,
       ),
     );
@@ -216,7 +249,7 @@ it("says plainly when AI replies are paused, with no amount", async () => {
   };
   await act(async () =>
     root.render(
-      <SuggestReply leadId="l1" channel="whatsapp" onDraft={() => {}} />,
+      <SuggestReply leadId="l1" channel="whatsapp" onDraft={() => null} />,
     ),
   );
   await act(async () => button("Suggest a reply").click());
@@ -283,7 +316,10 @@ it("says why a person should answer instead", async () => {
       <SuggestReply
         leadId="l1"
         channel="messenger"
-        onDraft={(t) => drafts.push(t)}
+        onDraft={(t) => {
+          drafts.push(t);
+          return null;
+        }}
       />,
     ),
   );
@@ -306,7 +342,7 @@ it("shows a hand-off on the channel, and nothing when AI replies are off", async
   };
   await act(async () =>
     root.render(
-      <AiHelp ai={ai} leadId="l1" channel="whatsapp" onDraft={() => {}} />,
+      <AiHelp ai={ai} leadId="l1" channel="whatsapp" onDraft={() => null} />,
     ),
   );
   expect(host.textContent).toContain(
@@ -319,14 +355,14 @@ it("shows a hand-off on the channel, and nothing when AI replies are off", async
         ai={{ ...ai, mode: "off" }}
         leadId="l1"
         channel="whatsapp"
-        onDraft={() => {}}
+        onDraft={() => null}
       />,
     ),
   );
   expect(host.textContent).toBe("");
   await act(async () =>
     root.render(
-      <AiHelp ai={ai} leadId="l1" channel="instagram" onDraft={() => {}} />,
+      <AiHelp ai={ai} leadId="l1" channel="instagram" onDraft={() => null} />,
     ),
   );
   expect(host.textContent).toBe("");
@@ -337,7 +373,7 @@ it("shows a hand-off on the channel, and nothing when AI replies are off", async
         ai={{ ...ai, paused: true }}
         leadId="l1"
         channel="whatsapp"
-        onDraft={() => {}}
+        onDraft={() => null}
       />,
     ),
   );
@@ -358,7 +394,7 @@ it("stays out of the reply box until Sales XRay's AI is switched on", async () =
         }}
         leadId="l1"
         channel="whatsapp"
-        onDraft={() => {}}
+        onDraft={() => null}
       />,
     ),
   );

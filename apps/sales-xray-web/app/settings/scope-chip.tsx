@@ -3,10 +3,12 @@
 /**
  * Who a setting is for (owner's round-2 board 7, option A, 20 Nov 2026): every
  * item says "Everyone in <organisation>", "Just me" or "This phone", and so does
- * the toast when it is saved.
+ * the toast when it is saved. Read on a computer, a phone's setting says "Your
+ * phone", and what is about the device it is read on "This computer".
  */
 import { Tag, type Hue } from "../ds";
 import "../ds/scale.css";
+import { useOnComputer } from "../in-app-client";
 import { useWorkspaceAccess } from "../workspace-access";
 
 export type SettingScope = "everyone" | "me" | "phone";
@@ -27,8 +29,12 @@ export function useOrgName(): string | null {
 }
 
 /** The words: "Everyone in AC Sales Sandbox", "Just me", "This phone". */
-export function scopeWords(scope: SettingScope, org: string | null): string {
-  if (scope === "phone") return "This phone";
+export function scopeWords(
+  scope: SettingScope,
+  org: string | null,
+  phone = "This phone",
+): string {
+  if (scope === "phone") return phone;
   if (scope === "me") return "Just me";
   return org ? `Everyone in ${org}` : "Everyone";
 }
@@ -44,6 +50,7 @@ export function ScopeChip({
   scope,
   org,
   short = false,
+  ownDevice = false,
 }: {
   scope: SettingScope;
   /** The organisation's name; read from the workspace when left out. */
@@ -53,9 +60,16 @@ export function ScopeChip({
    * "Everyone", "Just me", "This phone"; the full words stay for readers.
    */
   short?: boolean;
+  /** It is about whatever it is read on, not about the phone (App updates). */
+  ownDevice?: boolean;
 }) {
   const here = useOrgName();
-  const words = scopeWords(scope, org === undefined ? here : org);
+  const phone = !useOnComputer()
+    ? "This phone"
+    : ownDevice
+      ? "This computer"
+      : "Your phone";
+  const words = scopeWords(scope, org === undefined ? here : org, phone);
   return (
     // Its own design-system scope: the chip sits in pages that have none.
     <span
@@ -63,7 +77,9 @@ export function ScopeChip({
       data-scope={scope}
       title={short ? words : undefined}
     >
-      <Tag hue={HUE[scope]}>{short ? scopeWords(scope, null) : words}</Tag>
+      <Tag hue={HUE[scope]}>
+        {short ? scopeWords(scope, null, phone) : words}
+      </Tag>
     </span>
   );
 }

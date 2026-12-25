@@ -158,6 +158,25 @@ function Block({
   );
 }
 
+type SaleBasis = Pick<
+  LeakageBasis,
+  "value" | "value_from" | "value_stays" | "value_earned"
+>;
+
+/** Which figure counts now, in few words. */
+function saleNote(basis?: SaleBasis): string {
+  const own = basis?.value_from === "own" && basis.value !== null;
+  if (own)
+    return basis.value_stays
+      ? `Your own average counts until you set it, here and on Home: ${inr(basis.value!)}.`
+      : `Your own average counts now, here and on Home: ${inr(basis.value!)}.`;
+  if (basis?.value_earned)
+    return "What you earn on one sale. Home's estimate uses it too.";
+  return basis?.value_stays
+    ? "Home's estimate uses it too."
+    : "Used here and on Home until 5 of your sales have an amount.";
+}
+
 export function LeakageSettingsSheet({
   open,
   onClose,
@@ -169,7 +188,7 @@ export function LeakageSettingsSheet({
   /** Saved: the report should be read again. */
   onSaved?: (saved: LeakageSettings) => void;
   /** What the report stands on now, for what one sale is worth. */
-  basis?: Pick<LeakageBasis, "value" | "value_from">;
+  basis?: SaleBasis;
 }) {
   const [saved, setSaved] = useState<LeakageSettings | null>(null);
   const [draft, setDraft] = useState<LeakageSettingsChange>({});
@@ -311,14 +330,7 @@ export function LeakageSettingsSheet({
             void save();
           }}
         >
-          <Block
-            title="One sale is worth"
-            note={
-              basis?.value_from === "own" && basis.value !== null
-                ? `Home's estimate uses it. This report uses your own average, ${inr(basis.value)}.`
-                : "Used until 5 of your sales have an amount."
-            }
-          >
+          <Block title="One sale is worth" note={saleNote(basis)}>
             <label className={styles.amount}>
               <span aria-hidden="true">₹</span>
               <input

@@ -3,17 +3,50 @@
  * company's own list, times two values that are an estimate. Every part shown on
  * screen is a part of this one sum, so what is written adds up to the figure.
  */
-import { inr } from "./revenue-client";
+import { inr, type RevenueTargets } from "./revenue-client";
+
+const WHOLE = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
 
 /** 5 of every 100 leads buy, until the workspace says otherwise. */
 export const DEFAULT_WINS = 5;
-/** ₹1 lakh a win, until the workspace sets its own. */
+/** ₹1 lakh a win while nothing of the workspace's own is known: a guess, and
+ *  every sum with it says so (`dealOf`). */
 export const DEFAULT_DEAL = 100_000;
+
+/** What one win is worth in the estimate, the same as in the month's target and
+ *  the leakage report, and where that comes from in a few words. */
+export function dealOf(
+  targets: Pick<RevenueTargets, "typical_deal" | "one_sale"> | null | undefined,
+): { deal: number; from: string; guess: boolean; canType: boolean } {
+  const known = targets?.one_sale;
+  const deal = known ? known.amount : targets?.typical_deal;
+  if (!deal || deal <= 0)
+    return {
+      deal: DEFAULT_DEAL,
+      from: "Our guess",
+      guess: true,
+      canType: true,
+    };
+  const averaged = known?.source === "own" || known?.source === "few";
+  return {
+    deal,
+    from: averaged
+      ? `Average of your last ${WHOLE.format(known.sales)} sales`
+      : known?.earned
+        ? "What you earn on one sale"
+        : "Your usual sale",
+    guess: false,
+    canType: known?.can_type ?? true,
+  };
+}
 
 /** The team's leads by stage: all of them, and those past their next step. */
 export type LeadCounts = {
   all: Record<string, number>;
   late: Record<string, number>;
+  /** Test leads are out of `all`, and so out of the lists it opens (the late
+   *  ones never had any). An older server counts them in and shows them. */
+  noTest?: boolean;
 };
 
 export type Money = {
@@ -21,6 +54,7 @@ export type Money = {
   deal: number;
   /** How many of 100 leads buy in the estimate. */
   wins: number;
+  noTest: boolean;
   slipping: {
     worth: number;
     leads: number;
@@ -41,7 +75,7 @@ export type Money = {
 
 /** Both figures from the team's leads and the estimate, each lead once. */
 export function moneyIn(
-  { all, late }: LeadCounts,
+  { all, late, noTest = false }: LeadCounts,
   typicalDeal?: number | null,
   winsInHundred?: number | null,
 ): Money {
@@ -67,6 +101,7 @@ export function moneyIn(
   return {
     deal,
     wins,
+    noTest,
     slipping: {
       worth: worth(slipping),
       leads: slipping,
@@ -84,7 +119,6 @@ export function moneyIn(
   };
 }
 
-const WHOLE = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
 const LAKH = 100_000;
 const CRORE = 10_000_000;
 

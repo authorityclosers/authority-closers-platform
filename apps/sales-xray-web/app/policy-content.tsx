@@ -339,7 +339,7 @@ const SECTIONS: Partial<Record<PolicySlug, Section[]>> = {
     {
       title: "AI replies to messages",
       paragraphs: [
-        "A business that uses Sales XRay can switch on AI replies for the messages people send it on WhatsApp, Messenger or Instagram. To draft a reply, Sales XRay then sends Google (the Gemini API, provided by Google LLC) the business's own description of itself and the words of up to the last 10 messages in that one conversation. If the person did not come from a Facebook or Instagram lead form, their first name is sent too.",
+        "A business that uses Sales XRay can switch on AI replies for the messages people send it on WhatsApp, Messenger or Instagram. To draft a reply, Sales XRay then sends Google (the Gemini API, provided by Google LLC) the business's own description of itself and the words of up to the last 10 messages in that one conversation. If the person did not come from a Facebook or Instagram lead form, their first name is sent too. If the business keeps things to send, such as a price list, their names are sent too, never the files or what is in them.",
         "Sales XRay does not send Google the answers given in Facebook or Instagram lead forms, or the phone number or email address saved with a lead.",
         // Named here before anything is sent: lead_desk/ai_replies/companies.py (a test holds them together).
         "Anthropic (the Claude API, provided by Anthropic PBC, USA) can draft the reply in place of Google. It gets the same as Google and never more: no lead form answers, no saved phone number or email address, and no call recording or transcript. If one of the two does not answer in time, Sales XRay asks the other.",

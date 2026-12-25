@@ -213,6 +213,7 @@ import { RemindSheet } from "./remind-sheet";
 import {
   chatDays,
   chatDayTitle,
+  runningChat,
   useLeadConversations,
   type ChatDay,
 } from "./lead-chats";
@@ -342,6 +343,7 @@ import { headerSource, sourceKind, SourceMark } from "./source-mark";
 import { mainPath, StageStepper } from "./stage-stepper";
 import { wallClock } from "./zone-clock";
 import { SteadyWord } from "./steady-word";
+import { useTradeWords } from "./trade-words";
 import { LeadTagsLine } from "./tag-sheet";
 
 // Sources whose leads arrive with a form's own answers worth showing.
@@ -1345,6 +1347,7 @@ export function CallOutcome({
     detail.lead.lead_id,
     detail.takes_price ? recordingAsked(detail.events, heard?.appCallId) : null,
   );
+  const tradeWords = useTradeWords(Boolean(detail.takes_price));
   // Null while they are read the first time: the pills' room is kept then, so
   // nothing below moves when they come.
   const [interests, setInterests] = useState<string[] | null>(() =>
@@ -2788,7 +2791,12 @@ export function CallOutcome({
           )}
           {/* Under the next call's times, which stay as they are. */}
           {detail.takes_price && stage !== "won" ? (
-            <PriceAsk value={price} heard={priceHeard} onChange={setPrice} />
+            <PriceAsk
+              value={price}
+              heard={priceHeard}
+              onChange={setPrice}
+              words={tradeWords}
+            />
           ) : null}
           {/* The wrap-up asks only what Save needs: an optional deal value
               waits for the lead's stage sheet (v1.93, board 1 option B). */}
@@ -5136,7 +5144,9 @@ function ActionBox({
   );
   const look = round ? page.act : styles.actionBox;
   return href && !disabled ? (
-    <a
+    // A page of the app opens in place.
+    <Link
+      prefetch={false}
       className={look}
       data-kind={kind}
       data-channel={channel}
@@ -5144,7 +5154,7 @@ function ActionBox({
       aria-label={name}
     >
       {inside}
-    </a>
+    </Link>
   ) : (
     <button
       type="button"
@@ -6288,6 +6298,8 @@ export function LeadCard({
             disabled={!detail.phone}
             why="WhatsApp: add a phone number first"
             fix={numberFix}
+            // They talk on the company's number already: that chat.
+            href={runningChat(lead.lead_id, conversations.wa) ?? undefined}
             onClick={() => openMessage(null, "whatsapp")}
           />
           {detail.can_edit ? (

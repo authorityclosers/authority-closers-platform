@@ -76,7 +76,7 @@
   height: 24px;
   border-radius: 50%;
   background: var(--sx-accent-soft);
-  color: var(--sx-accent);
+  color: var(--sx-accent-words, var(--sx-accent));
   font-size: var(--sx-text-xs);
   font-weight: 700;
 }
@@ -391,7 +391,7 @@
   display: flex;
   align-items: center;
   min-height: 44px;
-  color: var(--sx-accent);
+  color: var(--sx-accent-words, var(--sx-accent));
   font-weight: 500;
   cursor: pointer;
 }

@@ -43,6 +43,7 @@ const CHAT_PARTS = {
 export const SUB_SCREENS: readonly SubScreen[] = [
   ...apps("whatsapp", "WhatsApp", {
     replies: "Automatic replies",
+    things: "Things to send",
     templates: "Message templates",
     "new-template": "New message",
     test: "Send a test",

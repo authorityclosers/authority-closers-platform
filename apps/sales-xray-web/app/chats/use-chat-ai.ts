@@ -28,10 +28,20 @@ const usable = (state: unknown): AiLeadState | null =>
 export function useChatAi(
   leadId: string | null,
   channel: AiChannel,
-  /** The chat's newest message. */
+  /** The chat's newest message, and the words of theirs before it. */
   newest?: string | null,
-): { ai: ChatAi; put: (next: AiLeadState) => void; again: () => void } {
-  const [ai, setAi] = useState<ChatAi>(undefined);
+): {
+  ai: ChatAi;
+  /** It was read for the words that stand there now: only then does a ready
+   *  answer stand for them. */
+  fits: boolean;
+  put: (next: AiLeadState) => void;
+  again: () => void;
+} {
+  const [read, setRead] = useState<{ ai: ChatAi; newest?: string | null }>({
+    ai: undefined,
+  });
+  const { ai } = read;
   const [round, setRound] = useState(0);
   const stamp = useTurnStamp(leadId ?? "", channel);
   const known = useRef<string | null>(null);
@@ -55,21 +65,27 @@ export function useChatAi(
     if (!leadId) return;
     const mine = ++asked.current;
     leadAi(leadId).then(
-      (state) => mine === asked.current && setAi(usable(state)),
+      (state) =>
+        mine === asked.current && setRead({ ai: usable(state), newest }),
       // A bad line keeps what stands there; nothing yet: no line at all.
-      () => mine === asked.current && setAi((now) => now ?? null),
+      () =>
+        mine === asked.current &&
+        setRead((now) => (now.ai === undefined ? { ai: null, newest } : now)),
     );
     return () => {
       if (mine === asked.current) asked.current += 1;
     };
   }, [leadId, channel, newest, round]);
 
-  const put = useCallback((next: AiLeadState) => {
-    asked.current += 1;
-    setAi(usable(next));
-  }, []);
+  const put = useCallback(
+    (next: AiLeadState) => {
+      asked.current += 1;
+      setRead({ ai: usable(next), newest });
+    },
+    [newest],
+  );
   const again = useCallback(() => setRound((value) => value + 1), []);
-  return { ai, put, again };
+  return { ai, fits: read.newest === newest, put, again };
 }
 
 /** The chat's own AI may write here: on, with something to answer from. */

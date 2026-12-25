@@ -46,19 +46,28 @@ from ac_platform.lead_desk.ai_replies import (
     brain,
     gate,
     here,
+    offers,
     rules,
     runner,
     service,
     turns,
 )
 from ac_platform.lead_desk.ai_replies.turns import (
+    EndedView,
     FollowUpView,
     MeanwhileView,
+    OfferView,
     ReadyView,
     TurnView,
 )
-from ac_platform.lead_desk.models import Lead, LeadAiReply, LeadDeskSettings
+from ac_platform.lead_desk.models import (
+    Lead,
+    LeadAiReply,
+    LeadDeskSettings,
+    LeadWhatsAppMessage,
+)
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer, person_name
+from ac_platform.lead_desk.whatsapp import things
 from ac_platform.tenancy.models import Membership, Organisation
 
 PRIVATE = {"Cache-Control": "private, no-store", "Vary": "Cookie"}
@@ -87,6 +96,7 @@ WORDS: dict[str, str] = {
     "private": "It's about health or the law.",
     "papers": "It's about ID papers.",
     "switched": "AI answers were switched off.",
+    brain.THANKS: "They only said thanks or ok. No reply is needed.",
 }
 DraftStatus = Literal["queued", "drafted", "handoff", "paused", "failed"]
 _STATUS: dict[str, DraftStatus] = {
@@ -122,6 +132,9 @@ class AiSettingsCommand(_Command):
     about: str = Field(default="", max_length=rules.MAX_TEXT)
     offerings: str = Field(default="", max_length=rules.MAX_TEXT)
     faqs: list[Faq] = Field(default_factory=list, max_length=rules.MAX_FAQS)
+    # The questions this page opened with: an answer added from the shelf (``things.answer``)
+    # since then stays.
+    faqs_were: list[Faq] | None = Field(default=None, alias="faqsWere", max_length=rules.MAX_FAQS)
     notes: str = Field(default="", max_length=rules.MAX_TEXT)
     # After how many minutes the AI answers again when nobody does: in work hours, and
     # outside them. An older page sends none, and they stay as they are.
@@ -159,8 +172,13 @@ class LeadAiView(BaseModel):
     # The answer that stands ready, by channel; a follow-up they asked for; what the AI did
     # since this person was last here.
     ready_now: dict[str, ReadyView] = Field(default_factory=dict, alias="readyNow")
+    # The same with what goes along (a thing, buttons). An answer that says little without its
+    # thing stands here only, so that no older page sends the words alone.
+    offers: dict[str, OfferView] = Field(default_factory=dict)
     follow_up: dict[str, FollowUpView] = Field(default_factory=dict, alias="followUp")
     meanwhile: dict[str, MeanwhileView] = Field(default_factory=dict)
+    # Where the AI looked at the newest message and wrote no draft.
+    ended: dict[str, EndedView] = Field(default_factory=dict)
     mode: str
     channels: list[str]
     ready: bool
@@ -172,6 +190,8 @@ class LeadAiView(BaseModel):
 class DraftCommand(_Command):
     channel: Channel
     account_id: UUID | None = Field(default=None, alias="accountId")
+    # This page shows what goes along with a draft.
+    things: bool = False
 
 
 class TurnCommand(_Command):
@@ -227,29 +247,70 @@ class DraftView(BaseModel):
     handoff: bool  # a person should answer (or no draft is coming)
     reason: str | None = None
     words: str
+    offer: OfferView | None = None
+    # Nothing was asked now: this is what the AI found about the message before.
+    earlier: bool = False
 
 
-def draft_view(row: LeadAiReply, *, enabled: bool) -> DraftView:
+def _why(status: DraftStatus, reason: str | None) -> str:
+    if status == "failed":
+        return WORDS["failed"]
+    if status == "paused":
+        return WORDS["off" if reason == "off" else "budget"]
+    return WORDS.get(reason or "", WORDS["unsure"]) if status == "handoff" else ""
+
+
+def ended_view(row: LeadAiReply | None) -> EndedView | None:
+    status = _STATUS.get(row.outcome) if row is not None else None
+    if row is None or row.message_id is None or status in (None, "queued", "drafted"):
+        return None
+    return EndedView(
+        message_id=row.message_id, status=status, reason=row.reason, words=_why(status, row.reason)
+    )
+
+
+def draft_view(
+    row: LeadAiReply,
+    *,
+    enabled: bool,
+    shown: offers.Shown | None = None,
+    gone: bool = False,
+    earlier: bool = False,
+) -> DraftView:
+    """``shown``: what goes along with it; ``gone``: that isn't ready any more, and the words
+    speak of it."""
     status = _STATUS.get(row.outcome, "failed")
     reason = row.reason
+    if gone and status == "drafted":
+        status, reason = "handoff", "blocked_reply"
     if status == "queued" and not enabled:
         status, reason = "paused", "off"
-    if status == "failed":
-        words = WORDS["failed"]
-    elif status == "paused":
-        words = WORDS["off" if reason == "off" else "budget"]
-    elif status == "handoff":
-        words = WORDS.get(reason or "", WORDS["unsure"])
-    else:
-        words = ""
     return DraftView(
         reply_id=row.id,
         status=status,
         draft=row.draft if status == "drafted" else None,
         handoff=status not in ("queued", "drafted"),
         reason=None if status in ("queued", "drafted") else reason,
-        words=words,
+        words=_why(status, reason),
+        earlier=earlier,
+        offer=turns.offer_view(row.message_id, row.draft, True, shown)
+        if status == "drafted"
+        and row.message_id is not None
+        and row.draft
+        and shown is not None
+        and (shown.thing or shown.buttons)
+        else None,
     )
+
+
+async def along(desk: LeadDesk, row: LeadAiReply) -> tuple[offers.Shown | None, bool]:
+    """What goes along with this draft as the shelf has it now; True: it is gone."""
+    offer = offers.load(row.sample)
+    if not offer or row.outcome != "drafted" or row.channel != "whatsapp":
+        return None, False
+    asked = await desk.db.get(LeadWhatsAppMessage, row.message_id) if row.message_id else None
+    shown = offers.shown(offer, await things.shelf(desk), asked.body if asked else None)
+    return shown, shown is None
 
 
 def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
@@ -368,6 +429,11 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
             desk._require_manager()
             row = await desk.db.get(LeadDeskSettings, desk.tenant_id, with_for_update=True)
             before = rules.read((row.config if row else None) or {})
+            faqs = tuple((faq.question, faq.answer) for faq in command.faqs)
+            faqs = tuple(one for one in faqs if all(one))
+            if command.faqs_were is not None:
+                were = tuple((faq.question, faq.answer) for faq in command.faqs_were)
+                faqs = things.merged(before.faqs, were, faqs)
             value = rules.Settings(
                 mode=command.mode,
                 channels=tuple(dict.fromkeys(command.channels)),
@@ -375,11 +441,7 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
                 business_name=command.business_name,
                 about=command.about,
                 offerings=command.offerings,
-                faqs=tuple(
-                    (faq.question, faq.answer)
-                    for faq in command.faqs
-                    if faq.question and faq.answer
-                ),
+                faqs=faqs,
                 notes=command.notes,
                 back_in=command.back_in or before.back_in,
                 back_out=command.back_out or before.back_out,
@@ -410,15 +472,24 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
                 stands[(lead.id, channel)] = await gate.turn(desk.db, lead, channel, now)
         seen = await turns.views(desk.db, stands, desk.viewer.person_id)
         ready: dict[str, ReadyView] = {}
+        along_with: dict[str, OfferView] = {}
         plans: dict[str, FollowUpView] = {}
         away: dict[str, MeanwhileView] = {}
+        over: dict[str, EndedView] = {}
         for (_, channel), turn in stands.items():
             if available and turn.state in ("person", "waiting_for_person"):
                 found = await service.ready_now(desk.db, lead, channel, turn, now=now)
-                if found is not None:
+                if found is not None and found.shown is not None:
+                    along_with[channel] = turns.offer_view(
+                        found.message_id, found.text, found.by_ai, found.shown
+                    )
+                if found is not None and found.alone:
                     ready[channel] = ReadyView(
                         message_id=found.message_id, text=found.text, by_ai=found.by_ai
                     )
+                last = ended_view(await service.ended(desk.db, channel, turn.newest_id))
+                if last is not None:
+                    over[channel] = last
             plan = await turns.follow_up(desk.db, lead, channel, now)
             if plan is not None:
                 plans[channel] = plan
@@ -428,8 +499,10 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
         return LeadAiView(
             turns={channel: shown for (_, channel), shown in seen.items()},
             ready_now=ready,
+            offers=along_with,
             follow_up=plans,
             meanwhile=away,
+            ended=over,
             mode=value.mode,
             channels=list(value.channels),
             ready=value.has_profile,
@@ -550,9 +623,13 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
                 raise DeskError(409, "AI replies are off. A manager turns them on in Settings.")
             if command.channel not in ready.settings.channels:
                 raise DeskError(409, "AI replies are off for this channel.")
+            if not command.things:
+                ready.shelf = None
             again = await service.drafted_before(desk.db, ready.channel, ready.last_in_id)
             settled = None if again else await service.ready_draft(desk.db, ready)
             settled = settled or service.decide(ready)
+            earlier = None if settled else await service.found_before(desk.db, ready)
+            settled = settled or earlier
             if settled is None and paused:
                 settled = service.Outcome("paused", "budget")
             row = service.audit(
@@ -564,13 +641,18 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
             )
             if settled is not None:
                 row.settled_at = desk.now
+            elif command.things:
+                row.sample = "{}"  # the runner may put something along with it
             desk.db.add(row)
             if row.outcome == "opted_out":
                 await service.record_stop(
                     service.system_desk(desk.db, lead, desk.now), lead, command.channel
                 )
             await desk.db.flush()
-            return draft_view(row, enabled=True)
+            shown, gone = await along(desk, row)
+            return draft_view(
+                row, enabled=True, shown=shown, gone=gone, earlier=earlier is not None
+            )
 
     @router.get(
         "/leads/{lead_id}/ai-draft/{reply_id}",
@@ -592,7 +674,8 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
             ):
                 raise DeskError(404, "That draft isn't here.")
             available, _ = await switch(desk.db, desk.tenant_id)
-            return draft_view(row, enabled=available)
+            shown, gone = await along(desk, row)
+            return draft_view(row, enabled=available, shown=shown, gone=gone)
 
     @router.post("/ai-replies/try", response_model=DraftView, response_model_by_alias=True)
     async def ai_try(command: TryCommand, request: Request, response: Response) -> DraftView:

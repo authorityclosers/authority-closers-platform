@@ -8,6 +8,8 @@ vi.mock("../notice-center", async (original) => ({
   notify,
 }));
 
+import oneStyles from "../ui/one/one.module.css";
+import styles from "./chats.module.css";
 import { resetOutbox } from "./outbox";
 import { ThreadView } from "./thread-view";
 
@@ -317,6 +319,14 @@ it("slides a long name in the header instead of cutting it", async () => {
   const name = host.querySelector("header strong")!;
   expect(name.textContent).toBe(LONG);
   expect(name.querySelector("span > span")!.textContent).toBe(LONG);
+  // The one that slides on every phone width, held sideways too.
+  expect(name.firstElementChild!.className).toBe(oneStyles.slide);
+  expect(host.querySelector("header small")!.firstElementChild!.className).toBe(
+    oneStyles.slide,
+  );
+  // Both lines have the header's soft edges.
+  expect(name.className).toBe(styles.headSlides);
+  expect(host.querySelector("header small")!.className).toBe(styles.headSlides);
 });
 
 it("answers one message; refused, it stays with the reason and goes again once", async () => {

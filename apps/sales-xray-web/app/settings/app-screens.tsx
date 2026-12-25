@@ -48,6 +48,7 @@ import {
 } from "react";
 
 import { BRANDS } from "../brands/brand-registry";
+import { useManagesChats } from "../chats/chats-skeleton";
 import { useAppConnect, type ConnectOutcome } from "../leads/app-connect";
 import {
   keywordList,
@@ -132,6 +133,7 @@ import {
 } from "./phone-rows";
 import { LimitLine, MonthlyLimit } from "./whatsapp-limit";
 import { MissedLeads, MissedRow } from "./whatsapp-missed";
+import { ThingsRow, ThingsToSend } from "./whatsapp-things";
 import styles from "./app-screens.module.css";
 
 /* ---------- Small parts ---------- */
@@ -720,6 +722,7 @@ function WhatsAppParts({ app }: { app: AppHealth }) {
         sub={repliesHeld(number) ?? repliesWords(number.autoReplies)}
         href={`${at}/replies`}
       />
+      <ThingsRow />
       <PhoneLink
         icon={Layers}
         tone="company"
@@ -2023,6 +2026,7 @@ function ChatPart({ part }: { part: string }) {
 
 function OneScreen({ app: key, part }: { app: AppKey; part: string | null }) {
   const { value: health, failed, refused, again } = useHealth();
+  const manages = useManagesChats() === true;
   // Back from WhatsApp's or Facebook's sign-in in the phone's browser.
   const finished = (card: string) => (outcome: ConnectOutcome) => {
     const notice = appReturnNotice(outcomeSearch(card, outcome), card);
@@ -2031,13 +2035,22 @@ function OneScreen({ app: key, part }: { app: AppKey; part: string | null }) {
   };
   useAppConnect("whatsapp", finished("whatsapp"));
   useAppConnect("messaging", finished("messenger"));
+  // A manager fills this one, whoever connected the number.
+  if (key === "whatsapp" && part === "things") return <ThingsToSend />;
   if (refused)
     return (
-      <Empty
-        icon={Lock}
-        title="Owners and admins connect apps"
-        text="Ask an owner or admin of your organisation to connect it."
-      />
+      <>
+        <Empty
+          icon={Lock}
+          title="Owners and admins connect apps"
+          text="Ask an owner or admin of your organisation to connect it."
+        />
+        {key === "whatsapp" && manages ? (
+          <PhoneRows name="WhatsApp settings">
+            <ThingsRow />
+          </PhoneRows>
+        ) : null}
+      </>
     );
   if (part && part !== "test")
     return key === "whatsapp" ? (

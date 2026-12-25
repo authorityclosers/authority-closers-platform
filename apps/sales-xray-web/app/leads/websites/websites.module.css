@@ -61,7 +61,7 @@
 
 .siteIcon[data-tone="live"] {
   background: var(--sx-accent-soft);
-  color: var(--sx-accent);
+  color: var(--sx-accent-words, var(--sx-accent));
 }
 
 .siteIcon[data-tone="waiting"] {
@@ -149,7 +149,7 @@
   height: 24px;
   border-radius: var(--sx-radius-pill);
   background: var(--sx-accent-soft);
-  color: var(--sx-accent);
+  color: var(--sx-accent-words, var(--sx-accent));
   font-size: var(--sx-text-xs);
   font-weight: 700;
 }
@@ -283,7 +283,7 @@
 .way[aria-checked="true"] {
   border-color: var(--sx-accent);
   background: var(--sx-accent-soft);
-  color: var(--sx-accent);
+  color: var(--sx-accent-words, var(--sx-accent));
 }
 
 .way[aria-checked="true"] {

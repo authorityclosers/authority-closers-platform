@@ -19,6 +19,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import logging
 import os
 import re
 import secrets
@@ -31,6 +32,8 @@ import httpx
 
 from ac_platform.lead_desk import outbound
 from ac_platform.lead_desk.connectors import meta
+
+log = logging.getLogger(__name__)
 
 GRAPH: Final[str] = "https://graph.facebook.com"
 WINDOW: Final[timedelta] = timedelta(hours=24)
@@ -445,13 +448,32 @@ def _order(order: Any) -> tuple[str | None, dict[str, Any]]:
     return words[:TEXT_LIMIT] or None, {ASIDE: ORDER}
 
 
-def _unshown(message: Mapping[str, Any], raw_kind: str) -> tuple[None, dict[str, Any]]:
-    """What this app can't show: the name Meta gives it, when it gives one. A poll is a
-    message of theirs; what has no name, or is a change of another message, is none."""
+def _named(message: Mapping[str, Any], raw_kind: str) -> str:
+    """The name Meta gives what it doesn't pass on, or "unknown"."""
     part = message.get("unsupported")
     named = part.get("type") if isinstance(part, Mapping) else None
     name = str(named or raw_kind)
-    name = name if re.fullmatch(r"[a-z][a-z_]{0,39}", name) else "unknown"
+    return name if re.fullmatch(r"[a-z][a-z_]{0,39}", name) else "unknown"
+
+
+def took_back(name: Any) -> bool:
+    """Meta's name says that they deleted a message."""
+    return re.search(r"revoke|delet", str(name or "")) is not None
+
+
+def _fields(message: Mapping[str, Any]) -> str:
+    """The names of an event's fields, one level deep: never what stands in them."""
+    names: set[str] = set()
+    for key, value in message.items():
+        inner = [f"{key}.{one}" for one in value] if isinstance(value, Mapping) else []
+        names.update(inner or [str(key)])
+    return ", ".join(sorted(n for n in names if re.fullmatch(r"[a-z_]{1,40}(\.[a-z_]{1,40})?", n)))
+
+
+def _unshown(message: Mapping[str, Any], raw_kind: str) -> tuple[None, dict[str, Any]]:
+    """What this app can't show: the name Meta gives it, when it gives one. A poll is a
+    message of theirs; what has no name, or is a change of another message, is none."""
+    name = _named(message, raw_kind)
     if name in ("unsupported", "unknown") or re.search(r"edit|revoke|delet|protocol|welcome", name):
         return None, {ASIDE: UNSHOWN, TYPE: name}
     return None, {TYPE: name}
@@ -481,6 +503,11 @@ def _change(
     part = message.get(raw_kind)
     part = part if isinstance(part, Mapping) else {}
     target = str(part.get("original_message_id") or "")[:200]
+    if not target and raw_kind == "revoke":
+        # Never ``context``: that is the message the deleted one answered.
+        inside = message.get("unsupported")
+        inside = inside if isinstance(inside, Mapping) else {}
+        target = str(inside.get("original_message_id") or "")[:200]
     if not target:
         return None
     if raw_kind == "revoke":
@@ -675,11 +702,16 @@ def _keep(
     if found is None:
         return
     raw_kind = str(message.get("type") or "")
+    if raw_kind not in KINDS and took_back(_named(message, raw_kind)):
+        # Also when it comes as one Meta doesn't pass on.
+        raw_kind = "revoke"
     if raw_kind in ("edit", "revoke"):
         change = _change(found.phone_number_id, message, raw_kind, direction, found)
         if change is not None:
             out.changes.append(change)
             return
+        if raw_kind == "revoke":
+            log.info("whatsapp delete that names no message, its fields: %s", _fields(message))
     into.append(found)
 
 
@@ -930,9 +962,17 @@ class Cloud:
         )
 
     async def send_text(
-        self, phone_number_id: str, token: str, *, to: str, body: str, context: str | None = None
+        self,
+        phone_number_id: str,
+        token: str,
+        *,
+        to: str,
+        body: str,
+        context: str | None = None,
+        preview: bool = False,
     ) -> str:
-        """``context`` is the message this one answers (Meta's id)."""
+        """``context`` is the message this one answers (Meta's id); ``preview`` shows the page a
+        link in the words leads to."""
         reply = await self._call(
             "POST",
             f"{phone_number_id}/messages",
@@ -942,7 +982,7 @@ class Cloud:
                 "recipient_type": "individual",
                 "to": to,
                 "type": "text",
-                "text": {"preview_url": False, "body": body[:TEXT_LIMIT]},
+                "text": {"preview_url": preview, "body": body[:TEXT_LIMIT]},
                 **_answers(context),
             },
         )
@@ -1028,6 +1068,88 @@ class Cloud:
                 "to": to,
                 "type": kind,
                 kind: part,
+                **_answers(context),
+            },
+        )
+        return _wamid(reply)
+
+    async def send_interactive(
+        self,
+        phone_number_id: str,
+        token: str,
+        *,
+        to: str,
+        body: str,
+        options: Mapping[str, Any],
+        header: Mapping[str, str] | None = None,
+        context: str | None = None,
+    ) -> str:
+        """Words with answers to tap (``things.options``): up to three buttons, under a file
+        when ``header`` names one ({"kind", "id", "filename"}), or a list that opens."""
+        items = options["items"]
+        about: dict[str, Any] = {"body": {"text": body}}
+        if options.get("open"):
+            rows = [
+                {
+                    "id": item["id"],
+                    "title": item["title"],
+                    **({"description": item["line"]} if item.get("line") else {}),
+                }
+                for item in items
+            ]
+            about |= {
+                "type": "list",
+                "action": {"button": options["open"], "sections": [{"rows": rows}]},
+            }
+        else:
+            about |= {
+                "type": "button",
+                "action": {
+                    "buttons": [
+                        {"type": "reply", "reply": {"id": item["id"], "title": item["title"]}}
+                        for item in items
+                    ]
+                },
+            }
+            if header:
+                kind = header["kind"]
+                part = {"id": header["id"]}
+                if kind == "document" and header.get("filename"):
+                    part["filename"] = header["filename"]
+                about["header"] = {"type": kind, kind: part}
+        return await self._message(phone_number_id, token, to, "interactive", about, context)
+
+    async def send_location(
+        self,
+        phone_number_id: str,
+        token: str,
+        *,
+        to: str,
+        place: Mapping[str, Any],
+        context: str | None = None,
+    ) -> str:
+        """A pin on the map: {"latitude", "longitude", "name"?, "address"?}."""
+        return await self._message(phone_number_id, token, to, "location", dict(place), context)
+
+    async def _message(
+        self,
+        phone_number_id: str,
+        token: str,
+        to: str,
+        kind: str,
+        part: Mapping[str, Any],
+        context: str | None,
+    ) -> str:
+        reply = await self._call(
+            "POST",
+            f"{phone_number_id}/messages",
+            token=token,
+            json={
+                "messaging_product": "whatsapp",
+                "recipient_type": "individual",
+                "to": to,
+                "type": kind,
+                kind: dict(part),
                 **_answers(context),
             },
         )

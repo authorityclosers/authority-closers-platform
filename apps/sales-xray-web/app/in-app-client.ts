@@ -40,6 +40,20 @@ export function useIPhoneApp(): boolean {
   return useSyncExternalStore(subscribeNothing, readIPhoneApp, () => false);
 }
 
+function readOnComputer(): boolean {
+  const { userAgent, maxTouchPoints } = navigator;
+  if (readInApp() || /Android|iPhone|iPad|iPod|Mobile/.test(userAgent))
+    return false;
+  // An iPad's browser calls itself a Mac; no Mac has a touch screen.
+  return !(/Macintosh/.test(userAgent) && maxTouchPoints > 1);
+}
+
+/** True in a browser on a computer, whatever its window's width. The server
+ *  render counts as one: only a computer's page shows the words that ask. */
+export function useOnComputer(): boolean {
+  return useSyncExternalStore(subscribeNothing, readOnComputer, () => true);
+}
+
 /**
  * The app's own list of calls recorded on the phone, when this build of the
  * app offers it; null on the website and in older builds.

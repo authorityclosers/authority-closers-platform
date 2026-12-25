@@ -28,6 +28,7 @@ import {
   type ChatThread,
   type ThreadAddress,
 } from "./chats-client";
+import { asList, OPEN_WORDS, type Choice } from "./things-client";
 
 export type Outgoing = {
   /** The send's own id: every try carries it. */
@@ -60,6 +61,13 @@ export type Outgoing = {
   seenId?: string;
   /** The answer that stood ready, sent as it was. */
   ready?: boolean;
+  /** A thing of the shelf (things-client.ts) as it stood on the screen, with
+   *  answers to tap; `text` holds the words alone, `shows` the whole message. */
+  thing?: string;
+  mark?: string;
+  options?: Choice[];
+  shows?: string;
+  place?: ChatMessage["place"];
   /** The server's failed message this sends once more, in its place. */
   again?: string;
   /** The same, where the server can't do that: its words go as a new one. */
@@ -103,6 +111,9 @@ export const STALE_MS = 60 * 60 * 1000;
 const FORGET_MS = 7 * 24 * 60 * 60 * 1000;
 const KEEP_PREVIEWS = 12;
 const PAUSES_MS = [3_000, 8_000, 20_000, 45_000, 60_000];
+/** What the server says of a thing that isn't as it was on the screen: the same
+ *  message again can't go. */
+const CHANGED = /Look at it again|Pick something else|on your list any more/;
 /** A server that keeps breaking on one message: say so, don't try for ever. */
 const MOST_TRIES = 6;
 
@@ -457,6 +468,7 @@ async function attempt(entry: Outgoing): Promise<"done" | "later" | "offline"> {
         limits: heldByLimits(reason),
         useless:
           (!!entry.upload && [413, 415, 422].includes(status)) ||
+          CHANGED.test((reason as LeadsError).message) ||
           noWhatsApp((reason as LeadsError).message),
       });
       return "later";
@@ -530,6 +542,21 @@ function go(entry: Outgoing, signal: AbortSignal): Promise<ChatDetail | null> {
         sending,
       );
     }
+    if (entry.thing || entry.options?.length)
+      return sendOnWhatsApp(
+        to,
+        {
+          text,
+          thing: entry.thing,
+          mark: entry.mark,
+          options: entry.options,
+          opens: asList(entry.options ?? []) ? OPEN_WORDS : undefined,
+          replyToId,
+          numberId,
+          ...seen,
+        },
+        sending,
+      );
     return sendOnWhatsApp(
       to,
       {
@@ -586,13 +613,16 @@ export function asMessage(entry: Outgoing): ChatMessage {
     commandId: entry.id,
     direction: "out",
     kind: entry.kind,
-    text: entry.text || null,
+    text: (entry.shows ?? entry.text) || null,
     template: entry.template?.name ?? null,
     status: entry.state === "failed" ? "failed" : "queued",
     error: entry.error ?? null,
     at: entry.at,
     replyTo: entry.replyTo ?? null,
     filename: entry.filename ?? null,
+    place: entry.place ?? null,
+    options: entry.options,
+    opens: asList(entry.options ?? []) ? OPEN_WORDS : null,
     localUrl: previews.get(entry.id),
     local: {
       id: entry.id,
@@ -630,7 +660,8 @@ export function withOutgoing(thread: ChatThread, mine: Outgoing[]): ChatThread {
   return {
     ...thread,
     lastKind: entry.kind,
-    lastText: entry.text || (entry.again ? thread.lastText : null),
+    lastText:
+      (entry.shows ?? entry.text) || (entry.again ? thread.lastText : null),
     lastDirection: "out",
     lastStatus: failed ? "failed" : "queued",
     lastError: entry.error ?? null,
