@@ -28,7 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ac_platform.lead_desk import hours as work_hours
 from ac_platform.lead_desk import merging, outreach
 from ac_platform.lead_desk.ai_replies import admin_settings, brain, rules
-from ac_platform.lead_desk.ai_replies.brain import DONE, KEEP, LINE, TURN, Turn
+from ac_platform.lead_desk.ai_replies.brain import DONE, KEEP, LINE, TURN, WHY, Turn
 from ac_platform.lead_desk.models import (
     Lead,
     LeadAiReply,
@@ -205,6 +205,15 @@ def _line(
     if keep:
         data[KEEP] = True
     desk._event(lead, LINE, data, actor=desk.viewer.person_id)
+
+
+def stays(db: AsyncSession, lead: Lead, channel: str, why: str, *, now: datetime) -> None:
+    """An answered message became a complaint or a wish for a person: the chat stays with people
+    until somebody gives it back, as after any other."""
+    words = "They changed a message: a person answers here"
+    data = {TURN: "person", WHY: why, "channel": channel}
+    note = f"{words} ({CHANNEL_WORDS.get(channel, channel)})"
+    _desk(db, lead, now)._event(lead, LINE, {**data, "note": note}, actor=None)
 
 
 async def hand(

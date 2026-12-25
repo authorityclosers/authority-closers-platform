@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.lead_desk import bell
 from ac_platform.lead_desk import hours as work_hours
-from ac_platform.lead_desk.models import Lead, LeadAiReply
+from ac_platform.lead_desk.models import Lead, LeadAiReply, LeadWhatsAppMessage
 from ac_platform.product_updates.models import Notification
 from ac_platform.tenancy.models import Membership
 
@@ -59,10 +59,18 @@ WORDS: Final[dict[str, str]] = {
     "switched": "AI answers were switched off while they waited. The draft is in the chat.",
     "order": "They sent an order. Please answer them yourself.",
     "form": "They filled in a form. Please answer them yourself.",
+    "changed": "They changed a message after it was answered. Please read it again.",
     "no_number": "WhatsApp hides this number. Add their phone number to reply.",
 }
 # Told even when another line about this lead went out today.
-BY_ITSELF: Final[tuple[str, ...]] = ("complaint", "human", "payment")
+BY_ITSELF: Final[tuple[str, ...]] = ("complaint", "human", "payment", "changed")
+# Their stop came with a change of an earlier message: they wrote nothing since.
+STOPPED: Final = "They asked to stop messages."
+CHANGED: Final[dict[str, str]] = {
+    "complaint": "They changed a message. It sounds like a complaint.",
+    "human": "They changed a message. They ask for a person.",
+    "payment": "They changed a message. They write about a payment.",
+}
 UNSURE: Final = "AI wasn't sure of the answer. Please answer them yourself."
 NOT_SENT: Final = "The AI's answer didn't go. Please answer them yourself."
 CONFIRM: Final = "They asked for a time. AI answered; please confirm the time with them."
@@ -128,12 +136,34 @@ async def tell(
     db: AsyncSession, lead: Lead, row: LeadAiReply, *, sort: str, body: str, now: datetime
 ) -> int:
     """One line about this lead for its seller, or for the people who manage the leads."""
-    day = row.created_at.astimezone(work_hours.IST).date().isoformat()
+    return await _tell(db, lead, row.channel, row.created_at, sort=sort, body=body, now=now)
+
+
+async def changed(
+    db: AsyncSession, lead: Lead, channel: str, why: str | None, *, now: datetime
+) -> int:
+    """They changed a message that was answered: once a day, however often they do it."""
+    sort = why if why in CHANGED else "changed"
+    body = CHANGED.get(sort, WORDS["changed"])
+    return await _tell(db, lead, channel, now, sort=sort, body=body, now=now)
+
+
+async def _tell(
+    db: AsyncSession,
+    lead: Lead,
+    channel: str,
+    at: datetime,
+    *,
+    sort: str,
+    body: str,
+    now: datetime,
+) -> int:
+    day = at.astimezone(work_hours.IST).date().isoformat()
     return await _add(
         db,
         await _people(db, lead.tenant_id, lead.owner_person_id),
         lead.tenant_id,
-        key=f"{DEDUPE}{lead.id}:{row.channel}:{sort}:{day}",
+        key=f"{DEDUPE}{lead.id}:{channel}:{sort}:{day}",
         title=f"{lead.name[:120]} needs you",
         body=body,
         href=bell.link(lead.id),
@@ -144,7 +174,21 @@ async def tell(
 async def handed_over(db: AsyncSession, lead: Lead, row: LeadAiReply, now: datetime) -> int:
     why = row.reason or ""
     sort = why if why in BY_ITSELF else "handoff"
-    return await tell(db, lead, row, sort=sort, body=WORDS.get(why, UNSURE), now=now)
+    body = WORDS.get(why, UNSURE)
+    if why == "opt_out" and await _wrote_nothing_since(db, lead, row):
+        body = STOPPED
+    return await tell(db, lead, row, sort=sort, body=body, now=now)
+
+
+async def _wrote_nothing_since(db: AsyncSession, lead: Lead, row: LeadAiReply) -> bool:
+    """Their stop came after the newest message: written into one from before."""
+    from ac_platform.lead_desk.whatsapp import inbox as whatsapp
+
+    if row.channel != "whatsapp" or row.message_id is None:
+        return False
+    message = await db.get(LeadWhatsAppMessage, row.message_id)
+    stopped = await whatsapp.stopped_at(db, lead)
+    return message is not None and stopped is not None and stopped > message.created_at
 
 
 async def confirm_time(db: AsyncSession, lead: Lead, row: LeadAiReply, now: datetime) -> int:

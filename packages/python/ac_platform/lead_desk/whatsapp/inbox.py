@@ -46,7 +46,6 @@ from ac_platform.lead_desk import hours as work_hours
 from ac_platform.lead_desk import merging, outreach
 from ac_platform.lead_desk.models import (
     Lead,
-    LeadAiReply,
     LeadEvent,
     LeadWhatsAppCampaign,
     LeadWhatsAppCampaignMessage,
@@ -554,29 +553,8 @@ async def _change(
     kept[BEFORE] = [*(kept.get(BEFORE) or []), message.body][-10:]
     kept[DELETED if change.deleted else EDITED] = at
     message.media, message.body = kept, change.body
-    if message.direction == "in" and not change.deleted:
-        await _answer_again(db, message)
     await db.flush()
     return message, True
-
-
-async def _answer_again(db: AsyncSession, message: LeadWhatsAppMessage) -> None:
-    """They changed their words: what the AI wrote for the old ones never goes. An answer that
-    hasn't left is asked for again; a draft that stood ready is taken away."""
-    rows = await db.scalars(
-        select(LeadAiReply)
-        .where(
-            LeadAiReply.channel == "whatsapp",
-            LeadAiReply.message_id == message.id,
-            LeadAiReply.requested_by_person_id.is_(None),
-        )
-        .with_for_update()
-    )
-    for row in rows.all():
-        if row.outcome == "drafted" and row.settled_at is None:
-            row.outcome, row.reason = "queued", None
-        if row.outcome != "sent":
-            row.draft = None
 
 
 STOPPED_OFFERS: Final[str] = "They stopped our offers on WhatsApp"
@@ -625,6 +603,8 @@ async def _record_no(
 
 async def receive(db: AsyncSession, delivery: cloud.Delivery, *, now: datetime) -> Received:
     """File one webhook delivery (the caller commits)."""
+    from ac_platform.lead_desk.ai_replies import changed as answers_changed
+
     out = Received()
     by_number: dict[str, LeadWhatsAppNumber | None] = {}
 
@@ -763,11 +743,17 @@ async def receive(db: AsyncSession, delivery: cloud.Delivery, *, now: datetime) 
             lead = await db.get(Lead, changed.lead_id)
             lead = await merging.live(db, lead) if lead is not None else None
         out.changes += new
-        if new and lead is not None and words and change.direction == "in":
+        if not new or lead is None or change.direction != "in":
+            continue
+        prepared = await answers_changed.hold(db, lead, changed) if changed is not None else []
+        if words:
             # A stop written into an earlier message is a stop.
             if await _stop_word(db, row, lead, words, now=now, wa_id=wa):
                 out.stops += 1
             await _heard(db, lead, words, now=now)
+        if changed is not None:
+            before = ((changed.media or {}).get(BEFORE) or [None])[-1]
+            await answers_changed.heard(db, lead, changed, before, prepared, now=now)
     for echo in delivery.echoes:
         # Sent from the WhatsApp Business app on the phone: kept in the chat, never a new
         # lead (the business wrote it, the person didn't).
@@ -1219,27 +1205,41 @@ def _at() -> ColumnElement[datetime]:
 
 
 async def answering(
-    db: AsyncSession, lead: Lead, rows: Sequence[LeadWhatsAppNumber]
+    db: AsyncSession, lead: Lead, rows: Sequence[LeadWhatsAppNumber], now: datetime
 ) -> LeadWhatsAppNumber | None:
     """The connected number an answer goes from: the one their newest message came to. A
-    number connected again has a new row, so it is found by Meta's own id for it."""
+    reaction is none, but it opens Meta's 24 hours: it says the number when no message still
+    does. A number connected again has a new row, so it is found by Meta's own id for it."""
     came_to = await db.scalar(
         select(LeadWhatsAppNumber.phone_number_id)
         .join(LeadWhatsAppMessage, LeadWhatsAppMessage.number_id == LeadWhatsAppNumber.id)
-        .where(await lead_chat_filter(db, lead), LeadWhatsAppMessage.direction == "in")
-        .order_by(_at().desc(), LeadWhatsAppMessage.created_at.desc())
+        .where(
+            await lead_chat_filter(db, lead),
+            LeadWhatsAppMessage.direction == "in",
+            counts.message_came(),
+        )
+        .order_by(
+            (_at() > now - cloud.WINDOW).desc(),
+            (LeadWhatsAppMessage.kind != "reaction").desc(),
+            _at().desc(),
+            LeadWhatsAppMessage.created_at.desc(),
+        )
         .limit(1)
     )
     return next((row for row in rows if row.phone_number_id == came_to), rows[0] if rows else None)
 
 
 async def _picked(
-    db: AsyncSession, lead: Lead, rows: Sequence[LeadWhatsAppNumber], number_id: UUID | None
+    db: AsyncSession,
+    lead: Lead,
+    rows: Sequence[LeadWhatsAppNumber],
+    number_id: UUID | None,
+    now: datetime,
 ) -> LeadWhatsAppNumber | None:
     """The number to send from: the one asked for (also by its row from before it was
     connected again), or the one that answers."""
     if number_id is None:
-        return await answering(db, lead, rows)
+        return await answering(db, lead, rows, now)
     exact = next((row for row in rows if row.id == number_id), None)
     if exact is not None:
         return exact
@@ -1294,7 +1294,7 @@ async def conversation(
     messages = messages[:limit]
     messages.reverse()
     rows = await numbers(desk.db, desk.tenant_id)
-    first = await answering(desk.db, lead, rows)
+    first = await answering(desk.db, lead, rows, desk.now)
     if first is not None:
         rows = [first, *(row for row in rows if row is not first)]
     opted, how = await opt_in_state(
@@ -1694,7 +1694,7 @@ async def send(
     # that number's.
     answer = auto in (None, "ai_reply")
     row = (
-        await _picked(desk.db, lead, rows, number_id)
+        await _picked(desk.db, lead, rows, number_id, desk.now)
         if answer
         else next((r for r in rows if number_id is None or r.id == number_id), None)
     )
@@ -2126,7 +2126,7 @@ async def react(
         return seen
     await outreach.enforce(desk, lead, "whatsapp", "person")
     rows = await numbers(desk.db, desk.tenant_id)
-    row = await _picked(desk.db, lead, rows, target.number_id)
+    row = await _picked(desk.db, lead, rows, target.number_id, desk.now)
     if row is None:
         raise DeskError(409, "Connect this WhatsApp number again to reply.")
     if not cloud.window_open(await _last_inbound(desk.db, lead, row), desk.now):

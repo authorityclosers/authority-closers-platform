@@ -10,11 +10,13 @@ https://developers.facebook.com/docs/whatsapp/cloud-api/guides/send-messages/
 https://developers.facebook.com/docs/whatsapp/flows/guides/receiveflowresponse/
 
 A message they took back did open the 24 hours; it asks nothing any more. An edit of a message
-that is here leaves it where it stands: the same message.
+that is here leaves it where it stands: the same message. Once it was answered, other words
+make it wait again: it carries when they came and which words were answered (``AGAIN``).
 """
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Final
 
 from sqlalchemy import ColumnElement, and_, func
@@ -43,6 +45,25 @@ def for_ai(m: str) -> str:
         f"({m}.media ->> 'aside' IS NULL AND {m}.media ->> 'deleted' IS NULL"
         f" AND LEFT({m}.wa_id, 1) <> '0')"
     )
+
+
+AGAIN: Final = "again"  # {"at": when other words came, "of": the words from before}
+
+
+def again(m: str) -> str:
+    """SQL: when other words than the answered ones came for message ``m``; else NULL."""
+    return f"CAST({m}.media -> '{AGAIN}' ->> 'at' AS timestamptz)"
+
+
+def last_came(m: str) -> str:
+    """SQL: when message ``m``, or other words for it, reached us last."""
+    return f"GREATEST({m}.created_at, {again(m)})"
+
+
+def again_at(message: LeadWhatsAppMessage) -> datetime | None:
+    """``again`` for a message at hand."""
+    mark = (message.media or {}).get(AGAIN)
+    return datetime.fromisoformat(str(mark["at"])) if isinstance(mark, dict) else None
 
 
 def message_came() -> ColumnElement[bool]:

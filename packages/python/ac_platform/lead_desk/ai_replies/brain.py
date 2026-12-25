@@ -14,6 +14,7 @@ handful of queries, whatever their number.
 - What waits is what came in after the last real answer. A first or after-hours text answers
   nothing, nor does a reaction, nor a message that surely never went. What is no message of
   theirs, or was taken back, waits for nobody (``whatsapp/counts.py``).
+- A message they changed after it was answered waits again, for a person only (``changed.py``).
 
 Nothing is kept in memory: a restart or a second server changes nothing.
 """
@@ -45,6 +46,7 @@ Who = Literal["ai", "person"]
 LINE: Final = "suggestion"
 TURN: Final = "ai_turn"  # "person" or "ai", with the line's "channel"
 KEEP: Final = "ai_keep"  # with TURN "person": the AI never comes back by itself
+WHY: Final = "ai_why"  # with TURN "person": one of ``STAYS``, when what they wrote says so
 DONE: Final = "chat_done"  # "No reply needed" for all that came in before the line
 FIXED: Final[tuple[str, ...]] = ("first_reply", "out_of_hours")
 INTERRUPTED: Final = "interrupted"  # whatsapp.INTERRUPTED: it may well have arrived
@@ -73,6 +75,7 @@ ONLY_A_PERSON: Final[tuple[str, ...]] = (
     "no_number",
     "order",
     "form",
+    "changed",
 )
 
 Chat = tuple[UUID, str]  # the lead and the channel
@@ -120,6 +123,9 @@ class Message:
     # an order or a form's answers.
     person: str | None = None
     stop: bool = False  # a tap on a button that says stop, whatever words it shows
+    again: datetime | None = None  # when other words came for it
+    was: str | None = None  # the words from before that
+    changed: bool = False  # the words from before were answered: it waits since ``again``
 
 
 @dataclass(frozen=True, slots=True)
@@ -261,6 +267,8 @@ def decide(facts: Facts, company: Company, now: datetime) -> Turn:
     asked = [m for m in waiting if newest.arrived - m.arrived <= TOPIC_FOR]
     topics = (message.person or rules.for_a_person(message.text) for message in reversed(asked))
     topic = next((found for found in topics if found), None)
+    if topic is None and any(m.changed and not rules.opt_out(m.text) for m in asked):
+        topic = "changed"  # answered once already: the AI writes no second answer by itself
     row = facts.row
     stopped = newest.stop or rules.opt_out(newest.text)
     if stopped or (row is not None and row.outcome == "opted_out"):
@@ -307,7 +315,7 @@ def decide(facts: Facts, company: Company, now: datetime) -> Turn:
 # The line that says "a person will write to you" answers nothing: it counts as a fixed text.
 _MESSAGES = """
     SELECT {lead} AS lead_id, {channel} AS channel, x.id, x.direction, x.kind, x.body,
-           {person} AS person, {stop} AS stop,
+           {person} AS person, {stop} AS stop, {again} AS again, {was} AS was,
            CASE WHEN x.id IN (SELECT id FROM told) THEN 'first_reply' ELSE x.auto END AS auto,
            x.sent_by_person_id AS by_id,
            (x.status <> 'failed' OR x.error_code = 'interrupted') AS went,
@@ -331,6 +339,8 @@ _WHATSAPP = _MESSAGES.format(
     person="CASE WHEN LEFT(x.wa_id, 1) = '0' THEN 'no_number'"
     " WHEN x.media ->> 'aside' IN ('order', 'form') THEN x.media ->> 'aside' END",
     stop=f"(x.media ->> '{cloud.STOPPED}' IS NOT NULL)",
+    again=counts.again("x"),
+    was=f"x.media -> '{counts.AGAIN}' ->> 'of'",
 )
 _SOCIAL = _MESSAGES.format(
     table="lead_desk_social_messages",
@@ -341,6 +351,8 @@ _SOCIAL = _MESSAGES.format(
     counts="TRUE",
     person="CAST(NULL AS text)",
     stop="FALSE",
+    again="CAST(NULL AS timestamptz)",
+    was="CAST(NULL AS text)",
 )
 _READ = f"""
     WITH told AS (
@@ -360,11 +372,12 @@ _READ = f"""
       FROM m WHERE direction = 'out' GROUP BY lead_id, channel
     )
     SELECT c.lead_id, c.channel, s.answered_at, s.wrote_at, s.wrote_by, s.ai_at,
-           m.id, m.kind, m.body, m.at, m.arrived, m.person, m.stop
+           m.id, m.kind, m.body, m.at, m.arrived, m.person, m.stop, m.again, m.was,
+           (m.again IS NOT NULL AND m.arrived <= s.answered_at) AS changed
     FROM (SELECT DISTINCT lead_id, channel FROM m) c
     LEFT JOIN said s ON s.lead_id = c.lead_id AND s.channel = c.channel
     LEFT JOIN m ON m.lead_id = c.lead_id AND m.channel = c.channel AND m.direction = 'in'
-      AND m.arrived > COALESCE(s.answered_at, '-infinity'::timestamptz)
+      AND GREATEST(m.arrived, m.again) > COALESCE(s.answered_at, '-infinity'::timestamptz)
     ORDER BY m.arrived, m.at, m.id
 """  # noqa: S608 - the two statements above, nothing from outside
 
@@ -465,10 +478,11 @@ async def collect(
             if row.ai_at is not None:
                 found.holds.append((row.ai_at, "ai", None, None, False))
         if row.id is not None:
-            found.waiting.append(
-                Message(row.id, row.at, row.arrived, row.body, row.kind, row.person, row.stop)
-            )
+            theirs = Message(row.id, row.at, row.arrived, row.body, row.kind, row.person, row.stop)
+            found.waiting.append(replace(theirs, again=row.again, was=row.was, changed=row.changed))
     await _lines(db, tenant_id, every, facts)
+    for found in facts.values():
+        _changed(found)
     await _replies(db, ids, facts)
     await _owed(db, tenant_id, ids, facts, now)
     await _marks(db, tenant_id, facts)
@@ -477,6 +491,19 @@ async def collect(
         found.touched_at = here.touched(signs, lead_id, channel)
         found.writing = here.writing(signs, lead_id, channel, now)
     return facts, companies
+
+
+def _changed(facts: Facts) -> None:
+    """What they changed after an answer, or after "No reply needed", waits since then."""
+    done = facts.done_at
+    waiting = [
+        replace(one, at=one.again, arrived=one.again, changed=True)
+        if one.again is not None and (one.changed or (done is not None and one.arrived <= done))
+        else one
+        for one in facts.waiting
+    ]
+    if any(one.changed for one in waiting):
+        facts.waiting = sorted(waiting, key=lambda one: (one.arrived, one.at, one.id))
 
 
 async def _lines(
@@ -512,7 +539,9 @@ async def _lines(
         elif data.get(TURN) == "ai":
             found.holds.append((at, "ai", "given", by, False))
         else:
-            found.holds.append((at, "person", "took_over", by, bool(data.get(KEEP))))
+            why = data.get(WHY)
+            why = str(why) if why in STAYS else "took_over"
+            found.holds.append((at, "person", why, by, bool(data.get(KEEP))))
 
 
 async def _replies(db: AsyncSession, ids: Sequence[UUID], facts: dict[Chat, Facts]) -> None:

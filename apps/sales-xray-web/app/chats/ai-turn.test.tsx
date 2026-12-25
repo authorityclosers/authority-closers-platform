@@ -117,6 +117,13 @@ it("says when AI comes back, and one tap keeps the chat", async () => {
   expect(line()?.textContent).toBe("Waiting for youNo reply needed");
 });
 
+it("says that they changed a message that was answered", async () => {
+  await show(state({ who: "ai", state: "waiting_for_person", why: "changed" }));
+  expect(line()?.textContent).toContain(
+    "Waiting for you: they changed a message",
+  );
+});
+
 it("says what waits for a person in every mode, and lets them be done", async () => {
   for (const mode of ["auto", "suggest", "off"] as const) {
     await show(

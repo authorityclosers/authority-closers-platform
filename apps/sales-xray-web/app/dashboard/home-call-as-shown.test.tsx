@@ -33,6 +33,7 @@ vi.mock("../leads/native-phone", async (original) => ({
   },
 }));
 
+import { setAheadScope } from "../leads/leads-client";
 import { setKeptStoreForTests, type KeptStore } from "../shell/kept-data";
 import { resetWrites, sendWrite, setWriteIdentity } from "../sync/write-queue";
 import { WorkspaceAccessContext } from "../workspace-access";
@@ -133,6 +134,8 @@ type Kept = Awaited<ReturnType<KeptStore["all"]>>[number];
 const disk = new Map<string, Kept>();
 const startAgain = () => {
   resetHomeReads();
+  // A lead read ahead lives in memory only: a new start has none.
+  setAheadScope(null);
   setKeptStoreForTests({
     all: async () => [...disk.values()],
     put: async (entry) => {

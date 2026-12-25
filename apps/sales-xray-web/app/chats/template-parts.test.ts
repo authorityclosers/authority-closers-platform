@@ -1,7 +1,7 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, it } from "vitest";
 
-import ready_made from "../../../../tests/fixtures/whatsapp_ready_made.json";
-import talks from "../../../../tests/fixtures/whatsapp_talks.json";
 import { toTemplate } from "../leads/wa-templates/rules";
 import { started, STARTERS } from "../leads/wa-templates/starters";
 import { numbered } from "../leads/wa-templates/blanks";
@@ -15,6 +15,30 @@ import {
   templateLabel,
   templatesFor,
 } from "./template-parts";
+
+// The server's tests read these too. Read, not imported: the website is built
+// without the folder they stand in.
+const shared = <T>(name: string) =>
+  JSON.parse(
+    readFileSync(join(__dirname, "../../../../tests/fixtures", name), "utf8"),
+  ) as T;
+const ready_made = shared<{ key: string; language: string; text: string }[]>(
+  "whatsapp_ready_made.json",
+);
+const talks = shared<
+  {
+    talk: string;
+    fits: Record<string, number>;
+    first: string | null;
+    messages: {
+      way: "in" | "out";
+      hours: number;
+      text?: string;
+      kind?: string;
+      template?: string;
+    }[];
+  }[]
+>("whatsapp_talks.json");
 
 // Fictional templates only.
 const kinds = (text: string) => partsOf(text).map((part) => part.kind);
@@ -241,16 +265,16 @@ it.each(talks.map((each) => [each.talk, each] as const))(
     // What the server says of each (test_whatsapp_moments.py), in three languages.
     const fits: Record<string, number | null> = {
       ...Object.fromEntries(STARTERS.map(({ key }) => [key, null])),
-      ...(each.fits as Record<string, number>),
+      ...each.fits,
     };
     const detail = {
       templates: (["hi", "mr", "en"] as const).flatMap((language) =>
         ready(fits, language),
       ),
       messages: each.messages.map((one) => ({
-        ...talk(one.way as "in" | "out", one.text ?? ""),
-        kind: "kind" in one ? (one.kind as string) : "text",
-        template: "template" in one ? (one.template as string) : null,
+        ...talk(one.way, one.text ?? ""),
+        kind: one.kind ?? "text",
+        template: one.template ?? null,
         at: new Date(Date.now() - one.hours * 3600_000).toISOString(),
       })),
       fill: { business: "Fictional Homes", when: "Monday 4 January, 11:00 am" },
