@@ -6,15 +6,16 @@
 
 import { useEffect, useLayoutEffect, type RefObject } from "react";
 
-/** The room under the last line, and part pixels. */
-const REST_PX = 12;
+/** What is only the room under the last line, and part pixels. */
+const restOf = (box: HTMLElement) =>
+  (parseFloat(getComputedStyle(box).paddingBottom) || 0) + 1;
 
 export function markMore(box: HTMLElement | null) {
   box
     ?.closest("[data-edge]")
     ?.toggleAttribute(
       "data-more",
-      box.scrollHeight - box.scrollTop - box.clientHeight > REST_PX,
+      box.scrollHeight - box.scrollTop - box.clientHeight > restOf(box),
     );
 }
 

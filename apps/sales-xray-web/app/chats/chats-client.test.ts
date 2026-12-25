@@ -426,6 +426,15 @@ it("reads the open chat from the address and ignores anything else", () => {
   expect(openedFromHash("")).toBeNull();
 });
 
+it("opens the chat that was asked for last when the address names two", () => {
+  expect(
+    openedFromHash(`#chat=whatsapp:${LEAD_A}#chat=whatsapp:${LEAD_B}`)?.leadId,
+  ).toBe(LEAD_B);
+  // Nothing after the last "#" is no chat, never the one before it.
+  expect(openedFromHash(`#chat=whatsapp:${LEAD_A}#`)).toBeNull();
+  expect(openedFromHash(`#chat=whatsapp:${LEAD_A}#lead=${LEAD_B}`)).toBeNull();
+});
+
 it("links to one chat and finds it with or without the account", () => {
   expect(chatHref("messenger", LEAD_A)).toBe(`/chats#chat=messenger:${LEAD_A}`);
   expect(chatHref("whatsapp", LEAD_A, ACCOUNT)).toBe(

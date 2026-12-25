@@ -327,3 +327,18 @@ def test_what_they_tapped_waits_for_a_person_where_the_ai_answers_by_itself() ->
     assert decide(Facts(waiting=[stop]), AUTO, NOW).state == "quiet"
     # Where a person sends everything anyway it reads as any other message.
     assert decide(Facts(waiting=[tap]), SUGGEST, NOW).why == "reply"
+
+
+@pytest.mark.parametrize(
+    ("said", "why"),
+    [
+        ("Ok, book a demo", "time"),
+        ("Can I visit on Sunday?", "time"),
+        ("Udya sakali 11 vajta call kara", "time"),
+        ("Demo price kitna hai?", "price"),
+        ("Do you have a brochure?", "reply"),
+    ],
+)
+def test_a_wish_for_a_call_a_visit_or_a_demo_waits_for_a_time(said: str, why: str) -> None:
+    turn = decide(Facts(waiting=[says(said, ago(minutes=1))]), SUGGEST, NOW)
+    assert (turn.state, turn.why) == ("waiting_for_person", why)

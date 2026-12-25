@@ -9,7 +9,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Final, Literal
-from uuid import UUID
+from uuid import UUID, uuid5
 
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, or_, select
@@ -27,7 +27,7 @@ from ac_platform.lead_desk.models import (
     LeadSocialMessage,
     LeadWhatsAppMessage,
 )
-from ac_platform.lead_desk.store import owner_names
+from ac_platform.lead_desk.store import DeskError, LeadDesk, owner_names
 from ac_platform.lead_desk.vocabulary import CLOSED_STAGES
 from ac_platform.lead_desk.whatsapp import counts
 from ac_platform.lead_desk.whatsapp import inbox as whatsapp
@@ -37,6 +37,10 @@ from ac_platform.lead_desk.whatsapp.things_http import ThingView, thing_view
 THIS_LOOK: Final = timedelta(minutes=2)
 LOOK_BACK: Final = timedelta(days=7)
 ASKED_WITHIN: Final = timedelta(days=2)
+# So many of our own last messages are read for a promise.
+OURS_READ: Final = 60
+# The history line that puts a promise away; its value is our message.
+PUT_AWAY: Final = "promise_put_away"
 # A follow-up this near is the one they asked for.
 NEAR: Final = timedelta(minutes=30)
 # Where a company set no work hours.
@@ -104,8 +108,29 @@ class FollowUpView(_View):
     revision: int
     # They named the time, or we told them that they hear from us and they haven't yet.
     why: Literal["asked", "promised"] = "asked"
-    # The follow-up that stands now: this one would take its place.
+    # The follow-up that stands now: this one would take its place. Never for a promise.
     replaces: datetime | None = None
+    # Our message that promised it: with it the promise can be put away.
+    message_id: UUID | None = Field(default=None, alias="messageId")
+
+
+class OwedTask(_View):
+    """The task to set for it, as ``POST /leads/{id}/tasks`` takes it."""
+
+    command_id: UUID = Field(alias="commandId")
+    kind: Literal["whatsapp", "other"]
+    title: str
+
+
+class OwedView(_View):
+    """An answer we promised while a follow-up stands, or is asked for: that one stays, and this
+    is a task beside it. A field of its own, so that no older page sets it as the follow-up."""
+
+    message_id: UUID = Field(alias="messageId")
+    at: datetime
+    label: str
+    keeps: datetime | None = None
+    task: OwedTask
 
 
 class EndedView(_View):
@@ -168,6 +193,7 @@ async def _mine(db: AsyncSession, lead: Lead, channel: str) -> list[Any]:
 class _Said:
     at: datetime
     text: str
+    id: UUID
 
 
 async def _heard(
@@ -177,7 +203,7 @@ async def _heard(
     table = _table(channel)
     at = func.coalesce(table.meta_time, table.created_at)
     rows = await db.execute(
-        select(at, table.body)
+        select(at, table.body, table.id)
         .where(
             *await _mine(db, lead, channel),
             table.direction == "in",
@@ -189,97 +215,212 @@ async def _heard(
         .order_by(at.desc())
         .limit(most)
     )
-    return [_Said(when_, str(body)) for when_, body in rows.tuples()]
+    return [_Said(when_, str(body), message_id) for when_, body, message_id in rows.tuples()]
 
 
-async def follow_up(
+async def follow_ups(
     db: AsyncSession, lead: Lead, channel: str, now: datetime
-) -> FollowUpView | None:
-    """The time they asked for in their last words, else one for the answer we promised them,
-    unless a follow-up was set since."""
+) -> tuple[FollowUpView | None, OwedView | None]:
+    """The time they asked for in their last words, and the answer we promised them. A promise
+    never takes the place of a follow-up: where one stands, or is asked for, it is a task beside
+    it."""
     if lead.stage in CLOSED_STAGES or lead.binned_at is not None:
-        return None
+        return None, None
+    asked = await _asked_for(db, lead, channel, now)
+    ours = await _held_off(db, lead, channel, now)
+    if ours is None or await gate.standing(db, lead, channel) is not None:
+        return asked, None
+    row = await db.get(LeadDeskSettings, lead.tenant_id)
+    hours = work_hours.parse((row.config if row else None) or {}) or USUAL_HOURS
+    at = when.promised(ours.text, ours.at, hours, now)
+    if await _settled(db, lead, ours, at + NEAR):
+        return asked, None
     stands = lead.next_action_at
     ahead = stands if stands is not None and stands > now else None
+    sooner = [one for one in (ahead, asked.at if asked else None) if one is not None]
+    if any(one <= at + NEAR for one in sooner):
+        return asked, None  # that one reminds them in time
+    if stands is None and asked is None:
+        return (
+            FollowUpView(
+                at=at,
+                label=f"Follow up {when.words(at, now)}",
+                revision=lead.revision,
+                why="promised",
+                message_id=ours.id,
+            ),
+            None,
+        )
+    whatsapp_too = channel == "whatsapp"
+    place = "" if whatsapp_too else f" on {gate.CHANNEL_WORDS.get(channel, channel)}"
+    return asked, OwedView(
+        message_id=ours.id,
+        at=at,
+        label=f"Write back {when.words(at, now)}",
+        keeps=ahead,
+        task=OwedTask(
+            command_id=_command(ours.id),
+            kind="whatsapp" if whatsapp_too else "other",
+            title=f"Write back{place}, as promised",
+        ),
+    )
+
+
+async def _asked_for(
+    db: AsyncSession, lead: Lead, channel: str, now: datetime
+) -> FollowUpView | None:
+    stands = lead.next_action_at
     for said in await _heard(db, lead, channel, now - ASKED_WITHIN, 8):
         asked = when.asked(said.text, said.at)
         if asked is None:
             continue
         if asked.at <= now + timedelta(minutes=2):
-            break
-        if lead.next_action_at is not None and abs(lead.next_action_at - asked.at) <= NEAR:
+            return None
+        if stands is not None and abs(stands - asked.at) <= NEAR:
             return None  # what they asked for stands: nothing takes its place
-        if await _planned(db, lead, said.at, LeadEvent.kind == "scheduled"):
+        if await _planned(db, lead, said.at):
             return None
         return FollowUpView(
             at=asked.at,
             label=f"Follow up {when.words(asked.at, now)}",
             revision=lead.revision,
-            replaces=ahead,
+            replaces=stands if stands is not None and stands > now else None,
         )
-    ours = await _held_off(db, lead, channel, now)
-    if ours is None or await gate.standing(db, lead, channel) is not None:
-        return None
-    if await _planned(
-        db,
-        lead,
-        ours.at,
-        or_(LeadEvent.kind == "scheduled", LeadEvent.data["follow_up_at"].as_string().is_not(None)),
-    ):
-        return None
-    row = await db.get(LeadDeskSettings, lead.tenant_id)
-    hours = work_hours.parse((row.config if row else None) or {}) or USUAL_HOURS
-    at = when.promised(ours.text, ours.at, hours, now)
-    if ahead is not None and ahead <= at + NEAR:
-        return None  # that one reminds them in time
-    return FollowUpView(
-        at=at,
-        label=f"Follow up {when.words(at, now)}",
-        revision=lead.revision,
-        why="promised",
-        replaces=ahead,
-    )
+    return None
 
 
-async def _planned(db: AsyncSession, lead: Lead, since: datetime, what: Any) -> bool:
+async def _planned(db: AsyncSession, lead: Lead, since: datetime) -> bool:
     found = await db.scalar(
         select(LeadEvent.id)
         .where(
             LeadEvent.tenant_id == lead.tenant_id,
             LeadEvent.lead_id == lead.id,
             LeadEvent.created_at > since,
-            what,
+            LeadEvent.kind == "scheduled",
         )
         .limit(1)
     )
     return found is not None
 
 
+def _command(message_id: UUID) -> UUID:
+    """One id for one promise: tapped twice, or on two phones, it is one task."""
+    return uuid5(message_id, "write-back")
+
+
+def _moment(value: Any) -> datetime | None:
+    try:
+        at = datetime.fromisoformat(str(value))
+    except ValueError:
+        return None
+    return at if at.tzinfo is not None else None
+
+
+async def _settled(db: AsyncSession, lead: Lead, ours: _Said, by: datetime) -> bool:
+    """This promise was put away, or something set since reminds of it in time (``by``): a
+    follow-up that wasn't moved again before its hour, a task, or what a call left behind."""
+    rows = await db.execute(
+        select(LeadEvent.kind, LeadEvent.data, LeadEvent.created_at, LeadEvent.command_id)
+        .where(
+            LeadEvent.tenant_id == lead.tenant_id,
+            LeadEvent.lead_id == lead.id,
+            LeadEvent.created_at > ours.at,
+            or_(
+                LeadEvent.kind.in_(("scheduled", "task")),
+                LeadEvent.data["follow_up_at"].as_string().is_not(None),
+                LeadEvent.data[PUT_AWAY].as_string() == str(ours.id),
+            ),
+        )
+        .order_by(LeadEvent.created_at)
+    )
+    planned: list[tuple[datetime, datetime]] = []
+    for kind, data, made, command in rows.tuples():
+        if kind == "scheduled":
+            if (at := _moment(data.get("follow_up_at"))) is not None:
+                planned.append((made, at))
+        elif kind == "task":
+            due = _moment(data.get("due_at"))
+            writes = data.get("kind") in ("whatsapp", "call_back")
+            if command == _command(ours.id) or (
+                data.get("action") == "created" and writes and due is not None and due <= by
+            ):
+                return True
+        else:
+            return True
+    moved = [made for made, _ in planned[1:]]
+    return any(
+        at <= by and (place == len(moved) or moved[place] >= at)
+        for place, (_, at) in enumerate(planned)
+    )
+
+
 async def _held_off(db: AsyncSession, lead: Lead, channel: str, now: datetime) -> _Said | None:
-    """Our last message to them, when it only says that they hear from us: a person's or the
-    AI's. A fixed text or a campaign promises nothing here, and a "thank you" or a smile behind
-    it is no answer."""
+    """Our newest message that says they hear from us: a person's or the AI's. A fixed text or a
+    campaign promises nothing here. Another answer behind it may be about something else: the
+    promise stands until it is set, put away or too old."""
     table = _table(channel)
     # An answer counts from when it left, as in ``brain``.
     at = func.least(func.coalesce(table.meta_time, table.created_at), table.created_at)
+    kept = [table.media["deleted"].as_string().is_(None)] if channel == "whatsapp" else []
     rows = await db.execute(
-        select(at, table.body)
+        select(table.id, at, table.body)
         .where(
             *await _mine(db, lead, channel),
+            *kept,
             table.direction == "out",
             table.kind.not_in(("reaction", "comment")),
             or_(table.status != "failed", table.error_code == whatsapp.INTERRUPTED),
             or_(table.auto.is_(None), table.auto == "ai_reply"),
+            table.body.is_not(None),
             at >= now - ASKED_WITHIN,
         )
         .order_by(at.desc(), table.created_at.desc())
-        .limit(5)
+        .limit(OURS_READ)
     )
-    for sent, body in rows.tuples():
-        smile = body is not None and not any(map(str.isalnum, body))
-        if not smile and intent.acknowledges(body) is None:
-            return _Said(sent, str(body)) if intent.comes_back(body) else None
+    for message_id, sent, body in rows.tuples():
+        if intent.comes_back(body):
+            return _Said(sent, str(body), message_id)
     return None
+
+
+async def put_away(desk: LeadDesk, lead: Lead, channel: str, message_id: UUID) -> None:
+    """The small "x" on a promise of ours: a line of the lead's history, once, for everybody."""
+    await gate.hold(desk, lead.id)
+    table = _table(channel)
+    ours = await desk.db.scalar(
+        select(table.id).where(
+            *await _mine(desk.db, lead, channel),
+            table.id == message_id,
+            table.direction == "out",
+        )
+    )
+    if ours is None:
+        raise DeskError(404, "That message isn't in this chat.")
+    before = await desk.db.scalar(
+        select(LeadEvent.id)
+        .where(
+            LeadEvent.tenant_id == lead.tenant_id,
+            LeadEvent.lead_id == lead.id,
+            LeadEvent.kind == brain.LINE,
+            LeadEvent.data[PUT_AWAY].as_string() == str(message_id),
+        )
+        .limit(1)
+    )
+    if before is not None:
+        return
+    name = desk.viewer.name or "A teammate"
+    place = gate.CHANNEL_WORDS.get(channel, channel)
+    desk._event(
+        lead,
+        brain.LINE,
+        {
+            PUT_AWAY: str(message_id),
+            "channel": channel,
+            "note": f"{name} put away: write back as promised ({place})",
+        },
+        actor=desk.viewer.person_id,
+    )
+    await desk.db.flush()
 
 
 def _wants(said: Iterable[_Said], now: datetime) -> str | None:

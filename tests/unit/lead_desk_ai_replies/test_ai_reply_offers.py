@@ -163,3 +163,57 @@ def test_the_call_button_is_heard_as_a_wish_for_a_call() -> None:
 @pytest.mark.parametrize("kept", [None, "", "{", "[]", '"x"', '{"thing": 3, "buttons": "x"}'])
 def test_unreadable_ids_are_none(kept: str | None) -> None:
     assert offers.load(kept) == offers.Offer()
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "It reads Marathi calls. Shall we start the trial?",
+        "Would you like to know more? 😊",
+        "Kya hum trial shuru karein?",
+        "Aap demo dekhna chahenge?",
+        "ट्रायल सुरू करूया का?",
+    ],
+)
+def test_a_yes_or_no_question_gets_a_yes_to_tap(reply: str) -> None:
+    result, _ = think({"reply": reply, "buttons": ["website", "call", "brochure"]}, asked())
+    assert result.offer == offers.Offer(None, ("yes", "website", "call"))
+    kept = offers.load(service.audit(asked(), result, mode="suggest", now=_now()).sample)
+    for said, word in (("Hi", "Yes"), ("ट्रायल आहे का?", "हो"), ("ट्रायल है क्या?", "हाँ")):
+        seen = offers.shown(kept, shelf(), said)
+        assert seen is not None and [one.title for one in seen.buttons][0] == word
+        assert seen.buttons[0].thing is None
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "Morning or evening?",
+        "Which day suits you?",
+        "Kya time suit karega?",
+        "Subah ya shaam?",
+        "Are you free on a weekday/weekend?",
+        "Could you tell us your city?",
+        "Do you have any other questions?",
+        "कोणत्या वेळी कॉल करू का?",
+        "Shall we start? Tell us.",
+        "Yes, every day.",
+    ],
+)
+def test_any_other_ending_gets_none(reply: str) -> None:
+    result, _ = think({"reply": reply, "buttons": ["website"]}, asked())
+    assert result.offer == offers.Offer(None, ("website",))
+
+
+def test_a_yes_goes_only_where_buttons_go() -> None:
+    reply = {"reply": "Shall we start the trial?"}
+    for one in (asked(shelf=None), asked(shelf=things.build({}, {}, {}))):
+        assert think(reply, one)[0].offer == offers.Offer()
+    assert think(reply, asked(auto=True))[0].offer is None
+
+
+def test_the_yes_that_comes_back_is_an_answer_to_read() -> None:
+    for words in offers.YES_WORDS.values():
+        assert things.letters(words) <= things.NAME_LIMIT
+        assert intent.acknowledges(words) is None and not rules.opt_out(words)
+        assert rules.for_a_person(words) is None and not rules.not_interested(words)

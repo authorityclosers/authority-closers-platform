@@ -443,6 +443,19 @@
   animation: card-rise var(--lx-dur-move) var(--lx-ease-move) both;
 }
 
+/* On a phone it stands over the tab bar, never half under it. */
+@media (max-width: 899.98px) {
+  .saveBar {
+    bottom: calc(
+      var(--lx-bottom-nav-h, 0px) + env(safe-area-inset-bottom, 0px) + 8px
+    );
+  }
+
+  dialog .saveBar {
+    bottom: 0;
+  }
+}
+
 .saveBar[data-saved] {
   border-color: color-mix(in oklab, var(--sx-good) 30%, var(--sx-line));
   background: color-mix(in oklab, var(--sx-good) 7%, var(--sx-surface));

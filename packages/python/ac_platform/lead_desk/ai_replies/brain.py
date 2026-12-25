@@ -232,7 +232,10 @@ def _conversation(waiting: Sequence[Message]) -> Sequence[Message]:
 
 
 def _asks(message: Message) -> str:
-    return "price" if message.text and intent.asks_price(message.text) else "reply"
+    """What waits, in one word: a price, a time for a call, a visit or a demo, or an answer."""
+    if message.text and intent.asks_price(message.text):
+        return "price"
+    return "time" if intent.wants_time(message.text) else "reply"
 
 
 def _owing(holder: Turn, facts: Facts) -> Turn:

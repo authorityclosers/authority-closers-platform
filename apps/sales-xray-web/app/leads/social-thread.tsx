@@ -14,6 +14,7 @@ import { useEffect, useState } from "react";
 import { aboutNow, useReplyBox } from "../chats/ai-words";
 import { chatHref, threadKey } from "../chats/chats-client";
 import { EarlierWords } from "../chats/earlier-words";
+import { OtherDraft } from "../chats/other-draft";
 import { saidNow } from "../chats/said";
 import { Button } from "../ui/kit";
 import { AiHelp, useLeadAi } from "./ai-replies";
@@ -130,7 +131,13 @@ function Composer({
           onDraft={(words) => box.draft(words, aboutNow(thread.messages))}
         />
       ) : null}
-      {can && box.earlier ? (
+      {can && box.other ? (
+        <OtherDraft
+          words={box.other}
+          onUse={box.useOther}
+          onDrop={box.dropOther}
+        />
+      ) : can && box.earlier ? (
         <EarlierWords onClear={() => box.write("")} />
       ) : null}
       {can ? (

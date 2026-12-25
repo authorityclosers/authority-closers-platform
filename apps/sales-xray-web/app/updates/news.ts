@@ -26,6 +26,12 @@ export type NewsEntry = Readonly<{
 
 export const NEWS: readonly NewsEntry[] = [
   {
+    id: "promises-kept",
+    date: "2026-12-25",
+    title: "Your promises are kept",
+    line: "Say you will write back, and one tap sets a reminder beside the call they asked for.",
+  },
+  {
     id: "things-to-send",
     date: "2026-12-25",
     title: "Things to send",

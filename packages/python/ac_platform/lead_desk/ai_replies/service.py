@@ -376,7 +376,11 @@ async def think(model: Model, ready: Prepared) -> Outcome:
     def check(said: str) -> rules.After:
         answer = prompt.read_answer(said)
         checked = rules.after(
-            answer.reply, ready.settings, model_handoff=answer.handoff, model_reason=answer.reason
+            answer.reply,
+            ready.settings,
+            model_handoff=answer.handoff,
+            model_reason=answer.reason,
+            by_person=not ready.auto,
         )
         if not checked.ok or ready.auto:
             return checked
@@ -385,7 +389,7 @@ async def think(model: Model, ready: Prepared) -> Outcome:
             return rules.After(
                 False, reason="blocked_reply", notes=["promises something that isn't ready"]
             )
-        return replace(checked, offer=offer)
+        return replace(checked, offer=offers.with_yes(offer, checked.reply, ready.shelf))
 
     # A model with two levels asks at most twice and checks each draft itself.
     levels = getattr(model, "checked_draft", None)
@@ -675,7 +679,9 @@ async def ready_draft(db: AsyncSession, ready: Prepared) -> Outcome | None:
         or not rules.before(ready.last_in_text, ready.settings, window_open=ready.window_open).go
     ):
         return None
-    checked = rules.after(draft, ready.settings, model_handoff=False, model_reason=None)
+    checked = rules.after(
+        draft, ready.settings, model_handoff=False, model_reason=None, by_person=True
+    )
     return Outcome("drafted", draft=checked.reply, offer=offer) if checked.ok else None
 
 
@@ -711,7 +717,13 @@ _TO_DRAFT = f"""
 """  # noqa: S608 - names from counts.py, nothing from outside
 
 
+# Enough drafts by itself in this chat for today (the reason of a "paused" row).
+CHAT_CAP: Final = "chat_cap"
+
+
 async def _drafts_today(db: AsyncSession, lead_id: UUID, channel: str, now: datetime) -> int:
+    """The drafts of today nobody asked for that the AI was asked for, or still is. What the
+    rules settled alone cost nothing and counts for nothing."""
     found = await db.scalar(
         select(func.count())
         .select_from(LeadAiReply)
@@ -720,6 +732,10 @@ async def _drafts_today(db: AsyncSession, lead_id: UUID, channel: str, now: date
             LeadAiReply.channel == channel,
             LeadAiReply.mode == "suggest",
             LeadAiReply.requested_by_person_id.is_(None),
+            or_(
+                LeadAiReply.outcome.in_(("queued", "waiting")),
+                LeadAiReply.input_tokens.is_not(None),
+            ),
             LeadAiReply.created_at >= admin_settings.period_start("daily", now),
         )
     )
@@ -730,7 +746,8 @@ async def prepare_drafts(db: AsyncSession, admin: Mapping[str, Any], *, now: dat
     """One draft for each new question of companies that let the AI suggest: written once the
     buyer has stopped typing, for the newest message only, and only where a person would send
     it. Nothing for somebody who is no lead, said stop or no, is in the Bin or whose 24 hours
-    are over; nothing while somebody types; at most twelve a chat a day. At the cap only what
+    are over; nothing while somebody types. The AI is asked at most twelve times a chat a day:
+    then the chat says so, and what the rules settle alone still stands. At the cap only what
     costs nothing is written. Words they changed get a new one, and where the AI answers by
     itself that is all this writes: a person sends it."""
     made = 0
@@ -813,7 +830,6 @@ async def prepare_drafts(db: AsyncSession, admin: Mapping[str, Any], *, now: dat
                 or (only_changed and turn.why != "changed")
                 or turn.writing is not None
                 or await gate.standing(db, lead, channel) is not None
-                or await _drafts_today(db, lead.id, channel, now) >= admin_settings.CHAT_DAY
             ):
                 continue
             ready = await prepare(db, lead, channel, account_id=newest.account_id, now=now)
@@ -824,6 +840,11 @@ async def prepare_drafts(db: AsyncSession, admin: Mapping[str, Any], *, now: dat
                 continue
             if settled is not None and settled.reason == brain.THANKS:
                 continue
+            if (
+                settled is None
+                and await _drafts_today(db, lead.id, channel, now) >= admin_settings.CHAT_DAY
+            ):
+                settled = Outcome("paused", CHAT_CAP)  # said in the chat; a tap still asks
             made += 1
             draft = audit(ready, settled or Outcome("queued"), mode="suggest", now=now)
             if settled is not None:

@@ -50,6 +50,7 @@ import { useCommandSource, type CommandSource } from "../ui/command-registry";
 
 import { SignedOutWelcome } from "../shell/signed-out-welcome";
 import { useIPhoneApp } from "../in-app-client";
+import { hashWords } from "../last-hash";
 import { settingsPath } from "../settings/settings-sections";
 import { leavingOverlay, OVERLAY_FORWARD_EVENT } from "../ui/back-close";
 import { Badge, Button, Empty, PageHeader, SkeletonRow } from "../ui/kit";
@@ -550,7 +551,7 @@ export function LeadsRoute({
   // Read once per link (lead-link.ts), then wiped from the address at once, so
   // it never sits in the address bar or the browser's history.
   const hash = useSyncExternalStore(onLinkWords, linkWords, () => "");
-  const shared = sharedLead(new URLSearchParams(hash.replace(/^#/, "")));
+  const shared = sharedLead(hashWords(hash));
   const linked = linkedLead(hash);
   const [linkDone, setLinkDone] = useState<string | null>(null);
   // A push's links (push-links.ts): #lead=…&report=<call> opens that call's

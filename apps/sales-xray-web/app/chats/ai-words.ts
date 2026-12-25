@@ -91,6 +91,9 @@ export function aboutNow(
 
 /** Why an answer is old: they wrote again (or other words), or it was answered. */
 export type Late = "wrote" | "answered" | null;
+/** Where a draft went: into the box, or above it to be looked at ("beside"); or
+ *  why it stays out. */
+export type Put = Late | "beside";
 /** Said in place of a draft that came for a message that doesn't wait now. */
 export const LATE_WORDS: Record<NonNullable<Late>, string> = {
   wrote: "They wrote again. Tap Suggest for a new answer.",
@@ -128,6 +131,16 @@ function before({ text, ai }: Box): string | null {
   const end = `\n${ai.words}`;
   return text.endsWith(end) ? text.slice(0, -end.length) : null;
 }
+
+/** The box holds an answer from AI that somebody changed: another draft would say
+ *  nearly the same twice there, so it is shown above the box first. The same
+ *  words again are no other draft. */
+export const standsBeside = (box: Box, words: string): boolean =>
+  !!box.ai &&
+  !!box.text.trim() &&
+  before(box) === null &&
+  box.ai.words.trim() !== words.trim() &&
+  !box.text.includes(words.trim());
 
 /** A draft for the box: in place of the last one, under a person's own words. */
 export function withDraft(box: Box, words: string, about: About | null): Box {
@@ -219,6 +232,12 @@ export function useReplyBox(
   });
   // Told to whoever asks for a draft: what stood there has left by itself.
   const [left, setLeft] = useState(0);
+  // A newer draft beside words somebody changed (other-draft.tsx).
+  const [other, setOther] = useState<{
+    key: string;
+    words: string;
+    about: About | null;
+  } | null>(null);
   if (hydrated && held.key !== key) setHeld({ key, box: readBox(key, oldKey) });
   else if (held.key === key && messages) {
     const next = settled(held.box, messages, mine);
@@ -228,6 +247,14 @@ export function useReplyBox(
     }
   }
   const { box } = held;
+  // It goes with the words it stood beside, and with the message it answers.
+  if (
+    other &&
+    (other.key !== key ||
+      !box.text.trim() ||
+      (other.about && messages && outdated(other.about, messages, mine)))
+  )
+    setOther(null);
   useEffect(() => {
     if (held.key !== key) return;
     keepDraft(key, box.text);
@@ -237,9 +264,9 @@ export function useReplyBox(
     );
     if (oldKey && oldKey !== key) keepDraft(oldKey, "");
   }, [key, oldKey, held.key, box]);
-  const latest = useRef({ messages, mine });
+  const latest = useRef({ messages, mine, box });
   useEffect(() => {
-    latest.current = { messages, mine };
+    latest.current = { messages, mine, box };
   });
   const change = useCallback(
     (next: (now: Box) => Box) =>
@@ -278,15 +305,32 @@ export function useReplyBox(
     ),
     /** Why an answer that was asked for comes too late; null: it doesn't. */
     late,
-    /** Puts it in, unless it comes too late: the reason then. */
+    /** Puts it in, or beside an answer somebody changed; not at all where it
+     *  comes too late: the reason then. */
     draft: useCallback(
-      (words: string, about: About | null) => {
+      (words: string, about: About | null): Put => {
         const reason = late(about);
-        if (!reason) change((was) => withDraft(was, words, about));
-        return reason;
+        if (reason) return reason;
+        if (standsBeside(latest.current.box, words)) {
+          setOther({ key, words, about });
+          return "beside";
+        }
+        setOther(null);
+        change((was) => withDraft(was, words, about));
+        return null;
       },
-      [change, late],
+      [change, late, key],
     ),
+    /** The newer draft beside the words in the box. */
+    other: other?.words ?? null,
+    /** It takes their place. */
+    useOther: () => {
+      if (!other) return;
+      const { words, about } = other;
+      change(() => ({ text: words, ai: about && { ...about, words } }));
+      setOther(null);
+    },
+    dropOther: () => setOther(null),
     /** Sent: what was typed on in the meantime stays. */
     sent: useCallback(
       (words: string) =>

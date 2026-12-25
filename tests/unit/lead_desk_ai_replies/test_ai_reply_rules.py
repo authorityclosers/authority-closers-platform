@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from ac_platform.lead_desk.ai_replies import prompt, rules
+from ac_platform.lead_desk.ai_replies import intent, prompt, rules
 from tests.unit.lead_desk_ai_replies.businesses import CASES, COACHING, HOMES, MODEL_CASES, SMILES
 
 
@@ -203,3 +203,176 @@ def test_the_answer_is_read_strictly() -> None:
         "[1, 2]",
     ):
         assert prompt.read_answer(bad).handoff
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "How can I trust you, I paid for another software and it was no use",
+        "how can i trust you i paid for another software and it was no use",
+        "I already paid for another software and it was useless",
+        "We paid another company last year",
+        "Pehle ek software ko paise diye the",
+        "Pehle bhi ek company ko payment kiya tha, fraud nikla",
+        "Mi eka dusrya software la paise dile hote, kahi upyog zala nahi",
+        "पहले एक सॉफ्टवेयर को पैसे दिए थे, बेकार निकला",
+        "आधी एका कंपनीला पैसे दिले होते, फसवणूक झाली",
+        "We were cheated by another software company",
+        "I tried another app, it was useless",
+        "आम्ही दुसऱ्या कंपनीला पैसे दिले आहेत",
+        "Last time I paid a company and got nothing",
+        "I paid for one software before and it was no use",
+    ],
+)
+def test_money_and_trouble_with_somebody_elses_product_is_a_question(said: str) -> None:
+    assert rules.for_a_person(said) is None
+    assert rules.before(said, HOMES, window_open=True).go
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "Aadhi paise dile, ajun login nahi",
+        "Maine pehle hi payment kar diya",
+        "I paid yesterday, no login yet",
+        "I paid for another course yesterday",
+        "Paid 5000 for the other course",
+        "Eka course sathi paise bharle, ajun access nahi",
+        "Maine ek software ke liye paise diye, login nahi aaya",
+        "Maine dusre account se payment kar diya",
+        "Payment done from another app",
+        "Dusri company ne payment kar diya hai",
+        "My other company has paid the advance",
+        "I paid another company before. Today I paid the token",
+        "Maine aapki company ko payment kar diya",
+        "Company ko payment kar diya",
+        "पेमेंट कर दिया",
+        "I paid for one software from you before, now I want another",
+        "I have paid for some software here last week",
+        "We paid the other company account you gave",
+        "Ek platform fee ka payment kar diya",
+        "I paid 2000 before for one app but no confirmation",
+        "I paid for one course last month, when will the classes start",
+        "Maine pehle ek course ke liye paise diye the, class kab shuru hogi",
+        "Galti se dusri company ko payment kar diya",
+    ],
+)
+def test_a_payment_to_us_stays_one(said: str) -> None:
+    assert rules.for_a_person(said) == "payment"
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "I paid you 5000 and it is a fraud",
+        "Ek fraud company hai",
+        "Fraud nikla",
+        "Pehle ek company ko payment kiya tha, fraud nikla. Aap bhi fraud ho",
+        "I will go to another company, worst service",
+        "I will move to another company because this is useless",
+        "Another company is better, you are useless",
+        "We paid another company last year, nobody replied to my messages",
+        "I paid another software. Your support is pathetic",
+        "I paid for another course, I want refund",
+        "I used another app before. This app is useless",
+        "Pehle dusra software use kiya tha. Yeh bakwas hai",
+        "I paid another company, now this is a scam too",
+        "I bought another app, support here is useless",
+    ],
+)
+def test_a_complaint_about_us_stays_one(said: str) -> None:
+    assert rules.for_a_person(said) == "complaint"
+
+
+@pytest.mark.parametrize(
+    ("said", "price"),
+    [
+        ("3 lokansathi mahinyacha kharch kiti yeil?", True),
+        ("खर्च किती येईल?", True),
+        ("महीने का खर्चा कितना आएगा?", True),
+        ("Kharcha kitna hoga", True),
+        ("Paise kiti vachtil?", False),
+        ("Vel kiti lagel?", False),
+        ("Paisa kitne din mein aayega?", False),
+        ("पैसे किती दिवसात परत मिळतात?", False),
+        ("खर्च कितना कम होगा?", False),
+    ],
+)
+def test_the_price_question_in_its_other_order(said: str, price: bool) -> None:
+    assert intent.asks_price(said) is price
+    assert (rules.before(said, HOMES, window_open=True).reason == "price") is price
+
+
+def _by_person(draft: str) -> str:
+    checked = rules.after(draft, HOMES, model_handoff=False, model_reason=None, by_person=True)
+    assert checked.ok, checked.notes
+    return checked.reply
+
+
+@pytest.mark.parametrize(
+    ("draft", "left"),
+    [
+        (
+            "Yes, we can show you a demo. Which day suits you? Our team will confirm the time.",
+            "Yes, we can show you a demo. Which day suits you?",
+        ),
+        (
+            "Great! Tomorrow at 11 am, and a person from the business will confirm the time.",
+            "Great! Tomorrow at 11 am.",
+        ),
+        (
+            "The visit is at our office on Sunday. The exact time will be confirmed by our team.",
+            "The visit is at our office on Sunday.",
+        ),
+        (
+            "Kal subah 11 baje theek hai. Hamari team aapse time confirm karegi.",
+            "Kal subah 11 baje theek hai.",
+        ),
+        ("कल सुबह 11 बजे ठीक है। हमारी टीम समय कन्फर्म करेगी।", "कल सुबह 11 बजे ठीक है।"),
+        ("उद्या सकाळी ११ वाजता चालेल. आमची टीम वेळ कन्फर्म करेल.", "उद्या सकाळी ११ वाजता चालेल."),
+        (
+            "Yes, we are open on Sunday, but our team will confirm the time.",
+            "Yes, we are open on Sunday.",
+        ),
+        (
+            "We are open on Sunday. Dr. Mehta's team will confirm the time.",
+            "We are open on Sunday.",
+        ),
+    ],
+)
+def test_who_sends_the_draft_confirms_the_time_himself(draft: str, left: str) -> None:
+    assert _by_person(draft) == left
+    # Where the AI answers alone a person does confirm it.
+    alone = rules.after(draft, HOMES, model_handoff=False, model_reason=None)
+    assert alone.reply == draft
+
+
+@pytest.mark.parametrize(
+    "draft",
+    [
+        "Our team will confirm the time.",
+        "A person will write the exact price here. Which day suits you?",
+        "Aap time confirm kar dijiye, hum ready hain.",
+        "We will call you tomorrow at 11 am.",
+        "Can you confirm the time?",
+        "Our office is open every day.\n\nSee you there.",
+        # More than an open time would go, or half a sentence would stay.
+        "Sunday is fine. Our team will confirm the visit and send you the address.",
+        "Sure. Main aapka visit Sunday 11 baje confirm karta hu.",
+        "Sunday is fine. Once you pay, we will confirm your appointment.",
+        "Sunday is fine. Please note that our team will confirm the time.",
+    ],
+)
+def test_other_words_of_a_draft_stay(draft: str) -> None:
+    assert _by_person(draft) == draft
+
+
+def test_the_model_is_told_to_stay_with_the_product_and_with_open_questions() -> None:
+    for by_person in (False, True):
+        system, _ = prompt.build(
+            HOMES, channel="whatsapp", lead_name="", turns=[], by_person=by_person
+        )
+        assert "stay with the one they are asking about" in system
+        assert "it is the one this conversation is about" in system
+        assert "14. If an earlier question of theirs" in system
+        assert "say in one short sentence that a person will write the answer here" in system

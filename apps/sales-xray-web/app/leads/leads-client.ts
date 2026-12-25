@@ -8,6 +8,7 @@
 
 import { withDisplayNames } from "../display-name";
 import { sendWrite, writesNow } from "../sync/write-queue";
+import { hashWords } from "../last-hash";
 import { earlyFetch, forgetSharedReads } from "../early-reads";
 import { onWorkspaceChange } from "../workspace-change";
 import { noteLeadMoved } from "./lead-moves";
@@ -3051,7 +3052,7 @@ export function sharedLead(params: {
 
 /** /leads#add=lead with no details: open the empty Add lead form. */
 export function asksForBlankLead(hash: string): boolean {
-  const params = new URLSearchParams(hash.replace(/^#/, ""));
+  const params = hashWords(hash);
   return params.get("add") === "lead" && sharedLead(params) === null;
 }
 
@@ -3239,7 +3240,7 @@ export function fillTemplate(
 export function linkedLead(
   hash: string,
 ): { leadId: string; call: boolean } | null {
-  const params = new URLSearchParams(hash.replace(/^#/, ""));
+  const params = hashWords(hash);
   const leadId = params.get("lead") ?? "";
   if (
     !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
@@ -3263,7 +3264,7 @@ export function linkedReport(
   hash: string,
 ): { leadId: string; submissionId: string } | null {
   const lead = linkedLead(hash);
-  const id = new URLSearchParams(hash.replace(/^#/, "")).get("report") ?? "";
+  const id = hashWords(hash).get("report") ?? "";
   return lead && LINK_ID.test(id)
     ? { leadId: lead.leadId, submissionId: id }
     : null;
@@ -3276,8 +3277,7 @@ export function linkedReport(
  */
 export function linkedAfterCall(hash: string): string | null {
   if (!linkedLead(hash)) return null;
-  const id =
-    new URLSearchParams(hash.replace(/^#/, "")).get("after_call") ?? "";
+  const id = hashWords(hash).get("after_call") ?? "";
   return LINK_ID.test(id) ? id : null;
 }
 

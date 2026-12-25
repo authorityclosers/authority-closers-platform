@@ -683,9 +683,9 @@ CAME: Final[dict[str | None, str]] = {
     "form": "their form's answers",
     "changed": "they changed a message",
 }
-# The AI answered, and something is left for a person.
+# The AI answered, and something is left for a person; or they ask for a call or a visit.
 OWED: Final[dict[str | None, str]] = {
-    "time": "confirm the time",
+    "time": "agree on a time",
     "promise": "AI said somebody will do this",
 }
 
@@ -701,6 +701,8 @@ def note(turn: brain.Turn, *, ready: bool, had_by: str | None = None) -> str:
         parts.append(f"AI will answer at {when.clock(turn.back_at)}")
     elif turn.why in OWED:
         parts.append(OWED[turn.why])
+        if ready and turn.why == "time":
+            parts.append("answer ready")  # they ask for a time, and nobody has answered yet
     elif turn.why in CAME:
         parts.append(CAME[turn.why])
     elif ready:

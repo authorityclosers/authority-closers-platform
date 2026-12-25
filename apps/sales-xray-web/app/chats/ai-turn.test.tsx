@@ -1,8 +1,12 @@
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { AiLeadState, AiTurnState } from "../leads/ai-replies-client";
+import type {
+  AiFollowUp,
+  AiLeadState,
+  AiTurnState,
+} from "../leads/ai-replies-client";
 import { LeadsError } from "../leads/leads-client";
 import { AiTurn } from "./ai-turn";
 import type { ChatAi } from "./use-chat-ai";
@@ -11,6 +15,11 @@ const calls = vi.hoisted(() => ({
   setAiTurn: vi.fn(),
   answerChat: vi.fn(),
   notify: vi.fn(),
+  setFollowUp: vi.fn(),
+}));
+vi.mock("../leads/leads-client", async (original) => ({
+  ...(await original<typeof import("../leads/leads-client")>()),
+  setFollowUp: calls.setFollowUp,
 }));
 vi.mock("../leads/ai-replies-client", () => ({
   setAiTurn: calls.setAiTurn,
@@ -151,6 +160,100 @@ it("says what waits for a person in every mode, and lets them be done", async ()
   );
   // The line stays in its place, so nothing under it moves.
   expect(line()?.textContent).toBe("You are answering");
+});
+
+describe("a call they asked for that is not set yet", () => {
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  tomorrow.setHours(11, 0, 0, 0);
+  const at = tomorrow.toISOString();
+  const waits = (followUp: Partial<AiFollowUp> = {}) =>
+    state(
+      { who: "person", state: "waiting_for_person", newestId: "m9" },
+      {
+        mode: "suggest",
+        followUp: {
+          whatsapp: { at, label: "", revision: 4, why: "asked", ...followUp },
+        },
+      },
+    );
+  const done = state({ who: "person", state: "quiet" }, { mode: "suggest" });
+  /** A sheet that goes takes a moment. */
+  const sheet = async () => {
+    await act(() => new Promise((next) => setTimeout(next, 450)));
+    return document.querySelector("dialog[open]");
+  };
+  const press = (words: string) =>
+    act(async () =>
+      [...document.querySelectorAll("button")]
+        .find((one) => one.textContent === words)!
+        .click(),
+    );
+
+  it("is asked about once before the chat is done", async () => {
+    calls.answerChat.mockResolvedValue(done);
+    calls.setFollowUp.mockResolvedValue({});
+    await show(waits());
+    await press("No reply needed");
+    expect(calls.answerChat).not.toHaveBeenCalled();
+    expect((await sheet())?.textContent).toContain(
+      "Set the call for tomorrow, 11:00\u00a0am?",
+    );
+    await press("Set the call");
+    expect(calls.setFollowUp).toHaveBeenCalledExactlyOnceWith(
+      { lead_id: "fictional", revision: 4 },
+      new Date(at),
+      expect.any(String),
+    );
+    expect(calls.answerChat).toHaveBeenCalledExactlyOnceWith(
+      "fictional",
+      "whatsapp",
+      "done",
+      "m9",
+    );
+    expect(await sheet()).toBeNull();
+  });
+
+  it("lets the chat be done without it", async () => {
+    calls.answerChat.mockRejectedValueOnce(new Error("line"));
+    calls.answerChat.mockResolvedValue(done);
+    await show(waits());
+    await press("No reply needed");
+    await press("No, don’t set it");
+    expect(calls.setFollowUp).not.toHaveBeenCalled();
+    expect(calls.answerChat).toHaveBeenCalledOnce();
+    // That didn't go: tapped again, it isn't asked a second time.
+    await press("No reply needed");
+    expect(calls.answerChat).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the chat open when the call could not be set", async () => {
+    calls.setFollowUp.mockRejectedValue(new LeadsError("Changed.", 409));
+    await show(waits());
+    await press("No reply needed");
+    await press("Set the call");
+    expect(calls.answerChat).not.toHaveBeenCalled();
+    expect(calls.notify).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Follow-up not set",
+        message: "Changed.",
+      }),
+    );
+    expect(stale).toHaveBeenCalledOnce();
+  });
+
+  it("asks nothing about our own promise, or a time that has passed", async () => {
+    calls.answerChat.mockResolvedValue(done);
+    for (const other of [
+      { why: "promised" as const },
+      { at: new Date(Date.now() - 60_000).toISOString() },
+    ]) {
+      await show(waits(other));
+      await press("No reply needed");
+      expect(await sheet()).toBeNull();
+    }
+    expect(calls.answerChat).toHaveBeenCalledTimes(2);
+  });
 });
 
 it("says since when they wait", async () => {

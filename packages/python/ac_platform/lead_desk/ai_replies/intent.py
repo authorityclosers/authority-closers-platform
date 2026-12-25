@@ -393,6 +393,43 @@ def asks_something(text: str | None) -> bool:
     return bool(text) and ("?" in (text or "") or _any(clauses(text or ""), _QUESTION))
 
 
+# A question of ours that one word answers. "Morning or evening?" and "which day?" need more.
+_ASKS_WHAT: Final = _words(
+    r"what|when|where|which|who|whose|why|how|or",
+    r"kab|kaha|kahan|kaise|kaisa|kitn[aei]|kaun\w*|kyu|kyun|kay|kadhi|kuthe|kas[aei]|kashi|kiti|kon\w*|"
+    r"ya|kinva|(?<=\S )kya(?= \S)",
+    r"कब|कहां|कहाँ|कैसे|कैसा|कितन[ाेी]|कौन\S*|क्यों|काय|कधी|कुठे|कसे|कसा|कशी|किती|कोण\S*",
+    r"या|किंवा|(?<=\S )क्या(?= \S)",
+    r"(?:kya|क्या) (?:time|samay|naam|budget|plan|problem|समय|नाम|बजट|प्लान)",
+    # "Could you tell us your city?" asks for the city.
+    r"(?:can|could|would|will) (?:you|u) (?:please |kindly )?"
+    r"(?:tell|share|send|let|say|give|confirm)",
+    r"(?:may|can|could) (?:i|we) (?:please )?(?:know|have|ask|get)",
+    r"any (?:other |more )?(?:questions?|doubts?)",
+)
+_ASKS_IF: Final = _words(
+    r"(?:shall|should|can|could|would|may|will|do|does|did|are|is|have|has) "
+    r"(?:i|we|you|u|it|this|that|the|your|our|there)",
+    r"^(?:kya|क्या)|(?:ka|kya|का|क्या)$|(?:theek|thik|ok|okay|ठीक) (?:hai|rahega|है|रहेगा|aahe|आहे)",
+    r"chahenge|chahoge|chalega|chalegi|chalel|sakte (?:hai|hain|ho)",
+    r"चाहेंगे|चलेगा|चलेगी|चालेल|सकते (?:हैं|हो)",
+    r"(?:kar|rakh|bhej|dikha|mil|bula|de|le)(?:u|un|oon|oo|ein|en|e| lein| len| dein| den)$",
+    r"(?:कर|रख|भेज|दिखा|मिल|बुला)(?:ूं|ूँ|ू|ें|एं|ऊं|ऊँ| लें| दें)$",
+)
+
+
+def asks_yes_or_no(text: str | None) -> bool:
+    """Our words end in a question that a plain yes answers: "Shall we start the trial?"."""
+    said = plain(text or "").rstrip()
+    if not said.endswith("?"):
+        return False
+    last = re.split(r"(?<=[.!?\u0964\n])(?!\d)\s*", said.rstrip("?"))[-1]
+    if re.search(r"\S/\S", last):
+        return False  # "Weekday/weekend?"
+    parts = clauses(last)
+    return _any(parts, _ASKS_IF) and not _any([" ".join(parts)], _ASKS_WHAT)
+
+
 # Words of ours that wait for a yes; many people leave the question mark out. "Tell us if you
 # need anything" waits for nothing.
 _OFFERS: Final = _words(
@@ -496,6 +533,128 @@ def wants_time(text: str | None) -> bool:
     return (_any(parts, _CALL) and timed) or (_any(parts, _VISIT) and (timed or _any(parts, _WISH)))
 
 
+# "I paid for another software", "ek company ko paise diye the": somebody else had that money.
+_THEIR_KIND: Final = (
+    r"(?:softwares?|apps?|applications?|compan(?:y|ies)|tools?|agenc(?:y|ies)|courses?|platforms?|crm|"
+    r"vendors?|firms?|providers?|institutes?|सॉफ्टवेयर|सॉफ्टवेअर|ऐप|एप|ॲप|अॅप|कंपनी|कम्पनी|टूल|एजेंसी|"
+    r"एजन्सी|कोर्स|प्लेटफॉर्म|प्लॅटफॉर्म|इंस्टीट्यूट)"
+)
+_ANOTHER: Final = (
+    r"(?:another|other|different|dusr[aeiy]\w*|dus[ae]r[aeiy]\w*|doosr[aeiy]\w*|दूसर\S*|दुस[रऱ]\S*)"
+)
+_OF_OTHERS: Final = re.compile(
+    rf"(?<!\S)(?P<who>{_ANOTHER}|one|some|(?<=paid )an?|ek|eka|kisi|kunya|kontya|"
+    r"एक|एका|किसी|कुठल्या|कोणत्या) "
+    rf"(?:(?:{_ANOTHER}|aur|similar|software|app|online|it|crm|sales|marketing|और|"
+    r"सॉफ्टवेयर|सॉफ्टवेअर) )"
+    rf"{{0,2}}{_THEIR_KIND}(?P<case>la|ला)?(?!\S)"
+)
+_IS_ANOTHER: Final = re.compile(rf"(?<!\S){_ANOTHER}(?!\S)")
+_OUR_OWN: Final = _set(
+    "my our meri mere mera hamari hamare apni apne mazi majhi amchi मेरी हमारी अपनी माझी"
+)
+_MEANS: Final = _set("from via through using with by")  # what they paid with
+# Behind the name: "company se", "company ne payment kiya", "platform fee". The payer, the way or
+# a price of ours, no payee.
+_PAYS: Final = _set(
+    "se ne ni varun madhun has have fee fees charge charges subscription account "
+    "से ने नी वरून मधून फीस फी"
+)
+# "Another software ke liye": the thing that was bought, and it may be a second one of ours.
+_BOUGHT: Final = _set("ke ka ki sathi sathee cha chi che chya के का की साठी चा ची चे च्या")
+_TO_US: Final = _words(
+    r"(?:paid|pay|gave|given|sent|to|from) (?:you|u|ur|your|yours)|your|yours|ur|here",
+    r"you (?:gave|sent|told|said|shared)|yaha|yahan|yahaan|ithe|aapne|यहां|यहाँ|इथे|आपने",
+    r"aapk[aeiou]\w*|apk[aeio]|tumk[oa]|tumhar[aei]|tumhala|tumch\w*",
+    r"आपक\S*|तुमको|तुम्हार\S*|तुम्हाला|तुमच\S*",
+)
+# Blamed too, not only the other one: "you people are the same".
+_BLAMES_US: Final = _words(
+    r"(?:you|u) (?:are|r|guys|people|all|also|too|both)|same (?:here|as you|like you)",
+    r"aap (?:bhi|log|sab)|tum (?:bhi|log|sab)|tumhi|आप (?:भी|लोग|सब)|तुम (?:भी|लोग)|तुम्ही",
+)
+# "This app is useless": the one they write to now.
+_THIS_ONE: Final = _words(
+    r"this|these|here|now|yeh?|yah|ab|abhi|ata|aata|यह|ये|अब|अभी|हे|हा|ही|आता",
+)
+# They wait for what a payment to us brings, or it went to the wrong one.
+_WAITS_FOR_IT: Final = _words(
+    r"log ?in|access|activat\w*|receipts?|invoice|screenshot|certificate|otp|password|yet|ajun|"
+    r"abhi tak|ab tak|लॉगिन|लॉग इन|रसीद|पावती|अभी तक|अब तक|अजून",
+    r"confirmation|when (?:will|do|does|can)|kab|kadhi|kevha|कब|कधी|केव्हा",
+    r"mistake|mistakenly|galti|chuk[iu]\w*|गलती|चुक\S*",
+)
+_REFUND: Final = _words(r"refund|money back|pais[ae] (?:wapas|vapas|parat)|पैसे (?:वापस|परत)")
+_LONG_AGO: Final = _words(
+    r"before|earlier|previously|ago|last (?:year|time)|pehle|pahle|pehele|aadhi|adhi|purvi",
+    r"पहले|आधी|पूर्वी|पिछले|मागे|मागच्या",
+)
+_NO_GOOD: Final = _words(
+    r"useless|no (?:use|good|results?|benefit)|wasted?",
+    r"(?:not|never|didn't|didnt) work(?:ing|ed)?",
+    r"fraud|scam|cheat(?:ed|ing|ers?)?|bekaa?r|bakwaa?s|faltu|worst|pathetic|third class|ghatiya",
+    r"(?:fayda|faida|upyog|kaam) (?:\S+ )?(?:nahi|nahin|nhi|nay)|dhokh?a|jh[uo]o?th?",
+    r"lied to (?:me|us)",
+    r"बेकार|बकवास|फालतू|घटिया|धोखा|फसव\S*|झूठ|(?:फायदा|उपयोग|काम) (?:\S+ )?(?:नहीं|नाही)",
+)
+_USED: Final = _words(
+    r"used|tried|bought|purchased|(?:payment|use|try) (?:\S+ )?(?:kiy[ae]|kel[aei])",
+    r"(?:पेमेंट|यूज|ट्राय) (?:\S+ )?(?:किया|केल\S*)",
+)
+_MOVES_ON: Final = _words(
+    r"will|going to|switch\w*|mov(?:e|ing)|shift\w*|jaunga|jaungi|jaenge|jayenge|jato|jaein",
+)
+
+
+def _elsewhere(clause: str, whole: str) -> bool:
+    """This part speaks of money, or trouble, with somebody else's product, not with ours. In
+    doubt it is about us: a payment that waits is worse than one looked at for nothing."""
+    if _TO_US.search(clause) or _MOVES_ON.search(clause):
+        return False
+    for found in _OF_OTHERS.finditer(clause):
+        ahead = clause[: found.start()].split()[-2:]
+        behind = clause[found.end() :].split()[:1]
+        paid = bool(_PAID.search(clause))
+        if _OUR_OWN.intersection(ahead[-1:]):
+            continue
+        way = _MEANS.intersection(ahead[-1:]) or _PAYS.intersection(behind)
+        if paid and (way or _WAITS_FOR_IT.search(whole)):
+            continue
+        thing = "for" in ahead or bool(_BOUGHT.intersection(behind))
+        if paid and thing:
+            # "One course" may be ours: only one that was long ago and no good is not.
+            signs = (_NO_GOOD.search(whole) is not None, _LONG_AGO.search(whole) is not None)
+            theirs = any(signs) if _IS_ANOTHER.search(found.group(0)) else all(signs)
+            if _REFUND.search(whole) or not theirs:
+                continue
+        return True
+    return False
+
+
+def _about_us(text: str, blame: re.Pattern[str]) -> bool:
+    """The hard word is about us: not in a part about somebody else's product, nor right behind
+    one ("we paid another company, it was a fraud")."""
+    parts = clauses(text)
+    whole = " ".join(parts)
+    theirs = False
+    for part in parts:
+        ours = _BLAMES_US.search(part) or _TO_US.search(part)
+        about_them = not ours and _elsewhere(part, whole)
+        behind_them = (
+            theirs
+            and not ours
+            and not _THIS_ONE.search(part)
+            and not blame.search(_NO_GOOD.sub(" ", part))
+        )
+        if blame.search(part) and not about_them and not behind_them:
+            return True
+        if ours:
+            theirs = False
+        elif about_them:
+            theirs = any(one.search(part) for one in (_PAID, _USED, _NO_GOOD))
+    return False
+
+
 _COMPLAINT: Final = _words(
     r"complaints?|complain(?:ing)?|refund|fraud|cheat(?:ed|ing|ers?)?|scam",
     r"worst(?! affected)|pathetic|angry|disappointed|legal (?:action|notice|case)",
@@ -513,7 +672,7 @@ _COMPLAINT: Final = _words(
 
 
 def complains(text: str) -> bool:
-    return _any(clauses(text), _COMPLAINT)
+    return _about_us(text, _COMPLAINT)
 
 
 _ANGRY: Final = _words(
@@ -527,7 +686,7 @@ _ANGRY: Final = _words(
 
 
 def angry(text: str) -> bool:
-    return _any(clauses(text), _ANGRY)
+    return _about_us(text, _ANGRY)
 
 
 _CHILD: Final = _words(
@@ -620,7 +779,10 @@ _PAID: Final = _words(
 
 
 def says_paid(text: str) -> bool:
-    return _any(clauses(text), _PAID)
+    """They paid us, or tried to. What they paid somebody else is no payment to look for."""
+    parts = clauses(text)
+    whole = " ".join(parts)
+    return any(_PAID.search(part) and not _elsewhere(part, whole) for part in parts)
 
 
 _DISCOUNT: Final = _words(
@@ -648,6 +810,11 @@ _PRICE: Final = _words(
     r"kitn[ae] (?:mein|me|hoga|padta)(?! (?:door|time|area))",
     r"(?:kya|kay) bha?av|bha?av (?:kya|kay|kitna)|quotations?|quote|costing",
     r"kiti (?:\S+ )?(?:la|paise|rupa\S*|kharch)",
+    # "Kharch kiti yeil", but not how much they save.
+    r"(?:kharcha?|paise|paisa|rupaye|rupay|rakkam) (?:\S+ )?(?:kiti|kitn[aei])"
+    r"(?! (?:bach|vach|kam|din|divas|vela|baar)\S*)",
+    r"(?:खर्च|खर्चा|पैसे|पैसा|रुपये|रुपए|रक्कम) (?:\S+ )?(?:किती|कितन[ाेी])"
+    r"(?! (?:बच|वाच|कम|दिन|दिवस|वेळ|बार)\S*)",
     r"दर (?:काय|किती|क्या)|किती (?:\S+ )?रुपयां\S*",
     r"emi (?:kitn[aei]|amount|per month)",
     r"daam|keemat|kimat|kimmat|कीमत|दाम|किंमत|शुल्क|फीस|फी|भाव|रेट",
@@ -898,6 +1065,82 @@ def hurries(text: str, known: str) -> bool:
     said = {n for part in clauses(text) for m in _HURRIES.finditer(part) for n in _COUNT_IN(m[0])}
     stated = {n for part in clauses(known) if _LEFT.search(part) for n in _COUNT_IN(part)}
     return not said or not said <= stated
+
+
+_SOMEBODY: Final = (
+    r"(?:(?:a|one of|some|the|our) )*(?:we|i|they|he|she|team|someone|somebody|person|people|"
+    r"manager|executive|expert|colleague|member|advisor|counsell?or)\b"
+)
+_HOUR: Final = (
+    r"(?:time|timings?|slots?|schedule|appointment|visit|demo|meeting|call|booking|date|day|hour)"
+)
+_HOUR_H: Final = (
+    r"(?:time|timing|samay|vel|slot|appointment|visit|demo|meeting|call|date|समय|टाइम|टाईम|वेळ|स्लॉट|"
+    r"अपॉइंटमेंट|विजिट|व्हिजिट|भेट|डेमो|मीटिंग|कॉल|तारीख)"
+)
+# "Our team will confirm the time": somebody still has to say yes to the hour they named.
+_TIME_LEFT_OPEN: Final = re.compile(
+    rf"(?:and |then |so )*{_SOMEBODY}(?: [^\s.?!,;]+){{0,8}}?(?: will|'ll| shall)"
+    rf"(?: [^\s.?!,;]+){{0,6}}? confirm(?: [^\s.?!,;]+){{0,5}}? {_HOUR}\b"
+    rf"|(?:the |your |this |exact )*{_HOUR}(?: [^\s.?!,;]+){{0,2}}? will be confirmed"
+    rf"|(?:[^\s.?!,;]+ ){{0,5}}?{_HOUR_H}(?: [^\s.?!,;]+){{0,3}}? "
+    r"(?:confirm|pakk[ai]|fix|कन्फ\u093c?र्म|कंफ\u093c?र्म|पक्का|पक्की|निश्चित|नक्की|तय) "
+    r"(?:kar(?:ega|egi|enge|ange|unga|ungi|el|til|to|te|u|un|un kalav\w*)|"
+    r"kar(?: dega| degi| denge| dunga| lenge| ?ke bata\w*)|kar(?:ta|te|ti) (?:hai|hain|hu|hoon)|"
+    r"करेगा|करेगी|करेंगे|करूंगा|करूँगा|करेल|करतील|करतो|करते|करू|करून कळव\S*|करके बताएंगे|"
+    r"कर देगा|कर देगी|कर देंगे)(?![a-z\u0900-\u0963\u0966-\u097f])",
+    re.IGNORECASE,
+)
+_JOINS: Final = re.compile(
+    r"(?:\s*[,;\u2013\u2014-]|\s+(?:and|but|so|then|aur|ani|aani|lekin|par|pan|और|आणि|व|लेकिन|पण))+"
+    r"\s*$",
+    re.IGNORECASE,
+)
+# "Dr." ends no sentence.
+_SENTENCES: Final = re.compile(
+    r"(?<=[.!?\u0964\n])(?<!\bDr\.)(?<!\bMr\.)(?<!\bMs\.)(?<!\bMrs\.)(?<!\bRs\.)(?<!\bNo\.)(?!\d)",
+    re.IGNORECASE,
+)
+# More is said there than that a time is open: another thing they do, or the hour itself.
+_SAYS_MORE: Final = re.compile(
+    r"\d|(?<!\S)(?:and|aur|ani|aani|और|आणि|व|(?:sun|mon|tues|wednes|thurs|fri|satur)day|today|"
+    r"tomorrow|kal|aaj|udya|कल|आज|उद्या|रविवार\S*|शनिवार\S*)(?!\S)",
+    re.IGNORECASE,
+)
+# Words that stand for nothing without what follows: "Once you pay", "For the demo".
+_HANGS: Final = re.compile(
+    r"\s*(?:if|once|when|after|before|as|since|for|on|at|about|please|also|agar|jab|jar|jevha|"
+    r"अगर|जब|जर|जेव्हा)(?!\S)",
+    re.IGNORECASE,
+)
+
+
+def _shorter(sentence: str) -> str:
+    """One sentence without the open time; whole where more than that would go."""
+    found = None if "?" in sentence else _TIME_LEFT_OPEN.search(sentence)
+    if found is None or _HANGS.match(sentence):
+        return sentence
+    head, tail = sentence[: found.start()], sentence[found.start() :]
+    if _SAYS_MORE.search(re.sub(r"^\s*(?:(?:and|then|so)\s+)+", "", tail, flags=re.IGNORECASE)):
+        return sentence
+    before = _JOINS.sub("", head).rstrip()
+    if len(before.split()) < 3:
+        return ""  # "Great, our team will confirm the time."
+    if before == head.rstrip():
+        return sentence  # nothing joins the two: what stands before is no sentence
+    end = re.search(r"[.!\u0964]?\s*$", sentence)
+    return before + (end.group(0) if end else "")
+
+
+def without_time_left_open(text: str) -> str:
+    """The same words without "a person will confirm the time": who reads and sends them is that
+    person. Where nothing else would be left, or more would go with it, they stay as they are."""
+    said = _SENTENCES.split(text)
+    kept = [_shorter(sentence) for sentence in said]
+    if kept == said:
+        return text
+    out = re.sub(r"[ \t]{2,}", " ", "".join(kept)).strip()
+    return out if len(out.split()) >= 3 else text
 
 
 def promises(text: str | None) -> bool:

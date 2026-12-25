@@ -57,6 +57,48 @@
   font-weight: 500;
 }
 
+/* A promise of ours can be put away: the cross stands in the chip's own end. */
+.withAway {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.withAway .quickChip {
+  padding-right: 40px;
+  text-align: start;
+}
+
+.away {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  width: 40px;
+  margin: 0;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: transparent;
+  color: var(--sx-ink-2);
+  cursor: pointer;
+}
+
+/* 44 px to tap. */
+.away::before {
+  position: absolute;
+  inset: -5px -4px -5px 0;
+  content: "";
+}
+
+.away:focus-visible {
+  outline: 2px solid transparent;
+  box-shadow: var(--sx-focus-ring);
+}
+
 /* A changed answer whose message isn't the newest any more. */
 .earlier {
   display: flex;
@@ -366,11 +408,17 @@
   box-shadow: none;
 }
 
+.templateSend[data-open],
 .templateSend:disabled {
   background: var(--sx-fill);
   color: var(--sx-muted);
   box-shadow: none;
   cursor: default;
+}
+
+/* A name is still open: a tap leads to it. */
+.templateSend[data-open] {
+  cursor: pointer;
 }
 
 /* ---------- Nothing can be written: one line and the way on ---------- */

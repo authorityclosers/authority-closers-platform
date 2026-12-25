@@ -259,6 +259,33 @@
   gap: 16px;
 }
 
+/* The app's own letters, and room for an answer to be read. */
+.answers input:not([type]),
+.answers textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--sx-line-strong);
+  border-radius: var(--sx-radius-sm);
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  line-height: var(--sx-leading-24);
+}
+
+.answers input:not([type]):focus-visible,
+.answers textarea:focus-visible {
+  outline: 2px solid var(--sx-accent);
+  outline-offset: 1px;
+}
+
+.answers textarea {
+  min-height: 118px;
+  field-sizing: content;
+  resize: vertical;
+}
+
 /* How long a person has before AI answers in their place. */
 .back {
   display: grid;

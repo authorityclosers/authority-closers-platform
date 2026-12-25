@@ -57,6 +57,7 @@ from ac_platform.lead_desk.ai_replies.turns import (
     FollowUpView,
     MeanwhileView,
     OfferView,
+    OwedView,
     ReadyView,
     TurnView,
 )
@@ -176,6 +177,8 @@ class LeadAiView(BaseModel):
     # thing stands here only, so that no older page sends the words alone.
     offers: dict[str, OfferView] = Field(default_factory=dict)
     follow_up: dict[str, FollowUpView] = Field(default_factory=dict, alias="followUp")
+    # An answer we promised, beside a follow-up that stays.
+    owed: dict[str, OwedView] = Field(default_factory=dict)
     meanwhile: dict[str, MeanwhileView] = Field(default_factory=dict)
     # Where the AI looked at the newest message and wrote no draft.
     ended: dict[str, EndedView] = Field(default_factory=dict)
@@ -205,10 +208,11 @@ class TurnCommand(_Command):
 
 class AnswerCommand(_Command):
     """One tap on what waits, from the chat, the list or a notice. ``messageId`` is the newest
-    message it was shown for: when they wrote again since, nothing is done."""
+    message it was shown for: when they wrote again since, nothing is done. For "put_away" it is
+    our own message that promised an answer."""
 
     channel: Channel
-    what: Literal["send_ready", "let_ai", "mine", "keep", "done"]
+    what: Literal["send_ready", "let_ai", "mine", "keep", "done", "put_away"]
     message_id: UUID | None = Field(default=None, alias="messageId")
     # The answer that was read, for "send_ready": another one may stand there by now.
     text: str | None = Field(default=None, max_length=4096)
@@ -256,6 +260,8 @@ def _why(status: DraftStatus, reason: str | None) -> str:
     if status == "failed":
         return WORDS["failed"]
     if status == "paused":
+        if reason == service.CHAT_CAP:
+            return f"{WORDS[service.CHAT_CAP]} Tap Suggest for one more."
         return WORDS["off" if reason == "off" else "budget"]
     return WORDS.get(reason or "", WORDS["unsure"]) if status == "handoff" else ""
 
@@ -474,6 +480,7 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
         ready: dict[str, ReadyView] = {}
         along_with: dict[str, OfferView] = {}
         plans: dict[str, FollowUpView] = {}
+        owed: dict[str, OwedView] = {}
         away: dict[str, MeanwhileView] = {}
         over: dict[str, EndedView] = {}
         for (_, channel), turn in stands.items():
@@ -490,9 +497,11 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
                 last = ended_view(await service.ended(desk.db, channel, turn.newest_id))
                 if last is not None:
                     over[channel] = last
-            plan = await turns.follow_up(desk.db, lead, channel, now)
+            plan, promise = await turns.follow_ups(desk.db, lead, channel, now)
             if plan is not None:
                 plans[channel] = plan
+            if promise is not None:
+                owed[channel] = promise
             did = await turns.meanwhile(desk.db, lead, channel, desk.viewer.person_id, now)
             if did is not None:
                 away[channel] = did
@@ -501,6 +510,7 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
             ready_now=ready,
             offers=along_with,
             follow_up=plans,
+            owed=owed,
             meanwhile=away,
             ended=over,
             mode=value.mode,
@@ -544,6 +554,11 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
         async with desk_for(request, response, write=True) as desk:
             lead = await service.lead_for(desk, lead_id)
             channel = command.channel
+            if command.what == "put_away":
+                if command.message_id is None:
+                    raise DeskError(409, "Open the chat and look again.")
+                await turns.put_away(desk, lead, channel, command.message_id)
+                return await lead_view(desk, lead)
             turn = await gate.fresh(desk, lead, channel)
             if command.message_id is not None and turn.newest_id != command.message_id:
                 raise DeskError(

@@ -28,6 +28,7 @@ export const STATES = {
   waits: "A price waits for you, with a line ready to send",
   ready: "AI's draft stands ready in the box",
   asked: "They want a call tomorrow: one tap makes it",
+  owed: "We promised to write back, and their call stays",
   line: "Another chat needs you while you are in this one",
   kinds: "Links, a file, a place, a contact, a reaction, a quoted answer",
   changed:
@@ -89,6 +90,7 @@ function aiOf(now: number, state: ChatState | null): Row | null {
     waits: { ...waits("price"), waitingSince: ago(12) },
     ready: { ...waits("reply"), waitingSince: ago(3) },
     asked: { ...waits("reply"), waitingSince: ago(3) },
+    owed: { who: "person", state: "person", newestId: null },
     line: { who: "ai", state: "ai" },
   };
   if (!state || !turn[state]) return null;
@@ -109,7 +111,9 @@ function aiOf(now: number, state: ChatState | null): Row | null {
   tomorrow.setHours(17, 0, 0, 0);
   return {
     channels: ["whatsapp", "messenger", "instagram"],
-    mode: ["waits", "ready", "asked"].includes(state) ? "suggest" : "auto",
+    mode: ["waits", "ready", "asked", "owed"].includes(state)
+      ? "suggest"
+      : "auto",
     ready: true,
     available: true,
     handoffs: [],
@@ -122,6 +126,23 @@ function aiOf(now: number, state: ChatState | null): Row | null {
               at: tomorrow.toISOString(),
               label: "Follow up tomorrow 5:00 pm",
               revision: 1,
+              why: "asked",
+            },
+          }
+        : {},
+    owed:
+      state === "owed"
+        ? {
+            whatsapp: {
+              messageId: "00000000-0000-4000-8000-000000000071",
+              at: new Date(now + 2 * HOUR * MINUTE).toISOString(),
+              label: "Write back",
+              keeps: tomorrow.toISOString(),
+              task: {
+                commandId: "00000000-0000-4000-8000-000000000072",
+                kind: "whatsapp",
+                title: "Write back, as promised",
+              },
             },
           }
         : {},

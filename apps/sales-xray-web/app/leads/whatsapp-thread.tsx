@@ -14,6 +14,7 @@ import { useEffect, useRef, useState } from "react";
 import { chatHref, fromWhatsApp, threadKey } from "../chats/chats-client";
 import { aboutNow, useReplyBox } from "../chats/ai-words";
 import { EarlierWords } from "../chats/earlier-words";
+import { OtherDraft } from "../chats/other-draft";
 import { saidNow } from "../chats/said";
 import { OptInBox, TemplateBox } from "../chats/template-composer";
 import { Badge, Button } from "../ui/kit";
@@ -254,7 +255,13 @@ export function WhatsAppThread({
             said={said}
             onDraft={(words) => box.draft(words, aboutNow(chat.messages))}
           />
-          {chat.windowOpen && box.earlier ? (
+          {chat.windowOpen && box.other ? (
+            <OtherDraft
+              words={box.other}
+              onUse={box.useOther}
+              onDrop={box.dropOther}
+            />
+          ) : chat.windowOpen && box.earlier ? (
             <EarlierWords onClear={() => box.write("")} />
           ) : null}
           {chat.windowOpen ? (

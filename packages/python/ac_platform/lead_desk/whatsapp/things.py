@@ -220,6 +220,17 @@ def stored(config: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
     return found
 
 
+def files_off(config: Mapping[str, Any]) -> frozenset[UUID]:
+    """The files of things that are switched off, and of none that is on: nobody picks them in a
+    chat until their thing is on again. A file that belongs to no thing is never here."""
+    on: set[UUID] = set()
+    off: set[UUID] = set()
+    for mine in stored(config).values():
+        if (file := _uuid(mine.get("media_id"))) is not None:
+            (off if mine.get("off") is True else on).add(file)
+    return frozenset(off - on)
+
+
 def _place(raw: Any) -> Place | None:
     if not isinstance(raw, Mapping):
         return None

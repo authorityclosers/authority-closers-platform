@@ -674,3 +674,31 @@ def test_the_settings_row_never_grows_past_its_room(
             assert len(now["things"]) == made
 
     run(exercise())
+
+
+def test_a_file_of_a_thing_that_is_off_is_not_offered_in_a_chat(
+    postgres_harness: Any,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    async def exercise() -> None:
+        async with desk_with_chat(postgres_harness, tmp_path) as (at, _):
+
+            async def listed() -> set[str]:
+                return {one["id"] for one in await at.call("GET", "/whatsapp/media")}
+
+            prices, loose = await _upload(at), await _upload(at, "Notes")
+            assert await listed() == {prices, loose}
+            await at.call("PUT", "/whatsapp/things/price_list", mediaId=prices)
+            assert await listed() == {prices, loose}
+            await at.call("PUT", "/whatsapp/things/price_list", on=False)
+            assert await listed() == {loose}
+            # Another thing that is on still sends the same file.
+            await at.call("PUT", "/whatsapp/things/brochure", mediaId=prices)
+            assert await listed() == {prices, loose}
+            await at.call("PUT", "/whatsapp/things/brochure", on=False)
+            assert await listed() == {loose}
+            back = await at.call("PUT", "/whatsapp/things/price_list", on=True)
+            assert _thing(back, "price_list")["file"]["filename"] == "prices.pdf"
+            assert await listed() == {prices, loose}
+
+    run(exercise())

@@ -19,7 +19,7 @@ import {
   type AiOffer,
 } from "../leads/ai-replies-client";
 import { LeadsError } from "../leads/leads-client";
-import { LATE_WORDS, type Late } from "./ai-words";
+import { LATE_WORDS, type Late, type Put } from "./ai-words";
 import type { ChatChannel } from "./chats-client";
 import styles from "./chats.module.css";
 import reply from "./composer.module.css";
@@ -79,6 +79,7 @@ export function AiChip({
   stands,
   idle = false,
   ended,
+  onNone,
 }: {
   ai: ChatAi;
   leadId: string;
@@ -86,8 +87,9 @@ export function AiChip({
   accountId?: string | null;
   /** The chat's newest words (said.ts): a note is about these alone. */
   said?: string;
-  /** Says why it stays out: they wrote again, or were answered, meanwhile. */
-  onDraft: (text: string, messageId?: string) => Late;
+  /** Says why it stays out: they wrote again, or were answered, meanwhile; or
+   *  that it stands above the box (other-draft.tsx). */
+  onDraft: (text: string, messageId?: string) => Put;
   /** Where the shelf's things can go along: over an empty box the draft stands
    *  there whole (ready-draft.tsx), to send or to change. */
   onOffer?: (offer: AiOffer) => Late;
@@ -101,6 +103,8 @@ export function AiChip({
   idle?: boolean;
   /** AI looked at what waits now and wrote nothing. */
   ended?: AiEnded;
+  /** A tap ended without a draft: a ready answer may stand on the server now. */
+  onNone?: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const request = useRef<AbortController | null>(null);
@@ -148,11 +152,16 @@ export function AiChip({
     : ai.handoffs.find((item) => item.channel === channel);
   // Nobody waits for an answer: nothing to ask for (an older server doesn't say).
   const offers = aiWorks(ai, channel) && turn?.newestId !== null && !idle;
-  // Why AI left the newest one, where the line above the box doesn't say it.
+  // Why AI left the newest one, where the line above the box doesn't say it: a
+  // wish for a time, or the day's limit, is not the whole reason there.
+  const above =
+    turn?.state === "waiting_for_person" &&
+    turn.why &&
+    turn.why !== "time" &&
+    ended?.reason !== "chat_cap" &&
+    WAITS_FOR[turn.why];
   const left =
-    ended &&
-    (!turn || turn.newestId === ended.messageId) &&
-    !(turn?.state === "waiting_for_person" && turn.why && WAITS_FOR[turn.why])
+    ended && (!turn || turn.newestId === ended.messageId) && !above
       ? ended.words
       : null;
   const line =
@@ -209,19 +218,22 @@ export function AiChip({
         answer.status !== "queued"
       ) {
         const under = !alone.current;
-        const late = onDraft(answer.draft, offer?.messageId);
+        const put = onDraft(answer.draft, offer?.messageId);
         setNote(
-          late
-            ? { words: LATE_WORDS[late], tone: "warn" }
-            : {
-                words: under
-                  ? "AI draft under your words: read it all, then send."
-                  : "AI draft in the box: read it, change anything, then send.",
-                tone: "accent",
-                inBox: true,
-              },
+          put === "beside"
+            ? null
+            : put
+              ? { words: LATE_WORDS[put], tone: "warn" }
+              : {
+                  words: under
+                    ? "AI draft under your words: read it all, then send."
+                    : "AI draft in the box: read it, change anything, then send.",
+                  tone: "accent",
+                  inBox: true,
+                },
         );
-      } else
+      } else {
+        onNone?.();
         setNote({
           words:
             answer.status === "queued" && answer.replyId
@@ -232,6 +244,7 @@ export function AiChip({
                 : answer.words || HANDOFF_WORDS.failed,
           tone: "warn",
         });
+      }
     } catch (reason) {
       if (request.current !== controller) return;
       setNote({

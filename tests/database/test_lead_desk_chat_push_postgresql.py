@@ -60,7 +60,7 @@ def test_a_customers_message_rings_once_and_opens_the_chat(
         assert "Asha" not in json.dumps(alert.data())
         words = (await desk.client.get(f"{BASE}/leads/{lead}/alert")).json()
         assert words["title"] == "Asha Fictional"
-        assert words["body"] == "“Can I come on Saturday?”"
+        assert words["body"] == "“Can I come on Saturday?” · agree on a time"
         assert words["url"] == f"/leads#lead={lead}&chat=whatsapp"
 
         # The same message never rings again; the next line waits out its minute.

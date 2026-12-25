@@ -264,9 +264,15 @@ class After:
 
 
 def after(
-    reply: str | None, settings: Settings, *, model_handoff: bool, model_reason: str | None
+    reply: str | None,
+    settings: Settings,
+    *,
+    model_handoff: bool,
+    model_reason: str | None,
+    by_person: bool = False,
 ) -> After:
-    """The model's draft, checked: a hand-off it asked for, or anything it shouldn't say."""
+    """The model's draft, checked: a hand-off it asked for, or anything it shouldn't say.
+    ``by_person``: a person reads and sends it, so nobody else has to confirm a time."""
     if model_handoff:
         reason: Reason = (
             model_reason  # type: ignore[assignment]
@@ -277,6 +283,8 @@ def after(
     text = (reply or "").strip()
     if not text:
         return After(False, reason="unsure")
+    if by_person:
+        text = intent.without_time_left_open(text)
     text = text[:REPLY_LIMIT]
     known = settings.knowledge()
     notes: list[str] = []

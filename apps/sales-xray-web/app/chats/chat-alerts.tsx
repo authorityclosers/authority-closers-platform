@@ -12,6 +12,7 @@ import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { hashWords } from "../last-hash";
 import { showTopLine } from "../notice-center";
 import { playEvent } from "../sounds/player";
 import { closeAlert, useChatAlerts, useHere } from "./here";
@@ -43,7 +44,7 @@ function useListInSight(): boolean {
   const wide = useMedia("(min-width: 900px)");
   const [open, setOpen] = useState(false);
   useEffect(() => {
-    const read = () => setOpen(window.location.hash.includes("chat="));
+    const read = () => setOpen(hashWords(window.location.hash).has("chat"));
     read();
     window.addEventListener("hashchange", read);
     return () => window.removeEventListener("hashchange", read);
