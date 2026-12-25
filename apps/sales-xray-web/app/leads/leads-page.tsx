@@ -398,6 +398,7 @@ function moreFrom(params: { get: (key: string) => string | null }): ListMore {
     since: DAY.test(params.get("since") ?? "") ? params.get("since") : null,
     until: DAY.test(params.get("until") ?? "") ? params.get("until") : null,
     ...movedFrom(params),
+    test: params.get("test") === "none" ? "none" : null,
     sort,
     order: sort && (order === "asc" || order === "desc") ? order : null,
     tag: TAG_ID.test(params.get("tag") ?? "") ? params.get("tag") : null,
@@ -1993,7 +1994,8 @@ export function LeadsRoute({
       more.created ||
       more.since ||
       more.until ||
-      more.moved
+      more.moved ||
+      more.test
     ) ||
     !!more.step ||
     (!!more.when && workView !== "follow_ups");

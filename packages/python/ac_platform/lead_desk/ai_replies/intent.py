@@ -12,7 +12,7 @@ import re
 import unicodedata
 from collections.abc import Iterable
 from decimal import Decimal
-from typing import Final
+from typing import Final, Literal
 
 _DIGITS: Final = {
     ord(char): str(unicodedata.digit(char))
@@ -321,6 +321,98 @@ def says_yes(text: str | None, *, after: str) -> bool:
     if _any(parts, _YES_WRITE):
         return True
     return whole in _YES_ALONE or _any(parts, _YES_AFTER_NO)
+
+
+# ----- a plain thanks, or ok ---------------------------------------------------------------------
+
+_THANKS: Final = _set(
+    "thanks thank thankyou thanku thankx thanx thnx thnks thx tnx tysm ty tq dhanyavaad dhanyavad "
+    "dhanyawaad dhanyawad dhanywad dhanyvad shukriya shukria aabhar abhar aabhari abhari "
+    "धन्यवाद धन्यवाद् शुक्रिया आभार आभारी थैंक थैंक्स थैंक्यू थँक थँक्स थँक्यू थॅंक थॅंक्स थॅंक्यू थॅन्क्स"
+)
+_OK: Final = _set(
+    "ok okay okey okie oky okk okkk k kk noted alright fine cool understood theek thik thk teek "
+    "theekh thikay thikey thikhai theekhai accha acha achha achchha achcha samjha samajla "
+    "bara barr chalel ओके ठीक अच्छा बरं बर चालेल समझा समजलं समजले"
+)
+# What stands beside them and asks nothing.
+_BESIDE: Final = _set(
+    "sir sirji madam mam maam ma'am ji bhai bhaiya dada tai dear team you u so very much a lot "
+    "many and aur ani aani all it is that's thats this i we am got hmm great good nice perfect "
+    "super bye h hai he hain aahe ahe hu hoon bahut bahot khup khoop aapka aapko apka apko "
+    "tumche tumcha tumhala aple sab gaya gayi samajh "
+    "सर मैडम मॅडम जी भाई है हैं हूं आहे आहोत बहुत खूप आपका आपको आपके आपले तुमचे तुमचा तुम्हाला और आणि सब समझ गया गई"
+)
+# What they thank for, only with a word that says so: "thanks for the details" is a thanks,
+# "ok, details" and "🙏 details" ask for them.
+_THANKED_FOR: Final = _set(
+    "the your information info details detail help reply response update support time quick "
+    "message sharing kariye mahiti jankari madad माहिती जानकारी मदद मदत"
+)
+_FOR_IT: Final = _set("for ke ki liye mahitibaddal baddal badal के की लिए माहितीबद्दल बद्दल मदतीबद्दल")
+_FINE: Final = frozenset("👍👌")
+_GLAD: Final = frozenset("🙏👍👌😊🙂😀😃😄😁🤝👏✅❤♥☺💐🌹✨🎉")
+
+
+def acknowledges(text: str | None) -> Literal["thanks", "ok"] | None:
+    """They only say thanks, or ok: every word says so, nothing is asked. "Ok, price?", "no
+    thanks" and "yes" are something else."""
+    if not text or "?" in text:
+        return None
+    signs = {char for char in text if unicodedata.category(char) == "So"}
+    if signs - _GLAD:
+        return None
+    parts = [clause.split() for clause in clauses(text)]
+    for words in parts:
+        thanked = bool(_THANKS.intersection(words) and _FOR_IT.intersection(words))
+        beside = _BESIDE | _THANKED_FOR | _FOR_IT if thanked else _BESIDE
+        # "Is it ok" asks, with or without its question mark.
+        if set(words) - _THANKS - _OK - beside or words[0] == "is":
+            return None
+    said = {word for words in parts for word in words}
+    if said & _THANKS or "🙏" in signs:
+        return "thanks"
+    return "ok" if said & _OK or signs & _FINE else None
+
+
+def agrees(text: str | None) -> bool:
+    """The thanks or ok that says ok: behind an offer of ours it is a yes ("ok thanks")."""
+    if acknowledges(text) is None:
+        return False
+    return bool(_FINE.intersection(text or "") or _OK & set(" ".join(clauses(text or "")).split()))
+
+
+_QUESTION: Final = _words(
+    r"what|when|where|which|who|whose|why|how|can|could|do|does|is|are|will|would",
+    r"kya|kab|kaha|kahan|kaise|kaisa|kitn[aei]|kaun|kyu|kyun|kay|kadhi|kuthe|kasa|kase|kashi|kiti|kon",
+    r"क्या|कब|कहां|कहाँ|कैसे|कैसा|कितन[ाेी]|कौन|क्यों|काय|कधी|कुठे|कसे|कसा|कशी|किती|कोण|का$",
+)
+
+
+def asks_something(text: str | None) -> bool:
+    return bool(text) and ("?" in (text or "") or _any(clauses(text or ""), _QUESTION))
+
+
+# Words of ours that wait for a yes; many people leave the question mark out. "Tell us if you
+# need anything" waits for nothing.
+_OFFERS: Final = _words(
+    r"^(?:\S+ )?(?:shall|should|can|could|would|may|will|do|did|are|have) (?:i|we|you|u)",
+    r"^(?:what|when|where|which|who|how)(?! (?:you|u)(?!\S))",
+    r"(?:we|i) can|(?:please|pls|plz) (?:confirm|reply|choose)",
+    r"kya|kab|kaha|kahan|kaise|kitn[aei]|kaun|kauns[aei]|kay|kadhi|kuthe|kasa|kase|kashi|kiti|ka$",
+    r"chahenge|chahoge|sakte|chalega|chalel",
+    r"(?:kar|rakh|bhej|dikha|mil|bula|de|le|pathav|thev|dakhav|bhet|sang)"
+    r"(?:u|un|oon|oo|e|en|ein|uya|uyat| lete hain| lein| len| dete hain| dein| den|te hain)$",
+    r"क्या|कब|कहां|कहाँ|कैसे|कितन[ाेी]|कौन|कौनस[ाेी]|काय|कधी|कुठे|कसे|कशी|किती|कोण|का$",
+    r"चाहेंगे|सकते|चलेगा|चालेल",
+    r"(?:कर|रख|भेज|दिखा|मिल|बुला|पाठव|ठेव|दाखव|भेट|सांग)"
+    r"(?:ूं|ूँ|ू|ें|एं|ऊं|ऊँ|ूया|ूयात|ते हैं| लेते हैं| देते हैं| लें| दें)$",
+)
+
+
+def leaves_open(text: str | None) -> bool:
+    """We asked or offered something: an "ok" behind it is an answer."""
+    return "?" in (text or "") or _any(clauses(text or ""), _OFFERS)
 
 
 # ----- who should answer ------------------------------------------------------------------------
@@ -811,3 +903,73 @@ def hurries(text: str, known: str) -> bool:
 def promises(text: str | None) -> bool:
     """It tells them that somebody will do something: somebody then has to."""
     return bool(text) and _any(clauses(text or ""), _LATER_BY_SOMEBODY)
+
+
+# "I'll check and write to you here", "we'll call you", "price bhejta hu": they are told to wait
+# for us. "If you tell us" waits for them, and what our product does for them is no promise.
+_BACK: Final = (
+    r"(?:check|look into|look at|look up|find out|get back|come back|write|tell|inform|update|"
+    r"confirm|revert|respond|reply|message|let you know|let u know|ask|send|share|forward|mail|"
+    r"email|call|ring|phone|contact|connect|reach out|be in touch|get (?:you|u))"
+)
+_WILL: Final = (
+    r"(?<!you )(?<!app )(?<!ai )(?<!it )(?<!this )(?<!that )(?<!which )(?<!system )"
+    r"(?<!software )(?<!tool )(?<!bot )(?:will|shall)|(?!(?:you|it|that|this)'ll)\S+'ll"
+)
+_DOES: Final = r"(?:check|pata|confirm|reply|update|message|msg|call|phone|contact|share)"
+_DOES_D: Final = r"(?:चेक|पता|कन्फर्म|कंफर्म|अपडेट|मैसेज|कॉल|फोन|संपर्क|शेयर)"
+_COMES_BACK: Final = _words(
+    rf"(?:{_WILL}|ill|let me|going to|gonna)(?! (?:you|u|not|never)(?!\S)) (?:\S+ ){{0,3}}?{_BACK}",
+    r"(?:get|getting|come|coming) back to (?:you|u)|revert (?:back|soon|shortly|to (?:you|u))",
+    r"(?:am|are|is|i'm|we're|just) (?:checking|looking into|finding out|asking)",
+    r"^(?:(?:ok|please|pls|wait|just) )*checking$",
+    r"(?:give|allow) (?:me|us) (?:\S+ )?(?:moment|minutes?|mins?|hours?|time|while|day)",
+    r"^(?:just |only |bas )?(?:one|1|a|ek) (?:moment|minute|minit|min|sec|second)"
+    r"(?: please| pls)?$",
+    r"^(?:\d{1,2}|ek|do|don|paanch) (?:moment|minutes?|minit|mins?|sec|seconds?) (?:please|pls|plz|"
+    r"wait|ruko|rukiye|dijiye|do|dya|thamba)$",
+    r"(?:b[ah]?ta|likh|puch|poochh?|dekh|bol)\S* (?:hu|hun|hoon|hain|he|h)",
+    r"bh[ae]?j(?:t[aei]| ?ra?h[aei]) (?:hu|hun|hoon|hain|hai|he|h)",
+    r"(?:b[ah]?ta|likh|puch|poochh?|dekh|bol|bh[ae]?j)(?:y?enge|y?ange|unga|ungi|oonga|dunga|dungi|"
+    r"denge|y?ega|y?egi)",
+    rf"(?:b[ah]?ta|likh|puch|poochh?|dekh|bol|bh[ae]?j|{_DOES} k(?:ar|r))"
+    r"(?:ke|kar)? (?:denge|dunga|dungi|doonga|dega|degi|deta|dete|deti)",
+    rf"{_DOES} (?:kar|kr)(?:enge|ange|unga|ungi|oonga|ega|egi|"
+    r"t[aei] (?:hu|hun|hoon|hain|hai|he|h))",
+    r"(?:k[ae]?l[aw]?[vw]|sang|lih|bagh|vichar|patha[vw])"
+    r"(?:to|te|toy|tey|u|en|in|ato|ito|tat|til|el|il)",
+    rf"{_DOES} kar(?:to|te|toy|tey|u|in|tat|til|el)",
+    r"^(?:बस )?(?:एक|1) (?:मिनट|मिनिट)$",
+    r"^(?:\d{1,2}|एक|दो|दोन|पांच|पाच) (?:मिनट|मिनिट|मिनिटे|मिनिटं) (?:रुकिए|दीजिए|द्या|थांबा)$",
+    r"(?:लिख|बता|देख|पूछ|बोल|भेज)(?:ते हैं|ता (?:हूं|हूँ)|ती (?:हूं|हूँ)|ेंगे|एंगे|येंगे|ेगी|ेगा|एगी|एगा|ूंगा|"
+    r"ूंगी|ूँगा|ूँगी|ऊंगा|ऊंगी|ऊँगा|ऊँगी)",
+    rf"(?:लिख|बता|देख|पूछ|बोल|भेज|{_DOES_D} कर)(?:कर|के)? (?:देंगे|दूंगा|दूंगी|"
+    r"दूँगा|दूँगी|देगी|देगा|देते|देता|देती)",
+    rf"{_DOES_D} कर(?:तो|ते|तोय|तेय|तात|तील|ू|ेन|ीन)",
+    rf"{_DOES_D} कर(?:ते हैं|ता (?:हूं|हूँ)|ती (?:हूं|हूँ)|ेंगे|ेगी|ेगा|ूंगा|"
+    r"ूंगी|ूँगा|ूँगी)",
+    r"(?:कळव|सांग|बघ|पाह|तपास|विचार|पाठव)(?:तो|ते|तोय|तेय|तात|तील|ेल|ू|ेन|ीन|ील)",
+    r"लिहि(?:तो|ते|तोय|तेय|तात|तील)|लिह(?:ू|ीन|ील|ेन|ेल)",
+)
+_IF_THEY: Final = re.compile(
+    r"(?<!\S)(?:(?:if|once|when|whenever|after|as soon as) (?:you|u)|agar|agr|jab|jar|jevha|"
+    r"अगर|जब|जर|जेव्हा)(?!\S)"
+)
+
+
+# "Udya call karu ka": a question, with or without its mark.
+_ASKS_LEAVE: Final = re.compile(r"(?<!\S)(?:ka|kya|का|क्या)$|^(?:kya|क्या)(?!\S)")
+
+
+def comes_back(text: str | None) -> bool:
+    """A holding answer: it tells them that we check, or that they hear from us."""
+    for sentence in re.split(r"(?<=[.!?\u0964\n])(?!\d)", plain(text or "")):
+        parts = clauses(sentence)
+        if (
+            "?" not in sentence
+            and not _IF_THEY.search(" ".join(parts))
+            and not _any(parts, _ASKS_LEAVE)
+            and _any(parts, _COMES_BACK)
+        ):
+            return True
+    return False

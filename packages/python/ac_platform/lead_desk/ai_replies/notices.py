@@ -60,6 +60,7 @@ WORDS: Final[dict[str, str]] = {
     "order": "They sent an order. Please answer them yourself.",
     "form": "They filled in a form. Please answer them yourself.",
     "changed": "They changed a message after it was answered. Please read it again.",
+    "tapped": "They tapped an answer in your message. Open the chat to send what they want.",
     "no_number": "WhatsApp hides this number. Add their phone number to reply.",
 }
 # Told even when another line about this lead went out today.

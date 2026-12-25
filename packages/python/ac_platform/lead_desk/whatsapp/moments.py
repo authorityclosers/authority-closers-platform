@@ -342,7 +342,7 @@ async def now_for(desk: LeadDesk, lead: Lead, messages: Sequence[LeadWhatsAppMes
             message.template_name and needs(message.template_name, message.body or "") == ASKED
         ):
             gave = _at(message)
-        elif message.template_name is None and message.kind == "text":
+        elif message.template_name is None and message.kind in ("text", "interactive"):
             wrote_back = _at(message)
             if "http" in (message.body or ""):
                 gave = wrote_back

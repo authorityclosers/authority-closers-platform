@@ -12,7 +12,7 @@
   left: 12px;
   display: grid;
   place-items: center;
-  color: var(--sx-accent);
+  color: var(--sx-accent-words, var(--sx-accent));
   pointer-events: none;
 }
 

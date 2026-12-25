@@ -25,7 +25,7 @@ import re
 from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 from uuid import UUID, uuid4, uuid5
 
 from sqlalchemy import (
@@ -59,6 +59,9 @@ from ac_platform.lead_desk.whatsapp import template_rules as rules
 from ac_platform.lead_desk.whatsapp.chatfile import PhoneFile
 from ac_platform.partner_events.lead_events import consent_granted
 from ac_platform.tenancy.roles import can
+
+if TYPE_CHECKING:
+    from ac_platform.lead_desk.whatsapp import things
 
 log = logging.getLogger(__name__)
 
@@ -1455,6 +1458,9 @@ class TeamConversation:
     number: LeadWhatsAppNumber
     messages: list[LeadWhatsAppMessage]
     last_inbound: datetime | None
+    # As in ``Conversation``.
+    answers: dict[str, LeadWhatsAppMessage] = field(default_factory=dict)
+    reactions: dict[str, list[Reaction]] = field(default_factory=dict)
 
 
 async def team_conversation(desk: LeadDesk, number_id: UUID, wa: str) -> TeamConversation:
@@ -1474,10 +1480,11 @@ async def team_conversation(desk: LeadDesk, number_id: UUID, wa: str) -> TeamCon
         )
     ):
         raise DeskError(404, TEAM_CHAT_MISSING)
+    mine = and_(_number_chat(desk, number_id, wa), LeadWhatsAppMessage.lead_id.is_(None))
     messages = list(
         await desk.db.scalars(
             select(LeadWhatsAppMessage)
-            .where(_number_chat(desk, number_id, wa), LeadWhatsAppMessage.lead_id.is_(None))
+            .where(mine, _shown())
             .order_by(
                 func.coalesce(LeadWhatsAppMessage.meta_time, LeadWhatsAppMessage.created_at),
                 LeadWhatsAppMessage.created_at,
@@ -1487,7 +1494,13 @@ async def team_conversation(desk: LeadDesk, number_id: UUID, wa: str) -> TeamCon
     )
     if not messages:
         raise DeskError(404, TEAM_CHAT_MISSING)
-    return TeamConversation(row, messages, heard)
+    return TeamConversation(
+        row,
+        messages,
+        heard,
+        answers=await _answers(desk.db, mine, messages),
+        reactions=await _reactions(desk.db, mine, messages),
+    )
 
 
 async def send_team_reply(
@@ -1636,6 +1649,7 @@ async def send(
     upload: PhoneFile | None = None,
     at_meta: Mapping[str, Any] | None = None,
     reply_to: str | None = None,
+    offer: things.Ask | things.Built | None = None,
 ) -> LeadWhatsAppMessage:
     """Send one WhatsApp to a lead from one of the organisation's numbers. ``media_id`` is a
     file from the workspace's WhatsApp files (``store`` holds it): in the header of a
@@ -1648,8 +1662,10 @@ async def send(
     ``budget.LimitReached`` and leaves nothing behind, so that person keeps their turn.
     ``upload`` is a file from this person's phone for this chat only; ``at_meta`` one Meta
     already has from an earlier try ({"kind", "id", "filename", "mime_type"}); ``reply_to``
-    the message this answers (Meta's id)."""
+    the message this answers (Meta's id). ``offer`` is a thing of the shelf, answers to tap, or
+    both, with ``body`` as the words (None: the thing's own); inside the 24 hours only."""
     from ac_platform.lead_desk.whatsapp import media as files
+    from ac_platform.lead_desk.whatsapp import things
 
     header_kind: str | None = None
     attached = await files.one(desk.db, desk.tenant_id, media_id) if media_id is not None else None
@@ -1674,6 +1690,11 @@ async def send(
         if existing is not None:
             return existing
         raise DeskError(409, "That request was already used.")
+    if isinstance(offer, things.Ask):
+        # Read only now: the same request again finds its message, whatever changed since.
+        offer = things.compose(await things.shelf(desk), offer, body)
+    if offer is not None:
+        body, attached = offer.body, offer.media or attached
     # An automatic message (first reply, after hours, a sequence step, a broadcast) goes to
     # any of the workspace's leads, whoever's desk it is on: the "system" sender is no
     # manager, so the desk's own lookup would see only the connector's leads.
@@ -1709,7 +1730,8 @@ async def send(
     filled: dict[str, Any] = {}
     if template is None:
         text_value = (body or "").strip()
-        if not text_value and attached is None and not own_file:
+        pinned = offer is not None and offer.place is not None
+        if not text_value and attached is None and not own_file and not pinned:
             raise DeskError(422, "Write a message.")
         # Never cut: they would read less than this chat shows.
         if (attached is not None or own_file) and len(text_value) > CAPTION_LIMIT:
@@ -1731,6 +1753,8 @@ async def send(
             if upload is not None
             else str(at_meta["kind"])
             if at_meta is not None
+            else offer.kind
+            if offer is not None
             else "text"
         )
     else:
@@ -1777,6 +1801,8 @@ async def send(
         kept = {key: str(at_meta[key]) for key in ("id", "filename", "mime_type") if key in at_meta}
         if at_meta.get(VOICE):
             kept[VOICE] = True
+    if offer is not None:
+        kept |= offer.kept()
     if not auto:
         kept[COMMAND] = str(command_id)
         if needed:
@@ -1865,7 +1891,27 @@ async def send(
             uploaded = await files.meta_id(
                 desk.db, cfg, api, store, attached, row, token=token(cfg, row), now=desk.now
             )
-        if template is None and uploaded is not None:
+        if template is None and offer is not None and offer.options:
+            await dispatch_guard()
+            top: dict[str, Any] = {}
+            if uploaded is not None:
+                name = str((message.media or {}).get("filename") or "")
+                top = {"header": {"kind": kind, "id": uploaded, "filename": name}}
+            wamid = await api.send_interactive(
+                row.phone_number_id,
+                token(cfg, row),
+                to=wa,
+                body=shown or "",
+                options=offer.options,
+                **top,
+                **about,
+            )
+        elif template is None and offer is not None and offer.place:
+            await dispatch_guard()
+            wamid = await api.send_location(
+                row.phone_number_id, token(cfg, row), to=wa, place=offer.place, **about
+            )
+        elif template is None and uploaded is not None:
             await dispatch_guard()
             spoken: dict[str, Any] = {VOICE: True} if (message.media or {}).get(VOICE) else {}
             wamid = await api.send_media(
@@ -1881,8 +1927,9 @@ async def send(
             )
         elif template is None:
             await dispatch_guard()
+            page: dict[str, Any] = {"preview": True} if offer is not None and offer.link else {}
             wamid = await api.send_text(
-                row.phone_number_id, token(cfg, row), to=wa, body=shown or "", **about
+                row.phone_number_id, token(cfg, row), to=wa, body=shown or "", **about, **page
             )
         elif attached is not None and uploaded is not None and header_kind is not None:
             await dispatch_guard()
@@ -2024,7 +2071,7 @@ async def send_again(
     """Send a message that failed once more, whatever it was: words, a template or a file.
     The new one takes its place in the chat, and a second tap finds it instead of sending
     twice. Every rule of ``send`` holds again."""
-    from ac_platform.lead_desk.whatsapp import reach
+    from ac_platform.lead_desk.whatsapp import reach, things
 
     await message_in(desk, lead_id, message_id)
     old = await desk.db.scalar(
@@ -2045,9 +2092,10 @@ async def send_again(
         raise DeskError(409, reach.plain_words(old.error_code, old.error_title))
     media_id: UUID | None = None
     at_meta: dict[str, Any] | None = None
+    offer = things.again(kept, old.kind, old.body) if not old.template_name else None
     if kept.get("library_id"):
         media_id = UUID(str(kept["library_id"]))
-    elif old.kind not in ("text", "template"):
+    elif old.kind not in ("text", "template", "interactive", "location"):
         if not kept.get("id"):
             raise DeskError(409, "This file never reached WhatsApp. Pick it again.")
         at_meta = {
@@ -2080,6 +2128,7 @@ async def send_again(
         store=store,
         at_meta=at_meta,
         reply_to=str(kept[CONTEXT]) if kept.get(CONTEXT) else None,
+        offer=offer,
     )
     if message.id != old.id:
         old.media = {**kept, RETRIED: str(message.id)}

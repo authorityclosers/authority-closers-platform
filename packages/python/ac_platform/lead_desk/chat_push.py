@@ -729,6 +729,8 @@ async def _alert(
     if turn.state not in ("person", "waiting_for_person") or turn.newest_id is None:
         return None
     stands = await service.ready_now(desk.db, lead, channel, turn, now=now)
+    if stands is not None and not stands.alone:
+        stands = None  # a thing goes with it: that is looked at in the chat
     mine = (entry.get("heard") or {}).get(str(desk.viewer.person_id)) or {}
     had_by = None
     if mine.get("late") and lead.owner_person_id is not None:

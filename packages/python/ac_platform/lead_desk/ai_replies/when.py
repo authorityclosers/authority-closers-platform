@@ -7,11 +7,11 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Final
 
 from ac_platform.lead_desk.ai_replies import intent
-from ac_platform.lead_desk.hours import IST
+from ac_platform.lead_desk.hours import IST, WorkHours, day_spans
 
 _DAY_NAMES: Final[tuple[str, ...]] = (
     r"mon(?:day)?|somva+r|सोमवार\S*",
@@ -117,11 +117,29 @@ def _hour(said: str) -> tuple[int, int] | None:
     return (part, 0) if part is not None else None
 
 
+def _flat(text: str) -> str:
+    return " ".join(re.sub(r"[,;!?()\"\n\u0964]+|\.(?!\d)", " ", intent.plain(text)).split())
+
+
+def _ahead(said: str, local: datetime) -> int | None:
+    """How many days ahead the day they name is."""
+    if _AFTER.search(said):
+        return 2
+    if _TOMORROW.search(said):
+        return 1
+    if _TODAY.search(said):
+        return 0
+    for number, pattern in enumerate(_DAYS):
+        if pattern.search(said):
+            return (number - local.weekday()) % 7 or 7
+    return None
+
+
 def asked(text: str | None, now: datetime) -> Asked | None:
     """When they want to hear from us, from one message."""
     if not text:
         return None
-    said = " ".join(re.sub(r"[,;!?()\"\n\u0964]+|\.(?!\d)", " ", intent.plain(text)).split())
+    said = _flat(text)
     if _PAST.search(said):
         return None
     local = now.astimezone(IST)
@@ -138,18 +156,7 @@ def asked(text: str | None, now: datetime) -> Asked | None:
         )
         at = (now + by).replace(second=0, microsecond=0)
         return Asked(at, words(at, now)) if timedelta(minutes=5) <= by else None
-    ahead: int | None = None
-    if _AFTER.search(said):
-        ahead = 2
-    elif _TOMORROW.search(said):
-        ahead = 1
-    elif _TODAY.search(said):
-        ahead = 0
-    else:
-        for number, pattern in enumerate(_DAYS):
-            if pattern.search(said):
-                ahead = (number - local.weekday()) % 7 or 7
-                break
+    ahead = _ahead(said, local)
     hour = _hour(said)
     if (ahead is None and hour is None) or not (wish or (ahead is not None and hour is not None)):
         return None
@@ -163,3 +170,53 @@ def asked(text: str | None, now: datetime) -> Asked | None:
             return None
         at += timedelta(days=1)
     return Asked(at.astimezone(now.tzinfo), words(at, now), exact=hour is not None)
+
+
+# ----- when we write back, as we told them ----------------------------------------------------
+
+EVENING: Final = time(18)
+HALF: Final = timedelta(minutes=30)
+
+
+def _next_half(at: datetime) -> datetime:
+    whole = at.replace(minute=0, second=0, microsecond=0)
+    return whole + -(-(at - whole) // HALF) * HALF
+
+
+def write_back(hours: WorkHours, now: datetime, *, day: date | None = None) -> datetime:
+    """A time for the answer we owe: six today inside the work hours, an hour from now when that
+    is later, never in a break; too late for that, or on a day off, when work starts next.
+    ``day``: not before that one."""
+    local = now.astimezone(IST)
+    today = local.date()
+    first = max(day or today, today)
+    # Every week has a work day, and a day off takes away one of them at most.
+    for ahead in range(8 + 7 * len(hours.days_off)):
+        on = first + timedelta(days=ahead)
+        spans = [
+            (datetime.combine(on, low, tzinfo=IST), datetime.combine(on, high, tzinfo=IST))
+            for low, high in day_spans(hours, on)
+        ]
+        if not spans:
+            continue
+        opens, last = spans[0][0], spans[-1][1] - HALF
+        if on > today or local + HALF <= opens:
+            return opens.astimezone(now.tzinfo)
+        evening = datetime.combine(on, EVENING, tzinfo=IST)
+        at = max(_next_half(local + 2 * HALF), min(evening, last), opens)
+        at = next((max(at, low) for low, high in spans if at < high), at)
+        if at <= last:
+            return at.astimezone(now.tzinfo)
+    return now + timedelta(days=1)  # unreachable: some day soon is a work day
+
+
+def promised(text: str, said_at: datetime, hours: WorkHours, now: datetime) -> datetime:
+    """When to write back after this message of ours: at the time it names, else ``write_back``,
+    not before the day it names."""
+    named = asked(text, said_at)
+    if named is not None and named.exact and named.at > now:
+        return named.at
+    local = said_at.astimezone(IST)
+    ahead = _ahead(_flat(text), local)
+    day = local.date() + timedelta(days=ahead) if ahead is not None else None
+    return write_back(hours, now, day=day)

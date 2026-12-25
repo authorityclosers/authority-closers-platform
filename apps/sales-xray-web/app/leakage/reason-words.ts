@@ -360,10 +360,16 @@ export function ratePartWords(
 /** Where a sale's value comes from. */
 export function valuePartWords(basis: LeakageBasis): string[] {
   if (basis.value_from === "typical")
-    return ["The amount you set for one sale, until 5 sales have their own."];
+    return [
+      basis.value_earned
+        ? "The amount you set: what you earn on one sale."
+        : basis.value_stays
+          ? "The amount you set for one sale."
+          : "The amount you set for one sale, until 5 sales have their own.",
+    ];
   if (basis.value_from === "own")
     return [
-      `From your own sales, ${count(basis.value_deals)} with an amount.`,
+      `From your last ${count(basis.value_deals)} sales with an amount.`,
       "Each course counts at its own price. Where it isn't clear which sale was lost, we take the lower one.",
     ];
   return [];

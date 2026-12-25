@@ -42,6 +42,7 @@ const LIST_WORDS = [
   "moved",
   "moved_from",
   "moved_to",
+  "test",
   "tag",
   "sort",
   "order",

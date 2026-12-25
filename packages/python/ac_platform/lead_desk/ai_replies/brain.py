@@ -14,6 +14,8 @@ handful of queries, whatever their number.
 - What waits is what came in after the last real answer. A first or after-hours text answers
   nothing, nor does a reaction, nor a message that surely never went. What is no message of
   theirs, or was taken back, waits for nobody (``whatsapp/counts.py``).
+- A tap on an answer under a message of ours waits for a person: what it asks for is sent, not
+  told in words.
 - A message they changed after it was answered waits again, for a person only (``changed.py``).
 
 Nothing is kept in memory: a restart or a second server changes nothing.
@@ -64,6 +66,11 @@ STAYS: Final[tuple[str, ...]] = ("complaint", "human")
 # An answer the AI gave that leaves something to a person: a time to confirm, or something it
 # said somebody will do. The reason of a "sent" row.
 OWES: Final[tuple[str, ...]] = ("time", "promise")
+# They tapped an answer a person put under a message (``whatsapp/things.py``): what it asks for
+# goes with one tap, and only a person's.
+TAPPED: Final = "tapped"
+# They only said thanks, or ok: nobody needs to answer (the reason of a "handoff" row).
+THANKS: Final = "thanks"
 # Only a person answers these, whatever the settings.
 ONLY_A_PERSON: Final[tuple[str, ...]] = (
     *STAYS,
@@ -76,6 +83,7 @@ ONLY_A_PERSON: Final[tuple[str, ...]] = (
     "order",
     "form",
     "changed",
+    TAPPED,
 )
 
 Chat = tuple[UUID, str]  # the lead and the channel
@@ -126,6 +134,7 @@ class Message:
     again: datetime | None = None  # when other words came for it
     was: str | None = None  # the words from before that
     changed: bool = False  # the words from before were answered: it waits since ``again``
+    tapped: bool = False  # a tap on an answer under a message of ours
 
 
 @dataclass(frozen=True, slots=True)
@@ -269,6 +278,8 @@ def decide(facts: Facts, company: Company, now: datetime) -> Turn:
     topic = next((found for found in topics if found), None)
     if topic is None and any(m.changed and not rules.opt_out(m.text) for m in asked):
         topic = "changed"  # answered once already: the AI writes no second answer by itself
+    if topic is None and company.on and any(m.tapped for m in asked):
+        topic = TAPPED
     row = facts.row
     stopped = newest.stop or rules.opt_out(newest.text)
     if stopped or (row is not None and row.outcome == "opted_out"):
@@ -294,6 +305,10 @@ def decide(facts: Facts, company: Company, now: datetime) -> Turn:
     if row is None:
         if now - newest.arrived > FRESH + timedelta(minutes=1):
             return replace(turn, why="late", state="waiting_for_person")
+    elif (row.outcome, row.reason) == ("handoff", THANKS):
+        if all(intent.acknowledges(m.text) for m in talk):
+            return replace(turn, why=THANKS, state="quiet")
+        return replace(turn, why=_asks(newest), state="waiting_for_person")
     elif row.outcome in ("handoff", "waiting", "paused"):
         return replace(turn, why=row.reason or "unsure", state="waiting_for_person")
     elif row.outcome == "sent":
@@ -315,7 +330,7 @@ def decide(facts: Facts, company: Company, now: datetime) -> Turn:
 # The line that says "a person will write to you" answers nothing: it counts as a fixed text.
 _MESSAGES = """
     SELECT {lead} AS lead_id, {channel} AS channel, x.id, x.direction, x.kind, x.body,
-           {person} AS person, {stop} AS stop, {again} AS again, {was} AS was,
+           {person} AS person, {tapped} AS tapped, {stop} AS stop, {again} AS again, {was} AS was,
            CASE WHEN x.id IN (SELECT id FROM told) THEN 'first_reply' ELSE x.auto END AS auto,
            x.sent_by_person_id AS by_id,
            (x.status <> 'failed' OR x.error_code = 'interrupted') AS went,
@@ -338,6 +353,7 @@ _WHATSAPP = _MESSAGES.format(
     counts=f"(x.direction = 'out' OR {counts.asks('x')})",
     person="CASE WHEN LEFT(x.wa_id, 1) = '0' THEN 'no_number'"
     " WHEN x.media ->> 'aside' IN ('order', 'form') THEN x.media ->> 'aside' END",
+    tapped=f"COALESCE(SPLIT_PART(x.media ->> '{cloud.CHOICE}', ':', 1) IN ('thing', 'say'), FALSE)",
     stop=f"(x.media ->> '{cloud.STOPPED}' IS NOT NULL)",
     again=counts.again("x"),
     was=f"x.media -> '{counts.AGAIN}' ->> 'of'",
@@ -350,6 +366,7 @@ _SOCIAL = _MESSAGES.format(
     mine="x.lead_id = ANY(:leads)",
     counts="TRUE",
     person="CAST(NULL AS text)",
+    tapped="FALSE",
     stop="FALSE",
     again="CAST(NULL AS timestamptz)",
     was="CAST(NULL AS text)",
@@ -372,7 +389,8 @@ _READ = f"""
       FROM m WHERE direction = 'out' GROUP BY lead_id, channel
     )
     SELECT c.lead_id, c.channel, s.answered_at, s.wrote_at, s.wrote_by, s.ai_at,
-           m.id, m.kind, m.body, m.at, m.arrived, m.person, m.stop, m.again, m.was,
+           m.id, m.kind, m.body, m.at, m.arrived, m.person, m.tapped, m.stop, m.again,
+           m.was,
            (m.again IS NOT NULL AND m.arrived <= s.answered_at) AS changed
     FROM (SELECT DISTINCT lead_id, channel FROM m) c
     LEFT JOIN said s ON s.lead_id = c.lead_id AND s.channel = c.channel
@@ -479,7 +497,15 @@ async def collect(
                 found.holds.append((row.ai_at, "ai", None, None, False))
         if row.id is not None:
             theirs = Message(row.id, row.at, row.arrived, row.body, row.kind, row.person, row.stop)
-            found.waiting.append(replace(theirs, again=row.again, was=row.was, changed=row.changed))
+            found.waiting.append(
+                replace(
+                    theirs,
+                    tapped=row.tapped,
+                    again=row.again,
+                    was=row.was,
+                    changed=row.changed,
+                )
+            )
     await _lines(db, tenant_id, every, facts)
     for found in facts.values():
         _changed(found)

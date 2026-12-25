@@ -54,7 +54,7 @@
 
   .threshold,
   .notice a {
-    color: var(--sx-accent);
+    color: var(--sx-accent-words, var(--sx-accent));
     font-weight: 650;
     text-underline-offset: 3px;
   }
@@ -352,7 +352,7 @@
 
   .preview svg {
     flex: none;
-    color: var(--sx-accent);
+    color: var(--sx-accent-words, var(--sx-accent));
   }
 
   .card .optionsTitle {
@@ -379,7 +379,7 @@
   }
 
   .options li[data-current] {
-    color: var(--sx-accent);
+    color: var(--sx-accent-words, var(--sx-accent));
   }
 
   .options progress {
@@ -405,7 +405,7 @@
 
   .permission button {
     margin-inline-start: auto;
-    color: var(--sx-accent);
+    color: var(--sx-accent-words, var(--sx-accent));
   }
 
   .activity ul {

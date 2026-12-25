@@ -11,7 +11,10 @@ import { AtSign, MessageSquare } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-import { chatHref } from "../chats/chats-client";
+import { aboutNow, useReplyBox } from "../chats/ai-words";
+import { chatHref, threadKey } from "../chats/chats-client";
+import { EarlierWords } from "../chats/earlier-words";
+import { saidNow } from "../chats/said";
 import { Button } from "../ui/kit";
 import { AiHelp, useLeadAi } from "./ai-replies";
 import type { AiLeadState } from "./ai-replies-client";
@@ -26,7 +29,7 @@ import {
   type SocialMessage,
   type SocialThread as Thread,
 } from "./social-client";
-import { waCall } from "./whatsapp-client";
+import { ChatCrossed, waCall } from "./whatsapp-client";
 
 const STATUS: Record<string, string> = {
   queued: "Sending",
@@ -65,13 +68,21 @@ function Composer({
   ai,
   thread,
   onSent,
+  onCrossed,
 }: {
   leadId: string;
   ai: AiLeadState | null;
   thread: Thread;
   onSent: (next: SocialConversation) => void;
+  /** They wrote again, or somebody answered: read the chat. */
+  onCrossed: () => void;
 }) {
-  const [text, setText] = useState("");
+  // The same draft as in Chats; AI's words belong to the message they answer.
+  const box = useReplyBox(
+    `chat:${threadKey(thread.channel, leadId, thread.accountId)}`,
+    thread.messages,
+  );
+  const { text } = box;
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const can = thread.windowOpen || thread.humanAgent;
@@ -84,6 +95,10 @@ function Composer({
         accountId: thread.accountId,
         text: text.trim(),
         humanAgent: !thread.windowOpen && thread.humanAgent,
+        // As they came, only for what is on the screen (whatsapp-thread.tsx).
+        ...(box.untouched
+          ? { ready: true, seenId: thread.messages.at(-1)?.id }
+          : null),
       });
       const same = next.threads.find(
         (t) => t.accountId === thread.accountId && t.channel === thread.channel,
@@ -91,12 +106,13 @@ function Composer({
       const last = same?.messages[same.messages.length - 1];
       if (last?.status === "failed")
         setNote(last.error ?? "Meta didn't take it.");
-      else setText("");
+      else box.sent(text);
       onSent(next);
     } catch (reason) {
       setNote(
         reason instanceof LeadsError ? reason.message : "That didn't work.",
       );
+      if (reason instanceof ChatCrossed) onCrossed();
     } finally {
       setBusy(false);
     }
@@ -110,8 +126,12 @@ function Composer({
           leadId={leadId}
           channel={thread.channel}
           accountId={thread.accountId}
-          onDraft={setText}
+          said={saidNow(thread.messages)}
+          onDraft={(words) => box.draft(words, aboutNow(thread.messages))}
         />
+      ) : null}
+      {can && box.earlier ? (
+        <EarlierWords onClear={() => box.write("")} />
       ) : null}
       {can ? (
         <div className={styles.waCompose}>
@@ -121,7 +141,7 @@ function Composer({
             maxLength={thread.channel === "instagram" ? 1000 : 2000}
             rows={2}
             placeholder="Write a reply"
-            onChange={(event) => setText(event.target.value)}
+            onChange={(event) => box.write(event.target.value)}
           />
           <Button
             variant="primary"
@@ -164,7 +184,10 @@ export function SocialThread({
   const reads = !shared;
   const chat =
     own?.leadId === leadId ? own.chat : shared ? (shared.chat ?? null) : null;
-  const ai = useLeadAi(leadId);
+  const ai = useLeadAi(
+    leadId,
+    (chat?.threads ?? []).map((one) => saidNow(one.messages)).join("|"),
+  );
 
   useEffect(() => {
     if (!reads) return;
@@ -225,6 +248,11 @@ export function SocialThread({
                   setChat(next);
                   onChanged?.();
                 }}
+                onCrossed={() =>
+                  void waCall<SocialConversation>(`/leads/${leadId}/social`)
+                    .then(setChat)
+                    .catch(() => undefined)
+                }
               />
             ) : null}
           </section>

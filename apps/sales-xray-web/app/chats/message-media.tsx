@@ -11,7 +11,7 @@
  */
 
 import { Download, FileText, RotateCcw } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { LeadsError } from "../leads/leads-client";
 import { SlideText } from "../report-library/call-parts";
@@ -148,6 +148,36 @@ function Photo({
   );
 }
 
+/** A player passed by while scrolling reads nothing. */
+const LOOKED_AT_MS = 300;
+
+/**
+ * True once a player has been looked at: only then does it read the file's
+ * start, for its length and first picture. In a chat full of voice notes the
+ * ones out of view cost nothing.
+ */
+function useLookedAt(shown: boolean) {
+  const player = useRef<HTMLAudioElement & HTMLVideoElement>(null);
+  const [looked, setLooked] = useState(false);
+  useEffect(() => {
+    const target = player.current;
+    if (looked || !shown || !target) return;
+    if (typeof IntersectionObserver === "undefined") return;
+    let timer = 0;
+    const watch = new IntersectionObserver((entries) => {
+      window.clearTimeout(timer);
+      if (entries.at(-1)?.isIntersecting)
+        timer = window.setTimeout(() => setLooked(true), LOOKED_AT_MS);
+    });
+    watch.observe(target);
+    return () => {
+      window.clearTimeout(timer);
+      watch.disconnect();
+    };
+  }, [looked, shown]);
+  return { player, preload: looked ? "metadata" : "none" } as const;
+}
+
 function Player({
   channel,
   message,
@@ -158,6 +188,7 @@ function Player({
   video: boolean;
 }) {
   const { trouble, ask, again } = useTrouble(channel, message);
+  const { player, preload } = useLookedAt(!trouble);
   const label = video ? "Video" : "Voice note";
   if (trouble)
     return (
@@ -168,26 +199,26 @@ function Player({
         onAgain={again}
       />
     );
-  // Nothing loads until play is pressed (preload none): a chat full of voice
-  // notes costs nothing to open.
   return video ? (
     <video
+      ref={player}
       data-sx-feature="chats_message_media_video"
       className={styles.mediaVideo}
       src={mediaUrl(channel, message.id)}
       controls
       playsInline
-      preload="none"
+      preload={preload}
       aria-label={label}
       onError={ask}
     />
   ) : (
     <audio
+      ref={player}
       data-sx-feature="chats_message_media_audio"
       className={styles.mediaAudio}
       src={mediaUrl(channel, message.id)}
       controls
-      preload="none"
+      preload={preload}
       aria-label={label}
       onError={ask}
     />

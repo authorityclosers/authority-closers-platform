@@ -8,6 +8,7 @@ import { FileUp, Globe, Hand, Handshake, Inbox, Sheet } from "lucide-react";
 
 import { useId } from "react";
 
+import { WhatsAppLogo } from "./brand-glyphs";
 import type { LeadRow } from "./leads-client";
 import styles from "./leads.module.css";
 
@@ -15,6 +16,7 @@ export type SourceKind =
   | "meta"
   | "google"
   | "website"
+  | "whatsapp"
   | "sheet"
   | "file"
   | "manual"
@@ -45,6 +47,8 @@ export function sourceKind(row: Source): SourceKind {
   if (row.source === "csv") return "file";
   if (row.source === "manual") return "manual";
   if (row.source === "referral") return "referral";
+  // Somebody who wrote first: "WhatsApp" and which of our numbers.
+  if (row.source === "webhook" && /^whatsapp\b/i.test(label)) return "whatsapp";
   // The owner's own app or CRM (other-sources.tsx) is no website.
   if (row.source === "webhook" && /^own app\b/i.test(label)) return "other";
   if (row.source === "webhook" || /^website\b/i.test(label)) return "website";
@@ -88,6 +92,8 @@ export function shortSource(row: Source): string {
       return "Meta Ads";
     case "google":
       return "Google Ads";
+    case "whatsapp":
+      return "WhatsApp";
     case "website": {
       const named = label.match(/^website\s*[:·-]\s*(.+)$/i)?.[1] ?? null;
       const path = named ?? (/^(\/|https?:)/i.test(label) ? label : null);
@@ -188,6 +194,12 @@ const ICONS = {
 export function SourceMark({ kind }: { kind: SourceKind }) {
   if (kind === "google") return <GoogleG />;
   if (kind === "meta") return <MetaLogo />;
+  if (kind === "whatsapp")
+    return (
+      <span className={styles.sourceMark} data-kind={kind}>
+        <WhatsAppLogo size={13} />
+      </span>
+    );
   const Icon = ICONS[kind];
   return (
     <Icon

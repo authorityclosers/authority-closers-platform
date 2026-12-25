@@ -136,7 +136,7 @@ it("answers a doubting owner in order, in the server's own figures", () => {
   expect(said.late).toContain("Mon–Sat, 10:00 am to 7:00 pm");
   expect(said.late).toContain("1 h 30 min late");
   expect(said.value).toContain("₹45,000 a sale");
-  expect(said.value).toContain("your 90 sales");
+  expect(said.value).toContain("your last 90 sales");
   expect(said.left_out).toContain("40 leads");
   expect(said.left_out).toContain("260 leads from a file");
   expect(said.calls).toContain("610 of 900 calls heard");
@@ -163,6 +163,15 @@ it("says what is missing instead of a zero", () => {
   expect(few).not.toHaveProperty("left_out");
   expect(few).not.toHaveProperty("calls");
   expect(words({ value_from: "typical" }).value).toContain("amount you set");
+  expect(
+    words({ value_from: "typical", value_stays: true, value_earned: true })
+      .value,
+  ).toContain("what you earn on one sale");
+  // The company has not said what it sells: the amount counts for good all the
+  // same, and nobody says that it is what it earns.
+  const set = words({ value_from: "typical", value_stays: true }).value;
+  expect(set).toContain("The amount you set for one sale.");
+  expect(set).not.toContain("until 5 sales");
   expect(minutesWords(45)).toBe("45 min");
   expect(minutesWords(120)).toBe("2 h");
 });
@@ -197,9 +206,25 @@ it("opens its settings from Home's address once, and takes that off the address"
   expect(feature("leakage_settings_sale")).not.toBeNull();
   // What Home's estimate stands on is not what this report counts with.
   expect(document.body.textContent).toContain(
-    "Home's estimate uses it. This report uses your own average, ₹45,000.",
+    "Your own average counts now, here and on Home: ₹45,000.",
   );
   expect(window.location.search).toBe("?person=one");
+});
+
+it("says which figure one sale is counted with, until the company sets its own", async () => {
+  await act(async () =>
+    root.render(
+      <LeakageSettingsSheet
+        open
+        onClose={() => {}}
+        basis={{ value: 45_000, value_from: "own", value_stays: true }}
+      />,
+    ),
+  );
+  await until(() => feature("leakage_settings_sale") !== null);
+  expect(document.body.textContent).toContain(
+    "Your own average counts until you set it, here and on Home: ₹45,000.",
+  );
 });
 
 it("sends only what was changed, on the revision it read", async () => {

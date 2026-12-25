@@ -1,5 +1,6 @@
 """Whose turn a chat is, without a database. Every name and message is made up."""
 
+from dataclasses import replace
 from datetime import UTC, datetime, time, timedelta
 from uuid import UUID, uuid4
 
@@ -305,3 +306,24 @@ def test_what_only_a_person_answers_outlives_a_night_but_not_a_month() -> None:
 )
 def test_what_only_a_person_answers_in_other_words(said: str, topic: str | None) -> None:
     assert rules.for_a_person(said) == topic
+
+
+def test_what_they_tapped_waits_for_a_person_where_the_ai_answers_by_itself() -> None:
+    tap = replace(says("Brochure", ago(minutes=9), kind="interactive"), tapped=True)
+    facts = Facts(
+        waiting=[tap],
+        holds=[wrote(ago(hours=2))],  # type: ignore[list-item]
+        row=Row("failed", "person_turn", ago(minutes=9)),
+    )
+    turn = decide(facts, AUTO, NOW)
+    assert (turn.state, turn.why, turn.ai_may) == ("waiting_for_person", "tapped", False)
+    # Also when they wrote on: the brochure still didn't come.
+    behind = Facts(waiting=[tap, says("Is there a gym?", ago(seconds=20))])
+    assert decide(behind, AUTO, NOW).why == "tapped"
+    # What the words themselves ask of a person comes first; a stop is a stop.
+    call = replace(says("Call me", ago(minutes=1)), tapped=True)
+    assert decide(Facts(waiting=[call]), AUTO, NOW).why == "human"
+    stop = replace(says("Not for me", ago(minutes=1)), tapped=True, stop=True)
+    assert decide(Facts(waiting=[stop]), AUTO, NOW).state == "quiet"
+    # Where a person sends everything anyway it reads as any other message.
+    assert decide(Facts(waiting=[tap]), SUGGEST, NOW).why == "reply"

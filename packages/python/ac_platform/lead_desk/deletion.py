@@ -180,7 +180,7 @@ async def remove(
                         LeadAiReply.mode != "try",
                     )
                 )
-                .values(draft=None, erased_at=now)
+                .values(draft=None, sample=None, erased_at=now)
                 .execution_options(**_QUIET)
             )
         ),

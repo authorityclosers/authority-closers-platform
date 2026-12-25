@@ -2,6 +2,7 @@
 
 - ``/whatsapp/*``: connect the organisation's own number (Embedded Signup's code),
   auto replies, templates, the inbox, and Meta's signed webhook.
+- ``/whatsapp/things``: what the company sends often (``things_http``);
 - ``/whatsapp/media``, ``/whatsapp/campaigns``, ``/whatsapp/analytics`` (0162): the
   workspace's WhatsApp files, broadcasts and drip sequences, and what they did.
 - ``/leads/{id}/whatsapp``: one lead's conversation, sending (24-hour window and
@@ -67,9 +68,11 @@ from ac_platform.lead_desk.whatsapp import (
     reach,
     runner,
     template_rules,
+    things,
 )
 from ac_platform.lead_desk.whatsapp import campaigns as wa_campaigns
 from ac_platform.lead_desk.whatsapp import media as wa_media
+from ac_platform.lead_desk.whatsapp.things_http import add_things_routes
 from ac_platform.tenancy.models import Membership, Organisation
 
 log = logging.getLogger(__name__)
@@ -276,6 +279,8 @@ class TemplateView(BaseModel):
     # The numbers that can send it: a template belongs to one WhatsApp account.
     number_ids: list[UUID] = Field(default_factory=list, alias="numberIds")
     updated_at: datetime | None = Field(default=None, alias="updatedAt")
+    # In a chat: the rupees it counts for to this person, by our own estimate (budget.py).
+    cost: float | None = None
 
 
 class TemplateKey(BaseModel):
@@ -500,6 +505,11 @@ class QuickView(BaseModel):
     text: str
 
 
+class OptionView(BaseModel):
+    title: str
+    line: str | None = None
+
+
 class MessageView(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
     id: UUID
@@ -531,6 +541,13 @@ class MessageView(BaseModel):
     what: str | None = None
     # They listened to this voice note.
     played: bool = False
+    # The answers to tap that went with it, and the button that opens them when it is a list.
+    options: list[OptionView] = Field(default_factory=list)
+    opens: str | None = None
+    # The thing of the shelf that went out, or that they asked for with a tap.
+    thing: str | None = None
+    # The small line under the row they tapped.
+    line: str | None = None
 
 
 class ConversationView(BaseModel):
@@ -546,7 +563,9 @@ class ConversationView(BaseModel):
     templates: list[TemplateView]
     # What a message calls the business.
     business: str | None = None
-    # What this chat takes right now: "files", "voice", "replies", "reactions".
+    # Their 24 hours are open and nothing holds the chat: a person can write freely now.
+    freely: bool = False
+    # What this chat takes right now: "files", "voice", "replies", "reactions", "things".
     can: list[str] = Field(default_factory=list)
     older: bool = False
     # They asked us to stop, and haven't said yes since.
@@ -570,6 +589,14 @@ def about_words(lead: Lead) -> str | None:
     return None
 
 
+class OptionCommand(_Command):
+    """One answer to tap: a thing of the shelf, or the seller's own words."""
+
+    thing: str | None = Field(default=None, max_length=40)
+    title: str = Field(default="", max_length=200)
+    line: str = Field(default="", max_length=400)
+
+
 class SendCommand(_Command):
     command_id: UUID = Field(alias="commandId")
     number_id: UUID | None = Field(default=None, alias="numberId")
@@ -580,6 +607,12 @@ class SendCommand(_Command):
     # A file from the workspace's WhatsApp files: in a file-header template, or on its own
     # (``text`` as its caption) inside the 24-hour window.
     media_id: UUID | None = Field(default=None, alias="mediaId")
+    # A thing of the shelf by its id (``text`` in place of its own words), as it stood on their
+    # screen (``mark``), and answers to tap. The page is told "things" when this is taken.
+    thing: str | None = Field(default=None, max_length=40)
+    mark: str | None = Field(default=None, max_length=64)
+    options: list[OptionCommand] = Field(default_factory=list, max_length=40)
+    opens: str = Field(default="", max_length=200)
     reply_to_id: UUID | None = Field(default=None, alias="replyToId")
     # A message that failed, sent once more as it was: nothing else is read then.
     again: UUID | None = None
@@ -884,7 +917,11 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
         ]
 
     def template_view(
-        template: Any, number_ids: Sequence[UUID] = (), *, now: moments.Now | None = None
+        template: Any,
+        number_ids: Sequence[UUID] = (),
+        *,
+        now: moments.Now | None = None,
+        to: str | None = None,
     ) -> TemplateView:
         components = template.components or []
         body = cloud.template_text(components)
@@ -925,6 +962,7 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
             fit=now.fit(template.name, body) if now else 0,
             number_ids=list(number_ids),
             updated_at=template.updated_at,
+            cost=budget.rupees(budget.price(template.category, to)) if to else None,
         )
 
     def number_view(row: LeadWhatsAppNumber, *, manager: bool = False) -> NumberView:
@@ -1481,6 +1519,8 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
         def view(m: LeadWhatsAppMessage) -> MessageView:
             kept = m.media or {}
             deleted = bool(kept.get(inbox.DELETED))
+            chosen = kept.get("options") if m.direction == "out" else None
+            chosen = chosen if isinstance(chosen, Mapping) else {}
             return MessageView(
                 id=m.id,
                 direction="in" if m.direction == "in" else "out",
@@ -1516,7 +1556,10 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
                 and not deleted
                 and kept.get(cloud.ASIDE) != cloud.EDITED,
                 deleted=deleted,
-                what=str(kept[cloud.ASIDE])
+                # A delete that doesn't say of what: kept as one more thing Meta doesn't show.
+                what="revoked"
+                if kept.get(cloud.ASIDE) == cloud.UNSHOWN and cloud.took_back(kept.get(cloud.TYPE))
+                else str(kept[cloud.ASIDE])
                 if kept.get(cloud.ASIDE)
                 else "poll"
                 if "poll" in str(kept.get(cloud.TYPE) or "")
@@ -1529,8 +1572,18 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
                 and not reach.useless(m.status, m.error_code)
                 and m.lead_id is not None
                 and (
-                    m.kind in ("text", "template") or bool(kept.get("id") or kept.get("library_id"))
+                    m.kind in ("text", "template", "interactive", "location")
+                    or bool(kept.get("id") or kept.get("library_id"))
                 ),
+                options=[OptionView.model_validate(one) for one in chosen.get("items") or []],
+                opens=chosen.get("open"),
+                thing=(str(kept["thing"]) if kept.get("thing") else None)
+                if m.direction == "out"
+                # Taken back: it asks for nothing any more.
+                else (None if deleted else things.tapped(kept.get(cloud.CHOICE))),
+                line=str(kept["line"])
+                if m.direction == "in" and kept.get("line") and not deleted
+                else None,
             )
 
         # A message sent again stands once, as the new one.
@@ -1580,9 +1633,12 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
         chat = await inbox.conversation(desk, lead_id, before=before)
         templates: list[TemplateView] = []
         moment = await moments.now_for(desk, chat.lead, chat.messages)
+        # A template goes to the lead's own number (``inbox.send``).
+        to = cloud.wa_id(chat.lead.phone)
+        to = None if to is None or cloud.hidden(to) else to
         for row in chat.numbers[:1]:
             templates = [
-                template_view(t, [row.id], now=moment)
+                template_view(t, [row.id], now=moment, to=to)
                 for t in await inbox.approved_templates(desk.db, row)
                 if template_rules.cannot_send(t.components) is None
             ]
@@ -1591,7 +1647,7 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
         held = held_view(desk, chat, wrote) or await month_held(desk, chat)
         business = await inbox.business_name(desk.db, chat.numbers[0]) if chat.numbers else None
         free = open_now and held is None and not chat.stopped
-        can = ["replies", "reactions", "files"] if free else []
+        can = ["replies", "reactions", "files", "things"] if free else []
         if can and chatfile.voice_ready():
             can.append("voice")
         who = chat.lead.name if inbox.named(chat.lead) else chat.profile
@@ -1609,6 +1665,7 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
             opt_in_how=chat.opt_in_how,
             templates=templates,
             business=business,
+            freely=free,
             can=can,
             older=chat.older,
             stopped=chat.stopped,
@@ -1638,7 +1695,9 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
             configured=cloud.config() is not None,
             connected=chat.number.status == "active",
             numbers=[number_view(chat.number, manager=False)],
-            messages=await message_views(desk, chat.messages),
+            messages=await message_views(
+                desk, chat.messages, answers=chat.answers, reactions=chat.reactions
+            ),
             window_open=open_now,
             window_closes_at=cloud.window_closes(chat.last_inbound) if open_now else None,
             opted_in=False,
@@ -1718,6 +1777,22 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
         if crossed is not None:
             raise HTTPException(409, crossed, headers={**PRIVATE, "X-Chat-Crossed": "1"})
 
+    def asked_for(command: SendCommand) -> things.Ask | None:
+        """The thing and the answers to tap; None for a plain message."""
+        if command.thing is None and not command.options:
+            return None
+        if command.template is not None or command.media_id is not None:
+            raise HTTPException(422, "Send the template or the file on its own.", headers=PRIVATE)
+        return things.Ask(
+            thing=command.thing,
+            mark=command.mark,
+            options=tuple(
+                things.Option(thing=one.thing, title=one.title, line=one.line)
+                for one in command.options
+            ),
+            open_words=command.opens,
+        )
+
     @router.post(
         "/leads/{lead_id}/whatsapp", response_model=ConversationView, response_model_by_alias=True
     )
@@ -1738,6 +1813,7 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
                     store=media_store,
                 )
             else:
+                offer = asked_for(command)
                 await ask_once(
                     desk, lead_id, command.seen_id, command.command_id, ready=command.ready
                 )
@@ -1755,6 +1831,7 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
                     media_id=command.media_id,
                     store=media_store,
                     reply_to=await inbox.answered(desk, lead_id, command.reply_to_id),
+                    offer=offer,
                 )
             await desk.db.flush()
             view = await conversation_view(desk, lead_id)
@@ -2529,6 +2606,7 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
                 ],
             )
 
+    add_things_routes(router, desk_for)
     application.include_router(router)
     runner.attach(
         application,

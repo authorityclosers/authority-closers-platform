@@ -6,6 +6,7 @@
  * before it. The name and the business are filled in already.
  */
 
+import { isCompany } from "../leads/leads-client";
 import { tokensIn } from "../leads/wa-templates/blanks";
 import { languageOf } from "../leads/wa-templates/rules";
 import type { WaTemplate } from "../leads/whatsapp-client";
@@ -200,7 +201,10 @@ export function startValues(
     name:
       greeting(name) || greeting(detail.fill?.name) || greeting(detail.profile),
     business: detail.fill?.business ?? "",
-    me: greeting(detail.fill?.me),
+    // A login named like the company is no person: the part stays open.
+    me: isCompany(detail.fill?.me, detail.fill?.business)
+      ? ""
+      : greeting(detail.fill?.me),
   };
   const parts = partsFor(template);
   // Only in a message the server knows to be about the booked meeting, never in

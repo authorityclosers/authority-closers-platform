@@ -111,10 +111,11 @@ Anthropic PBC, USA (the Claude API). The privacy page names both (/privacy, "AI 
 messages"). A draft is written by one of the two; if it does not answer in time, Sales
 XRay asks the other. Neither may train its models on the data. For each draft they get
 only the business's own profile, the words of up to the last 10 messages of that one
-conversation, and the lead's first name, but only when the lead did not come from lead
-ads. Nothing from Meta lead ads (`leads_retrieval`) is ever sent: no form answers, and
-no phone number or email saved with a lead. AI replies run only while Sales Xray's Admin
-has them switched on for that environment, and within its spending cap.
+conversation, the names of the things the business offers to send (such as a price list),
+never the files or what is in them, and the lead's first name, but only when the lead did
+not come from lead ads. Nothing from Meta lead ads (`leads_retrieval`) is ever sent: no
+form answers, and no phone number or email saved with a lead. AI replies run only while
+Sales Xray's Admin has them switched on for that environment, and within its spending cap.
 
 **Record (screencast 1, "send a message").** A test phone writes "Is a site visit
 possible on Sunday?" to the test number → the lead appears in Leads with the message →

@@ -46,6 +46,7 @@ export const WAITS_FOR: Record<string, string> = {
   order: "an order",
   form: "their form's answers",
   changed: "they changed a message",
+  tapped: "what they tapped",
   opt_out: "they said stop",
   not_interested: "they said no",
   window: "more than 24 hours",

@@ -26,6 +26,24 @@ export type NewsEntry = Readonly<{
 
 export const NEWS: readonly NewsEntry[] = [
   {
+    id: "things-to-send",
+    date: "2026-12-25",
+    title: "Things to send",
+    line: "Your price list, places and answers to tap go out from a WhatsApp chat in a tap or two.",
+  },
+  {
+    id: "answers-keep-up",
+    date: "2026-12-25",
+    title: "Ready answers keep up",
+    line: "When they write again, the answer to their newest message takes the place of the last.",
+  },
+  {
+    id: "whole-pictures",
+    date: "2026-12-25",
+    title: "See it before playing",
+    line: "In a chat, voice notes show how long they are, and pictures show whole.",
+  },
+  {
     id: "say-what-you-sell",
     date: "2026-12-25",
     title: "Say what you sell",

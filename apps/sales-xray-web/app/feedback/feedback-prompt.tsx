@@ -13,7 +13,8 @@
  * (another screen, or a few seconds without a touch), when no sheet, dialog or
  * unlogged call is in the way and nothing they might tap is where it would sit;
  * at most once a day and three times a week (rules.ts); and it leaves by itself
- * after a while.
+ * after a while. It never lies over a chat's reply area: it waits for the chat
+ * to be left, and steps aside while one is opened under it.
  */
 
 import { Frown, Meh, Smile, X } from "lucide-react";
@@ -104,6 +105,9 @@ const SETTLE_MS = 1500;
 const IDLE_MS = 6000;
 const WAIT_MS = 180_000;
 const POLL_MS = 500;
+/** How often a shown card looks at what came under it. */
+const LOOK_MS = 200;
+/** Its height at the designed text size; larger text makes it taller. */
 const CARD_PX = 176;
 const ROOM_PX = 200;
 const INPUTS = [
@@ -125,6 +129,10 @@ const ACTIONS =
 const NOT_ACTIONS =
   "nav, header, li, tr, [role='listitem'], [role='row'], [data-feedback-stack]";
 
+/** Where a person writes, or reads why they can't: a chat's reply area, and
+ *  the bars that notices keep clear of too (notice-center.tsx). */
+const REPLY_AREAS = "[data-reply-area], [data-notice-bar]";
+
 export type Area = Readonly<{
   top: number;
   bottom: number;
@@ -136,31 +144,42 @@ export type Area = Readonly<{
 function cardArea(stack: HTMLElement | null): Area | null {
   if (!stack) return null;
   const box = stack.getBoundingClientRect();
+  const root = getComputedStyle(document.documentElement);
+  const text = (parseFloat(root.fontSize) || 16) / 16;
   return {
-    top: box.bottom - CARD_PX,
+    top: Math.min(box.top, box.bottom - CARD_PX * text),
     bottom: box.bottom,
     left: box.left,
     right: box.right,
   };
 }
 
+function under(area: Area, element: Element): boolean {
+  const box = element.getBoundingClientRect();
+  return (
+    box.width > 0 &&
+    box.height > 0 &&
+    box.bottom > area.top &&
+    box.top < area.bottom &&
+    box.right > area.left &&
+    box.left < area.right
+  );
+}
+
+/** A reply area is where the card sits, or would: its words count, not only its buttons. */
+function coversReply(area: Area | null): boolean {
+  if (!area || area.right <= area.left) return false;
+  return [...document.querySelectorAll(REPLY_AREAS)].some((element) =>
+    under(area, element),
+  );
+}
+
 /** Something the person might tap is where the card would sit. */
 export function coversAction(area: Area | null): boolean {
   if (!area || area.right <= area.left) return false;
-  for (const element of document.querySelectorAll<HTMLElement>(ACTIONS)) {
-    if (element.closest(NOT_ACTIONS)) continue;
-    const box = element.getBoundingClientRect();
-    if (box.width === 0 || box.height === 0) continue;
-    if (
-      box.bottom <= area.top ||
-      box.top >= area.bottom ||
-      box.right <= area.left ||
-      box.left >= area.right
-    ) {
-      continue;
-    }
-    return true;
-  }
+  if (coversReply(area)) return true;
+  for (const element of document.querySelectorAll<HTMLElement>(ACTIONS))
+    if (!element.closest(NOT_ACTIONS) && under(area, element)) return true;
   return false;
 }
 
@@ -194,9 +213,12 @@ type Phase =
 
 export function FeedbackCard({
   ask,
+  aside = false,
   onDone,
 }: {
   ask: AskDetail;
+  /** Out of sight for now: nobody leaves it alone meanwhile. */
+  aside?: boolean;
   onDone: () => void;
 }) {
   const [phase, setPhase] = useState<Phase>({ at: "faces" });
@@ -228,14 +250,14 @@ export function FeedbackCard({
 
   // Left alone, it goes away by itself (counted as "not now").
   useEffect(() => {
-    if (phase.at !== "faces") return;
+    if (phase.at !== "faces" || aside) return;
     const timer = window.setTimeout(() => {
       void answer("dismissed");
       onDone();
     }, LEAVE_AFTER_MS);
     return () => window.clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per phase
-  }, [phase.at]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per phase and showing
+  }, [phase.at, aside]);
 
   useEffect(() => {
     if (phase.at !== "thanks") return;
@@ -478,14 +500,38 @@ export function FeedbackHost() {
     };
   }, []);
 
+  // A chat opened while the card shows: it steps aside with what is in it, and
+  // comes back once the chat is left.
+  const [aside, setAside] = useState(false);
+  useEffect(() => {
+    if (!current) return;
+    const look = () => setAside(coversReply(cardArea(stack.current)));
+    const changed = new MutationObserver(look);
+    changed.observe(document.body, { childList: true, subtree: true });
+    // A chat that slides in, a box that grows, a turned phone.
+    const timer = window.setInterval(look, LOOK_MS);
+    return () => {
+      changed.disconnect();
+      window.clearInterval(timer);
+      setAside(false);
+    };
+  }, [current]);
+
   // While the card shows, room at the page's end, so its last buttons can scroll clear.
-  const page = current ? document.getElementById("main-content") : null;
+  const page =
+    current && !aside ? document.getElementById("main-content") : null;
   return (
-    <div ref={stack} className={styles.stack} data-feedback-stack="">
+    <div
+      ref={stack}
+      className={styles.stack}
+      data-feedback-stack=""
+      data-aside={aside ? "" : undefined}
+    >
       {current ? (
         <FeedbackCard
           key={`${current.moment}:${current.subject ?? ""}`}
           ask={current}
+          aside={aside}
           onDone={() => setCurrent(null)}
         />
       ) : null}

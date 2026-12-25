@@ -13,6 +13,7 @@ import {
   RevenueTargetDetail,
   takesChain,
   targetChip,
+  typicalNote,
 } from "./revenue-target-card";
 
 (
@@ -244,4 +245,25 @@ it("says how far the sellers are from the organisation's month", () => {
     null,
   );
   expect(mismatch({ org: "", own: { a: "500000" } }, ["a"])).toBe(null);
+});
+
+it("says beside the typical deal when it counts", () => {
+  const sale = {
+    amount: null,
+    source: null,
+    sales: 0,
+    can_type: true,
+    stays: false,
+  } as const;
+  expect(typicalNote(undefined)).toBe("Until 5 sales have an amount");
+  expect(typicalNote(sale)).toBe("Until 5 sales have an amount");
+  expect(typicalNote({ ...sale, stays: true, earned: true })).toBe(
+    "What you earn on one sale",
+  );
+  expect(typicalNote({ ...sale, stays: true })).toBe(
+    "What one sale is usually worth",
+  );
+  expect(
+    typicalNote({ ...sale, amount: 58_000, source: "own", sales: 12 }),
+  ).toBe("Your last 12 sales count now: ₹58,000 each");
 });

@@ -39,6 +39,8 @@ let root: Root;
 let host: HTMLDivElement;
 let calls: { url: string; method: string; body?: Record<string, unknown> }[];
 let messages: Record<string, unknown>[];
+/** What the list counted as new in the first chat. */
+let counted: number | null;
 
 const json = (body: unknown, code = 200) =>
   new Response(JSON.stringify(body), {
@@ -78,6 +80,7 @@ beforeEach(() => {
     workspaces: [],
   } as unknown as WorkspaceAccessValue;
   calls = [];
+  counted = null;
   messages = [
     {
       id: "m1",
@@ -134,6 +137,7 @@ beforeEach(() => {
             channel: "messenger",
             lastText: null,
             lastAt: minutesAgo(4),
+            unread: counted,
             waiting: true,
             windowOpen: true,
           },
@@ -410,3 +414,22 @@ it.each([true, false])(
     expect(box?.value).toBe("");
   },
 );
+
+it("counts what came after the list was read as new too", async () => {
+  counted = 1;
+  messages = [
+    ...messages,
+    {
+      id: "m4",
+      direction: "in",
+      kind: "text",
+      text: "And a lift?",
+      status: "received",
+      at: minutesAgo(1),
+    },
+  ];
+  window.history.replaceState(null, "", `/chats#chat=messenger:${LEAD}`);
+  await act(async () => root.render(<ChatsRoute />));
+  await settle();
+  expect(host.textContent).toContain("2 new messages");
+});

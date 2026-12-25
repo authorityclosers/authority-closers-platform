@@ -23,7 +23,7 @@ import {
   Video,
 } from "lucide-react";
 import Link from "next/link";
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 
 import type { useLeadLink } from "../leads/use-lead-link";
 import {
@@ -35,6 +35,7 @@ import {
   type ChatMessage,
 } from "./chats-client";
 import styles from "./chats.module.css";
+import { Answers } from "./message-look";
 import { MessageMedia } from "./message-media";
 import { useBubbleTouch } from "./message-menu";
 import { Ticks } from "./ticks";
@@ -72,7 +73,8 @@ const WHAT: Record<string, string> = {
 const UNSHOWN: Record<string, string> = {
   poll: "They sent a poll. WhatsApp doesn't pass it on: ask them to write it.",
   unshown:
-    "They changed, deleted or sent something WhatsApp doesn't pass on. Ask them to write it again.",
+    "They edited a message or sent something WhatsApp doesn't pass on. Ask them what changed.",
+  revoked: "They deleted a message. WhatsApp doesn't say which one.",
 };
 
 /** The message being answered, small, above the answer. */
@@ -129,6 +131,40 @@ export function linked(text: string) {
   });
 }
 
+/** Words between stars that touch them, as WhatsApp writes bold: no letter or
+ *  digit of any script stands against the stars outside. The end of an emoji
+ *  (U+FE0F, U+20E3) counts as a mark, and is none here. */
+const BOLD =
+  /(^|[^\p{L}\p{M}\p{N}*]|\uFE0F|\u20E3)\*([^\s*](?:[^*\n]*[^\s*])?)\*(?=$|[^\p{L}\p{M}\p{N}*])/gu;
+
+/** The words as WhatsApp shows them: bold where they wrote *words*. */
+function written(text: string) {
+  const links = [...text.matchAll(LINKS)].map(
+    (link) => [link.index, link.index + link[0].length] as const,
+  );
+  const out: ReactNode[] = [];
+  let from = 0;
+  for (const found of text.matchAll(BOLD)) {
+    const star = found.index + found[1].length;
+    const close = found.index + found[0].length - 1;
+    // A star in the middle of a link is the link's own.
+    if (
+      links.some(
+        ([start, end]) =>
+          (start < star && star < end) ||
+          (start < close && /[^.,;:!?)\]]/.test(text.slice(close + 1, end))),
+      )
+    )
+      continue;
+    out.push(
+      <Fragment key={star}>{linked(text.slice(from, star))}</Fragment>,
+      <strong key={`b${star}`}>{linked(found[2])}</strong>,
+    );
+    from = found.index + found[0].length;
+  }
+  return [...out, <Fragment key="end">{linked(text.slice(from))}</Fragment>];
+}
+
 /** A place they sent: its name, and the map one tap away. */
 function Place({ message }: { message: ChatMessage }) {
   const { place, text } = message;
@@ -165,9 +201,12 @@ function Contacts({ message }: { message: ChatMessage }) {
     <span key={at} className={styles.contact}>
       <strong>
         <UserRound size={18} aria-hidden="true" />
-        {contact.name || "Contact"}
+        {/* One without a name is named by its number, which stands below. */}
+        {contact.name && !contact.phones?.includes(contact.name)
+          ? contact.name
+          : "Contact"}
       </strong>
-      {(contact.phones ?? []).map((phone) => (
+      {[...new Set(contact.phones)].map((phone) => (
         <a
           key={phone}
           data-sx-feature="chats_message_contact_call"
@@ -218,6 +257,9 @@ export function Bubble({
   const cards = message.kind === "contacts" && !!message.contacts?.length;
   const media =
     !gone && !message.localUrl && !message.local && !place && hasMedia(message);
+  // Its words and what it answers keep to the picture's width.
+  const pictured =
+    media && (message.kind === "image" || message.kind === "video");
   const unshown =
     message.direction === "in" && message.what
       ? UNSHOWN[message.what]
@@ -254,6 +296,7 @@ export function Bubble({
         className={styles.bubble}
         data-failed={failed || undefined}
         data-reacted={message.reactions?.length ? "" : undefined}
+        data-pictured={pictured ? "" : undefined}
         data-holds={onMenu ? "" : undefined}
         {...touch}
       >
@@ -290,8 +333,15 @@ export function Bubble({
             <span>{attachment}</span>
           </span>
         ) : null}
-        {message.text && !place ? (
-          <p className={styles.bubbleText}>{linked(message.text)}</p>
+        {/* A contact card says its name itself. */}
+        {message.text && !place && !cards ? (
+          <p className={styles.bubbleText}>
+            {written(message.text)}
+            {/* The row of our list they tapped, as they read it. */}
+            {message.line && !out ? (
+              <small className={styles.bubbleLine}>{message.line}</small>
+            ) : null}
+          </p>
         ) : null}
         {!message.text &&
         !attachment &&
@@ -325,6 +375,16 @@ export function Bubble({
             />
           ) : null}
         </span>
+        {out && !gone && message.options?.length ? (
+          <Answers
+            choices={message.options.map((one) => ({
+              title: one.title,
+              line: one.line ?? undefined,
+            }))}
+            opens={message.opens}
+            list={Boolean(message.opens)}
+          />
+        ) : null}
         {message.reactions?.length ? (
           <span
             className={styles.reactions}

@@ -7,7 +7,7 @@ words, and the head of the WhatsApp settings says what is so now.
 from itertools import permutations
 from pathlib import Path
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import select
@@ -15,6 +15,7 @@ from sqlalchemy import select
 from ac_platform.lead_desk import connected_apps
 from ac_platform.lead_desk.models import Lead, LeadWhatsAppMessage, LeadWhatsAppNumber
 from ac_platform.lead_desk.whatsapp import cloud, inbox
+from ac_platform.tenancy.models import Tenant
 from tests.database.test_lead_desk_chat_send_postgresql import WA, Desk, scene
 from tests.database.test_lead_desk_chat_truth_postgresql import (
     postgres_harness as postgres_harness,
@@ -197,6 +198,137 @@ def test_what_whatsapp_keeps_to_itself_is_one_quiet_line(
         chat = await desk.chat(lead)
         assert chat["messages"][-1]["what"] == "poll" and chat["windowOpen"] is True
         assert (await desk.list())[0]["waitingSince"]
+
+    scene(postgres_harness, tmp_path, monkeypatch, play)
+
+
+def test_a_delete_says_so_and_asks_for_nothing(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def play(desk: Desk) -> None:
+        number = await desk.number("20001")
+        lead = await desk.lead()
+        await desk.message(lead, number, 60 * 40)
+        await desk.message(lead, number, 60 * 39, direction="out")
+        # It doesn't name its message: only that something was taken back.
+        nameless = _one(desk, "wamid.R1", 5, WA, type="unsupported", unsupported={"type": "revoke"})
+        for _ in range(2):
+            await _meta(desk, messages=[nameless])
+        chat = await desk.chat(lead)
+        assert [m["what"] for m in chat["messages"]] == [None, None, "revoked"]
+        (row,) = await desk.list()
+        assert chat["windowOpen"] is False and row["waitingSince"] is None
+        assert row["waiting"] is False
+        # It names it, though it comes as a kind Meta doesn't pass on: that one is hidden.
+        await _meta(desk, messages=[_one(desk, "wamid.W", 6, WA, **_words("Wrong chat"))])
+        assert (await desk.list())[0]["waitingSince"]
+        named = _one(
+            desk,
+            "wamid.R2",
+            7,
+            WA,
+            type="unsupported",
+            unsupported={"type": "revoke"},
+            revoke={"original_message_id": "wamid.W"},
+        )
+        for _ in range(2):
+            await _meta(desk, messages=[named])
+        chat = await desk.chat(lead)
+        assert len(chat["messages"]) == 4
+        assert [(m["text"], m["deleted"]) for m in chat["messages"] if m["deleted"]] == [
+            (None, True)
+        ]
+        assert (await desk.list())[0]["waitingSince"] is None
+
+    scene(postgres_harness, tmp_path, monkeypatch, play)
+
+
+def test_a_delete_never_reaches_another_company(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def play(desk: Desk) -> None:
+        number = await desk.number("20001")
+        lead = await desk.lead()
+        await desk.message(lead, number, 5)
+        # Another company, its own number, a message with the id that the delete names.
+        other, theirs = uuid4(), uuid4()
+        async with desk.setup.sessions() as db, db.begin():
+            db.add(Tenant(id=other, slug=other.hex, name="Another Fictional Company"))
+            await db.flush()
+            cfg = cloud.config()
+            assert cfg is not None
+            db.add(
+                LeadWhatsAppNumber(
+                    id=theirs,
+                    tenant_id=other,
+                    waba_id="1000000002",
+                    phone_number_id="20009",
+                    display_number="+91 20009",
+                    token=cloud.seal(cfg, "number-token", phone_number_id="20009", what="token"),
+                    config={},
+                    connected_by_person_id=desk.person,
+                    status="active",
+                    created_at=desk.now,
+                    updated_at=desk.now,
+                )
+            )
+            await db.flush()
+            db.add(
+                LeadWhatsAppMessage(
+                    id=uuid4(),
+                    tenant_id=other,
+                    number_id=theirs,
+                    wa_id=WA,
+                    direction="in",
+                    wamid="wamid.THEIRS",
+                    kind="text",
+                    body="Stays as it is",
+                    status="received",
+                    meta_time=desk.now,
+                    created_at=desk.now,
+                )
+            )
+        named = {"original_message_id": "wamid.THEIRS"}
+        for index, more in enumerate(
+            (
+                {"type": "revoke", "revoke": named},
+                {"type": "unsupported", "unsupported": {"type": "revoke", **named}},
+            )
+        ):
+            got = await _meta(desk, messages=[_one(desk, f"wamid.X{index}", 9, WA, **more)])
+            assert (got.messages, got.changes) == (0, 0)
+        async with desk.setup.sessions() as db:
+            row = await db.scalar(
+                select(LeadWhatsAppMessage).where(LeadWhatsAppMessage.wamid == "wamid.THEIRS")
+            )
+            assert row is not None
+            assert (row.tenant_id, row.body, row.media) == (other, "Stays as it is", None)
+        chat = await desk.chat(lead)
+        assert [m["deleted"] for m in chat["messages"]] == [False]
+
+    scene(postgres_harness, tmp_path, monkeypatch, play)
+
+
+def test_a_reaction_taken_back_before_its_message_never_shows(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def play(desk: Desk) -> None:
+        await desk.number("20001")
+
+        def on(wamid: str, seconds: int, emoji: str, target: str) -> dict[str, Any]:
+            reaction = {"message_id": target, "emoji": emoji}
+            return _one(desk, wamid, seconds, WA, type="reaction", reaction=reaction)
+
+        lead = await desk.lead()
+        back = [on("wamid.B", 30, "", "wamid.1"), on("wamid.A", 20, "👍", "wamid.1")]
+        stays = [on("wamid.C", 40, "🙏", "wamid.2")]
+        for one in (*back, *stays):
+            await _meta(desk, messages=[one])
+        assert (await desk.chat(lead))["messages"] == []
+        for index in (1, 2):
+            await _meta(desk, messages=[_one(desk, f"wamid.{index}", index, WA, **_words("Hello"))])
+        chat = await desk.chat(lead)
+        assert [[one["emoji"] for one in m["reactions"]] for m in chat["messages"]] == [[], ["🙏"]]
 
     scene(postgres_harness, tmp_path, monkeypatch, play)
 

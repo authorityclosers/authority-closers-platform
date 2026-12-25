@@ -4,7 +4,9 @@
  * "Did a price come up?" after a call (24 Dec 2026): No, they said a budget or
  * I quoted, then the amount as sellers write it, read back in words. Optional:
  * Save never waits for it, and it goes with the same Save. An amount the call's
- * report heard is offered with the words it came from, never filled in.
+ * report heard is offered with the words it came from, never filled in. A
+ * company that said what it sells is asked in its trade's words, the answer that
+ * fits it first; as many taps, at the same place.
  */
 
 import { useId, useState } from "react";
@@ -23,6 +25,7 @@ import {
   type PriceAnswer,
   type PriceDraft,
 } from "./price-talk";
+import type { TradeWords } from "./trade-words";
 
 const ANSWERS: { said: PriceAnswer; label: string }[] = [
   { said: "none", label: "No" },
@@ -30,11 +33,25 @@ const ANSWERS: { said: PriceAnswer; label: string }[] = [
   { said: "quoted", label: "I quoted" },
 ];
 
+/** The answers under a trade's own question, the fitting one first after the way
+ *  out. "No" answers no "Which fee did you tell them?"; and short, so that they
+ *  take no more rows than the usual ones. */
+function answersFor(words: TradeWords | null): typeof ANSWERS {
+  if (!words?.said) return ANSWERS;
+  const none = { said: "none", label: "None" } as const;
+  const budget = { said: "budget", label: "Their budget" } as const;
+  const quoted = { said: "quoted", label: "I quoted" } as const;
+  return words.said === "budget"
+    ? [none, budget, quoted]
+    : [none, quoted, budget];
+}
+
 export function PriceAsk({
   value,
   heard,
   onChange,
   correcting = false,
+  words = null,
 }: {
   value: PriceDraft;
   /** What the report heard, once it is read. */
@@ -42,8 +59,13 @@ export function PriceAsk({
   onChange: (next: PriceDraft) => void;
   /** On the lead's own price: there is no "No" to say. */
   correcting?: boolean;
+  /** The trade's words, as far as they are known. */
+  words?: TradeWords | null;
 }) {
   const id = useId();
+  // The words it opened with stay: read late, they would change what the seller
+  // is about to tap. The next question has them.
+  const [spoken] = useState(words);
   // What the report heard shows from the start or after a tap here, never in
   // between: read late, it would push down what the seller is about to tap.
   const [shown, setShown] = useState(heard);
@@ -62,11 +84,14 @@ export function PriceAsk({
   return (
     <div className={pick.pick} data-sx-feature="after_call_price">
       <span className={pick.label} id={`${id}-label`}>
-        {correcting ? "Who said it?" : "Did a price come up? (optional)"}
+        {correcting
+          ? "Who said it?"
+          : `${spoken?.ask ?? "Did a price come up?"} (optional)`}
       </span>
       <div className={pick.pills} role="group" aria-labelledby={`${id}-label`}>
-        {ANSWERS.filter((item) => !correcting || item.said !== "none").map(
-          (item) => (
+        {(correcting ? ANSWERS : answersFor(spoken))
+          .filter((item) => !correcting || item.said !== "none")
+          .map((item) => (
             <button
               key={item.said}
               type="button"
@@ -81,8 +106,7 @@ export function PriceAsk({
             >
               {item.label}
             </button>
-          ),
-        )}
+          ))}
       </div>
       {open ? (
         <div className={styles.amount}>

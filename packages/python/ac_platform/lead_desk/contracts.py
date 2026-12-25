@@ -2162,6 +2162,8 @@ class LeadFilter(Command):
     since: date | None = None
     until: date | None = None
     test: bool = False
+    # Without test leads (``LeadDesk.real_leads``), as Home's money card counts.
+    no_test: bool = Field(default=False, exclude_if=lambda v: not v)
     older: bool = False
     fresh: bool = Field(default=False, exclude_if=lambda v: not v)
     duplicates: bool = False
@@ -2642,6 +2644,8 @@ class SoonItem(Model):
     title: str | None = None
     # "Asha Sample: follow-up in 40 min".
     words: str
+    # They asked for no more messages: ``words`` say it too.
+    stopped: bool = False
 
 
 class Soon(Model):
@@ -2663,6 +2667,8 @@ class AlertText(Model):
     url: str
     # A nudge: the app plays its own urgent sound.
     urgency: Literal["urgent"] | None = None
+    # They asked for no more messages: the words say it too.
+    stopped: bool = False
 
 
 class PhoneBook(Model):
@@ -2899,6 +2905,22 @@ class RevenueTargetLine(Model):
     split: int | None
 
 
+class OneSaleView(Model):
+    """What one sale is worth in every estimate (``one_sale.py``)."""
+
+    # None: nothing is known, and an estimate says that its amount is a guess.
+    amount: int | None
+    source: Literal["own", "typed", "few"] | None
+    # The sales an average is of.
+    sales: int
+    # Whether an amount somebody types now would count.
+    can_type: bool
+    # What was typed counts for good, however many sales there are.
+    stays: bool
+    # One sale is worth what the company earns on it, not the price of what it sold.
+    earned: bool
+
+
 class RevenueTargetsView(Model):
     month: date
     currency: str
@@ -2906,6 +2928,7 @@ class RevenueTargetsView(Model):
     sellers: tuple[RevenueTargetLine, ...]
     sellers_set_own: bool
     typical_deal: int | None
+    one_sale: OneSaleView
     # What the workspace set for Home's money card, or None: the usual 5 in 100.
     wins_in_100: int | None = None
     revision: int

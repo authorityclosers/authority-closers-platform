@@ -103,7 +103,7 @@
 }
 
 .card a {
-  color: var(--sx-accent);
+  color: var(--sx-accent-words, var(--sx-accent));
 }
 /* The closed card reads as a row (owner, live bench, 12 Dec 2026): a mail
    mark, what it is and does, a chevron that turns when open. */

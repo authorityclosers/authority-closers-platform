@@ -57,6 +57,9 @@ SCHEMA: Final[dict[str, Any]] = {
             "type": "string",
             "enum": ["ok", "human", "complaint", "price", "discount", "unsure", "off_topic"],
         },
+        # Ids of the company's own things to send (``offers``); left out where there are none.
+        "send": {"type": "string"},
+        "buttons": {"type": "array", "items": {"type": "string"}},
     },
     "required": ["reply", "handoff", "reason"],
 }

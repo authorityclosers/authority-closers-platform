@@ -175,8 +175,13 @@ it("says a new version once, with the news since the last one, and leads to it",
   );
   expect(popup()?.querySelectorAll("li")).toHaveLength(1);
   expect(popup()?.textContent).toContain("Calls open faster");
+  // The sheet's own step in the history is left for the page to cover: taking
+  // it back would undo the move.
+  const travels = vi.spyOn(window.history, "go");
   await act(async () => button("See it").click());
   expect(push).toHaveBeenCalledWith("/settings/app-updates");
+  await wait(1_000);
+  expect(travels).not.toHaveBeenCalled();
   // Opened again: not a second time.
   await act(async () => root.unmount());
   resetPopupsForTests();

@@ -279,7 +279,7 @@ const stages = (
   all: Record<string, number>,
   late: Record<string, number> = {},
 ) => ({
-  "/v1/lead-desk/leads?scope=team&offset=100000": {
+  "/v1/lead-desk/leads?scope=team&test=none&offset=100000": {
     ...page(0),
     stage_counts: all,
   },
@@ -773,7 +773,7 @@ it.each([
       link.getAttribute("href"),
       link.querySelector("b")?.textContent,
     ]),
-  ).toEqual([["/leads?tab=all&stage=not_connected&side=all", "3"]]);
+  ).toEqual([["/leads?tab=all&stage=not_connected&test=none&side=all", "3"]]);
 });
 
 // Phone personas on v1.21 (31 Oct 2026): an organisation on older stages has no

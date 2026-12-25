@@ -31,7 +31,7 @@ import { displayName } from "../display-name";
 import { editLead, LeadsError, readLead } from "../leads/leads-client";
 import { useLeadLink } from "../leads/use-lead-link";
 import { dismissNotice, notify } from "../notice-center";
-import { SlideText } from "../report-library/call-parts";
+import { Slide } from "../ui/one/one";
 import { useOnPhone } from "../ui/desk";
 import { Skeleton } from "../ui/kit";
 import { Bubble, type BubbleActs } from "./bubble";
@@ -69,6 +69,7 @@ import {
   withdraw,
   type Outgoing,
 } from "./outbox";
+import { unreadFrom, type UnreadFrom } from "./unread-from";
 
 export { Quote } from "./bubble";
 
@@ -175,15 +176,6 @@ function hold(before: Held | null, next: ChatDetail): Held {
   };
 }
 
-type UnreadFrom = { id: string; count: number };
-
-/** The first of their last `count` messages; none when all were read. */
-function unreadFrom(chat: ChatDetail, count: number): UnreadFrom | null {
-  const theirs = chat.messages.filter((message) => message.direction === "in");
-  const from = theirs[theirs.length - Math.min(count, theirs.length)];
-  return count && from ? { id: from.id, count } : null;
-}
-
 export function ThreadView({
   thread,
   leadShown = false,
@@ -198,7 +190,16 @@ export function ThreadView({
     "key" | "channel" | "leadId" | "accountId" | "waId"
   > &
     Partial<
-      Pick<ChatThread, "leadName" | "place" | "binned" | "unread" | "unnamed">
+      Pick<
+        ChatThread,
+        | "leadName"
+        | "place"
+        | "binned"
+        | "unread"
+        | "unnamed"
+        | "lastId"
+        | "lastAt"
+      >
     >;
   /** The lead's panel is open beside the chat. */
   leadShown?: boolean;
@@ -252,7 +253,7 @@ export function ThreadView({
   const unread = thread.unread ?? null;
   const [mark, setMark] = useState<UnreadFrom | null | undefined>(undefined);
   if (mark === undefined && detail && unread !== null)
-    setMark(unreadFrom(detail, unread));
+    setMark(unreadFrom(detail, unread, thread));
 
   useEffect(() => {
     if (findingTeamChat) return;
@@ -455,10 +456,12 @@ export function ThreadView({
   // The keyboard opening or the reply box growing takes room from the
   // messages, and a photo or file fills its bubble once it has loaded: the
   // newest stays in view, as on WhatsApp.
+  const boxSize = useRef("");
   useEffect(() => {
     const box = scroller.current;
     if (!box || typeof ResizeObserver === "undefined") return;
     const watch = new ResizeObserver(() => {
+      boxSize.current = `${box.clientWidth}x${box.clientHeight}`;
       if (stick.current) box.scrollTop = box.scrollHeight;
     });
     watch.observe(box);
@@ -494,9 +497,17 @@ export function ThreadView({
   const onScroll = () => {
     const box = scroller.current;
     if (!box) return;
-    stick.current =
-      box.scrollHeight - box.scrollTop - box.clientHeight < STICK_PX;
-    setAway(!stick.current);
+    // A window dragged narrower tells of a scroll when its next size is there
+    // already: the words are taller, nobody moved. Who was at the newest stays.
+    // A size the observer above has seen is no news: that scroll is their own.
+    const size = `${box.clientWidth}x${box.clientHeight}`;
+    const resized = boxSize.current !== "" && boxSize.current !== size;
+    boxSize.current = size;
+    if (!resized || !stick.current) {
+      stick.current =
+        box.scrollHeight - box.scrollTop - box.clientHeight < STICK_PX;
+      setAway(!stick.current);
+    }
     // The day over the messages shows while they move, then leaves.
     box.dataset.moving = "";
     window.clearTimeout(resting.current);
@@ -693,16 +704,20 @@ export function ThreadView({
           {name === undefined ? (
             <Skeleton width={140} height={14} />
           ) : (
-            <strong>
+            <strong className={phone ? styles.headSlides : undefined}>
               {/* A long name slides to its end on a phone, never cut. */}
               {phone ? (
-                <SlideText>{name || "This chat"}</SlideText>
+                <Slide>{name || "This chat"}</Slide>
               ) : (
                 name || "This chat"
               )}
             </strong>
           )}
-          <small>
+          <small
+            className={
+              phone && !profile && !waId ? styles.headSlides : undefined
+            }
+          >
             {profile ? (
               <button
                 data-sx-feature="chats_thread_save_name"
@@ -717,9 +732,7 @@ export function ThreadView({
             ) : waId ? (
               TEAM_CHAT_LABEL
             ) : phone ? (
-              <SlideText>
-                {placeWords(detail?.place ?? thread.place, true)}
-              </SlideText>
+              <Slide>{placeWords(detail?.place ?? thread.place, true)}</Slide>
             ) : (
               placeWords(detail?.place ?? thread.place, leadShown)
             )}
@@ -886,7 +899,7 @@ export function ThreadView({
           )}
         />
       ) : (
-        <div className={styles.composer} aria-hidden="true">
+        <div className={styles.composer} data-reply-area="" aria-hidden="true">
           <div className={styles.composeBox} data-placeholder />
         </div>
       )}

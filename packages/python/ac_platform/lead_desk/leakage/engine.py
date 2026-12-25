@@ -53,6 +53,7 @@ from ac_platform.lead_desk.leakage.judge import (
     judge,
     rank,
 )
+from ac_platform.lead_desk.one_sale import MIN_SALES, one_sale, round_money
 
 log = logging.getLogger(__name__)
 
@@ -70,7 +71,7 @@ NEED_RESULTS: Final = 2 * NEED_LEADS
 # At least this share of each side must have a result.
 NEED_SHARE: Final = 0.5
 # A sale's value comes from the company's own sales once there are this many.
-NEED_DEALS: Final = 5
+NEED_DEALS: Final = MIN_SALES
 # Courses up to this many times the cheapest of them count as one price.
 SAME_PRICE: Final = 1.5
 # A salesperson with fewer of the leads than this cannot carry the gap alone.
@@ -217,12 +218,16 @@ class Values:
 
 
 def values_of(paths: Iterable[LeadPath], rules: Rules) -> Values:
+    """What one sale is worth: the figure Home counts with too (``one_sale``), and by course
+    where these leads show it. Three or four sales are no value here."""
     amounts: dict[str | None, list[int]] = defaultdict(list)
     for path in paths:
         if path.result == "paid" and path.amount:
             amounts[path.course].append(path.amount)
-    every = [amount for found in amounts.values() for amount in found]
-    if len(every) >= NEED_DEALS:
+    read = [amount for found in amounts.values() for amount in found]
+    every = read if rules.sales is None else rules.sales
+    worth = one_sale(every, rules.typical_deal, earns=rules.earns)
+    if worth.source == "own":
         own = {course: found for course, found in amounts.items() if len(found) >= NEED_DEALS}
         return Values(
             sum(every) / len(every),
@@ -232,7 +237,7 @@ def values_of(paths: Iterable[LeadPath], rules: Rules) -> Values:
             _careful(every),
             {course: _careful(found) for course, found in own.items()},
         )
-    usual = float(rules.typical_deal) if rules.typical_deal else None
+    usual = float(worth.amount) if worth.amount and worth.source == "typed" else None
     return Values(usual, {}, len(every), "typical" if usual else None, usual, {})
 
 
@@ -1570,21 +1575,26 @@ def _category(
 
 def _now_amount(in_period: Iterable[Case], worked: Worked) -> tuple[int | None, int]:
     """What these leads brought in, a month, each after the same number of days: their own
-    amounts, the usual one where none was typed (and how many those were)."""
-    if worked.values.overall is None:
+    amounts, the usual one where none was typed (and how many those were). Where a sale is
+    worth what the company earns on it, the usual one counts for each."""
+    values = worked.values
+    if values.overall is None:
         return None, 0
     won = [case.path for case in in_period if case.judged.path.result == "paid"]
+    part = worked.rules.earns == "part" and values.source == "typical"
+    own = [None if part else path.amount for path in won]
     total = sum(
-        path.amount or worked.values.of(path.course) or worked.values.overall for path in won
+        amount or values.of(path.course) or values.overall
+        for path, amount in zip(won, own, strict=True)
     )
-    return _hundreds(total / worked.span.months), sum(not path.amount for path in won)
+    return _hundreds(total / worked.span.months), sum(not amount for amount in own)
 
 
 def _basis(worked: Worked) -> view.LeakageBasis:
     rules, cohort = worked.rules, worked.cohort
     results = Counter(case.judged.path.result for case in cohort)
     span = worked.measured
-    average = worked.values.overall
+    overall = worked.values.overall
     return view.LeakageBasis(
         start=span.start.astimezone(IST).date(),
         end=(span.end - timedelta(days=1)).astimezone(IST).date(),
@@ -1606,9 +1616,11 @@ def _basis(worked: Worked) -> view.LeakageBasis:
         grace_minutes=rules.grace_minutes,
         quiet_days=rules.quiet_days,
         routine_tries=rules.routine_tries,
-        value=None if average is None else round(average / 100) * 100,
+        value=None if overall is None else round_money(overall),
         value_from=worked.values.source,
         value_deals=worked.values.deals,
+        value_stays=rules.earns != "all",
+        value_earned=rules.earns == "part",
         cut=rules.cut,
     )
 

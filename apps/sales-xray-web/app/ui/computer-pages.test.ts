@@ -139,7 +139,7 @@ it("shows a person's whole line in Insights", () => {
 
 it("draws a hint's plain link in the app's colour and the stages line whole", () => {
   expect(css("leads/leads.module.css")).toMatch(
-    /\.hint a:not\(\[class\]\) \{\s*color: var\(--sx-accent\);/,
+    /\.hint a:not\(\[class\]\) \{\s*color: var\(--sx-accent-words, var\(--sx-accent\)\);/,
   );
   expect(css("leads/journey/journey-strip.module.css")).not.toMatch(
     /\.text small \{[^}]*nowrap/,

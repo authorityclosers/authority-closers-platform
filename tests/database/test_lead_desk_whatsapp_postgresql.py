@@ -1225,6 +1225,42 @@ def test_team_members_and_the_not_leads_list_never_become_leads(
                     assert (await client.get(partner_chat)).json()["messages"][-1][
                         "status"
                     ] == status
+
+                # As in a lead's chat: a reaction stands on its message, an answer says to what.
+                async def partner_says(wamid: str, **more: Any) -> list[dict[str, Any]]:
+                    # Meta's times are whole seconds: past the second our reply went in.
+                    at = datetime.now(UTC) + timedelta(seconds=2)
+                    payload = _inbound(wamid, "Yes, that one", at, partner)
+                    said = payload["entry"][0]["changes"][0]["value"]["messages"][0]
+                    if "reaction" in more:
+                        del said["text"]
+                    said.update(more)
+                    content, headers = _signed(payload)
+                    got = await client.post(
+                        f"{BASE}/whatsapp/webhook", content=content, headers=headers
+                    )
+                    assert got.status_code == 200, got.text
+                    shown: list[dict[str, Any]] = (await client.get(partner_chat)).json()[
+                        "messages"
+                    ]
+                    assert "reaction" not in [m["kind"] for m in shown]
+                    return shown
+
+                def on_ours(emoji: str) -> dict[str, Any]:
+                    return {
+                        "type": "reaction",
+                        "reaction": {"message_id": "wamid.OUT1", "emoji": emoji},
+                    }
+
+                for index, emoji in enumerate(("👍", "❤️")):
+                    shown = await partner_says(f"wamid.PR{index}", **on_ours(emoji))
+                    assert [one["emoji"] for one in shown[-1]["reactions"]] == [emoji]
+                shown = await partner_says("wamid.PQ", context={"id": "wamid.OUT1"})
+                assert [m["text"] for m in shown] == ["Hello", reply["text"], "Yes, that one"]
+                assert shown[-1]["replyTo"]["text"] == reply["text"]
+                assert shown[-1]["replyTo"]["id"] == shown[-2]["id"]
+                shown = await partner_says("wamid.PR9", **on_ours(""))
+                assert [m["reactions"] for m in shown] == [[], [], []]
                 rerouted = await client.post(listed_chat, json=old_reply, headers=WRITE)
                 assert rerouted.status_code == 200
                 assert rerouted.json()["messages"][-1]["text"] == old_reply["text"]

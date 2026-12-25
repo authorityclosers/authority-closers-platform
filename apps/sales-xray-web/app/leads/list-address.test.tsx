@@ -74,6 +74,7 @@ it("tells a list's words from a lead, an import and the rest", () => {
   expect(listWords("")).toBe("");
   expect(listWords("lead=1&import=file&nudge=1&app=1&ui=calm&add=1")).toBe("");
   expect(listWords("?q=asha&lead=1&view=all")).toBe("q=asha&view=all");
+  expect(listWords("test=none&lead=1")).toBe("test=none");
 });
 
 it("writes the address at once when nothing is open over the page", () => {

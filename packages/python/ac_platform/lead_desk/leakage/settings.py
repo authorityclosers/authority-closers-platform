@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any, Final
 
 from ac_platform.lead_desk import hours as work_hours
 from ac_platform.lead_desk import revenue
+from ac_platform.lead_desk.company_profile.told import earns
 from ac_platform.lead_desk.errors import DeskError
 from ac_platform.lead_desk.leakage import contracts as view
 from ac_platform.lead_desk.leakage.engine import hours_view
@@ -88,6 +89,7 @@ def rules_of(config: Mapping[str, Any], *, cut: bool = False) -> Rules:
         quiet_days=kept.quiet_days,
         routine_tries=kept.routine_tries,
         typical_deal=typical,
+        earns=earns(config),
         cut=cut,
     )
 

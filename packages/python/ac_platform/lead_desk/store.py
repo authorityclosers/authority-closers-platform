@@ -2545,6 +2545,7 @@ class LeadDesk:
         offset: int,
         limit: int = PAGE_SIZE,
         test_only: bool = False,
+        no_test: bool = False,
         older_only: bool = False,
         inactive_only: bool = False,
         fresh: bool = False,
@@ -2683,6 +2684,9 @@ class LeadDesk:
         if view == "to_call" or first_page:
             waiting = await self._waiting_call_back(team=scope != "mine")
         day_end = self._day_start() + timedelta(days=1)
+        # The late ones are money Home counts, and its number is this list's length: without
+        # the test leads an older import left unmarked too.
+        counted = await (self.real_leads() if due == "late" else self._counted_leads())
         view_clause: Any = None
         if view is not None and view != "all":
             # A work view (Dipak's mockup, 31 Oct 2026): what to call today, the follow-ups.
@@ -2690,7 +2694,7 @@ class LeadDesk:
             if not test_only:
                 # Test leads are in no one's To Call, Follow-ups or Interested, as on the badge and
                 # Home (Redmi tester, 17 Nov 2026); All Leads and Test data still list them.
-                view_clause = and_(view_clause, *await self._counted_leads())
+                view_clause = and_(view_clause, *counted)
             where.append(view_clause)
         when_clause: Any = None
         if when is not None:
@@ -2727,6 +2731,9 @@ class LeadDesk:
             # Test and sample leads (sandbox seed, practice workspaces, Meta's testing
             # tool): easy to find and clear.
             where.append(or_(Lead.test_data.is_(True), Lead.name.like(META_TEST_LEAD)))
+        elif no_test:
+            # Home's money card and the lists it opens: the same leads in both.
+            where.extend(await self.real_leads())
         if older_only:
             # Older enquiries from a Facebook Page, to give out in bulk or leave on Cold.
             where.append(older_enquiry())
@@ -2844,7 +2851,6 @@ class LeadDesk:
             if not test_only:
                 # The tabs count their lists: no test leads ("To Call 7" over a Meta test
                 # lead, Redmi tester, 17 Nov 2026).
-                counted = await self._counted_leads()
                 to_call = and_(to_call, *counted)
                 follow_ups = and_(follow_ups, *counted)
                 interested = and_(interested, *counted)
@@ -4707,6 +4713,14 @@ class LeadDesk:
         )
         return found is not None
 
+    async def real_leads(self) -> tuple[Any, ...]:
+        """SQL for the leads money is counted from: no test lead, nor one that Meta's testing
+        tool named and an older import left unmarked. A sandbox organisation's leads are all
+        test data, so there they count."""
+        if self.sandbox or await self._sandbox_organisation():
+            return ()
+        return (Lead.test_data.is_(False), Lead.name.not_like(META_TEST_LEAD))
+
     async def _counted_leads(self) -> tuple[Any, ...]:
         """SQL for the leads every number counts: test leads stay out of totals, rates,
         seller bars and charts (owner, 17 Nov 2026: "test leads pollute karuu naye data ...
@@ -6484,14 +6498,22 @@ class LeadDesk:
                 # it on its Urgent work channel, heads-up with the urgent sound.
                 urgency="urgent",
             )
+        from ac_platform.lead_desk import due_soon
+
+        # A reminder of somebody who said stop says so first.
+        stopped = await due_soon.said_stop(self, lead)
+        no_more = "They asked for no more messages" if stopped else None
         meeting = await meeting_rows.open_meeting(self.db, self.tenant_id, lead.id)
         if meeting is not None and meeting.starts_at - self.now <= 2 * meeting_rows.REMIND_BEFORE:
             mode = meeting_rows.MODE_LABELS.get(meeting.mode, "Meeting")
             return AlertText(
                 title=f"Meeting with {name} at {clock_text(meeting.starts_at)}"[:120],
-                body=" · ".join(part for part in (mode, meeting.agenda, source) if part)[:240],
+                body=" · ".join(part for part in (no_more, mode, meeting.agenda, source) if part)[
+                    :240
+                ],
                 lead_id=lead.id,
                 url=f"/leads#lead={lead.id}",
+                stopped=stopped,
             )
         # A task due about now speaks for itself (work-memory engine): "Call back Asha at
         # 5:30 PM", its note and place.
@@ -6499,9 +6521,12 @@ class LeadDesk:
         if task is not None and abs(task.starts_at - self.now) <= TASK_ALERT_WINDOW:
             return AlertText(
                 title=f"{task.title} at {clock_text(task.starts_at)}"[:120],
-                body=" · ".join(part for part in (task.note, task.location, source) if part)[:240],
+                body=" · ".join(
+                    part for part in (no_more, task.note, task.location, source) if part
+                )[:240],
                 lead_id=lead.id,
                 url=f"/leads#lead={lead.id}",
+                stopped=stopped,
             )
         if lead.stage == "new" and lead.next_action_at is None:
             body = " · ".join(
@@ -6519,8 +6544,8 @@ class LeadDesk:
             _, why = self._why(lead, self._day_start() + timedelta(days=1))
             when = f"was {clock_text(lead.next_action_at)}" if lead.next_action_at else None
             # What the call is for (owner, 11 Dec 2026, G11: the 7 PM push had no context).
-            body = " · ".join(part for part in (why, lead.next_action_note, when) if part)
-            title = f"Call {name} now"
+            body = " · ".join(part for part in (no_more, why, lead.next_action_note, when) if part)
+            title = f"Follow-up: {name} said stop" if stopped else f"Call {name} now"
             urgency = None
         return AlertText(
             title=title[:120],
@@ -6528,6 +6553,7 @@ class LeadDesk:
             lead_id=lead.id,
             url=f"/leads#lead={lead.id}",
             urgency=urgency,
+            stopped=stopped,
         )
 
     async def _just_in(self) -> int:

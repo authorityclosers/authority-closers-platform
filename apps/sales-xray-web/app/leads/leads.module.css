@@ -46,7 +46,7 @@
 }
 /* A plain link in a hint wears the app's colour, not the browser's blue. */
 .hint a:not([class]) {
-  color: var(--sx-accent);
+  color: var(--sx-accent-words, var(--sx-accent));
   font-weight: 600;
   text-underline-offset: 3px;
 }
@@ -1920,7 +1920,7 @@ a.repName {
 }
 
 .pageName small.pageForms[data-state="running"] {
-  color: var(--sx-accent);
+  color: var(--sx-accent-words, var(--sx-accent));
 }
 
 .pageName small.pageProblem {
@@ -1952,7 +1952,7 @@ a.repName {
 }
 
 .metaHelp a {
-  color: var(--sx-accent);
+  color: var(--sx-accent-words, var(--sx-accent));
 }
 
 /* WhatsApp: the lead's conversation, the desk inbox, Settings → Integrations. */
@@ -4479,7 +4479,7 @@ a.repName {
 }
 
 .setupList li[data-done] > svg {
-  color: var(--sx-accent);
+  color: var(--sx-accent-words, var(--sx-accent));
 }
 
 .setupList li > span {
@@ -7762,6 +7762,10 @@ fieldset.form {
   color: var(--lx-closing);
 }
 
+.sourceMark[data-kind="whatsapp"] > svg {
+  display: block;
+}
+
 .sourceMark[data-kind="sheet"] {
   color: var(--xr-green-mark);
 }
@@ -8602,7 +8606,7 @@ fieldset.form {
   min-height: 36px;
   border-color: transparent;
   background: var(--sx-accent-soft);
-  color: var(--sx-accent);
+  color: var(--sx-accent-words, var(--sx-accent));
 }
 
 .activeFilter::after {

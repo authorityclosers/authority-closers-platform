@@ -9,6 +9,11 @@
   pointer-events: none;
 }
 
+/* A chat's reply area is under it. */
+.stack[data-aside] {
+  visibility: hidden;
+}
+
 .card {
   display: grid;
   gap: 10px;

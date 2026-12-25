@@ -144,7 +144,9 @@ async def _take_back(
     for row in rows:
         row.draft = None
         if row.mode == "suggest":
-            # Another one is prepared for the new words (``service.prepare_drafts``).
+            # Another one is prepared for the new words (``service.prepare_drafts``). What went
+            # along with this one, a thing or buttons, goes with it.
+            row.sample = None
             row.outcome, row.reason, row.settled_at = "failed", SUPERSEDED, now
     await db.flush()
     newest = (await gate.turn(db, lead, "whatsapp", now)).newest_id

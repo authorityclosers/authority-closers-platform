@@ -28,9 +28,17 @@ BEHIND: Final = timedelta(minutes=5)
 WHAT: Final = {"follow_up": "follow-up", "task": "task", "meeting": "meeting"}
 
 
-def words(name: str, what: str, minutes: int) -> str:
+def words(name: str, what: str, minutes: int, *, stopped: bool = False) -> str:
     when = "now" if minutes <= 0 else f"in {minutes} min" if minutes < 60 else "in 1 hour"
-    return f"{name}: {WHAT[what]} {when}"
+    return f"{name}: {WHAT[what]} {when}" + (" · they said stop" if stopped else "")
+
+
+async def said_stop(desk: LeadDesk, lead: Lead) -> bool:
+    """They asked for no more messages and said no later yes: whoever is reminded of them hears
+    it with the reminder."""
+    from ac_platform.lead_desk.ai_replies import gate
+
+    return await gate.standing(desk.db, lead) == "stop"
 
 
 async def soon(desk: LeadDesk) -> Soon:
@@ -97,6 +105,8 @@ async def soon(desk: LeadDesk) -> Soon:
     # The soonest; a meeting before a task before a follow-up at the same minute.
     rank = {"meeting": 0, "task": 1, "follow_up": 2}
     at, what, lead_id, name, title = min(found, key=lambda item: (item[0], rank[item[1]]))
+    whose = await desk.db.get(Lead, lead_id)
+    stopped = whose is not None and await said_stop(desk, whose)
     minutes = max(0, round((at - desk.now).total_seconds() / 60))
     return Soon(
         item=SoonItem(
@@ -106,7 +116,8 @@ async def soon(desk: LeadDesk) -> Soon:
             at=at,
             minutes=minutes,
             title=title,
-            words=words(name, what, minutes),
+            words=words(name, what, minutes, stopped=stopped),
+            stopped=stopped,
         ),
         generated_at=desk.now,
     )

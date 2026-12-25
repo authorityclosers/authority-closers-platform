@@ -296,9 +296,9 @@ def test_a_made_up_amount_or_a_thing_not_done_is_never_offered(reply: str) -> No
 
 
 def test_the_same_words_a_third_time_are_not_answered() -> None:
-    asked = ready(Case(HOMES, "Thank you for your message.", "reply"))
+    asked = ready(Case(HOMES, "We have received your message.", "reply"))
     asked.auto = True
-    line = "Thank you for your message."
+    line = "We have received your message."
     asked.turns = [prompt.Turn("in", line), prompt.Turn("out", "Welcome."), prompt.Turn("in", line)]
     assert service.decide(asked) is None
     asked.turns += [prompt.Turn("out", "Welcome."), prompt.Turn("in", line)]

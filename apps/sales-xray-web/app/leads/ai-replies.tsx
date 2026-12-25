@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 
+import { LATE_WORDS, type Late } from "../chats/ai-words";
 import { notify } from "../notice-center";
 import { OnOff } from "../organisation/setup/on-off";
 import {
@@ -230,7 +231,21 @@ export function AiRepliesSettings() {
     try {
       const next = await waCall<AiSettings>("/ai-replies/settings", {
         method: "PUT",
-        body: JSON.stringify({ ...form, ready: undefined }),
+        // Only what this page sets: the server refuses what it says itself.
+        body: JSON.stringify({
+          mode: form.mode,
+          channels: form.channels,
+          quotePrices: form.quotePrices,
+          businessName: form.businessName,
+          about: form.about,
+          offerings: form.offerings,
+          faqs: form.faqs,
+          // An answer added from the shelf since this page opened stays.
+          faqsWere: base.faqs,
+          notes: form.notes,
+          backIn: form.backIn,
+          backOut: form.backOut,
+        }),
       });
       setBase(next);
       setForm(next);
@@ -616,6 +631,7 @@ function answerWords(answer: AiDraft): string {
   if (answer.status === "queued") return HANDOFF_WORDS.failed;
   if (answer.status === "paused" || answer.status === "failed")
     return answer.words || HANDOFF_WORDS.failed;
+  if (answer.reason === "thanks") return answer.words || HANDOFF_WORDS.thanks;
   return `A person should answer. ${answer.words || HANDOFF_WORDS[answer.reason ?? ""] || ""}`.trim();
 }
 
@@ -680,14 +696,23 @@ export function SuggestReply({
   leadId,
   channel,
   accountId,
+  said,
   onDraft,
 }: {
   leadId: string;
   channel: AiChannel;
   accountId?: string | null;
-  onDraft: (text: string) => void;
+  /** The chat's newest words (chats/said.ts): a note is about these alone. */
+  said?: string;
+  /** Says why it stays out: they wrote again, or were answered, meanwhile. */
+  onDraft: (text: string) => Late;
 }) {
   const [note, setNote] = useState<string | null>(null);
+  const [about, setAbout] = useState(said);
+  if (about !== said) {
+    setAbout(said);
+    setNote(null);
+  }
   const [busy, setBusy] = useState(false);
   const ask = async () => {
     setBusy(true);
@@ -699,10 +724,16 @@ export function SuggestReply({
         (replyId) => draftStatus(leadId, replyId),
       );
       if (answer.draft && !answer.handoff && answer.status !== "queued") {
-        onDraft(answer.draft);
-        setNote("AI draft: read it, change anything, then send.");
+        const late = onDraft(answer.draft);
+        setNote(
+          late
+            ? LATE_WORDS[late]
+            : "AI draft: read it, change anything, then send.",
+        );
       } else {
-        setNote(answerWords(answer));
+        setNote(
+          `${answerWords(answer)}${answer.earlier ? " Tap again to ask once more." : ""}`,
+        );
       }
     } catch (reason) {
       setNote(
@@ -727,8 +758,9 @@ export function SuggestReply({
   );
 }
 
-/** This lead's AI state: the mode, its channels, and recent hand-offs to a person. */
-export function useLeadAi(leadId: string): AiLeadState | null {
+/** This lead's AI state: the mode, its channels, and recent hand-offs to a person;
+ *  read again when something new is said (`said`). */
+export function useLeadAi(leadId: string, said = ""): AiLeadState | null {
   const [state, setState] = useState<AiLeadState | null>(null);
   useEffect(() => {
     let live = true;
@@ -741,7 +773,7 @@ export function useLeadAi(leadId: string): AiLeadState | null {
     return () => {
       live = false;
     };
-  }, [leadId]);
+  }, [leadId, said]);
   return state;
 }
 
@@ -751,17 +783,21 @@ export function AiHelp({
   leadId,
   channel,
   accountId,
+  said,
   onDraft,
 }: {
   ai: AiLeadState | null;
   leadId: string;
   channel: AiChannel;
   accountId?: string | null;
-  onDraft: (text: string) => void;
+  said?: string;
+  onDraft: (text: string) => Late;
 }) {
   if (!ai?.available || ai.mode === "off" || !ai.channels.includes(channel))
     return null;
-  const suggest = ai.ready && !ai.paused;
+  // Nobody waits for an answer: nothing to ask for (an older server doesn't say).
+  const suggest =
+    ai.ready && !ai.paused && ai.turns?.[channel]?.newestId !== null;
   const handoff = ai.handoffs.find((item) => item.channel === channel);
   return (
     <>
@@ -776,6 +812,7 @@ export function AiHelp({
           leadId={leadId}
           channel={channel}
           accountId={accountId}
+          said={said}
           onDraft={onDraft}
         />
       ) : null}

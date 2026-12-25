@@ -14,6 +14,7 @@ import { useUploadSnapshot } from "../hooks/upload-session";
 import { notify } from "../notice-center";
 import { herePath, plainPath } from "../plain-path";
 import { useAppRouter } from "../shell/app-router";
+import { leaveTo } from "../shell/leave-to";
 import { claimUpdateCard } from "../shell/update-card-rules";
 import { serverNow } from "../shell/updates-client";
 import { useCanHere } from "../workspace-role";
@@ -298,7 +299,7 @@ export function UpdatesHost({
       onClose={close}
       onGo={() => {
         close();
-        if (popup.kind === "arrived") router?.push(UPDATES_HREF);
+        if (popup.kind === "arrived") leaveTo(UPDATES_HREF, router);
         else if (popup.kind === "store") void takeStoreUpdate(facts);
         else void takeNow(facts, uploading);
       }}

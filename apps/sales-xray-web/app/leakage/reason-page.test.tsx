@@ -219,7 +219,7 @@ describe("a reason's page", () => {
     expect(part.getAttribute("aria-expanded")).toBe("false");
     await tap(part);
     expect(part.getAttribute("aria-expanded")).toBe("true");
-    expect(text()).toContain("From your own sales, 90 with an amount.");
+    expect(text()).toContain("From your last 90 sales with an amount.");
   });
 
   it("opens the leads of the group that was tapped", async () => {

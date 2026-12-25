@@ -123,6 +123,7 @@ def test_no_lead_ads_data_reaches_the_model() -> None:
             direction="out",
             kind="template",
             body="Hi Asha, thanks!",
+            status="sent",
             meta_time=now,
             created_at=now,
         ),
@@ -143,6 +144,9 @@ def test_no_lead_ads_data_reaches_the_model() -> None:
 
         async def scalars(self, query: Any) -> Rows:
             return Rows(list(reversed(rows)))  # newest first, as the query orders them
+
+        async def scalar(self, query: Any) -> None:
+            return None  # no website and no Instagram connected
 
     lead = SimpleNamespace(
         id=uuid4(),

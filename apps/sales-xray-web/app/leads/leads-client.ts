@@ -1110,6 +1110,8 @@ export type ListMore = {
   moved?: ListMoved | null;
   moved_from?: string | null;
   moved_to?: string | null;
+  /** Without test leads, as Home's money card counts. */
+  test?: "none" | null;
   sort?: ListSort | null;
   order?: "asc" | "desc" | null;
   /** The leads carrying one of the workspace's tags (its id). */
@@ -1147,6 +1149,7 @@ export function moreParams(
       ["moved", more.moved],
       ["moved_from", more.moved ? more.moved_from : null],
       ["moved_to", more.moved ? more.moved_to : null],
+      ["test", more.test],
       ["tag", more.tag],
       ["sort", more.sort],
       ["order", more.sort ? more.order : null],
@@ -1550,6 +1553,7 @@ export type LeadFilter = {
   moved_from?: string | null;
   moved_to?: string | null;
   test?: boolean;
+  no_test?: boolean;
   older?: boolean;
   duplicates?: boolean;
   shelf?: "archived" | "bin" | null;
@@ -3180,6 +3184,21 @@ export function firstName(name: string): string {
     : "there";
 }
 
+const ME_AND_ORG = /\{my_name\}(?: from |, )\{org\}/g;
+const bare = (name: string | null | undefined) =>
+  (name ?? "")
+    .toLowerCase()
+    .replace(/\b(pvt|private|ltd|limited|llp|inc)\b/g, "")
+    .replace(/[^\p{L}\p{M}\p{N}]/gu, "");
+
+/** A person's name that is the company's: nobody to be named beside it. */
+export function isCompany(
+  name: string | null | undefined,
+  org: string | null | undefined,
+): boolean {
+  return !!bare(name) && bare(name) === bare(org);
+}
+
 /** A ready message with the lead's and the seller's names put in. */
 export function fillTemplate(
   text: string,
@@ -3190,7 +3209,9 @@ export function fillTemplate(
     interest?: string | null;
   },
 ): string {
-  const mine = firstName(values.myName);
+  // A login that carries the company's own name: said once, whole.
+  const company = isCompany(values.myName, values.org);
+  const mine = company ? "there" : firstName(values.myName);
   const fills: Record<string, string> = {
     first_name: firstName(values.leadName),
     my_name: mine === "there" ? values.myName.trim() : mine,
@@ -3199,12 +3220,16 @@ export function fillTemplate(
       ? ` about ${values.interest.trim()}`
       : "",
   };
-  return text
-    .replace(/\{(\w+)\}/g, (whole, name: string) => fills[name] ?? whole)
-    .replace(/ from \./g, ".")
-    .replace(/, \./g, ".")
-    .replace(/\s{2,}/g, " ")
-    .trim();
+  return (
+    (company ? text.replace(ME_AND_ORG, "{org}") : text)
+      .replace(/\{(\w+)\}/g, (whole, name: string) => fills[name] ?? whole)
+      .replace(/ from \./g, ".")
+      .replace(/, \./g, ".")
+      // "... Homes Ltd." at a sentence's end.
+      .replace(/(?<!\.)\.\.(?!\.)/g, ".")
+      .replace(/\s{2,}/g, " ")
+      .trim()
+  );
 }
 
 /**

@@ -129,7 +129,7 @@
   border-radius: 4px;
   background: var(--sx-elevated);
   box-shadow: var(--lx-shadow-1);
-  color: var(--sx-accent);
+  color: var(--sx-accent-words, var(--sx-accent));
   font-size: var(--sx-text-md);
   font-weight: 600;
   text-align: center;
@@ -299,7 +299,7 @@
 .languages button:is([aria-selected="true"], [aria-pressed="true"]),
 .files button[aria-pressed="true"] {
   background: var(--sx-accent-soft);
-  color: var(--sx-accent);
+  color: var(--sx-accent-words, var(--sx-accent));
 }
 
 .other,
@@ -385,7 +385,7 @@
 
 .kinds button[aria-checked="true"] {
   background: var(--sx-accent-soft);
-  color: var(--sx-accent);
+  color: var(--sx-accent-words, var(--sx-accent));
 }
 
 .kinds button[aria-checked="true"] small {
@@ -640,7 +640,7 @@
 
 .pick small {
   flex: none;
-  color: var(--sx-accent);
+  color: var(--sx-accent-words, var(--sx-accent));
   font-size: var(--sx-text-sm);
 }
 

@@ -41,6 +41,7 @@ from ac_platform.lead_desk.ai_replies import (
     gate,
     holding,
     intent,
+    offers,
     prompt,
     rules,
 )
@@ -53,7 +54,7 @@ from ac_platform.lead_desk.models import (
 )
 from ac_platform.lead_desk.social import graph as social_graph
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer
-from ac_platform.lead_desk.whatsapp import cloud, counts
+from ac_platform.lead_desk.whatsapp import cloud, counts, things
 from ac_platform.lead_desk.whatsapp import inbox as whatsapp_inbox
 
 log = logging.getLogger(__name__)
@@ -111,11 +112,30 @@ class Prepared:
     stopped: bool = False  # their last message is a tap on a button that says stop
     answered: bool = False  # something went to them after their last message
     auto: bool = False  # it would go by itself, with nobody reading it first
+    # What the company has ready to send, where the channel takes it and the page shows it.
+    shelf: things.Shelf | None = None
+    tapped: str | None = None  # their last message is a tap that asks for this thing
+    # Our words right before what they wrote last, templates too (None: not kept). For the rules
+    # alone, never for the model. Not read: the turns say it.
+    ours: list[str | None] | None = None
+
+    @property
+    def wanted(self) -> things.Thing | None:
+        """The thing they asked for with a tap, while it is ready."""
+        if self.shelf is None or self.auto or self.tapped is None:
+            return None
+        return next((one for one in self.shelf.offered if one.id == self.tapped), None)
 
 
 async def _settings(db: AsyncSession, tenant_id: UUID) -> rules.Settings:
     row = await db.get(LeadDeskSettings, tenant_id)
     return rules.read((row.config if row else None) or {})
+
+
+async def _read(db: AsyncSession, tenant_id: UUID) -> tuple[rules.Settings, Mapping[str, Any]]:
+    row = await db.get(LeadDeskSettings, tenant_id)
+    config = (row.config if row else None) or {}
+    return rules.read(config), config
 
 
 async def prepare(
@@ -127,7 +147,7 @@ async def prepare(
     now: datetime,
 ) -> Prepared:
     """What the reply needs, read in one go."""
-    settings = await _settings(db, lead.tenant_id)
+    settings, config = await _read(db, lead.tenant_id)
     out = Prepared(
         tenant_id=lead.tenant_id,
         lead_id=lead.id,
@@ -147,6 +167,7 @@ async def prepare(
             LeadWhatsAppMessage.media["aside"].as_string().is_(None),
             LeadWhatsAppMessage.media["deleted"].as_string().is_(None),
         )
+        out.shelf = await things.load(db, lead.tenant_id, config, now)
         rows: Sequence[Any] = (
             await db.scalars(wa_query.order_by(*_newest(LeadWhatsAppMessage)).limit(20))
         ).all()
@@ -173,10 +194,13 @@ async def prepare(
             out.turns.append(prompt.Turn(row.direction, row.body, person=by_hand))
     last_in = next((row for row in reversed(ordered) if row.direction == "in"), None)
     out.answered = _answered(ordered)
+    out.ours = _before_theirs(ordered)
     if last_in is not None:
         at = last_in.meta_time or last_in.created_at
         out.last_in_id = last_in.id
         out.last_in_text = last_in.body if last_in.kind in kinds_ok else None
+        if channel == "whatsapp":
+            out.tapped = things.tapped((last_in.media or {}).get(cloud.CHOICE))
         out.stopped = channel == "whatsapp" and bool((last_in.media or {}).get(cloud.STOPPED))
         out.window_open = (
             cloud.window_open(at, now)
@@ -219,10 +243,25 @@ async def _changed_last(db: AsyncSession, lead: Lead, ordered: list[Any]) -> lis
     return sorted(ordered, key=lambda row: places[row.id])
 
 
+def _went(message: Any) -> bool:
+    return bool(message.status != "failed" or message.error_code == brain.INTERRUPTED)
+
+
 def _answers(message: Any) -> bool:
     """It went, and to them alone: what failed or went to many people answers nothing."""
-    went = message.status != "failed" or message.error_code == brain.INTERRUPTED
-    return went and message.auto not in brain.TO_MANY
+    return _went(message) and message.auto not in brain.TO_MANY
+
+
+def _before_theirs(ordered: Sequence[Any]) -> list[str | None]:
+    """The words of ours that their last ones stand behind."""
+    ours: list[str | None] = []
+    for row in reversed(ordered):
+        if row.direction == "in":
+            if ours:
+                break
+        elif _went(row):
+            ours.append(row.body)
+    return ours
 
 
 def _answered(ordered: Sequence[Any]) -> bool:
@@ -250,24 +289,63 @@ class Outcome:
     draft: str | None = None
     completion: Completion | None = None
     notes: list[str] = field(default_factory=list)
+    offer: offers.Offer | None = None
 
 
 def decide(ready: Prepared) -> Outcome | None:
     """What the rules settle without any model: a stop or a hand-off (None: ask it)."""
-    decided = rules.before(ready.last_in_text, ready.settings, window_open=ready.window_open)
+    decided = rules.before(_asked(ready), ready.settings, window_open=ready.window_open)
     if decided.stop or ready.stopped:
         return Outcome("opted_out", "opt_out")
+    if ready.window_open and (wanted := ready.wanted) is not None:
+        # They tapped it: what they want is clear, and nobody needs to be asked.
+        return Outcome("drafted", draft=offers.words(wanted), offer=offers.Offer(wanted.id))
     if not decided.go:
         return Outcome("handoff", decided.reason)
+    if _only_thanks(ready):
+        return Outcome("handoff", brain.THANKS)
     if ready.auto and _repeated(ready):
         return Outcome("handoff", "repeated")
     return None
 
 
+def _unanswered(ready: Prepared) -> list[str]:
+    """What they wrote since our last message, the newest first."""
+    behind = takewhile(lambda turn: turn.direction == "in", reversed(ready.turns))
+    return [turn.text for turn in behind]
+
+
 def _question_before(ready: Prepared) -> bool:
     """A hello came right behind a question nobody answered: the question gets the answer."""
-    behind = takewhile(lambda turn: turn.direction == "in", reversed(ready.turns))
-    return any(not gate.greeting(turn.text) for turn in list(behind)[1:])
+    return any(not gate.greeting(text) for text in _unanswered(ready)[1:])
+
+
+def _asks_nothing(text: str) -> bool:
+    return intent.acknowledges(text) is not None or gate.greeting(text)
+
+
+def _asked(ready: Prepared) -> str | None:
+    """The words to answer: their last ones, or what stands unanswered before a "thanks"."""
+    if intent.acknowledges(ready.last_in_text) is None:
+        return ready.last_in_text
+    open_ = (text for text in _unanswered(ready) if not _asks_nothing(text))
+    return next(open_, ready.last_in_text)
+
+
+def _only_thanks(ready: Prepared) -> bool:
+    """A plain thanks or ok with nothing else open: no model is asked and nobody is called.
+    "Ok" or "ok thanks" to a question or an offer of ours is an answer; so is a plain "thanks"
+    where the AI goes on by itself."""
+    theirs = _unanswered(ready)
+    if intent.acknowledges(ready.last_in_text) is None or not all(map(_asks_nothing, theirs)):
+        return False
+    ours = ready.ours
+    if ours is None:
+        behind = reversed(ready.turns[: len(ready.turns) - len(theirs)])
+        ours = [turn.text for turn in takewhile(lambda turn: turn.direction == "out", behind)]
+    if not any(words is None or intent.leaves_open(words) for words in ours):
+        return True
+    return not ready.auto and not any(map(intent.agrees, theirs))
 
 
 def _repeated(ready: Prepared) -> bool:
@@ -291,13 +369,23 @@ async def think(model: Model, ready: Prepared) -> Outcome:
         channel=ready.channel,
         lead_name=ready.lead_name,
         turns=ready.turns,
+        shelf=None if ready.auto else ready.shelf,
+        by_person=not ready.auto,
     )
 
     def check(said: str) -> rules.After:
         answer = prompt.read_answer(said)
-        return rules.after(
+        checked = rules.after(
             answer.reply, ready.settings, model_handoff=answer.handoff, model_reason=answer.reason
         )
+        if not checked.ok or ready.auto:
+            return checked
+        offer = offers.chosen(answer.send, answer.buttons, ready.shelf)
+        if offer is None:
+            return rules.After(
+                False, reason="blocked_reply", notes=["promises something that isn't ready"]
+            )
+        return replace(checked, offer=offer)
 
     # A model with two levels asks at most twice and checks each draft itself.
     levels = getattr(model, "checked_draft", None)
@@ -315,7 +403,7 @@ async def think(model: Model, ready: Prepared) -> Outcome:
     if ready.auto and (intent.asks_price(ready.last_in_text or "") or intent.money(checked.reply)):
         # No amount goes out by itself: a person sends it, with the draft ready.
         return Outcome("handoff", "price", draft=checked.reply, completion=completion)
-    return Outcome("drafted", None, draft=checked.reply, completion=completion)
+    return Outcome("drafted", None, draft=checked.reply, completion=completion, offer=checked.offer)
 
 
 def company_used_up(ready: Prepared) -> Outcome:
@@ -346,6 +434,7 @@ def audit(
         outcome=result.outcome,
         reason=result.reason[:24] if result.reason else None,
         draft=(result.draft or None) if result.outcome in ("drafted", "sent", "handoff") else None,
+        sample=offers.dump(result.offer) if mode == "suggest" else None,
         sent_message_id=sent_message_id,
         provider=done.provider[:64] if done else None,
         model=done.model[:128] if done else None,
@@ -377,6 +466,8 @@ def apply(row: LeadAiReply, ready: Prepared, result: Outcome, *, now: datetime) 
     final = audit(ready, result, mode=row.mode, now=now)
     for name in FIELDS:
         setattr(row, name, getattr(final, name))
+    if row.mode == "suggest":
+        row.sample = final.sample
 
 
 COSTS: Final[tuple[str, ...]] = (
@@ -446,6 +537,8 @@ async def prepare_row(db: AsyncSession, row: LeadAiReply, *, now: datetime) -> P
         account_id = message.account_id if message is not None else None
     ready = await prepare(db, lead, row.channel, account_id=account_id, now=now)
     ready.auto = row.mode == "auto"
+    if row.requested_by_person_id is not None and row.sample is None:
+        ready.shelf = None  # asked for by a page that shows words only
     return ready
 
 
@@ -488,13 +581,75 @@ async def drafted_before(
     return bool(await db.scalar(select(query.exists())))
 
 
+# What the AI said about a message instead of a draft. "Late" or "budget" is no finding: nobody
+# has asked it yet.
+FOUND: Final[tuple[str, ...]] = (
+    "unsure",
+    "off_topic",
+    "blocked_reply",
+    "complaint",
+    "human",
+    "price",
+    "discount",
+)
+# Put aside for something else: no news about the message.
+ASIDE: Final[tuple[str, ...]] = ("superseded", "answered", "person_turn", "lead_gone", brain.THANKS)
+
+
+async def _last_row(db: AsyncSession, channel: str, message_id: UUID | None) -> LeadAiReply | None:
+    if message_id is None:
+        return None
+    row: LeadAiReply | None = await db.scalar(
+        select(LeadAiReply)
+        .where(
+            LeadAiReply.channel == channel,
+            LeadAiReply.message_id == message_id,
+            LeadAiReply.mode.in_(("suggest", "auto")),
+        )
+        .order_by(LeadAiReply.created_at.desc(), LeadAiReply.id.desc())
+        .limit(1)
+    )
+    return row
+
+
+async def ended(db: AsyncSession, channel: str, message_id: UUID | None) -> LeadAiReply | None:
+    """The AI looked at this message and there is no draft: how it ended."""
+    row = await _last_row(db, channel, message_id)
+    if row is None or row.draft is not None or row.reason in ASIDE:
+        return None
+    return row if row.outcome in ("handoff", "paused", "failed") else None
+
+
+async def found_before(db: AsyncSession, ready: Prepared) -> Outcome | None:
+    """What the AI found by itself about these very words, for the first tap: asking again is
+    for the second one."""
+    row = await ended(db, ready.channel, ready.last_in_id)
+    if row is None or not by_itself(row) or (row.outcome, row.reason in FOUND) != ("handoff", True):
+        return None
+    tapped = select(LeadAiReply.id).where(
+        LeadAiReply.channel == ready.channel,
+        LeadAiReply.message_id == ready.last_in_id,
+        LeadAiReply.mode == "suggest",
+        LeadAiReply.requested_by_person_id.is_not(None),
+    )
+    if await db.scalar(select(tapped.exists())):
+        return None
+    if ready.channel == "whatsapp":
+        message = await db.get(LeadWhatsAppMessage, ready.last_in_id)
+        again = counts.again_at(message) if message is not None else None
+        if again is not None and again > row.created_at:
+            return None  # they changed their words since
+    return Outcome("handoff", row.reason)
+
+
 async def ready_draft(db: AsyncSession, ready: Prepared) -> Outcome | None:
     """The draft the AI already wrote for this very message and left to a person (a price,
-    or one that waited too long): no need to ask again. The rules read it once more."""
+    or one that waited too long): no need to ask again. The rules read it once more, and what
+    goes along must still be ready."""
     if ready.last_in_id is None:
         return None
-    draft = await db.scalar(
-        select(LeadAiReply.draft)
+    found = await db.execute(
+        select(LeadAiReply.draft, LeadAiReply.sample)
         .where(
             LeadAiReply.channel == ready.channel,
             LeadAiReply.message_id == ready.last_in_id,
@@ -512,13 +667,16 @@ async def ready_draft(db: AsyncSession, ready: Prepared) -> Outcome | None:
         .order_by(LeadAiReply.created_at.desc())
         .limit(1)
     )
+    draft, kept = (found.first() or (None, None))[:2]
+    offer = offers.load(kept)
     if (
         draft is None
+        or offers.shown(offer, ready.shelf, ready.last_in_text) is None
         or not rules.before(ready.last_in_text, ready.settings, window_open=ready.window_open).go
     ):
         return None
     checked = rules.after(draft, ready.settings, model_handoff=False, model_reason=None)
-    return Outcome("drafted", draft=checked.reply) if checked.ok else None
+    return Outcome("drafted", draft=checked.reply, offer=offer) if checked.ok else None
 
 
 # ----- suggest: a draft that is ready before anybody asks -----------------------------------
@@ -664,6 +822,8 @@ async def prepare_drafts(db: AsyncSession, admin: Mapping[str, Any], *, now: dat
             settled = decide(ready)
             if settled is None and paused:
                 continue
+            if settled is not None and settled.reason == brain.THANKS:
+                continue
             made += 1
             draft = audit(ready, settled or Outcome("queued"), mode="suggest", now=now)
             if settled is not None:
@@ -730,6 +890,13 @@ class Ready:
     message_id: UUID
     text: str
     by_ai: bool  # False: one of the plain lines that promise nothing
+    # What goes along with the words, as it stands on the shelf now.
+    shown: offers.Shown | None = None
+
+    @property
+    def alone(self) -> bool:
+        """The words say it all: they may go without the thing."""
+        return self.shown is None or self.shown.thing is None
 
 
 async def ready_now(
@@ -745,10 +912,13 @@ async def ready_now(
     ready = await prepare(db, lead, channel, now=now)
     if not ready.window_open or ready.last_in_id != turn.newest_id:
         return None
+    if ready.wanted is not None:
+        return _with(turn.newest_id, ready.wanted)
     found = await ready_draft(db, ready)
     if found is not None and found.draft:
-        return Ready(turn.newest_id, found.draft, True)
-    row = (
+        shown = offers.shown(found.offer, ready.shelf, ready.last_in_text) if found.offer else None
+        return Ready(turn.newest_id, found.draft, True, shown)
+    rows = (
         await db.execute(
             select(LeadAiReply.reason, LeadAiReply.sent_message_id)
             .where(
@@ -757,14 +927,29 @@ async def ready_now(
                 LeadAiReply.outcome == "handoff",
             )
             .order_by(LeadAiReply.created_at.desc())
-            .limit(1)
         )
-    ).first()
-    waits = turn.why if turn.why in brain.ONLY_A_PERSON else row.reason if row else None
-    if row is not None and row.sent_message_id is not None and waits != "human":
+    ).all()
+    waits = turn.why if turn.why in brain.ONLY_A_PERSON else rows[0].reason if rows else None
+    if intent.acknowledges(turn.said) and (
+        turn.why not in brain.ONLY_A_PERSON or turn.why in brain.STAYS
+    ):
+        return None  # a plain thanks: no "sorry", and nothing to look into
+    if waits == brain.TAPPED:
+        # Their tap lies behind these words, or its thing is gone: what do the words ask?
+        waits = rules.before(turn.said, settings, window_open=True).reason
+    if waits == "price" and ready.shelf is not None:
+        # The company's own price list answers it, and a person sends it.
+        prices = next((one for one in ready.shelf.offered if one.id == "price_list"), None)
+        if prices is not None:
+            return _with(turn.newest_id, prices)
+    if waits != "human" and any(row.sent_message_id is not None for row in rows):
         return None  # they were told already that somebody writes: not the same words again
     words = holding.words(waits, turn.said)
     return Ready(turn.newest_id, words, False) if words else None
+
+
+def _with(message_id: UUID, thing: things.Thing) -> Ready:
+    return Ready(message_id, offers.words(thing), False, offers.Shown(thing, ()))
 
 
 # ----- suggest: a seller asks for a draft -------------------------------------------------
@@ -985,7 +1170,7 @@ def system_desk(db: AsyncSession, lead: Lead, now: datetime) -> LeadDesk:
 
 
 _GONE = """
-    UPDATE lead_desk_ai_replies r SET draft = NULL, erased_at = :now
+    UPDATE lead_desk_ai_replies r SET draft = NULL, sample = NULL, erased_at = :now
     WHERE r.id IN (
       SELECT x.id FROM lead_desk_ai_replies x
       WHERE x.erased_at IS NULL AND x.draft IS NOT NULL AND x.mode <> 'try'
@@ -1022,6 +1207,7 @@ async def recent_handoffs(db: AsyncSession, lead_id: UUID, *, now: datetime) -> 
             .where(
                 LeadAiReply.lead_id == lead_id,
                 LeadAiReply.outcome.in_(("handoff", "opted_out", "paused")),
+                func.coalesce(LeadAiReply.reason, "") != brain.THANKS,
                 LeadAiReply.created_at >= now - HANDOFF_LOOK_BACK,
             )
             .order_by(LeadAiReply.created_at.desc())

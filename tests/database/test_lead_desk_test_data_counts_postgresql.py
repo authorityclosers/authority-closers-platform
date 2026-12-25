@@ -10,7 +10,7 @@ from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import Engine, update
@@ -20,7 +20,7 @@ from ac_platform.lead_desk.models import Lead
 from tests.database.conversation_harness import conversation_harness
 from tests.database.test_conversation_postgresql import run
 from tests.database.test_lead_desk_honest_connected_postgresql import all_day, dial
-from tests.database.test_lead_os_acceptance_postgresql import BASE, ROOT, World, world
+from tests.database.test_lead_os_acceptance_postgresql import BASE, ROOT, WRITE, World, world
 
 
 @pytest.fixture(scope="module")
@@ -101,5 +101,91 @@ def test_calls_on_test_leads_list_but_never_count(postgres_harness: Any, tmp_pat
             here.as_seller()
             back = (await here.client.get(f"{BASE}/activity/summary?days=1")).json()
             assert back["current"]["calls"] == counted_calls + 1, (counted_calls, back["current"])
+
+    run(exercise())
+
+
+def test_a_list_without_test_leads_is_as_long_as_its_count(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    """Home's money card: what it counts, the list it opens, a bulk change on that list and its
+    file are the same leads. All Leads and Test data still show a test lead."""
+
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            real = await here.add("Fictional Real Buyer", "98760 72001")
+            fake = await here.add("Fictional QA Lead", "98760 72002")
+            tool = await here.add("Fictional Tool Lead", "98760 72003")
+            await mark_test(here, fake)
+            # From before leads carried a mark: Meta's testing tool only named them.
+            async with here.setup.sessions() as db, db.begin():
+                await db.execute(
+                    update(Lead)
+                    .where(Lead.id == UUID(tool))
+                    .values(name="<test lead: dummy data for full_name>")
+                )
+            here.as_admin()
+
+            async def page(**asked: Any) -> dict[str, Any]:
+                answer = await here.client.get(f"{BASE}/leads", params={"scope": "team", **asked})
+                assert answer.status_code == 200, answer.text
+                found: dict[str, Any] = answer.json()
+                return found
+
+            def ids(found: dict[str, Any]) -> set[str]:
+                return {one["lead_id"] for one in found["leads"]}
+
+            counted = await page(test="none", offset=100_000)
+            opened = await page(test="none", view="all", stage="new")
+            assert ids(opened) == {real} and opened["total"] == 1
+            assert counted["stage_counts"]["new"] == 1
+            everything = await page(view="all", stage="new")
+            assert ids(everything) == {real, fake, tool}
+            assert ids(await page(test="only")) == {fake, tool}
+            unknown = await here.client.get(f"{BASE}/leads", params={"test": "some"})
+            assert unknown.status_code == 422
+
+            chosen = {"scope": "team", "view": "all", "stage": "new", "no_test": True}
+            file = await here.client.post(
+                f"{BASE}/leads/export",
+                json={"filter": chosen, "format": "csv", "preset": "reimport"},
+                headers=WRITE,
+            )
+            assert file.status_code == 200, file.text
+            assert "Real Buyer" in file.text and "QA Lead" not in file.text
+            view = await here.client.post(
+                f"{BASE}/views",
+                json={"command_id": str(uuid4()), "name": "New ones", "filter": chosen},
+                headers=WRITE,
+            )
+            assert view.status_code == 201, view.text
+            assert view.json()["filter"]["no_test"] is True
+            views = await here.client.get(f"{BASE}/views", params={"counts": "1"})
+            assert [one["count"] for one in views.json()["views"]] == [1]
+            job = await here.client.post(
+                f"{BASE}/leads/bulk-jobs",
+                json={
+                    "command_id": str(uuid4()),
+                    "action": "assign",
+                    "person_id": str(here.seller.person_id),
+                    "filter": chosen,
+                    "expected_total": 1,
+                },
+                headers=WRITE,
+            )
+            assert job.status_code == 200, job.text
+            assert job.json()["selected"] == 1
+
+            # Late ones: one number on Home's card and tile, over one list.
+            async with here.setup.sessions() as db, db.begin():
+                await db.execute(
+                    update(Lead)
+                    .where(Lead.id.in_([UUID(one) for one in (real, fake, tool)]))
+                    .values(stage="follow_up", next_action_at=datetime.now(UTC) - timedelta(days=2))
+                )
+            late = await page(due="late", view="to_call", side="inbound")
+            assert ids(late) == {real}
+            assert late["stage_counts"] == {"follow_up": 1}
+            assert late["view_counts"]["to_call"] == 1
 
     run(exercise())

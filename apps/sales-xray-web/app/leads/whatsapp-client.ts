@@ -116,6 +116,8 @@ export type WaTemplate = {
   fit?: number | null;
   /** The numbers that can send it. */
   numberIds?: string[];
+  /** In a chat: rupees it counts for to this person, by our own estimate. */
+  cost?: number | null;
 };
 export type WaStatus = {
   configured: boolean;
@@ -168,6 +170,13 @@ export type WaMessage = {
   what?: string | null;
   /** They listened to this voice note. */
   played?: boolean;
+  /** The answers to tap under it, and what opens them when they are a list. */
+  options?: { title: string; line?: string | null }[];
+  opens?: string | null;
+  /** The thing of the shelf that went, or that their tap asks for. */
+  thing?: string | null;
+  /** The small line of the list's row they tapped. */
+  line?: string | null;
 };
 export type WaConversation = {
   configured: boolean;
@@ -176,13 +185,15 @@ export type WaConversation = {
   messages: WaMessage[];
   windowOpen: boolean;
   windowClosesAt?: string | null;
+  /** Their 24 hours are open, nothing holds the chat, no stop. */
+  freely?: boolean;
   optedIn: boolean;
   optInHow?: string | null;
   templates: WaTemplate[];
   /** What a message calls the business. */
   business?: string | null;
   /** What this chat takes from this person right now; none on an older API. */
-  can?: ("files" | "voice" | "replies" | "reactions")[];
+  can?: ("files" | "voice" | "replies" | "reactions" | "things")[];
   /** There are earlier messages than these. */
   older?: boolean;
   /** They asked us to stop, and haven't said yes since. */
@@ -321,6 +332,12 @@ export function sendWhatsApp(
     seenId?: string;
     /** The answer that stood ready, sent as it was. */
     ready?: boolean;
+    /** A thing of the shelf by its id, as it stood on the screen (`mark`), and
+     *  answers to tap; `text` goes in place of the thing's own words. */
+    thing?: string;
+    mark?: string;
+    options?: { thing?: string; title: string; line?: string }[];
+    opens?: string;
   },
   signal?: AbortSignal,
 ): Promise<WaConversation> {

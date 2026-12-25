@@ -11,7 +11,7 @@
   border: 1px solid var(--sx-line);
   border-radius: calc(var(--tile, 36px) * 0.3);
   background: var(--sx-surface);
-  color: var(--sx-accent);
+  color: var(--sx-accent-words, var(--sx-accent));
 }
 
 .tile[data-kind="icon"] {

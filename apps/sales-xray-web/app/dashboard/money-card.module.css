@@ -424,6 +424,26 @@
   line-height: var(--sx-leading-20);
 }
 
+/* Where the amount in use comes from. */
+.from {
+  margin: 0 0 -8px;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+  line-height: var(--sx-leading-16);
+}
+
+/* The company's own sales say it: told, not asked. */
+.told {
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-xl);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: var(--sx-leading-28);
+  font-variant-numeric: tabular-nums;
+}
+
 .amount {
   display: flex;
   align-items: center;
@@ -464,15 +484,18 @@
   color: var(--lx-home-rose);
 }
 
+/* Each as wide as its amount asks, in two rows with larger text. */
 .quick {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .quick button {
+  flex: 1 1 auto;
+  max-width: calc(50% - 4px);
   min-height: 44px;
-  padding: 0 4px;
+  padding: 0 8px;
   border: 0;
   border-radius: var(--sx-radius-pill);
   background: color-mix(in oklab, var(--sx-ink) 6%, transparent);

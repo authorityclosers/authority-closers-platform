@@ -269,7 +269,7 @@
 
 .parts i {
   margin-left: 4px;
-  color: var(--sx-accent);
+  color: var(--sx-accent-words, var(--sx-accent));
   font-style: normal;
   font-weight: 750;
 }
@@ -365,7 +365,7 @@
 }
 
 .pick .tick {
-  color: var(--sx-accent);
+  color: var(--sx-accent-words, var(--sx-accent));
 }
 
 .pick em {
@@ -390,7 +390,7 @@
   border: 1px dashed var(--sx-line-strong);
   border-radius: var(--sx-radius-pill);
   background: transparent;
-  color: var(--sx-accent);
+  color: var(--sx-accent-words, var(--sx-accent));
   font: inherit;
   font-size: var(--sx-text-sm);
   font-weight: 650;

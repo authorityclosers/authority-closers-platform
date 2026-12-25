@@ -442,6 +442,21 @@ it("opens export, outreach and notes from the list's own menu", async () => {
   expect(document.body.textContent).toContain("Outreach");
 });
 
+it("shows Home's list without test leads, and All leads with them", async () => {
+  const asked = () =>
+    vi
+      .mocked(fetch)
+      .mock.calls.map(([input]) => String(input))
+      .filter((path) => path.includes("/leads?"));
+  await goTo("tab=all&stage=interested&test=none&side=all");
+  expect(asked().at(-1)).toContain("test=none");
+  expect(host.textContent).toContain("No test leads");
+  await goTo("tab=all&stage=open");
+  // Never again for another list (one it has already may not be asked for).
+  expect(asked().filter((path) => path.includes("test="))).toHaveLength(1);
+  expect(host.textContent).not.toContain("No test leads");
+});
+
 it("clears the stage an address named with the other filters", async () => {
   // Growth's "Still new" opens this list; a day picked after it is a second chip.
   const chips = () =>

@@ -264,6 +264,29 @@ def test_leaving_everything_changes_nothing(postgres_harness: Any, tmp_path: Pat
     run(exercise())
 
 
+def test_the_card_is_back_at_once_after_later_and_then_an_answer(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    async def exercise() -> None:
+        async with company(postgres_harness, tmp_path) as here:
+            await here.send("POST", "/card/later", {})
+            assert not (await here.get("/card"))["show"]
+            await here.answer("sells", {"trade": "property"})
+            card = await here.get("/card")
+            assert (card["show"], card["kind"], card["next"]) == (True, "go_on", "closest")
+            # A week again for the next "Later"; the same answer once more ends it as well.
+            await here.send("POST", "/card/later", {})
+            assert not (await here.get("/card"))["show"]
+            await here.answer("sells", {"trade": "property"})
+            assert (await here.get("/card"))["show"]
+            # Leaving one more question open is no answer.
+            await here.send("POST", "/card/later", {})
+            await here.answer("closest", {"later": True})
+            assert not (await here.get("/card"))["show"]
+
+    run(exercise())
+
+
 def test_another_trade_drops_what_is_no_longer_true(postgres_harness: Any, tmp_path: Path) -> None:
     async def exercise() -> None:
         async with company(postgres_harness, tmp_path) as here:

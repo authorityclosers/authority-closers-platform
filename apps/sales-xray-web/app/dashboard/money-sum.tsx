@@ -43,45 +43,56 @@ export type MoneyList = {
   feature: string;
 };
 
+/** To Call's own late leads: no test lead is among them. */
+const LATE = { tab: "all", due: "late" };
+
 /** The four lists the two figures are counted from. */
-export const listsOf = (money: Money | null): MoneyList[] => [
-  {
-    key: "not_connected",
-    half: "slipping",
-    name: "Not connected",
-    Icon: PhoneMissed,
-    count: money?.slipping.notConnected ?? null,
-    query: { tab: "all", stage: "not_connected" },
-    feature: "home_revenue_at_risk_open_side",
-  },
-  {
-    key: "late",
-    half: "slipping",
-    name: "Overdue",
-    Icon: AlarmClock,
-    count: money?.slipping.late ?? null,
-    query: { tab: "all", due: "late" },
-    feature: "home_money_open_list",
-  },
-  {
-    key: "interested",
-    half: "coming",
-    name: "Interested",
-    Icon: ThumbsUp,
-    count: money?.coming.interested ?? null,
-    query: { tab: "all", stage: "interested" },
-    feature: "home_money_open_list",
-  },
-  {
-    key: "follow_up",
-    half: "coming",
-    name: "Follow-up",
-    Icon: CalendarClock,
-    count: money?.coming.followUp ?? null,
-    query: { tab: "all", stage: "follow_up" },
-    feature: "home_money_open_list",
-  },
-];
+export const listsOf = (money: Money | null): MoneyList[] => {
+  // The list a count opens leaves out what the count left out.
+  const inStage = (stage: string) => ({
+    tab: "all",
+    stage,
+    ...(money?.noTest ? { test: "none" } : {}),
+  });
+  return [
+    {
+      key: "not_connected",
+      half: "slipping",
+      name: "Not connected",
+      Icon: PhoneMissed,
+      count: money?.slipping.notConnected ?? null,
+      query: inStage("not_connected"),
+      feature: "home_revenue_at_risk_open_side",
+    },
+    {
+      key: "late",
+      half: "slipping",
+      name: "Overdue",
+      Icon: AlarmClock,
+      count: money?.slipping.late ?? null,
+      query: LATE,
+      feature: "home_money_open_list",
+    },
+    {
+      key: "interested",
+      half: "coming",
+      name: "Interested",
+      Icon: ThumbsUp,
+      count: money?.coming.interested ?? null,
+      query: inStage("interested"),
+      feature: "home_money_open_list",
+    },
+    {
+      key: "follow_up",
+      half: "coming",
+      name: "Follow-up",
+      Icon: CalendarClock,
+      count: money?.coming.followUp ?? null,
+      query: inStage("follow_up"),
+      feature: "home_money_open_list",
+    },
+  ];
+};
 
 /** What stands in place of "₹0": why there is nothing. */
 export function noneWord(half: Half, money: Money): string {
@@ -139,6 +150,7 @@ export function MoneySum({
   money,
   side,
   report,
+  dealFrom,
   onChange,
 }: {
   half: Half;
@@ -146,6 +158,8 @@ export function MoneySum({
   side: FloorSide;
   /** Revenue leakage is there for this person. */
   report: boolean;
+  /** Where the worth of one win comes from: a guess is called one. */
+  dealFrom?: string;
   /** Opens the two values of the estimate, for people who may change them. */
   onChange?: () => void;
 }) {
@@ -239,7 +253,10 @@ export function MoneySum({
             </li>
             <li data-part="deal">
               <span className={styles.row}>
-                <span>One win is worth</span>
+                <span>
+                  One win is worth
+                  {dealFrom ? <small>{dealFrom}</small> : null}
+                </span>
                 <b>× {exactly(money.deal)}</b>
               </span>
             </li>
@@ -263,7 +280,7 @@ export function MoneySum({
         <Link
           className={styles.why}
           data-sx-feature="home_money_open_list"
-          href={leadsHref(side, { tab: "all", due: "late" })}
+          href={leadsHref(side, LATE)}
         >
           See the late leads
           <ChevronRight size={18} strokeWidth={2.2} aria-hidden="true" />

@@ -234,6 +234,29 @@
     "first": "follow_up en"
   },
   {
+    "talk": "address asked and written back with buttons",
+    "source": "webhook",
+    "days": 9,
+    "messages": [
+      {
+        "way": "in",
+        "hours": 30,
+        "text": "What is the address?"
+      },
+      {
+        "way": "out",
+        "hours": 29,
+        "kind": "interactive",
+        "text": "Second floor, Main Road"
+      }
+    ],
+    "true": ["enquired"],
+    "fits": {
+      "follow_up": 0
+    },
+    "first": "follow_up en"
+  },
+  {
     "talk": "praises the photos they got",
     "source": "webhook",
     "days": 9,

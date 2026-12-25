@@ -4,8 +4,15 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { Composer } from "./chat-composer";
 import type { ChatDetail, ChatMessage } from "./chats-client";
+import { dismissNotice, notify } from "../notice-center";
 import { resetHere, startHere } from "./here";
 import { outgoing, resetOutbox, retry } from "./outbox";
+
+vi.mock("../notice-center", async (original) => ({
+  ...(await original<typeof import("../notice-center")>()),
+  notify: vi.fn(),
+  dismissNotice: vi.fn(),
+}));
 
 const LEAD = "11111111-1111-4111-8111-111111111111";
 const ACCOUNT = "33333333-3333-4333-8333-333333333333";
@@ -55,6 +62,8 @@ const detail = (can: string[]): ChatDetail =>
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   width(390);
+  vi.mocked(notify).mockClear();
+  vi.mocked(dismissNotice).mockClear();
   calls = [];
   refuse = false;
   ai = null;
@@ -320,7 +329,8 @@ it.each([
   expect(host.querySelector("textarea")).toBeNull();
   expect(button("Record a voice note")).toBeUndefined();
   expect(button("Quick replies")).toBeUndefined();
-  expect(host.textContent).toContain(words);
+  // Said in the reply area, which the app's own question never covers.
+  expect(host.querySelector("[data-reply-area]")?.textContent).toContain(words);
 });
 
 it("a quick reply waiting in the box holds AI, as typed words do", async () => {
@@ -471,6 +481,21 @@ it("keeps typed words beside a sound file, which takes no caption", async () => 
   expect(host.querySelector("textarea")!.value).toBe("Listen to this");
 });
 
+it("starts no recording with the second tap of a double tap on Send", async () => {
+  const microphone = vi.fn(async () => ({ getTracks: () => [] }));
+  vi.stubGlobal("MediaRecorder", class {});
+  Object.defineProperty(navigator, "mediaDevices", {
+    configurable: true,
+    value: { getUserMedia: microphone },
+  });
+  await show(["voice"]);
+  await type("Hello");
+  await act(async () => button("Send")!.click());
+  await act(async () => button("Record a voice note")!.click());
+  expect(microphone).not.toHaveBeenCalled();
+  Reflect.deleteProperty(navigator, "mediaDevices");
+});
+
 it("keeps a voice note that didn't go, and sends it again as one", async () => {
   class Recorder {
     static isTypeSupported = () => true;
@@ -613,15 +638,72 @@ it("sets the call back they asked for in one tap, also where AI only suggests", 
   });
   await show([], null, "chat:r5", { messages: [said(M1)] });
   ai = suggests({ readyNow: {} });
-  await act(async () => button("Follow up tomorrow 5:00 pm")!.click());
+  // The day and the date: "tomorrow" may have been written after midnight.
+  await act(async () => button("Follow up Tue 5 Jan, 11:30\u00a0am")!.click());
   const set = calls.filter((call) => call.url.endsWith("/follow-up"));
   expect(set).toHaveLength(1);
   expect(JSON.parse(String(set[0].body))).toMatchObject({
     expected_revision: 4,
     at,
   });
-  expect(button("Follow up tomorrow 5:00 pm")).toBeUndefined();
+  // The chip itself says that it is set; no notice lies over their words.
+  expect(host.textContent).toContain("Set for Tue 5 Jan, 11:30\u00a0am");
+  expect(notify).not.toHaveBeenCalled();
+  expect(button("Follow up Tue 5 Jan, 11:30\u00a0am")).toBeUndefined();
+  // They wrote again: something else is on now.
+  await show([], null, "chat:r5", { messages: [said(M1), said(M2)] });
+  expect(host.textContent).not.toContain("Set for");
 });
+
+it("offers the follow-up we promised, and names the one it takes the place of", async () => {
+  const today = new Date();
+  today.setHours(18, 0, 0, 0);
+  ai = suggests({
+    readyNow: {},
+    followUp: {
+      whatsapp: {
+        at: today.toISOString(),
+        label: "Follow up today 6:00 pm",
+        revision: 4,
+        why: "promised",
+        replaces: "2027-01-05T11:30:00.000Z",
+      },
+    },
+  });
+  await show([], null, "chat:r7", { messages: [said(M1), said(M2, "out")] });
+  const chip = host.querySelector('[data-sx-feature="chats_follow_up_set"]')!;
+  expect(chip.textContent).toBe(
+    "Follow up today, 6:00\u00a0pminstead of Tue 5 Jan, 11:30\u00a0am",
+  );
+});
+
+it.each([
+  ["NotAllowedError", "Allow the microphone in your settings"],
+  ["NotFoundError", "This device has no microphone"],
+])(
+  "says in the title what to do about the microphone: %s",
+  async (name, title) => {
+    vi.stubGlobal("MediaRecorder", class {});
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        getUserMedia: async () => {
+          throw new DOMException("No", name);
+        },
+      },
+    });
+    await show(["voice"], null, "chat:mic");
+    await act(async () => button("Record a voice note")!.click());
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({ title, timeout: 8000 }),
+    );
+    // Writing instead takes the notice away.
+    await type("Hello");
+    await act(async () => button("Send")!.click());
+    expect(dismissNotice).toHaveBeenCalledWith("chats-voice");
+    Reflect.deleteProperty(navigator, "mediaDevices");
+  },
+);
 
 it("says once what AI did here, until they answer", async () => {
   ai = suggests({

@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from typing import Any, Final, Literal
 
 from ac_platform.lead_desk.ai_replies import intent
+from ac_platform.lead_desk.company_profile import told
 
 Mode = Literal["off", "suggest", "auto"]
 Reason = Literal[
@@ -59,6 +60,13 @@ _EMAIL: Final[re.Pattern[str]] = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
 # A private number a person typed, as the model sees it (``prompt.cover``).
 COVERED: Final[re.Pattern[str]] = re.compile(r"\[(?:phone|card|ID) number\]|\[email\]")
 _LINK: Final[re.Pattern[str]] = re.compile(r"(https?://|www\.)\S+", re.IGNORECASE)
+# In a company's few words on what it sells also an address without its beginning, a payment
+# address and an ID number. "B.Com coaching" and "Ph.D guidance" are none.
+_ADDRESS: Final[re.Pattern[str]] = re.compile(
+    r"@|(?<!\w)[a-z]{5}\d{4}[a-z](?!\w)|\w\.[a-z]{2,}/"
+    r"|[\w-]{2,}\.(?:com|in|co|net|org|me|io|app|shop|store|site|online)(?!\w)",
+    re.IGNORECASE,
+)
 
 
 def opt_out(text: str | None) -> bool:
@@ -77,6 +85,9 @@ class Settings:
     channels: tuple[str, ...] = CHANNELS
     quote_prices: bool = False
     business_name: str = ""
+    # The company's own answer to "What do you sell?" (``_trade``). Kept with its answers, not
+    # with these settings, and never enough to answer from (``has_profile``).
+    trade: str = ""
     about: str = ""
     offerings: str = ""
     faqs: tuple[tuple[str, str], ...] = ()
@@ -94,6 +105,7 @@ class Settings:
         """What the organisation wrote about itself: the only facts a reply may use."""
         parts = [
             f"Business: {self.business_name}" if self.business_name else "",
+            f"Kind of business: {self.trade}" if self.trade else "",
             f"About: {self.about}" if self.about else "",
             f"Products and services: {self.offerings}" if self.offerings else "",
             *(f"Q: {q}\nA: {a}" for q, a in self.faqs),
@@ -116,6 +128,7 @@ def read(config: Mapping[str, Any]) -> Settings:
         else CHANNELS,
         quote_prices=value.get("quote_prices") is True,
         business_name=str(value.get("business_name") or "")[:200],
+        trade=_trade(config),
         about=str(value.get("about") or "")[:MAX_TEXT],
         offerings=str(value.get("offerings") or "")[:MAX_TEXT],
         faqs=tuple(
@@ -127,6 +140,21 @@ def read(config: Mapping[str, Any]) -> Settings:
         back_in=_minutes(value.get("back_in"), 5),
         back_out=_minutes(value.get("back_out"), 1),
     )
+
+
+def _trade(config: Mapping[str, Any]) -> str:
+    """What the company sells, as it answered: "Property (Builder)". Words it typed itself are
+    data like the rest of its facts: on one line, without the marks that end the facts, and
+    left out when they name an amount, a number, a mail or a link. What one sale is worth is
+    never here."""
+    trade, branch = told.trade_of(config)
+    if trade is None:
+        return ""
+    if trade.id != told.OTHER:
+        return f"{trade.name} ({branch.label})" if branch else trade.name
+    words = " ".join(re.sub(r"[<>\x00-\x1f]+", " ", told.own_words(config)).split())
+    private = any(kind.search(words) for kind in (_PHONE, _EMAIL, _LINK, _ADDRESS))
+    return "" if private or intent.unknown_amounts(words, "") else f'"{words}"' if words else ""
 
 
 def _minutes(value: Any, usual: int) -> int:
@@ -231,6 +259,8 @@ class After:
     reply: str = ""
     reason: Reason | None = None
     notes: list[str] = field(default_factory=list)
+    # What goes along with it (``offers.Offer``), where a person sends it.
+    offer: Any = None
 
 
 def after(

@@ -1,0 +1,441 @@
+/* "Things to send" (things-sheet.tsx, message-look.tsx): the list, and the
+   message as the customer will get it. Tokens only. */
+.body,
+.step {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.ghosts {
+  display: grid;
+  gap: 8px;
+}
+
+.rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rows li + li {
+  border-top: 1px solid var(--sx-hairline);
+}
+
+.rows button {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  margin: 0;
+  padding: 8px 4px;
+  border: 0;
+  background: none;
+  color: var(--sx-ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.rows button:active {
+  opacity: 0.6;
+}
+
+.rows button > span:last-child {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.rows strong {
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.rows small {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.tile {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 14px;
+  background: color-mix(in oklab, var(--lx-teal) 16%, var(--sx-surface));
+  color: var(--sx-primary-ink);
+}
+
+.head {
+  margin: 8px 0 -4px;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+.empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-md);
+  line-height: var(--sx-leading-24);
+}
+
+.more,
+.back,
+.empty button {
+  display: inline-flex;
+  justify-self: start;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--sx-primary-ink);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.back {
+  gap: 4px;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+}
+
+/* ---------- As the customer gets it ---------- */
+
+.look {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  box-sizing: border-box;
+  width: min(100%, 400px);
+  justify-self: end;
+  padding: 10px;
+  border-radius: 18px 18px 5px 18px;
+  background: color-mix(in oklab, var(--lx-teal) 16%, var(--sx-surface));
+  color: var(--sx-ink);
+}
+
+.look > p,
+.look > textarea {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 0 4px;
+  font-family: inherit;
+  font-size: var(--sx-text-md);
+  line-height: var(--sx-leading-24);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.look > textarea {
+  field-sizing: content;
+  min-height: 44px;
+  max-height: 32vh;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 14px;
+  background: color-mix(in oklab, var(--sx-surface) 72%, transparent);
+  color: var(--sx-ink);
+  resize: none;
+}
+
+.look > .fixed {
+  color: var(--sx-ink-2);
+}
+
+.picture {
+  display: block;
+  width: 100%;
+  max-height: 180px;
+  border-radius: 12px;
+  background: var(--sx-fill);
+  object-fit: cover;
+}
+
+.paper {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--sx-ink) 7%, transparent);
+}
+
+.paper > span {
+  display: grid;
+  min-width: 0;
+}
+
+.paper strong {
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.paper small {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+/* Drawn as WhatsApp draws them, and nothing to tap here. */
+.answers {
+  display: grid;
+  margin: 6px -10px 0 -11px;
+  padding: 0;
+  border-top: 1px solid color-mix(in oklab, var(--sx-ink) 14%, transparent);
+  list-style: none;
+}
+
+.look > .answers {
+  margin: 0 -10px -10px;
+}
+
+.answers li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  box-sizing: border-box;
+  padding: 6px 12px;
+  color: var(--sx-primary-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+}
+
+.answers li + li {
+  border-top: 1px solid color-mix(in oklab, var(--sx-ink) 10%, transparent);
+}
+
+.answers li > span {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.answers li[data-row] {
+  justify-content: flex-start;
+  color: var(--sx-ink);
+  font-weight: 550;
+}
+
+.answers small {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 500;
+}
+
+.answers svg {
+  flex: none;
+}
+
+/* Taken away again, before it goes. */
+.answers button {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  margin-top: -22px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  background: none;
+  color: var(--sx-ink-2);
+  cursor: pointer;
+}
+
+.answers li:has(button) {
+  min-height: 44px;
+  padding-inline: 44px;
+}
+
+.answers li[data-row]:has(button) {
+  padding-inline-start: 14px;
+}
+
+/* ---------- Answers to put on it ---------- */
+
+.picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.picks > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-fill);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.picks form {
+  display: grid;
+  flex: 1 1 100%;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.picks input {
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--sx-fill);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-md);
+}
+
+.picks form button {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-fill);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.picks form button:disabled {
+  color: var(--sx-muted);
+  cursor: default;
+}
+
+.wrong {
+  margin: 0;
+  color: var(--sx-tone-problem);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+/* Always in reach, however many buttons stand over it. */
+.send {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  margin: 0;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--sx-gloss);
+  color: var(--sx-gloss-ink);
+  box-shadow: var(--sx-gloss-depth);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.send:disabled {
+  background: var(--sx-fill);
+  color: var(--sx-muted);
+  box-shadow: none;
+  cursor: default;
+}
+
+/* What goes along with an answer that stands ready (ready-draft.tsx). */
+.along {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 4px;
+}
+
+.along > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  box-sizing: border-box;
+  padding: 3px 10px;
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--sx-surface) 74%, transparent);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.along > [data-button] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklab, var(--sx-ink) 26%, transparent);
+}
+
+.along svg {
+  flex: none;
+}
+
+.rows button:focus-visible,
+.more:focus-visible,
+.back:focus-visible,
+.empty button:focus-visible,
+.answers button:focus-visible,
+.picks button:focus-visible,
+.picks input:focus-visible,
+.look > textarea:focus-visible,
+.send:focus-visible {
+  border-radius: 14px;
+  outline: 2px solid transparent;
+  box-shadow: var(--sx-focus-ring);
+}

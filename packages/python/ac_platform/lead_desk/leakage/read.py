@@ -23,7 +23,7 @@ from uuid import UUID
 
 from sqlalchemy import func, or_, select, text
 
-from ac_platform.lead_desk import allocation
+from ac_platform.lead_desk import allocation, revenue
 from ac_platform.lead_desk.history import NOT_INBOUND
 from ac_platform.lead_desk.leakage import settings, story
 from ac_platform.lead_desk.leakage.facts import Concern, Heard, LeadPath, Rules
@@ -517,7 +517,8 @@ async def load(desk: LeadDesk, now: datetime) -> Loaded:
     leads, cut = await _leads(desk)
     paths = await asyncio.to_thread(_with_courses, await _paths(desk, leads), leads)
     names = await desk._names(people_of(paths))
-    return Loaded(paths, settings.rules_of(config, cut=cut), names, revision)
+    rules = replace(settings.rules_of(config, cut=cut), sales=await revenue.last_sales(desk))
+    return Loaded(paths, rules, names, revision)
 
 
 def _with_courses(paths: Iterable[LeadPath], leads: Sequence[story.LeadRow]) -> list[LeadPath]:

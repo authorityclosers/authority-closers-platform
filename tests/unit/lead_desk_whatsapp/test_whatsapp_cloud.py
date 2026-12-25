@@ -527,6 +527,34 @@ def test_what_whatsapp_does_not_pass_on_keeps_only_its_name() -> None:
     ]
 
 
+def test_a_delete_names_its_message_or_only_its_fields_are_noted(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    who = {"from": "919876543210", "type": "unsupported"}
+    kind = {"unsupported": {"type": "revoke"}}
+    with caplog.at_level("INFO"):
+        got = _in(
+            {**who, **kind, "id": "wamid.1", "revoke": {"original_message_id": "wamid.A"}},
+            {
+                **who,
+                "id": "wamid.2",
+                "unsupported": {"type": "revoke", "original_message_id": "wamid.B"},
+            },
+            # A reply they took back: what it answered is not what they deleted.
+            {**who, **kind, "id": "wamid.3", "context": {"id": "wamid.C"}, "note": "Do not keep"},
+        )
+    assert [(c.wamid, c.deleted, c.body) for c in got.changes] == [
+        ("wamid.A", True, None),
+        ("wamid.B", True, None),
+    ]
+    assert [(m.wamid, m.body, (m.media or {})["type"]) for m in got.inbound] == [
+        ("wamid.3", None, "revoke")
+    ]
+    said = " ".join(record.getMessage() for record in caplog.records)
+    assert "context.id" in said and "note" in said and "unsupported.type" in said
+    assert not any(kept in said for kept in ("Do not keep", "wamid", "9198"))
+
+
 def test_a_recording_goes_as_a_voice_note_and_a_sound_file_does_not() -> None:
     seen: list[dict] = []
 

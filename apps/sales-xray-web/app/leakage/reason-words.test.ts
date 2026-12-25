@@ -176,7 +176,7 @@ describe("the calculation", () => {
       "4 of them are still open. We count them as not bought.",
     );
     expect(valuePartWords(basis)).toEqual([
-      "From your own sales, 90 with an amount.",
+      "From your last 90 sales with an amount.",
       "Each course counts at its own price. Where it isn't clear which sale was lost, we take the lower one.",
     ]);
     expect(valuePartWords({ ...basis, value_from: "typical" })[0]).toContain(

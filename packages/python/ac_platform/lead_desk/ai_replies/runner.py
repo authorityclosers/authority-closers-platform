@@ -114,6 +114,7 @@ async def claim(db: AsyncSession, *, now: datetime) -> int:
             # They wrote again at once: what this message itself asks of a person still counts.
             settled = await _own_words(db, item) or settled
         if settled is None or not (ready.stopped or rules.opt_out(ready.last_in_text)):
+            thanks = settled is not None and settled.reason == brain.THANKS
             why = await gate.closed(db, lead, item.channel, now)
             if why == "person_turn":
                 # That person has the chat: nothing to alert, and AI stays silent. What only a
@@ -122,7 +123,9 @@ async def claim(db: AsyncSession, *, now: datetime) -> int:
                 row.outcome, row.settled_at = "failed", now
                 row.reason = only if only in brain.STAYS else why
                 continue
-            if why is not None:
+            if thanks:
+                pass  # nothing to answer, so nobody is called
+            elif why is not None:
                 settled = service.Outcome("handoff", why)
             elif item in late and (settled is None or settled.reason not in notices.BY_ITSELF):
                 settled = service.Outcome("handoff", "late")
@@ -316,7 +319,7 @@ async def _settle_one(
         await notices.confirm_time(db, lead, row, now)
     elif row.outcome == "sent" and row.reason == "promise":
         await notices.promised(db, lead, row, now)
-    elif row.outcome in ("sent", "failed"):
+    elif row.outcome in ("sent", "failed") or row.reason == brain.THANKS:
         pass
     elif row.outcome == "handoff":
         # The phone hears it once, as the chat that needs a person (chat_push).

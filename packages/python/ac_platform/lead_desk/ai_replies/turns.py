@@ -1,6 +1,6 @@
 """What a chat shows about its turn: the line above the box, the answer that stands ready, the
-follow-up they asked for, and what happened while the seller was away. All from what is stored;
-no AI is asked here.
+follow-up they asked for or we promised, and what happened while the seller was away. All from
+what is stored; no AI is asked here.
 """
 
 from __future__ import annotations
@@ -15,11 +15,14 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ac_platform.lead_desk.ai_replies import brain, intent, rules, when
+from ac_platform.lead_desk import hours as work_hours
+from ac_platform.lead_desk import outreach
+from ac_platform.lead_desk.ai_replies import brain, gate, intent, offers, rules, service, when
 from ac_platform.lead_desk.chats.models import LeadChatRead
 from ac_platform.lead_desk.models import (
     Lead,
     LeadAiReply,
+    LeadDeskSettings,
     LeadEvent,
     LeadSocialMessage,
     LeadWhatsAppMessage,
@@ -28,6 +31,7 @@ from ac_platform.lead_desk.store import owner_names
 from ac_platform.lead_desk.vocabulary import CLOSED_STAGES
 from ac_platform.lead_desk.whatsapp import counts
 from ac_platform.lead_desk.whatsapp import inbox as whatsapp
+from ac_platform.lead_desk.whatsapp.things_http import ThingView, thing_view
 
 # A look this fresh is the one they are taking now.
 THIS_LOOK: Final = timedelta(minutes=2)
@@ -35,6 +39,8 @@ LOOK_BACK: Final = timedelta(days=7)
 ASKED_WITHIN: Final = timedelta(days=2)
 # A follow-up this near is the one they asked for.
 NEAR: Final = timedelta(minutes=30)
+# Where a company set no work hours.
+USUAL_HOURS: Final = work_hours.WorkHours(*outreach.DEFAULT_HOURS, pause_leads=False)
 
 
 class _View(BaseModel):
@@ -67,12 +73,48 @@ class ReadyView(_View):
     by_ai: bool = Field(alias="byAi")
 
 
+class OfferButton(_View):
+    title: str
+    # The thing of the shelf it asks for; None: the words themselves are the answer.
+    thing: str | None = None
+
+
+class OfferView(ReadyView):
+    """The same with what goes along: seen whole, then sent whole."""
+
+    thing: ThingView | None = None
+    buttons: list[OfferButton] = Field(default_factory=list)
+
+
+def offer_view(message_id: UUID, text: str, by_ai: bool, shown: offers.Shown) -> OfferView:
+    return OfferView(
+        message_id=message_id,
+        text=text,
+        by_ai=by_ai,
+        thing=thing_view(shown.thing) if shown.thing is not None else None,
+        buttons=[OfferButton(title=one.title, thing=one.thing) for one in shown.buttons],
+    )
+
+
 class FollowUpView(_View):
     """ "Call me tomorrow at 5", one tap away. ``revision`` is the lead's, for the request."""
 
     at: datetime
     label: str
     revision: int
+    # They named the time, or we told them that they hear from us and they haven't yet.
+    why: Literal["asked", "promised"] = "asked"
+    # The follow-up that stands now: this one would take its place.
+    replaces: datetime | None = None
+
+
+class EndedView(_View):
+    """The AI looked at the newest message and wrote no draft; ``words`` say why."""
+
+    message_id: UUID = Field(alias="messageId")
+    status: Literal["handoff", "paused", "failed"]
+    reason: str | None = None
+    words: str
 
 
 class MeanwhileView(_View):
@@ -153,34 +195,90 @@ async def _heard(
 async def follow_up(
     db: AsyncSession, lead: Lead, channel: str, now: datetime
 ) -> FollowUpView | None:
-    """The time they asked for in their last words, unless a follow-up was set since."""
+    """The time they asked for in their last words, else one for the answer we promised them,
+    unless a follow-up was set since."""
     if lead.stage in CLOSED_STAGES or lead.binned_at is not None:
         return None
+    stands = lead.next_action_at
+    ahead = stands if stands is not None and stands > now else None
     for said in await _heard(db, lead, channel, now - ASKED_WITHIN, 8):
         asked = when.asked(said.text, said.at)
         if asked is None:
             continue
         if asked.at <= now + timedelta(minutes=2):
-            return None
+            break
         if lead.next_action_at is not None and abs(lead.next_action_at - asked.at) <= NEAR:
-            return None
-        planned = await db.scalar(
-            select(LeadEvent.id)
-            .where(
-                LeadEvent.tenant_id == lead.tenant_id,
-                LeadEvent.lead_id == lead.id,
-                LeadEvent.kind == "scheduled",
-                LeadEvent.created_at > said.at,
-            )
-            .limit(1)
-        )
-        if planned is not None:
+            return None  # what they asked for stands: nothing takes its place
+        if await _planned(db, lead, said.at, LeadEvent.kind == "scheduled"):
             return None
         return FollowUpView(
             at=asked.at,
             label=f"Follow up {when.words(asked.at, now)}",
             revision=lead.revision,
+            replaces=ahead,
         )
+    ours = await _held_off(db, lead, channel, now)
+    if ours is None or await gate.standing(db, lead, channel) is not None:
+        return None
+    if await _planned(
+        db,
+        lead,
+        ours.at,
+        or_(LeadEvent.kind == "scheduled", LeadEvent.data["follow_up_at"].as_string().is_not(None)),
+    ):
+        return None
+    row = await db.get(LeadDeskSettings, lead.tenant_id)
+    hours = work_hours.parse((row.config if row else None) or {}) or USUAL_HOURS
+    at = when.promised(ours.text, ours.at, hours, now)
+    if ahead is not None and ahead <= at + NEAR:
+        return None  # that one reminds them in time
+    return FollowUpView(
+        at=at,
+        label=f"Follow up {when.words(at, now)}",
+        revision=lead.revision,
+        why="promised",
+        replaces=ahead,
+    )
+
+
+async def _planned(db: AsyncSession, lead: Lead, since: datetime, what: Any) -> bool:
+    found = await db.scalar(
+        select(LeadEvent.id)
+        .where(
+            LeadEvent.tenant_id == lead.tenant_id,
+            LeadEvent.lead_id == lead.id,
+            LeadEvent.created_at > since,
+            what,
+        )
+        .limit(1)
+    )
+    return found is not None
+
+
+async def _held_off(db: AsyncSession, lead: Lead, channel: str, now: datetime) -> _Said | None:
+    """Our last message to them, when it only says that they hear from us: a person's or the
+    AI's. A fixed text or a campaign promises nothing here, and a "thank you" or a smile behind
+    it is no answer."""
+    table = _table(channel)
+    # An answer counts from when it left, as in ``brain``.
+    at = func.least(func.coalesce(table.meta_time, table.created_at), table.created_at)
+    rows = await db.execute(
+        select(at, table.body)
+        .where(
+            *await _mine(db, lead, channel),
+            table.direction == "out",
+            table.kind.not_in(("reaction", "comment")),
+            or_(table.status != "failed", table.error_code == whatsapp.INTERRUPTED),
+            or_(table.auto.is_(None), table.auto == "ai_reply"),
+            at >= now - ASKED_WITHIN,
+        )
+        .order_by(at.desc(), table.created_at.desc())
+        .limit(5)
+    )
+    for sent, body in rows.tuples():
+        smile = body is not None and not any(map(str.isalnum, body))
+        if not smile and intent.acknowledges(body) is None:
+            return _Said(sent, str(body)) if intent.comes_back(body) else None
     return None
 
 
@@ -253,7 +351,9 @@ async def meanwhile(
 
 
 async def stamp(db: AsyncSession, turn: brain.Turn, channel: str) -> str:
-    """Changes whenever the line above the box, or the answer in it, has something new."""
+    """Changes whenever the line above the box, or the answer in it, has something new; also
+    when the AI ended without a draft."""
+    ended = await service.ended(db, channel, turn.newest_id)
     draft = (
         await db.scalar(
             select(LeadAiReply.id)
@@ -269,5 +369,8 @@ async def stamp(db: AsyncSession, turn: brain.Turn, channel: str) -> str:
         else None
     )
     back = turn.back_at.isoformat(timespec="seconds") if turn.back_at else ""
-    parts = (turn.state, turn.why, turn.by, back, turn.newest_id, turn.writing, turn.keep, draft)
+    parts = (
+        *(turn.state, turn.why, turn.by, back, turn.newest_id, turn.writing, turn.keep, draft),
+        f"{ended.id}:{ended.outcome}" if ended is not None else "",
+    )
     return "|".join(str(part or "") for part in parts)

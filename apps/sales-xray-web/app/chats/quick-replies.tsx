@@ -10,13 +10,13 @@
 import { Zap } from "lucide-react";
 import { useState } from "react";
 
-import { fillTemplate } from "../leads/leads-client";
+import { fillTemplate, isCompany } from "../leads/leads-client";
 import { Sheet } from "../ui/sheet";
 import type { ChatDetail } from "./chats-client";
 import styles from "./composer.module.css";
 import { greeting } from "./template-parts";
 
-const BUILT_IN = [
+export const BUILT_IN = [
   {
     key: "missed_call",
     label: "Tried calling",
@@ -45,7 +45,10 @@ export function quickText(
     greeting(leadName) ||
     greeting(detail.fill?.name) ||
     greeting(detail.profile);
-  const { me, business } = detail.fill ?? {};
+  const { business } = detail.fill ?? {};
+  // A login named like the company: one name, once.
+  const company = isCompany(detail.fill?.me, business);
+  const me = company ? null : detail.fill?.me;
   const known = [
     [
       /\{my_name\} from \{org\}/g,
@@ -63,7 +66,7 @@ export function quickText(
   );
   return fillTemplate(words, {
     leadName: name,
-    myName: me ?? "",
+    myName: detail.fill?.me ?? "",
     org: business ?? "",
   })
     .replace(/ this is \.\s*/g, " ")

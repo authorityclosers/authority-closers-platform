@@ -5,6 +5,7 @@
  * uncertainty or a request for a person.
  */
 
+import type { Thing } from "../chats/things-client";
 import { waCall } from "./whatsapp-client";
 
 export type AiMode = "off" | "suggest" | "auto";
@@ -43,6 +44,17 @@ export type AiDraft = {
   handoff: boolean;
   reason?: string | null;
   words: string;
+  /** What goes along with it, for a page that asked for that. */
+  offer?: AiOffer | null;
+  /** Nothing was asked now: what AI found before for this very message. */
+  earlier?: boolean;
+};
+/** AI looked at the newest message and made no draft: why, ready to show. */
+export type AiEnded = {
+  messageId: string;
+  status: AiDraftStatus;
+  reason?: string | null;
+  words: string;
 };
 /** Whose chat it is on a channel; "name" is the teammate who has it (none: you).
  *  `who` answers the next message; `state` says how things stand now. */
@@ -65,8 +77,22 @@ export type AiTurnState = {
 };
 /** The answer that stands ready for the newest message; `byAi` false: a plain line. */
 export type AiReady = { messageId: string; text: string; byAi: boolean };
-/** "Call me tomorrow at 5", one tap away; the lead's revision goes with it. */
-export type AiFollowUp = { at: string; label: string; revision: number };
+/** The same with what goes along: a thing of the shelf and answers to tap. */
+export type AiOffer = AiReady & {
+  thing?: Thing | null;
+  buttons?: { title: string; thing?: string | null }[];
+};
+/** "Call me tomorrow at 5", or what we promised to come back with, one tap away;
+ *  the lead's revision goes with it. */
+export type AiFollowUp = {
+  at: string;
+  label: string;
+  revision: number;
+  /** asked: they named a time; promised: we said that we write to them. */
+  why?: "asked" | "promised";
+  /** The follow-up that stands on the lead now and would go. */
+  replaces?: string | null;
+};
 export type AiHandoff = { channel: AiChannel; reason: string; at: string };
 export type AiLeadState = {
   channels: AiChannel[];
@@ -80,7 +106,10 @@ export type AiLeadState = {
   /** Older answers had none: the chat's line then stays away. */
   turns?: Partial<Record<AiChannel, AiTurnState>>;
   readyNow?: Partial<Record<AiChannel, AiReady>>;
+  /** WhatsApp, where a thing or buttons go along; seen and sent as one. */
+  offers?: Partial<Record<AiChannel, AiOffer>>;
   followUp?: Partial<Record<AiChannel, AiFollowUp>>;
+  ended?: Partial<Record<AiChannel, AiEnded>>;
   /** What AI did here since this person last looked. */
   meanwhile?: Partial<Record<AiChannel, { answered: number; words: string }>>;
 };
@@ -104,6 +133,7 @@ export const HANDOFF_WORDS: Record<string, string> = {
     "The draft said something your profile doesn't, so it wasn't used.",
   repeated: "They sent the same words three times.",
   late: "Their message waited too long for AI.",
+  thanks: "They only said thanks or ok. No reply is needed.",
   chat_cap: "AI wrote enough in this chat today.",
   budget: "AI replies are paused for now.",
   off: "AI replies are switched off for now.",
@@ -112,7 +142,12 @@ export const HANDOFF_WORDS: Record<string, string> = {
 
 export function draftReply(
   leadId: string,
-  body: { channel: AiChannel; accountId?: string | null },
+  body: {
+    channel: AiChannel;
+    accountId?: string | null;
+    /** This page shows what goes along with a draft. */
+    things?: boolean;
+  },
   signal?: AbortSignal,
 ): Promise<AiDraft> {
   return waCall<AiDraft>(`/leads/${leadId}/ai-draft`, {

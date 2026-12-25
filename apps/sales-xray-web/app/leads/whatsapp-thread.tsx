@@ -12,15 +12,18 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { chatHref, fromWhatsApp, threadKey } from "../chats/chats-client";
+import { aboutNow, useReplyBox } from "../chats/ai-words";
+import { EarlierWords } from "../chats/earlier-words";
+import { saidNow } from "../chats/said";
 import { OptInBox, TemplateBox } from "../chats/template-composer";
 import { Badge, Button } from "../ui/kit";
 import { AiHelp, useLeadAi } from "./ai-replies";
-import { useDraft } from "./drafts";
 import { ago, heldByLimits, LeadsError } from "./leads-client";
 import { SendGuard, useOutreach } from "./outreach";
 import styles from "./leads.module.css";
 import {
   askedToStop,
+  ChatCrossed,
   sendWhatsApp,
   waCall,
   windowLine,
@@ -89,11 +92,17 @@ export function WhatsAppThread({
   const chat =
     own?.leadId === leadId ? own.chat : shared ? (shared.chat ?? null) : null;
   // The same draft as in Chats: closing the lead never loses what was typed.
-  const [text, setText] = useDraft(`chat:${threadKey("whatsapp", leadId)}`);
+  // AI's words there belong to the message they answer (chats/ai-words.ts).
+  const box = useReplyBox(
+    `chat:${threadKey("whatsapp", leadId)}`,
+    chat?.messages,
+  );
+  const { text } = box;
+  const said = saidNow(chat?.messages ?? []);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const lostSend = useRef<{ what: string; id: string } | null>(null);
-  const ai = useLeadAi(leadId);
+  const ai = useLeadAi(leadId, said);
   // A template outside the 24 hours is outreach: its counter and guard first
   // (v1.95). A reply inside them is a conversation and never counted.
   const outsideWindow =
@@ -162,6 +171,11 @@ export function WhatsAppThread({
       setNote(
         reason instanceof LeadsError ? reason.message : "That didn't work.",
       );
+      // They wrote again, or somebody answered: what is there now, first.
+      if (reason instanceof ChatCrossed)
+        void waCall<WaConversation>(`/leads/${leadId}/whatsapp`)
+          .then(setChat)
+          .catch(() => undefined);
       // Held by the outreach limits: the counter says why and when (v1.95).
       if (heldByLimits(reason)) {
         reload();
@@ -237,10 +251,12 @@ export function WhatsAppThread({
             ai={ai}
             leadId={leadId}
             channel="whatsapp"
-            onDraft={(words) =>
-              setText(text.trim() ? `${text.trimEnd()}\n${words}` : words)
-            }
+            said={said}
+            onDraft={(words) => box.draft(words, aboutNow(chat.messages))}
           />
+          {chat.windowOpen && box.earlier ? (
+            <EarlierWords onClear={() => box.write("")} />
+          ) : null}
           {chat.windowOpen ? (
             <div className={styles.waCompose}>
               <textarea
@@ -249,18 +265,23 @@ export function WhatsAppThread({
                 maxLength={4096}
                 rows={2}
                 placeholder="Write a reply"
-                onChange={(event) => setText(event.target.value)}
+                onChange={(event) => box.write(event.target.value)}
               />
               <Button
                 variant="primary"
                 disabled={busy || !text.trim()}
-                onClick={() =>
-                  run(async () => {
-                    const next = await sendOnce({ text: text.trim() });
-                    setText("");
-                    return next;
-                  })
-                }
+                onClick={async () => {
+                  // AI's words as they came go only for what is on the screen:
+                  // the server looks whether they wrote or were answered since.
+                  const asItCame = box.untouched
+                    ? { ready: true, seenId: chat.messages.at(-1)?.id }
+                    : null;
+                  const sent = await run(() =>
+                    sendOnce({ text: text.trim(), ...asItCame }),
+                  );
+                  // One that didn't go is still in the box.
+                  if (sent) box.sent(text);
+                }}
               >
                 Send
               </Button>

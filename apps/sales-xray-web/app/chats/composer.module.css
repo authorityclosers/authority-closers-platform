@@ -41,6 +41,51 @@
   content: "";
 }
 
+/* It is set: said where it was tapped, and nothing more to tap. */
+.quickChip[data-done] {
+  border-color: transparent;
+  background: color-mix(in oklab, var(--lx-teal) 14%, var(--sx-surface));
+  color: var(--sx-ink);
+  cursor: default;
+}
+
+.quickChip small {
+  display: block;
+  text-align: start;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 500;
+}
+
+/* A changed answer whose message isn't the newest any more. */
+.earlier {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--lx-focus-ink);
+  font-size: var(--sx-text-xs);
+  font-weight: 650;
+}
+
+.earlier button {
+  position: relative;
+  padding: 4px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--sx-ink-2);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  cursor: pointer;
+}
+
+/* 44 px to tap. */
+.earlier button::before {
+  position: absolute;
+  inset: -8px 0;
+  content: "";
+}
+
 .left {
   margin-left: auto;
   color: var(--sx-muted);
@@ -92,6 +137,7 @@
    first letter is theirs and the answer is gone (ready-draft.tsx). */
 .under {
   position: absolute;
+  overflow: hidden;
   width: 1px !important;
   height: 1px !important;
   min-height: 0 !important;
@@ -189,6 +235,13 @@
   font-size: var(--sx-text-sm);
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+
+.price {
+  margin: 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  text-align: end;
 }
 
 .templateFoot {
@@ -371,11 +424,11 @@
   cursor: pointer;
 }
 
+/* To press, but nothing to be led to: after a STOP nobody is urged to ring. */
 .lineQuiet {
-  justify-content: flex-start;
-  padding: 0;
+  border: 1px solid var(--sx-line);
   background: transparent;
-  color: var(--sx-ink-2);
+  color: var(--sx-ink);
 }
 
 .lineGo:disabled {
@@ -442,6 +495,7 @@
 
 .howRow input:focus,
 .quickChip:focus-visible,
+.earlier button:focus-visible,
 .quickList button:focus-visible,
 .bar:focus-visible,
 .round:focus-visible,

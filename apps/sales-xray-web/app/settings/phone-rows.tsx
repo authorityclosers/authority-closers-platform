@@ -356,6 +356,7 @@ export function PhoneAction({
   title,
   sub,
   value,
+  adds = false,
   danger = false,
   opens = false,
   busy = false,
@@ -371,6 +372,8 @@ export function PhoneAction({
   title: ReactNode;
   sub?: ReactNode;
   value?: string | null;
+  /** Nothing here yet, the value says "Add": green. */
+  adds?: boolean;
   /** It ends something: the name is red. */
   danger?: boolean;
   /** It opens a sheet: the row ends as one that leads somewhere does. */
@@ -401,7 +404,11 @@ export function PhoneAction({
           {title}
           {sub ? <small className={styles.sub}>{sub}</small> : null}
         </span>
-        {value ? <span className={styles.value}>{value}</span> : null}
+        {value ? (
+          <span className={styles.value} data-adds={adds || undefined}>
+            {value}
+          </span>
+        ) : null}
         {opens ? (
           <ChevronRight size={16} aria-hidden="true" className={styles.next} />
         ) : null}

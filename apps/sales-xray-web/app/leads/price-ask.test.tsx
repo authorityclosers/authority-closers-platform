@@ -21,9 +21,11 @@ import {
   setWriteIdentity,
   unsentWrites,
 } from "../sync/write-queue";
+import { forgetKept } from "../shell/kept-data";
 import { resetBackCloseForTests } from "../ui/back-close";
 import { LeadCard, LeadSheet } from "./lead-sheet";
 import type { LeadDetail, LeadEvent } from "./leads-client";
+import { forgetTradeWords } from "./trade-words";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -36,6 +38,9 @@ const ME = "33333333-3333-4333-8333-333333333333";
 let more: Partial<LeadDetail>;
 let facts: unknown[];
 let waiting: (() => void)[];
+/** What /company-profile/words answers; "late": not before `wordsArrive`. */
+let words: unknown;
+let wordsArrive: (() => void) | null;
 
 const detail = (): LeadDetail => ({
   lead: {
@@ -98,12 +103,23 @@ const quotedInCall = {
   call: { recording_id: "r", submission_id: CALL, at: "" },
 };
 
+const FLAT = {
+  trade: "property",
+  ask: "What budget did they say?",
+  said: "budget",
+  good_call: null,
+};
+
 let host: HTMLDivElement;
 let root: Root;
-beforeEach(() => {
+beforeEach(async () => {
   more = {};
   facts = [];
   waiting = [];
+  words = null;
+  wordsArrive = null;
+  forgetTradeWords();
+  await forgetKept();
   localStorage.clear();
   Element.prototype.scrollIntoView = () => undefined;
   vi.stubGlobal(
@@ -116,6 +132,12 @@ beforeEach(() => {
           waiting.push(resolve);
         });
         return Response.json({ facts: held });
+      }
+      if (url.endsWith("/company-profile/words")) {
+        if (words instanceof Promise) await words;
+        if (words === null)
+          return Response.json({ detail: "Not Found" }, { status: 404 });
+        return Response.json(words instanceof Promise ? FLAT : words);
       }
       if (url.endsWith(`/leads/${ONE}`) && !init?.method)
         return Response.json(detail());
@@ -392,6 +414,83 @@ describe("Did a price come up? after a call", () => {
     more = { events: [recorded] };
     await question();
     expect(reads()).toBe(own + 1);
+  });
+});
+
+describe("the price question in the trade's words", () => {
+  const block = () =>
+    document.querySelector('[data-sx-feature="after_call_price"]')!;
+  const pills = () =>
+    [...block().querySelectorAll('[role="group"] button')].map(
+      (item) => item.textContent,
+    );
+
+  it("asks a builder for the budget, and an answer means the same", async () => {
+    words = FLAT;
+    await question();
+    expect(block().firstElementChild?.textContent).toBe(
+      "What budget did they say? (optional)",
+    );
+    expect(pills()).toEqual(["None", "Their budget", "I quoted"]);
+    await tap("None");
+    await save();
+    expect(sent("/dispose")[0].price).toEqual({ said: "none" });
+  });
+
+  it("puts what was quoted first where a fee is told", async () => {
+    words = { ask: "Which fee did you tell them?", said: "quoted" };
+    await question();
+    expect(pills()).toEqual(["None", "I quoted", "Their budget"]);
+    await tap("I quoted");
+    await type("45k");
+    await save();
+    expect(sent("/dispose")[0].price).toEqual({
+      said: "quoted",
+      amount: 45_000,
+    });
+  });
+
+  it.each([
+    ["nothing is known", { trade: null, ask: null, said: null }],
+    ["the server doesn't know the question", null],
+    ["the answer makes no sense", { ask: "x".repeat(200), said: "quoted" }],
+  ])("is as it was while %s", async (_, answer) => {
+    words = answer;
+    await question();
+    expect(document.body.textContent).toContain(`${ASKED} (optional)`);
+    expect(pills()).toEqual(["No", "They said a budget", "I quoted"]);
+  });
+
+  it("changes nothing under the finger, and has the words the next time", async () => {
+    words = new Promise<void>((resolve) => {
+      wordsArrive = resolve;
+    });
+    await question();
+    const before = block().innerHTML;
+    expect(before).toContain(ASKED);
+    await act(async () => wordsArrive!());
+    await flush();
+    expect(block().innerHTML).toBe(before);
+    await leave({ kept: false });
+    await question();
+    expect(block().textContent).toContain("What budget did they say?");
+    // Known already: not asked for with every lead.
+    expect(
+      vi
+        .mocked(fetch)
+        .mock.calls.filter(([url]) => String(url).endsWith("/words")),
+    ).toHaveLength(1);
+  });
+
+  it("asks for no words where the question can't come up", async () => {
+    words = FLAT;
+    more = { takes_price: undefined };
+    await question();
+    expect(
+      vi
+        .mocked(fetch)
+        .mock.calls.some(([url]) => String(url).endsWith("/words")),
+    ).toBe(false);
   });
 });
 

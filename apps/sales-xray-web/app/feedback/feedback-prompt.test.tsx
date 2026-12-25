@@ -287,3 +287,100 @@ it("never covers a button: waits on Payment confirmed, then asks on the next scr
   await advance(50);
   expect(page.querySelector("[data-feedback-room]")).toBeNull();
 });
+
+/** A chat's reply area on a 390 x 844 phone: its line, and its buttons lower. */
+function replyArea(top: number): HTMLElement {
+  const area = document.createElement("div");
+  area.setAttribute("data-reply-area", "");
+  area.getBoundingClientRect = () => boxAt(0, top, 390, 844);
+  const line = document.createElement("p");
+  line.textContent = "They asked you to stop.";
+  const call = document.createElement("a");
+  call.href = "/leads";
+  call.getBoundingClientRect = () => boxAt(12, 790, 100, 834);
+  area.append(line, call);
+  return area;
+}
+
+it("never covers a chat's reply area, though its buttons stand lower than the card", async () => {
+  fakeClock();
+  const page = document.createElement("main");
+  document.body.append(page);
+  await act(async () => root.render(<FeedbackHost />));
+  placeStack();
+  const area = replyArea(740);
+  page.append(area);
+  await act(async () => askFeedback("chats_used"));
+  await advance(30_000);
+  expect(host.textContent).not.toContain("How are Chats working for you?");
+  // Back on the list the question comes.
+  area.remove();
+  await advance(1000);
+  expect(host.textContent).toContain("How are Chats working for you?");
+});
+
+it("steps aside for a chat opened under it, and comes back after", async () => {
+  fakeClock();
+  const page = document.createElement("main");
+  page.id = "main-content";
+  document.body.append(page);
+  await act(async () => root.render(<FeedbackHost />));
+  placeStack();
+  const stack = host.querySelector("[data-feedback-stack]")!;
+  await act(async () => askFeedback("chats_used"));
+  await advance(7000);
+  expect(host.textContent).toContain("How are Chats working for you?");
+  expect(stack.hasAttribute("data-aside")).toBe(false);
+  const area = replyArea(740);
+  page.append(area);
+  await advance(300);
+  expect(stack.hasAttribute("data-aside")).toBe(true);
+  // It takes no room in the chat either.
+  expect(page.querySelector("[data-feedback-room]")).toBeNull();
+  area.remove();
+  await advance(300);
+  expect(stack.hasAttribute("data-aside")).toBe(false);
+  expect(posted()).toEqual([]);
+});
+
+it('never counts as "not now" while it is out of sight', async () => {
+  fakeClock();
+  const page = document.createElement("main");
+  document.body.append(page);
+  await act(async () => root.render(<FeedbackHost />));
+  placeStack();
+  await act(async () => askFeedback("chats_used"));
+  await advance(7000);
+  const area = replyArea(740);
+  page.append(area);
+  await advance(300);
+  await advance(60_000);
+  expect(posted()).toEqual([]);
+  // Seen again, it waits its whole while, then leaves as before.
+  area.remove();
+  await advance(300);
+  await advance(20_000);
+  expect(host.textContent).toContain("How are Chats working for you?");
+  await advance(7000);
+  expect(host.textContent).not.toContain("How are Chats working for you?");
+  expect(posted()).toHaveLength(1);
+});
+
+it("counts on a taller card with larger text", async () => {
+  fakeClock();
+  document.documentElement.style.fontSize = "20.8px";
+  const page = document.createElement("main");
+  document.body.append(page);
+  await act(async () => root.render(<FeedbackHost />));
+  placeStack();
+  // Its lower edge is 200 px over the card's: clear of 176, not of 130 %.
+  const action = document.createElement("button");
+  action.getBoundingClientRect = () => boxAt(16, 500, 374, 550);
+  page.append(action);
+  await act(async () => askFeedback("chats_used"));
+  await advance(10_000);
+  expect(host.textContent).not.toContain("How are Chats working for you?");
+  document.documentElement.style.fontSize = "";
+  await advance(1000);
+  expect(host.textContent).toContain("How are Chats working for you?");
+});

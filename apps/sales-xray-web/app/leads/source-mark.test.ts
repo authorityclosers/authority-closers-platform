@@ -45,6 +45,11 @@ it("gives each source its kind and a short name", () => {
   expect(shortSource(from("csv", "File: leads.csv"))).toBe("File upload");
   expect(sourceKind(from("manual", "Added by hand"))).toBe("manual");
   expect(sourceKind(from("partner_api", "Partner"))).toBe("other");
+  // They wrote on WhatsApp: its own mark, and never our number as a place.
+  const wrote = from("webhook", "WhatsApp · +91 00000 00000");
+  expect(sourceKind(wrote)).toBe("whatsapp");
+  expect(shortSource(wrote)).toBe("WhatsApp");
+  expect(headerSource(wrote)).toBe("WhatsApp");
 });
 
 it("says when a new lead was added instead of naming its stage again", () => {
