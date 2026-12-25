@@ -37,7 +37,13 @@ from uuid import UUID
 from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from ac_platform.lead_desk.ai_replies import admin_settings, claude_key, registry, service
+from ac_platform.lead_desk.ai_replies import (
+    admin_settings,
+    changed,
+    claude_key,
+    registry,
+    service,
+)
 from ac_platform.lead_desk.models import Lead, LeadAiReply
 
 INNER: Final[str] = "--inner"
@@ -300,14 +306,17 @@ async def _answer(
 async def _changed(
     db: AsyncSession, row: LeadAiReply, ready: service.Prepared, *, now: datetime
 ) -> bool:
-    """They changed the words of that message while the model answered the old ones. The next
-    pass asks again."""
+    """They changed or took back any of the messages the model was answering. The next pass asks
+    again."""
     again = await service.prepare_row(db, row, now=now)
-    return (
-        again is not None
-        and again.last_in_id == ready.last_in_id
-        and again.last_in_text != ready.last_in_text
-    )
+    if again is None or again.last_in_id != ready.last_in_id:
+        return False  # a newer message has its own row
+
+    def asked(one: service.Prepared) -> list[str | None]:
+        return [one.last_in_text, *(turn.text for turn in one.turns if turn.direction == "in")]
+
+    old, new = asked(ready), asked(again)
+    return len(old) != len(new) or not all(map(changed.same, old, new))
 
 
 async def _run(

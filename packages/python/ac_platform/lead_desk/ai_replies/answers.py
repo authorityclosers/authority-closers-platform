@@ -5,6 +5,7 @@ never left may be tried again."""
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Final
 from uuid import UUID, uuid5
 
@@ -22,14 +23,16 @@ from ac_platform.lead_desk.social import graph
 from ac_platform.lead_desk.social import inbox as social
 from ac_platform.lead_desk.social import runner as social_runner
 from ac_platform.lead_desk.store import LeadDesk
-from ac_platform.lead_desk.whatsapp import cloud
+from ac_platform.lead_desk.whatsapp import cloud, counts
 from ac_platform.lead_desk.whatsapp import inbox as whatsapp
 
 TRIES: Final = 5
 
 
-def command_for(message_id: UUID, turn: int = 0) -> UUID:
-    return uuid5(message_id, f"ready-answer-{turn}" if turn else "ready-answer")
+def command_for(message_id: UUID, turn: int = 0, again: datetime | None = None) -> UUID:
+    """``again``: when they changed that message, which then asks something new."""
+    name = f"ready-answer:{again.isoformat()}" if again is not None else "ready-answer"
+    return uuid5(message_id, f"{name}-{turn}" if turn else name)
 
 
 def _refused(message: LeadWhatsAppMessage | LeadSocialMessage) -> bool:
@@ -38,8 +41,10 @@ def _refused(message: LeadWhatsAppMessage | LeadSocialMessage) -> bool:
 
 async def _command(desk: LeadDesk, channel: str, message_id: UUID) -> UUID:
     """The id of this question's send: the next one only after a try that never left."""
+    asked = await desk.db.get(LeadWhatsAppMessage, message_id) if channel == "whatsapp" else None
+    again = counts.again_at(asked) if asked is not None else None
     for turn in range(TRIES):
-        command_id = command_for(message_id, turn)
+        command_id = command_for(message_id, turn, again)
         earlier: LeadWhatsAppMessage | LeadSocialMessage | None
         if channel == "whatsapp":
             data = await desk.db.scalar(

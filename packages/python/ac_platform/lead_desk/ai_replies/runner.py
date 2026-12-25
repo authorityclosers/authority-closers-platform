@@ -58,6 +58,8 @@ _TICK = 10
 _LOCK = (1802, 1270)  # one claimer across API processes and slots
 SETTLE_BATCH: Final[int] = 20
 SETTLE_LOOK: Final[int] = 300
+# What ``settle`` acts on. Anything else is still with the runner, or done.
+DECIDED: Final[tuple[str, ...]] = ("drafted", "handoff", "opted_out")
 # Older than this, an automatic reply or a hand-off alert helps nobody (Meta's window
 # is 24 hours): such a row is closed without acting.
 LATE: Final[timedelta] = timedelta(days=1)
@@ -249,7 +251,7 @@ async def settle(
                     .where(
                         LeadAiReply.mode == "auto",
                         LeadAiReply.settled_at.is_(None),
-                        LeadAiReply.outcome.in_(("drafted", "handoff", "opted_out")),
+                        LeadAiReply.outcome.in_(DECIDED),
                     )
                     .order_by(LeadAiReply.created_at)
                     .limit(SETTLE_LOOK)
@@ -278,8 +280,8 @@ async def _settle_one(
     """One decided reply; False: not its time yet, or somebody else had it. The caller
     commits."""
     row = await db.get(LeadAiReply, reply_id, with_for_update=True)
-    if row is None or row.settled_at is not None:
-        return False
+    if row is None or row.settled_at is not None or row.outcome not in DECIDED:
+        return False  # asked again since it was listed: they changed their words
     lead = None
     if row.lead_id is not None:
         # Somebody's own message is on its way there (``gate.hold``): this one looks again.

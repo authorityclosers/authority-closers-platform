@@ -26,7 +26,7 @@ _OPEN = """
     WHERE m.tenant_id = :tenant AND m.lead_id = ANY(:leads) AND m.erased_at IS NULL
       AND m.created_at >= :since AND m.kind NOT IN ('reaction', 'comment'){only}
     GROUP BY m.lead_id{channel}
-    HAVING MAX(m.created_at) FILTER (WHERE m.direction = 'in') > COALESCE(
+    HAVING MAX({came}) FILTER (WHERE m.direction = 'in') > COALESCE(
       MAX(LEAST(m.created_at, m.meta_time)) FILTER (WHERE m.direction = 'out'
         AND (m.status <> 'failed' OR m.error_code = 'interrupted')
         AND COALESCE(m.auto, '') NOT IN ('first_reply', 'out_of_hours', 'comment_reply',
@@ -45,8 +45,11 @@ _WHATSAPP = _OPEN.format(
     table="lead_desk_whatsapp_messages",
     channel="",
     only=f" AND (m.direction = 'out' OR {counts.asks('m')})",
+    came=counts.last_came("m"),
 )
-_SOCIAL = _OPEN.format(table="lead_desk_social_messages", channel=", m.channel", only="")
+_SOCIAL = _OPEN.format(
+    table="lead_desk_social_messages", channel=", m.channel", only="", came="m.created_at"
+)
 
 
 async def turns(

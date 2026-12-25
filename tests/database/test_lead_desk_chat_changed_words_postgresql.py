@@ -264,6 +264,52 @@ def test_the_answer_goes_from_the_number_they_wrote_to(
     play(postgres_harness, tmp_path, monkeypatch, story)
 
 
+@pytest.mark.parametrize("hours", [0, 30])
+def test_a_reaction_on_another_number_does_not_move_the_answer(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, hours: int
+) -> None:
+    async def story(world: World) -> None:
+        await old_leads(world)
+        cfg = cloud.config()
+        assert cfg is not None
+        world.now -= timedelta(days=3)
+        async with world.setup.sessions() as db, db.begin():
+            first = await db.scalar(select(LeadWhatsAppNumber))
+            assert first is not None
+            same = {c.key: getattr(first, c.key) for c in LeadWhatsAppNumber.__table__.columns}
+            other = {
+                "id": uuid4(),
+                "phone_number_id": "10002",
+                "display_number": "+91 80000 00002",
+                "token": cloud.seal(cfg, "fake-two", phone_number_id="10002", what="token"),
+                "created_at": first.created_at + timedelta(seconds=1),
+            }
+            db.add(LeadWhatsAppNumber(**{**same, **other}))
+
+        async def to(number: str, one: dict[str, Any]) -> None:
+            world.later(seconds=1)
+            message = {"timestamp": str(int(world.now.timestamp())), "from": CALLER, **one}
+            value = {"metadata": {"phone_number_id": number}, "messages": [message]}
+            entry = {"id": "1", "changes": [{"field": "messages", "value": value}]}
+            delivery = cloud.parse({"object": "whatsapp_business_account", "entry": [entry]})
+            async with world.setup.sessions() as db, db.begin():
+                await whatsapp.receive(db, delivery, now=world.now)
+
+        heart = {"message_id": "wamid.zero", "emoji": "❤️"}
+        await to("10002", PARKING)
+        world.later(hours=hours)
+        await to("10001", {"id": "wamid.heart", "type": "reaction", "reaction": heart})
+        async with world.setup.sessions() as db:
+            chat = await whatsapp.conversation(
+                world.desk(db, world.ids.seller, "member"), world.ids.asha
+            )
+        # Once the day of their question is over, only where they reacted is still open.
+        assert chat.numbers[0].phone_number_id == ("10001" if hours else "10002")
+        assert cloud.window_open(chat.last_inbound, world.now)
+
+    play(postgres_harness, tmp_path, monkeypatch, story)
+
+
 @pytest.mark.parametrize("sort", ["order", "form"])
 def test_the_bell_says_what_came(
     postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, sort: str

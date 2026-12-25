@@ -320,6 +320,9 @@ a.counter:active::after,
 
 .words {
   display: grid;
+  /* One column no wider than its room, so a long title slides instead of
+     being cut at the card's edge. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   min-width: 0;
 }

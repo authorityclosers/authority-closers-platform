@@ -310,8 +310,10 @@ def test_what_is_no_new_message_opens_nothing_and_keeps_nobody_waiting(
         ]
         assert shown[3:] == [("From before", False, False, "edit")]
         assert (await desk.say(lead, text="Hello")).status_code == 409
+        # Other words for a message that was answered wait for a person; they open nothing.
         (row,) = await desk.list()
-        assert row["waitingSince"] is None and row["windowOpen"] is False
+        assert row["waitingSince"] and row["turn"]["why"] == "changed"
+        assert row["windowOpen"] is False
         async with desk.setup.sessions() as db:
             ready = await ai_service.prepare(
                 db,
@@ -319,12 +321,17 @@ def test_what_is_no_new_message_opens_nothing_and_keeps_nobody_waiting(
                 "whatsapp",
                 now=desk.now,
             )
-            assert ready.answered and ready.last_in_text == "3 BHK"
+            assert not ready.answered and ready.last_in_text == "3 BHK"
+            assert ready.window_open is False
             # The words from before are kept, not shown.
             first = await db.scalar(
                 select(LeadWhatsAppMessage).where(LeadWhatsAppMessage.wamid == "wamid.2")
             )
             assert first is not None and (first.media or {})["before"] == ["Wrong chat"]
+
+        # Changed back to the words that were answered: nobody waits.
+        await _arrives(desk, about("edit", "wamid.1", **words("2 BHK.")))
+        assert (await desk.list())[0]["waitingSince"] is None
 
         # A real message does open it; a stop written into it is a stop.
         await _arrives(desk, _text("wamid.3", "Hello"))

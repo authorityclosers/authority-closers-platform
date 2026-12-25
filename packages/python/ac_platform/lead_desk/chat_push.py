@@ -19,6 +19,8 @@ One notice per chat, which says the newest message, whatever was told before:
   is said on the phone after five minutes: an open screen is no proof that somebody sits there.
 - Many chats in the same few minutes are one notice, with how many more wait.
 - A buyer who writes on is one notice: at least a minute between two rings.
+- One who changes a message that was answered is one notice too, however often they do it. It
+  rings once, tells no manager later, and at night only for what the new words make urgent.
 - While somebody is on a call their ring waits for the end of it, ten minutes at most.
 - Outside the team's working hours nothing rings, except for what is urgent; the first look in
   the morning tells it all in one notice, also when the day starts with a call. A person's own
@@ -65,6 +67,8 @@ AGAIN_AFTER: Final = timedelta(minutes=1)
 SECOND: Final = timedelta(minutes=5)
 MANAGERS_AFTER: Final = timedelta(minutes=15)
 MOST_RINGS: Final = 2
+# The ledger's name for messages they changed after an answer: many changes are one question.
+CHANGED: Final = "changed"
 # The same unanswered chat is a new question once they wrote again after this long.
 NEW_QUESTION: Final = timedelta(minutes=30)
 # A draft on its way is waited for this long, so that the notice can say it is ready.
@@ -181,19 +185,26 @@ def _open(entry: Mapping[str, Any], now: datetime) -> bool:
 _NEW = """
     SELECT DISTINCT m.tenant_id, m.lead_id FROM {table} m
     WHERE m.direction = 'in' AND m.kind NOT IN ('reaction', 'comment') AND m.erased_at IS NULL
-      AND m.lead_id IS NOT NULL AND m.created_at > :since AND m.created_at <= :now{only}
+      AND m.lead_id IS NOT NULL AND {came} > :since AND {came} <= :now{only}
 """
 _NEW_IN: Final = (
-    _NEW.format(table="lead_desk_whatsapp_messages", only=f" AND {counts.asks('m')}"),
-    _NEW.format(table="lead_desk_social_messages", only=""),
+    _NEW.format(
+        table="lead_desk_whatsapp_messages",
+        only=f" AND m.created_at > :oldest AND {counts.asks('m')}",
+        came=counts.last_came("m"),
+    ),
+    _NEW.format(table="lead_desk_social_messages", only="", came="m.created_at"),
 )
 
 
 async def _chats(db: AsyncSession, now: datetime) -> dict[UUID, set[UUID]]:
     """Leads that wrote just now, and those a notice is still open for, by workspace."""
     found: dict[UUID, set[UUID]] = defaultdict(set)
-    for query in _NEW_IN:
-        rows = await db.execute(text(query), {"since": now - WINDOW, "now": now})
+    whatsapp, social = _NEW_IN
+    since = {"since": now - WINDOW, "now": now}
+    oldest = {"oldest": now - WINDOW - counts.CHANGED_WITHIN}
+    for query, more in ((whatsapp, oldest), (social, {})):
+        rows = await db.execute(text(query), {**since, **more})
         for tenant_id, lead_id in rows.tuples():
             found[tenant_id].add(lead_id)
     kept = await db.execute(
@@ -345,6 +356,7 @@ def rings_now(
     message_id: str,
     message_at: datetime,
     now: datetime,
+    most: int = MOST_RINGS,
 ) -> tuple[bool, int]:
     """Whether this person hears this chat now, and the how-manieth time it then is."""
     at, rings = heard(entry, person_id)
@@ -356,14 +368,14 @@ def rings_now(
     looked = ears.opened_at is not None and ears.opened_at > at
     if fresh and (looked or message_at - at >= NEW_QUESTION):
         rings = 0
-    if rings >= MOST_RINGS and not (
+    if rings >= most and not (
         _only_in_line(entry, person_id) and not looked and ears.phone and now - at >= SECOND
     ):
         return False, rings
     wait = AGAIN_AFTER if fresh else SECOND
     if not fresh and looked:
         return False, rings
-    return now - at >= wait, min(rings + 1, MOST_RINGS)
+    return now - at >= wait, min(rings + 1, most)
 
 
 # ----- one pass -------------------------------------------------------------------------------
@@ -456,7 +468,11 @@ async def _workspace(
                 ):
                     continue  # a moment more, then the notice can say it is ready
             entry = dict(known or {"at": now.isoformat(), "people": [], "heard": {}})
-            urgent = intent.urgent(turn.said) or await _meets_today(db, lead, now)
+            only_changed = newest.changed and turn.why == "changed"
+            if newest.changed:
+                urgent = intent.urgent(newest.text) and not intent.urgent(newest.was)
+            else:
+                urgent = intent.urgent(turn.said) or await _meets_today(db, lead, now)
             if not at_work and not urgent:
                 kept[key] = {**entry, "held": True}
                 continue
@@ -475,8 +491,10 @@ async def _workspace(
                 else (now - asked_at).total_seconds() / 60
             )
             opened = any(look[0] >= newest.arrived for look in looks.get(chat, {}).values())
-            if waited >= MANAGERS_AFTER.total_seconds() / 60 and (
-                not opened or turn.why in brain.ONLY_A_PERSON
+            if (
+                waited >= MANAGERS_AFTER.total_seconds() / 60
+                and not only_changed
+                and (not opened or turn.why in brain.ONLY_A_PERSON)
             ):
                 hearing += [
                     who
@@ -506,16 +524,17 @@ async def _workspace(
                     entry,
                     person_id,
                     ears,
-                    message_id=str(newest.id),
+                    message_id=CHANGED if newest.changed else str(newest.id),
                     message_at=newest.arrived,
                     now=now,
+                    most=1 if only_changed else MOST_RINGS,
                 )
                 if rings:
                     due[person_id].append(
                         _Due(
                             arrived=newest.arrived,
                             chat=chat,
-                            message_id=newest.id,
+                            message_id=CHANGED if newest.changed else str(newest.id),
                             count=count,
                             late=person_id not in first,
                             held=bool(entry.get("held")) and person_id in first,
@@ -544,7 +563,7 @@ class _Due:
 
     arrived: datetime
     chat: brain.Chat
-    message_id: UUID
+    message_id: str
     count: int
     late: bool  # as a manager, because nobody opened it
     held: bool  # it waited for the day to begin
@@ -597,7 +616,7 @@ def _tell(
                 **({"more": len(together) - 1} if one is named else {}),
             },
         }
-        entry["message"] = str(one.message_id)
+        entry["message"] = one.message_id
         entry["at"] = now.isoformat()
         entry["people"] = sorted({me, *(entry.get("people") or ())})
         if one.phone and (one is named or one not in together):
@@ -659,7 +678,11 @@ def _said(body: str | None, kind: str | None) -> str:
 
 
 # What came is more than its words say.
-CAME: Final[dict[str | None, str]] = {"order": "an order", "form": "their form's answers"}
+CAME: Final[dict[str | None, str]] = {
+    "order": "an order",
+    "form": "their form's answers",
+    "changed": "they changed a message",
+}
 # The AI answered, and something is left for a person.
 OWED: Final[dict[str | None, str]] = {
     "time": "confirm the time",

@@ -164,6 +164,8 @@ async def prepare(
         rows = (await db.scalars(query.order_by(*_newest(LeadSocialMessage)).limit(20))).all()
         kinds_ok = {"text", "postback"}
     ordered = list(reversed(rows))
+    if channel == "whatsapp":
+        ordered = await _changed_last(db, lead, ordered)
     for row in ordered:
         # Filled-in templates can carry lead-ads details (a first reply's name): left out.
         if row.body and row.kind != "template":
@@ -190,6 +192,31 @@ def _newest(table: Any) -> tuple[Any, ...]:
     """The newest first, as ``brain`` reads them: messages of one delivery came in together."""
     written = func.coalesce(table.meta_time, table.created_at)
     return table.created_at.desc(), written.desc(), table.id.desc()
+
+
+async def _changed_last(db: AsyncSession, lead: Lead, ordered: list[Any]) -> list[Any]:
+    """What they changed after it was answered stands behind that answer, as ``brain`` has it."""
+    theirs = [row for row in ordered if row.direction == "in"]
+    came = {row.id: at for row in theirs if (at := counts.again_at(row)) is not None}
+    if not came:
+        return ordered
+    told = set((await db.scalars(brain.told(lead.id))).all())
+    answers = [
+        row.created_at
+        for row in ordered
+        if row.direction == "out"
+        and _answers(row)
+        and row.auto not in brain.FIXED
+        and row.id not in told
+    ]
+    last = max(answers, default=None)
+    if last is None:
+        return ordered
+    places = {
+        row.id: came[row.id] if row.id in came and row.created_at <= last else row.created_at
+        for row in ordered
+    }
+    return sorted(ordered, key=lambda row: places[row.id])
 
 
 def _answers(message: Any) -> bool:
@@ -500,21 +527,29 @@ async def ready_draft(db: AsyncSession, ready: Prepared) -> Outcome | None:
 BURST: Final[timedelta] = timedelta(seconds=25)
 DRAFT_BATCH: Final[int] = 20
 _TO_DRAFT = f"""
-    SELECT DISTINCT ON (m.lead_id, m.channel) m.id, m.lead_id, m.channel, m.account_id, m.arrived
+    SELECT * FROM (
+    SELECT m.id, m.lead_id, m.channel, m.account_id, m.again,
+           MAX(GREATEST(m.arrived, m.again)) OVER (PARTITION BY m.lead_id, m.channel) AS touched,
+           ROW_NUMBER() OVER (PARTITION BY m.lead_id, m.channel ORDER BY m.arrived DESC,
+                              m.written DESC, m.id DESC) AS place
     FROM (
       SELECT w.id, w.lead_id, CAST('whatsapp' AS text) AS channel, NULL::uuid AS account_id,
-             w.kind, w.created_at AS arrived
+             w.kind, w.created_at AS arrived, COALESCE(w.meta_time, w.created_at) AS written,
+             {counts.again("w")} AS again
       FROM lead_desk_whatsapp_messages w
       WHERE w.tenant_id = :tenant AND w.direction = 'in' AND w.lead_id IS NOT NULL
-        AND w.erased_at IS NULL AND w.created_at >= :since AND {counts.for_ai("w")}
+        AND w.erased_at IS NULL AND w.created_at > :oldest
+        AND {counts.last_came("w")} >= :since AND {counts.for_ai("w")}
       UNION ALL
-      SELECT s.id, s.lead_id, CAST(s.channel AS text), s.account_id, s.kind, s.created_at
+      SELECT s.id, s.lead_id, CAST(s.channel AS text), s.account_id, s.kind, s.created_at,
+             COALESCE(s.meta_time, s.created_at), CAST(NULL AS timestamptz)
       FROM lead_desk_social_messages s
       WHERE s.tenant_id = :tenant AND s.direction = 'in' AND s.lead_id IS NOT NULL
         AND s.erased_at IS NULL AND s.created_at >= :since
     ) m
     WHERE m.kind NOT IN ('comment', 'reaction')
-    ORDER BY m.lead_id, m.channel, m.arrived DESC
+    ) x WHERE x.place = 1 OR x.again IS NOT NULL
+    ORDER BY x.touched, x.lead_id, x.channel, x.place
 """  # noqa: S608 - names from counts.py, nothing from outside
 
 
@@ -538,37 +573,57 @@ async def prepare_drafts(db: AsyncSession, admin: Mapping[str, Any], *, now: dat
     buyer has stopped typing, for the newest message only, and only where a person would send
     it. Nothing for somebody who is no lead, said stop or no, is in the Bin or whose 24 hours
     are over; nothing while somebody types; at most twelve a chat a day. At the cap only what
-    costs nothing is written."""
+    costs nothing is written. Words they changed get a new one, and where the AI answers by
+    itself that is all this writes: a person sends it."""
     made = 0
     for saved in (await db.scalars(select(LeadDeskSettings))).all():
         config = saved.config or {}
         settings = rules.read(config)
-        if settings.mode != "suggest" or not settings.has_profile:
+        if settings.mode not in ("suggest", "auto") or not settings.has_profile:
             continue
+        only_changed = settings.mode == "auto"
         found = [
             row
             for row in (
                 await db.execute(
-                    text(_TO_DRAFT), {"tenant": saved.tenant_id, "since": now - AUTO_WITHIN}
+                    text(_TO_DRAFT),
+                    {
+                        "tenant": saved.tenant_id,
+                        "since": now - AUTO_WITHIN,
+                        "oldest": now - AUTO_WITHIN - counts.CHANGED_WITHIN,
+                    },
                 )
             ).all()
-            if row.channel in settings.channels and row.arrived <= now - BURST
+            if row.channel in settings.channels
+            and row.touched <= now - BURST
+            and (row.again is not None or not only_changed)
         ]
         if not found:
             continue
-        had = set(
+        had: dict[UUID | None, datetime] = dict(
             (
-                await db.scalars(
-                    select(LeadAiReply.message_id).where(
+                await db.execute(
+                    select(LeadAiReply.message_id, func.max(LeadAiReply.created_at))
+                    .where(
                         LeadAiReply.tenant_id == saved.tenant_id,
                         LeadAiReply.message_id.in_([row.id for row in found]),
                         LeadAiReply.mode == "suggest",
+                        # Taken back, for words they changed.
+                        func.coalesce(LeadAiReply.reason, "") != "superseded",
                     )
+                    .group_by(LeadAiReply.message_id)
                 )
-            ).all()
+            )
+            .tuples()
+            .all()
         )
-        found = [row for row in found if row.id not in had][:DRAFT_BATCH]
-        if not found:
+        chats: dict[brain.Chat, dict[UUID, Any]] = {}
+        for row in found:
+            at = had.get(row.id)
+            if at is None or (row.again is not None and at < row.again):
+                chats.setdefault((row.lead_id, row.channel), {})[row.id] = row
+        chats = dict(list(chats.items())[:DRAFT_BATCH])
+        if not chats:
             continue
         leads = {
             lead.id: lead
@@ -576,7 +631,7 @@ async def prepare_drafts(db: AsyncSession, admin: Mapping[str, Any], *, now: dat
                 await db.scalars(
                     select(Lead).where(
                         Lead.tenant_id == saved.tenant_id,
-                        Lead.id.in_({row.lead_id for row in found}),
+                        Lead.id.in_({lead_id for lead_id, _ in chats}),
                         Lead.binned_at.is_(None),
                         Lead.merged_into_id.is_(None),
                         Lead.stage != "junk",
@@ -588,21 +643,23 @@ async def prepare_drafts(db: AsyncSession, admin: Mapping[str, Any], *, now: dat
         paused = await admin_settings.capped(db, admin, now) or await admin_settings.company_capped(
             db, admin, now, saved.tenant_id
         )
-        for row in found:
-            lead = leads.get(row.lead_id)
-            turn = turns.get((row.lead_id, row.channel))
+        for (lead_id, channel), theirs in chats.items():
+            lead = leads.get(lead_id)
+            turn = turns.get((lead_id, channel))
+            newest = theirs.get(turn.newest_id) if turn and turn.newest_id else None
             if (
                 lead is None
                 or turn is None
+                or newest is None
                 or turn.state != "waiting_for_person"
-                or turn.newest_id != row.id
+                or (only_changed and turn.why != "changed")
                 or turn.writing is not None
-                or await gate.standing(db, lead, row.channel) is not None
-                or await _drafts_today(db, lead.id, row.channel, now) >= admin_settings.CHAT_DAY
+                or await gate.standing(db, lead, channel) is not None
+                or await _drafts_today(db, lead.id, channel, now) >= admin_settings.CHAT_DAY
             ):
                 continue
-            ready = await prepare(db, lead, row.channel, account_id=row.account_id, now=now)
-            if not ready.window_open or ready.last_in_id != row.id:
+            ready = await prepare(db, lead, channel, account_id=newest.account_id, now=now)
+            if not ready.window_open or ready.last_in_id != newest.id:
                 continue
             settled = decide(ready)
             if settled is None and paused:
