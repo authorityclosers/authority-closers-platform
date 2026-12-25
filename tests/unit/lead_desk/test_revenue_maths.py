@@ -97,3 +97,34 @@ def test_a_won_stage_always_needs_the_amount_and_a_file_never_does() -> None:
 def test_only_a_whole_share_of_a_hundred_counts_as_the_wins(kept: object, wins: int | None):
     assert revenue.wins_of({"revenue": {"wins_in_100": kept}}) == wins
     assert revenue.wins_of({}) is None and revenue.wins_of({"revenue": "odd"}) is None
+
+
+def test_the_days_of_a_month_are_indias_and_add_up_to_what_was_won() -> None:
+    now = datetime(2026, 12, 25, 6, 0, tzinfo=UTC)
+    won = [
+        # 23:59 on the 1st in India, then the first minute of the 2nd.
+        (datetime(2026, 12, 1, 18, 29, tzinfo=UTC), 100_000),
+        (datetime(2026, 12, 1, 18, 30, tzinfo=UTC), 50_000),
+        (datetime(2026, 12, 25, 5, 0, tzinfo=UTC), 7),
+        # Dated later this month: today's, never lost.
+        (datetime(2026, 12, 28, 5, 0, tzinfo=UTC), 3),
+    ]
+    days = revenue.by_day(won, now, date(2026, 12, 1))
+    assert len(days) == 25
+    assert days[:3] == (100_000, 50_000, 0)
+    assert days[-1] == 10
+    assert sum(days) == 150_010
+
+
+@pytest.mark.parametrize(
+    ("now", "month", "length"),
+    [
+        (datetime(2026, 2, 28, 12, 0, tzinfo=UTC), date(2026, 2, 1), 28),
+        (datetime(2028, 2, 29, 12, 0, tzinfo=UTC), date(2028, 2, 1), 29),
+        # Already the 1st in India.
+        (datetime(2026, 12, 31, 18, 30, tzinfo=UTC), date(2027, 1, 1), 1),
+        (datetime(2026, 12, 31, 18, 0, tzinfo=UTC), date(2026, 12, 1), 31),
+    ],
+)
+def test_a_month_has_as_many_days_as_have_come(now: datetime, month: date, length: int) -> None:
+    assert revenue.by_day([], now, month) == (0,) * length

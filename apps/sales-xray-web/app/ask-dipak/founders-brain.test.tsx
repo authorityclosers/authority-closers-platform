@@ -1,10 +1,11 @@
 /**
  * Founders Brain: off by default, the menu row only for owners and admins
- * where it is on. It opens on today's one question; after Save it shows what
- * landed, in the founder's own words, and goes on; after a few it is done for
- * today. Every question stays one tap away, a free thought is added to the
- * answer it fits, and a seller reads what is new first. In the chat the
- * founder's answer is the reply. A fake server holds fictional answers.
+ * where it is on. It opens on the brain with the next question; after Save it
+ * shows what landed, in the founder's own words, and goes on; after a few it is
+ * done for today. Every theme is one tap away, "Ask the brain" shows the answer
+ * itself, "Only you" keeps one from the team, and a seller asks and reads. In
+ * the chat the founder's answer is the reply. A fake server holds fictional
+ * answers: today's one, and the older one without private and own answers.
  */
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -12,6 +13,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { forgetTyped } from "../leads/typed-text";
 import { notify } from "../notice-center";
+import { REST_MS } from "./brain-home";
 import { ChatMessage } from "./chat-message";
 import { FounderReply } from "./founder-reply";
 import {
@@ -63,6 +65,17 @@ let state: {
   /** When an answer was given, for the ones a test dates. */
   dates: Record<string, string>;
   skipped: string[];
+  /** The server keeps private and own answers. */
+  modern: boolean;
+  hidden: string[];
+  own: {
+    id: string;
+    topic: string;
+    question: string;
+    answer: string;
+    owner_only: boolean;
+    updated_at: string;
+  }[];
 };
 let writes: { path: string; body: unknown }[];
 
@@ -92,6 +105,7 @@ function brain() {
       null,
     answered: Object.keys(state.answers).length,
     total: QUESTIONS.length,
+    ...(state.modern ? { own: state.own, owner_only: state.hidden } : {}),
   };
 }
 
@@ -105,6 +119,9 @@ beforeEach(() => {
     answers: { q001: "In 2019." },
     dates: {},
     skipped: [],
+    modern: false,
+    hidden: [],
+    own: [],
   };
   writes = [];
   signedIn.context = null;
@@ -123,12 +140,34 @@ beforeEach(() => {
       const json = (value: unknown, status = 200) =>
         new Response(JSON.stringify(value), { status });
       const id = decodeURIComponent(path.split("/").at(-1)!);
+      if (path.startsWith("/search")) {
+        if (!state.modern) return json({ detail: "Not Found" }, 404);
+        writes.push({ path, body: null });
+        return json({
+          hits: state.own.map((item) => ({ ...item, kind: "own" })),
+        });
+      }
+      if (path.startsWith("/own")) {
+        const body = init?.body ? JSON.parse(String(init.body)) : null;
+        writes.push({ path, body });
+        if (path.endsWith("/archive")) state.own = [];
+        else if (path === "/own")
+          state.own.push({ id: "o9", updated_at: "2026-12-25", ...body });
+        else state.own = state.own.map((item) => ({ ...item, ...body }));
+        return json(state.own[0] ?? {});
+      }
       if (init?.method === "PUT" && path.startsWith("/skips/")) {
         writes.push({ path, body: null });
         state.skipped.push(id);
       } else if (init?.method === "PUT") {
-        const body = JSON.parse(String(init.body)) as { text: string };
+        const body = JSON.parse(String(init.body)) as {
+          text: string;
+          owner_only?: boolean;
+        };
         writes.push({ path, body });
+        if (body.owner_only) state.hidden.push(id);
+        else if (body.owner_only === false)
+          state.hidden = state.hidden.filter((item) => item !== id);
         state.answers[id] = body.text;
       }
       return json(brain());
@@ -159,11 +198,17 @@ const open = (props: Partial<Parameters<typeof FoundersBrainScreen>[0]> = {}) =>
   act(async () =>
     root.render(<FoundersBrainScreen back={() => {}} {...props} />),
   );
-async function type(text: string) {
-  const field = host.querySelector("textarea")!;
+/** Straight to the day's question, as Home's button opens it. */
+const today = () => open({ ask: "today" });
+async function type(
+  text: string,
+  field: HTMLTextAreaElement | HTMLInputElement = host.querySelector(
+    "textarea",
+  )!,
+) {
   await act(async () => {
     Object.getOwnPropertyDescriptor(
-      HTMLTextAreaElement.prototype,
+      Object.getPrototypeOf(field),
       "value",
     )!.set!.call(field, text);
     field.dispatchEvent(new Event("input", { bubbles: true }));
@@ -198,23 +243,39 @@ it("says where Back leads: Ask Dipak, or Home when opened from there", async () 
   expect(back).toHaveBeenCalledOnce();
 });
 
-it("says what it is once, before the first answer", async () => {
-  state.answers = {};
+it("opens on the brain: what it knows, the next question, the search", async () => {
   await open();
-  expect(heading()).toBe("Teach your team once");
-  expect(host.textContent).toContain("Shown only to people in your company");
-  expect(host.querySelector("textarea")).toBeNull();
-  await click("Start");
-  expect(heading()).toBe("When did you start the company?");
-  expect(host.textContent).toContain("“It’s my first day.”");
-  await act(async () => root.unmount());
-  root = createRoot(host);
-  await open();
-  expect(heading()).toBe("When did you start the company?");
+  expect(heading()).toBe("What gave you the idea?");
+  expect(host.textContent).toContain("It knows 1 of 4 answers");
+  expect(button("Answer now")).toBeDefined();
+  expect(button("Type")).toBeDefined();
+  expect(button("Ask the brain")).toBeDefined();
+  expect(host.textContent).toContain("Story1 of 2");
+  // Skip stays here, with the next one.
+  await click("Skip");
+  expect(writes).toEqual([{ path: "/skips/q002", body: null }]);
+  expect(heading()).toBe("Who is our best-fit customer?");
+  await click("Type");
+  expect(host.querySelector("textarea")).not.toBeNull();
+  await click("Founders Brain");
+  expect(button("Answer now")).toBeDefined();
 });
 
-it("opens on today's one question, with a count for today only", async () => {
+it("asks the first question at once, and says who sees the answers", async () => {
+  state.answers = {};
   await open();
+  expect(heading()).toBe("When did you start the company?");
+  expect(host.textContent).toContain("Your first answer lights it up");
+  expect(host.textContent).toContain(
+    "Only people in your company see the answers",
+  );
+  expect(button("Ask the brain")).toBeUndefined();
+  await click("Type");
+  expect(host.textContent).toContain("“It’s my first day.”");
+});
+
+it("asks today's one question, with a count for today only", async () => {
+  await today();
   expect(heading()).toBe("What gave you the idea?");
   expect(host.textContent).toContain("1 of 2 today");
   expect(host.textContent).toContain("How the company began");
@@ -227,7 +288,7 @@ it("opens on today's one question, with a count for today only", async () => {
 });
 
 it("shows what landed after Save, in his words, then asks the next", async () => {
-  await open();
+  await today();
   await type("  A friend’s shop lost leads. We wrote each one down.  ");
   await click("Save");
   expect(writes).toEqual([
@@ -267,7 +328,7 @@ it("goes on by itself after a moment, unless less motion is asked for", async ()
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
     }));
-    await open();
+    await today();
     await type("A friend’s shop lost leads.");
     await act(async () => {
       button("Save")!.click();
@@ -289,37 +350,44 @@ it("starts today's count from what was answered earlier today", async () => {
     q001: new Date().toISOString(),
     q002: new Date().toISOString(),
   };
-  await open();
-  expect(heading()).toBe("Done for today");
-  await act(async () => root.unmount());
-  root = createRoot(host);
-  // Home's button asks for a question, so there is one.
-  await open({ ask: "today" });
+  // Home's button asks for a question, so there is one more; then it rests.
+  await today();
   expect(heading()).toBe("Who is our best-fit customer?");
+  expect(host.textContent).toContain("3 today");
+  await click("Skip");
+  expect(heading()).toBe("Done for today");
 });
 
-it("keeps every question a tap away, and unsaved words with them", async () => {
+it("opens a theme from the first screen: its answers, then what is open", async () => {
   state.skipped = ["q003"];
-  await open();
+  await today();
   await type("Half an answer");
-  await click("All questions");
-  expect(host.textContent).toContain("1 of 4 answered");
-  expect(host.textContent).toContain("Skipped");
-  expect(host.querySelectorAll("details")).toHaveLength(2);
-  // An answered question opens with its answer, ready to change.
+  await click("Founders Brain");
   await act(async () =>
     [...host.querySelectorAll("button")]
-      .find((item) => item.textContent?.includes("When did you start"))!
+      .find((item) => item.textContent?.startsWith("Story"))!
       .click(),
   );
+  expect(heading()).toBe("Story");
+  expect(host.textContent).toContain("1 of 2 answered");
+  expect(host.textContent).toContain("To answer");
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>("article button")!.click(),
+  );
+  await click("Edit");
   expect(host.querySelector("textarea")?.value).toBe("In 2019.");
   expect(button("Save")).toBeUndefined();
   await type("In 2019, in a garage.");
   await click("Save");
   expect(heading()).toContain("Updated");
   await click("Done");
-  expect(heading()).toBe("All questions");
-  await click("Founders Brain");
+  expect(heading()).toBe("Story");
+  // The words not saved yet still wait with their question.
+  await act(async () =>
+    [...host.querySelectorAll("button")]
+      .find((item) => item.textContent?.includes("What gave you the idea?"))!
+      .click(),
+  );
   expect(host.querySelector("textarea")?.value).toBe("Half an answer");
 });
 
@@ -329,14 +397,14 @@ it("keeps unsaved words when he leaves, for him in this workspace only", async (
     await act(async () => root.unmount());
     root = createRoot(host);
     signedIn.context = { tenantId, personId };
-    await open();
+    await today();
   };
   const kept = () =>
     Object.keys(window.localStorage).filter((key) =>
       key.startsWith("sx-draft:"),
     );
   signedIn.context = { tenantId: "t", personId: "p" };
-  await open();
+  await today();
   await type("A long answer, not saved yet.");
   await again("t", "q");
   expect(box()).toBe("");
@@ -351,10 +419,12 @@ it("keeps unsaved words when he leaves, for him in this workspace only", async (
   await again("t", "p");
   expect(box()).toBe("");
   // Something new to say is kept the same way, and logging out forgets it.
-  await click("Add something new");
+  await click("Founders Brain");
+  await click("Add your own question and answer");
   await type("Free delivery above ten.");
   await again("t", "p");
-  await click("Add something new");
+  await click("Founders Brain");
+  await click("Add your own question and answer");
   expect(box()).toBe("Free delivery above ten.");
   forgetTyped();
   expect(kept()).toEqual([]);
@@ -362,7 +432,7 @@ it("keeps unsaved words when he leaves, for him in this workspace only", async (
 
 it("adds a new thought to the answer it fits, never over it", async () => {
   await open();
-  await click("Add something new");
+  await click("Add your own question and answer");
   await type("We start every company meeting with one customer story.");
   expect(host.textContent).toContain("Goes with");
   const [first] = host.querySelectorAll<HTMLInputElement>("input[type=radio]");
@@ -404,7 +474,7 @@ it("lets him pick where a thought belongs", async () => {
 });
 
 it("hands the question to the chat to try it", async () => {
-  await open();
+  await today();
   await type("A friend’s shop lost leads.");
   await click("Save");
   await click("Try it");
@@ -430,7 +500,7 @@ it("takes a spoken answer for review, and saves only on Save", async () => {
   vi.stubGlobal("SpeechRecognition", Speech);
   const notices = vi.mocked(notify);
   notices.mockClear();
-  await open();
+  await today();
   const language = host.querySelector("select")!;
   await act(async () => {
     language.value = "mr-IN";
@@ -469,12 +539,12 @@ it("takes a spoken answer for review, and saves only on Save", async () => {
   await click("Next question");
   expect(host.querySelector("select")!.value).toBe("mr-IN");
   await click("Speak");
-  await click("All questions");
+  await click("Founders Brain");
   expect(heard[2].abort).toHaveBeenCalledOnce();
 });
 
 it("keeps typing only where speech isn't supported", async () => {
-  await open();
+  await today();
   expect(host.querySelector("textarea")).not.toBeNull();
   expect(button("Speak")).toBeUndefined();
   expect(host.querySelector("select")).toBeNull();
@@ -483,13 +553,23 @@ it("keeps typing only where speech isn't supported", async () => {
 it("lets a seller read the founder's answers, and change nothing", async () => {
   // The bell's "Founders Brain updated" brings the whole team here.
   state.can_edit = false;
+  state.dates = { q001: "2026-12-20T10:00:00Z" };
   await act(async () => root.render(<FoundersBrainScreen back={() => {}} />));
-  expect(host.querySelector("h1")?.textContent).toBe("Your founder’s answers");
+  expect(host.querySelector("h1")?.textContent).toBe(
+    "Ask your founder’s brain",
+  );
   expect(host.textContent).toContain("When did you start the company?");
   expect(host.textContent).toContain("In 2019.");
   expect(host.textContent).not.toContain("What gave you the idea?");
   expect(host.textContent).not.toContain("isn’t on");
   expect(host.querySelector("textarea")).toBeNull();
+  expect(button("Answer now")).toBeUndefined();
+  expect(host.textContent).not.toContain("your own");
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>("article button")!.click(),
+  );
+  expect(button("Edit")).toBeUndefined();
+  expect(button("Only you")).toBeUndefined();
   await act(async () => root.unmount());
   root = createRoot(host);
   state.answers = {};
@@ -513,15 +593,211 @@ it("puts what is new since the last visit on top for a seller", async () => {
   expect(fresh.querySelector("h2")?.textContent).toBe("New · 1");
   expect(fresh.textContent).toContain("An office of ten people");
   expect(fresh.textContent).not.toContain("In 2019.");
-  // The button leads to Chat, not to Lessons, and asks nothing by itself.
-  await click("Ask a question");
-  expect(handedAsk()).toBe(true);
-  expect(takeAsk()).toBe("");
   // A tap opens the whole answer.
   const answer = fresh.querySelector("button")!;
   expect(answer.getAttribute("aria-expanded")).toBe("false");
   await act(async () => answer.click());
   expect(answer.getAttribute("aria-expanded")).toBe("true");
+});
+
+it("keeps an answer for the owners alone, before and after it is saved", async () => {
+  state.modern = true;
+  await today();
+  await type("We nearly closed in 2020.");
+  await click("Only you");
+  expect(button("Only you")!.getAttribute("aria-checked")).toBe("true");
+  await click("Save");
+  expect(writes).toEqual([
+    {
+      path: "/answers/q002",
+      body: { text: "We nearly closed in 2020.", owner_only: true },
+    },
+  ]);
+  await click("Next question");
+  await click("Founders Brain");
+  await act(async () =>
+    [...host.querySelectorAll("button")]
+      .find((item) => item.textContent?.startsWith("Story"))!
+      .click(),
+  );
+  const answer = [...host.querySelectorAll("article")].find((item) =>
+    item.textContent?.includes("We nearly closed"),
+  )!;
+  expect(answer.textContent).toContain("Only you");
+  await act(async () => answer.querySelector("button")!.click());
+  await click("Only you");
+  expect(writes.at(-1)).toEqual({
+    path: "/answers/q002",
+    body: { text: "We nearly closed in 2020.", owner_only: false },
+  });
+  expect(button("Only you")!.getAttribute("aria-checked")).toBe("false");
+});
+
+it("sends no private mark to a server that has none, and shows no switch", async () => {
+  await today();
+  expect(button("Only you")).toBeUndefined();
+});
+
+it("adds a question of the company's own, changes it and puts it away", async () => {
+  state.modern = true;
+  await open();
+  await click("Add your own question and answer");
+  const boxes = () => host.querySelectorAll("textarea");
+  const question = () => boxes()[0];
+  await type("Seven percent, on ten chairs.", boxes()[1]);
+  await click("Save");
+  // The question first.
+  expect(host.querySelector("form [role=status]")?.textContent).toBe(
+    "Write the question first.",
+  );
+  await type("How much can I take off?", question());
+  await act(async () =>
+    host.querySelectorAll<HTMLInputElement>("input[type=radio]")[1].click(),
+  );
+  await click("Save");
+  expect(writes).toEqual([
+    {
+      path: "/own",
+      body: {
+        question: "How much can I take off?",
+        answer: "Seven percent, on ten chairs.",
+        topic: "Customer",
+        owner_only: false,
+      },
+    },
+  ]);
+  expect(heading()).toContain("Learned");
+  await click("Done");
+  await act(async () =>
+    [...host.querySelectorAll("button")]
+      .find((item) => item.textContent?.startsWith("Customer"))!
+      .click(),
+  );
+  expect(host.querySelector("article")?.textContent).toContain(
+    "How much can I take off?",
+  );
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>("article button")!.click(),
+  );
+  await click("Edit");
+  expect(question().value).toBe("How much can I take off?");
+  // Put away only on a second tap.
+  await click("Put away");
+  expect(writes).toHaveLength(1);
+  await click("Yes, put away");
+  expect(writes.at(-1)).toEqual({ path: "/own/o9/archive", body: null });
+  expect(host.querySelector("article")).toBeNull();
+});
+
+it("shows the answer itself to what is asked, from the server or from here", async () => {
+  const ask = async (words: string) => {
+    await type(words, host.querySelector<HTMLInputElement>("[type=search]")!);
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, REST_MS + 40));
+    });
+  };
+  // The older server has no search: what this screen holds is searched here.
+  await open();
+  await click("Ask the brain");
+  await ask("when did the company start");
+  const best = () => host.querySelector("article");
+  expect(best()?.dataset.big).toBe("true");
+  expect(best()?.textContent).toContain("In 2019.");
+  await act(async () => root.unmount());
+  root = createRoot(host);
+
+  state.modern = true;
+  state.can_edit = false;
+  state.own = [
+    {
+      id: "o1",
+      topic: "Price",
+      question: "सूट किती देऊ शकतो?",
+      answer: "दहा खुर्च्यांवर सात टक्के.",
+      owner_only: false,
+      updated_at: "2026-12-25",
+    },
+  ];
+  await open();
+  await click("Ask the brain");
+  await ask("सूट किती");
+  expect(writes).toEqual([
+    {
+      path: `/search?q=${encodeURIComponent("सूट किती")}`,
+      body: null,
+    },
+  ]);
+  expect(best()?.textContent).toContain("दहा खुर्च्यांवर सात टक्के.");
+  // Nothing found: the chat takes the question, and a seller can't teach it.
+  state.own = [];
+  await ask("zebra crossing");
+  expect(heading()).toBe("No answer to that yet");
+  expect(button("Answer it now")).toBeUndefined();
+  await click("Ask Dipak");
+  expect(handedAsk()).toBe(true);
+  expect(takeAsk()).toBe("zebra crossing");
+});
+
+it("takes the server's word that nothing fits, whatever words are shared here", async () => {
+  state.modern = true;
+  await open();
+  await click("Ask the brain");
+  await type(
+    "when does the lift start",
+    host.querySelector<HTMLInputElement>("[type=search]")!,
+  );
+  await act(async () => {
+    await new Promise((done) => setTimeout(done, REST_MS + 40));
+  });
+  expect(heading()).toBe("No answer to that yet");
+  expect(host.querySelector("article")).toBeNull();
+});
+
+it("never puts words begun for one question under another, and keeps both", async () => {
+  state.modern = true;
+  signedIn.context = { tenantId: "t1", personId: "p1" };
+  await open();
+  await click("Add your own question and answer");
+  const boxes = () => host.querySelectorAll("textarea");
+  await type("Do we fit chairs at home?", boxes()[0]);
+  await type("Only inside the city.", boxes()[1]);
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await open();
+  await click("Ask the brain");
+  await type("zebra", host.querySelector<HTMLInputElement>("[type=search]")!);
+  await act(async () => {
+    await new Promise((done) => setTimeout(done, REST_MS + 40));
+  });
+  await click("Answer it now");
+  expect([...boxes()].map((box) => box.value)).toEqual(["zebra", ""]);
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await open();
+  await click("Add your own question and answer");
+  expect([...boxes()].map((box) => box.value)).toEqual([
+    "Do we fit chairs at home?",
+    "Only inside the city.",
+  ]);
+});
+
+it("brings a new answer of the company's own to the team, in its theme", async () => {
+  state.modern = true;
+  state.can_edit = false;
+  state.own = [
+    {
+      id: "o1",
+      topic: "About the company",
+      question: "Who comes to the first visit?",
+      answer: "The owner himself.",
+      owner_only: false,
+      updated_at: "2026-12-25T10:00:00Z",
+    },
+  ];
+  await open();
+  const latest = host.querySelector('[aria-label="New answers"] article');
+  expect(latest?.textContent).toContain("The owner himself.");
+  expect(latest?.getAttribute("data-part")).toBe("0");
 });
 
 it("says so, and offers nothing, where the brain is off", async () => {

@@ -1,0 +1,126 @@
+.arrange {
+  display: grid;
+  gap: 18px;
+  padding-bottom: 8px;
+  color: var(--sx-ink);
+}
+
+.mode {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-well-fill);
+}
+
+.mode button {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: none;
+  color: var(--sx-ink-3);
+  font-family: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mode button[aria-pressed="true"] {
+  background: var(--sx-tone-good-soft);
+  color: var(--sx-primary-ink);
+}
+
+.says {
+  margin: -6px 0 0;
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.group h3 {
+  margin: 0 0 2px;
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+.group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.group li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px 44px 44px;
+  align-items: center;
+  min-height: 54px;
+  border-bottom: 1px solid var(--sx-line);
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-24);
+}
+
+.group li:last-child {
+  border-bottom: 0;
+}
+
+.group li[data-off] span {
+  color: var(--sx-muted);
+}
+
+.group button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--sx-ink);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.group button[aria-disabled="true"] {
+  opacity: 0.28;
+  cursor: default;
+}
+
+.group button[aria-pressed="true"] {
+  color: var(--sx-tone-good);
+}
+
+.group button[aria-pressed="false"] {
+  color: var(--sx-muted);
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-well-fill);
+  color: var(--sx-ink);
+  font-family: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.back:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+:is(.mode button, .group button, .back):focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}

@@ -687,6 +687,7 @@ CAME: Final[dict[str | None, str]] = {
 OWED: Final[dict[str | None, str]] = {
     "time": "agree on a time",
     "promise": "AI said somebody will do this",
+    "close": "ready to close",
 }
 
 

@@ -136,7 +136,7 @@ function Freshness({ at }: { at: number }) {
 
 /** Today's figures from the Performance engine; the last good ones if a read
  *  fails; null until the first arrives. */
-function useEffort(day: string | null) {
+export function useEffort(day: string | null) {
   // Today keeps its own key, which other parts of Home share.
   return useHomeRead(day ? `effort:1:${day}` : "effort:1", (signal) =>
     readEffort(1, signal, false, day ?? undefined),
@@ -159,7 +159,7 @@ type SideCounts = {
  *  opens, late follow-ups too, on a phone as on a computer (22 Dec 2026: the
  *  two gave different overdue counts); none until the stage keys are known, and
  *  none for a stage the organisation lacks. */
-function useSideCounts(
+export function useSideCounts(
   side: FloorSide,
   stages: StageKeys | undefined,
   freshOnly: boolean,
@@ -229,7 +229,7 @@ const isLongGap = (gap: SellerEffort["breaks"][number]) =>
   !gap.planned && gap.minutes >= 60;
 const longGap = (seller: SellerEffort) => seller.breaks.some(isLongGap);
 
-type Need = {
+export type Need = {
   key: string;
   count: number;
   label: string;
@@ -242,7 +242,7 @@ type Need = {
 };
 
 /** What is waiting on the owner, worst first; only what is above zero. */
-function needs(
+export function needs(
   side: FloorSide,
   counts: SideCounts | null,
   effort: Effort | null,
@@ -1228,7 +1228,7 @@ const RING = 2 * Math.PI * 52;
  *  to eight share one and a person keeps theirs every day (owner on the Note 8, 14 Nov 2026:
  *  "make the AJ, AC, DV... more colorful"). */
 const FACE_TONES = 5;
-const faceTones = (sellers: SellerEffort[]) =>
+export const faceTones = (sellers: SellerEffort[]) =>
   new Map(
     sellers
       .map((seller) => seller.person_id)

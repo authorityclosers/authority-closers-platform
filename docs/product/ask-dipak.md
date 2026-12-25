@@ -213,3 +213,33 @@ mode, including Marathi titles the general language recognizer cannot identify.
 Report-to-chat context entry and expanded final acceptance remain unfinished.
 Existing report/full-lesson links are preserved. Desktop browser evidence does not certify Android/iPhone
 microphone recognition; the real-phone gate remains required.
+
+## Founders Brain
+
+The founder's answers to the interview's 171 questions and to the company's own questions,
+under `/v1/sales-xray/founders-brain`. Off for every workspace until turned on
+(`org.set_founders_brain`, or `admin.py founders-brain on`).
+
+| Method and path          | Behaviour                                                                                   |
+| ------------------------ | ------------------------------------------------------------------------------------------- |
+| `GET`                    | The interview with its answers, `own`, `owner_only` (question ids), `counts` and `can_edit` |
+| `PUT /answers/{id}`      | `text`, optional `owner_only`; when it is not given, who may see the answer stays as it was |
+| `PUT /skips/{id}`        | Puts a question aside for now                                                               |
+| `POST /own`              | `question`, `answer`, `topic` (60 characters at most), `owner_only`; gives the item back    |
+| `PUT /own/{id}`          | The same body, in part or whole                                                             |
+| `POST /own/{id}/archive` | Puts it away: kept in the store, shown nowhere                                              |
+| `GET /search?q=`         | At most 8 `hits`, best first, of what this person may see                                   |
+
+The owner and admins write and see everything. An owner-only answer is absent for everyone
+else on every road: the page, its counts, search, the reply in Ask Dipak, the notice to the
+team, the general knowledge search and chats from before. It is never part of what goes to an
+AI provider, not even from the owner's chat.
+
+A founder message in a chat may carry `closest: true` (it only comes near the question: a note
+above Dipak's own answer), `owner_only: true` and `founder_kind: "own"`.
+
+`admin.py founders-brain import --tenant T --file FILE.json` brings a prepared file in: a list
+of `{id, topic, question, answer, language, source, owner_only}`. The same `id` is always the
+same question; the app shows an id made from it, so a gap in the file's ids tells nobody that
+an owner-only one exists. See
+`docs/product/lead-desk/admin-cli.md` for how every change is rehearsed and recorded.

@@ -37,7 +37,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ac_platform.ai_spend import guard as spend_guard
 from ac_platform.call_data import provider as text_models
 from ac_platform.conversation_intelligence.admin_pricing import usage_inr
-from ac_platform.lead_desk.ai_replies import admin_settings, claude, companies, levels
+from ac_platform.lead_desk.ai_replies import admin_settings, claude, closing, companies, levels
 from ac_platform.lead_desk.ai_replies.rules import After
 from ac_platform.lead_desk.ai_replies.service import (
     Completion,
@@ -60,6 +60,9 @@ SCHEMA: Final[dict[str, Any]] = {
         # Ids of the company's own things to send (``offers``); left out where there are none.
         "send": {"type": "string"},
         "buttons": {"type": "array", "items": {"type": "string"}},
+        # Only where the AI leads the chat to the next step (``closing``).
+        "step": {"type": "string", "enum": list(closing.STEPS)},
+        "agreed": {"type": "array", "items": {"type": "string"}},
     },
     "required": ["reply", "handoff", "reason"],
 }

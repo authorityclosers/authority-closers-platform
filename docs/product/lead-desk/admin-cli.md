@@ -79,6 +79,7 @@ Old names: `set-role`, `transfer-owner`, `rename-person`, `remove-member`.
 | `workspaces rename --tenant-id T --name N`                                                               | the organisation's name (2 to 80 characters)                                   | the settings field, locked as Settings does |
 | `workspaces domains --tenant-id T --domain D [...] [--auto-join]` / `--clear`                            | the verified e-mail domains, attested by the operator; the full list each time | `set_domains_attested`                      |
 | `workspaces switches --tenant-id T [--paused on/off] [--note] [--task] [--outcome] [--update] [--stage]` | the AI-apps switch (Organisation → AI apps); no flag shows it                  | `AiWrites.save_settings`                    |
+| `workspaces ai-replies --tenant-id T [--reach answers/leads] [--prices on/off]` | how far the AI may go in the company's chats, and its prices; neither shows them | the settings the AI replies page writes (`ai_replies.rules`) |
 
 Sales X-Ray itself has no switch: it is on for every active organisation.
 
@@ -99,6 +100,13 @@ Selections: `--lead-id` (repeatable) or the Leads list's own filter: `--where-ow
 `--where-shelf archived/bin`. A filter is frozen by the bulk job (up to 2,000 leads); `--expected-total N` refuses
 when the count changed since you looked. Every bulk change can be undone in the app for 30 minutes (its job id is in
 the receipt).
+
+### Founders Brain (`--tenant-id`, or `--tenant`)
+
+| Command                                              | What it does                                                                                                                                    | Service                          |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| `founders-brain on` / `off`                          | whether the company has its Founders Brain                                                                                                      | `founders_brain.set_enabled`     |
+| `founders-brain import --file FILE.json [--dry-run]` | the company's own questions and answers; the same file again changes nothing, what was changed or put away in the app stays; prints counts only | `founders_brain_import.bring_in` |
 
 ### Any admin action (no `--tenant-id`)
 

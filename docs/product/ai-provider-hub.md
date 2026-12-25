@@ -237,7 +237,8 @@ has Claude's key. Until then Gemini answers alone, as before. The key comes from
 - the Anthropic connection saved on the Providers page. The runner's parent process opens it
   with the launcher's `master_key_file`, or with `AC_INTEGRATIONS_SEAL_KEY` in the worker's
   own environment under the Infisical launcher, and gives it to that one child only;
-- `ANTHROPIC_API_KEY` in the Infisical folder the runner's Gemini launcher reads.
+- `ANTHROPIC_API_KEY` in the Infisical folder the runner reads. A key made for a whole organisation
+  also needs `ANTHROPIC_WORKSPACE_ID` there: it is sent with each request as `anthropic-workspace-id`.
 
 When the saved connection changes, the runner stops with `claude_key_changed` and its service
 starts it again with the new key. The models, their thinking, the share for hard chats and the

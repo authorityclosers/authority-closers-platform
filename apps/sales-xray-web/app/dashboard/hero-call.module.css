@@ -1,0 +1,131 @@
+/* The app's thick glass in its green (needs-now.module.css), at the size of the
+   one thing to press on the page. */
+.go {
+  --tone: var(--lx-home-emerald);
+  --body: color-mix(in oklab, var(--tone) 62%, black);
+  --lit: color-mix(in oklab, var(--tone) 78%, black);
+  --low: color-mix(in oklab, var(--tone) 52%, black);
+  --hot: var(--tone);
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 60px;
+  padding: 8px 26px 8px 22px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background:
+    radial-gradient(
+      60% 90% at 12% 112%,
+      color-mix(in oklab, var(--hot) 55%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      50% 90% at 92% 114%,
+      color-mix(in oklab, var(--hot) 42%, transparent),
+      transparent 70%
+    ),
+    linear-gradient(180deg, var(--lit), var(--body) 46%, var(--low));
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, white 22%, transparent),
+    0 16px 28px -12px color-mix(in oklab, var(--low) 80%, transparent),
+    inset 0 0 9px 1px color-mix(in oklab, white 18%, transparent),
+    inset 0 9px 12px -9px color-mix(in oklab, white 52%, transparent),
+    inset 0 -9px 12px -7px var(--hot);
+  color: white;
+  font-family: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 800;
+  line-height: var(--sx-leading-24);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@supports (color: oklch(from white 0.5 c h)) {
+  .go {
+    --body: oklch(from var(--tone) 0.46 c h);
+    --lit: oklch(from var(--tone) 0.57 c h);
+    --low: oklch(from var(--tone) 0.39 c h);
+    --hot: oklch(from var(--tone) 0.72 c h);
+  }
+}
+
+.go svg {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+
+.go span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.whatsapp {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.whatsapp svg {
+  width: 58px;
+  height: 58px;
+  filter: drop-shadow(
+    0 8px 12px color-mix(in oklab, var(--lx-film) 26%, transparent)
+  );
+}
+
+.go:active,
+.whatsapp:active {
+  transform: scale(0.97);
+}
+
+.go:focus-visible,
+.whatsapp:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+@media (min-width: 1240px) {
+  .go {
+    min-height: 64px;
+    padding-inline: 28px 34px;
+    font-size: var(--sx-text-xl);
+    line-height: var(--sx-leading-28);
+  }
+
+  .go svg {
+    width: 26px;
+    height: 26px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .go,
+  .whatsapp {
+    transition: none;
+  }
+}
+
+@supports not (color: color-mix(in oklab, red, blue)) {
+  .go {
+    background: var(--lx-home-emerald);
+  }
+
+  :global(:root[data-theme="dark"]) .go {
+    color: var(--sx-paper);
+  }
+}

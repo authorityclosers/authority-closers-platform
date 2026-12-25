@@ -1,0 +1,314 @@
+/* "The month climbs": the stairs run from edge to edge under the words, and the
+   three figures stand under their own part of them. The flat drawing and the
+   3D fill the same box. */
+.month {
+  position: relative;
+  height: 100%;
+  min-height: 0;
+  container-type: inline-size;
+  color: var(--sx-ink);
+}
+
+.scene {
+  position: absolute;
+  inset: 0 calc(-1 * var(--hero-side, 0px)) 26px;
+  pointer-events: none;
+}
+
+/* The steps run out into the page, never into an edge. */
+.fade {
+  position: absolute;
+  inset: 0;
+  mask-image: linear-gradient(black 70%, transparent 96%);
+}
+
+.flat {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  opacity: 1;
+  transition: opacity 260ms linear;
+}
+
+.month[data-live] .flat {
+  opacity: 0;
+}
+
+.flat [data-kind="won"] {
+  --step: color-mix(in oklab, var(--lx-home-emerald) 50%, var(--sx-tone-good));
+}
+
+.flat [data-kind="coming"] {
+  --step: color-mix(in oklab, var(--lx-home-emerald) 55%, var(--sx-tone-good));
+}
+
+.flat [data-kind="slipping"] {
+  --step: var(--sx-tone-action);
+}
+
+.flat [data-kind="open"] {
+  --step: var(--sx-muted);
+}
+
+@supports (color: oklch(from white 0.5 c h)) {
+  .flat [data-kind="won"] {
+    --step: oklch(from var(--sx-tone-good) 0.64 0.13 h);
+  }
+
+  .flat [data-kind="coming"] {
+    --step: oklch(from var(--sx-tone-good) 0.82 0.18 h);
+  }
+
+  .flat [data-kind="slipping"] {
+    --step: oklch(from var(--sx-tone-action) 0.75 0.17 h);
+  }
+}
+
+.flat stop[data-stop="lit"] {
+  stop-color: color-mix(in oklab, var(--step) 88%, black);
+}
+
+.flat stop[data-stop="body"] {
+  stop-color: color-mix(in oklab, var(--step) 58%, black);
+}
+
+.flat stop[data-stop="low"] {
+  stop-color: color-mix(in oklab, var(--step) 18%, black);
+}
+
+.flat polygon {
+  stroke: color-mix(in oklab, var(--step) 34%, black);
+  stroke-width: 0.8;
+  stroke-linejoin: round;
+}
+
+.flat polygon[data-side="top"] {
+  fill: color-mix(in oklab, var(--step) 74%, black);
+}
+
+.flat polygon[data-side="left"] {
+  fill: color-mix(in oklab, var(--step) 40%, black);
+}
+
+/* Darker the longer ago it was. */
+.flat polygon[data-kind="won"] {
+  opacity: calc(0.62 + var(--along) * 0.38);
+}
+
+.flat polygon:is([data-kind="coming"], [data-kind="slipping"]) {
+  opacity: 0.9;
+  stroke: color-mix(in oklab, var(--step) 70%, white);
+}
+
+.flat polygon[data-kind="open"] {
+  opacity: 0.3;
+  stroke: var(--sx-ink-3);
+}
+
+:global(:root:not([data-theme="dark"])) .flat stop[data-stop="body"] {
+  stop-color: color-mix(in oklab, var(--step) 82%, white);
+}
+
+:global(:root:not([data-theme="dark"])) .flat stop[data-stop="low"] {
+  stop-color: color-mix(in oklab, var(--step) 40%, white);
+}
+
+:global(:root:not([data-theme="dark"])) .flat polygon[data-side="top"] {
+  fill: color-mix(in oklab, var(--step) 62%, white);
+}
+
+.head {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  justify-items: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.head:disabled {
+  cursor: default;
+}
+
+.head strong {
+  color: var(--sx-ink);
+  font-size: max(var(--sx-text-3xl), 46px);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.045em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.head span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+  line-height: var(--sx-leading-24);
+}
+
+.head span[data-reached] {
+  color: var(--sx-tone-good);
+  font-weight: 800;
+}
+
+.flag {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: calc(-1 * var(--hero-side, 0px));
+  width: max-content;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  line-height: var(--sx-leading-24);
+  white-space: nowrap;
+}
+
+.flag b {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.set {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px 0 14px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: var(--hero-plate);
+  box-shadow: var(--hero-depth);
+  color: inherit;
+  font-family: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 800;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.set svg {
+  color: var(--sx-tone-good);
+}
+
+.parts {
+  position: absolute;
+  z-index: 2;
+  bottom: 0;
+  left: calc(-1 * var(--hero-side, 0px));
+  right: calc(-1 * var(--hero-side, 0px));
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.parts > li {
+  grid-area: 1 / 1;
+  justify-self: start;
+}
+
+.parts button {
+  position: relative;
+  display: grid;
+  justify-items: start;
+  gap: 1px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--sx-ink);
+  font-family: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* A thumb's room round two short lines. */
+.parts button::after {
+  position: absolute;
+  inset: -10px -6px -4px;
+  content: "";
+}
+
+/* With very large text three figures still stand side by side. */
+.parts b {
+  font-size: min(var(--sx-text-xl), 6.1cqi);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.025em;
+  line-height: var(--sx-leading-28);
+}
+
+.parts span {
+  color: var(--sx-ink-3);
+  font-size: min(var(--sx-text-xs), 3.7cqi);
+  font-weight: 650;
+  line-height: var(--sx-leading-16);
+}
+
+.parts [data-part="coming"] b {
+  color: var(--sx-tone-good);
+}
+
+.parts [data-part="slipping"] b {
+  color: var(--sx-tone-action);
+}
+
+.month :is(.head, .set, .parts button):focus-visible {
+  border-radius: 10px;
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+@media (min-width: 900px) {
+  .scene {
+    bottom: 34px;
+  }
+
+  .fade {
+    mask-image: linear-gradient(black 76%, transparent 97%);
+  }
+
+  .head strong {
+    font-size: max(var(--sx-text-3xl), 76px);
+  }
+
+  .head span {
+    margin-top: 12px;
+    font-size: var(--sx-text-xl);
+    line-height: var(--sx-leading-28);
+  }
+
+  .parts b {
+    font-size: var(--sx-text-2xl);
+    line-height: var(--sx-leading-36);
+  }
+
+  .parts span {
+    font-size: var(--sx-text-sm);
+    line-height: var(--sx-leading-20);
+  }
+}
+
+@media (min-width: 900px) and (max-width: 1239.98px) {
+  .head strong {
+    font-size: max(var(--sx-text-3xl), 56px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flat {
+    transition: none;
+  }
+}

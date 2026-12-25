@@ -25,6 +25,26 @@ export type BrainQuestion = Readonly<{
   skipped: boolean;
 }>;
 
+/** A question of the company's own, with its answer. */
+export type OwnAnswer = Readonly<{
+  id: string;
+  topic: string;
+  question: string;
+  answer: string;
+  owner_only: boolean;
+  updated_at?: string | null;
+}>;
+
+/** One answer the brain found. */
+export type BrainHit = Readonly<{
+  id: string;
+  kind: "asked" | "own";
+  topic: string;
+  question: string;
+  answer: string;
+  owner_only: boolean;
+}>;
+
 export type Brain =
   | Readonly<{ enabled: false }>
   | Readonly<{
@@ -40,9 +60,21 @@ export type Brain =
       next: string | null;
       answered: number;
       total: number;
+      /** Questions the company added itself. This and the next two are missing
+       *  from an older server, which then keeps no private answers either. */
+      own?: readonly OwnAnswer[];
+      /** The guide's questions whose answer only owners and admins see. */
+      owner_only?: readonly string[];
+      counts?: Readonly<{
+        answered: number;
+        total: number;
+        own: number;
+        owner_only?: number;
+      }>;
     }>;
 
 export const MAX_ANSWER = 4000;
+export const MAX_QUESTION = 300;
 
 export class BrainError extends Error {
   constructor(
@@ -53,7 +85,10 @@ export class BrainError extends Error {
   }
 }
 
-async function call(path: string, init: RequestInit = {}): Promise<Brain> {
+async function call<T = Brain>(
+  path: string,
+  init: RequestInit = {},
+): Promise<T> {
   const response = await fetch(`${BASE}${path}`, {
     credentials: "same-origin",
     cache: "no-store",
@@ -66,7 +101,7 @@ async function call(path: string, init: RequestInit = {}): Promise<Brain> {
     },
   });
   const body = (await response.json().catch(() => null)) as
-    | (Brain & { detail?: unknown })
+    | (T & { detail?: unknown })
     | null;
   if (!response.ok || body === null) {
     const detail =
@@ -78,11 +113,46 @@ async function call(path: string, init: RequestInit = {}): Promise<Brain> {
 
 export const readBrain = () => call("");
 
-export const saveAnswer = (questionId: string, text: string) =>
+/** `ownerOnly` is left out where the server does not know it. */
+export const saveAnswer = (
+  questionId: string,
+  text: string,
+  ownerOnly?: boolean,
+) =>
   call(`/answers/${encodeURIComponent(questionId)}`, {
     method: "PUT",
-    body: JSON.stringify({ text }),
+    body: JSON.stringify(
+      ownerOnly === undefined ? { text } : { text, owner_only: ownerOnly },
+    ),
   });
+
+export type OwnWords = Readonly<{
+  question: string;
+  answer: string;
+  topic: string;
+  owner_only: boolean;
+}>;
+
+export const addOwn = (words: OwnWords) =>
+  call<OwnAnswer>("/own", { method: "POST", body: JSON.stringify(words) });
+
+export const changeOwn = (id: string, words: Partial<OwnWords>) =>
+  call<OwnAnswer>(`/own/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    body: JSON.stringify(words),
+  });
+
+/** Put away, never deleted. */
+export const archiveOwn = (id: string) =>
+  call<unknown>(`/own/${encodeURIComponent(id)}/archive`, { method: "POST" });
+
+export const searchBrain = (words: string, signal: AbortSignal) =>
+  call<{ hits: readonly BrainHit[] }>(
+    `/search?q=${encodeURIComponent(words)}`,
+    {
+      signal,
+    },
+  );
 
 export const skipQuestion = (questionId: string) =>
   call(`/skips/${encodeURIComponent(questionId)}`, { method: "PUT" });

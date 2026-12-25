@@ -4,9 +4,11 @@
  * the app in the next update").
  *
  * GET /v1/sales-xray/ask-dipak/videos
- *     {videos: {<lesson id>: {src, poster, seconds}}}: empty while the switch is off
+ *     {videos: {<lesson id>: {src, poster, seconds, wide?, recorded?}}}: empty while the switch is off
  *     (ask_dipak/videos.py; scripts/data-changes/admin.py ask-dipak videos on|off,
- *     add-video, remove-video). No file ships with the app.
+ *     add-video, publish-video, remove-video). No file ships with the app.
+ *     A published video's src and poster are the app's own address (/v1/sales-xray/ask-dipak/
+ *     videos/<file>): the player asks for them with the session cookie, in parts.
  *
  * Asked once per visit and never kept on the phone, so switching off takes effect at the next
  * visit. No answer, a failed one or one not understood: no video.
@@ -20,6 +22,10 @@ export type LessonVideoFile = {
   poster: string;
   /** Whole seconds, for the time on the poster. */
   seconds: number;
+  /** A landscape picture; without it the phone-shaped frame. */
+  wide?: true;
+  /** Dipak's own recording; without it the studio's AI voice. */
+  recorded?: "dipak";
   captions?: { src: string; lang: string; label: string };
 };
 
@@ -57,7 +63,13 @@ export function fromServed(raw: unknown): Videos {
       seconds < 1
     )
       continue;
-    out[id] = { src, poster, seconds };
+    out[id] = {
+      src,
+      poster,
+      seconds,
+      ...(item.wide === true ? { wide: true } : {}),
+      ...(item.recorded === "dipak" ? { recorded: "dipak" } : {}),
+    };
   }
   return out;
 }

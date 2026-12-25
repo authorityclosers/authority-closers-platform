@@ -366,6 +366,39 @@ def test_leads(postgres_harness: Any, tmp_path: Path) -> None:
     run(exercise())
 
 
+def test_how_far_the_ai_may_go_in_a_workspace(postgres_harness: Any, tmp_path: Path) -> None:
+    """Read, dry run, apply, replay; only a company with an AI profile; the rest stays."""
+
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            cli = await _cli(here)
+            shown = await cli("workspaces", "ai-replies", write=False)
+            assert shown["ai_replies"]["reach"] == "answers"
+            with pytest.raises(tool.OrganisationCommandError, match="profile first"):
+                await cli("workspaces", "ai-replies", "--reach", "leads")
+            profile = {"mode": "suggest", "about": "Flats in Fictional Nagar."}
+            async with cli.sessions() as db, db.begin():
+                saved = await db.get(LeadDeskSettings, here.tenant_id)
+                if saved is None:
+                    saved = LeadDeskSettings(
+                        tenant_id=here.tenant_id,
+                        revision=1,
+                        config={},
+                        updated_at=datetime.now(UTC),
+                    )
+                    db.add(saved)
+                saved.config = {**saved.config, "ai_replies": profile}
+            dry, done, _ = await cli.twice("workspaces", "ai-replies", "--reach", "leads")
+            assert dry["before"]["reach"] == "answers"
+            assert (done["after"]["reach"], done["after"]["mode"]) == ("leads", "suggest")
+            async with cli.sessions() as db:
+                saved = await db.get(LeadDeskSettings, here.tenant_id)
+                assert saved is not None and saved.config["ai_replies"]["reach"] == "leads"
+                assert saved.config["ai_replies"]["about"] == "Flats in Fictional Nagar."
+
+    run(exercise())
+
+
 def test_workspace_lead_rules(postgres_harness: Any, tmp_path: Path) -> None:
     """Wise Life's lead rules (owner, 19 Nov 2026): a split by percent, auto-reassign after
     30 work minutes, Mon-Sat hours, sellers may give a lead on; read, dry run, apply, replay."""

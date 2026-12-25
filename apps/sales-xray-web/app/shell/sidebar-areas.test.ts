@@ -243,3 +243,15 @@ it("has Revenue leakage under Results for those who see the team, lit alone on i
   expect(lit("/reports/leakage")).toEqual(["leakage"]);
   expect(lit("/reports")).toEqual(["reports"]);
 });
+
+it("has Founders Brain right below Ask Dipak, only where the company has it", () => {
+  const results = (brain?: boolean) =>
+    sidebarAreas({ organisation: true, team: false, manager: false, brain })
+      .find((area) => area.label === "Results")!
+      .pages.map((page) => [page.label, page.href]);
+  expect(results(true).slice(-2)).toEqual([
+    ["Ask Dipak", "/ask-dipak"],
+    ["Founders Brain", "/ask-dipak?view=brain"],
+  ]);
+  expect(results().flat()).not.toContain("Founders Brain");
+});

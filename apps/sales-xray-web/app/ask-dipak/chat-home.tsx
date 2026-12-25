@@ -29,6 +29,7 @@ import { useWorkspaceAccess } from "../workspace-access";
 import { identityOf, readCallsList } from "../calls-cache";
 import { keepData, useKept } from "../shell/kept-data";
 import { readGrowth, type Growth, type Mission } from "./coaching-client";
+import { useBrainOn } from "./brain-on";
 import { useAiConsent } from "./ai-consent";
 import { MentorComposer } from "./mentor-composer";
 import { ChatMessage } from "./chat-message";
@@ -128,6 +129,8 @@ export function ChatHome({
   const scroll = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
   const access = useWorkspaceAccess();
+  // Founders Brain, one tap away, where the company has it.
+  const brainOn = useBrainOn();
   // Continue learning stands in its place from the first frame, from the last
   // visit, so the cards under it never move down when the list comes.
   const owner = identityOf(access?.context);
@@ -779,14 +782,17 @@ export function ChatHome({
           <div className={css.modeSwitch}>
             <Segmented
               data-sx-feature="askdipak_composer_mode"
-              telemetryValues={["chat", "mentor"]}
+              telemetryValues={["chat", "mentor", "brain"]}
               label="Ask Dipak mode"
               items={[
                 { key: "chat", label: "Chat" },
+                ...(brainOn ? [{ key: "brain" as const, label: "Brain" }] : []),
                 { key: "mentor", label: "Lessons" },
               ]}
               value={mentor ? "mentor" : "chat"}
               onChange={(mode) => {
+                // A screen of its own: Back comes to this place again.
+                if (mode === "brain") return go({ kind: "brain" });
                 update({ mode });
                 // Lessons is a place of its own: from a chat it opens there.
                 if (chatMode && mode === "mentor") home();

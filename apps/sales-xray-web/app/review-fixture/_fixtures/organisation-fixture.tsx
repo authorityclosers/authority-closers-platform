@@ -314,6 +314,9 @@ function install() {
       mode: window.location.search.includes("aimode=auto") ? "auto" : "suggest",
       backIn: 5,
       backOut: 1,
+      reach: window.location.search.includes("aimode=auto")
+        ? "leads"
+        : "answers",
       channels: ["whatsapp"],
       quotePrices: false,
       businessName: "Fictional Homes",

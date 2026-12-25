@@ -64,6 +64,8 @@ export type CalmOptions = {
   uploadHref?: string;
   /** Where Home goes for a visitor. */
   homeHref?: string;
+  /** Founders Brain is on for this company (ask-dipak/brain-on.ts). */
+  brain?: boolean;
 };
 
 const UPLOAD = "/analysis/new";
@@ -123,11 +125,18 @@ export function calmAreas(
   return list;
 }
 
+/** The company's own answers, one click away from Home and from Ask Dipak. */
+const BRAIN: CalmItem = {
+  key: "brain",
+  label: "Founders Brain",
+  href: "/ask-dipak?view=brain",
+};
+
 /** The lit area's side panel (A, Final round 3). */
 export function calmPanel(
   key: CalmAreaKey | null,
   viewer: CalmViewer,
-  { uploadHref = UPLOAD }: CalmOptions = {},
+  { uploadHref = UPLOAD, brain = false }: CalmOptions = {},
 ): CalmSection[] {
   // A visitor has nothing to list: the rail's Upload a call and Sign in.
   if (viewer.kind === "guest") return [];
@@ -290,6 +299,7 @@ export function calmPanel(
               href: "/ask-dipak",
               also: ["/ask-dipak?view=history", "/ask-dipak?view=search"],
             },
+            ...(brain ? [BRAIN] : []),
             {
               key: "lessons",
               label: "All lessons",
@@ -351,9 +361,12 @@ export function calmPanel(
  * Home's column: the pages the rail has no icon for, one click away, above
  * what you opened last (recents.ts).
  */
-export function homePages(viewer: CalmViewer): CalmSection[] {
+export function homePages(
+  viewer: CalmViewer,
+  { brain = false }: CalmOptions = {},
+): CalmSection[] {
   if (viewer.kind === "guest") return [];
-  const items: CalmItem[] = [];
+  const items: CalmItem[] = brain ? [BRAIN] : [];
   if (inOrg(viewer) && can(viewer.role, "leads.manage"))
     items.push({
       key: "team-day",

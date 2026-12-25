@@ -1,0 +1,508 @@
+/* The team's Home under its picture (owner, 25 Dec 2026): a few large plates,
+   nothing in a box in a box. */
+.home {
+  --hero-side: 16px;
+  --hero-plate: var(--sx-tile-fill);
+  --hero-depth: var(--sx-tile-depth);
+
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding-top: 8px;
+  color: var(--sx-ink);
+}
+
+:global(:root[data-theme="dark"]) .home {
+  --hero-plate: linear-gradient(
+    180deg,
+    color-mix(in oklab, white 9%, var(--lx-sunken)),
+    color-mix(in oklab, white 4%, var(--lx-sunken))
+  );
+  --hero-depth:
+    inset 0 1px 0 color-mix(in oklab, white 12%, transparent),
+    0 18px 30px -20px black;
+}
+
+.panels {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.panel {
+  min-width: 0;
+}
+
+.panel:empty,
+.panel:has(> div:empty) {
+  display: none;
+}
+
+.plate {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 14px 16px;
+  border-radius: 24px;
+  background: var(--hero-plate);
+  box-shadow: var(--hero-depth);
+}
+
+/* ---------- Do now ---------- */
+
+.jobs {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.jobs > li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 48px;
+  container-type: inline-size;
+}
+
+/* A phone has the first; the rest are in Team today. */
+.jobs > li + li {
+  display: none;
+}
+
+.job {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 48px;
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Very large text: the number, its words and Call still share the row. */
+.job b {
+  font-size: min(var(--sx-text-2xl), 9.6cqi);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: var(--sx-leading-36);
+}
+
+.job span {
+  flex: 1;
+  min-width: 0;
+  font-size: min(var(--sx-text-md), 5.5cqi);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+.job > svg {
+  flex: none;
+  color: var(--sx-ink-3);
+}
+
+.jobs > li > button {
+  flex: none;
+  min-height: 48px;
+  padding: 6px 20px 6px 17px;
+  font-size: min(var(--sx-text-md), 5.5cqi);
+  line-height: var(--sx-leading-24);
+}
+
+.jobs > li > button svg {
+  width: 19px;
+  height: 19px;
+}
+
+/* ---------- Team today ---------- */
+
+.team {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.teamHead {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.teamHead::after {
+  position: absolute;
+  inset: -14px -16px;
+  content: "";
+}
+
+.teamHead h2 {
+  margin: 0;
+  font-size: var(--sx-text-md);
+  font-weight: 800;
+  line-height: var(--sx-leading-24);
+}
+
+.teamHead svg {
+  color: var(--sx-ink-3);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.team[data-open] .teamHead svg {
+  transform: rotate(180deg);
+}
+
+.day {
+  display: grid;
+  /* Clear of the + that stands over the page's right corner. */
+  grid-template-columns: repeat(3, max-content);
+  gap: 8px clamp(18px, 9vw, 40px);
+  margin: 8px 0 0;
+}
+
+.day > div {
+  display: grid;
+  min-width: 0;
+}
+
+.day dt {
+  order: 2;
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-xs);
+  font-weight: 650;
+  line-height: var(--sx-leading-16);
+}
+
+.day dd {
+  margin: 0;
+  font-size: var(--sx-text-xl);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.025em;
+  line-height: var(--sx-leading-28);
+}
+
+.day [data-tone="late"] dd {
+  color: var(--sx-tone-action);
+}
+
+.people {
+  width: 100%;
+  margin-top: 10px;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.people thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.people tbody tr {
+  border-top: 1px solid var(--sx-line);
+}
+
+.people tbody th {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 48px;
+  text-align: left;
+}
+
+.people tbody th,
+.people td {
+  padding: 0;
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+.people td {
+  width: 1%;
+  padding-left: 12px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.people small {
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+}
+
+.people .idle {
+  color: var(--sx-tone-action);
+}
+
+.face {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  overflow: hidden;
+  border-radius: 50%;
+}
+
+.face > * {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rest {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin: 0 0 -10px;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--sx-line);
+  background: none;
+  color: var(--sx-ink-3);
+  font-family: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.full {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.mine {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.arrange {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--sx-ink-3);
+  font-family: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+:is(.job, .teamHead, .rest, .arrange):focus-visible {
+  border-radius: 12px;
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+/* ---------- Before it is read ---------- */
+
+.waitHead,
+.waitSteps {
+  position: absolute;
+  inset: 0 var(--hero-side);
+}
+
+.waitHead {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+}
+
+.waitHead i,
+.waitSteps i {
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--sx-ink) 8%, transparent);
+}
+
+.waitHead i:first-child {
+  width: 150px;
+  height: 44px;
+}
+
+.waitHead i:last-child {
+  width: 120px;
+  height: 16px;
+}
+
+.waitSteps {
+  top: 26%;
+  bottom: 12%;
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  mask-image: linear-gradient(black 40%, transparent);
+}
+
+.waitSteps i {
+  flex: 1;
+  border-radius: 5px 5px 0 0;
+}
+
+.plate[data-wait="todo"] {
+  min-height: 76px;
+}
+
+.plate[data-wait="team"] {
+  min-height: 100px;
+}
+
+@media (max-width: 899.98px) {
+  .people td:nth-of-type(n + 2):not(.idle) {
+    display: none;
+  }
+}
+
+@media (min-width: 900px) {
+  .home {
+    /* The page's own margin on a computer (lightbox-shell.module.css). */
+    --hero-side: clamp(36px, 4vw, 48px);
+
+    gap: 18px;
+  }
+
+  .panels {
+    grid-template-columns: minmax(340px, 30%) minmax(0, 1fr);
+    grid-auto-flow: row;
+    align-items: start;
+    gap: 14px 20px;
+  }
+
+  .panels > :is([data-panel="team"], .team) {
+    grid-row: 1 / span 6;
+    grid-column: 2;
+  }
+
+  .panels > :not([data-panel="team"], .team) {
+    grid-column: 1;
+  }
+
+  .panels[data-first="team"] {
+    grid-template-columns: minmax(0, 1fr) minmax(340px, 30%);
+  }
+
+  .panels[data-first="team"] > [data-panel="team"] {
+    grid-column: 1;
+  }
+
+  .panels[data-first="team"] > :not([data-panel="team"]) {
+    grid-column: 2;
+  }
+
+  /* All of it needs the page's width. */
+  .panels[data-open] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .panels[data-open] > * {
+    grid-row: auto;
+    grid-column: 1;
+  }
+
+  .plate {
+    padding: 18px 20px;
+  }
+
+  .jobs > li + li {
+    display: flex;
+  }
+
+  .job b {
+    min-width: 40px;
+  }
+
+  .day {
+    display: none;
+  }
+
+  .people {
+    margin-top: 0;
+  }
+
+  .people thead {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+
+  .people thead th {
+    padding: 0 0 6px 12px;
+    color: var(--sx-ink-3);
+    font-size: var(--sx-text-xs);
+    font-weight: 650;
+    line-height: var(--sx-leading-16);
+    text-align: right;
+  }
+
+  .people thead th:first-child {
+    visibility: hidden;
+  }
+
+  .people td {
+    width: 96px;
+  }
+
+  .people td small {
+    display: none;
+  }
+
+  /* The heads stand beside the plate's own name. */
+  .teamHead + .day + .people {
+    margin-top: -20px;
+  }
+
+  .plate[data-wait="todo"],
+  .plate[data-wait="team"] {
+    min-height: 224px;
+  }
+}
+
+/* Beside the menu a small computer has no room for two: one under the other. */
+@media (min-width: 900px) and (max-width: 1239.98px) {
+  .panels,
+  .panels[data-first="team"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .panels > :is([data-panel], .team),
+  .panels[data-first="team"] > [data-panel] {
+    grid-row: auto;
+    grid-column: 1;
+  }
+
+  .panels > :not([data-panel="team"], .team),
+  .panels[data-first="team"] > :not([data-panel="team"]) {
+    grid-column: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .teamHead svg {
+    transition: none;
+  }
+}

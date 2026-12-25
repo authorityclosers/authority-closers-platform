@@ -2894,6 +2894,9 @@ class RevenueView(Model):
     amount_not_set: int
     needs: RevenueNeedsView | None
     sellers: tuple[SellerRevenueView, ...] = ()
+    # The team's month: what was won on each of its days so far, day 1 first, India time.
+    # They add up to ``won``. Empty for one seller's own month.
+    won_by_day: tuple[int, ...] = ()
 
 
 class RevenueTargetLine(Model):

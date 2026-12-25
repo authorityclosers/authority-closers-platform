@@ -23,6 +23,7 @@ import re
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime, timedelta
+from itertools import dropwhile, takewhile
 from typing import Any, Final
 from uuid import UUID, uuid4
 
@@ -35,7 +36,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from ac_platform.lead_desk import outbound
 from ac_platform.lead_desk.ai_replies import (
     admin_settings,
+    booking,
     brain,
+    closing,
     gate,
     holding,
     intent,
@@ -43,14 +46,17 @@ from ac_platform.lead_desk.ai_replies import (
     rules,
     service,
 )
+from ac_platform.lead_desk.hours import IST
 from ac_platform.lead_desk.models import (
     Lead,
     LeadAiReply,
+    LeadDeskSettings,
     LeadSocialAccount,
     LeadSocialMessage,
     LeadWhatsAppMessage,
 )
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer
+from ac_platform.lead_desk.whatsapp import things
 
 log = logging.getLogger(__name__)
 
@@ -170,6 +176,7 @@ async def send_on_channel(
     *,
     now: datetime,
     before: OnItsWay,
+    offer: things.Built | None = None,
 ) -> Any:
     """Send through the channel's own rules, marked as an AI reply. ``before`` is called with
     the message's id right before Meta is asked, to put it on record: a restart in that moment
@@ -205,6 +212,7 @@ async def send_on_channel(
             values=[],
             auto="ai_reply",
             before=lambda message: before(message.id),
+            offer=offer,
         )
     from ac_platform.lead_desk.social import graph
     from ac_platform.lead_desk.social import inbox as social_inbox
@@ -306,6 +314,8 @@ async def _settle_one(
     if row.outcome == "drafted" and row.created_at < now - service.AUTO_WITHIN:
         # Too late to go by itself: a person has the draft.
         row.outcome, row.reason = "handoff", "late"
+        if closing.books(row.sample):
+            row.draft = None  # nothing was written down, so nobody may send that it was
     if (row.outcome, row.reason) in service.TOO_LATE and await service.answered_since(db, row):
         # Somebody wrote to them while the answer waited: nobody is called.
         row.outcome, row.reason, row.draft = "failed", "answered", None
@@ -324,6 +334,8 @@ async def _settle_one(
     elif row.outcome == "handoff":
         # The phone hears it once, as the chat that needs a person (chat_push).
         await notices.handed_over(db, lead, row, now)
+        if row.reason == brain.CLOSE:
+            await _ready_to_close(db, lead, row, now)
         await _tell_them(db, client, lead, row, now=now)
         out["handoff"] += 1
     else:
@@ -364,12 +376,16 @@ async def _send(
         if ready.settings.mode != "auto" or row.channel not in ready.settings.channels:
             # The company switched its automatic answers off since: a person has the draft.
             row.outcome, row.reason = "handoff", "switched"
+            if closing.books(row.sample):
+                row.draft = None
             return "handoff"
         late = await gate.closed(db, lead, row.channel, now)
         if late not in (None, "person_turn"):
             # A stop, a no or the chat's day limit since it was written: a person answers.
             # What a person may still send stays as a draft.
             kept = row.draft if late in brain.ONLY_A_PERSON else None
+            if closing.books(row.sample):
+                kept = None
             row.outcome, row.reason, row.draft = "handoff", late, kept
             return "handoff"
         if late is None and (await gate.turn(db, lead, row.channel, now)).newest_id is None:
@@ -377,29 +393,122 @@ async def _send(
     if late is not None or ready is None or not row.draft:
         row.outcome, row.reason, row.draft = "failed", late or "failed", None
         return "failed"
+    step = closing.load(row.sample)
+    if step is not None:
+        # Without a talk the company took the leading back since: a person agrees on the time.
+        kept_step = (
+            await _still_fits(db, lead, row, ready, ready.talk, step, now)
+            if ready.talk is not None
+            else None
+        )
+        if kept_step is None:
+            row.outcome, row.reason, row.draft = "handoff", "time", None
+            return "handoff"
+        step = kept_step
     # An answer that leaves something to a person says what.
+    said = row.draft if step is None else closing.no_question(row.draft)
     owes = (
-        "time" if await _wants_time(db, row) else "promise" if intent.promises(row.draft) else None
+        "time"
+        if step is None and await _wants_time(db, row)
+        else "promise"
+        if intent.promises(said) and (step is None or step.does != "book")
+        else None
     )
 
     async def on_its_way(message_id: UUID | None) -> None:
         row.outcome, row.reason, row.sent_message_id = "sent", owes, message_id
+        if step is not None and step.does == "offer":
+            booking.offered(service.system_desk(db, lead, now), lead, row.channel, step)
         await db.commit()
 
     try:
         words = await _signed(db, lead, ready, row.draft, now)
         message = await send_on_channel(
-            db, client, lead, row.channel, ready.account_id, words, now=now, before=on_its_way
+            db,
+            client,
+            lead,
+            row.channel,
+            ready.account_id,
+            words,
+            now=now,
+            before=on_its_way,
+            offer=booking.buttons(step, words, service.voice(ready))
+            if row.channel == "whatsapp"
+            else None,
         )
     except DeskError as error:
         log.info("ai reply not sent: channel=%s status=%d", row.channel, error.status)
         row.outcome, row.reason, row.sent_message_id = "failed", "window", None
+        if step is not None and step.does == "book":
+            await notices.time_unsaid(db, lead, row, step, now)
         return "failed"
     if getattr(message, "status", None) != "sent":
         row.outcome, row.reason, row.sent_message_id = "failed", "failed", None
+        if step is not None and step.does == "book":
+            await notices.time_unsaid(db, lead, row, step, now)
         return "failed"
     row.outcome, row.reason, row.sent_message_id = "sent", owes, message.id
     return "sent"
+
+
+async def _still_fits(
+    db: AsyncSession,
+    lead: Lead,
+    row: LeadAiReply,
+    ready: service.Prepared,
+    talk: closing.Talk,
+    step: closing.Step,
+    now: datetime,
+) -> closing.Step | None:
+    """The times are looked at once more, right before the words go: somebody may have taken one
+    since. The time they picked is written on the lead here, with the message, and the seller
+    hears of it. None: a person agrees on the time."""
+    draft, said = row.draft or "", service.voice(ready)
+    if closing.offer_words(step.what, step.times, said) not in draft:
+        said = ready.last_in_text
+    old = closing.offer_words(step.what, step.times, said)
+    if not talk.may_offer:
+        return None  # somebody planned something since, or nobody is there for it
+    talk = await booking.held(db, lead, talk)
+    if step.does == "book":
+        at = step.times[0]
+        if at >= now and talk.free(at, step.what):
+            try:
+                async with db.begin_nested():
+                    desk = service.system_desk(db, lead, now)
+                    await booking.book(desk, lead, row.channel, step.what, at)
+                    await db.flush()
+            except DeskError as error:
+                log.info("time not written: status=%d", error.status)
+                return None
+            await notices.time_set(db, lead, row, step, now)
+            return step
+        times = talk.times(step.what)
+        if len(times) < 2:
+            return None
+        row.draft = closing.gone_words(step.what, times, service.voice(ready))
+        return closing.Step("offer", step.what, times)
+    if all(at >= now + closing.STILL and talk.free(at, step.what) for at in step.times):
+        return step
+    times = talk.times(step.what)
+    if len(times) < 2 or old not in draft:
+        return None
+    row.draft = draft.replace(old, closing.offer_words(step.what, times, said))
+    return closing.Step("offer", step.what, times)
+
+
+async def _ready_to_close(db: AsyncSession, lead: Lead, row: LeadAiReply, now: datetime) -> None:
+    """The card for the person who finishes the sale: what they said yes to, line by line."""
+    ready = await service.prepare_row(db, row, now=now)
+    lines = service.agreed(ready) if ready is not None else []
+    why = "".join(f"\n- {line}" for line in lines)
+    booking.keep(
+        service.system_desk(db, lead, now),
+        lead,
+        row.channel,
+        booking.CLOSE,
+        f"Ready to close. They said yes to this:{why}" if why else "Ready to close. They said yes.",
+    )
 
 
 # In one chat the AI says at most once in this time that a person will write.
@@ -429,7 +538,10 @@ async def _signed(
     )
     if said is not None:
         return words
-    return f"{words}\n\n{holding.i_am(ready.last_in_text, ready.settings.business_name)}"
+    who = holding.i_am(ready.last_in_text, ready.settings.business_name)
+    if ready.talk is not None:
+        who = f"{who} {closing.person_words(ready.last_in_text)}"
+    return f"{words}\n\n{who}"
 
 
 async def _answered_by_text(db: AsyncSession, lead: Lead, row: LeadAiReply) -> bool:
@@ -465,7 +577,12 @@ async def _tell_them(
         return
     if ready.settings.mode != "auto" or row.channel not in ready.settings.channels:
         return
-    words = holding.told(row.reason, ready.last_in_text, ready.settings.business_name)
+    words = holding.told(
+        row.reason,
+        ready.last_in_text,
+        ready.settings.business_name,
+        how=closing.tongue(service.voice(ready)) if ready.talk is not None else None,
+    )
     if words is None or await gate.standing(db, lead, row.channel) is not None:
         return
     if (await gate.turn(db, lead, row.channel, now)).writing is not None:
@@ -510,6 +627,133 @@ async def _tell_them(
     row.sent_message_id = message.id if getattr(message, "status", None) == "sent" else None
 
 
+# How long our question stands before the AI writes once more, and when it may.
+QUIET_FOR: Final[timedelta] = timedelta(hours=2)
+FROM_HOUR, TO_HOUR = 10, 19
+_QUIET = """
+    SELECT DISTINCT ON (r.lead_id, r.channel) r.id
+    FROM lead_desk_ai_replies r
+    WHERE r.tenant_id = :tenant AND r.mode = 'auto' AND r.lead_id IS NOT NULL
+      AND r.message_id IS NOT NULL AND r.created_at >= :today
+    ORDER BY r.lead_id, r.channel, r.created_at DESC, r.id DESC
+"""
+
+
+async def ask_once_more(
+    sessions: async_sessionmaker[AsyncSession], client: httpx.AsyncClient, *, now: datetime
+) -> int:
+    """They read our question and went quiet: one more message the same day, between ten and
+    seven, and never a second one. Not after a no, a "later" or a complaint, nor when somebody
+    wrote or phoned since (``_quiet``)."""
+    local = now.astimezone(IST)
+    if not FROM_HOUR <= local.hour < TO_HOUR:
+        return 0
+    asked = 0
+    async with sessions() as db:
+        found: list[UUID] = []
+        for saved in (await db.scalars(select(LeadDeskSettings))).all():
+            settings = rules.read(saved.config or {})
+            if settings.mode == "auto" and settings.leads:
+                values = {
+                    "tenant": saved.tenant_id,
+                    "today": admin_settings.period_start("daily", now),
+                }
+                found += (await db.scalars(text(_QUIET), values)).all()
+    for reply_id in found:
+        async with sessions() as db:
+            asked += await _ask_once_more(db, client, reply_id, now=now)
+            await db.commit()
+        if asked >= SETTLE_BATCH:
+            break
+    return asked
+
+
+async def _ask_once_more(
+    db: AsyncSession, client: httpx.AsyncClient, reply_id: UUID, *, now: datetime
+) -> bool:
+    row = await db.get(LeadAiReply, reply_id)
+    if row is None or row.lead_id is None or row.outcome != "sent" or row.reason is not None:
+        return False
+    if row.settled_at is None or row.settled_at > now - QUIET_FOR:
+        return False
+    lead = await db.get(Lead, row.lead_id, with_for_update={"skip_locked": True})
+    if lead is None or lead.binned_at is not None:
+        return False
+    ready = await service.prepare_row(db, row, now=now)
+    if ready is None or ready.talk is None or not await _quiet(db, lead, row, ready, now):
+        return False
+    talk, last = ready.talk, ready.turns[-1].text
+    said = closing.voice(last) or ready.last_in_text
+    stands = talk.offered[0] if closing.is_offer(last) and talk.offered else None
+    if stands is not None and all(
+        at >= now + closing.STILL and talk.free(at, stands.what) for at in stands.times
+    ):
+        step, words = closing.Step("offer", stands.what, stands.times), ""
+        words = closing.still_words(stands.times, said)
+    else:
+        what = stands.what if stands is not None else talk.what
+        times = talk.times(what)
+        if not talk.may_offer or len(times) < 2:
+            return False
+        step, words = closing.Step("offer", what, times), closing.offer_words(what, times, said)
+
+    async def on_its_way(_: UUID | None) -> None:
+        desk = service.system_desk(db, lead, now)
+        booking.keep(desk, lead, row.channel, booking.AGAIN, "They went quiet: AI asked once more.")
+        booking.offered(desk, lead, row.channel, step)
+        await db.commit()
+
+    try:
+        await send_on_channel(
+            db,
+            client,
+            lead,
+            row.channel,
+            ready.account_id,
+            words,
+            now=now,
+            before=on_its_way,
+            offer=booking.buttons(step, words, said) if row.channel == "whatsapp" else None,
+        )
+    except DeskError as error:
+        log.info("no second question: channel=%s status=%d", row.channel, error.status)
+        return False
+    return True
+
+
+async def _quiet(
+    db: AsyncSession, lead: Lead, row: LeadAiReply, ready: service.Prepared, now: datetime
+) -> bool:
+    """Our question is the last word in this chat, and nothing speaks against asking again."""
+    talk, said = ready.talk, ready.last_in_text
+    if talk is None or not talk.may_offer or not ready.window_open or ready.stopped:
+        return False
+    if ready.settings.mode != "auto" or row.channel not in ready.settings.channels:
+        return False
+    if ready.last_in_id != row.message_id or not ready.turns:
+        return False
+    last = ready.turns[-1]
+    if last.direction != "out" or last.person or not closing.questions(last.text):
+        return False
+    behind = dropwhile(lambda turn: turn.direction == "out", reversed(ready.turns))
+    theirs = [turn.text for turn in takewhile(lambda turn: turn.direction == "in", behind)]
+    if closing.is_read_back(last.text) or service.later(theirs):
+        return False
+    if rules.not_interested(said) or rules.for_a_person(said) is not None:
+        return False
+    table: Any = LeadWhatsAppMessage if row.channel == "whatsapp" else LeadSocialMessage
+    sent = await db.get(table, row.sent_message_id) if row.sent_message_id else None
+    if sent is None or sent.status == "failed" or sent.body != last.text:
+        return False  # something else of ours went out since
+    again = await booking.asked_again(db, lead, row.channel, now)
+    today = admin_settings.period_start("daily", now)
+    if again is not None and today is not None and again >= today:
+        return False
+    if await booking.touched_since(db, lead, sent.created_at):
+        return False
+    return await gate.closed(db, lead, row.channel, now) is None
+
+
 async def tick(
     sessions: async_sessionmaker[AsyncSession],
     client: httpx.AsyncClient,
@@ -531,6 +775,7 @@ async def tick(
         for tenant_id in await service.without_profile(db, now=now):
             await notices.no_profile(db, tenant_id, now)
     out.update(await settle(sessions, client, now=now))
+    out["asked_again"] = await ask_once_more(sessions, client, now=now)
     async with sessions() as db, db.begin():
         await notices.failures(db, now)
         out["erased"] = await service.erasure_sweep(db, now)

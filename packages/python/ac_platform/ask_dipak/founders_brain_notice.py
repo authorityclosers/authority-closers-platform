@@ -4,7 +4,9 @@ When a founder saves or edits answers, everyone else in the workspace gets one b
 one phone alert: "Founders Brain updated", who answered how many questions, and which parts
 of the guide they belong to. One sitting is one notice: it goes once the founder has been
 quiet for ``QUIET``, or after ``LONGEST`` in a long sitting (what comes later is the next
-sitting's). Saving the same words again is no change and counts for nothing.
+sitting's). Saving the same words again is no change and counts for nothing. An owner-only
+answer is never news: it isn't noted, and one made owner-only while its sitting waits is left
+out when the notice is written.
 
 It follows the brain's own switch: with the brain off nothing is noted, and a sitting still
 waiting when it is turned off is dropped. What waits, and the last few minutes' notices, live
@@ -30,7 +32,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ac_platform.ask_dipak.founders_brain import BY_ID, FLAG
+from ac_platform.ask_dipak.founders_brain import BY_ID, FLAG, kept, own
 from ac_platform.identity.models import Person
 from ac_platform.lead_desk.contracts import AlertText
 from ac_platform.lead_desk.models import LeadDeskSettings, LeadDevice
@@ -99,9 +101,13 @@ async def note(
     waiting = state.get("pending")
     pending = dict(waiting) if isinstance(waiting, Mapping) else {}
     questions, people = _texts(pending.get("questions")), _texts(pending.get("people"))
+    raw = pending.get("by")
+    by = dict(raw) if isinstance(raw, Mapping) else {}
+    by[question_id] = list(dict.fromkeys([*_texts(by.get(question_id)), str(person)]))
     state["pending"] = {
         "questions": questions if question_id in questions else [*questions, question_id],
         "people": people if str(person) in people else [*people, str(person)],
+        "by": by,
         "since": pending.get("since") or now.isoformat(),
         "last": now.isoformat(),
     }
@@ -109,14 +115,24 @@ async def note(
     await db.flush()
 
 
-def summary(names: Sequence[str], questions: Sequence[str]) -> str:
-    """Two lines: who answered how many, and the parts of the guide they are from."""
+async def _open_topics(db: AsyncSession, tenant: UUID) -> dict[str, str]:
+    """Every answer the whole team may read, by the id it is noted under, with its topic."""
+    topics = {item: BY_ID[item].part for item in await kept(db, tenant) if item in BY_ID}
+    return topics | {f"own:{entry.id}": entry.topic for entry in await own(db, tenant)}
+
+
+def summary(
+    names: Sequence[str], questions: Sequence[str], topics: Mapping[str, str] | None = None
+) -> str:
+    """Two lines: who answered how many, and the parts of the guide or topics they are from."""
     count = len(questions)
     who = names[0] if len(names) == 1 else f"{names[0]} and {len(names) - 1} more"
-    parts = list(dict.fromkeys(BY_ID[item].part for item in questions))
+    named = {item: BY_ID[item].part for item in questions if item in BY_ID} | dict(topics or {})
+    parts = [part for part in dict.fromkeys(named.get(item, "") for item in questions) if part]
     shown = " · ".join(parts[:2])
     more = f" · {len(parts) - 2} more" if len(parts) > 2 else ""
-    return f"{who} answered {count} question{'' if count == 1 else 's'}\n{shown}{more}"
+    first = f"{who} answered {count} question{'' if count == 1 else 's'}"
+    return f"{first}\n{shown}{more}" if shown else first
 
 
 async def _told(db: AsyncSession, tenant: UUID, writers: set[str]) -> list[UUID]:
@@ -153,12 +169,23 @@ async def collect(db: AsyncSession, now: datetime) -> list[BrainAlert]:
         on = bool(row.config.get(FLAG))
         if on and since and last and now - last < QUIET and now - since < LONGEST:
             continue
-        questions = [item for item in _texts(pending.get("questions")) if item in BY_ID]
-        writers = _texts(pending.get("people"))
-        kept = state.get("recent")
+        topics = await _open_topics(db, row.tenant_id) if on else {}
+        questions = [item for item in _texts(pending.get("questions")) if item in topics]
+        # Only who wrote what the team may still read is named: not the writer of an answer
+        # made owner-only since. A sitting noted before ``by`` was kept names them all.
+        by = pending.get("by")
+        wrote = (
+            {person for item in questions for person in _texts(by.get(item))}
+            if isinstance(by, Mapping) and all(item in by for item in questions)
+            else None
+        )
+        writers = [
+            person for person in _texts(pending.get("people")) if wrote is None or person in wrote
+        ]
+        before = state.get("recent")
         recent = [
             entry
-            for entry in (kept if isinstance(kept, list) else [])
+            for entry in (before if isinstance(before, list) else [])
             if isinstance(entry, Mapping)
             and (at := _when(entry.get("at"))) is not None
             and now - at <= WORDS_NOW
@@ -166,7 +193,7 @@ async def collect(db: AsyncSession, now: datetime) -> list[BrainAlert]:
         told = await _told(db, row.tenant_id, set(writers)) if on and questions and writers else []
         if told:
             names = [person_name(await db.get(Person, UUID(writer))) for writer in writers]
-            body = summary(names, questions)
+            body = summary(names, questions, topics)
             for person in told:
                 db.add(
                     Notification(

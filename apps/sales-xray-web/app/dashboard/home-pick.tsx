@@ -4,6 +4,7 @@ import { DESKTOP_UI_ATTRIBUTE, DESKTOP_UI_MEDIA } from "../shell/shell-store";
 import { late } from "../ui/late";
 import type { ServerDashboard } from "./dashboard-seed";
 import { DashboardView } from "./dashboard-view";
+import { HeroHomeOn } from "./hero-outline";
 import { HomeFirst } from "./home-first";
 import HomeLoading from "./loading";
 
@@ -35,7 +36,9 @@ if (classicComputer()) void ClassicHome.load();
 export function HomePick({ initial }: { initial: ServerDashboard | null }) {
   return (
     <HomeFirst classic={<ClassicHome initial={initial} />}>
-      <DashboardView initial={initial} />
+      <HeroHomeOn.Provider value={true}>
+        <DashboardView initial={initial} />
+      </HeroHomeOn.Provider>
     </HomeFirst>
   );
 }

@@ -21,6 +21,7 @@ import { useStarted } from "./home-first";
 import first from "./home-first.module.css";
 import { MoneyOutline } from "./money-card";
 import { TeamDayWay } from "./day-cards";
+import { HeroOutline, useRunsTeam } from "./hero-outline";
 import { TeamDoors, TeamMore, useKeptSides } from "./sales-home";
 import { SellerOutline } from "./seller-home";
 import { FloorOutline } from "./team-floor";
@@ -49,9 +50,12 @@ export function HomeOutline({ manager }: { manager: boolean }) {
 
 function Outline({ manager, started }: { manager: boolean; started: boolean }) {
   const sides = useKeptSides(null);
+  const pictured = useRunsTeam();
   return (
     <div {...one(styles.home)} aria-busy="true" aria-label="Loading Home" inert>
-      {manager ? (
+      {manager && pictured ? (
+        <HeroOutline />
+      ) : manager ? (
         <>
           <ScopeRow value="team" onChange={nothing} undated={!started} />
           <WhatYouSellOutline>

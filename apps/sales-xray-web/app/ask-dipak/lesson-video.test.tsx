@@ -123,6 +123,37 @@ describe("LessonVideo: only approved videos, behind the server's switch (owner, 
     expect(host.querySelector("track")).toBeNull();
   });
 
+  it("a published recording: the app's own address, a wide frame, and whose voice it is", async () => {
+    const OWN = {
+      src: `${VIDEOS_PATH}/${"a".repeat(64)}.mp4`,
+      poster: `${VIDEOS_PATH}/${"b".repeat(64)}.jpg`,
+      seconds: 181,
+      wide: true,
+      recorded: "dipak",
+    };
+    serve({ videos: { OB03: OWN } });
+    await draw("OB03");
+    expect(host.querySelector("img")?.getAttribute("src")).toBe(OWN.poster);
+    expect(host.querySelector("[data-wide]")).not.toBeNull();
+    expect(host.textContent).toContain(VIDEO_COPY.longTitle);
+    expect(host.textContent).toContain(VIDEO_COPY.ownNote);
+    expect(host.textContent).not.toContain("AI voice");
+    act(() => host.querySelector("button")?.click());
+    // Same origin, so the browser sends the session cookie; no crossorigin attribute.
+    const video = host.querySelector("video");
+    expect(video?.getAttribute("src")).toBe(OWN.src);
+    expect(video?.hasAttribute("crossorigin")).toBe(false);
+    expect(video?.hasAttribute("playsinline")).toBe(true);
+  });
+
+  it("the studio's short video keeps its phone frame and says AI voice", async () => {
+    serve({ videos: { PB03 } });
+    await draw("PB03");
+    expect(host.querySelector("[data-wide]")).toBeNull();
+    expect(host.textContent).toContain(VIDEO_COPY.title);
+    expect(host.textContent).toContain(VIDEO_COPY.note);
+  });
+
   it("asks the server once per visit", async () => {
     const fetcher = serve({ videos: { PB03 } });
     await draw("PB03");

@@ -406,6 +406,7 @@ class Runtime:
                     channel=ready.channel,
                     lead_name=ready.lead_name,
                     turns=ready.turns,
+                    talk=ready.talk,
                 )
                 approval = self.approval()
                 request = Request(

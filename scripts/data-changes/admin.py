@@ -40,6 +40,12 @@ Workspaces:
                                                    the AI-apps switch (Organisation -> AI
                                                    apps); no flag shows it. Sales X-Ray itself
                                                    is on for every active organisation.
+    workspaces ai-replies --tenant-id T [--reach answers|leads] [--prices on|off]
+                                                   how far the AI may go in the company's chats
+                                                   (it only answers, or it leads to a call or a
+                                                   visit), and whether it may give the prices the
+                                                   company wrote; neither shows them. Off, Suggest
+                                                   and Auto stay the company's own choice.
     workspaces lead-rules --tenant-id T [--split P=PCT ...] [--split-name N] [--no-split]
                           [--auto-reassign on|off] [--reassign-minutes N]
                           [--work-days mon-sat] [--work-start HH:MM] [--work-end HH:MM]
@@ -59,9 +65,24 @@ Ask Dipak (the whole platform; no --tenant-id):
     ask-dipak add-video --lesson Q --src URL --poster URL --seconds N
                                                    one approved video for lesson Q (a /path or
                                                    https:// address); shown only while on
+    ask-dipak publish-video --lesson Q --file F.mp4 --poster-file F.jpg --seconds N
+              [--recorded dipak]                   the same for a file: kept in this environment's
+                                                   private store and served by the app itself to
+                                                   signed-in people; --recorded when it is his own
+                                                   recording, not the studio's AI voice
     ask-dipak remove-video --lesson Q              that lesson shows no video
 Each change appends Dipak's lessons again with the new videos (ask_dipak/videos.py), so the
 history stays; the app sees it at its next visit.
+
+Founders Brain (--tenant-id T, or --tenant T):
+    founders-brain on|off                          whether the company has it (off for all until
+                                                   turned on)
+    founders-brain import --file FILE.json [--dry-run]
+                                                   the company's own questions and answers: a list
+                                                   of {id, topic, question, answer, language,
+                                                   source, owner_only}. The same file again changes
+                                                   nothing; what was changed or put away in the app
+                                                   stays. Prints counts, never a word of the file.
 
 Leads (--tenant-id T):
     leads list [--search S] [--where-* ...] [--names] [--offset N] [--limit N]
@@ -116,6 +137,7 @@ import os
 import re
 import sys
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NoReturn
@@ -158,7 +180,16 @@ COMMANDS: dict[str, tuple[str, ...]] = {
         "remove-member",
         "taking-leads",
     ),
-    "workspaces": ("list", "show", "create", "rename", "domains", "switches", "lead-rules"),
+    "workspaces": (
+        "list",
+        "show",
+        "create",
+        "rename",
+        "domains",
+        "switches",
+        "ai-replies",
+        "lead-rules",
+    ),
     "leads": (
         "list",
         "add",
@@ -171,13 +202,14 @@ COMMANDS: dict[str, tuple[str, ...]] = {
         "restore-bin",
         "import",
     ),
-    "ask-dipak": ("videos", "add-video", "remove-video"),
+    "ask-dipak": ("videos", "add-video", "publish-video", "remove-video"),
+    "founders-brain": ("on", "off", "import"),
     "action": ("run",),
 }
 READS = {("people", "list"), ("people", "show"), ("workspaces", "list"), ("workspaces", "show")}
 READS |= {("leads", "list")}
 NO_TENANT = {("workspaces", "list"), ("workspaces", "create")}
-NO_TENANT |= {("ask-dipak", name) for name in ("videos", "add-video", "remove-video")}
+NO_TENANT |= {("ask-dipak", name) for name in COMMANDS["ask-dipak"]}
 NO_TENANT |= {("action", "run")}
 SHELF = {"archive": "archive", "restore-archive": "restore_archive", "bin": "bin"}
 SHELF["restore-bin"] = "restore_bin"
@@ -341,7 +373,8 @@ def _parser() -> argparse.ArgumentParser:
             sub = commands.add_parser(name, allow_abbrev=False)
             _common(sub)
             if (group, name) not in NO_TENANT:
-                sub.add_argument("--tenant-id", type=UUID, required=True)
+                flags = ["--tenant-id", *(["--tenant"] if group == "founders-brain" else [])]
+                sub.add_argument(*flags, dest="tenant_id", type=UUID, required=True)
             made[(group, name)] = sub
     made[("action", "run")].add_argument("--name", type=_action_name, required=True)
     made[("action", "run")].add_argument(
@@ -365,6 +398,9 @@ def _parser() -> argparse.ArgumentParser:
     domains.add_argument("--clear", action="store_true")
     for switch in SWITCHES:
         made[("workspaces", "switches")].add_argument(f"--{switch}", type=_on_off)
+    replies = made[("workspaces", "ai-replies")]
+    replies.add_argument("--reach", choices=("answers", "leads"))
+    replies.add_argument("--prices", type=_on_off)
     rules = made[("workspaces", "lead-rules")]
     rules.add_argument("--split", action="append", type=_share, default=[])
     rules.add_argument("--split-name", type=_name, default="Split by percent")
@@ -403,13 +439,20 @@ def _parser() -> argparse.ArgumentParser:
     stage.add_argument("--reason-note")
     stage.add_argument("--next-action-at", type=_when)
     made[("leads", "import")].add_argument("--input", type=Path, required=True)
+    made[("founders-brain", "import")].add_argument("--file", type=Path, required=True)
+    made[("founders-brain", "import")].add_argument("--dry-run", action="store_true")
     made[("ask-dipak", "videos")].add_argument("state", nargs="?", choices=("on", "off"))
-    for name in ("add-video", "remove-video"):
+    for name in ("add-video", "publish-video", "remove-video"):
         made[("ask-dipak", name)].add_argument("--lesson", type=_reference, required=True)
     video = made[("ask-dipak", "add-video")]
     video.add_argument("--src", required=True)
     video.add_argument("--poster", required=True)
     video.add_argument("--seconds", type=int, required=True)
+    publish = made[("ask-dipak", "publish-video")]
+    publish.add_argument("--file", type=Path, required=True)
+    publish.add_argument("--poster-file", type=Path, required=True)
+    publish.add_argument("--seconds", type=int, required=True)
+    publish.add_argument("--recorded", choices=("dipak",))
     return parser
 
 
@@ -436,6 +479,8 @@ def _key(args: argparse.Namespace) -> tuple[str, str]:
 def _writes(args: argparse.Namespace) -> bool:
     if _key(args) == ("workspaces", "switches"):
         return any(getattr(args, switch) is not None for switch in SWITCHES)
+    if _key(args) == ("workspaces", "ai-replies"):
+        return args.reach is not None or args.prices is not None
     if _key(args) == ("workspaces", "lead-rules"):
         # An on/off option given as "off" is False, still a change (reassign-fix, 20 Nov
         # 2026: "--auto-reassign off" only read); --no-split counts when set.
@@ -458,6 +503,8 @@ def _check_command(args: argparse.Namespace) -> None:
         raise OrganisationCommandError("the leads already belong to that person")
     if key == ("leads", "assign") and (args.to_person_id is None) == (not args.rules):
         raise OrganisationCommandError("--to-person-id or --rules, one of them")
+    if key == ("founders-brain", "import") and args.dry_run and args.apply:
+        raise OrganisationCommandError("--dry-run or --apply, one of them")
     if key == ("workspaces", "domains") and (
         args.clear == bool(args.domain) or (args.clear and args.auto_join)
     ):
@@ -535,6 +582,8 @@ def _intent(args: argparse.Namespace) -> dict[str, Any]:
         "command",
         "names",
         "input",
+        "file",
+        "dry_run",
     }
     intent: dict[str, Any] = {"command": f"{args.group} {args.command}"}
     for name, value in sorted(vars(args).items()):
@@ -549,6 +598,12 @@ def _intent(args: argparse.Namespace) -> dict[str, Any]:
         intent[name] = value
     if args.group == "leads" and args.command == "import":
         intent["input_sha256"] = _input_digest(args.input)
+    if args.group == "founders-brain" and args.command == "import":
+        intent["input_sha256"] = _input_digest(args.file)
+    if _key(args) == ("ask-dipak", "publish-video"):
+        # The files' own content, not where the operator put them, says what is published.
+        intent["file"] = _input_digest(args.file)
+        intent["poster_file"] = _input_digest(args.poster_file)
     return intent
 
 
@@ -1115,6 +1170,43 @@ async def workspaces_switches(ctx: Context) -> Result:
     return {"status": "eligible", "before": before, "after": after}
 
 
+async def workspaces_ai_replies(ctx: Context) -> Result:
+    """How far the AI may go in this company's chats, and its prices, in the settings the app's
+    own page writes (``ai_replies.rules``); everything else there stays."""
+    from ac_platform.lead_desk.ai_replies import rules
+    from ac_platform.lead_desk.models import LeadDeskSettings
+
+    row = await ctx.database.get(
+        LeadDeskSettings, ctx.tenant_id, with_for_update=_writes(ctx.args) or None
+    )
+    config = dict(row.config or {}) if row is not None else {}
+    now = rules.read(config)
+
+    def shown(value: rules.Settings) -> dict[str, Any]:
+        return {
+            "mode": value.mode,
+            "reach": value.reach,
+            "prices": value.quote_prices,
+            "channels": list(value.channels),
+            "has_profile": value.has_profile,
+        }
+
+    if not _writes(ctx.args):
+        return {"status": "read", "ai_replies": shown(now)}
+    if row is None or not now.has_profile:
+        raise OrganisationCommandError("the company has to write its AI profile first")
+    after = replace(
+        now,
+        reach=ctx.args.reach or now.reach,
+        quote_prices=now.quote_prices if ctx.args.prices is None else ctx.args.prices,
+    )
+    if after == now:
+        return {"status": "already_set", "before": shown(now), "after": shown(now)}
+    row.config = {**config, rules.KEY: rules.as_config(after)}
+    await ctx.database.flush()
+    return {"status": "eligible", "before": shown(now), "after": shown(after)}
+
+
 async def _lead_rules_now(ctx: Context) -> dict[str, Any]:
     from ac_platform.lead_desk import hours as work_hours
     from ac_platform.lead_desk import routing_rules
@@ -1233,6 +1325,36 @@ async def workspaces_lead_rules(ctx: Context) -> Result:
 # ----- ask dipak -----------------------------------------------------------------------------
 
 
+def _published(ctx: Context, lesson: str) -> dict[str, Any]:
+    """The lesson's video from a file and its poster. ``--apply`` keeps both in the private
+    store first; until the commit no lesson names them, so nothing serves them."""
+    import io
+
+    from PIL import Image
+
+    from ac_platform.ask_dipak import videos
+
+    video, poster = ctx.args.file.read_bytes(), ctx.args.poster_file.read_bytes()
+    files = videos.VideoFiles(ctx.settings.sales_xray_storage_root)
+    if files.folder is None:
+        raise videos.VideoError("this environment has no private store for files")
+    names = files.name_for(video, "mp4"), files.name_for(poster, "jpg")
+    with Image.open(io.BytesIO(poster), formats=["JPEG"]) as picture:
+        wide = picture.width > picture.height
+    checked = videos.check_video(
+        lesson,
+        videos.FILES_PATH + names[0],
+        videos.FILES_PATH + names[1],
+        ctx.args.seconds,
+        wide=wide,
+        recorded=ctx.args.recorded,
+    )
+    if ctx.args.apply:
+        files.keep(video, "mp4")
+        files.keep(poster, "jpg")
+    return checked
+
+
 async def ask_dipak_videos(ctx: Context) -> Result:
     """The lesson-video switch and the approved videos; with on or off, the switch changes."""
     from ac_platform.ask_dipak import videos
@@ -1251,6 +1373,9 @@ async def ask_dipak_videos(ctx: Context) -> Result:
             after["videos"][lesson] = videos.check_video(
                 lesson, ctx.args.src, ctx.args.poster, ctx.args.seconds
             )
+        elif key == ("ask-dipak", "publish-video"):
+            lesson = ctx.args.lesson.upper()
+            after["videos"][lesson] = _published(ctx, lesson)
         else:
             after["videos"].pop(ctx.args.lesson.upper(), None)
     except videos.VideoError as error:
@@ -1264,6 +1389,40 @@ async def ask_dipak_videos(ctx: Context) -> Result:
         now=datetime.now(UTC),
     )
     return {**result, **tenant}
+
+
+# ----- founders brain ------------------------------------------------------------------------
+
+
+async def founders_brain_switch(ctx: Context) -> Result:
+    """The company's Founders Brain on or off."""
+    from ac_platform.ask_dipak import founders_brain
+
+    on = ctx.args.command == "on"
+    before = await founders_brain.set_enabled(
+        ctx.database, ctx.tenant_id, on, ctx.args.actor_person_id
+    )
+    return {
+        "status": "already_set" if before == on else "eligible",
+        "before": {"founders_brain": before},
+        "after": {"founders_brain": on},
+    }
+
+
+async def founders_brain_import(ctx: Context) -> Result:
+    """A prepared file of the company's own questions and answers; counts only."""
+    from ac_platform.ask_dipak import founders_brain, founders_brain_import
+
+    try:
+        items = founders_brain_import.read(ctx.args.file.read_bytes())
+    except founders_brain_import.ImportFileError as error:
+        raise OrganisationCommandError(str(error)) from None
+    counts = await founders_brain_import.bring_in(ctx.database, ctx.tenant_id, items)
+    return {
+        "status": "eligible" if counts["new"] or counts["changed"] else "unchanged",
+        "founders_brain": await founders_brain.enabled(ctx.database, ctx.tenant_id),
+        "counts": counts,
+    }
 
 
 # ----- leads ---------------------------------------------------------------------------------
@@ -1540,6 +1699,7 @@ HANDLERS: dict[tuple[str, str], Handler] = {
     ("workspaces", "rename"): workspaces_rename,
     ("workspaces", "domains"): workspaces_domains,
     ("workspaces", "switches"): workspaces_switches,
+    ("workspaces", "ai-replies"): workspaces_ai_replies,
     ("workspaces", "lead-rules"): workspaces_lead_rules,
     ("leads", "list"): leads_list,
     ("leads", "add"): leads_add,
@@ -1549,6 +1709,9 @@ HANDLERS: dict[tuple[str, str], Handler] = {
     **{("leads", name): leads_shelf for name in SHELF},
     ("leads", "import"): leads_import,
     **{("ask-dipak", name): ask_dipak_videos for name in COMMANDS["ask-dipak"]},
+    ("founders-brain", "on"): founders_brain_switch,
+    ("founders-brain", "off"): founders_brain_switch,
+    ("founders-brain", "import"): founders_brain_import,
     ("action", "run"): action_run,
 }
 RESOURCES = {
@@ -1560,10 +1723,15 @@ RESOURCES = {
     "workspaces rename": "organisation",
     "workspaces domains": "organisation_domains",
     "workspaces switches": "lead_desk_settings",
+    "workspaces ai-replies": "lead_desk_settings",
     "workspaces lead-rules": "lead_desk_settings",
     "ask-dipak videos": "ask_dipak_library",
     "ask-dipak add-video": "ask_dipak_library",
+    "ask-dipak publish-video": "ask_dipak_library",
     "ask-dipak remove-video": "ask_dipak_library",
+    "founders-brain on": "lead_desk_settings",
+    "founders-brain off": "lead_desk_settings",
+    "founders-brain import": "founders_brain",
     "action run": "admin_action",
 }
 

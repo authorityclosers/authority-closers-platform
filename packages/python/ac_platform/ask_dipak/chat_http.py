@@ -210,6 +210,25 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
             raise HTTPException(404, "No such conversation.", headers=PRIVATE)
         return row
 
+    async def closed_answers(auth: AuthenticatedTransaction, messages: Any) -> set[str]:
+        """Which of the founder's answers are owner-only now; asked only where one stands."""
+        tenant = auth.resolved.actor.tenant_id
+        if tenant is None or not any(m.get("source") == "founder" for m in messages):
+            return set()
+        return await founders_brain.private_ids(auth.database, tenant)
+
+    async def shown(auth: AuthenticatedTransaction, row: Conversation) -> dict[str, Any]:
+        """The chat as this person may read it now: an answer that is the owner's alone is
+        not in it for anyone else, even where it was open, or they an admin, when asked."""
+        result = public(row)
+        messages = result["messages"]
+        closed = await closed_answers(auth, messages)
+        if any(founders_brain.is_private(m, closed) for m in messages) and not (
+            await founders_brain.sees_private(auth.database, row.tenant_id, row.person_id)
+        ):
+            result["messages"] = founders_brain.without_private(messages, closed)
+        return result
+
     @router.get("")
     async def history(
         request: Request, response: Response, auth: AuthenticatedTransaction = read
@@ -255,7 +274,7 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
         )
         if row is None:
             raise HTTPException(404, "No such conversation.", headers=PRIVATE)
-        return public(row)
+        return await shown(auth, row)
 
     @router.put("/{thread}/messages/{message}/saved")
     async def save_answer(
@@ -279,7 +298,7 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
             {**m, "saved": command.saved} if m["id"] == str(message) else m for m in row.messages
         ]
         await auth.database.flush()
-        return public(row)
+        return await shown(auth, row)
 
     async def begin_turn() -> float:
         return perf_counter()
@@ -315,7 +334,7 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
         history = rendered(row.messages)
         row.messages = history
         if any(m.get("request_id") == str(command.request_id) for m in history):
-            return public(row)
+            return await shown(auth, row)
         if history and "_pending" in history[-1]:
             raise HTTPException(
                 409,
@@ -396,7 +415,12 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
             or command.suggestion_id
             or answer.get("practice")
             or asks_for_lesson(asked, answer, served)
-            else await founders_brain.answer_for(auth.database, tenant, asked)
+            else await founders_brain.answer_for(
+                auth.database,
+                tenant,
+                asked,
+                private=await founders_brain.sees_private(auth.database, tenant, person),
+            )
         )
         language = answer["language"]
         founder = (
@@ -434,7 +458,11 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
                     }
                 )
         question = f"Reply in {answer['language']}. {asked}"
-        if command.more:
+        # An owner-only answer never leaves for an AI provider, not even in the owner's chat.
+        closed = await closed_answers(auth, history)
+        away = founders_brain.private_places(history, closed)
+        told = [m for at, m in enumerate(history) if at not in away]
+        if command.more and len(told) == len(history):
             question += (
                 " The company's own answer stands above in this chat: add what helps beyond "
                 "it, and never contradict it."
@@ -462,7 +490,7 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
                             question=question,
                             lessons={code: served.lessons[code] for code in ids},
                             version=served.version,
-                            history=history,
+                            history=told,
                         )
                     )
                 except Failure as error:
@@ -491,7 +519,7 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
                 retrieval_ms=milliseconds(retrieval_finished - library_finished),
                 total_ms=milliseconds(perf_counter() - started),
             )
-            return public(row)
+            return await shown(auth, row)
         # Persist acceptance + deterministic recovery before provider work. The auth
         # dependency owns a begin() block: after commit it must never be reused.
         user["_pending"] = {
@@ -540,7 +568,7 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
                     question=question,
                     lessons={code: served.lessons[code] for code in ids},
                     version=served.version,
-                    history=history,
+                    history=told,
                     prepared=prepared,
                     **({"preview": preview} if preview is not None else {}),
                 )
@@ -564,7 +592,7 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
                     or "_pending" not in current[-1]
                 ):
                     row.messages = current
-                    return public(row)
+                    return await shown(fresh, row)
                 if result:
                     assistant.update(
                         text=result["answer"],
@@ -584,7 +612,7 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
                     fresh.database, settings.operations_tenant_id, settings.environment
                 )
                 await fresh.database.flush()
-                final = public(row)
+                final = await shown(fresh, row)
             log.info(
                 "ask_dipak_turn_timing",
                 outcome="ai" if result else "fallback",
@@ -638,7 +666,7 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
         row = await owned(auth, thread, tenant, person)
         row.title = command.title
         await auth.database.flush()
-        return public(row)
+        return await shown(auth, row)
 
     @router.delete("/{thread}")
     async def delete(

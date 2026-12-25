@@ -125,6 +125,20 @@ _TOLD: Final[dict[str, dict[Tongue, str]]] = {
         "minglish": "Tumchya message baddal thank you. {team} to vachun tumhala ithech lihil.",
     },
 }
+_TOLD["close"] = {
+    "en": "Thank you. {team} will write to you here with the next step.",
+    "hi": "धन्यवाद। {team} अगला कदम आपको यहीं लिखेगी।",
+    "mr": "धन्यवाद. {team} पुढची पायरी तुम्हाला इथेच लिहील.",
+    "hinglish": "Thank you. {team} aapko next step yahin likhegi.",
+    "minglish": "Thank you. {team} pudhchi step tumhala ithech lihil.",
+}
+_TOLD["time"] = {
+    "en": "Thank you. {team} will look at the time and write to you here.",
+    "hi": "धन्यवाद। {team} समय देखकर आपको यहीं लिखेगी।",
+    "mr": "धन्यवाद. {team} वेळ पाहून तुम्हाला इथेच लिहील.",
+    "hinglish": "Thank you. {team} time dekhkar aapko yahin likhegi.",
+    "minglish": "Thank you. {team} vel baghun tumhala ithech lihil.",
+}
 _TOLD_FOR: Final[dict[str, str]] = {
     "price": "price",
     "discount": "price",
@@ -132,6 +146,10 @@ _TOLD_FOR: Final[dict[str, str]] = {
     "payment": "payment",
     "human": "person",
     "papers": "papers",
+    "close": "close",
+    "time": "time",
+    "contract": "other",
+    "guarantee": "other",
     **dict.fromkeys(
         (
             "child",
@@ -169,6 +187,8 @@ _FOR: Final[dict[str, str]] = {
     "child": "other",
     "private": "other",
     "papers": "other",
+    "contract": "other",
+    "guarantee": "other",
     "unsure": "unsure",
     "blocked_reply": "unsure",
 }
@@ -197,13 +217,15 @@ def _named(both: tuple[str, str], business: str) -> str:
     return both[0].format(name=name) if name else both[1]
 
 
-def told(why: str | None, text: str | None, business: str) -> str | None:
+def told(
+    why: str | None, text: str | None, business: str, *, how: Tongue | None = None
+) -> str | None:
     """What the buyer reads when the AI calls a person; None where silence is right (a stop, a
     no, the same words again and again)."""
     sort = _TOLD_FOR.get(why or "")
     if sort is None:
         return None
-    how = tongue(text)
+    how = how or tongue(text)
     return _TOLD[sort][how].format(team=_named(_TEAM[how], business))
 
 

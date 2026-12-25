@@ -491,6 +491,7 @@ _HUMAN_ALONE: Final = frozenset(
     (
         *("call", "human", "agent", "manager", "representative", "real person", "person"),
         *("a person", "insaan", "insan", "aadmi", "manus", "माणूस", "व्यक्ती", "व्यक्ति", "आदमी"),
+        *("parson", "persan", "vyakti", "maanus", "manushya", "पर्सन", "इंसान", "माणुस", "मनुष्य"),
     )
 )
 

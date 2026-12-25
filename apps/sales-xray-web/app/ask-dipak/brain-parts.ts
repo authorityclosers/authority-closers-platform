@@ -15,7 +15,12 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import type { Brain, BrainQuestion } from "./founders-brain-client";
+import type {
+  Brain,
+  BrainHit,
+  BrainQuestion,
+  OwnAnswer,
+} from "./founders-brain-client";
 
 export type OpenBrain = Extract<Brain, { enabled: true }>;
 
@@ -38,10 +43,47 @@ export type BrainPart = Readonly<{
   theme: string;
   Icon: LucideIcon;
   questions: readonly BrainQuestion[];
+  /** The company's own questions of this part. */
+  own: readonly OwnAnswer[];
+  /** The guide's questions that have an answer. */
   answered: number;
 }>;
 
+const plain = (text: string) => text.trim().toLowerCase();
+
+/** Topics in free words, looked up once for each read of the brain. */
+const placed = new WeakMap<readonly BrainQuestion[], Map<string, number>>();
+
+/** The part a topic belongs to: its short name, the guide's own name for it,
+ *  the subject of one of its questions, or the question it shares most words
+ *  with; the last part for anything else. */
+export function placeOfTopic(topic: string, brain: OpenBrain): number {
+  const known = placed.get(brain.questions) ?? new Map<string, number>();
+  placed.set(brain.questions, known);
+  const words = plain(topic);
+  const at = known.get(words) ?? findPlace(words, brain);
+  known.set(words, at);
+  return at;
+}
+
+function findPlace(words: string, brain: OpenBrain): number {
+  const named = NAMES.findIndex(([name]) => plain(name) === words);
+  if (named >= 0) return named;
+  const day =
+    brain.days.find(({ theme }) => plain(theme) === words)?.day ??
+    brain.questions.find(
+      (item) => plain(item.part) === words || plain(item.topic) === words,
+    )?.day ??
+    questionsFor(words, brain, 1)[0]?.day;
+  const at = brain.days.findIndex((item) => item.day === day);
+  return at >= 0 ? at : Math.max(0, brain.days.length - 1);
+}
+
 export function partsOf(brain: OpenBrain): BrainPart[] {
+  const own = (brain.own ?? []).map((item) => ({
+    item,
+    at: placeOfTopic(item.topic, brain),
+  }));
   return brain.days.map(({ day, theme }, at) => {
     const questions = brain.questions.filter((item) => item.day === day);
     const [name, Icon] = NAMES[at] ?? [theme, Target];
@@ -52,16 +94,32 @@ export function partsOf(brain: OpenBrain): BrainPart[] {
       theme,
       Icon,
       questions,
+      own: own.filter((one) => one.at === at).map(({ item }) => item),
       answered: questions.filter((item) => item.answer).length,
     };
   });
 }
 
-/** How full each part of the drawing is, 0 to 1. */
+/** How full each part of the drawing is, 0 to 1. What the company added itself
+ *  counts too, and never past full. */
 export const litOf = (parts: readonly BrainPart[]) =>
-  parts.map(({ answered, questions }) =>
-    questions.length ? answered / questions.length : 0,
+  parts.map(({ answered, own, questions }) =>
+    questions.length
+      ? Math.min(1, (answered + own.length) / questions.length)
+      : own.length
+        ? 1
+        : 0,
   );
+
+/** Every answer it holds: the guide's and the company's own. */
+export const knownOf = (brain: OpenBrain) =>
+  brain.answered + (brain.own?.length ?? 0);
+
+/** The server keeps private answers and the company's own questions. */
+export const keepsOwn = (brain: OpenBrain) => Array.isArray(brain.owner_only);
+
+export const isPrivate = (brain: OpenBrain, id: string) =>
+  brain.owner_only?.includes(id) ?? false;
 
 const sameDay = (one: Date, other: Date) =>
   one.toDateString() === other.toDateString();
@@ -115,7 +173,7 @@ const PLAIN = new Set(
 /** The same thing said in Hindi, Marathi or the shop floor's English. */
 const SAME: readonly (readonly [RegExp, string])[] = [
   [
-    /^(rate|cost|daam|kimat|keemat|दाम|कीमत|किंमत|प्राइस|रेट|भाव|expensive|mehnga|महंगा|महाग)/u,
+    /^(rate|cost|pric|daam|kimat|keemat|दाम|कीमत|किंमत|प्राइस|रेट|भाव|expensive|mehnga|महंगा|महाग)/u,
     "price",
   ],
   [/^(chhoot|chhut|छूट|सवलत|डिस्काउंट|offer|ऑफर)/u, "discount"],
@@ -192,4 +250,68 @@ export function questionsFor(
     )
     .slice(0, most)
     .map(({ question }) => question);
+}
+
+/** Every word that was looked for, whole or begun, in any of the scripts. */
+const lettersOf = (text: string) =>
+  text.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+
+/**
+ * What this screen finds by itself while the server looks (and all there is
+ * with an older server): answers that share the words, the question's own
+ * words first. Meaning is the server's work.
+ */
+export function findHere(
+  words: string,
+  brain: OpenBrain,
+  most = 8,
+): BrainHit[] {
+  const said = [
+    ...new Set([
+      ...wordsOf(words),
+      ...lettersOf(words).filter((word) => word.length > 2 && !PLAIN.has(word)),
+    ]),
+  ];
+  if (!said.length) return [];
+  const asked: BrainHit[] = brain.questions.flatMap((item) =>
+    item.answer
+      ? [
+          {
+            id: item.id,
+            kind: "asked" as const,
+            topic: item.part,
+            question: item.text,
+            answer: item.answer,
+            owner_only: isPrivate(brain, item.id),
+          },
+        ]
+      : [],
+  );
+  const own: BrainHit[] = (brain.own ?? []).map((item) => ({
+    id: item.id,
+    kind: "own" as const,
+    topic: item.topic,
+    question: item.question,
+    answer: item.answer,
+    owner_only: item.owner_only,
+  }));
+  const scored = [...own, ...asked].map((hit) => {
+    const question = [...wordsOf(hit.question), ...lettersOf(hit.question)];
+    const rest = [
+      ...wordsOf(`${hit.answer} ${hit.topic}`),
+      ...lettersOf(`${hit.answer} ${hit.topic}`),
+    ];
+    let score = 0;
+    for (const word of said) {
+      const starts = (other: string) => other.startsWith(word);
+      if (question.some(starts)) score += 3;
+      else if (rest.some(starts)) score += 1;
+    }
+    return { hit, score };
+  });
+  return scored
+    .filter(({ score }) => score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, most)
+    .map(({ hit }) => hit);
 }

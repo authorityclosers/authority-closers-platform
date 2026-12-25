@@ -6,7 +6,8 @@ Two places work, whichever has it:
   runner's parent opens it with this environment's platform key (the launcher's
   ``master_key_file``, else ``AC_INTEGRATIONS_SEAL_KEY`` in its own environment) and hands
   the opened key to its one child. The child never gets the platform key.
-- The Infisical folder the runner's Gemini key comes from, as ``ANTHROPIC_API_KEY``.
+- The Infisical folder the runner reads its secrets from, as ``ANTHROPIC_API_KEY``. A key made
+  for a whole organisation also needs its workspace there, as ``ANTHROPIC_WORKSPACE_ID``.
 
 The parent also tells the child which saved key it saw. When another one is saved, or that
 one is retired, the child stops cleanly and its service starts it again with the new state.
@@ -35,7 +36,7 @@ from ac_platform.conversation_intelligence.service_config import (
 from ac_platform.integrations import sealed
 from ac_platform.integrations.models import IntegrationSecret
 from ac_platform.lead_desk.ai_replies import companies
-from ac_platform.lead_desk.ai_replies.claude import KEY
+from ac_platform.lead_desk.ai_replies.claude import KEY, WORKSPACE
 from ac_platform.provider_hub import envelope
 from ac_platform.provider_hub.adapters import BASES
 
@@ -133,6 +134,7 @@ def for_child(arguments: Namespace) -> dict[str, str]:
         key = envelope.unseal(master, row, config.environment).decode("utf-8")
         if key and len(key) <= 4096 and all(32 < ord(char) < 127 for char in key):
             given[KEY] = key
+            given[WORKSPACE] = ""  # the one in the environment goes with the other key
     except Exception:
         return given
     return given

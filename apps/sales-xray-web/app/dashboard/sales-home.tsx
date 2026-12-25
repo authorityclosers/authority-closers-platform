@@ -66,8 +66,16 @@ import { useDesktopUi } from "../shell/calm/desktop-ui";
 import { OlderNotice } from "../shell/calm/older/older-notice";
 import { ScopeRow } from "./scope-row";
 import type { HomeDesk } from "./my-day-client";
+import { HeroOutline, useRunsTeam } from "./hero-outline";
+import { late } from "../ui/late";
 import { one, PlateRow } from "../ui/one/one";
 import styles from "./sales-home.module.css";
+
+/** The team's Home with its picture on top: a seller never fetches it. */
+const HeroHome = late(
+  () => import("./hero-home").then((home) => home.HeroHome),
+  HeroOutline,
+);
 
 /** The desk, read once (and again on Retry); the last good one if a read fails. */
 function useDesk(
@@ -236,8 +244,11 @@ function TeamHome({
   older,
   revenue = null,
   asking = false,
+  mineHere = true,
 }: {
   revenue?: ReactNode;
+  /** False: one's own tasks stand on the page already (hero-home.tsx). */
+  mineHere?: boolean;
   /** Whether this person manages leads is still being read. */
   asking?: boolean;
   manages: boolean;
@@ -261,8 +272,12 @@ function TeamHome({
       mine={
         <>
           {manages && wide ? <TeamDayCard /> : null}
-          {mine ? <MyTasks desk={mine} side={side} team /> : null}
-          <ChooseFaceLine />
+          {mineHere ? (
+            <>
+              {mine ? <MyTasks desk={mine} side={side} team /> : null}
+              <ChooseFaceLine />
+            </>
+          ) : null}
         </>
       }
       me={me}
@@ -520,6 +535,12 @@ export function SalesHome({
   );
   useHomeAutoRefresh();
   const [view, setView] = useHomeView();
+  const [side, setSide] = useTeamSide();
+  const runs = useRunsTeam();
+  // Fetched beside Home's reads, not after them.
+  useEffect(() => {
+    if (manager && runs) void HeroHome.load();
+  }, [manager, runs]);
   // Team | Me: Team every visit for those who manage, Me only once chosen in
   // this visit, in the address so Back returns to it. Nothing switches the
   // view after Home has drawn (owner, 10 Nov 2026, his OnePlus: on Home, even
@@ -558,7 +579,7 @@ export function SalesHome({
   // The first steps and the team's view are drawn once the desk has
   // answered; My day says so itself, once the seller's sides are known too.
   const answered = desk.status !== "loading";
-  // The owner's own question comes before Founders Brain's: one at a time.
+  // The owner's own question, with Founders Brain's under it.
   const strip = <FoundersBrainLink drawn={answered} />;
   const question = manager ? (
     <WhatYouSell drawn={answered}>{strip}</WhatYouSell>
@@ -578,7 +599,7 @@ export function SalesHome({
         {calm && manager ? (
           <ScopeRow value={view} onChange={chooseView} />
         ) : null}
-        {manager ? <WhatYouSell drawn /> : null}
+        {manager ? <WhatYouSell drawn>{strip}</WhatYouSell> : null}
         {layout === "v2" ? (
           <SetupStart desk={desk.desk} manager={manager && manages} />
         ) : (
@@ -586,6 +607,57 @@ export function SalesHome({
         )}
       </div>
     );
+  // The team's Home with its picture on top, for those who run the team
+  // (hero-home.tsx); all of what stands below is behind its "Team today".
+  if (shown === "team" && (me ? runs && manages : runs)) {
+    const mine = works && desk.status === "ready" ? desk.desk : null;
+    return (
+      <DayInScopeRow.Provider value={manager && works}>
+        <div {...one(styles.home)} data-home="" ref={area}>
+          <PullMark mark={spinner} />
+          <HomeLoadWatch />
+          <HeroHome
+            stages={stagesOf(desk)}
+            undecided={undecided}
+            desk={me}
+            me={me?.person_id ?? null}
+            side={side}
+            onSide={setSide}
+            ask={question}
+            mine={
+              <>
+                {mine ? <MyTasks desk={mine} side={side} team /> : null}
+                <ChooseFaceLine />
+              </>
+            }
+            floor={(withMine) => (
+              <>
+                {works ? <ScopeRow value={view} onChange={chooseView} /> : null}
+                {calm ? null : <RevenueBar scope="team" />}
+                <div className={styles.mode} data-mode="team" data-still="">
+                  <TeamHome
+                    manages={manages}
+                    asking={desk.status === "loading"}
+                    mine={mine}
+                    mineHere={withMine}
+                    me={me?.person_id ?? null}
+                    stages={stagesOf(desk)}
+                    undecided={undecided}
+                    older={
+                      calm && desk.status === "ready"
+                        ? desk.desk.older
+                        : undefined
+                    }
+                    revenue={calm ? <RevenueBar scope="team" /> : null}
+                  />
+                </div>
+              </>
+            )}
+          />
+        </div>
+      </DayInScopeRow.Provider>
+    );
+  }
   return (
     <DayInScopeRow.Provider value={manager && works}>
       <div {...one(styles.home)} data-home="" ref={area}>

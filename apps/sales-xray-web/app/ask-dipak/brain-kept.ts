@@ -83,22 +83,3 @@ export function markSeen(who: string | null, at = Date.now()) {
     // Not kept: they show as new once more.
   }
 }
-
-/** The three lines on what this is show once, before the first answer. */
-const MET = "sx:founders-brain:met:";
-
-export function hasMet(who: string | null): boolean {
-  try {
-    return window.localStorage.getItem(`${MET}${who}`) === "1";
-  } catch {
-    return false;
-  }
-}
-
-export function markMet(who: string | null) {
-  try {
-    window.localStorage.setItem(`${MET}${who}`, "1");
-  } catch {
-    // Not kept: the lines show once more.
-  }
-}

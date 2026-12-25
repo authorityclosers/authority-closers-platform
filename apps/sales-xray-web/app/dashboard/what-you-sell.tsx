@@ -1,9 +1,9 @@
 "use client";
 
 /**
- * "What do you sell?" on the owner's Home, for a company that has not said it
- * or stopped half way. One strip in the place Founders Brain's question has:
- * Home asks one question at a time, so that one waits behind this.
+ * "What do you sell?" on an owner's or admin's Home, for a company that has not said it
+ * or stopped half way. One strip over Founders Brain's, which stands whether
+ * this one is answered or not (owner, 25 Dec 2026).
  *
  * On the website only, for now: the phone apps keep their own setup. As with
  * Founders Brain its place never moves what is under it: what this device last
@@ -79,6 +79,29 @@ function useKept(): Kept | null {
   );
 }
 
+/** "Later" of an admin: only the owner's is kept by the server, so theirs is
+ *  this device's own, a week long. */
+const LATER_KEY = "sx:what-you-sell:later";
+const WEEK = 7 * 24 * 60 * 60 * 1000;
+function waits(who: string): boolean {
+  try {
+    const kept = JSON.parse(window.localStorage.getItem(LATER_KEY) ?? "null");
+    return kept?.who === who && Date.now() < Number(kept.until);
+  } catch {
+    return false;
+  }
+}
+function wait(who: string) {
+  try {
+    window.localStorage.setItem(
+      LATER_KEY,
+      JSON.stringify({ who, until: Date.now() + WEEK }),
+    );
+  } catch {
+    // Not kept: it asks again next time.
+  }
+}
+
 /** The card's place, empty. */
 const Room = () => (
   <div className={strip.frame}>
@@ -119,7 +142,7 @@ function ForOwner({
     readCard(controller.signal)
       .then((card) => {
         if (controller.signal.aborted) return;
-        const ask = card.show && card.ask ? card.ask : null;
+        const ask = card.show && card.ask && !waits(who) ? card.ask : null;
         keep(ask ? { who, ask } : null);
         if (!late.current) setAsked(ask);
       })
@@ -133,12 +156,13 @@ function ForOwner({
     // Away at once: nobody waits for a "not now".
     keep(null);
     setAsked(null);
+    wait(who);
     void cardLater(sender).catch(() => undefined);
   }
 
   const ask = asked === undefined ? first : asked;
   if (!ask) return children;
-  return (
+  const card = (
     <div className={`${strip.frame} ${styles.frame}`}>
       <Link
         data-sx-feature="home_what_you_sell_open"
@@ -162,6 +186,13 @@ function ForOwner({
         <X size={16} strokeWidth={2.6} aria-hidden="true" />
       </button>
     </div>
+  );
+  // Founders Brain has its place under it, whether this is answered or not.
+  return (
+    <>
+      {card}
+      {children}
+    </>
   );
 }
 
@@ -191,5 +222,10 @@ export function WhatYouSell({
 export function WhatYouSellOutline({ children }: { children: ReactNode }) {
   const kept = useKept();
   if (!useStarted()) return <NotStarted />;
-  return kept ? <Room /> : children;
+  return (
+    <>
+      {kept ? <Room /> : null}
+      {children}
+    </>
+  );
 }

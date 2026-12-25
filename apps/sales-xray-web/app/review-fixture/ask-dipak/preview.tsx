@@ -19,6 +19,7 @@ import { primeLessons } from "../../ask-dipak/lessons";
 import mentorLesson from "./mentor-lesson.json";
 import type { Lesson } from "../../ask-dipak/library";
 import { COPY } from "../../ask-dipak/copy";
+import { VIDEOS_PATH } from "../../ask-dipak/lesson-videos";
 import { LESSON_PATH } from "../../ask-dipak/lessons";
 import { PROGRESS_PATH, loadProgress } from "../../ask-dipak/progress";
 import { WorkspaceAccessContext } from "../../workspace-access";
@@ -99,8 +100,8 @@ function install() {
     }
     // Founders Brain with made-up answers, saved for this visit only.
     if (path.startsWith("/v1/sales-xray/founders-brain")) {
-      await new Promise((done) => setTimeout(done, 500));
-      return json(sampleBrain(path, init));
+      await new Promise((done) => setTimeout(done, 250));
+      return json(sampleBrain(path, init, url.split("?")[1]));
     }
     if (path.startsWith(`${COACH}/conversations`)) {
       const chat = new URLSearchParams(window.location.search).get("chat");
@@ -165,6 +166,12 @@ function install() {
     }
     // Dipak's lessons come from the dev API itself (16 Nov 2026).
     if (path.startsWith(LESSON_PATH)) return real(input, init);
+    // ?video=1: the approved lesson videos of the dev API too, for the player's shots.
+    if (
+      path === VIDEOS_PATH &&
+      new URLSearchParams(window.location.search).get("video") === "1"
+    )
+      return real(input, init);
     if (path.startsWith("/v1/"))
       return new Response(JSON.stringify({ detail: "Sample data only." }), {
         status: 404,

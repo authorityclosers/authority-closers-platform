@@ -155,6 +155,22 @@ it.each(["owner", "admin"] as const)(
   },
 );
 
+it("opens the company's set-up again for owners and admins, on the website", async () => {
+  const setUp = () =>
+    host.querySelector<HTMLAnchorElement>('a[href="/welcome?sell=1"]');
+  for (const role of ["owner", "admin"] as const) {
+    await render({ role });
+    expect(setUp()?.textContent).toContain("What do you sell?");
+  }
+  await render({ role: "manager" });
+  expect(setUp()).toBeNull();
+  // The phone apps keep their own set-up: nothing there to open.
+  vi.stubGlobal("SXPhone", {});
+  await act(async () => root.render(null));
+  await render({ role: "admin" });
+  expect(setUp()).toBeNull();
+});
+
 it("clears optional fields without dropping unchanged loaded values and uses the exact field limits", async () => {
   await render();
   const limits = [80, 200, 32, 1000, 100, 80, 500, 100];

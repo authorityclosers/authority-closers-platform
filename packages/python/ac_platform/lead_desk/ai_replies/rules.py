@@ -29,6 +29,9 @@ from ac_platform.lead_desk.ai_replies import intent
 from ac_platform.lead_desk.company_profile import told
 
 Mode = Literal["off", "suggest", "auto"]
+# How far the AI may go: it only answers, or it leads the chat to the next step (``closing``).
+Reach = Literal["answers", "leads"]
+REACHES: Final[tuple[Reach, ...]] = ("answers", "leads")
 Reason = Literal[
     "opt_out",
     "not_interested",
@@ -46,6 +49,8 @@ Reason = Literal[
     "child",
     "private",
     "papers",
+    "contract",
+    "guarantee",
 ]
 KEY: Final[str] = "ai_replies"
 CHANNELS: Final[tuple[str, ...]] = ("whatsapp", "messenger", "instagram")
@@ -79,6 +84,11 @@ says_yes = intent.says_yes
 wants_time = intent.wants_time
 
 
+def _pieces(text: str) -> list[str]:
+    parts = re.split(r"[;\n\u0964]|[,.](?!\d)|\s(?:and|aur|ani|&)\s", text)
+    return [one for one in parts if one.strip()]
+
+
 @dataclass(frozen=True, slots=True)
 class Settings:
     mode: Mode = "suggest"
@@ -96,10 +106,22 @@ class Settings:
     # inside the work hours, and outside them.
     back_in: int = 5
     back_out: int = 1
+    reach: Reach = "answers"
+
+    @property
+    def leads(self) -> bool:
+        return self.reach == "leads"
 
     @property
     def has_profile(self) -> bool:
         return bool(self.about.strip() or self.offerings.strip() or self.faqs)
+
+    def priced(self) -> list[str]:
+        """Each saved piece that names an amount, by itself: "2 BHK from 45 lakh" is one, the
+        3 BHK behind the comma another."""
+        out = [_pieces(text) for text in (self.about, self.offerings, self.notes)]
+        out += [[f"{ask} {piece}" for piece in _pieces(answer)] for ask, answer in self.faqs]
+        return [piece for pieces in out for piece in pieces if intent.money(piece)]
 
     def knowledge(self) -> str:
         """What the organisation wrote about itself: the only facts a reply may use."""
@@ -139,6 +161,7 @@ def read(config: Mapping[str, Any]) -> Settings:
         notes=str(value.get("notes") or "")[:MAX_TEXT],
         back_in=_minutes(value.get("back_in"), 5),
         back_out=_minutes(value.get("back_out"), 1),
+        reach="leads" if value.get("reach") == "leads" else "answers",
     )
 
 
@@ -174,6 +197,7 @@ def as_config(settings: Settings) -> dict[str, Any]:
         "notes": settings.notes,
         "back_in": settings.back_in,
         "back_out": settings.back_out,
+        "reach": settings.reach,
     }
 
 
@@ -228,6 +252,10 @@ def before(text: str | None, settings: Settings, *, window_open: bool) -> Before
     return Before(True)
 
 
+WELCOME: Final = "Thanks for reaching out. How can we help?"
+WELCOMES: Final[tuple[str, ...]] = (f"Hi! {WELCOME}", f"Namaste! {WELCOME}")
+
+
 def greeting_reply(text: str, *, names: Sequence[str]) -> str | None:
     """Welcome greetings without committing to facts or asking the model."""
     match = re.fullmatch(
@@ -250,7 +278,7 @@ def greeting_reply(text: str, *, names: Sequence[str]) -> str | None:
         if name.casefold() not in known and not proper_name:
             return None
     opening = "Namaste!" if match.group(1).casefold() == "namaste" else "Hi!"
-    return f"{opening} Thanks for reaching out. How can we help?"
+    return f"{opening} {WELCOME}"
 
 
 @dataclass(frozen=True, slots=True)
