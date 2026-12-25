@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import unicodedata
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Final, Literal
 
@@ -387,8 +387,7 @@ def plan(now: Standing) -> Plan | None:
     labels = change.get("labels") if isinstance(change.get("labels"), Mapping) else {}
     off = set(change.get("removed") or ())
     renamed = tuple(
-        journeys.replace(stage, label=str((labels or {}).get(stage.key, stage.label)))
-        for stage in usual
+        replace(stage, label=str((labels or {}).get(stage.key, stage.label))) for stage in usual
     )
     stages = tuple(s for s in renamed if s.key not in off or s.kind not in _OPEN)
     return Plan(
@@ -594,7 +593,9 @@ async def words(desk: LeadDesk) -> WordsView:
     good = None
     if now.path_state != "open":
         key = good_call_of(
-            live, _value(now.answers, "good_call").get("key"), change and change.good_call
+            live,
+            _value(now.answers, "good_call").get("key"),
+            change.good_call if change else None,
         )
         good = next((GoodCallView(key=s.key, label=s.label) for s in live if s.key == key), None)
     return WordsView(trade=now.trade.id, ask=asked.ask, said=asked.said, good_call=good)
@@ -737,7 +738,7 @@ def _path_change(now: Standing, command: AnswerCommand) -> dict[str, Any]:
     left = [stage for key, stage in usual.items() if key not in removed]
     if not any(stage.kind in _OPEN for stage in left):
         raise DeskError(422, "Keep one step between the lead and the sale.")
-    journeys.check(tuple(journeys.replace(s, label=labels.get(s.key, s.label)) for s in left))
+    journeys.check(tuple(replace(s, label=labels.get(s.key, s.label)) for s in left))
     return {"labels": labels, "removed": removed}
 
 
