@@ -482,6 +482,11 @@
   margin-top: 10px;
 }
 
+/* Came while the chat was open. */
+.bubbleRow[data-fresh] {
+  animation: chats-rise 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 .bubbleRow[data-dir="out"] {
   align-items: flex-end;
 }
@@ -780,6 +785,13 @@
   }
 }
 
+@keyframes chats-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
 @keyframes chats-pop {
   from {
     transform: scale(0.4);
@@ -789,6 +801,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .bubbleRow,
+  .bubbleRow[data-fresh],
   .unreadDot {
     animation: none;
   }

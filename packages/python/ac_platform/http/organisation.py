@@ -22,6 +22,8 @@ from ac_platform.kernel.errors import AuthorizationDenied, DomainError, Resource
 from ac_platform.lead_desk.journey import model as journeys
 from ac_platform.organisations.activity import organisation_activity
 from ac_platform.organisations.invitations import expired_pending_invites, invitation_policies
+from ac_platform.organisations.leaving import leaving_facts, people_who_left
+from ac_platform.organisations.owners import owner_rows, usable_owners
 from ac_platform.organisations.person_activity import person_activity
 from ac_platform.organisations.seats import seat_exempt
 from ac_platform.organisations.service import OrganisationService
@@ -262,6 +264,72 @@ class OwnerTransferResponse(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     owner: MemberResponse
     former_owner: MemberResponse
+
+
+class OwnerResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    person_id: UUID
+    name: str | None
+    you: bool
+    since: datetime
+    # Their account is closing, so they no longer count; only owners are told.
+    closing: bool
+
+
+class OwnersResponse(BaseModel):
+    """Who the owners are, for every member (no addresses), and what you may do about it."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    owners: list[OwnerResponse]
+    can_add: bool
+    can_step_down: bool
+    # Why you cannot step down.
+    why_not: Literal["not_owner", "only_owner"] | None
+
+
+class StepDownRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    confirm_name: str = Field(min_length=1, max_length=200)
+
+
+class OwnerAddedResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    person_id: UUID
+    name: str | None
+    owner_count: int
+
+
+class SteppedDownResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    person_id: UUID
+    role: Literal["admin"]
+    owner_count: int
+
+
+class LeavingResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    person_id: UUID
+    name: str | None
+    open_leads: int
+    expect_call_this_week: int
+    api_keys: int
+    connected_apps: int
+
+
+class PersonWhoLeftResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    person_id: UUID
+    name: str | None
+    email: str | None
+    role: OrgRoleName
+    left_at: datetime | None
+    leads: int
+    calls: int
+
+
+class PeopleWhoLeftResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    people: list[PersonWhoLeftResponse]
 
 
 def install_organisation_http(
@@ -705,7 +773,7 @@ def install_organisation_http(
         auth: AuthenticatedTransaction = selected_dependency,
     ) -> OrganisationBillingResponse:
         if auth.resolved.membership_role != "owner":
-            raise AuthorizationDenied("Only the organisation owner can view paid seats.")
+            raise AuthorizationDenied("Only an owner can view paid seats.")
         assert auth.resolved.actor.tenant_id is not None
         return OrganisationBillingResponse(
             **await organisation_seats(auth.database, auth.resolved.actor.tenant_id)
@@ -845,6 +913,86 @@ def install_organisation_http(
             confirm_name=body.confirm_name,
         )
         return OwnerTransferResponse.model_validate_json(json.dumps(result))
+
+    # Two or more owners, all equal (owner, 25 Dec 2026; organisations/owners.py).
+    @router.get("/owners", response_model=OwnersResponse)
+    async def owners(auth: AuthenticatedTransaction = selected_dependency) -> OwnersResponse:
+        actor = auth.resolved.actor
+        assert actor.tenant_id is not None
+        is_owner = auth.resolved.membership_role == "owner"
+        rows = await owner_rows(
+            auth.database, actor.tenant_id, viewer=actor.person_id, closing=is_owner
+        )
+        others = set(await usable_owners(auth.database, actor.tenant_id)) - {actor.person_id}
+        why_not = "not_owner" if not is_owner else None if others else "only_owner"
+        return OwnersResponse.model_validate_json(
+            json.dumps(
+                {
+                    "owners": rows,
+                    "can_add": is_owner,
+                    "can_step_down": why_not is None,
+                    "why_not": why_not,
+                }
+            )
+        )
+
+    @router.post("/owners", response_model=OwnerAddedResponse)
+    async def add_owner(
+        request: Request,
+        body: TransferOwnerRequest,
+        auth: AuthenticatedTransaction = selected_dependency,
+        key: UUID = command_dependency,
+    ) -> OwnerAddedResponse:
+        require_safe_origin(request, settings)
+        assert auth.resolved.actor.tenant_id is not None
+        result = await service(auth).add_owner(
+            auth.resolved.actor.tenant_id,
+            body.person_id,
+            key,
+            actor_person_id=auth.resolved.actor.person_id,
+            confirm_name=body.confirm_name,
+        )
+        return OwnerAddedResponse.model_validate_json(json.dumps(result))
+
+    @router.post("/owners/step-down", response_model=SteppedDownResponse)
+    async def step_down(
+        request: Request,
+        body: StepDownRequest,
+        auth: AuthenticatedTransaction = selected_dependency,
+        key: UUID = command_dependency,
+    ) -> SteppedDownResponse:
+        require_safe_origin(request, settings)
+        assert auth.resolved.actor.tenant_id is not None
+        result = await service(auth).step_down(
+            auth.resolved.actor.tenant_id,
+            key,
+            actor_person_id=auth.resolved.actor.person_id,
+            confirm_name=body.confirm_name,
+        )
+        return SteppedDownResponse.model_validate_json(json.dumps(result))
+
+    @router.get("/members/left", response_model=PeopleWhoLeftResponse)
+    async def left(auth: AuthenticatedTransaction = selected_dependency) -> PeopleWhoLeftResponse:
+        if not can(auth.resolved.membership_role, "members.manage"):
+            raise AuthorizationDenied("Only owners and admins see who left.")
+        assert auth.resolved.actor.tenant_id is not None
+        rows = await people_who_left(auth.database, auth.resolved.actor.tenant_id)
+        return PeopleWhoLeftResponse.model_validate_json(json.dumps({"people": rows}))
+
+    @router.get("/members/{person_id}/leaving", response_model=LeavingResponse)
+    async def leaving(
+        person_id: UUID, auth: AuthenticatedTransaction = selected_dependency
+    ) -> LeavingResponse:
+        """What stays and what stops, before someone is removed."""
+        if not can(auth.resolved.membership_role, "members.manage"):
+            raise AuthorizationDenied("Only owners and admins see this.")
+        assert auth.resolved.actor.tenant_id is not None
+        facts = await leaving_facts(
+            auth.database, auth.resolved.actor.tenant_id, person_id, now=datetime.now(UTC)
+        )
+        if facts is None:
+            raise ResourceNotFound("Member not found.")
+        return LeavingResponse.model_validate_json(json.dumps(facts))
 
     install_organisation_settings_routes(
         router,

@@ -1,5 +1,6 @@
 """AI reply routes for the Sales XRay CRM (/v1/lead-desk).
 
+- ``/ai-replies/training...``: teaching the AI, question by question (``training_http``);
 - ``/ai-replies/settings``: off, suggest or auto, the channels, price answers, and the
   business profile the AI answers from (owners and admins).
 - ``/leads/{id}/ai``: this lead's AI state (mode, channels, recent hand-offs, and whose chat
@@ -24,11 +25,12 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, FastAPI, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
@@ -44,13 +46,18 @@ from ac_platform.lead_desk.ai_replies import (
     admin_settings,
     answers,
     brain,
+    closing,
     gate,
     here,
+    intent,
     offers,
     rules,
     runner,
     service,
+    training,
+    training_http,
     turns,
+    wake,
 )
 from ac_platform.lead_desk.ai_replies.turns import (
     EndedView,
@@ -61,6 +68,7 @@ from ac_platform.lead_desk.ai_replies.turns import (
     ReadyView,
     TurnView,
 )
+from ac_platform.lead_desk.chats import typing
 from ac_platform.lead_desk.models import (
     Lead,
     LeadAiReply,
@@ -70,6 +78,7 @@ from ac_platform.lead_desk.models import (
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer, person_name
 from ac_platform.lead_desk.whatsapp import things
 from ac_platform.tenancy.models import Membership, Organisation
+from ac_platform.tenancy.roles import can
 
 PRIVATE = {"Cache-Control": "private, no-store", "Vary": "Cookie"}
 NO_STORE = {"Cache-Control": "no-store"}
@@ -85,7 +94,7 @@ WORDS: dict[str, str] = {
     "opt_out": "They asked to stop messages. Nothing automatic goes to them now.",
     "not_text": "They sent something other than words.",
     "window": "It's more than 24 hours since their last message.",
-    "no_profile": "Add your business profile in Settings → Integrations → AI replies.",
+    "no_profile": "Teach the AI first: Settings → AI replies.",
     "blocked_reply": "The draft said something your profile doesn't, so it wasn't used.",
     "repeated": "They sent the same words three times.",
     "late": "Their message waited too long for AI.",
@@ -195,6 +204,8 @@ class LeadAiView(BaseModel):
     available: bool
     paused: bool
     handoffs: list[HandoffView]
+    # This person may teach the AI what it did not know here (``training``).
+    can_teach: bool = Field(default=False, alias="canTeach")
 
 
 class DraftCommand(_Command):
@@ -261,6 +272,23 @@ class DraftView(BaseModel):
     offer: OfferView | None = None
     # Nothing was asked now: this is what the AI found about the message before.
     earlier: bool = False
+    # "Try it" only: in Auto this answer would go by itself; False: a person would send it.
+    alone: bool | None = None
+
+
+def _alone(row: LeadAiReply, value: rules.Settings) -> bool | None:
+    """The same check as ``service.think`` makes in Auto: a price goes only as it is written."""
+    if row.mode != "try" or row.outcome != "drafted" or not row.draft:
+        return None
+    asked = row.sample or ""
+    if not intent.asks_price(asked) and not intent.money(row.draft):
+        return True
+    return (
+        value.leads
+        and value.quote_prices
+        and bool(intent.money(row.draft))
+        and closing.price_as_written(row.draft, value.priced(), [asked])
+    )
 
 
 def _why(status: DraftStatus, reason: str | None) -> str:
@@ -448,7 +476,8 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
             if command.faqs_were is not None:
                 were = tuple((faq.question, faq.answer) for faq in command.faqs_were)
                 faqs = things.merged(before.faqs, were, faqs)
-            value = rules.Settings(
+            value = replace(
+                before,
                 mode=command.mode,
                 channels=tuple(dict.fromkeys(command.channels)),
                 quote_prices=command.quote_prices,
@@ -471,7 +500,9 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
                 )
                 desk.db.add(row)
             # Its own part of the settings: the team settings form's revision stays.
-            row.config = {**(row.config or {}), rules.KEY: rules.as_config(value)}
+            row.config = training.moved(
+                row.config or {}, {**(row.config or {}), rules.KEY: rules.as_config(value)}
+            )
             await desk.db.flush()
             return settings_view(value, *await switch(desk.db, desk.tenant_id))
 
@@ -527,6 +558,7 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
             ready=value.has_profile,
             available=available,
             paused=paused,
+            can_teach=available and can(desk.viewer.role, "org.manage"),
             handoffs=[
                 HandoffView(
                     channel=item.channel, reason=item.reason or "unsure", at=item.created_at
@@ -550,7 +582,10 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
         async with desk_for(request, response, write=True) as desk:
             lead = await service.lead_for(desk, lead_id)
             await gate.hand(desk, lead, command.channel, command.who, keep=command.keep)
-            return await lead_view(desk, lead)
+            shown = await lead_view(desk, lead)
+        if command.who == "ai":
+            wake.nudge(new=False)  # an answer put aside is asked for now
+        return shown
 
     @router.post(
         "/leads/{lead_id}/chat-answer", response_model=LeadAiView, response_model_by_alias=True
@@ -593,10 +628,15 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
                 if refused is not None:
                     # It stays in the chat as not sent; the tap hears why.
                     return JSONResponse({"detail": refused}, 409, headers=PRIVATE)
-            return await lead_view(desk, lead)
+            shown = await lead_view(desk, lead)
+        if command.what == "let_ai":
+            wake.nudge(new=False)
+        return shown
 
     @router.post("/chats/here", response_model=HereView, response_model_by_alias=True)
-    async def chats_here(command: HereCommand, request: Request, response: Response) -> HereView:
+    async def chats_here(
+        command: HereCommand, request: Request, response: Response, tasks: BackgroundTasks
+    ) -> HereView:
         """The app says every twenty seconds while it is in front (and once when it goes away)
         where this person is; the answer says what needs them."""
         async with desk_for(request, response, write=True) as desk:
@@ -613,11 +653,21 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
                     desk.db, await gate.turn(desk.db, lead, channel, now), channel
                 )
             alerts = await chat_push.in_app(desk, config, now) if command.front else []
+            signs = here.read(config)
+            seen = None
+            if (
+                lead is not None
+                and channel == "whatsapp"
+                and command.front
+                and command.doing == "typing"
+                and typing.due(here.shown(signs, lead.id, channel), now)
+            ):
+                seen = await typing.by_person(desk.db, lead, now)
             await here.say(
                 desk.db,
                 desk.tenant_id,
                 me,
-                here.read(config).get(me),
+                signs.get(me),
                 now,
                 front=command.front,
                 lead_id=lead.id if lead is not None else None,
@@ -625,8 +675,12 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
                 doing=command.doing,
                 call=command.on_call,
                 device=command.device,
+                shown=now if seen is not None else None,
             )
-            return HereView(turn=stood, alerts=alerts)
+        if seen is not None:
+            # After the answer and the database: Meta may be slow.
+            tasks.add_task(typing.show, seen)
+        return HereView(turn=stood, alerts=alerts)
 
     @router.post(
         "/leads/{lead_id}/ai-draft", response_model=DraftView, response_model_by_alias=True
@@ -741,7 +795,15 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
             if row is None or row.tenant_id != desk.tenant_id or row.mode != "try":
                 raise DeskError(404, "That try isn't here.")
             available, _ = await switch(desk.db, desk.tenant_id)
-            return draft_view(row, enabled=available)
+            value = rules.read((await desk.settings())[1])
+            shown = draft_view(row, enabled=available)
+            return shown.model_copy(update={"alone": _alone(row, value)})
 
+    training_http.add_training_routes(router, desk_for, switch)
     application.include_router(router)
-    runner.attach(application, ctx.sessions, settings.environment)
+    runner.attach(
+        application,
+        ctx.sessions,
+        settings.environment,
+        storage_root=settings.sales_xray_storage_root,
+    )

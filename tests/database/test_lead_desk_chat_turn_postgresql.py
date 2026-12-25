@@ -809,7 +809,22 @@ def test_a_time_or_a_promise_in_an_answer_waits_for_a_person(
 ) -> None:
     async def story(world: World) -> None:
         world.model.answer = {"reply": "Our team will send the brochure.", "handoff": False}
+        # What the company wrote answers it: they get that, and nobody has to send anything.
         await world.writes("whatsapp", "Do you have a brochure?")
+        assert (await world.tick())["sent"] == 1
+        assert (await turn(world)).state == "quiet"
+        async with world.setup.sessions() as db:
+            told = await db.scalar(
+                select(LeadWhatsAppMessage.body)
+                .where(LeadWhatsAppMessage.auto == "ai_reply")
+                .order_by(LeadWhatsAppMessage.created_at.desc())
+                .limit(1)
+            )
+        assert told is not None and "2 BHK and 3 BHK" in told and "will send" not in told
+        assert "I don't have a brochure to send here right now." in told
+
+        world.model.answer = {"reply": "A person will write the answer here.", "handoff": False}
+        await world.writes("whatsapp", "Are pets allowed in the building?")
         assert (await world.tick())["sent"] == 1
         now_is = await turn(world)
         assert (now_is.state, now_is.why) == ("waiting_for_person", "promise")

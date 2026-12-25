@@ -14,6 +14,8 @@ from tests.unit.lead_desk_ai_replies.businesses import HOMES, Case
 from tests.unit.lead_desk_ai_replies.test_ai_reply_think import ScriptedModel, _now, ready
 
 FILE = UUID(int=7)
+# It asks for nothing, so a question of ours may follow.
+TOLD = "We are a family of four."
 
 
 def shelf(*kept: dict[str, Any]) -> things.Shelf:
@@ -41,7 +43,7 @@ def think(answer: dict[str, Any], one: service.Prepared) -> tuple[service.Outcom
 
 def test_the_model_reads_names_and_ids_and_never_what_is_in_them() -> None:
     system, user = prompt.build(
-        HOMES, channel="whatsapp", lead_name="Asha", turns=[], shelf=shelf()
+        HOMES, channel="whatsapp", lead_name="Asha", turns=[], shelf=shelf(), by_person=True
     )
     assert '- brochure: "Brochure"' in system and '- website: "Website"' in system
     assert '"send"' in system and '"buttons"' in system
@@ -100,13 +102,15 @@ def test_a_page_that_shows_words_only_gets_its_draft_whatever_the_model_adds() -
     assert result.offer == offers.Offer()
 
 
-def test_an_answer_that_goes_by_itself_carries_nothing() -> None:
+def test_an_answer_that_goes_by_itself_carries_what_they_asked_for_and_no_buttons() -> None:
     result, model = think(
         {"reply": "Yes, we have one.", "send": "brochure", "buttons": ["website"]},
         asked(auto=True),
     )
-    assert result.outcome == "drafted" and result.offer is None
-    assert "- brochure" not in model.asked[0][0]
+    assert result.outcome == "drafted" and result.offer == offers.Offer("brochure")
+    assert "- brochure" in model.asked[0][0] and '"buttons"' not in model.asked[0][0]
+    row = service.audit(asked(auto=True), result, mode="auto", now=_now())
+    assert offers.load(row.sample) == offers.Offer("brochure")
 
 
 def test_an_older_answer_without_the_new_parts_reads_as_before() -> None:
@@ -144,7 +148,7 @@ def test_what_was_put_away_since_takes_the_words_with_it() -> None:
     assert now is not None and now.thing is not None and now.thing.id == "brochure"
     assert [(one.thing, one.title) for one in now.buttons] == [
         ("website", "Website"),
-        (None, "मुझे कॉल करें"),
+        (None, "मला कॉल करा"),
     ]
     off = shelf({"id": "brochure", "media_id": str(FILE), "off": True})
     assert offers.shown(offer, off, "Hi") is None
@@ -176,7 +180,7 @@ def test_unreadable_ids_are_none(kept: str | None) -> None:
     ],
 )
 def test_a_yes_or_no_question_gets_a_yes_to_tap(reply: str) -> None:
-    result, _ = think({"reply": reply, "buttons": ["website", "call", "brochure"]}, asked())
+    result, _ = think({"reply": reply, "buttons": ["website", "call", "brochure"]}, asked(TOLD))
     assert result.offer == offers.Offer(None, ("yes", "website", "call"))
     kept = offers.load(service.audit(asked(), result, mode="suggest", now=_now()).sample)
     for said, word in (("Hi", "Yes"), ("ट्रायल आहे का?", "हो"), ("ट्रायल है क्या?", "हाँ")):
@@ -201,15 +205,15 @@ def test_a_yes_or_no_question_gets_a_yes_to_tap(reply: str) -> None:
     ],
 )
 def test_any_other_ending_gets_none(reply: str) -> None:
-    result, _ = think({"reply": reply, "buttons": ["website"]}, asked())
+    result, _ = think({"reply": reply, "buttons": ["website"]}, asked(TOLD))
     assert result.offer == offers.Offer(None, ("website",))
 
 
 def test_a_yes_goes_only_where_buttons_go() -> None:
     reply = {"reply": "Shall we start the trial?"}
-    for one in (asked(shelf=None), asked(shelf=things.build({}, {}, {}))):
+    for one in (asked(TOLD, shelf=None), asked(TOLD, shelf=things.build({}, {}, {}))):
         assert think(reply, one)[0].offer == offers.Offer()
-    assert think(reply, asked(auto=True))[0].offer is None
+    assert think(reply, asked(TOLD, auto=True))[0].offer is None
 
 
 def test_the_yes_that_comes_back_is_an_answer_to_read() -> None:

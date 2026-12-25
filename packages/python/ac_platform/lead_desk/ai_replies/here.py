@@ -26,6 +26,8 @@ HOLD: Final = timedelta(seconds=45)
 # The app says it is in front about every twenty seconds; written once a minute.
 FRONT: Final = timedelta(seconds=90)
 AGAIN: Final = timedelta(seconds=50)
+# A teammate's typing shows for this long after its last sign (said about every 20 seconds).
+SEEN_TYPING: Final = timedelta(seconds=25)
 TYPING_AGAIN: Final = timedelta(seconds=15)
 # A sound waits for a call to end, but not longer than this.
 CALL: Final = timedelta(minutes=10)
@@ -42,6 +44,7 @@ class Sign:
     doing_at: datetime | None = None
     call_at: datetime | None = None  # when the call they are on began
     device: str | None = None  # which of their screens said it
+    shown_at: datetime | None = None  # when the customer was last shown "typing…" for it
 
 
 def _when(value: Any) -> datetime | None:
@@ -65,6 +68,7 @@ def _sign(raw: Any) -> Sign | None:
         doing_at=_when(raw.get("doing_at")),
         call_at=_when(raw.get("call_at")),
         device=raw.get("device") if isinstance(raw.get("device"), str) else None,
+        shown_at=_when(raw.get("shown_at")),
     )
 
 
@@ -91,6 +95,31 @@ def writing(signs: Mapping[UUID, Sign], lead_id: UUID, channel: str, now: dateti
         if sign.doing_at is not None and now - sign.doing_at < HOLD:
             return person
     return None
+
+
+def types_now(
+    signs: Mapping[UUID, Sign], lead_id: UUID, channel: str, now: datetime, *, but: UUID
+) -> UUID | None:
+    """Which teammate is at the keys in this chat, for the others to see; ``but``: who looks.
+    Shorter than ``writing``: that one holds the AI back, also in a pause."""
+    for person, sign in signs.items():
+        if person == but or (sign.lead, sign.channel) != (str(lead_id), channel):
+            continue
+        if sign.doing == "typing" and sign.doing_at and now - sign.doing_at < SEEN_TYPING:
+            return person
+    return None
+
+
+def shown(signs: Mapping[UUID, Sign], lead_id: UUID, channel: str) -> datetime | None:
+    """When this chat's customer was last shown "typing…", whoever typed."""
+    return max(
+        (
+            sign.shown_at
+            for sign in signs.values()
+            if (sign.lead, sign.channel) == (str(lead_id), channel) and sign.shown_at is not None
+        ),
+        default=None,
+    )
 
 
 def touched(signs: Mapping[UUID, Sign], lead_id: UUID, channel: str) -> datetime | None:
@@ -134,6 +163,7 @@ async def say(
     doing: str | None = None,
     call: bool | None = None,
     device: str | None = None,
+    shown: datetime | None = None,
 ) -> bool:
     """Keep this sign when it says something new; True when it was written. While somebody
     types on one screen, another one of theirs that only stands open says nothing."""
@@ -163,9 +193,11 @@ async def say(
             and before.call_at == call_at
         )
         age = now - before.at
-        if same and (not front or age < (TYPING_AGAIN if doing else AGAIN)):
+        if same and shown is None and (not front or age < (TYPING_AGAIN if doing else AGAIN)):
             return False
     doing_at = now if doing else (before.doing_at if before is not None and same_chat else None)
+    if shown is None and before is not None and same_chat:
+        shown = before.shown_at
     entry: dict[str, Any] = {"at": now.isoformat(), "front": front}
     for name, value in (
         ("lead", lead),
@@ -174,6 +206,7 @@ async def say(
         ("doing_at", doing_at.isoformat() if doing_at else None),
         ("call_at", call_at.isoformat() if call_at else None),
         ("device", device),
+        ("shown_at", shown.isoformat() if shown else None),
     ):
         if value is not None:
             entry[name] = value

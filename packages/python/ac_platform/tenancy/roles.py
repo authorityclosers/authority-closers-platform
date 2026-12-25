@@ -35,7 +35,8 @@ Capability = Literal[
 ]
 
 # The roles an organisation's members have, and the ones an owner or admin may give
-# (ownership moves only by transfer). The Literals type them where they cross an API.
+# (an owner is made only by an owner: organisations/owners.py). The Literals type them
+# where they cross an API.
 OrgRoleName = Literal["owner", "admin", "manager", "member", "viewer", "finance"]
 AssignableRoleName = Literal["admin", "manager", "member", "viewer", "finance"]
 ORG_ROLES: Final[tuple[str, ...]] = ("owner", "admin", "manager", "member", "viewer", "finance")
@@ -68,8 +69,8 @@ def roles_with(capability: Capability) -> tuple[str, ...]:
 def roles_managed_by(actor_role: str | None) -> tuple[str, ...]:
     """The roles this member may invite, give, take away or remove, in ``ORG_ROLES`` order.
 
-    One rule for the server and the screen (team audit B2-B4, 8 Dec 2026): the owner
-    manages every role but owner (ownership moves only by transfer). Anyone else with
+    One rule for the server and the screen (team audit B2-B4, 8 Dec 2026): an owner
+    manages every role but owner (owners are equal: each only steps down himself). Anyone else with
     ``members.manage`` manages only roles whose powers are a strict part of their own, so
     nobody gives a power they do not hold: an Admin manages Sales managers, Sellers and
     Viewers, but not another Admin (owner only, as before) nor Finance (who pays, which an

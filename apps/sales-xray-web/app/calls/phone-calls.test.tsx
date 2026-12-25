@@ -174,7 +174,7 @@ it("lists this week's calls first and opens each one", async () => {
   expect(container.textContent).not.toContain("Karan");
 
   // A call with a Report opens the Report.
-  expect(rows[2].getAttribute("href")).toBe(`/analysis/calls/${REPORT}`);
+  expect(rows[2].getAttribute("href")).toBe(`/analysis/calls/${REPORT}/story`);
   expect(rows[2].dataset.sxAction).toBe("report_open");
   expect(rows[2].textContent).toContain("Report");
 

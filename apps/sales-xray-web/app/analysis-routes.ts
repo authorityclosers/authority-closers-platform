@@ -3,7 +3,8 @@ import { plainPath } from "./plain-path";
 /**
  * Addresses of the analysis section. Calls are the first kind of analysis:
  * /analysis/new starts one, /analysis/calls lists them and
- * /analysis/calls/<id> opens one. Embedded and preview hosts keep their query
+ * /analysis/calls/<id> opens one, /analysis/calls/<id>/story tells it step by
+ * step. Embedded and preview hosts keep their query
  * links, so only the standalone app pages use these paths.
  */
 export const NEW_ANALYSIS_PATH = "/analysis/new";
@@ -31,6 +32,18 @@ export function isAppHome(url: URL): boolean {
 
 export function callPath(id: string): string {
   return `${CALLS_PATH}/${id}`;
+}
+
+const STORY_PATH =
+  /^\/analysis\/calls\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/story\/?$/i;
+
+/** The story of a call: its report, one step at a time. */
+export function storyPath(id: string): string {
+  return `${CALLS_PATH}/${id}/story`;
+}
+
+export function storyIdFromPath(pathname: string): string | null {
+  return STORY_PATH.exec(pathname)?.[1] ?? null;
 }
 
 export function callIdFromPath(pathname: string): string | null {

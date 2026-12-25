@@ -9,6 +9,8 @@ step appends an event, and reading folds them in order, the newest word winning.
 2. **placed** (with the provider's call id), or **not placed** (with the words).
 3. **status**: each change the provider reports. The final one carries the talk time,
    the cost (the provider's price, else our estimate) and the lead's history event.
+   A callback may also name the second phone's own call (**leg**) or say that the
+   recording is ready (**recording ready**).
 4. **recording fetched**: the recording was handed to the seller's app for analysis,
    with its size and SHA-256 (provenance).
 
@@ -37,6 +39,8 @@ PLACED: Final = "lead_desk.company_call.placed.v1"
 NOT_PLACED: Final = "lead_desk.company_call.not_placed.v1"
 STATUS: Final = "lead_desk.company_call.status.v1"
 RECORDING: Final = "lead_desk.company_call.recording_fetched.v1"
+LEG: Final = "lead_desk.company_call.leg.v1"
+RECORDING_READY: Final = "lead_desk.company_call.recording_ready.v1"
 # A call nobody heard back about holds its reserve this long, then stops counting.
 RESERVE_FOR: Final = timedelta(hours=2)
 
@@ -68,6 +72,8 @@ class CompanyCall:
     hung_up_by: str | None = None
     lead_event_id: UUID | None = None
     updated_at: datetime | None = None
+    direction: str = "outgoing"  # "incoming": the lead called the company number
+    other_leg: str | None = None  # the provider's id for the second phone's call
 
     @property
     def final(self) -> bool:
@@ -117,16 +123,27 @@ def fold(
                 if isinstance(payload.get("notice_version"), str)
                 else None,
                 updated_at=at,
+                direction="incoming" if payload.get("direction") == "incoming" else "outgoing",
             )
         elif call is None:
             continue
         elif action == PLACED:
             call = replace(
                 call,
-                sid=str(payload.get("sid") or ""),
+                # A callback can name the call before our own request's answer is stored.
+                sid=call.sid or str(payload.get("sid") or ""),
                 status=str(payload.get("status") or "queued"),
                 updated_at=at,
             )
+        elif action == LEG:
+            call = replace(
+                call,
+                sid=str(payload.get("sid") or "") or call.sid,
+                other_leg=str(payload.get("other_leg") or "") or call.other_leg,
+                updated_at=at,
+            )
+        elif action == RECORDING_READY:
+            call = replace(call, recording=True, updated_at=at)
         elif action == NOT_PLACED:
             call = replace(
                 call,
@@ -190,6 +207,14 @@ async def read(db: AsyncSession, tenant_id: UUID, call_id: UUID) -> CompanyCall 
     )
 
 
+async def request_of(db: AsyncSession, tenant_id: UUID, call_id: UUID) -> Mapping[str, Any]:
+    """What the call was asked with (its numbers' last four digits among it)."""
+    for row in await _rows(db, tenant_id, call_id=call_id):
+        if row.action == REQUESTED and isinstance(row.payload, Mapping):
+            return row.payload
+    return {}
+
+
 async def spent(db: AsyncSession, tenant_id: UUID, *, since: datetime, now: datetime) -> int:
     """What the calls requested since then cost or still hold, in paise."""
     grouped: dict[str, list[tuple[str, Mapping[str, Any], datetime]]] = {}
@@ -251,7 +276,10 @@ async def requested(
     source: str,
     command_id: UUID,
     now: datetime,
+    direction: str = "outgoing",
+    record: bool = True,
 ) -> None:
+    incoming = direction == "incoming"
     await _append(
         db,
         tenant_id=tenant_id,
@@ -265,16 +293,20 @@ async def requested(
             "lead_phone": tail(lead_phone),
             "seller_phone": tail(seller_phone),
             "notice_version": notice_version,
-            "record": True,
+            "record": record,
             "time_limit": time_limit,
             "rate_paise": rate_paise,
             "reserve_paise": reserve_paise,
             "lead_source": source,
             "command_id": str(command_id),
+            **({"direction": "incoming"} if incoming else {}),
         },
-        reason="Called a lead from the company number.",
+        reason="A lead called the company number."
+        if incoming
+        else "Called a lead from the company number.",
         now=now,
-        person_id=person_id,
+        # The lead called, so nobody here did: the seller is named in the payload.
+        person_id=None if incoming else person_id,
         session_id=session_id,
     )
 
@@ -289,6 +321,32 @@ async def placed(
         action=PLACED,
         payload={"sid": sid, "status": status},
         reason="The calling service took the call.",
+        now=now,
+    )
+
+
+async def leg(
+    db: AsyncSession, call: CompanyCall, *, sid: str, other_leg: str | None, now: datetime
+) -> None:
+    await _append(
+        db,
+        tenant_id=call.tenant_id,
+        call_id=call.id,
+        action=LEG,
+        payload={"sid": sid, "other_leg": other_leg},
+        reason="The calling service named the call's two phones.",
+        now=now,
+    )
+
+
+async def recording_ready(db: AsyncSession, call: CompanyCall, *, now: datetime) -> None:
+    await _append(
+        db,
+        tenant_id=call.tenant_id,
+        call_id=call.id,
+        action=RECORDING_READY,
+        payload={"provider": call.provider},
+        reason="The calling service said the recording is ready.",
         now=now,
     )
 
@@ -344,14 +402,28 @@ async def status(
 
 
 async def recording_fetched(
-    db: AsyncSession, call: CompanyCall, *, person_id: UUID, size: int, sha256: str, now: datetime
+    db: AsyncSession,
+    call: CompanyCall,
+    *,
+    person_id: UUID,
+    size: int,
+    sha256: str,
+    now: datetime,
+    provider_url: str | None = None,
 ) -> None:
+    """``provider_url`` is kept where we can delete the provider's copy later (pipeline)."""
     await _append(
         db,
         tenant_id=call.tenant_id,
         call_id=call.id,
         action=RECORDING,
-        payload={"bytes": size, "sha256": sha256, "provider": call.provider, "sid": call.sid},
+        payload={
+            "bytes": size,
+            "sha256": sha256,
+            "provider": call.provider,
+            "sid": call.sid,
+            **({"provider_url": provider_url} if provider_url else {}),
+        },
         reason="The call's recording was handed to the seller's app for analysis.",
         now=now,
         person_id=person_id,

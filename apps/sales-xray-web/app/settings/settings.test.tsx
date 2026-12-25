@@ -348,8 +348,13 @@ it("shows one section with its title, the way back, and the side list lit", asyn
 });
 
 it("builds each section from the existing screens, with only its own parts", async () => {
-  const render = async (id: Parameters<typeof SettingsSectionView>[0]["id"]) =>
-    act(async () => root.render(<SettingsSectionView id={id} />));
+  const render = async (
+    id: Parameters<typeof SettingsSectionView>[0]["id"],
+    screen?: string,
+  ) =>
+    act(async () =>
+      root.render(<SettingsSectionView id={id} screen={screen} />),
+    );
   await render("profile");
   await render("plan");
   await render("security");
@@ -359,7 +364,10 @@ it("builds each section from the existing screens, with only its own parts", asy
   await render("organisation");
   await render("team");
   await render("apps");
+  // The training is the front; the form as it was stands behind All details.
   await render("ai-replies");
+  expect(seen.organisation).toHaveLength(2);
+  await render("ai-replies", "details");
   const organisation = seen.organisation as {
     embedded: boolean;
     sections: string[];

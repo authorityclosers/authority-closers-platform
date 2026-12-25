@@ -199,10 +199,15 @@ def install_ask_dipak_coaching_http(app: FastAPI, ctx: RouteContext) -> None:
         if not lessons:
             return {"enabled": True, "answer": None, "draft": False, "lesson_ids": []}
         actor = auth.resolved.actor
+        runtime = await auth.database.run_sync(
+            lambda db: mentor.choose(settings, db, question=command.question)
+        )
+        if runtime is None:
+            return {"enabled": True, "answer": None, "draft": False, "lesson_ids": []}
         try:
             result = await asyncio.to_thread(
                 mentor.reply,
-                features.from_settings(settings),
+                runtime,
                 tenant=workspace(auth),
                 person=actor.person_id,
                 question=command.question,

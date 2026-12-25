@@ -17,11 +17,14 @@ People (--tenant-id T):
     people resend-invite --email E                 the pending invite is revoked and a new one
                                                    sent (the app has no resend of its own)
     people set-role --person-id P --role ROLE      admin, manager, member, viewer or finance;
-                                                   never the owner's
+                                                   never an owner's
     people transfer-owner --person-id P            P owns; the owner becomes an admin; both
-                                                   are e-mailed
+                                                   are e-mailed. With several owners, or to
+                                                   add one, or for one to step down: action
+                                                   run --name people.transfer_owner,
+                                                   people.add_owner, people.owner_step_down
     people rename --person-id P --name NAME        the account's display name
-    people remove-member --person-id P             the membership ends (never the owner)
+    people remove-member --person-id P             the membership ends (never an owner)
     people taking-leads --person-id P --taking on|off
                                                    Team's "Taking new leads" switch: off, the
                                                    lead rules skip P (P's open leads stay)
@@ -689,10 +692,11 @@ async def _members(database: AsyncSession, tenant_id: UUID) -> dict[UUID, Member
 
 
 async def _owner(database: AsyncSession, tenant_id: UUID) -> Membership:
+    """The longest-standing active owner; an organisation may have several."""
     owners = [row for row in (await _members(database, tenant_id)).values() if row.role == "owner"]
-    if len(owners) != 1:
-        raise OrganisationCommandError("exactly one active owner required")
-    return owners[0]
+    if not owners:
+        raise OrganisationCommandError("an active owner is required")
+    return min(owners, key=lambda row: (row.created_at, str(row.person_id)))
 
 
 async def _member(ctx: Context, person_id: UUID) -> tuple[Person, Membership]:
@@ -874,7 +878,9 @@ async def people_set_role(ctx: Context) -> Result:
     _, target = await _member(ctx, args.person_id)
     before = {"role": target.role}
     if target.role == "owner":
-        raise OrganisationCommandError("the owner's role changes only by transfer-owner")
+        raise OrganisationCommandError(
+            "an owner's role changes only by transfer-owner or people.owner_step_down"
+        )
     if target.role == args.role:
         return {"status": f"already_{args.role}", "before": before, "after": before}
     await ctx.service.change_member_role(
@@ -893,8 +899,12 @@ async def people_transfer_owner(ctx: Context) -> Result:
     owner = await _owner(ctx.database, ctx.tenant_id)
     person, target = await _member(ctx, args.person_id)
     before = {"owner": str(owner.person_id), "person_role": target.role}
-    if owner.person_id == args.person_id:
+    if target.role == "owner":
         return {"status": "already_owner", "before": before, "after": before}
+    if sum(m.role == "owner" for m in (await _members(ctx.database, ctx.tenant_id)).values()) > 1:
+        raise OrganisationCommandError(
+            "several owners: run the action people.transfer_owner with from_person_id"
+        )
     if person.email_verified_at is None:
         raise OrganisationCommandError("the new owner needs a verified e-mail")
     await ctx.service.transfer_ownership(
@@ -929,7 +939,9 @@ async def people_remove_member(ctx: Context) -> Result:
     if target is None:
         return {"status": "already_absent", "before": None, "after": None}
     if target.role == "owner":
-        raise OrganisationCommandError("the owner is never removed; transfer-owner first")
+        raise OrganisationCommandError(
+            "an owner is never removed; transfer-owner or people.owner_step_down first"
+        )
     before = {"role": target.role, "status": "active"}
     await ctx.service.remove_member(
         ctx.tenant_id,
@@ -1039,7 +1051,10 @@ async def workspaces_show(ctx: Context) -> Result:
     roles: dict[str, int] = {}
     for row in members.values():
         roles[row.role] = roles.get(row.role, 0) + 1
-    owner = next((row.person_id for row in members.values() if row.role == "owner"), None)
+    owners = sorted(
+        (row for row in members.values() if row.role == "owner"),
+        key=lambda row: (row.created_at, str(row.person_id)),
+    )
     domains = await _domains(ctx.database, ctx.tenant_id)
     leads = {
         "on_desk": await _count_leads(ctx, Lead.archived_at.is_(None), Lead.binned_at.is_(None)),
@@ -1061,7 +1076,8 @@ async def workspaces_show(ctx: Context) -> Result:
             "slug": tenant.slug,
             "status": tenant.status,
             "created_at": tenant.created_at.isoformat(),
-            "owner_person_id": str(owner) if owner else None,
+            "owner_person_id": str(owners[0].person_id) if owners else None,
+            "owner_person_ids": [str(row.person_id) for row in owners],
             "members_by_role": dict(sorted(roles.items())),
             "pending_invites": len(
                 await active_pending_invites(ctx.database, tenant_id=ctx.tenant_id)

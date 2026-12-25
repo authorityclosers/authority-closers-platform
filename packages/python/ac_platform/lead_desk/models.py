@@ -1235,7 +1235,8 @@ class LeadSlaBreach(Base):
 
 
 class LeadDevice(Base):
-    """A seller's phone that gets lead alerts (0095). The token is the phone's FCM address."""
+    """A seller's phone that gets lead alerts (0095). The token is the phone's FCM address, or
+    an iPhone's own from Apple (0178, ``apns``)."""
 
     __tablename__ = "lead_desk_devices"
     __table_args__ = (
@@ -1245,7 +1246,7 @@ class LeadDevice(Base):
             name="fk_lead_desk_device_member",
         ),
         UniqueConstraint("tenant_id", "token_sha256", name="uq_lead_desk_device_token"),
-        CheckConstraint("platform IN ('android')", name="lead_desk_device_platform"),
+        CheckConstraint("platform IN ('android', 'ios')", name="lead_desk_device_platform"),
         CheckConstraint("length(token_sha256) = 64", name="lead_desk_device_digest"),
         Index("ix_lead_desk_device_person", "tenant_id", "person_id"),
     )

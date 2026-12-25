@@ -322,7 +322,7 @@ async def test_concurrent_apply_serializes_and_never_duplicates_effect(state):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("invalid", ["unregistered", "suspended", "no_owner", "two_owners"])
+@pytest.mark.parametrize("invalid", ["unregistered", "suspended", "no_owner"])
 async def test_invalid_organisation_state_is_refused(state, invalid):
     with Session(state.harness.engine) as db, db.begin():
         if invalid == "unregistered":
@@ -330,10 +330,8 @@ async def test_invalid_organisation_state_is_refused(state, invalid):
             db.add(Tenant(id=tenant_id, slug=f"unregistered-{tenant_id}", name="Fictional"))
         elif invalid == "suspended":
             db.get(Tenant, state.tenant).status = "suspended"
-        elif invalid == "no_owner":
-            db.get(Membership, (state.tenant, state.owner)).role = "member"
         else:
-            db.add(Membership(tenant_id=state.tenant, person_id=state.second, role="owner"))
+            db.get(Membership, (state.tenant, state.owner)).role = "member"
     before = counts(state)
     with pytest.raises(OrganisationCommandError):
         await tool._run(
@@ -342,6 +340,15 @@ async def test_invalid_organisation_state_is_refused(state, invalid):
             )
         )
     assert counts(state) == before
+
+
+@pytest.mark.asyncio
+async def test_a_second_owner_does_not_stop_the_tool(state):
+    with Session(state.harness.engine) as db, db.begin():
+        db.add(Membership(tenant_id=state.tenant, person_id=state.second, role="owner"))
+    members, *_ = counts(state)
+    await tool._run(arguments(state.tenant, [state.worker], apply=True))
+    assert counts(state)[0] == members + 1
 
 
 @pytest.mark.asyncio

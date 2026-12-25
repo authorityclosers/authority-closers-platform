@@ -415,6 +415,19 @@ def test_merge_moves_everything_refuses_production_without_a_snapshot_and_undoes
     assert after["emails"] == [(merged_email, "merge")]
     assert after["merged"] == ("suspended", keep)
 
+    # Meanwhile the kept person became an owner: the undo would end that membership, and with
+    # it perhaps the only owner, so it is refused and changes nothing.
+    def kept_role(role: str) -> None:
+        with Session(postgres_harness.engine) as database, database.begin():
+            database.get(Membership, (tenant_id, keep)).role = role  # type: ignore[union-attr]
+
+    kept_role("owner")
+    with pytest.raises(ActionError) as owns:
+        _run_async(go("admin.undo", {"run_id": applied["run_id"]}, apply=True, rid="u0"))
+    assert owns.value.status == 409 and owns.value.code == "kept_person_owns"
+    assert state() == after
+    kept_role("member")
+
     _run_async(go("admin.undo", {"run_id": applied["run_id"]}, apply=True, rid="u1"))
     undone = state()
     assert undone["lead"] == merged

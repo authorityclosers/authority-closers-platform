@@ -660,6 +660,45 @@ export async function readThread(
     : null;
 }
 
+/** What `GET /chats/news` says; null: nothing since `mark`. */
+export type ChatNews = {
+  mark: string;
+  /** Changes with the chat's newest messages, their words and ticks. */
+  chat?: string | null;
+  /** The chat's newest message. */
+  last?: string | null;
+  /** An answer that goes by itself is being written. */
+  ai: boolean;
+  /** The teammate at the keys. */
+  typing?: string | null;
+  /** Changes when a message came or went in any chat. */
+  list?: string | null;
+};
+
+export async function readNews(of: {
+  leadId?: string;
+  channel?: ChatChannel;
+  list: boolean;
+  mark?: string;
+  signal?: AbortSignal;
+}): Promise<ChatNews | null> {
+  const query = new URLSearchParams();
+  if (of.leadId && of.channel) {
+    query.set("lead", of.leadId);
+    query.set("channel", of.channel);
+  }
+  if (of.list) query.set("list", "true");
+  if (of.mark) query.set("mark", of.mark);
+  const news = await waCall<ChatNews | null>(`/chats/news?${query}`, {
+    signal: of.signal,
+  });
+  if (news === null) return null;
+  // Something else answered (a page, an older server): not news.
+  if (typeof news?.mark !== "string")
+    throw new LeadsError("No news here.", 404);
+  return news;
+}
+
 /** The messages before this one, oldest first, and whether there are more. */
 export async function readEarlier(
   leadId: string,

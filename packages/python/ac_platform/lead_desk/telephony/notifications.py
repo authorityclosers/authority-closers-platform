@@ -16,7 +16,7 @@ import httpx
 from sqlalchemy import delete, select
 
 from ac_platform.identity.models import Person
-from ac_platform.lead_desk import outbound
+from ac_platform.lead_desk import apns, outbound
 from ac_platform.lead_desk.models import LeadDevice
 from ac_platform.lead_desk.push import Fcm, config
 from ac_platform.lead_desk.telephony import ledger
@@ -27,6 +27,9 @@ SENT = "lead_desk.company_call.report_push_sent.v1"
 
 class ReportFcm(Fcm):
     async def report(self, client: httpx.AsyncClient, token: str, submission: UUID) -> str:
+        if apns.is_address(token):
+            data = {"type": "company_call_report", "sx_open": f"/analysis/calls/{submission}"}
+            return await apns.send(token, data)
         try:
             response = await client.post(
                 f"https://fcm.googleapis.com/v1/projects/{self.cfg.project_id}/messages:send",

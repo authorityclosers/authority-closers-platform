@@ -16,5 +16,15 @@ LABELS: Final[dict[str, str]] = {"gemini": "Google Gemini", "anthropic": "Anthro
 ON_THE_PRIVACY_PAGE: Final[tuple[str, ...]] = ("gemini", "anthropic")
 
 
+#: The same for Ask Dipak ("Ask Dipak's AI" on that page, and the iPhone app's question
+#: before the first message, ask-dipak/ai-consent.tsx). "anthropic" joins it in the change
+#: that writes its name in both places, never before.
+ASK_DIPAK_ON_THE_PRIVACY_PAGE: Final[tuple[str, ...]] = ("gemini",)
+
+
+def ask_dipak_named(company: str) -> bool:
+    return company in ASK_DIPAK_ON_THE_PRIVACY_PAGE
+
+
 def named(company: str) -> bool:
     return company in ON_THE_PRIVACY_PAGE

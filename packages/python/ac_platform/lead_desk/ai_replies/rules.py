@@ -21,10 +21,13 @@ Settings are data per organisation (``ai_replies`` in its Lead Desk settings).
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Final, Literal
+from datetime import date, datetime
+from typing import Any, Final, Literal, get_args
 
+from ac_platform.ask_dipak.founders_brain_match import fit
+from ac_platform.lead_desk import hours as work_hours
 from ac_platform.lead_desk.ai_replies import intent
 from ac_platform.lead_desk.company_profile import told
 
@@ -32,6 +35,11 @@ Mode = Literal["off", "suggest", "auto"]
 # How far the AI may go: it only answers, or it leads the chat to the next step (``closing``).
 Reach = Literal["answers", "leads"]
 REACHES: Final[tuple[Reach, ...]] = ("answers", "leads")
+# What a good chat leads to, where the company chose it (else its trade's own, ``closing``).
+NextStep = Literal["", "visit", "survey", "demo", "call"]
+PlaceKind = Literal["", "here", "we_come", "online"]
+# What the AI may say of the things to send, once somebody said yes to it.
+Tell = Literal["hours", "place"]
 Reason = Literal[
     "opt_out",
     "not_interested",
@@ -59,6 +67,10 @@ MAX_TEXT: Final[int] = 4000
 REPLY_LIMIT: Final[int] = 700
 # What a company can choose: after how many minutes the AI answers again by itself.
 BACK_AFTER: Final[tuple[int, ...]] = (1, 2, 5, 10, 15, 30, 60)
+MAX_AREAS: Final[int] = 200
+# Questions the company keeps for a person.
+MAX_PERSON: Final[int] = 30
+PERSON_LIMIT: Final[int] = 160
 
 _PHONE: Final[re.Pattern[str]] = re.compile(r"\+?\d[\d\s-]{7,}\d")
 _EMAIL: Final[re.Pattern[str]] = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
@@ -107,6 +119,14 @@ class Settings:
     back_in: int = 5
     back_out: int = 1
     reach: Reach = "answers"
+    next_step: NextStep = ""
+    tells: tuple[Tell, ...] = ()
+    place_kind: PlaceKind = ""
+    areas: str = ""
+    asks_person: tuple[str, ...] = ()
+    # Read each time from the work hours and the things to send, never saved with these.
+    open_words: str = ""
+    place_words: str = ""
 
     @property
     def leads(self) -> bool:
@@ -128,6 +148,8 @@ class Settings:
         parts = [
             f"Business: {self.business_name}" if self.business_name else "",
             f"Kind of business: {self.trade}" if self.trade else "",
+            f"Open: {self.open_words}" if self.open_words else "",
+            f"Place: {self.place_words}" if self.place_words else "",
             f"About: {self.about}" if self.about else "",
             f"Products and services: {self.offerings}" if self.offerings else "",
             *(f"Q: {q}\nA: {a}" for q, a in self.faqs),
@@ -136,13 +158,20 @@ class Settings:
         return "\n\n".join(part for part in parts if part)[: MAX_TEXT * 4]
 
 
-def read(config: Mapping[str, Any]) -> Settings:
+def read(config: Mapping[str, Any], today: date | None = None) -> Settings:
     raw = config.get(KEY)
     value: Mapping[str, Any] = raw if isinstance(raw, Mapping) else {}
     mode = value.get("mode")
     channels = value.get("channels")
     found = value.get("faqs")
     faqs: list[Any] = found if isinstance(found, list) else []
+    told_now = value.get("tells")
+    tells = tuple(one for one in get_args(Tell) if isinstance(told_now, list) and one in told_now)
+    raw_kind, raw_step = value.get("place_kind"), value.get("next_step")
+    kind: PlaceKind = next((one for one in get_args(PlaceKind) if one == raw_kind), "")
+    step: NextStep = next((one for one in get_args(NextStep) if one == raw_step), "")
+    areas = one_line(value.get("areas"))[:MAX_AREAS]
+    kept = value.get("asks_person")
     return Settings(
         mode=mode if mode in ("off", "suggest", "auto") else "suggest",
         channels=tuple(c for c in channels if c in CHANNELS)
@@ -162,7 +191,64 @@ def read(config: Mapping[str, Any]) -> Settings:
         back_in=_minutes(value.get("back_in"), 5),
         back_out=_minutes(value.get("back_out"), 1),
         reach="leads" if value.get("reach") == "leads" else "answers",
+        next_step=step,
+        tells=tells,
+        place_kind=kind,
+        areas=areas,
+        asks_person=tuple(
+            said
+            for one in (kept if isinstance(kept, list) else [])[:MAX_PERSON]
+            if isinstance(one, str) and (said := one_line(one)[:PERSON_LIMIT])
+        ),
+        open_words=opening(config, today or datetime.now(work_hours.IST).date())
+        if "hours" in tells
+        else "",
+        place_words=whereabouts(config, kind, areas) if "place" in tells else "",
     )
+
+
+def one_line(value: Any) -> str:
+    """Words as data: on one line, without the marks that end the facts."""
+    return " ".join(re.sub(r"[<>\x00-\x1f]+", " ", str(value or "")).split())
+
+
+def _thing(config: Mapping[str, Any], thing_id: str) -> Mapping[str, Any]:
+    """One of the things to send as it is kept (``whatsapp.things`` has the shelf); nothing of
+    one that was put away."""
+    raw = config.get("things")
+    for one in raw if isinstance(raw, list) else []:
+        if isinstance(one, Mapping) and one.get("id") == thing_id:
+            return {"off": True} if one.get("off") is True else one
+    return {}
+
+
+def opening(config: Mapping[str, Any], today: date) -> str:
+    """The opening hours in one line: the company's own words, else its work hours."""
+    mine = _thing(config, "hours")
+    if mine.get("off"):
+        return ""
+    words = str(mine.get("text") or "")
+    if words:
+        hours = work_hours.parse(config)
+        closed = work_hours.closed_rows(hours, today) if hours is not None else []
+        rows = [*words.splitlines(), *closed]
+    else:
+        rows = work_hours.customer_words(config, today).splitlines()
+    rows = [row for one in rows if (row := one_line(one)) and row != "We are open:"]
+    return ". ".join(row.rstrip(".") for row in rows)[:800]
+
+
+def whereabouts(config: Mapping[str, Any], kind: Any, areas: str) -> str:
+    """Where customers find the company, in one line."""
+    if kind == "online":
+        return "We work online only."
+    if kind == "we_come":
+        return f"We come to the customer. Areas: {areas}" if areas else "We come to the customer."
+    mine = _thing(config, "place").get("place")
+    if kind != "here" or not isinstance(mine, Mapping):
+        return ""
+    parts = (one_line(mine.get("address")), one_line(mine.get("link")))
+    return " ".join(part for part in parts if part)[:800]
 
 
 def _trade(config: Mapping[str, Any]) -> str:
@@ -186,6 +272,14 @@ def _minutes(value: Any, usual: int) -> int:
 
 
 def as_config(settings: Settings) -> dict[str, Any]:
+    # Nobody taught these yet: they stay out, as in every company from before.
+    taught = {
+        "next_step": settings.next_step,
+        "tells": list(settings.tells),
+        "place_kind": settings.place_kind,
+        "areas": settings.areas,
+        "asks_person": list(settings.asks_person),
+    }
     return {
         "mode": settings.mode,
         "channels": list(settings.channels),
@@ -198,6 +292,7 @@ def as_config(settings: Settings) -> dict[str, Any]:
         "back_in": settings.back_in,
         "back_out": settings.back_out,
         "reach": settings.reach,
+        **{key: value for key, value in taught.items() if value},
     }
 
 
@@ -231,6 +326,18 @@ def for_a_person(text: str | None) -> Reason | None:
     return "papers" if intent.gives_papers(text) else None
 
 
+def for_this_person(text: str, questions: Sequence[str]) -> bool:
+    """They ask, also among other things, what the company keeps for a person."""
+    if not questions:
+        return False
+    asked = {text, *(part for part in re.split(r"(?<=[?!\u0964\n])|(?<=[a-z]\.)\s", text) if part)}
+    return any(
+        (found := fit(part.strip(), question, own=True)) is not None and found.alone
+        for part in asked
+        for question in questions
+    )
+
+
 def before(text: str | None, settings: Settings, *, window_open: bool) -> Before:
     if not text or not text.strip():
         return Before(False, "not_text")
@@ -246,6 +353,8 @@ def before(text: str | None, settings: Settings, *, window_open: bool) -> Before
         return Before(False, why)
     if intent.bargains(text):
         return Before(False, "discount")
+    if for_this_person(text, settings.asks_person):
+        return Before(False, "unsure")
     # The other half of "Price for 6 people? And a demo?" can be answered.
     if not settings.quote_prices and intent.asks_price(text) and not intent.asks_more(text):
         return Before(False, "price")
@@ -291,6 +400,19 @@ class After:
     offer: Any = None
 
 
+# "example.in", as people write their website.
+_SITE: Final[re.Pattern[str]] = re.compile(
+    r"(?<![\w@.-])(?:[\w-]+\.)+(?:com|in|org|net|co|io|app|shop|store|biz|info)(?:/[^\s<>\"]*)?(?![\w@])",
+    re.IGNORECASE,
+)
+
+
+def _bare(link: str) -> str:
+    """The same address however it is written: with or without https, www or a last slash."""
+    link = link.casefold().rstrip(".,;:!?)*_\"'")
+    return re.sub(r"^(?:https?://)?(?:www\.)?", "", link).rstrip("/")
+
+
 def after(
     reply: str | None,
     settings: Settings,
@@ -298,9 +420,11 @@ def after(
     model_handoff: bool,
     model_reason: str | None,
     by_person: bool = False,
+    links: Iterable[str] = (),
 ) -> After:
     """The model's draft, checked: a hand-off it asked for, or anything it shouldn't say.
-    ``by_person``: a person reads and sends it, so nobody else has to confirm a time."""
+    ``by_person``: a person reads and sends it, so nobody else has to confirm a time.
+    ``links``: what the company has ready to send may be written out too."""
     if model_handoff:
         reason: Reason = (
             model_reason  # type: ignore[assignment]
@@ -332,10 +456,15 @@ def after(
     for match in _PHONE.finditer(text):
         if re.sub(r"\D", "", match.group(0)) not in known_digits:
             notes.append("gives a phone number you didn't write down")
-    for pattern, what in ((_EMAIL, "an email"), (_LINK, "a link")):
-        for match in pattern.finditer(text):
-            if match.group(0).casefold().rstrip(".,") not in known.casefold():
-                notes.append(f"gives {what} you didn't write down")
+    if any(
+        match.group(0).casefold().rstrip(".,") not in known.casefold()
+        for match in _EMAIL.finditer(text)
+    ):
+        notes.append("gives an email you didn't write down")
+    ours = {_bare(match.group(0)) for match in _LINK.finditer(" ".join((known, *links)))}
+    ours |= {_bare(match.group(0)) for match in _SITE.finditer(known)}
+    if any(_bare(match.group(0)) not in ours for match in _LINK.finditer(text)):
+        notes.append("gives a link you didn't write down")
     if notes:
         return After(False, reason="blocked_reply", notes=sorted(set(notes)))
     return After(True, reply=text)

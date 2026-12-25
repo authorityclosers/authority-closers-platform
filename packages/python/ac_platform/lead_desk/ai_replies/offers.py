@@ -2,16 +2,17 @@
 
 The model picks by id from a short list; the program checks each id against the shelf
 (``whatsapp/things.py``) and puts the message together. It never writes a button, a link or a file
-name itself. "Yes" the program adds, under a question that a plain yes answers. Nothing here is
-sent: a person reads the words, sees the thing and the buttons, and sends them. An answer that
-goes by itself carries none.
+name itself. "Yes" the program adds, under a question that a plain yes answers. A person reads
+the words, sees the thing and the buttons, and sends them. An answer that goes by itself carries
+one thing at most, when they asked for it (``fits``), and no buttons.
 """
 
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Final
 
 from ac_platform.lead_desk.ai_replies import holding, intent
@@ -47,6 +48,18 @@ RULE: Final = "\n".join(
         '"call" for a call back, never the one in "send"; leave it empty when nothing fits.',
     )
 )
+# The same where nobody reads it before it goes: one thing, and no buttons.
+RULE_ALONE: Final = "\n".join(
+    (
+        "",
+        "15. One thing can go along with your reply. Things ready to send, by id:",
+        "{things}",
+        "When they ask for one of them, or for details, photos or a video that one of them holds, "
+        'put its id in "send", say in a few words that it is here, and still give the facts that '
+        'matter; else leave "send" empty. Never say that you send or attach anything else.',
+    )
+)
+SHAPE_ALONE: Final = ', "send": "<id or empty>"'
 # How a model says "no thing" when it doesn't leave the place empty.
 NOTHING: Final = frozenset({"", "empty", "none", "null"})
 SHAPE: Final = ', "send": "<id or empty>", "buttons": ["<id>"]'
@@ -71,12 +84,43 @@ class Shown:
     buttons: tuple[things.Option, ...]
 
 
-def rule(shelf: things.Shelf | None) -> str:
+_TELLS_PRICE: Final = re.compile(
+    r"(?<!\S)(?:tariffs?|packages?|payment|emi|bha?av|dar ?patrak|kimmat|दर ?पत्रक|"
+    r"पॅकेज|पैकेज|पेमेंट)(?!\S)"
+)
+
+
+def priced(thing: things.Thing) -> bool:
+    """It tells what something costs: by its name, the name of its file, or an amount in the
+    words that go with it. What stands inside a file nobody reads here."""
+    if thing.id == "price_list":
+        return True
+    names = [thing.name, thing.media.filename or "" if thing.media is not None else ""]
+    if any(
+        intent.asks_price(name) or _TELLS_PRICE.search(" ".join(intent.clauses(name)))
+        for name in names
+    ):
+        return True
+    return bool(intent.money(f"{thing.text}\n{thing.words}"))
+
+
+def alone(shelf: things.Shelf | None, *, prices: bool) -> things.Shelf | None:
+    """What may go along with an answer nobody reads first: a price list, or what is called one,
+    only where prices may be given."""
+    if shelf is None:
+        return None
+    return replace(
+        shelf,
+        things=tuple(one for one in shelf.offered if prices or not priced(one)),
+    )
+
+
+def rule(shelf: things.Shelf | None, *, by_person: bool = True) -> str:
     """The rule the model gets, with the names of what is ready; nothing where nothing is."""
     if shelf is None or not shelf.offered:
         return ""
     names = (f"- {one.id}: {json.dumps(one.name, ensure_ascii=False)}" for one in shelf.offered)
-    return RULE.format(things="\n".join(names))
+    return (RULE if by_person else RULE_ALONE).format(things="\n".join(names))
 
 
 def chosen(send: Any, buttons: Any, shelf: things.Shelf | None) -> Offer | None:

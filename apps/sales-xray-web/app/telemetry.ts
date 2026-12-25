@@ -1072,7 +1072,7 @@ const STATIC_ROUTES = new Set([
   "/welcome",
 ]);
 const ROUTE_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
-  [/^\/analysis\/calls\/[^/]+$/, "/analysis/calls/[callId]"],
+  [/^\/analysis\/calls\/[^/]+(?:\/story)?$/, "/analysis/calls/[callId]"],
   [/^\/prospects\/[^/]+$/, "/prospects/[prospectId]"],
   [/^\/organisation\/people\/[^/]+$/, "/organisation/people/[personId]"],
   // A screen inside a section (an app in Connected apps) counts as its section.

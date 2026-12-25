@@ -184,7 +184,7 @@ it("names what the phone knows is wrong right after the call, with its one butto
     const links = [...host.querySelectorAll("a,button")];
     expect(links.map((item) => item.textContent)).toEqual(["Open report"]);
     expect(links[0].getAttribute("href")).toMatch(
-      /\/calls\/00000000-0000-4000-8000-000000000001$/,
+      /\/calls\/00000000-0000-4000-8000-000000000001\/story$/,
     );
   } finally {
     await act(async () => root.unmount());

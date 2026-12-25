@@ -194,18 +194,18 @@ it("says what is deleted, and deletes only once DELETE is typed", async () => {
   expect(assign).toHaveBeenCalledWith("/account-closed");
 });
 
-it("asks for a new owner first when the person's organisation has other members", async () => {
+it("asks for another owner first when the person's organisation has other members", async () => {
   preview = {
     ...ready,
     transfer_first: [{ id: "o2", name: "Bright Team", other_members: 3 }],
   };
   const region = await openDelete();
-  expect(region.textContent).toContain("First, choose a new owner");
+  expect(region.textContent).toContain("First, make someone an owner");
   expect(region.textContent).toContain("Bright Team");
   expect(region.textContent).toContain("3 other members");
   expect(
     region.querySelector('a[href="/organisation"]')?.textContent,
-  ).toContain("Choose a new owner");
+  ).toContain("Make someone an owner");
   expect(region.querySelector("input")).toBeNull();
   expect(buttonNamed(region, "Delete my account")).toBeUndefined();
 });

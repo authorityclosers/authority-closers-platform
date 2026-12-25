@@ -150,7 +150,7 @@ them. Compose forwards them to the API only. Contract:
 
 | Secret                   | Constraint                                                                                                                                                                                             |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `AC_PULSE_ISSUER`        | that environment's Pulse address, no trailing slash (production `https://app.vitalsos.ai`, the Vitals OS app, also the default when unset there); not secret                                                                                      |
+| `AC_PULSE_ISSUER`        | that environment's Pulse address, no trailing slash (production `https://app.vitalsos.ai`, the Vitals OS app, also the default when unset there); not secret                                           |
 | `AC_PULSE_CLIENT_ID`     | the client ID of that environment's Sales Xray app on Pulse (Settings → Developer apps); redirect URIs `<Sales Xray URL>/v1/auth/pulse/callback` and `<Sales Xray URL>/v1/integrations/pulse/callback` |
 | `AC_PULSE_CLIENT_SECRET` | that app's client secret                                                                                                                                                                               |
 | `AC_PULSE_SEAL_KEY`      | independent 32-byte url-safe base64 key that seals stored Pulse tokens and webhook secrets; without it the API falls back to `AC_INTEGRATIONS_SEAL_KEY`                                                |
@@ -271,3 +271,19 @@ API only.
 
 Each environment keeps its own values; never copy a production value into staging
 or dev.
+
+### The same alerts on an iPhone (optional, off)
+
+Straight through Apple's push service (`lead_desk/apns.py`). Off until the switch is
+`true`, the three key settings exist, the devices table takes an iPhone (a migration) and
+the `h2` package is installed (Apple speaks HTTP/2 only). Compose forwards them to the API
+only.
+
+| Setting               | Constraint                                                               |
+| --------------------- | ------------------------------------------------------------------------ |
+| `AC_APNS_ENABLED`     | `true` turns it on; anything else is off                                 |
+| `AC_APNS_TEAM_ID`     | the Apple developer team's ID                                            |
+| `AC_APNS_KEY_ID`      | the push key's ID                                                        |
+| `AC_APNS_PRIVATE_KEY` | the push key (`.p8`), as text or base64, never shown                     |
+| `AC_APNS_TOPIC`       | the app's bundle ID; empty means the App Store app                       |
+| `AC_APNS_SANDBOX`     | `true` only for an app built from Xcode; TestFlight and the store: empty |

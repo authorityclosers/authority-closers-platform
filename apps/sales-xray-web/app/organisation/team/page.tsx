@@ -1,6 +1,6 @@
-import { TeamRoute } from "./team-page";
+import { TeamSteps } from "../steps/team-steps";
 
-/** The team's day, for whoever leads it. */
+/** The team: everyone on their step, their day, and every screen about them. */
 export default function Page() {
-  return <TeamRoute />;
+  return <TeamSteps />;
 }

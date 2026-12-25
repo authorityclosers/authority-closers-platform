@@ -35,6 +35,7 @@ from ac_platform.identity.account_deletion import (
 )
 from ac_platform.identity.sign_in_methods import FRESH_SIGN_IN, session_is_fresh
 from ac_platform.kernel.errors import DomainError
+from ac_platform.organisations.owners_email import enqueue_owners_emails
 
 ORDER = 1266
 PRIVATE = {"Cache-Control": "private, no-store", "Vary": "Cookie"}
@@ -43,7 +44,7 @@ WORDS = {
     "fresh_sign_in": "For your safety, sign in again, then delete your account within 10 minutes.",
     "staff": "This account has staff access. Ask the owner to close it.",
     "transfer_ownership_first": (
-        "Make someone else the owner of your organisation first, so your team keeps it."
+        "Make someone else an owner of your organisation first, so your team keeps it."
     ),
 }
 
@@ -128,7 +129,7 @@ def install(app: FastAPI, ctx: RouteContext) -> None:
             now = datetime.now(UTC)
             if not await session_is_fresh(auth.database, actor.session_id, now):
                 raise refuse(403, "fresh_sign_in")
-            check = await deletion_check(auth.database, actor.person_id)
+            check = await deletion_check(auth.database, actor.person_id, lock=True)
             if check.staff:
                 raise refuse(403, "staff")
             if check.transfer_first:
@@ -138,6 +139,10 @@ def install(app: FastAPI, ctx: RouteContext) -> None:
                     organisations=_organisations(check)["transfer_first"],
                 )
             reason = (body.reason or "").strip() or None
+            told = {
+                str(organisation): [str(owner) for owner in owners]
+                for organisation, owners in check.remaining_owners
+            }
             request_row, revoked = await auth.identity.close_account(
                 auth.token, reason=reason, now=now
             )
@@ -158,6 +163,7 @@ def install(app: FastAPI, ctx: RouteContext) -> None:
                         request.scope,
                         trusted_proxy_addresses=settings.rate_limit_trusted_proxy_addresses,
                     ),
+                    **({"owners_told": told} if told else {}),
                 },
                 reason=(
                     "The person asked in Settings for their account to be deleted, "
@@ -166,6 +172,8 @@ def install(app: FastAPI, ctx: RouteContext) -> None:
                 now=now,
             )
             await enqueue_account_closed_emails(auth.database, event)
+            for organisation, owners in check.remaining_owners:
+                await enqueue_owners_emails(auth.database, event, organisation, owners)
         _delete_session_cookie(response, settings)
         return {"closed": True, "requested_at": request_row.requested_at.isoformat()}
 

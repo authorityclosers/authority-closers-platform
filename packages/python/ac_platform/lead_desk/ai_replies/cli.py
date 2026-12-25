@@ -218,6 +218,27 @@ async def thinking_pass(
     return lines
 
 
+# A queued reply is seen this soon; the whole pass (switch, spend, budget) keeps its interval.
+LOOK_EVERY: Final[float] = 0.5
+
+
+async def until_asked(sessions: async_sessionmaker[AsyncSession], interval: float) -> bool:
+    """Wait for the next pass: ``interval`` seconds, or only until a reply is queued (True).
+    One small look at a time; a database that doesn't answer is the pass's to report."""
+    loop = asyncio.get_running_loop()
+    end = loop.time() + interval
+    while (left := end - loop.time()) > 0:
+        await asyncio.sleep(min(LOOK_EVERY, left))
+        async with sessions() as db:
+            if await db.scalar(
+                select(LeadAiReply.id)
+                .where(LeadAiReply.outcome == "queued", LeadAiReply.reason.is_(None))
+                .limit(1)
+            ):
+                return True
+    return False
+
+
 async def _wait_for_budget(
     db: AsyncSession, config: dict[str, Any], now: datetime
 ) -> dict[str, Any]:
@@ -385,7 +406,11 @@ async def _run(
                 said = stops
                 if not arguments.loop:
                     return 0
-                await asyncio.sleep(arguments.interval)
+                if stops:
+                    # Off or at the cap: what is queued stays so, no reason to hurry.
+                    await asyncio.sleep(arguments.interval)
+                else:
+                    await until_asked(sessions, arguments.interval)
     finally:
         await database.dispose()
 

@@ -10,6 +10,7 @@ import {
 import Link from "next/link";
 
 import type { LibrarySubmission } from "../../acquisition-client";
+import { storyPath } from "../../analysis-routes";
 import { displayName } from "../../display-name";
 import { readAvailability } from "../../leads/leave-client";
 import { firstName } from "../../leads/leads-client";
@@ -46,7 +47,7 @@ const reportName = (call: LibrarySubmission) =>
 const duration = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
-const reportUrl = (call: LibrarySubmission) => `/analysis/calls/${call.id}`;
+const reportUrl = (call: LibrarySubmission) => storyPath(call.id);
 
 export function useReadyReports(team: boolean) {
   const scope = team ? "team" : "mine";

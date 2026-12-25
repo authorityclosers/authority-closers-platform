@@ -146,6 +146,7 @@ class GeminiRuntime(features.Runtime):
         request: Request,
         check: Any,
         ceiling_usd: Decimal | None = None,
+        prefer: str | None = None,
     ) -> Any:
         self.launcher()
         if feature != "ask_dipak":
@@ -354,7 +355,7 @@ def provider_child(payload: bytes, preview: Callable[[str], None] | None = None)
             request.model != MODEL
             or request.tools
             or request.schema
-            or not 0 < request.max_tokens <= 1024
+            or not 0 < request.max_tokens <= 2048
         ):
             raise Failure("route_plan_mismatch")
         adapter = GeminiAdapter(Connection("server-gemini", "gemini", features_base(), secrets[0]))

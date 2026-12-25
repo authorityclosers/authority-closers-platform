@@ -23,9 +23,15 @@ export const STATES = {
   filters: "The filters, with the Bin",
   open: "An open chat inside 24 hours, with a quick reply",
   ai: "AI is answering: one tap takes the chat over",
+  writes: "AI is typing",
+  lands: "AI is typing, and its answer takes the bubble's place",
+  types: "A teammate is typing",
   mine: "You are answering: one tap gives it back to AI",
+  theirs: "A teammate answers",
+  holds: "A teammate writes in this chat now: the box says so",
   back: "AI comes back by itself: one tap keeps the chat",
   waits: "A price waits for you, with a line ready to send",
+  unsure: "AI didn't know it: teach it, or answer",
   ready: "AI's draft stands ready in the box",
   asked: "They want a call tomorrow: one tap makes it",
   owed: "We promised to write back, and their call stays",
@@ -79,7 +85,12 @@ function aiOf(now: number, state: ChatState | null): Row | null {
     new Date(now - minutes * MINUTE).toISOString();
   const turn: Partial<Record<ChatState, Row>> = {
     ai: { who: "ai", state: "ai" },
+    writes: { who: "ai", state: "ai" },
+    lands: { who: "ai", state: "ai" },
+    types: { who: "person", state: "person", newestId: "m2" },
     mine: { who: "person", state: "quiet", why: "took_over" },
+    theirs: { who: "person", state: "quiet", name: "Ravi Sample" },
+    holds: { who: "ai", state: "ai", writing: "Ravi Sample" },
     back: {
       who: "person",
       state: "person",
@@ -88,6 +99,7 @@ function aiOf(now: number, state: ChatState | null): Row | null {
       newestId: "m2",
     },
     waits: { ...waits("price"), waitingSince: ago(12) },
+    unsure: { ...waits("unsure"), waitingSince: ago(12) },
     ready: { ...waits("reply"), waitingSince: ago(3) },
     asked: { ...waits("reply"), waitingSince: ago(3) },
     owed: { who: "person", state: "person", newestId: null },
@@ -116,6 +128,7 @@ function aiOf(now: number, state: ChatState | null): Row | null {
       : "auto",
     ready: true,
     available: true,
+    canTeach: true,
     handoffs: [],
     turns: { whatsapp: turn[state] },
     readyNow: draft ? { whatsapp: draft } : {},
@@ -298,6 +311,23 @@ const QUICK = [
   },
 ];
 
+const LANDS_AFTER = 5000;
+const began = Date.now();
+const landed = (now: number) => now - began > LANDS_AFTER;
+
+/** "Anything new?" (live.ts). */
+function newsOf(now: number, state: ChatState | null): Row {
+  const there = state === "lands" && landed(now);
+  return {
+    mark: `${state}:${there}`,
+    chat: String(there),
+    last: there ? "m3" : "m2",
+    ai: state === "writes" || (state === "lands" && !there),
+    typing: state === "types" ? "Meera" : null,
+    list: "same",
+  };
+}
+
 function messages(now: number, state: ChatState | null): Row[] {
   const closed = [
     "closed",
@@ -337,6 +367,15 @@ function messages(now: number, state: ChatState | null): Row[] {
     say("m0", "in", "Hi, I saw your ad for the Baner flats", 40),
     say("m1", "out", "Hello Asha, thanks for writing. 2 BHK or 3 BHK?", 36),
     say("m2", "in", "2 BHK. Is it still free this weekend?", 5),
+    ...(state === "lands" && landed(now)
+      ? [
+          say("m3", "out", "Yes, Sunday at 11 is free. Shall I book it?", 0, {
+            status: "delivered",
+            by: "AI",
+            at: new Date(began + LANDS_AFTER).toISOString(),
+          }),
+        ]
+      : []),
     ...(state === "unread"
       ? [
           say("m3", "in", "We are four people", 4.5),
@@ -496,6 +535,7 @@ export function answers(
 ): unknown {
   if (path === "/v1/lead-desk/chats")
     return { threads: threads(now, state), sla: { on: true, minutes: 15 } };
+  if (path === "/v1/lead-desk/chats/news") return newsOf(now, state);
   if (path === "/v1/lead-desk/me")
     return {
       person_id: OWNER,

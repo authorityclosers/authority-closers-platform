@@ -31,6 +31,7 @@ from ac_platform.kernel.errors import (
     ResourceNotFound,
 )
 from ac_platform.organisations.invitations import active_pending_invites
+from ac_platform.organisations.owners import active_owners, usable_owners
 from ac_platform.organisations.service import OrganisationService
 from ac_platform.tenancy.models import Membership, OrganisationInvite, Tenant
 
@@ -97,10 +98,13 @@ async def member(ctx: Ctx, person_id: UUID) -> tuple[Person, Membership]:
 
 
 async def owner_of(ctx: Ctx, tenant_id: UUID) -> Membership:
-    owners = [m for m in (await members(ctx, tenant_id)).values() if m.role == "owner"]
-    if len(owners) != 1:
-        raise ActionError(409, "owner_unclear", "This organisation needs exactly one owner.")
-    return owners[0]
+    """An owner to read or act as: the longest-standing one who can still sign in, always the
+    same one while nothing changes. A change of owners names the person instead."""
+    people = await members(ctx, tenant_id)
+    owners = [*await usable_owners(ctx.db, tenant_id), *await active_owners(ctx.db, tenant_id)]
+    if not owners:
+        raise ActionError(409, "no_owner", "This organisation has no active owner.")
+    return people[owners[0]]
 
 
 async def open_leads(ctx: Ctx, tenant_id: UUID, person_id: UUID) -> int:
@@ -463,14 +467,16 @@ class RoleInput(TenantInput):
     tier="org_admin",
     org_scope="team:manage",
     example={"tenant_id": EXAMPLE_TENANT, "person_id": EXAMPLE_PERSON, "role": "manager"},
-    notes="Never the owner's role (use people.transfer_owner).",
+    notes="Never an owner's role (use people.owner_step_down or people.transfer_owner).",
 )
 async def people_set_role(ctx: Ctx, data: RoleInput) -> Outcome:
     assert ctx.tenant_id is not None
     person, target = await member(ctx, data.person_id)
     before = {"role": target.role}
     if target.role == "owner":
-        raise ActionError(409, "owner_role", "The owner's role changes only by transfer_owner.")
+        raise ActionError(
+            409, "owner_role", "An owner's role changes only by owner_step_down or transfer_owner."
+        )
     if target.role == data.role:
         return Outcome(before=before, after=before, summary="No change", changed=False)
     await domain(
@@ -509,13 +515,15 @@ async def people_set_role(ctx: Ctx, data: RoleInput) -> Outcome:
     org_scope="team:manage",
     destructive=True,
     example={"tenant_id": EXAMPLE_TENANT, "person_id": EXAMPLE_PERSON},
-    notes="Never the owner. Their leads stay where they are; reassign them with leads tools.",
+    notes="Never an owner. Their leads stay where they are; reassign them with leads tools.",
 )
 async def people_remove(ctx: Ctx, data: PersonInput) -> Outcome:
     assert ctx.tenant_id is not None
     person, target = await member(ctx, data.person_id)
     if target.role == "owner":
-        raise ActionError(409, "owner_role", "The owner is never removed; transfer_owner first.")
+        raise ActionError(
+            409, "owner_role", "An owner is never removed; use owner_step_down or transfer_owner."
+        )
     before = {
         "role": target.role,
         "status": "active",
@@ -550,28 +558,47 @@ async def people_remove(ctx: Ctx, data: PersonInput) -> Outcome:
     )
 
 
+class TransferInput(PersonInput):
+    from_person_id: UUID | None = Field(
+        default=None,
+        description="Whose ownership moves; needed only when there are several owners.",
+    )
+
+
 @action(
     "people.transfer_owner",
     area=AREA,
     covers=("people.transfer_owner",),
-    title="Make another member the owner (the owner becomes an admin)",
-    input=PersonInput,
+    title="Move one ownership to another member (that owner becomes an admin)",
+    input=TransferInput,
     writes=True,
     tier="org_admin",
     org_scope="team:manage",
     example={"tenant_id": EXAMPLE_TENANT, "person_id": EXAMPLE_PERSON},
-    notes="An organisation's key may do this only when its owner holds it. Both people are "
-    "e-mailed, as in the app.",
+    notes="An organisation's key may do this only when an owner holds it, and then moves that "
+    "owner's own ownership. Further owners stay. Every owner is e-mailed, as in the app.",
 )
-async def people_transfer_owner(ctx: Ctx, data: PersonInput) -> Outcome:
+async def people_transfer_owner(ctx: Ctx, data: TransferInput) -> Outcome:
     assert ctx.tenant_id is not None
-    if ctx.caller.tier == "org_admin" and not ctx.caller.is_owner:
-        raise ActionError(403, "owner_only", "Only the owner's key may move ownership.")
-    owner = await owner_of(ctx, ctx.tenant_id)
+    if ctx.caller.tier == "org_admin":
+        if not ctx.caller.is_owner:
+            raise ActionError(403, "owner_only", "Only an owner's key may move ownership.")
+        if data.from_person_id not in {None, ctx.caller.person_id}:
+            raise ActionError(403, "own_only", "An owner gives away only their own ownership.")
+        giving = ctx.caller.person_id
+    else:
+        owners = await active_owners(ctx.db, ctx.tenant_id)
+        if not owners:
+            raise ActionError(409, "no_owner", "This organisation has no active owner.")
+        if data.from_person_id is None and len(owners) > 1:
+            raise ActionError(409, "owner_unclear", "Several owners: name one with from_person_id.")
+        giving = data.from_person_id or owners[0]
+        if giving not in owners:
+            raise ActionError(404, "not_an_owner", "from_person_id is not an owner here.")
     person, target = await member(ctx, data.person_id)
-    before = {"owner": str(owner.person_id), "new_owner_role": target.role}
-    if owner.person_id == data.person_id:
-        return Outcome(before=before, after=before, summary="Already the owner", changed=False)
+    before = {"owner": str(giving), "new_owner_role": target.role}
+    if target.role == "owner":
+        return Outcome(before=before, after=before, summary="Already an owner", changed=False)
     if person.email_verified_at is None:
         raise ActionError(422, "unverified", "The new owner needs a verified e-mail.")
     await domain(
@@ -581,17 +608,100 @@ async def people_transfer_owner(ctx: Ctx, data: PersonInput) -> Outcome:
             ctx.command_id,
             actor_person_id=ctx.caller.person_id,
             operator_reference=ctx.operator_reference,
+            from_person_id=giving,
         )
     )
     return Outcome(
         before=before,
         after={"owner": str(data.person_id), "former_owner_role": "admin"},
-        summary=f"{person.display_name} now owns the organisation",
+        summary=f"{person.display_name} is now an owner",
         undo={
             "action": "people.transfer_owner",
-            "input": {"tenant_id": str(ctx.tenant_id), "person_id": str(owner.person_id)},
+            "input": {
+                "tenant_id": str(ctx.tenant_id),
+                "person_id": str(giving),
+                "from_person_id": str(data.person_id),
+            },
         },
         undo_note="Undo moves ownership back; the other person then stays an admin.",
+    )
+
+
+@action(
+    "people.add_owner",
+    area=AREA,
+    covers=("people.add_owner",),
+    title="Make another member an owner too (nobody loses anything)",
+    input=PersonInput,
+    writes=True,
+    tier="operator",
+    example={"tenant_id": EXAMPLE_TENANT, "person_id": EXAMPLE_PERSON},
+    notes="Owners are equal. In the app only an owner does this, typing the organisation's "
+    "name; an organisation's key never can. Every owner is e-mailed.",
+)
+async def people_add_owner(ctx: Ctx, data: PersonInput) -> Outcome:
+    assert ctx.tenant_id is not None
+    person, target = await member(ctx, data.person_id)
+    before = {"role": target.role}
+    if target.role == "owner":
+        return Outcome(before=before, after=before, summary="Already an owner", changed=False)
+    if person.email_verified_at is None:
+        raise ActionError(422, "unverified", "The new owner needs a verified e-mail.")
+    result = await domain(
+        service(ctx).add_owner(
+            ctx.tenant_id,
+            data.person_id,
+            ctx.command_id,
+            actor_person_id=ctx.caller.person_id,
+            operator_reference=ctx.operator_reference,
+        )
+    )
+    return Outcome(
+        before=before,
+        after={"role": "owner", "owners": result["owner_count"]},
+        summary=f"{person.display_name} is now an owner",
+        undo={
+            "action": "people.owner_step_down",
+            "input": {"tenant_id": str(ctx.tenant_id), "person_id": str(data.person_id)},
+        },
+        undo_note=f"Undo makes them an admin; before, they were {before['role']}.",
+    )
+
+
+@action(
+    "people.owner_step_down",
+    area=AREA,
+    covers=("people.owner_step_down",),
+    title="Make an owner an admin (another owner must remain)",
+    input=PersonInput,
+    writes=True,
+    tier="operator",
+    example={"tenant_id": EXAMPLE_TENANT, "person_id": EXAMPLE_PERSON},
+    notes="In the app an owner steps down only himself. Refused for the last owner who can "
+    "still sign in. Every owner is e-mailed.",
+)
+async def people_owner_step_down(ctx: Ctx, data: PersonInput) -> Outcome:
+    assert ctx.tenant_id is not None
+    person, target = await member(ctx, data.person_id)
+    if target.role != "owner":
+        raise ActionError(409, "not_an_owner", "That person is not an owner here.")
+    result = await domain(
+        service(ctx).step_down(
+            ctx.tenant_id,
+            ctx.command_id,
+            actor_person_id=ctx.caller.person_id,
+            person_id=data.person_id,
+            operator_reference=ctx.operator_reference,
+        )
+    )
+    return Outcome(
+        before={"role": "owner"},
+        after={"role": "admin", "owners": result["owner_count"]},
+        summary=f"{person.display_name} is no longer an owner",
+        undo={
+            "action": "people.add_owner",
+            "input": {"tenant_id": str(ctx.tenant_id), "person_id": str(data.person_id)},
+        },
     )
 
 

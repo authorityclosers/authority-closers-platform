@@ -156,7 +156,7 @@ async def reports_day_summary(ctx: Ctx, data: TenantInput) -> Outcome:
     d = desk(ctx)
     if ctx.caller.tier != "org_admin":
         # The summary is "as this person sees the team": a platform caller reads it as the
-        # organisation's owner.
+        # organisation's owner (the first one, when there are several).
         from ac_platform.admin_actions.people import owner_of
 
         assert ctx.tenant_id is not None

@@ -8,7 +8,6 @@
  */
 
 import { Zap } from "lucide-react";
-import { useState } from "react";
 
 import { fillTemplate, isCompany } from "../leads/leads-client";
 import { Sheet } from "../ui/sheet";
@@ -73,56 +72,65 @@ export function quickText(
     .replace(/^(Hi|Hello) ,/, "$1,");
 }
 
+/** Opens them, from the row above the box. */
+export function QuickChip({ onOpen }: { onOpen: () => void }) {
+  return (
+    <button
+      data-sx-feature="chats_quick_open"
+      type="button"
+      className={styles.quickChip}
+      aria-haspopup="dialog"
+      aria-label="Quick replies"
+      onClick={onOpen}
+    >
+      <Zap size={15} strokeWidth={2} aria-hidden="true" />
+      <span>
+        Quick
+        <span className={styles.spare} data-spare="">
+          {" "}
+          replies
+        </span>
+      </span>
+    </button>
+  );
+}
+
 export function QuickReplies({
+  open,
+  onClose,
   detail,
   leadName,
   onPick,
 }: {
+  open: boolean;
+  onClose: () => void;
   detail: ChatDetail;
   leadName?: string | null;
   onPick: (text: string) => void;
 }) {
-  const [open, setOpen] = useState(false);
   const ready = detail.quick?.length ? detail.quick : BUILT_IN;
   return (
-    <>
-      <button
-        data-sx-feature="chats_quick_open"
-        type="button"
-        className={styles.quickChip}
-        aria-haspopup="dialog"
-        onClick={() => setOpen(true)}
-      >
-        <Zap size={15} strokeWidth={2} aria-hidden="true" />
-        Quick replies
-      </button>
-      <Sheet
-        wide="center"
-        open={open}
-        onClose={() => setOpen(false)}
-        title="Quick replies"
-      >
-        <ul className={styles.quickList}>
-          {ready.map((each) => {
-            const words = quickText(each.text, detail, leadName);
-            return (
-              <li key={each.key}>
-                <button
-                  data-sx-feature="chats_quick_pick"
-                  type="button"
-                  onClick={() => {
-                    setOpen(false);
-                    onPick(words);
-                  }}
-                >
-                  <strong>{each.label}</strong>
-                  <span>{words}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </Sheet>
-    </>
+    <Sheet wide="center" open={open} onClose={onClose} title="Quick replies">
+      <ul className={styles.quickList}>
+        {ready.map((each) => {
+          const words = quickText(each.text, detail, leadName);
+          return (
+            <li key={each.key}>
+              <button
+                data-sx-feature="chats_quick_pick"
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onPick(words);
+                }}
+              >
+                <strong>{each.label}</strong>
+                <span>{words}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </Sheet>
   );
 }

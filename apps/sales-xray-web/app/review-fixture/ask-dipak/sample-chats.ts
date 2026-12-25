@@ -2,9 +2,11 @@
  * Made-up chats for the demo of Ask Dipak: a list with today's and older ones,
  * and a reply to any question sent: with &founder=1 (and always from Founders
  * Brain's "Try it") the founder's own answer with Dipak's tip, else a sample
- * of guidance. &chat=none shows a person's first visit.
+ * of guidance. &chat=none shows a person's first visit; &card=quiz (or any
+ * other card) answers every question with that card.
  */
 import { sampleBrain } from "./sample-brain";
+import { sampleCards } from "./sample-cards";
 
 type Turn = Record<string, unknown> & {
   id: string;
@@ -135,7 +137,11 @@ export async function sampleChats(
             source: "ai",
             label: "Dipak (AI) · Sample guidance",
             language: "en",
-            text: "Slow down and ask one question first.\n\nThen repeat their words back before you answer.",
+            text:
+              sampleCards[
+                new URLSearchParams(window.location.search).get("card") ?? ""
+              ] ??
+              "Slow down and ask one question first.\n\nThen repeat their words back before you answer.",
             suggestions: [
               { id: "PB04", text: "What if it really is the budget?" },
             ],

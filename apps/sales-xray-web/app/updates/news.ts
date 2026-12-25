@@ -26,6 +26,38 @@ export type NewsEntry = Readonly<{
 
 export const NEWS: readonly NewsEntry[] = [
   {
+    id: "teach-your-ai",
+    date: "2026-12-26",
+    title: "Teach your AI",
+    line: "It asks what customers ask you, one by one, and answers nobody until you say so.",
+    needs: "leads.manage",
+  },
+  {
+    id: "team-steps",
+    date: "2026-12-26",
+    title: "Your team, on steps",
+    line: "See who leads, who sells and who needs you now, and make a partner an owner beside you.",
+    needs: "leads.manage",
+  },
+  {
+    id: "call-story",
+    date: "2026-12-26",
+    title: "Calls, step by step",
+    line: "See how it went, the moment that decided it and what to say next time, one step at a time.",
+  },
+  {
+    id: "live-chats",
+    date: "2026-12-26",
+    title: "Chats are live",
+    line: "New messages show at once, and you see when somebody from your team is typing.",
+  },
+  {
+    id: "ask-dipak-cards",
+    date: "2026-12-26",
+    title: "Ask Dipak, hands on",
+    line: "Pick a choice, fill in a message, try a price or take a short quiz inside the answer.",
+  },
+  {
     id: "home-pictures",
     date: "2026-12-26",
     title: "Home in one picture",

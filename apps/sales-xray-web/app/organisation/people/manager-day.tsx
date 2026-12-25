@@ -55,7 +55,7 @@ const noMinute = () => 0;
 const MOST = 1000;
 
 /** The seller's late follow-ups, the very list Home's number opens. */
-async function lateLeads(personId: string): Promise<string[]> {
+export async function lateLeads(personId: string): Promise<string[]> {
   const ids = new Set<string>();
   for (let offset = 0; ids.size < MOST; ) {
     const page = await readLeads({

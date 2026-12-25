@@ -8,6 +8,8 @@
 	request>headers>X-Playback-Token delete
 	request>headers>X-Call-Title delete
 	request>headers>X-File-Name delete
+	request>headers>X-Road-Key delete
+	request>headers>X-Road-Visitor delete
 }
 
 {
@@ -39,6 +41,14 @@
 }
 
 :8080 {
+	# A second front may pass visitors on. Only a request with the key kept in
+	# road.key may say who the visitor is; without that file nothing changes.
+	vars road_key {file./etc/caddy/application-routes/road.key}
+	@road expression `{vars.road_key} != "" && {http.request.header.X-Road-Key} == {vars.road_key}`
+	request_header @road CF-Connecting-IP {http.request.header.X-Road-Visitor}
+	request_header -X-Road-Key
+	request_header -X-Road-Visitor
+
 	encode zstd gzip
 
 	@health path /healthz

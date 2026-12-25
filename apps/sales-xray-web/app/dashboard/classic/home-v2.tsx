@@ -38,7 +38,7 @@ import {
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
-import { callHref, type LibrarySubmission } from "../../acquisition-client";
+import { storyHref, type LibrarySubmission } from "../../acquisition-client";
 import {
   CallRows,
   mergeCalls,
@@ -82,7 +82,7 @@ export function PickUp() {
       <Link
         data-sx-feature="home_v2_pick_up_where_you"
         className={styles.pickUpRow}
-        href={lead ? "/leads" : callHref(item.id)}
+        href={lead ? "/leads" : storyHref(item.id)}
         data-sx-action={lead ? "lead_open" : "report_open"}
         onClick={(click) => {
           if (!lead) return;

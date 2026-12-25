@@ -55,6 +55,7 @@ from ac_platform.identity.models import (
 from ac_platform.identity.models import Session as IdentitySession
 from ac_platform.identity.person_emails import PersonEmailError, link_vouched
 from ac_platform.lead_desk.models import LeadDeskSettings
+from ac_platform.organisations.owners import lock_organisations_of
 from ac_platform.tenancy.models import Membership
 
 # (table, person column): a person's current Sales X-Ray data, all tenant-scoped (tenant_id).
@@ -276,14 +277,15 @@ async def merge(ctx: Ctx, data: MergeInput) -> Outcome:
     now = _now()
     ledger: dict[str, Any] = {"at": now.isoformat(), "moves": {}, "kept": {}}
 
-    # 1. Memberships.
+    # 1. Memberships. Nobody makes the merged person an owner in the same second.
+    await lock_organisations_of(ctx.db, merged.id)
     keep_rows = await _memberships(ctx, keep.id)
     merge_rows = await _memberships(ctx, merged.id)
     if any(row.role == "owner" and row.status == "active" for row in merge_rows.values()):
         raise ActionError(
             409,
             "merged_person_owns",
-            "The person to merge owns a workspace: move its ownership first.",
+            "The person to merge is an owner of a workspace: they step down or move it first.",
         )
     created: list[str] = []
     reactivated: dict[str, dict[str, Any]] = {}
@@ -480,6 +482,27 @@ async def unmerge(ctx: Ctx, data: UnmergeInput) -> Outcome:
     before = {"keep": _shown(keep), "merge": _shown(merged, keep.id)}
     now = _now()
     notes: list[str] = []
+    # The undo ends (or puts back) the memberships the merge gave the kept person. An owner is
+    # never taken away here: they may be the only one.
+    await lock_organisations_of(ctx.db, keep.id)
+    given = ledger.get("memberships") or {}
+    given_ids = [*(given.get("created") or []), *(given.get("reactivated") or {})]
+    now_owned = await ctx.db.scalar(
+        select(Membership.tenant_id)
+        .where(
+            Membership.person_id == keep.id,
+            Membership.tenant_id.in_([UUID(item) for item in given_ids]),
+            Membership.role == "owner",
+            Membership.status == "active",
+        )
+        .limit(1)
+    )
+    if now_owned is not None:
+        raise ActionError(
+            409,
+            "kept_person_owns",
+            "The kept person owns a workspace now: they step down or pass it on first.",
+        )
 
     # Addresses first: the merged person's email goes home before anything else.
     email = ledger.get("email") or {}

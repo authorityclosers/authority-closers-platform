@@ -14,6 +14,7 @@ import type { ChatMessage, Suggestion } from "./chat-state";
 import { go } from "./nav";
 import { useTyped } from "./use-typed";
 import css from "./chat.module.css";
+import { plainAnswer } from "./answer-blocks";
 import styles from "./founder-reply.module.css";
 
 const COPY = {
@@ -130,7 +131,7 @@ export function FounderReply({
           {tip?.text && !tip.way_only ? (
             <>
               <p className={styles.tipHead}>{copy.tip}</p>
-              <p className={styles.tipWords}>{tip.text}</p>
+              <p className={styles.tipWords}>{plainAnswer(tip.text)}</p>
               {tip.translated ? (
                 <p className={styles.note}>
                   Translated · not reviewed by Dipak

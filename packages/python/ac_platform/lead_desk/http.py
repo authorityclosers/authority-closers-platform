@@ -37,6 +37,7 @@ from ac_platform.identity.models import Person
 from ac_platform.integrations.ai_writes import IN_APP, AiWrites, AiWritesSettings
 from ac_platform.kernel.errors import DomainError
 from ac_platform.lead_desk import (
+    apns,
     bulk_jobs,
     capture_guard,
     capture_refusals,
@@ -1573,7 +1574,7 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
     async def push_config(request: Request, response: Response) -> PushConfig:
         no_query(request)
         async with desk_for(request, response):
-            return push.client_config(push.config())
+            return push.client_config(push.config(), iphone=apns.config() is not None)
 
     @router.post("/devices", response_model=DeviceView, response_model_by_alias=True)
     async def register_device(

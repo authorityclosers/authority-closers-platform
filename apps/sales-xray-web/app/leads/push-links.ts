@@ -24,7 +24,7 @@
 
 import { useEffect, useState } from "react";
 
-import { callPath } from "../analysis-routes";
+import { storyPath } from "../analysis-routes";
 import { hashWords } from "../last-hash";
 import { chatHref, CHANNELS, type ChatChannel } from "../chats/chats-client";
 import {
@@ -78,7 +78,7 @@ export function useReportLink(
         if (controller.signal.aborted) return;
         if (leadHasCall(detail?.events ?? [], callId)) {
           done.add(hash);
-          replace(callPath(callId));
+          replace(storyPath(callId));
         } else setFallback(hash);
       },
       () => {

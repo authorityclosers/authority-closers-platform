@@ -73,30 +73,139 @@ function Chat({ start }: { start: ChatAi }) {
 let round = 0;
 const show = (ai: ChatAi) =>
   act(async () => root.render(<Chat key={(round += 1)} start={ai} />));
-const button = () => host.querySelector("button");
-const line = () => host.querySelector("[data-who]");
+const line = () => host.querySelector("[data-tone]");
+/** The words alone: the seats have signs and letters. */
+const words = () => host.querySelector("[role=status]")?.textContent;
+const seat = (name: string) =>
+  host.querySelector<HTMLButtonElement>(`[role=radio][aria-label="${name}"]`);
+const lit = () =>
+  host
+    .querySelector("[role=radio][aria-checked=true]")
+    ?.getAttribute("aria-label");
+const light = () =>
+  host.querySelector("[data-turn]")?.getAttribute("data-turn");
+const tap = (what: string) =>
+  act(async () =>
+    host
+      .querySelector<HTMLButtonElement>(
+        `[data-sx-feature="chats_ai_turn"][data-sx-value="${what}"]`,
+      )
+      ?.click(),
+  );
 
-it("says AI is answering, and a person takes over and gives it back", async () => {
+it("says AI answers, and one tap takes over, one gives it back", async () => {
   calls.setAiTurn.mockResolvedValueOnce(
     state({ who: "person", why: "took_over", state: "quiet" }),
   );
   await show(state({ who: "ai", state: "ai" }));
-  expect(line()?.textContent).toBe("AI is answeringTake over");
-  await act(async () => button()?.click());
+  expect([words(), lit(), light()]).toEqual(["AI answers", "AI answers", "ai"]);
+  await tap("you");
   expect(calls.setAiTurn).toHaveBeenCalledExactlyOnceWith(
     "fictional",
     "whatsapp",
     "person",
   );
-  expect(line()?.textContent).toBe("You are answeringGive back to AI");
+  expect([words(), lit(), light()]).toEqual([
+    "You answer",
+    "You answer",
+    "you",
+  ]);
+  // It is theirs already: nothing to ask for.
+  await tap("you");
+  expect(calls.setAiTurn).toHaveBeenCalledOnce();
   calls.setAiTurn.mockResolvedValueOnce(state({ who: "ai", state: "quiet" }));
-  await act(async () => button()?.click());
+  await tap("ai_replies");
   expect(calls.setAiTurn).toHaveBeenLastCalledWith(
     "fictional",
     "whatsapp",
     "ai",
   );
-  expect(line()?.textContent).toBe("AI is answeringTake over");
+  expect([words(), lit(), light()]).toEqual(["AI answers", "AI answers", "ai"]);
+});
+
+it("moves the seat at once, and back when the server says no", async () => {
+  let no: (reason: Error) => void = () => {};
+  calls.setAiTurn.mockReturnValue(
+    new Promise<AiLeadState>((_, reject) => {
+      no = reject;
+    }),
+  );
+  await show(state({ who: "ai", state: "ai" }));
+  await tap("you");
+  expect([words(), lit(), light()]).toEqual([
+    "You answer",
+    "You answer",
+    "you",
+  ]);
+  await act(async () => no(new Error("line")));
+  expect([words(), lit(), light()]).toEqual(["AI answers", "AI answers", "ai"]);
+  expect(calls.notify).toHaveBeenCalledWith(
+    expect.objectContaining({ title: "Not changed" }),
+  );
+});
+
+it("changes seats with the arrow keys too", async () => {
+  calls.setAiTurn.mockResolvedValue(
+    state({ who: "person", why: "took_over", state: "quiet" }),
+  );
+  await show(state({ who: "ai", state: "ai" }));
+  expect(seat("AI answers")?.tabIndex).toBe(0);
+  expect(seat("You answer")?.tabIndex).toBe(-1);
+  await act(async () => {
+    seat("AI answers")?.focus();
+    seat("AI answers")?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+    );
+  });
+  expect(calls.setAiTurn).toHaveBeenCalledExactlyOnceWith(
+    "fictional",
+    "whatsapp",
+    "person",
+  );
+  expect(document.activeElement).toBe(seat("You answer"));
+});
+
+it("lights up while AI writes, only where AI has the chat", async () => {
+  const props = {
+    leadId: "fictional",
+    channel: "whatsapp" as const,
+    onAi: () => {},
+    writes: true,
+  };
+  const writes = () => host.querySelector("[data-writes]");
+  await act(async () =>
+    root.render(<AiTurn {...props} ai={state({ who: "ai", state: "ai" })} />),
+  );
+  expect(writes()).not.toBeNull();
+  expect(words()).toBe("AI answers");
+  await act(async () =>
+    root.render(
+      <AiTurn {...props} ai={state({ who: "person", state: "quiet" })} />,
+    ),
+  );
+  expect(writes()).toBeNull();
+});
+
+it("says what AI did meanwhile under the words, not over a reason", async () => {
+  const props = {
+    leadId: "fictional",
+    channel: "whatsapp" as const,
+    onAi: () => {},
+    news: "AI sent 1 reply.",
+  };
+  await act(async () =>
+    root.render(<AiTurn {...props} ai={state({ who: "ai", state: "ai" })} />),
+  );
+  expect(words()).toBe("AI answersAI sent 1 reply.");
+  await act(async () =>
+    root.render(
+      <AiTurn
+        {...props}
+        ai={state({ who: "person", state: "waiting_for_person", why: "price" })}
+      />,
+    ),
+  );
+  expect(words()).toBe("Needs youPrice");
 });
 
 it("says when AI comes back, and one tap keeps the chat", async () => {
@@ -113,24 +222,22 @@ it("says when AI comes back, and one tap keeps the chat", async () => {
       newestId: "m7",
     }),
   );
-  expect(line()?.textContent).toMatch(
-    /^AI comes back at 4:12\s?pmKeep it with me$/i,
-  );
-  await act(async () => button()?.click());
+  expect(words()).toMatch(/^You answerAI is back at 4:12\s?pm$/i);
+  expect(lit()).toBe("You answer");
+  await tap("hold");
   expect(calls.answerChat).toHaveBeenCalledExactlyOnceWith(
     "fictional",
     "whatsapp",
     "keep",
     "m7",
   );
-  expect(line()?.textContent).toBe("Waiting for youNo reply needed");
+  expect(line()?.textContent).toBe("Needs youNo reply needed");
 });
 
 it("says that they changed a message that was answered", async () => {
   await show(state({ who: "ai", state: "waiting_for_person", why: "changed" }));
-  expect(line()?.textContent).toContain(
-    "Waiting for you: they changed a message",
-  );
+  expect(words()).toBe("Needs youThey changed a message");
+  expect(light()).toBe("needs");
 });
 
 it("says what waits for a person in every mode, and lets them be done", async () => {
@@ -146,12 +253,14 @@ it("says what waits for a person in every mode, and lets them be done", async ()
         { mode },
       ),
     );
-    expect(line()?.textContent).toBe("Waiting for you: priceNo reply needed");
+    expect(line()?.textContent).toBe("Needs youPriceNo reply needed");
+    // The chat is theirs already: no seats beside it.
+    expect(host.querySelector("[role=radio]")).toBeNull();
   }
   calls.answerChat.mockResolvedValue(
     state({ who: "person", state: "quiet" }, { mode: "off" }),
   );
-  await act(async () => button()?.click());
+  await tap("no_reply");
   expect(calls.answerChat).toHaveBeenLastCalledWith(
     "fictional",
     "whatsapp",
@@ -159,7 +268,7 @@ it("says what waits for a person in every mode, and lets them be done", async ()
     "m9",
   );
   // The line stays in its place, so nothing under it moves.
-  expect(line()?.textContent).toBe("You are answering");
+  expect(line()?.textContent).toBe("You answer");
 });
 
 describe("a call they asked for that is not set yet", () => {
@@ -266,14 +375,13 @@ it("says since when they wait", async () => {
       waitingSince: since,
     }),
   );
-  expect(line()?.textContent).toBe(
-    "Waiting for you: price12 minNo reply needed",
-  );
+  expect(line()?.textContent).toBe("Needs youPrice, 12 minNo reply needed");
 });
 
 it("names the teammate who has the chat, and who writes in it now", async () => {
   await show(state({ who: "person", why: "wrote", name: "Asha Fictional" }));
-  expect(line()?.textContent).toContain("Asha Fictional is answering");
+  expect(words()).toBe("Asha Fictional answers");
+  expect(lit()).toBe("Asha Fictional answers");
   await show(state({ who: "ai", state: "ai", writing: "Asha Fictional" }));
   expect(line()?.textContent).toBe("Asha Fictional is writing");
 });
@@ -286,17 +394,21 @@ it("does one thing however often it is tapped", async () => {
     }),
   );
   await show(state({ who: "ai", state: "ai" }));
-  await act(async () => button()?.click());
-  await act(async () => button()?.click());
+  await tap("you");
+  await tap("ai_replies");
+  await tap("you");
   expect(calls.setAiTurn).toHaveBeenCalledOnce();
-  expect(button()?.getAttribute("aria-busy")).toBe("true");
+  expect(
+    host.querySelector("[role=radiogroup]")?.getAttribute("aria-busy"),
+  ).toBe("true");
   await act(async () => done(state({ who: "person", state: "quiet" })));
-  expect(line()?.textContent).toBe("You are answeringGive back to AI");
+  expect([words(), lit()]).toEqual(["You answer", "You answer"]);
 });
 
 it("keeps its place while it is read, and never offers AI where it can't", async () => {
   await show(undefined);
-  expect(host.firstElementChild?.getAttribute("aria-hidden")).toBe("true");
+  expect(light()).toBe("none");
+  expect(host.textContent).toBe("");
   for (const quiet of [
     state({ who: "ai" }, { mode: "suggest" }),
     state({ who: "ai" }, { available: false }),
@@ -304,7 +416,7 @@ it("keeps its place while it is read, and never offers AI where it can't", async
     state({ who: "ai" }, { channels: ["messenger"] }),
   ]) {
     await show(quiet);
-    expect(line()?.textContent).toBe("You are answering");
+    expect(line()?.textContent).toBe("You answer");
   }
   await show(null);
   expect(host.textContent).toBe("");
@@ -319,7 +431,7 @@ it("says it plainly when the tap came too late, and reads again", async () => {
   await show(
     state({ who: "person", state: "waiting_for_person", newestId: "m1" }),
   );
-  await act(async () => button()?.click());
+  await tap("no_reply");
   expect(calls.notify).toHaveBeenCalledWith(
     expect.objectContaining({
       tone: "info",
@@ -327,5 +439,5 @@ it("says it plainly when the tap came too late, and reads again", async () => {
     }),
   );
   expect(stale).toHaveBeenCalled();
-  expect(line()?.textContent).toBe("Waiting for youNo reply needed");
+  expect(line()?.textContent).toBe("Needs youNo reply needed");
 });

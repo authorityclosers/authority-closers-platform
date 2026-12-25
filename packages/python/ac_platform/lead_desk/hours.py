@@ -17,7 +17,7 @@ minute by the API (see ``push.attach``).
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Final, Protocol
@@ -215,6 +215,44 @@ def opening_words(hours: WorkHours, at: datetime) -> str:
     if days > 7:
         return f"on {begins.day} {begins:%B} at {clock}"
     return f"on {DAY_NAMES[begins.weekday()]} at {clock}"
+
+
+def days_words(days: Sequence[int]) -> str:
+    """ "Monday to Saturday", "Monday, Wednesday and Friday"."""
+    order = sorted(set(days))
+    names = [DAY_NAMES[day] for day in order]
+    if len(order) == 7:
+        return "Every day"
+    if len(order) > 2 and order[-1] - order[0] == len(order) - 1:
+        return f"{names[0]} to {names[-1]}"
+    return " and ".join(part for part in (", ".join(names[:-1]), names[-1]) if part)
+
+
+def clock_words(at: time) -> str:
+    return f"{at.hour % 12 or 12}:{at:%M} {'pm' if at.hour >= 12 else 'am'}"
+
+
+def open_words(days: Sequence[int], start: time, end: time) -> str:
+    """ "Monday to Saturday, 10:00 am to 7:00 pm"."""
+    return f"{days_words(days)}, {clock_words(start)} to {clock_words(end)}"
+
+
+def closed_rows(hours: WorkHours, today: date) -> list[str]:
+    """The days off of the next two weeks, as a customer reads them."""
+    off = [day for day in hours.days_off if today <= day <= today + timedelta(days=14)][:3]
+    return [f"Closed on {day.day} {day:%B}" for day in off]
+
+
+def customer_words(config: Mapping[str, Any], today: date) -> str:
+    """The work hours as a customer reads them, with the days off of the next two weeks."""
+    hours = parse(config)
+    if hours is None or not hours.days:
+        return ""
+    rows = ["We are open:", open_words(hours.days, hours.start, hours.end)]
+    rows += [
+        f"Closed {clock_words(begins)} to {clock_words(ends)}" for begins, ends in hours.breaks
+    ]
+    return "\n".join([*rows, *closed_rows(hours, today)])
 
 
 def paused(hours: WorkHours | None, at: datetime) -> bool:

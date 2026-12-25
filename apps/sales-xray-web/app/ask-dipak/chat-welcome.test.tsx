@@ -81,5 +81,38 @@ it("starts with the two objections every seller hears, asked in full", async () 
     "The buyer says “I will get back to you”. What do I say?",
     "The buyer says “Your price is too high”. What do I say?",
   ]);
+  // One question, three things to ask: no more on the first screen.
+  expect(cards).toHaveLength(3);
   expect(STARTERS).toHaveLength(4);
+});
+
+it("keeps the last chat one tap away and the rest behind one button", async () => {
+  const onResume = vi.fn();
+  const onAll = vi.fn();
+  await act(async () =>
+    root.render(
+      <ChatWelcome
+        busy={false}
+        report="call-1"
+        history={[
+          { id: "a", title: "Price talk" },
+          { id: "b", title: "Older one" },
+        ]}
+        onResume={onResume}
+        onAsk={() => undefined}
+        onAll={onAll}
+      />,
+    ),
+  );
+  expect(host.textContent).toContain("Price talk");
+  expect(host.textContent).not.toContain("Older one");
+  expect(host.querySelectorAll("li")).toHaveLength(3);
+  const tap = (name: string) =>
+    act(async () =>
+      host.querySelector<HTMLElement>(`[data-sx-feature="${name}"]`)!.click(),
+    );
+  await tap("askdipak_chat_welcome_continue");
+  await tap("askdipak_chat_welcome_all_chats");
+  expect(onResume).toHaveBeenCalledWith("a");
+  expect(onAll).toHaveBeenCalledTimes(1);
 });

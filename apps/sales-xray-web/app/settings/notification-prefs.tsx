@@ -31,6 +31,8 @@ import {
 import { inPhoneApp } from "../leads/native-phone";
 import { notify } from "../notice-center";
 import { OnOff } from "../organisation/setup/on-off";
+import { hasIPhoneAlerts } from "../shell/iphone-alerts";
+import { turnOnIPhoneAlerts } from "../shell/push-keeper";
 import { useDesk } from "../ui/desk";
 import { Panel, Skeleton } from "../ui/kit";
 import {
@@ -271,6 +273,16 @@ export function NotificationPrefs() {
     sending.current = true;
     setTesting(true);
     try {
+      // The iPhone asks here too: the card on Leads may have been put away.
+      if (prefs.phones === 0 && (await turnOnIPhoneAlerts()) === "off") {
+        notify({
+          id: "notification-test",
+          tone: "info",
+          title: "No phone yet",
+          message: noPhoneWords(true),
+        });
+        return;
+      }
       const sent = await testNotify();
       notify(
         !sent.ready
@@ -427,7 +439,7 @@ export function NotificationPrefs() {
           sub={
             prefs.phones !== 0
               ? undefined
-              : inPhoneApp()
+              : inPhoneApp() || hasIPhoneAlerts()
                 ? "Allow notifications on this phone first"
                 : "Sign in to the phone app first"
           }

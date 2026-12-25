@@ -205,6 +205,23 @@ def _api(handler) -> cloud.Cloud:
     return cloud.Cloud(cfg(), httpx.AsyncClient(transport=httpx.MockTransport(handler)))
 
 
+def test_typing_is_asked_for_with_the_read_mark_of_their_message() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={"success": True})
+
+    asyncio.run(_api(handler).show_typing("10001", TOKEN, "wamid.IN1"))
+    assert seen[0].method == "POST" and seen[0].url.path == "/v23.0/10001/messages"
+    assert json.loads(seen[0].content) == {
+        "messaging_product": "whatsapp",
+        "status": "read",
+        "message_id": "wamid.IN1",
+        "typing_indicator": {"type": "text"},
+    }
+
+
 def test_a_text_goes_to_the_numbers_messages_edge_with_the_token() -> None:
     seen: list[httpx.Request] = []
 

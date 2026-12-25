@@ -56,7 +56,7 @@ const SECTIONS: Partial<Record<PolicySlug, Section[]>> = {
     {
       title: "If you own an organisation",
       paragraphs: [
-        "If your organisation has other members, make one of them the owner first (Organisation, then Members), so your team keeps its workspace. An organisation you are the only member of closes with your account.",
+        "If your organisation has other members, make one of them an owner first (Organisation, then Members), so your team keeps its workspace. An organisation you are the only member of closes with your account.",
       ],
     },
     {
@@ -161,7 +161,7 @@ const SECTIONS: Partial<Record<PolicySlug, Section[]>> = {
     {
       title: "Organisation plans",
       paragraphs: [
-        "Only the organisation owner can cancel or ask for a refund.",
+        "Only an owner of the organisation can cancel or ask for a refund.",
       ],
     },
   ],

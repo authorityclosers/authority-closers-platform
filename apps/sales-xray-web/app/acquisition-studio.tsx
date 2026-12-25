@@ -2,6 +2,8 @@
 import { useIPhoneApp } from "./in-app-client";
 import { ReportCallNext } from "./leads/report-call-next";
 import { AppInbox } from "./app-inbox";
+import { TalkRecorder } from "./talk-recorder";
+import { talkSent } from "./shell/iphone-tools";
 import { AnalysisAvailability } from "./analysis-availability";
 
 import {
@@ -2034,6 +2036,7 @@ export function AcquisitionStudio({
       // The recording is this call's now, so New analysis never offers it
       // again: here, or after leaving and coming back (U2).
       pending?.removeFile(selected);
+      void talkSent(selected);
       return outcome;
     };
     const start = async (
@@ -3773,6 +3776,23 @@ export function AcquisitionStudio({
                     )}
                   </>
                 )}
+                {/* The iPhone app records a meeting itself; elsewhere, nothing. */}
+                {!deletionOnlyId && policy && !embedded ? (
+                  <TalkRecorder
+                    owner={
+                      accessPersonId && accessTenantId
+                        ? `${accessPersonId}:${accessTenantId}`
+                        : null
+                    }
+                    disabled={
+                      !!busy ||
+                      !!submission ||
+                      uploadUnresolved ||
+                      reviewSelectionActive
+                    }
+                    onFile={(next) => addFiles([next])}
+                  />
+                ) : null}
                 {/* Recordings an app such as Pulse sent for this person. */}
                 {!deletionOnlyId && policy ? (
                   <AppInbox

@@ -67,8 +67,8 @@ import { searchTogether, warmLeadsSearch } from "./search-together";
 import { useAppRouter } from "./app-router";
 import { tabAgain } from "./tab-again";
 import { useShellProfile } from "./profile-store";
-import { callHref, type Allowance } from "../acquisition-client";
-import { CALLS_PATH } from "../analysis-routes";
+import { storyHref, type Allowance } from "../acquisition-client";
+import { CALLS_PATH, callIdFromPath, storyPath } from "../analysis-routes";
 import { CALLS_PAGE_NAME } from "../calls-page-name";
 import { callDate, callTone, submissionState } from "../call-status";
 import { CALL_LABEL_EVENT, type CallLabelChange } from "../call-label-client";
@@ -520,7 +520,10 @@ function LightboxShellFrame({
   // left the screen blank for a second on a slow network, then it jumped).
   const navigateEvent = useCallback(
     (href: string) => {
-      if (isRelativeUpdateHref(href)) leaveTo(href, router);
+      if (!isRelativeUpdateHref(href)) return;
+      // A line about a call opens the call as its story.
+      const call = callIdFromPath(href);
+      leaveTo(call ? storyPath(call) : href, router);
     },
     [router],
   );
@@ -1582,7 +1585,7 @@ function LightboxShellFrame({
           label: call.name,
           hint: call.date,
           icon: <AudioLines size={17} />,
-          run: () => go(callHref(call.id)),
+          run: () => go(storyHref(call.id)),
         }));
       const everyCall: Command = {
         id: "calls:search",
@@ -2293,7 +2296,7 @@ function LightboxShellFrame({
                             key={call.id}
                             index={index}
                             call={call}
-                            href={callHref(call.id)}
+                            href={storyHref(call.id)}
                             mine={ownsCall(call.owner, viewerId)}
                             owner={
                               recentsShowOwners

@@ -1,0 +1,1214 @@
+/* Teaching the AI: what the company set-up (company-flow.module.css) does not
+   have. The desk has the upper part, the customer's question lies on paper
+   under it, and the taps are in reach of the thumb. */
+.layer {
+  position: fixed;
+  z-index: 1000;
+  overflow-y: auto;
+  inset: 0;
+  background: var(--sx-paper);
+  overscroll-behavior: contain;
+}
+
+.page,
+.hub {
+  --card-1: color-mix(in oklab, var(--sx-paper-card) 34%, white);
+  --card-2: color-mix(in oklab, var(--sx-paper-card) 97%, var(--lx-film));
+  --card-edge: color-mix(in oklab, var(--sx-paper-card) 83%, var(--lx-film));
+  --card-ink: var(--lx-film);
+  --card-soft: color-mix(in oklab, var(--lx-film) 66%, var(--sx-paper-card));
+  --card-light: transparent;
+}
+
+:global(:root[data-theme="dark"]) .page,
+:global(:root[data-theme="dark"]) .hub {
+  --card-light: color-mix(in oklab, var(--lx-focus-on-film) 46%, transparent);
+}
+
+/* A tall phone: the desk has the free room and stands low, near its
+   question. */
+.page .table {
+  min-height: 188px;
+  max-height: none;
+}
+
+.room {
+  position: absolute;
+  right: 0;
+  bottom: -22px;
+  left: 0;
+  height: min(100% + 22px, 112vw);
+}
+
+/* A title has no plate of its own: the table ends above it. */
+.page:not(:has([data-tip])) .room {
+  bottom: 0;
+  height: min(100%, 112vw);
+}
+
+.desk {
+  position: absolute;
+  inset: 0;
+}
+
+.desk canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  animation: come 320ms;
+}
+
+.page .desk canvas {
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    black 5%,
+    black 95%,
+    transparent
+  );
+}
+
+.page[data-screen="new"] .desk canvas,
+.page[data-screen="ready"] .desk canvas {
+  mask-image: none;
+}
+
+.page .words {
+  padding-top: 0;
+}
+
+.heard {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* ---------- The flat desk ---------- */
+.flat {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: min(100%, 430px);
+  height: 100%;
+  container-type: size;
+  transform: translateX(-50%);
+  transition: opacity 200ms;
+}
+
+.flat[data-resting] {
+  opacity: 0;
+}
+
+.flat img {
+  position: absolute;
+  bottom: 12%;
+  left: 50%;
+  width: auto;
+  max-width: none;
+  height: 82%;
+  transform: translateX(-50%);
+}
+
+.counter {
+  position: absolute;
+  bottom: 9%;
+  left: 50%;
+  display: grid;
+  width: min(80cqw, 104cqh);
+  height: 46%;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 3cqh;
+  padding: 6cqh 3cqh 3cqh;
+  border-radius: 6px 6px 14px 14px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--lx-home-emerald) 72%, black),
+    color-mix(in oklab, var(--lx-home-emerald) 52%, black)
+  );
+  box-shadow: 0 16px 24px -14px black;
+  color: var(--sx-paper-card);
+  text-align: center;
+  transform: translateX(-50%);
+}
+
+.counterTop {
+  position: absolute;
+  top: -5cqh;
+  right: -3%;
+  left: -3%;
+  height: 9cqh;
+  border-radius: 8px;
+  background: linear-gradient(180deg, var(--card-1), var(--card-edge));
+  box-shadow: 0 4px 8px -3px color-mix(in oklab, black 50%, transparent);
+}
+
+/* The lamp: it is on while the AI answers. */
+.counterTop i {
+  position: absolute;
+  bottom: 70%;
+  left: 8%;
+  width: 9cqh;
+  height: 9cqh;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--sx-paper-card) 40%, var(--lx-film));
+}
+
+.counterTop i[data-lamp] {
+  background: var(--sx-paper-card);
+  box-shadow: 0 0 6cqh 2cqh
+    color-mix(in oklab, var(--lx-focus-on-film) 60%, transparent);
+}
+
+.counter b {
+  overflow: hidden;
+  font-size: var(--sx-text-sm);
+  font-weight: 780;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.cells {
+  display: grid;
+  min-height: 0;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 2cqh;
+}
+
+.cells span {
+  display: grid;
+  min-height: 0;
+  border-radius: 7px;
+  background: color-mix(in oklab, var(--lx-home-emerald) 28%, black);
+  color: color-mix(in oklab, var(--lx-home-emerald) 62%, white);
+  place-items: center;
+}
+
+.cells svg {
+  width: auto;
+  height: 62%;
+}
+
+.cells [data-cell="here"] {
+  box-shadow: inset 0 0 0 2px var(--lx-focus-on-film);
+  color: var(--lx-focus-on-film);
+}
+
+.cells [data-cell="lit"] {
+  background: radial-gradient(
+    circle,
+    var(--card-1),
+    color-mix(in oklab, var(--lx-focus-on-film) 52%, var(--sx-paper-card))
+  );
+  color: var(--card-ink);
+  animation: pop 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ---------- The customer's question ---------- */
+.paper {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 20px 24px;
+  border-radius: 26px;
+  margin: 12px 0 23px;
+  background: linear-gradient(178deg, var(--card-1), var(--card-2));
+  box-shadow:
+    inset 0 1.5px 0 white,
+    0 5px 0 var(--card-edge),
+    0 18px 34px -18px color-mix(in oklab, var(--sx-ink) 45%, transparent),
+    0 0 60px -14px var(--card-light);
+  color: var(--card-ink);
+  text-align: left;
+  text-decoration: none;
+  animation: deal 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:global(:root[data-theme="dark"]) .paper {
+  box-shadow:
+    inset 0 1.5px 0 white,
+    0 5px 0 var(--card-edge),
+    0 26px 34px -20px black,
+    0 0 60px -14px var(--card-light);
+}
+
+.paper[data-tip]::before {
+  position: absolute;
+  bottom: calc(100% - 1px);
+  left: calc(var(--tip, 46%) - 16px);
+  width: 34px;
+  height: 15px;
+  margin-left: -17px;
+  background: var(--card-1);
+  clip-path: path("M0 15 C9 15 12 0 17 0 C22 0 25 15 34 15 Z");
+  content: "";
+}
+
+.ask {
+  display: block;
+  margin: 0;
+  color: inherit;
+  font-size: min(var(--sx-text-2xl), 7.9cqi);
+  font-weight: 780;
+  letter-spacing: -0.034em;
+  line-height: var(--sx-leading-36);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.ask:focus,
+.was:focus {
+  outline: none;
+}
+
+.was,
+.asked {
+  margin: 0;
+  color: var(--card-soft);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+.asked {
+  display: block;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+
+.said {
+  margin: 6px 0 0;
+  font-size: min(var(--sx-text-xl), 7cqi);
+  font-weight: 750;
+  letter-spacing: -0.022em;
+  line-height: var(--sx-leading-28);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.said[data-long] {
+  font-size: var(--sx-text-md);
+  letter-spacing: -0.01em;
+  line-height: var(--sx-leading-24);
+}
+
+.paper[data-answered] {
+  animation: turnOver 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.paper[data-small] {
+  padding: 16px 20px 15px;
+  margin: 0;
+  cursor: pointer;
+}
+
+.page .paper[data-small],
+.hub .paper[data-small] {
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.paper[data-small]:active {
+  transform: scale(0.98);
+}
+
+.paper[data-small] .ask {
+  font-size: min(var(--sx-text-xl), 6.6cqi);
+  letter-spacing: -0.026em;
+  line-height: var(--sx-leading-28);
+}
+
+.news {
+  display: grid;
+  gap: 18px;
+  padding: 0 0 5px;
+  margin: 0;
+  list-style: none;
+}
+
+.news li:nth-child(2) .paper {
+  animation-delay: 80ms;
+  animation-fill-mode: backwards;
+}
+
+/* ---------- Taps ---------- */
+.page .row {
+  min-height: 60px;
+}
+
+.row > span {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+}
+
+.row small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+a.row {
+  text-decoration: none;
+}
+
+.page [data-pair] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.page [data-pair] .row {
+  justify-content: center;
+  text-align: center;
+}
+
+.page .row[data-lit] {
+  background: linear-gradient(
+    180deg,
+    var(--card-1),
+    color-mix(in oklab, var(--lx-focus-on-film) 38%, var(--sx-paper-card))
+  );
+  color: var(--card-ink);
+}
+
+.row[data-lit] small,
+.row[data-lit] > svg {
+  color: var(--card-soft);
+}
+
+.page .knows .row {
+  min-height: 56px;
+  padding: 7px 16px;
+}
+
+.knows .row > svg:first-child {
+  color: var(--lx-home-orange);
+}
+
+/* A long answer stands whole on its own question. */
+.knows .row strong {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+/* On a low phone the list goes on under its button. */
+.page .last {
+  position: sticky;
+  z-index: 2;
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  margin-top: 16px;
+}
+
+.knows + .last::before,
+.knows + .last::after {
+  position: absolute;
+  content: "";
+  inset-inline: -4px;
+  pointer-events: none;
+}
+
+.knows + .last::before {
+  bottom: 100%;
+  height: 16px;
+  background: linear-gradient(transparent, var(--sx-paper));
+}
+
+.knows + .last::after {
+  top: 100%;
+  height: calc(14px + env(safe-area-inset-bottom, 0px));
+  background: var(--sx-paper);
+}
+
+/* Words to tap, no plate under them. */
+.page .plain,
+.hub .plain {
+  display: inline-flex;
+  min-width: 44px;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 4px 12px;
+  border-radius: 22px;
+  background: none;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  text-decoration: none;
+}
+
+.plain:disabled {
+  opacity: 0.45;
+}
+
+.plain svg {
+  flex: none;
+}
+
+.page .middle,
+.hub .middle {
+  display: flex;
+  width: fit-content;
+  margin: 6px auto -8px;
+}
+
+@media (hover: hover) {
+  .page .plain:hover,
+  .hub .plain:hover {
+    background: var(--sx-fill-soft);
+  }
+}
+
+.note {
+  margin: 14px 2px 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.note[data-start] {
+  margin: -6px 0 16px;
+  font-size: var(--sx-text-md);
+  line-height: var(--sx-leading-24);
+  text-align: left;
+}
+
+.page .field {
+  font-size: var(--sx-text-md);
+}
+
+/* An answer of several lines is read whole while it is written. */
+.page .grows {
+  display: block;
+  overflow-y: auto;
+  min-height: 60px;
+  max-height: 34dvh;
+  padding-top: 17px;
+  padding-bottom: 17px;
+  line-height: var(--sx-leading-24);
+  resize: none;
+}
+
+.page .grows:focus-visible {
+  outline: 2px solid var(--sx-accent);
+  outline-offset: 2px;
+}
+
+.field::placeholder,
+.site input::placeholder {
+  color: var(--sx-muted);
+  font-weight: 600;
+  opacity: 1;
+}
+
+/* The address with its own button. */
+.site {
+  position: relative;
+}
+
+.site input {
+  height: 60px;
+  padding-right: 118px;
+  font-size: var(--sx-text-md);
+}
+
+.page .site button {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  display: inline-flex;
+  min-width: 96px;
+  height: 46px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 14px;
+  border-radius: 14px;
+  background: var(--one-main, var(--sx-accent));
+  color: var(--one-main-ink, var(--sx-accent-ink));
+  font-size: var(--sx-text-sm);
+  font-weight: 750;
+  line-height: var(--sx-leading-20);
+}
+
+.site button:disabled {
+  opacity: 0.5;
+}
+
+/* ---------- What you do ---------- */
+.offers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.offers [data-wide] {
+  grid-column: 1 / -1;
+}
+
+.page .offers button {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 56px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 20px;
+  background: var(--plate);
+  box-shadow: var(--edge);
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  letter-spacing: -0.012em;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.page .offers button[aria-pressed="true"] {
+  background: var(--lit);
+  box-shadow: inset 0 0 0 2px var(--sx-accent);
+}
+
+.page .offers button[data-add] {
+  background: color-mix(in oklab, var(--sx-ink) 6%, transparent);
+  box-shadow: none;
+  color: var(--sx-ink-2);
+}
+
+.offers button:active,
+.things button:active,
+.days button:active {
+  transform: scale(0.97);
+}
+
+/* ---------- Hours ---------- */
+.time {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.18em;
+}
+
+.time i {
+  margin-right: 0.12em;
+}
+
+.slide {
+  position: relative;
+  height: 56px;
+  margin-top: 10px;
+  border-radius: 28px;
+  background: color-mix(in oklab, var(--sx-ink) 8%, transparent);
+}
+
+.slide > span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc((100% - 56px) * var(--a));
+  width: calc((100% - 56px) * (var(--b) - var(--a)) + 56px);
+  border-radius: 28px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklab, var(--lx-focus-on-film) 62%, var(--sx-paper-card)),
+    color-mix(in oklab, var(--lx-focus-on-film) 72%, var(--lx-home-orange))
+  );
+  box-shadow: inset 0 1.5px 0 color-mix(in oklab, white 60%, transparent);
+}
+
+/* Two sliders of the browser's own, one over the other: only their knobs take
+   a touch. */
+.page .slide input {
+  position: absolute;
+  width: 100%;
+  height: 56px;
+  margin: 0;
+  background: none;
+  appearance: none;
+  inset: 0;
+  outline: none;
+  pointer-events: none;
+}
+
+.slide input::-webkit-slider-runnable-track {
+  height: 56px;
+  background: none;
+}
+
+.slide input::-moz-range-track {
+  height: 56px;
+  background: none;
+}
+
+.slide input::-webkit-slider-thumb {
+  width: 56px;
+  height: 56px;
+  border: 4px solid transparent;
+  border-radius: 50%;
+  appearance: none;
+  background: linear-gradient(180deg, white, var(--sx-paper-card)) padding-box;
+  cursor: grab;
+  pointer-events: auto;
+}
+
+.slide input::-moz-range-thumb {
+  width: 48px;
+  height: 48px;
+  border: 4px solid transparent;
+  border-radius: 50%;
+  background: linear-gradient(180deg, white, var(--sx-paper-card)) padding-box;
+  cursor: grab;
+  pointer-events: auto;
+}
+
+.slide:has(input:focus-visible) {
+  outline: 2px solid var(--sx-accent);
+  outline-offset: 2px;
+}
+
+.days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 7px;
+  margin-top: 12px;
+}
+
+.page .days button {
+  min-width: 0;
+  height: 50px;
+  padding: 0;
+  border-radius: 16px;
+  background: color-mix(in oklab, var(--sx-ink) 7%, transparent);
+  color: var(--sx-muted);
+  font-size: var(--sx-text-md);
+  font-weight: 750;
+  line-height: var(--sx-leading-24);
+}
+
+.page .days button[aria-pressed="true"] {
+  background: var(--plate);
+  box-shadow: var(--edge);
+  color: var(--sx-ink);
+}
+
+/* ---------- Say it ---------- */
+.say {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  margin-top: 20px;
+}
+
+.page .say .plain {
+  font-size: var(--sx-text-md);
+  line-height: var(--sx-leading-24);
+}
+
+.page .mic {
+  width: 76px;
+  height: 76px;
+}
+
+.under {
+  display: flex;
+  min-height: 44px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 8px;
+  margin: 12px 0 -8px;
+}
+
+/* ---------- Things to send ---------- */
+.things {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.page .things button {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: clamp(90px, 12dvh, 106px);
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 60px 4px 9px;
+  border-radius: 20px;
+  background: color-mix(in oklab, var(--sx-ink) 5%, transparent);
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: var(--sx-leading-16);
+  overflow-wrap: anywhere;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.page .things button[data-ready] {
+  background: var(--plate);
+  box-shadow: var(--edge);
+  color: var(--sx-ink);
+}
+
+.things img {
+  position: absolute;
+  top: 1px;
+  left: 50%;
+  width: 72px;
+  height: auto;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.things button:not([data-ready]) img {
+  filter: grayscale(1);
+  opacity: 0.5;
+}
+
+.things small {
+  margin-top: 2px;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+  line-height: var(--sx-leading-16);
+}
+
+.things em {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  display: grid;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: var(--sx-accent);
+  place-items: center;
+}
+
+.things em[data-add] {
+  background: var(--one-main, var(--sx-accent));
+  color: var(--one-main-ink, var(--sx-accent-ink));
+}
+
+/* The set-up's colours in a sheet, not its page. */
+.sheet.sheet {
+  display: block;
+  overflow: visible;
+  min-height: 0;
+  padding: 2px;
+  background: none;
+}
+
+/* ---------- Ask like a customer ---------- */
+.chat {
+  display: grid;
+  gap: 12px;
+}
+
+.chat > div {
+  display: grid;
+  gap: 8px;
+}
+
+.bubble {
+  max-width: 86%;
+  padding: 11px 16px;
+  margin: 0;
+  border-radius: 22px 22px 22px 6px;
+  background: var(--plate);
+  box-shadow: var(--edge);
+  font-size: var(--sx-text-md);
+  font-weight: 600;
+  justify-self: start;
+  line-height: var(--sx-leading-24);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  animation: rise 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bubble[data-me] {
+  border-radius: 22px 22px 6px;
+  background: linear-gradient(178deg, var(--card-1), var(--card-2));
+  box-shadow: 0 3px 0 var(--card-edge);
+  color: var(--card-ink);
+  justify-self: end;
+}
+
+.bubble[data-left] {
+  background: color-mix(
+    in oklab,
+    var(--lx-focus-on-film) 24%,
+    var(--sx-surface)
+  );
+}
+
+.bubble small {
+  display: block;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+}
+
+.beside {
+  margin: 0 4px;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+}
+
+.bubble[data-writing] {
+  display: grid;
+  width: 58%;
+  gap: 9px;
+  padding: 17px 18px;
+  background: linear-gradient(
+    100deg,
+    var(--lx-home-sky),
+    var(--lx-home-violet) 40%,
+    var(--lx-home-rose) 70%,
+    var(--lx-home-orange)
+  );
+  background-size: 220% 100%;
+  animation: flow 2.6s linear infinite alternate;
+}
+
+.bubble[data-writing] i {
+  height: 11px;
+  border-radius: 6px;
+  background: color-mix(in oklab, white 62%, transparent);
+}
+
+.bubble[data-writing] i:last-child {
+  width: 58%;
+}
+
+.write {
+  display: flex;
+  align-items: center;
+  padding: 5px;
+  margin-top: 14px;
+  border-radius: 30px;
+  background: color-mix(in oklab, var(--sx-ink) 8%, transparent);
+}
+
+.write:focus-within {
+  outline: 2px solid var(--sx-accent);
+}
+
+.page .write input {
+  width: 100%;
+  min-width: 0;
+  height: 48px;
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  color: var(--sx-ink);
+  font-family: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+  line-height: var(--sx-leading-24);
+  outline: none;
+}
+
+.write input::placeholder {
+  color: var(--sx-muted);
+  opacity: 1;
+}
+
+.page .write button {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--sx-ink);
+  color: var(--sx-paper);
+  place-items: center;
+}
+
+.write button:disabled {
+  opacity: 0.35;
+}
+
+.pair {
+  display: grid;
+  align-items: stretch;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.page .pair {
+  grid-template-columns: auto minmax(0, 1fr);
+  margin-top: 14px;
+}
+
+.page .pair button,
+.hub .pair a,
+.hub .pair button {
+  min-height: 56px;
+  border-radius: 28px;
+}
+
+/* ---------- Ready ---------- */
+.picture[data-picture="bell"] {
+  background-image: url("/ai-training/bell.webp");
+}
+
+.picture[data-picture="draft"] {
+  background-image: url("/ai-training/draft.webp");
+}
+
+/* ---------- In Settings ---------- */
+.hub.hub {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  overflow: visible;
+  /* Settings lays its sections out in a grid: there it takes no width by
+     itself. */
+  width: 100%;
+  max-width: 560px;
+  min-height: 0;
+  padding: 0 0 24px;
+  background: none;
+  margin-inline: auto;
+}
+
+.stand {
+  position: relative;
+  height: clamp(236px, 36dvh, 330px);
+  flex: none;
+}
+
+.hubWords {
+  position: relative;
+  display: grid;
+  container-type: inline-size;
+  gap: 18px;
+}
+
+.hubTitle {
+  margin: 0 0 -4px;
+  color: var(--sx-ink);
+  font-size: min(var(--sx-text-2xl), 7.9cqi);
+  font-weight: 750;
+  letter-spacing: -0.028em;
+  line-height: var(--sx-leading-36);
+  text-wrap: balance;
+}
+
+.hub a {
+  text-decoration: none;
+}
+
+/* Settings writes white on its deep green; a dark phone's green is a light
+   one (ui/one), and there the words are dark, as on every other page. */
+@media (max-width: 899.98px) {
+  :global(:root[data-theme="dark"]) .hub .lead.lead {
+    color: var(--lx-film);
+  }
+}
+
+.hub a:focus-visible {
+  outline: 2px solid var(--sx-accent);
+  outline-offset: 2px;
+}
+
+.hub .note[data-start] {
+  margin: -8px 0 0;
+}
+
+.ways {
+  display: grid;
+  overflow: hidden;
+  padding: 4px 0;
+  margin: 0;
+  border-radius: 24px;
+  background: var(--plate);
+  box-shadow: var(--edge);
+  list-style: none;
+}
+
+.ways a {
+  display: flex;
+  min-height: 56px;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 16px 8px 18px;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  line-height: var(--sx-leading-24);
+}
+
+.ways strong {
+  min-width: 0;
+  flex: 1;
+  font-weight: 700;
+  letter-spacing: -0.012em;
+}
+
+.ways svg {
+  flex: none;
+  color: var(--sx-muted);
+}
+
+@media (hover: hover) {
+  .ways a:hover {
+    background: var(--sx-fill-soft);
+  }
+}
+
+/* ---------- Computers: the desk at the left, its question at the right ---------- */
+@media (min-width: 900px) {
+  .page .table {
+    height: min(620px, calc(100dvh - 64px));
+  }
+
+  .page .room,
+  .page:not(:has([data-tip])) .room {
+    height: auto;
+    inset: -5% 0 -5% -10%;
+  }
+
+  /* The table's soft shadow ends before its picture does. */
+  .page .desk canvas,
+  .page[data-screen] .desk canvas {
+    mask-composite: intersect;
+    mask-image:
+      linear-gradient(90deg, transparent, black 2%, black 98%, transparent),
+      linear-gradient(black 94%, transparent);
+  }
+
+  .flat {
+    width: 100%;
+  }
+
+  .paper[data-tip] {
+    margin-top: 0;
+    animation-name: dealAside;
+  }
+
+  .paper[data-tip][data-answered] {
+    animation-name: turnOver;
+  }
+
+  .paper[data-tip]::before {
+    top: 50%;
+    bottom: auto;
+    left: -14px;
+    width: 15px;
+    height: 34px;
+    margin: -17px 0 0;
+    background: color-mix(in oklab, var(--card-1) 50%, var(--card-2));
+    clip-path: path("M15 0 C15 9 0 12 0 17 C0 22 15 25 15 34 Z");
+  }
+}
+
+/* ---------- Motion ---------- */
+@keyframes come {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+@keyframes pop {
+  45% {
+    transform: scale(1.16);
+  }
+}
+
+@keyframes flow {
+  to {
+    background-position: 100% 0;
+  }
+}
+
+@keyframes deal {
+  from {
+    opacity: 0;
+    transform: translateY(-46px) scale(0.5);
+  }
+}
+
+@keyframes dealAside {
+  from {
+    opacity: 0;
+    transform: translateX(-80px) scale(0.5);
+  }
+}
+
+@keyframes turnOver {
+  from {
+    opacity: 0.4;
+    transform: perspective(900px) rotateX(-70deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .paper,
+  .paper[data-answered],
+  .paper[data-tip],
+  .bubble,
+  .bubble[data-writing],
+  .cells [data-cell="lit"],
+  .desk canvas {
+    animation: none;
+  }
+
+  .paper[data-small]:active,
+  .page button:active {
+    transform: none;
+  }
+}
+
+/* An older browser cannot mix colours: plain ones stand in. */
+@supports not (color: color-mix(in oklab, red, blue)) {
+  .page,
+  .hub,
+  :global(:root[data-theme="dark"]) .page,
+  :global(:root[data-theme="dark"]) .hub {
+    --card-1: var(--sx-paper-card);
+    --card-2: var(--sx-paper-card);
+    --card-edge: var(--lx-focus-on-film);
+    --card-soft: var(--lx-film);
+    --card-light: transparent;
+  }
+
+  .counter,
+  .cells span {
+    background: var(--lx-film);
+  }
+
+  .slide > span,
+  .cells [data-cell="lit"] {
+    background: var(--lx-focus-on-film);
+  }
+}

@@ -56,10 +56,6 @@ def test_the_provider_is_chosen_by_setting_and_the_stand_in_never_reaches_produc
         providers.provider_from_env(fake, environment="development"), providers.FakeProvider
     )
     assert providers.provider_from_env(fake, environment="production") is None
-    assert isinstance(
-        providers.provider_from_env({"AC_TELEPHONY_PROVIDER": "plivo"}, environment="development"),
-        providers.PlivoProvider,
-    )
 
 
 def test_the_bridge_rings_the_seller_first_records_both_sides_and_plays_the_notice() -> None:

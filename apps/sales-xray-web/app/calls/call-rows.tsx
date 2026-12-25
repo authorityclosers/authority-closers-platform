@@ -34,7 +34,7 @@ import {
   type RefObject,
 } from "react";
 
-import { callHref, type LibrarySubmission } from "../acquisition-client";
+import { storyHref, type LibrarySubmission } from "../acquisition-client";
 import { callTitle } from "../call-label";
 import { displayName } from "../display-name";
 import { AutoCaptureState } from "../leads/auto-capture-state";
@@ -797,7 +797,7 @@ export function CallRows({
             <li>
               <Link
                 className={styles.row}
-                href={report ? callHref(report) : "/leads"}
+                href={report ? storyHref(report) : "/leads"}
                 data-sx-action={report ? "report_open" : "lead_open"}
                 data-missed={row.kind === "missed" ? "" : undefined}
                 data-call-key={row.key}

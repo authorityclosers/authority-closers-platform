@@ -4,7 +4,7 @@ import { RefreshCw } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 
-import { callIdFromPath } from "./analysis-routes";
+import { callIdFromPath, storyIdFromPath } from "./analysis-routes";
 import { forgetAccess } from "./last-access";
 import { ConsentRenewal } from "./consent-renewal";
 import { PhoneOnboarding } from "./leads/phone-onboarding";
@@ -90,6 +90,7 @@ export function isShellRoute(pathname: string | null) {
     // Connected apps has its own screens (/settings/apps/whatsapp/replies).
     /^\/settings(\/[a-z-]+){1,3}$/.test(route) ||
     callIdFromPath(route) !== null ||
+    storyIdFromPath(route) !== null ||
     (prospectId !== undefined && UUID_RE.test(prospectId)) ||
     (personId !== undefined && UUID_RE.test(personId))
   );

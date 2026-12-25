@@ -151,7 +151,7 @@ def test_a_call_is_a_follow_up_and_an_older_one_stays(
                 update(Lead).where(Lead.id == world.ids.asha).values(next_action_at=before)
             )
         _model(world, reply="Sure.", step="offer")
-        await world.writes("whatsapp", "Tell me more about the flats")
+        await world.writes("whatsapp", "Is the 2 BHK ready to move in?")
         await world.tick()
         first, _ = closing.load({**await _line(world, "offered"), "does": "offer"}).times  # type: ignore[union-attr]
         await _taps(world, first)
@@ -334,6 +334,7 @@ def test_the_page_sets_how_far_the_ai_may_go_and_an_older_page_keeps_it(
 
         path = "/v1/lead-desk/ai-replies/settings"
         assert (await world.http.get(path)).json()["reach"] == "answers"
+        # A company that runs on Auto already stays on it, whatever it was taught.
         body = {"mode": "auto", "about": "Flats in Fictional Nagar."}
         put = await world.http.put(path, json={**body, "reach": "leads"}, headers=WRITE)
         assert put.status_code == 200 and put.json()["reach"] == "leads"

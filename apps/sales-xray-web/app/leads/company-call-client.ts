@@ -189,6 +189,61 @@ export async function readCompanyRecording(
   });
 }
 
+// ---------- The company's own number, set up in the app ----------
+
+export type NumberPaper = { type: string; label: string; name: string | null };
+
+export type CompanyNumber = {
+  available: boolean;
+  canManage: boolean;
+  step: "choose" | "paper" | "ready" | "working" | "refused" | "live" | "help";
+  /** While working: 1 the paper is read, 2 the number is given, 3 it is switched on. */
+  stage: number;
+  kind: "new" | "have" | null;
+  business: string | null;
+  paper: NumberPaper | null;
+  papers: NumberPaper[];
+  number: string | null;
+  /** Why the paper was turned down, as one thing to do. */
+  reason: string | null;
+  myMobile: string | null;
+  /** Live, and calls from it wait for the legal check. */
+  legalWait: boolean;
+};
+
+const NUMBER_PATH = `${CALLING_PATH}/number`;
+
+export function readNumber(signal?: AbortSignal) {
+  return call<CompanyNumber>(NUMBER_PATH, { signal });
+}
+
+export function chooseNumber(kind: "new" | "have") {
+  return call<CompanyNumber>(NUMBER_PATH, put({ kind }));
+}
+
+export function sendPaper(paper: {
+  type: string;
+  business: string;
+  name: string;
+  /** The file in base64. */
+  data: string;
+}) {
+  return call<CompanyNumber>(`${NUMBER_PATH}/paper`, put(paper));
+}
+
+export function startNumber(mobile: string | null) {
+  return call<CompanyNumber>(`${NUMBER_PATH}/start`, {
+    ...put({ mobile }),
+    method: "POST",
+  });
+}
+
+/** +912212345678 as it is read out: +91 22 1234 5678. */
+export function spacedNumber(number: string): string {
+  const parts = /^\+91(\d{2})(\d{4})(\d{4})$/.exec(number);
+  return parts ? `+91 ${parts[1]} ${parts[2]} ${parts[3]}` : number;
+}
+
 /** What the seller sees while the call goes on, in plain words. */
 export function callLine(value: CompanyCall, name: string): string {
   switch (value.status) {

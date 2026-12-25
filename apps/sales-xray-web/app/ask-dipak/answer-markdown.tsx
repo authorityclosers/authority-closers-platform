@@ -11,12 +11,15 @@ import css from "./chat.module.css";
 export function AnswerMarkdown({
   text,
   onAsk,
+  answered,
 }: {
   text: string;
   onAsk?: AskFn;
+  /** The person's next message in the chat, if there is one. */
+  answered?: string;
 }) {
   return (
-    <span className={css.md}>
+    <div className={css.md}>
       {pieces(text).map((piece, index) =>
         piece.fence !== undefined ? (
           piece.fence.startsWith("sx-") ? (
@@ -26,6 +29,7 @@ export function AnswerMarkdown({
               body={piece.text}
               open={piece.open}
               onAsk={onAsk}
+              answered={answered}
             />
           ) : (
             <span key={index} className={css.mdCode}>
@@ -42,7 +46,7 @@ export function AnswerMarkdown({
             ))
         ),
       )}
-    </span>
+    </div>
   );
 }
 

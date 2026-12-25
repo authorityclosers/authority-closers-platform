@@ -12504,6 +12504,106 @@
    }
   },
   {
+   "action_id": "people.add_owner",
+   "area": "People & access",
+   "title": "Make another member an owner too",
+   "kind": "write",
+   "feature_ids": [
+    "F405"
+   ],
+   "ui": "Team member › Make owner (type the organisation name)",
+   "session_routes": [
+    "POST /v1/organisation/owners"
+   ],
+   "api": [],
+   "mcp": [],
+   "sx_cli": [],
+   "admin_py": [],
+   "ac_admin": [],
+   "platform_routes": [
+    "POST /v1/platform/organisations/{tenant_id}/owners"
+   ],
+   "who_in_ui": "org owner",
+   "superadmin_needed": true,
+   "org_admin_key_needed": false,
+   "destructive": false,
+   "slice": 1,
+   "gap": "No org-key API/MCP by design (owner-only, name typed to confirm); superadmin covered.",
+   "notes": "http/organisation.py; organisations/service.py add_owner",
+   "groups": [
+    "A",
+    "D"
+   ],
+   "staff_key": {
+    "reachable": "yes",
+    "scopes": [
+     "operator:write"
+    ],
+    "routes": [
+     "POST /v1/platform/organisations/{tenant_id}/owners"
+    ]
+   },
+   "admin_actions": [
+    "people.add_owner"
+   ],
+   "coverage": {
+    "superadmin_before": "browser",
+    "superadmin_now": "full",
+    "org_key_before": "n/a",
+    "org_key_now": "n/a"
+   }
+  },
+  {
+   "action_id": "people.owner_step_down",
+   "area": "People & access",
+   "title": "Step down as owner (another owner must remain)",
+   "kind": "write",
+   "feature_ids": [
+    "F405"
+   ],
+   "ui": "Your own person page › Step down as owner (type the organisation name)",
+   "session_routes": [
+    "POST /v1/organisation/owners/step-down"
+   ],
+   "api": [],
+   "mcp": [],
+   "sx_cli": [],
+   "admin_py": [],
+   "ac_admin": [],
+   "platform_routes": [
+    "POST /v1/platform/organisations/{tenant_id}/owners/{person_id}/step-down"
+   ],
+   "who_in_ui": "org owner",
+   "superadmin_needed": true,
+   "org_admin_key_needed": false,
+   "destructive": false,
+   "slice": 1,
+   "gap": "No org-key API/MCP by design (owner-only, name typed to confirm); superadmin covered.",
+   "notes": "http/organisation.py; organisations/service.py step_down",
+   "groups": [
+    "A",
+    "D"
+   ],
+   "staff_key": {
+    "reachable": "yes",
+    "scopes": [
+     "operator:write"
+    ],
+    "routes": [
+     "POST /v1/platform/organisations/{tenant_id}/owners/{person_id}/step-down"
+    ]
+   },
+   "admin_actions": [
+    "people.owner_step_down"
+   ],
+   "coverage": {
+    "superadmin_before": "browser",
+    "superadmin_now": "full",
+    "org_key_before": "n/a",
+    "org_key_now": "n/a"
+   }
+  },
+  {
    "action_id": "people.transfer_owner",
    "area": "People & access",
    "title": "Make another member the owner",
@@ -21458,6 +21558,8 @@
    "maps_to": [
     "people.revoke_invite",
     "people.remove_member",
+    "people.add_owner",
+    "people.owner_step_down",
     "people.transfer_owner"
    ]
   },

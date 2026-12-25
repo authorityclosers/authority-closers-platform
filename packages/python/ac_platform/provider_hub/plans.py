@@ -105,6 +105,9 @@ class Grant:
     input_rate: Decimal | None = None
     output_rate: Decimal | None = None
     cached_input_rate: Decimal | None = None
+    cache_write_rate: Decimal | None = None
+    #: Above this many input tokens the provider's price is another one.
+    rates_up_to_tokens: int | None = None
 
     def __post_init__(self) -> None:
         if (
@@ -119,7 +122,12 @@ class Grant:
             or any(
                 value is not None
                 and (not isinstance(value, Decimal) or not value.is_finite() or value < 0)
-                for value in (self.input_rate, self.output_rate, self.cached_input_rate)
+                for value in (
+                    self.input_rate,
+                    self.output_rate,
+                    self.cached_input_rate,
+                    self.cache_write_rate,
+                )
             )
         ):
             raise Failure("route_grant_invalid")
@@ -239,12 +247,15 @@ def resolve(
     request: Request,
     authorize: Authorize,
     now: datetime,
+    prefer: str | None = None,
 ) -> Plan | None:
     """Inside feature pre-admission transaction; opens no key or network connection.
 
     None means no configured route: retain the existing feature default. A bad or
     unapproved configured route fails closed instead of silently using that default.
     ``authorize`` runs for ALL targets before a plan can be admitted/reserved.
+    ``prefer`` is another model of the same connection for this one request; it is used
+    only when the connection's own tested list has it, else the saved choice stands.
     """
     if environment not in {"development", "staging", "production"}:
         raise Failure("route_scope_invalid")
@@ -271,9 +282,11 @@ def resolve(
             if str(identifier) != item["connection_id"] or (identifier, model) in seen:
                 raise Failure("route_invalid")
             seen.add((identifier, model))
-            candidate = _candidate(
-                _row(database, identifier, operations_tenant_id), model, environment, source
-            )
+            connection = _row(database, identifier, operations_tenant_id)
+            meta = connection.meta if connection is not None else None
+            if prefer and isinstance(meta, dict) and prefer in (meta.get("models") or []):
+                model = prefer
+            candidate = _candidate(connection, model, environment, source)
             grant = authorize(database, source, candidate)
             # The request uses the chosen model before bounds/quote approval.
             chosen = Request(**{**asdict(request), "model": candidate.model})
@@ -306,14 +319,17 @@ def cost(usage: Usage, grant: Grant) -> Decimal | None:
         or grant.input_rate is None
         or grant.output_rate is None
         or (usage.cached_tokens and grant.cached_input_rate is None)
-        or (usage.cached_tokens or 0) > usage.input_tokens
+        or (usage.cached_tokens or 0) + (usage.written_tokens or 0) > usage.input_tokens
+        or (grant.rates_up_to_tokens is not None and usage.input_tokens > grant.rates_up_to_tokens)
     ):
         return None
-    cached = usage.cached_tokens or 0
+    cached, written = usage.cached_tokens or 0, usage.written_tokens or 0
     return (
-        Decimal(usage.input_tokens - cached) * grant.input_rate
+        Decimal(usage.input_tokens - cached - written) * grant.input_rate
         + Decimal(usage.output_tokens) * grant.output_rate
         + Decimal(cached) * (grant.cached_input_rate or Decimal(0))
+        # A cache written at a price nobody gave is counted a quarter dearer, never cheaper.
+        + Decimal(written) * (grant.cache_write_rate or grant.input_rate * Decimal("1.25"))
     ) / Decimal(1_000_000)
 
 

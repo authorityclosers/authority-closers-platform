@@ -2303,6 +2303,8 @@ export type PushConfig = {
   app_id?: string | null;
   api_key?: string | null;
   sender_id?: string | null;
+  /** Alerts in the iPhone app are on here (iphone-alerts.ts). */
+  iphone?: boolean;
 };
 
 export async function readPushConfig(): Promise<PushConfig | null> {
@@ -2313,17 +2315,26 @@ export async function readPushConfig(): Promise<PushConfig | null> {
   }
 }
 
-export function registerDevice(token: string, appVersion?: string) {
+type PhonePlatform = "android" | "ios";
+
+export function registerDevice(
+  token: string,
+  appVersion?: string,
+  platform: PhonePlatform = "android",
+) {
   return request<{ registered: boolean }>(
     "/devices",
-    json("POST", { token, platform: "android", app_version: appVersion }),
+    json("POST", { token, platform, app_version: appVersion }),
   );
 }
 
-export function forgetDevice(token: string) {
+export function forgetDevice(
+  token: string,
+  platform: PhonePlatform = "android",
+) {
   return request<{ registered: boolean }>(
     "/devices/forget",
-    json("POST", { token, platform: "android" }),
+    json("POST", { token, platform }),
   );
 }
 

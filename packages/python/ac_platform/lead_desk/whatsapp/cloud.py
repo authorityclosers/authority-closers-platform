@@ -1214,6 +1214,21 @@ class Cloud:
             json={"messaging_product": "whatsapp", "status": "read", "message_id": wamid},
         )
 
+    async def show_typing(self, phone_number_id: str, token: str, wamid: str) -> None:
+        """They see "typing…" in their chat, until our message comes or for 25 seconds. Meta
+        takes it together with the read mark only, so their message turns blue too."""
+        await self._call(
+            "POST",
+            f"{phone_number_id}/messages",
+            token=token,
+            json={
+                "messaging_product": "whatsapp",
+                "status": "read",
+                "message_id": wamid,
+                "typing_indicator": {"type": "text"},
+            },
+        )
+
     async def templates(self, waba_id: str, token: str) -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
         after: str | None = None

@@ -48,7 +48,7 @@ Contract for the Pulse side: `docs/architecture/pulse-identity-contract.md`.
 
 | Role | For | May |
 |---|---|---|
-| **Owner** | the business owner (exactly one) | everything, including transferring ownership and closing the organisation |
+| **Owner** | the business owners (one or more, all equal; section 2a) | everything, including billing and making or passing on an owner |
 | **Admin** | runs the workspace | everything except ownership: members and invites, settings, integrations, AI apps, billing (view and pay) |
 | **Sales manager** | team lead | the team's leads (assign, reassign, bulk, targets, nudges), the team's calls and reports, team view. Not members, settings, integrations or billing |
 | **Seller** | the salesperson (today's "Member") | their own leads, calls and tasks, as today |
@@ -103,7 +103,7 @@ Rules for the change:
 ## 2. Owner transfer is never one click
 
 - **A sheet, not a tooltip:** "Make Rahul Example the owner?"
-  - Rahul gets everything, including billing and closing the organisation.
+  - Rahul gets everything, including billing and the other owners.
   - You become an Admin.
   - Only the new owner can give it back.
 - **Typed confirmation:** type the organisation's name to enable the button.
@@ -118,6 +118,34 @@ Rules for the change:
   - a corner card for the actor.
 - **The crown icon** moves into a "More" menu on the member's row. It is no
   longer one of the row's two buttons.
+
+## 2a. More than one owner (25 Dec 2026)
+
+An organisation has one or more owners, and never none.
+
+| Step | Who | Server |
+|---|---|---|
+| Make someone an owner too | an owner, with the organisation's name typed; nobody loses anything | `POST /v1/organisation/owners` |
+| Step down | an owner, for themselves only, with the name typed; they become an Admin | `POST /v1/organisation/owners/step-down` |
+| Move your own ownership | an owner, as in section 2; the other owners stay | `POST /v1/organisation/owner` |
+| See who the owners are | every member | `GET /v1/organisation/owners` |
+
+- **No owner lowers or removes another.** Each steps down themselves. Our operator can do
+  it with a written reason (`people.add_owner`, `people.owner_step_down`, or
+  `/v1/platform/organisations/{tenant_id}/owners`). An organisation's API key and an
+  invitation never make an owner.
+- **The last owner stays.** Stepping down, moving ownership and closing an account all lock
+  the organisation's row, then count the owners who can still sign in. An owner whose
+  account is closing does not count. The refusal's code is `last_owner`.
+- **Who can become one:** an active member with a verified email and an open account.
+  Everybody else gets the same "Member not found."
+- **Who is told:** every owner, and the person it is about, by one email each
+  (`organisations/owners_email.py`). The queue holds ids only.
+- **Billing:** an account has one open subscription, also when two people press Buy at once.
+- **Before removing someone,** `GET /v1/organisation/members/{id}/leaving` says what they
+  hold; `GET /v1/organisation/members/left` lists the people who left (owners and admins).
+- **Deploy order:** the worker with or before the API, so the new email kind is known.
+  Once an organisation has two owners, do not go back to a release before this one.
 
 ## 3. Sign in with Pulse, org link and profile sync
 

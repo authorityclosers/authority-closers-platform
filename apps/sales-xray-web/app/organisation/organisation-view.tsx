@@ -69,6 +69,8 @@ import { SlideText } from "../report-library/call-parts";
 import { Address, NameOrAddress } from "../ui/address";
 import { useDesk } from "../ui/desk";
 import { OnOff } from "./setup/on-off";
+import { screenHref } from "./steps/address";
+import { readOwners } from "./steps/owners-client";
 import { Sheet } from "../ui/sheet";
 import { SectionBoundary } from "../ui/section-boundary";
 import { useWorkspaceAccess } from "../workspace-access";
@@ -1690,6 +1692,7 @@ function MembersPanel({
   inviteOnOpen?: boolean;
   onInviteOpened?: () => void;
 }) {
+  const router = useOptionalRouter();
   const [email, setEmail] = useState("");
   // Invite is its own sheet, opened from the + by People (owner's bug 185,
   // 6 Nov 2026: "just a plus, for giving you a nicer pop-up way to invite
@@ -2248,12 +2251,30 @@ function MembersPanel({
                 label: "Make owner",
                 icon: <Crown size={20} />,
                 tone: "accent",
-                run: () => {
+                run: async () => {
+                  // Several owners: their own screen. An older server knows
+                  // one owner only, so there it is passed on, as before.
+                  const several = await readOwners().catch(() => undefined);
+                  if (several) {
+                    const there = screenHref("owner", member.personId);
+                    if (router) router.push(there);
+                    else window.location.assign(there);
+                    return;
+                  }
+                  if (several === undefined) {
+                    notify({
+                      id: ACTION_NOTICE,
+                      tone: "error",
+                      title: "That did not open",
+                      message: "Check your connection and try again.",
+                    });
+                    return;
+                  }
                   setTyped("");
                   setConfirming({
                     message: `Make ${name} the owner of ${orgName}?`,
                     points: [
-                      `${name} gets everything, including billing and closing the organisation.`,
+                      `${name} gets everything, including billing.`,
                       "You become an admin.",
                       `Only ${name} can give ownership back.`,
                       "You both get an email.",
@@ -2884,7 +2905,7 @@ function CompanyPanel({
         {!org
           ? "Domains appear once the organisation loads."
           : !isOwner
-            ? "Only the owner can change domains."
+            ? "Only an owner can change domains."
             : state === "saved"
               ? "Saved."
               : state === "error"

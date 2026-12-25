@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any, ClassVar, Literal
 
 from pydantic import Field
@@ -355,6 +356,50 @@ async def org_set_founders_brain(ctx: Ctx, data: FoundersBrainInput) -> Outcome:
         summary=f"Founders Brain: {'on' if data.on else 'off'}",
         undo={
             "action": "org.set_founders_brain",
+            "input": {"tenant_id": str(ctx.tenant_id), "on": before},
+        },
+    )
+
+
+class CompanyNumberInput(TenantInput):
+    on: bool = Field(
+        description="True shows this organisation's owner and admins the company number's "
+        "set-up (Settings, Selling) and lets its calls go from that number once it is live. "
+        "False hides it and stops new calls from it, unless staff also listed the "
+        "organisation in AC_TELEPHONY_TENANTS; the set-up already done is kept."
+    )
+
+
+@action(
+    "org.set_company_number",
+    area=AREA,
+    title="Turn the company number on or off for one organisation",
+    input=CompanyNumberInput,
+    writes=True,
+    tier="operator",
+    example={"tenant_id": EXAMPLE_TENANT, "on": True},
+    notes="The workspace setting company_number_on (lead_desk/telephony/number_setup.py). Off "
+    "for every organisation until turned on here. It never lifts the legal check: calls to "
+    "real customers wait for AC_TELEPHONY_COUNSEL_CLEARED.",
+)
+async def org_set_company_number(ctx: Ctx, data: CompanyNumberInput) -> Outcome:
+    from ac_platform.lead_desk.telephony import number_setup
+
+    assert ctx.tenant_id is not None
+    before = await number_setup.set_switch(ctx.db, ctx.tenant_id, data.on, datetime.now(UTC))
+    if before == data.on:
+        return Outcome(
+            before={"company_number": before},
+            after={"company_number": before},
+            summary="No change",
+            changed=False,
+        )
+    return Outcome(
+        before={"company_number": before},
+        after={"company_number": data.on},
+        summary=f"Company number: {'on' if data.on else 'off'}",
+        undo={
+            "action": "org.set_company_number",
             "input": {"tenant_id": str(ctx.tenant_id), "on": before},
         },
     )

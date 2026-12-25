@@ -178,7 +178,7 @@ it("keeps the chip to its words on a narrow phone, so the call's line beside it 
 it("opens a ready report in one tap, by the id its state names", async () => {
   await act(async () => root.render(<PhoneCalls />));
   const meera = rows()[2];
-  expect(meera.getAttribute("href")).toBe(`/analysis/calls/${id(2)}`);
+  expect(meera.getAttribute("href")).toBe(`/analysis/calls/${id(2)}/story`);
   expect(meera.dataset.sxAction).toBe("report_open");
   // A call with no recording still opens its lead, at that call, where a
   // recording can be added by hand.

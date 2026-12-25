@@ -7,7 +7,7 @@ the app needs no microphone and no phone permission, and the recording has one c
 per side (seller, lead).
 
 - **Exotel** is first (owner, 27 Oct 2026: "Bridge via Exotel (Plivo second)").
-- **Plivo** has the same shape and isn't wired yet.
+- **Plivo** is second (owner, 25 Dec 2026), with one account per company (``plivo``).
 - **``FakeProvider``** stands in for tests, and for development before the keys exist.
 
 This module doesn't decide who may be called or what a call may cost (``policy``), and it
@@ -26,7 +26,8 @@ import wave
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Final, Protocol
-from urllib.parse import quote, urlparse
+from urllib.parse import quote, urljoin, urlparse
+from uuid import UUID
 
 import httpx
 import structlog
@@ -74,6 +75,7 @@ class BridgeRequest:
     notice_url: str | None  # played to the lead before the two are joined
     time_limit: int  # seconds; the spend guard sets it
     record: bool = True
+    answer_url: str | None = None  # Plivo asks it what to do once the seller picks up
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,7 +117,7 @@ class Provider(Protocol):
 
     async def start_bridge(self, request: BridgeRequest) -> ProviderCall: ...
 
-    async def report(self, sid: str) -> CallReport: ...
+    async def report(self, sid: str, *, other_leg: str | None = None) -> CallReport: ...
 
     async def fetch_recording(self, url: str) -> Recording: ...
 
@@ -124,7 +126,16 @@ def normal_status(raw: object) -> str:
     return STATUSES.get(str(raw or "").strip().lower(), "queued")
 
 
-def _int(raw: object) -> int | None:
+def company_provider(
+    provider: Provider | None, tenant_id: UUID, config: Mapping[str, Any]
+) -> Provider | None:
+    """The provider as this company uses it: Plivo gives its own account (None: it has
+    none yet); the others have one account for all."""
+    bind = getattr(provider, "for_company", None)
+    return bind(tenant_id, config) if bind is not None else provider
+
+
+def whole(raw: object) -> int | None:
     try:
         value = float(str(raw))
     except (TypeError, ValueError):
@@ -143,6 +154,89 @@ def _paise(raw: object) -> int | None:
     if math.isnan(rupees) or rupees < 0:
         return None
     return int(round(abs(rupees) * 100))
+
+
+async def download_recording(
+    url: str,
+    *,
+    auth: tuple[str, str],
+    client: httpx.AsyncClient | None = None,
+    redirect_to: tuple[str, ...] = (),
+) -> Recording:
+    """One recording, read with the account's sign-in: three tries, bounded, whole or not
+    at all. ``redirect_to`` lists the only hosts one redirect may lead to; the sign-in is
+    never sent there."""
+    mine = client is None
+    client = client or httpx.AsyncClient(
+        timeout=60, follow_redirects=False, verify=await outbound.trusted()
+    )
+    try:
+        for attempt in range(3):
+            target, sign_in = url, True
+            try:
+                for hop in range(2):
+                    async with client.stream(
+                        "GET",
+                        target,
+                        auth=auth if sign_in else None,
+                        follow_redirects=False,
+                    ) as response:
+                        if response.is_redirect and hop == 0 and redirect_to:
+                            target = urljoin(target, response.headers.get("location") or "")
+                            there = urlparse(target)
+                            if (
+                                there.scheme != "https"
+                                or there.username is not None
+                                or there.port not in (None, 443)
+                                or not (there.hostname or "").lower().endswith(redirect_to)
+                            ):
+                                raise TelephonyError(
+                                    "That recording isn't from the calling service.", status=404
+                                )
+                            sign_in = False
+                            continue
+                        if (
+                            response.status_code in {404, 408, 429, 500, 502, 503, 504}
+                            and attempt < 2
+                        ):
+                            await asyncio.sleep(0.1 * (2**attempt))
+                            break
+                        if response.status_code != 200:
+                            raise TelephonyError(
+                                "The recording isn't ready yet. Try again in a minute.", status=409
+                            )
+                        return await _whole_recording(response)
+            except httpx.HTTPError:
+                if attempt == 2:
+                    raise TelephonyError(
+                        "The recording didn't download. Try again in a minute."
+                    ) from None
+                await asyncio.sleep(0.1 * (2**attempt))
+    finally:
+        if mine:
+            await client.aclose()
+    raise TelephonyError("The recording didn't download. Try again in a minute.")
+
+
+async def _whole_recording(response: httpx.Response) -> Recording:
+    length = response.headers.get("content-length")
+    if length and (not length.isdigit() or int(length) > MAX_RECORDING):
+        raise TelephonyError("That recording is too large.", status=413)
+    content = bytearray()
+    async for chunk in response.aiter_bytes(64 * 1024):
+        if len(content) + len(chunk) > MAX_RECORDING:
+            raise TelephonyError("That recording is too large.", status=413)
+        content.extend(chunk)
+    if not content or (length and len(content) != int(length)):
+        raise TelephonyError("The complete recording was not received.", status=422)
+    kind = response.headers.get("content-type", "audio/mpeg").split(";")[0].strip()
+    if kind in {"application/octet-stream", "binary/octet-stream"} and (
+        content[:3] == b"ID3" or (content[0] == 0xFF and content[1:2] >= b"\xe0")
+    ):
+        kind = "audio/mpeg"  # a file store that doesn't name the kind: its first bytes do
+    if not kind.startswith("audio/"):
+        raise TelephonyError("That file isn't an audio recording.", status=422)
+    return Recording(bytes(content), kind)
 
 
 # ----- Exotel --------------------------------------------------------------------------
@@ -229,8 +323,8 @@ def exotel_report(call: Mapping[str, Any]) -> CallReport:
     webhook's body) in our words."""
     details_raw = call.get("Details")
     details: Mapping[str, Any] = details_raw if isinstance(details_raw, Mapping) else {}
-    talk = _int(details.get("ConversationDuration", call.get("ConversationDuration")))
-    total = _int(call.get("Duration"))
+    talk = whole(details.get("ConversationDuration", call.get("ConversationDuration")))
+    total = whole(call.get("Duration"))
     legs_raw = details.get("Legs", call.get("Legs"))
     legs: list[Mapping[str, Any]] = []
     if isinstance(legs_raw, list):
@@ -239,7 +333,7 @@ def exotel_report(call: Mapping[str, Any]) -> CallReport:
                 inner = item.get("Leg")
                 legs.append(inner if isinstance(inner, Mapping) else item)
     leg_seconds = tuple(
-        value for value in (_int(leg.get("OnCallDuration")) for leg in legs) if value is not None
+        value for value in (whole(leg.get("OnCallDuration")) for leg in legs) if value is not None
     )
     statuses = [str(leg.get("Status") or "").lower() for leg in legs]
 
@@ -345,7 +439,7 @@ class ExotelProvider:
             raise TelephonyError("The calling service didn't start the call. Try again.")
         return ProviderCall(sid=sid, status=normal_status((call or {}).get("Status")))
 
-    async def report(self, sid: str) -> CallReport:
+    async def report(self, sid: str, *, other_leg: str | None = None) -> CallReport:
         if not _SID.match(sid):
             raise TelephonyError("The calling service doesn't know this call.", status=404)
         body = await self._request(
@@ -365,76 +459,9 @@ class ExotelProvider:
             or parsed.port not in (None, 443)
         ):
             raise TelephonyError("That recording isn't from the calling service.", status=404)
-        client = self._client or httpx.AsyncClient(
-            timeout=60, follow_redirects=False, verify=await outbound.trusted()
+        return await download_recording(
+            url, auth=(self.cfg.api_key, self.cfg.api_token), client=self._client
         )
-        try:
-            for attempt in range(3):
-                try:
-                    async with client.stream(
-                        "GET",
-                        url,
-                        auth=(self.cfg.api_key, self.cfg.api_token),
-                        follow_redirects=False,
-                    ) as response:
-                        if (
-                            response.status_code in {404, 408, 429, 500, 502, 503, 504}
-                            and attempt < 2
-                        ):
-                            await asyncio.sleep(0.1 * (2**attempt))
-                            continue
-                        if response.status_code != 200:
-                            raise TelephonyError(
-                                "The recording isn't ready yet. Try again in a minute.", status=409
-                            )
-                        length = response.headers.get("content-length")
-                        if length and (not length.isdigit() or int(length) > MAX_RECORDING):
-                            raise TelephonyError("That recording is too large.", status=413)
-                        content = bytearray()
-                        async for chunk in response.aiter_bytes(64 * 1024):
-                            if len(content) + len(chunk) > MAX_RECORDING:
-                                raise TelephonyError("That recording is too large.", status=413)
-                            content.extend(chunk)
-                        if not content or (length and len(content) != int(length)):
-                            raise TelephonyError(
-                                "The complete recording was not received.", status=422
-                            )
-                        kind = (
-                            response.headers.get("content-type", "audio/mpeg").split(";")[0].strip()
-                        )
-                        if not kind.startswith("audio/"):
-                            raise TelephonyError("That file isn't an audio recording.", status=422)
-                        return Recording(bytes(content), kind)
-                except httpx.HTTPError:
-                    if attempt == 2:
-                        raise TelephonyError(
-                            "The recording didn't download. Try again in a minute."
-                        ) from None
-                    await asyncio.sleep(0.1 * (2**attempt))
-        finally:
-            if self._client is None:
-                await client.aclose()
-        raise TelephonyError("The recording didn't download. Try again in a minute.")
-
-
-# ----- Plivo (second; the same shape) --------------------------------------------------
-
-
-class PlivoProvider:
-    """Plivo is the second provider (cheaper per minute); not wired yet."""
-
-    name = "plivo"
-    label = "Plivo"
-    real = True
-
-    async def start_bridge(self, request: BridgeRequest) -> ProviderCall:
-        raise TelephonyError("Calls through Plivo aren't wired yet.", status=503)
-
-    async def report(self, sid: str) -> CallReport:
-        raise TelephonyError("Calls through Plivo aren't wired yet.", status=503)
-
-    async def fetch_recording(self, url: str) -> Recording:
-        raise TelephonyError("Calls through Plivo aren't wired yet.", status=503)
 
 
 # ----- the stand-in ------------------------------------------------------------------
@@ -459,7 +486,7 @@ class FakeProvider:
         answers = "1" if not request.lead.endswith("0") else "0"
         return ProviderCall(sid=f"fake-{int(self._clock())}-{answers}", status="queued")
 
-    async def report(self, sid: str) -> CallReport:
+    async def report(self, sid: str, *, other_leg: str | None = None) -> CallReport:
         parts = sid.split("-")
         if len(parts) != 3 or parts[0] != "fake" or not parts[1].isdigit():
             raise TelephonyError("The calling service doesn't know this call.", status=404)
@@ -516,7 +543,10 @@ def provider_from_env(
         cfg = exotel_config(env)
         return ExotelProvider(cfg, client) if cfg is not None else None
     if name == "plivo":
-        return PlivoProvider()
+        from ac_platform.lead_desk.telephony.plivo import PlivoProvider, accounts_from_env
+
+        accounts = accounts_from_env(env)
+        return PlivoProvider(accounts, client) if accounts is not None else None
     if name == "fake" and environment != "production":
         return FakeProvider()
     return None

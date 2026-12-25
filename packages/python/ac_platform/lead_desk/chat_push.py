@@ -128,6 +128,8 @@ class ChatAlert:
             "type": "lead_desk",
             "kind": "chat",
             "lead": str(self.lead_id),
+            # Where the chat is, for an iPhone, whose tap opens what the push names.
+            "channel": self.channel,
             "tenant": str(self.tenant_id),
             "alerts": "1",
             "count": "0",

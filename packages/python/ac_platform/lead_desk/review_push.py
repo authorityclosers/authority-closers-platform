@@ -50,6 +50,7 @@ from ac_platform.conversation_intelligence.models import (
     ConversationReviewAssignment,
     ConversationReviewRevocation,
 )
+from ac_platform.lead_desk import apns
 from ac_platform.lead_desk.contracts import DeviceCommand
 from ac_platform.lead_desk.models import LeadDevice
 from ac_platform.lead_desk.push import BATCH, WINDOW, Fcm
@@ -207,6 +208,8 @@ async def register_phone(
     """
     if not await standing_reviewer(database, person_id):
         raise ConversationDenied(NOT_A_REVIEWER)
+    if command.platform == "ios" and apns.config() is None:
+        raise ConversationDenied("Alerts on an iPhone aren't set up here yet.")
     tenants = (
         await database.scalars(
             select(Membership.tenant_id)

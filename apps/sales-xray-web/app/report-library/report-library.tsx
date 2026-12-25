@@ -78,7 +78,12 @@ import {
 
 import { AcquisitionError } from "../acquisition-client";
 import { AcquisitionShell } from "../acquisition-shell";
-import { CALLS_PATH, NEW_ANALYSIS_PATH, callPath } from "../analysis-routes";
+import {
+  CALLS_PATH,
+  NEW_ANALYSIS_PATH,
+  callPath,
+  storyPath,
+} from "../analysis-routes";
 import { CALL_LIMIT_MINUTES } from "../call-limit";
 import { callDate } from "../call-status";
 import { OldCallsCard } from "../calls/old-calls/old-calls-card";
@@ -1304,7 +1309,7 @@ function ReportCard({
   const missed = row.missed ?? null;
   return (
     <Link
-      href={callPath(row.id)}
+      href={storyPath(row.id)}
       className={styles.reportCard}
       onClick={() => onOpen(row.id)}
       data-report-item={row.id}
@@ -1475,7 +1480,7 @@ function CallRow({
       <span className={styles.rowMain}>
         <h3 className={styles.rowName}>
           <Link
-            href={callPath(row.id)}
+            href={storyPath(row.id)}
             className={styles.rowLink}
             aria-label={heading}
             onClick={() => onOpen(row.id)}
@@ -1694,7 +1699,7 @@ function ReadyStrip({
   return (
     <div className={styles.links} data-ready-strip="ready">
       <Link
-        href={callPath(call.report?.id ?? call.id)}
+        href={storyPath(call.report?.id ?? call.id)}
         className={styles.callLog}
         style={{ gridTemplateColumns: "40px minmax(0, 1fr) auto" }}
         data-sx-action="report_open"

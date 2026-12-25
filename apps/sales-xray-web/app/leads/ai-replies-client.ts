@@ -130,6 +130,8 @@ export type AiLeadState = {
   ended?: Partial<Record<AiChannel, AiEnded>>;
   /** What AI did here since this person last looked. */
   meanwhile?: Partial<Record<AiChannel, { answered: number; words: string }>>;
+  /** This person may teach AI what it didn't know. */
+  canTeach?: boolean;
 };
 
 /** Why a person should answer, in the seller's words. */

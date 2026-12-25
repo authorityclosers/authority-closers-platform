@@ -167,7 +167,9 @@ describe("the report link", () => {
     await mount(hash);
     expect(seen[0]).toBe(true);
     expect(reads.readLead).toHaveBeenCalledWith(LEAD, expect.any(AbortSignal));
-    expect(replace).toHaveBeenCalledExactlyOnceWith(`/analysis/calls/${CALL}`);
+    expect(replace).toHaveBeenCalledExactlyOnceWith(
+      `/analysis/calls/${CALL}/story`,
+    );
     expect(pushLinkDone(hash)).toBe(true);
     // Back, or Leads opened again with the same address: no loop.
     await act(async () => root.unmount());
