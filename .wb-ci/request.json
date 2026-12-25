@@ -1,0 +1,12 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "8504d30f7f30a17f156bae660cf193977a56e6c2",
+  "full": false,
+  "checks": ["py"],
+  "changed_files": [],
+  "routes": [],
+  "py_tests": ["tests/infra/test_ci_prerequisite_bundle.py", "tests/unit/telemetry", "tests/unit/lead_desk/test_apns.py"],
+  "include_paths": [],
+  "py_shards": 17,
+  "requested_by": "sales-xray-release"
+}
