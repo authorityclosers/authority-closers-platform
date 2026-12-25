@@ -193,9 +193,7 @@ def working_days_left(now: datetime, month: date, hours: work_hours.WorkHours | 
     return left
 
 
-def by_day(
-    amounts: Iterable[tuple[datetime, int]], now: datetime, month: date
-) -> tuple[int, ...]:
+def by_day(amounts: Iterable[tuple[datetime, int]], now: datetime, month: date) -> tuple[int, ...]:
     """What was won on each day of the month up to today, day 1 first, India time. The days
     add up to all the amounts: one dated outside them counts on the nearest day."""
     length = (next_month(month) - month).days

@@ -151,19 +151,22 @@ export type HeroBuild = (
   theme: HeroTheme,
 ) => HeroScene | Promise<HeroScene>;
 
-const COUNTED = {
-  call: "call",
-  whatsapp: "whatsapp",
-  open: "show",
-  turn: "arrow",
-  target: "setup",
-} as const;
+type HeroDid = "call" | "whatsapp" | "open" | "turn" | "target";
 
 /** What a button in a picture carries, so that acting on it is counted by the
  *  app's own counting of named controls: which picture, and what was done, in
  *  the words the counting knows. No name, no amount. Spread it on the button
  *  or link. */
-export const heroAct = (key: HeroKey, what: keyof typeof COUNTED) => ({
+export const heroAct = (key: HeroKey, what: HeroDid) => ({
   "data-sx-feature": `home_hero_${key}_act`,
-  "data-sx-value": COUNTED[what],
+  "data-sx-value":
+    what === "open"
+      ? "show"
+      : what === "turn"
+        ? "arrow"
+        : what === "target"
+          ? "setup"
+          : what === "whatsapp"
+            ? "whatsapp"
+            : "call",
 });

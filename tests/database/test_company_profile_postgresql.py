@@ -233,11 +233,12 @@ def test_sellers_read_the_words_and_nothing_else(postgres_harness: Any, tmp_path
                 "said": None,
                 "good_call": None,
             }
-            for role in ("member", "admin", "manager"):
+            for role in ("member", "manager"):
                 here.be(role)
                 assert not (await here.get("/card"))["show"]
-            assert (await here.row())[1].get("company_profile") is None
             here.be("admin")
+            assert (await here.get("/card"))["show"]
+            assert (await here.row())[1].get("company_profile") is None
             assert (await here.get("/trades"))["first"][0] == "property"
             stranger = await here.client.put(
                 f"{BASE}/answers/sells",

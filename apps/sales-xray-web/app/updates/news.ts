@@ -26,6 +26,13 @@ export type NewsEntry = Readonly<{
 
 export const NEWS: readonly NewsEntry[] = [
   {
+    id: "home-pictures",
+    date: "2026-12-26",
+    title: "Home in one picture",
+    line: "See the month climb, who is closest to buying or whom to call first, with a swipe.",
+    needs: "leads.manage",
+  },
+  {
     id: "promises-kept",
     date: "2026-12-25",
     title: "Your promises are kept",
