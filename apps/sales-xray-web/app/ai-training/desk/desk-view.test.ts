@@ -51,7 +51,12 @@ for (const world of worlds)
         const framing = frameFor(extentOf(all), width, height, look);
         // The outermost spots, asked once: a question for each of the many
         // points takes seconds on a busy machine.
-        const edge = { left: width, right: 0, top: height, bottom: 0 };
+        const edge: Record<"left" | "right" | "top" | "bottom", number> = {
+          left: width,
+          right: 0,
+          top: height,
+          bottom: 0,
+        };
         const inside = (point: Point) => {
           const { x, y } = spotIn(framing, point);
           edge.left = Math.min(edge.left, x);
