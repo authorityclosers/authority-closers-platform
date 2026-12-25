@@ -13,7 +13,7 @@ import re
 import socket
 from collections.abc import Callable, Iterator
 from contextlib import closing
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Literal, Protocol
 from urllib.parse import quote, urlsplit
 
@@ -58,6 +58,11 @@ class Request:
     schema: dict[str, Any] | None = field(default=None, repr=False)
     tools: list[dict[str, Any]] = field(default_factory=list, repr=False)
     temperature: float | None = None
+    #: A long part of the rules that stays the same from one request to the next. Anthropic
+    #: is asked to keep it (and ``system``) for five minutes; others read it after ``system``.
+    knowledge: str = field(default="", repr=False)
+    #: How much an Anthropic model may think: low, medium, high.
+    effort: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +70,8 @@ class Usage:
     input_tokens: int | None = None
     output_tokens: int | None = None
     cached_tokens: int | None = None
+    #: Input written to the provider's cache, where it is billed at a rate of its own.
+    written_tokens: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -151,6 +158,7 @@ def normalized_usage(kind: str, raw: dict[str, Any]) -> Usage:
             None if tokens is None else tokens + (cached or 0) + (created or 0),
             count(raw.get("output_tokens")),
             cached,
+            created,
         )
     return Usage(
         count(raw.get("prompt_tokens")),
@@ -275,6 +283,10 @@ class HttpAdapter:
             raise Failure("request_invalid")
         kind = self.connection.kind
         body: dict[str, Any]
+        if request.knowledge and kind != "anthropic":
+            request = replace(
+                request, system=f"{request.system}\n\n{request.knowledge}".strip(), knowledge=""
+            )
         messages = request.messages
         # Text messages and OpenAI function tool calls/results form the normalized protocol.
         if kind == "anthropic":
@@ -315,9 +327,20 @@ class HttpAdapter:
                 "max_tokens": request.max_tokens,
                 "stream": stream,
             }
+            if request.knowledge or request.effort:
+                keep = {"cache_control": {"type": "ephemeral"}}
+                body["system"] = [
+                    {"type": "text", "text": part, **keep}
+                    for part in (request.system, request.knowledge)
+                    if part
+                ]
+            if request.effort:
+                body["thinking"] = {"type": "adaptive"}
+                body["output_config"] = {"effort": request.effort}
             if request.schema:
                 body["output_config"] = {
-                    "format": {"type": "json_schema", "schema": request.schema}
+                    **body.get("output_config", {}),
+                    "format": {"type": "json_schema", "schema": request.schema},
                 }
             if request.tools:
                 body["tools"] = [
@@ -454,6 +477,7 @@ class HttpAdapter:
                         None if tokens is None else tokens + (cached or 0) + (created or 0),
                         count(usage.get("output_tokens")),
                         cached,
+                        created,
                     ),
                     data.get("stop_reason"),
                 )

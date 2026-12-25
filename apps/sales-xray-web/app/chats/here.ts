@@ -19,6 +19,8 @@ import { LeadsError } from "../leads/leads-client";
 import { onWorkspaceChange, workspaceGeneration } from "../workspace-change";
 
 export const HERE_EVERY_MS = 20 * 1000;
+/** Their WhatsApp shows "typing…" for 25 seconds: said again while the keys go. */
+export const TYPING_AGAIN_MS = 20 * 1000;
 /** The server holds AI this long after the last sign of typing. */
 export const TYPING_HOLDS_MS = 45 * 1000;
 const NONE: ChatAlert[] = [];
@@ -32,6 +34,8 @@ let doing: Doing | null = null;
 /** The last key, and the last time the server heard of one. */
 let keyAt = 0;
 let keySaid = 0;
+/** When this typing was said by a key, not by the clock. */
+let typedAt = 0;
 let timer: number | null = null;
 let soon = false;
 let asked = 0;
@@ -155,9 +159,20 @@ export function standIn(leadId: string, channel: AiChannel): () => void {
 export function showDoing(what: Doing | null): void {
   if (!place) return;
   keyAt = Date.now();
-  if (doing === what) return;
+  if (
+    doing === what &&
+    !(what === "typing" && keyAt - typedAt >= TYPING_AGAIN_MS)
+  )
+    return;
   doing = what;
+  if (what === "typing") typedAt = keyAt;
   sayNow();
+}
+
+/** Something about the open chat's line may be new. Not while somebody writes:
+ *  saying that again without a key would hold AI longer than it should. */
+export function lookAgain(): void {
+  if (!doing) sayNow();
 }
 
 /** Closed, answered or opened: gone at once, not with the next answer. */
@@ -214,6 +229,7 @@ export function resetHere(): void {
   doing = null;
   off = false;
   soon = false;
+  typedAt = 0;
   alerts = NONE;
   turn = null;
 }

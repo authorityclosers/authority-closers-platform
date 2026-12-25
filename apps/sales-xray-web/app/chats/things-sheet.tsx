@@ -409,10 +409,17 @@ export function ThingsChip({ onOpen }: { onOpen: () => void }) {
       type="button"
       className={reply.quickChip}
       aria-haspopup="dialog"
+      aria-label="Things to send"
       onClick={onOpen}
     >
       <Zap size={15} strokeWidth={2} aria-hidden="true" />
-      Things to send
+      <span>
+        Things
+        <span className={reply.spare} data-spare="">
+          {" "}
+          to send
+        </span>
+      </span>
     </button>
   );
 }

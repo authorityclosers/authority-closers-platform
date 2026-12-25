@@ -238,7 +238,7 @@ it("gives each call's report its chip", async () => {
   // One tap opens the report by its id.
   expect(
     host.querySelector(`[data-report-card="${id(2)}"] a`)?.getAttribute("href"),
-  ).toBe(`/analysis/calls/${id(2)}`);
+  ).toBe(`/analysis/calls/${id(2)}/story`);
 });
 
 it("says the same as before for a call the server sends no report state for", () => {
@@ -267,7 +267,7 @@ it("puts one calm line at the top, which turns ready with Open", async () => {
   expect(strip()?.dataset.readyStrip).toBe("ready");
   expect(strip()?.textContent).toContain("Sunil Patil's report is ready");
   const link = strip()?.querySelector("a");
-  expect(link?.getAttribute("href")).toBe(`/analysis/calls/${id(0)}`);
+  expect(link?.getAttribute("href")).toBe(`/analysis/calls/${id(0)}/story`);
   expect(link?.textContent).toContain("Open");
   // Opened: the line goes.
   await act(async () => link?.click());

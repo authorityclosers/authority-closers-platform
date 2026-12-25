@@ -57,6 +57,13 @@ def reservation_usd(
     output_rate = max(
         price.output_usd_per_million_tokens, price.long_output_usd_per_million_tokens or Decimal(0)
     )
+    if request.knowledge:
+        # What is written to the provider's cache costs more than what it reads fresh.
+        input_rate = max(
+            input_rate,
+            price.cache_write_usd_per_million_tokens or Decimal(0),
+            price.long_cache_write_usd_per_million_tokens or Decimal(0),
+        )
     input_bytes = len(json.dumps(asdict(request), ensure_ascii=False).encode()) + 1024
     estimate = (input_rate * input_bytes + output_rate * request.max_tokens) / Decimal(1_000_000)
     return max(
@@ -101,6 +108,7 @@ class Runtime:
         request: Request,
         check: Callable[[Any], None],
         ceiling_usd: Decimal | None = None,
+        prefer: str | None = None,
     ) -> tuple[plans.Plan, plans.Authorize] | None:
         if feature not in SELECTABLE:
             raise Failure("feature_uses_default")
@@ -136,6 +144,9 @@ class Runtime:
                 reserve,
                 price.input_usd_per_million_tokens if price else None,
                 price.output_usd_per_million_tokens if price else None,
+                price.cached_input_usd_per_million_tokens if price else None,
+                price.cache_write_usd_per_million_tokens if price else None,
+                price.long_context_threshold_tokens if price else None,
             )
 
         plan = plans.resolve(
@@ -146,6 +157,7 @@ class Runtime:
             request=request,
             authorize=authorize,
             now=datetime.now(UTC),
+            prefer=prefer,
         )
         return (plan, authorize) if plan else None
 

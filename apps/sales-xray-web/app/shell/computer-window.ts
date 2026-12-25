@@ -4,6 +4,7 @@ import { useEffect } from "react";
 
 import { IN_APP_ATTRIBUTE } from "../in-app";
 import { handOverRecording } from "../report-library/upload-handoff";
+import { hasIPhoneAlerts, markIPhoneIcon } from "./iphone-alerts";
 
 type Launch = Readonly<{
   targetURL?: string | null;
@@ -49,8 +50,10 @@ async function take(launch: Launch, openPlace: (href: string) => void) {
   else if (place !== pathname + search) openPlace(place);
 }
 
-/** The unread count on the installed app's icon, in the Dock or the taskbar. */
+/** The unread count on the installed app's icon, in the Dock or the taskbar,
+ *  and on the iPhone app's. */
 function markIcon(unread: number) {
+  if (hasIPhoneAlerts()) return markIPhoneIcon(unread);
   if (!("setAppBadge" in navigator)) return;
   if (!window.matchMedia?.("(display-mode: standalone)").matches) return;
   const marked =

@@ -1,0 +1,1936 @@
+{
+  "nothing_known": {
+    "canEdit": true,
+    "available": true,
+    "paused": false,
+    "mode": "suggest",
+    "company": "Neelmoti Homes",
+    "trade": null,
+    "gate": {
+      "open": false,
+      "missing": ["sells", "price", "hours", "place", "facts", "next"]
+    },
+    "next": "sells",
+    "places": {
+      "sells": false,
+      "price": false,
+      "hours": false,
+      "place": false,
+      "facts": false,
+      "next": false,
+      "things": false,
+      "trial": false
+    },
+    "cards": [
+      {
+        "id": "sells",
+        "state": "open",
+        "words": null,
+        "value": null,
+        "mark": "9f2c41d07a3b",
+        "found": null,
+        "choices": {
+          "offers": []
+        }
+      },
+      {
+        "id": "price",
+        "state": "open",
+        "words": null,
+        "value": null,
+        "mark": "9f2c41d07a3b",
+        "found": null,
+        "choices": {
+          "products": [],
+          "counts": ["once", "month", "year"],
+          "unit": null
+        }
+      },
+      {
+        "id": "hours",
+        "state": "open",
+        "words": null,
+        "value": null,
+        "mark": "9f2c41d07a3b",
+        "found": null,
+        "choices": {
+          "days": [0, 1, 2, 3, 4, 5],
+          "start": "10:00",
+          "end": "19:00"
+        }
+      },
+      {
+        "id": "place",
+        "state": "open",
+        "words": null,
+        "value": null,
+        "mark": "9f2c41d07a3b",
+        "found": null,
+        "choices": {
+          "kinds": ["here", "we_come", "online"],
+          "place": null
+        }
+      },
+      {
+        "id": "next",
+        "state": "open",
+        "words": null,
+        "value": null,
+        "mark": "9f2c41d07a3b",
+        "found": null,
+        "choices": {
+          "steps": [
+            {
+              "id": "call",
+              "label": "A call"
+            },
+            {
+              "id": "visit",
+              "label": "A visit"
+            },
+            {
+              "id": "demo",
+              "label": "A demo"
+            },
+            {
+              "id": "answers",
+              "label": "Only answer questions"
+            }
+          ]
+        }
+      }
+    ],
+    "facts": [
+      {
+        "question": "How does it work?",
+        "state": "open",
+        "answer": null,
+        "taps": [],
+        "found": null
+      },
+      {
+        "question": "How long does it take?",
+        "state": "open",
+        "answer": null,
+        "taps": [],
+        "found": null
+      },
+      {
+        "question": "Do you come to my area?",
+        "state": "open",
+        "answer": null,
+        "taps": [],
+        "found": null
+      },
+      {
+        "question": "What do I need to bring?",
+        "state": "open",
+        "answer": null,
+        "taps": [],
+        "found": null
+      },
+      {
+        "question": "What if I change my mind?",
+        "state": "open",
+        "answer": null,
+        "taps": [],
+        "found": null
+      }
+    ],
+    "things": [
+      {
+        "id": "price_list",
+        "name": "Price list",
+        "kind": "file",
+        "ready": false,
+        "byPerson": true,
+        "found": null
+      },
+      {
+        "id": "brochure",
+        "name": "Project brochure",
+        "kind": "file",
+        "ready": false,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "picture",
+        "name": "Floor plan",
+        "kind": "file",
+        "ready": false,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "video",
+        "name": "Site video",
+        "kind": "file",
+        "ready": false,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "website",
+        "name": "Website",
+        "kind": "link",
+        "ready": false,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "hours",
+        "name": "Opening hours",
+        "kind": "text",
+        "ready": false,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "place",
+        "name": "Site location",
+        "kind": "place",
+        "ready": false,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "instagram",
+        "name": "Instagram",
+        "kind": "link",
+        "ready": false,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "reviews",
+        "name": "Reviews",
+        "kind": "link",
+        "ready": false,
+        "byPerson": false,
+        "found": null
+      }
+    ],
+    "asked": {
+      "count": 0,
+      "cards": []
+    },
+    "website": {
+      "host": null,
+      "read": false
+    },
+    "trial": {
+      "starters": [
+        "How does it work?",
+        "How long does it take?",
+        "Please call me"
+      ]
+    }
+  },
+  "found_things": {
+    "canEdit": true,
+    "available": true,
+    "paused": false,
+    "mode": "suggest",
+    "company": "Neelmoti Homes",
+    "trade": {
+      "id": "property",
+      "name": "Property",
+      "scene": "property",
+      "branch": "Builder"
+    },
+    "gate": {
+      "open": false,
+      "missing": ["sells", "price", "hours", "place", "facts", "next"]
+    },
+    "next": "sells",
+    "places": {
+      "sells": false,
+      "price": false,
+      "hours": false,
+      "place": false,
+      "facts": false,
+      "next": false,
+      "things": false,
+      "trial": false
+    },
+    "cards": [
+      {
+        "id": "sells",
+        "state": "found",
+        "words": null,
+        "value": null,
+        "mark": "9f2c41d07a3b",
+        "found": {
+          "words": "2 BHK, 3 BHK",
+          "value": {
+            "offers": ["2 BHK", "3 BHK"]
+          },
+          "fromWords": "From your website",
+          "ref": "website"
+        },
+        "choices": {
+          "offers": ["1 BHK", "2 BHK", "3 BHK", "Plots", "Shops", "Offices"]
+        }
+      },
+      {
+        "id": "price",
+        "state": "found",
+        "words": null,
+        "value": null,
+        "mark": "9f2c41d07a3b",
+        "found": {
+          "words": "₹65 lakh to ₹1.2 crore",
+          "value": {
+            "tell": true,
+            "from": false,
+            "lines": [
+              {
+                "name": "",
+                "low": 6500000,
+                "high": 12000000,
+                "count": "once"
+              }
+            ]
+          },
+          "fromWords": "From your company set-up",
+          "ref": null
+        },
+        "choices": {
+          "products": [],
+          "counts": ["once"],
+          "unit": "lakh"
+        }
+      },
+      {
+        "id": "hours",
+        "state": "found",
+        "words": null,
+        "value": null,
+        "mark": "9f2c41d07a3b",
+        "found": {
+          "words": "Monday to Saturday, 10:00 am to 7:00 pm",
+          "value": {
+            "days": [0, 1, 2, 3, 4, 5],
+            "start": "10:00",
+            "end": "19:00"
+          },
+          "fromWords": "From your work hours",
+          "ref": null
+        },
+        "choices": {
+          "days": [0, 1, 2, 3, 4, 5],
+          "start": "10:00",
+          "end": "19:00"
+        }
+      },
+      {
+        "id": "place",
+        "state": "found",
+        "words": null,
+        "value": null,
+        "mark": "9f2c41d07a3b",
+        "found": {
+          "words": "12 Fictional Road, Pune",
+          "value": {
+            "kind": "here",
+            "place": "12 Fictional Road, Pune",
+            "areas": null
+          },
+          "fromWords": "From your website",
+          "ref": "website"
+        },
+        "choices": {
+          "kinds": ["here", "we_come", "online"],
+          "place": "12 Fictional Road, Pune"
+        }
+      },
+      {
+        "id": "next",
+        "state": "found",
+        "words": null,
+        "value": null,
+        "mark": "9f2c41d07a3b",
+        "found": {
+          "words": "A site visit",
+          "value": {
+            "step": "visit"
+          },
+          "fromWords": "From your company set-up",
+          "ref": null
+        },
+        "choices": {
+          "steps": [
+            {
+              "id": "visit",
+              "label": "A site visit"
+            },
+            {
+              "id": "call",
+              "label": "A call"
+            },
+            {
+              "id": "answers",
+              "label": "Only answer questions"
+            }
+          ]
+        }
+      }
+    ],
+    "facts": [
+      {
+        "question": "Is it ready to move in?",
+        "state": "open",
+        "answer": null,
+        "taps": ["Yes", "Not yet, it is being built"],
+        "found": null
+      },
+      {
+        "question": "Which banks give a loan for it?",
+        "state": "open",
+        "answer": null,
+        "taps": [],
+        "found": null
+      },
+      {
+        "question": "Is parking included?",
+        "state": "open",
+        "answer": null,
+        "taps": ["Yes, included", "No, it is extra"],
+        "found": null
+      },
+      {
+        "question": "What is the maintenance per month?",
+        "state": "open",
+        "answer": null,
+        "taps": [],
+        "found": {
+          "words": "About ₹3,000 a month.",
+          "fromWords": "From Founders Brain",
+          "ref": "brain:own:3f1c0a52-8f0e-4d2b-9a51-0c6f2f9f7f11"
+        }
+      },
+      {
+        "question": "Is it registered with RERA?",
+        "state": "open",
+        "answer": null,
+        "taps": ["Yes", "No"],
+        "found": null
+      }
+    ],
+    "things": [
+      {
+        "id": "price_list",
+        "name": "Price list",
+        "kind": "file",
+        "ready": false,
+        "byPerson": true,
+        "found": null
+      },
+      {
+        "id": "brochure",
+        "name": "Project brochure",
+        "kind": "file",
+        "ready": false,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "picture",
+        "name": "Floor plan",
+        "kind": "file",
+        "ready": false,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "video",
+        "name": "Site video",
+        "kind": "file",
+        "ready": false,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "website",
+        "name": "Website",
+        "kind": "link",
+        "ready": false,
+        "byPerson": false,
+        "found": {
+          "words": "fictionalhomes.example",
+          "value": "https://fictionalhomes.example",
+          "fromWords": "From your website"
+        }
+      },
+      {
+        "id": "hours",
+        "name": "Opening hours",
+        "kind": "text",
+        "ready": false,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "place",
+        "name": "Site location",
+        "kind": "place",
+        "ready": false,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "instagram",
+        "name": "Instagram",
+        "kind": "link",
+        "ready": false,
+        "byPerson": false,
+        "found": {
+          "words": "instagram.com/fictional.homes",
+          "value": "https://www.instagram.com/fictional.homes",
+          "fromWords": "From your website"
+        }
+      },
+      {
+        "id": "reviews",
+        "name": "Reviews",
+        "kind": "link",
+        "ready": false,
+        "byPerson": false,
+        "found": null
+      }
+    ],
+    "asked": {
+      "count": 0,
+      "cards": []
+    },
+    "website": {
+      "host": "fictionalhomes.example",
+      "read": true
+    },
+    "trial": {
+      "starters": [
+        "2 BHK available?",
+        "Is parking included?",
+        "Can I see it on Sunday?"
+      ]
+    }
+  },
+  "two_to_go": {
+    "canEdit": true,
+    "available": true,
+    "paused": false,
+    "mode": "suggest",
+    "company": "Neelmoti Homes",
+    "trade": {
+      "id": "property",
+      "name": "Property",
+      "scene": "property",
+      "branch": "Builder"
+    },
+    "gate": {
+      "open": false,
+      "missing": ["price", "facts"]
+    },
+    "next": "price",
+    "places": {
+      "sells": true,
+      "price": false,
+      "hours": true,
+      "place": true,
+      "facts": false,
+      "next": true,
+      "things": true,
+      "trial": false
+    },
+    "cards": [
+      {
+        "id": "sells",
+        "state": "done",
+        "words": "2 BHK, 3 BHK",
+        "value": {
+          "offers": ["2 BHK", "3 BHK"]
+        },
+        "mark": "9f2c41d07a3b",
+        "found": null,
+        "choices": {
+          "offers": ["1 BHK", "2 BHK", "3 BHK", "Plots", "Shops", "Offices"]
+        }
+      },
+      {
+        "id": "price",
+        "state": "found",
+        "words": null,
+        "value": null,
+        "mark": "9f2c41d07a3b",
+        "found": {
+          "words": "₹65 lakh to ₹1.2 crore",
+          "value": {
+            "tell": true,
+            "from": false,
+            "lines": [
+              {
+                "name": "",
+                "low": 6500000,
+                "high": 12000000,
+                "count": "once"
+              }
+            ]
+          },
+          "fromWords": "From your company set-up",
+          "ref": null
+        },
+        "choices": {
+          "products": ["2 BHK", "3 BHK"],
+          "counts": ["once"],
+          "unit": "lakh"
+        }
+      },
+      {
+        "id": "hours",
+        "state": "done",
+        "words": "Monday to Saturday, 10:00 am to 7:00 pm",
+        "value": {
+          "days": [0, 1, 2, 3, 4, 5],
+          "start": "10:00",
+          "end": "19:00"
+        },
+        "mark": "9f2c41d07a3b",
+        "found": null,
+        "choices": {
+          "days": [0, 1, 2, 3, 4, 5],
+          "start": "10:00",
+          "end": "19:00"
+        }
+      },
+      {
+        "id": "place",
+        "state": "done",
+        "words": "12 Fictional Road, Pune",
+        "value": {
+          "kind": "here",
+          "place": "12 Fictional Road, Pune",
+          "areas": null
+        },
+        "mark": "9f2c41d07a3b",
+        "found": null,
+        "choices": {
+          "kinds": ["here", "we_come", "online"],
+          "place": "12 Fictional Road, Pune"
+        }
+      },
+      {
+        "id": "next",
+        "state": "done",
+        "words": "A site visit",
+        "value": {
+          "step": "visit"
+        },
+        "mark": "9f2c41d07a3b",
+        "found": null,
+        "choices": {
+          "steps": [
+            {
+              "id": "visit",
+              "label": "A site visit"
+            },
+            {
+              "id": "call",
+              "label": "A call"
+            },
+            {
+              "id": "answers",
+              "label": "Only answer questions"
+            }
+          ]
+        }
+      }
+    ],
+    "facts": [
+      {
+        "question": "Is it ready to move in?",
+        "state": "open",
+        "answer": null,
+        "taps": ["Yes", "Not yet, it is being built"],
+        "found": null
+      },
+      {
+        "question": "Which banks give a loan for it?",
+        "state": "done",
+        "answer": null,
+        "taps": [],
+        "found": null
+      },
+      {
+        "question": "Is parking included?",
+        "state": "done",
+        "answer": "Yes, included",
+        "taps": ["Yes, included", "No, it is extra"],
+        "found": null
+      },
+      {
+        "question": "What is the maintenance per month?",
+        "state": "open",
+        "answer": null,
+        "taps": [],
+        "found": {
+          "words": "About ₹3,000 a month.",
+          "fromWords": "From Founders Brain",
+          "ref": "brain:own:3f1c0a52-8f0e-4d2b-9a51-0c6f2f9f7f11"
+        }
+      },
+      {
+        "question": "Is it registered with RERA?",
+        "state": "open",
+        "answer": null,
+        "taps": ["Yes", "No"],
+        "found": null
+      }
+    ],
+    "things": [
+      {
+        "id": "price_list",
+        "name": "Price list",
+        "kind": "file",
+        "ready": false,
+        "byPerson": true,
+        "found": null
+      },
+      {
+        "id": "brochure",
+        "name": "Project brochure",
+        "kind": "file",
+        "ready": false,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "picture",
+        "name": "Floor plan",
+        "kind": "file",
+        "ready": false,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "video",
+        "name": "Site video",
+        "kind": "file",
+        "ready": false,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "website",
+        "name": "Website",
+        "kind": "link",
+        "ready": true,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "hours",
+        "name": "Opening hours",
+        "kind": "text",
+        "ready": true,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "place",
+        "name": "Site location",
+        "kind": "place",
+        "ready": true,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "instagram",
+        "name": "Instagram",
+        "kind": "link",
+        "ready": false,
+        "byPerson": false,
+        "found": {
+          "words": "instagram.com/fictional.homes",
+          "value": "https://www.instagram.com/fictional.homes",
+          "fromWords": "From your website"
+        }
+      },
+      {
+        "id": "reviews",
+        "name": "Reviews",
+        "kind": "link",
+        "ready": false,
+        "byPerson": false,
+        "found": null
+      }
+    ],
+    "asked": {
+      "count": 2,
+      "cards": [
+        {
+          "id": "ask_1a2b3c4d5e6f",
+          "question": "Do you give EMI?",
+          "leads": 3,
+          "yesNo": true,
+          "found": {
+            "words": "Yes, up to 12 months.",
+            "by": "Asha"
+          }
+        },
+        {
+          "id": "ask_9b8c7d6e5f40",
+          "question": "Which floor is free?",
+          "leads": 1,
+          "yesNo": false,
+          "found": null
+        }
+      ]
+    },
+    "website": {
+      "host": "fictionalhomes.example",
+      "read": true
+    },
+    "trial": {
+      "starters": [
+        "2 BHK available?",
+        "Is parking included?",
+        "Can I see it on Sunday?"
+      ]
+    }
+  },
+  "ready": {
+    "canEdit": true,
+    "available": true,
+    "paused": false,
+    "mode": "suggest",
+    "company": "Neelmoti Homes",
+    "trade": {
+      "id": "property",
+      "name": "Property",
+      "scene": "property",
+      "branch": "Builder"
+    },
+    "gate": {
+      "open": true,
+      "missing": []
+    },
+    "next": "trial",
+    "places": {
+      "sells": true,
+      "price": true,
+      "hours": true,
+      "place": true,
+      "facts": true,
+      "next": true,
+      "things": true,
+      "trial": false
+    },
+    "cards": [
+      {
+        "id": "sells",
+        "state": "done",
+        "words": "2 BHK, 3 BHK",
+        "value": {
+          "offers": ["2 BHK", "3 BHK"]
+        },
+        "mark": "9f2c41d07a3b",
+        "found": null,
+        "choices": {
+          "offers": ["1 BHK", "2 BHK", "3 BHK", "Plots", "Shops", "Offices"]
+        }
+      },
+      {
+        "id": "price",
+        "state": "done",
+        "words": "2 BHK: ₹65 lakh to ₹85 lakh; 3 BHK: from ₹95 lakh",
+        "value": {
+          "tell": true,
+          "from": false,
+          "lines": [
+            {
+              "name": "2 BHK",
+              "low": 6500000,
+              "high": 8500000,
+              "count": "once"
+            },
+            {
+              "name": "3 BHK",
+              "low": 9500000,
+              "high": null,
+              "count": "once"
+            }
+          ]
+        },
+        "mark": "9f2c41d07a3b",
+        "found": null,
+        "choices": {
+          "products": ["2 BHK", "3 BHK"],
+          "counts": ["once"],
+          "unit": "lakh"
+        }
+      },
+      {
+        "id": "hours",
+        "state": "done",
+        "words": "Monday to Saturday, 10:00 am to 7:00 pm",
+        "value": {
+          "days": [0, 1, 2, 3, 4, 5],
+          "start": "10:00",
+          "end": "19:00"
+        },
+        "mark": "9f2c41d07a3b",
+        "found": null,
+        "choices": {
+          "days": [0, 1, 2, 3, 4, 5],
+          "start": "10:00",
+          "end": "19:00"
+        }
+      },
+      {
+        "id": "place",
+        "state": "done",
+        "words": "12 Fictional Road, Pune",
+        "value": {
+          "kind": "here",
+          "place": "12 Fictional Road, Pune",
+          "areas": null
+        },
+        "mark": "9f2c41d07a3b",
+        "found": null,
+        "choices": {
+          "kinds": ["here", "we_come", "online"],
+          "place": "12 Fictional Road, Pune"
+        }
+      },
+      {
+        "id": "next",
+        "state": "done",
+        "words": "A site visit",
+        "value": {
+          "step": "visit"
+        },
+        "mark": "9f2c41d07a3b",
+        "found": null,
+        "choices": {
+          "steps": [
+            {
+              "id": "visit",
+              "label": "A site visit"
+            },
+            {
+              "id": "call",
+              "label": "A call"
+            },
+            {
+              "id": "answers",
+              "label": "Only answer questions"
+            }
+          ]
+        }
+      }
+    ],
+    "facts": [
+      {
+        "question": "Is it ready to move in?",
+        "state": "done",
+        "answer": "Yes",
+        "taps": ["Yes", "Not yet, it is being built"],
+        "found": null
+      },
+      {
+        "question": "Which banks give a loan for it?",
+        "state": "done",
+        "answer": null,
+        "taps": [],
+        "found": null
+      },
+      {
+        "question": "Is parking included?",
+        "state": "done",
+        "answer": "Yes, included",
+        "taps": ["Yes, included", "No, it is extra"],
+        "found": null
+      },
+      {
+        "question": "What is the maintenance per month?",
+        "state": "open",
+        "answer": null,
+        "taps": [],
+        "found": {
+          "words": "About ₹3,000 a month.",
+          "fromWords": "From Founders Brain",
+          "ref": "brain:own:3f1c0a52-8f0e-4d2b-9a51-0c6f2f9f7f11"
+        }
+      },
+      {
+        "question": "Is it registered with RERA?",
+        "state": "open",
+        "answer": null,
+        "taps": ["Yes", "No"],
+        "found": null
+      }
+    ],
+    "things": [
+      {
+        "id": "price_list",
+        "name": "Price list",
+        "kind": "file",
+        "ready": false,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "brochure",
+        "name": "Project brochure",
+        "kind": "file",
+        "ready": false,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "picture",
+        "name": "Floor plan",
+        "kind": "file",
+        "ready": false,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "video",
+        "name": "Site video",
+        "kind": "file",
+        "ready": false,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "website",
+        "name": "Website",
+        "kind": "link",
+        "ready": true,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "hours",
+        "name": "Opening hours",
+        "kind": "text",
+        "ready": true,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "place",
+        "name": "Site location",
+        "kind": "place",
+        "ready": true,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "instagram",
+        "name": "Instagram",
+        "kind": "link",
+        "ready": false,
+        "byPerson": false,
+        "found": {
+          "words": "instagram.com/fictional.homes",
+          "value": "https://www.instagram.com/fictional.homes",
+          "fromWords": "From your website"
+        }
+      },
+      {
+        "id": "reviews",
+        "name": "Reviews",
+        "kind": "link",
+        "ready": false,
+        "byPerson": false,
+        "found": null
+      }
+    ],
+    "asked": {
+      "count": 2,
+      "cards": [
+        {
+          "id": "ask_1a2b3c4d5e6f",
+          "question": "Do you give EMI?",
+          "leads": 3,
+          "yesNo": true,
+          "found": {
+            "words": "Yes, up to 12 months.",
+            "by": "Asha"
+          }
+        },
+        {
+          "id": "ask_9b8c7d6e5f40",
+          "question": "Which floor is free?",
+          "leads": 1,
+          "yesNo": false,
+          "found": null
+        }
+      ]
+    },
+    "website": {
+      "host": "fictionalhomes.example",
+      "read": true
+    },
+    "trial": {
+      "starters": [
+        "2 BHK available?",
+        "Is parking included?",
+        "Can I see it on Sunday?"
+      ]
+    }
+  },
+  "auto": {
+    "canEdit": true,
+    "available": true,
+    "paused": false,
+    "mode": "auto",
+    "company": "Neelmoti Homes",
+    "trade": {
+      "id": "property",
+      "name": "Property",
+      "scene": "property",
+      "branch": "Builder"
+    },
+    "gate": {
+      "open": true,
+      "missing": []
+    },
+    "next": null,
+    "places": {
+      "sells": true,
+      "price": true,
+      "hours": true,
+      "place": true,
+      "facts": true,
+      "next": true,
+      "things": true,
+      "trial": true
+    },
+    "cards": [
+      {
+        "id": "sells",
+        "state": "done",
+        "words": "2 BHK, 3 BHK",
+        "value": {
+          "offers": ["2 BHK", "3 BHK"]
+        },
+        "mark": "9f2c41d07a3b",
+        "found": null,
+        "choices": {
+          "offers": ["1 BHK", "2 BHK", "3 BHK", "Plots", "Shops", "Offices"]
+        }
+      },
+      {
+        "id": "price",
+        "state": "done",
+        "words": "2 BHK: ₹65 lakh to ₹85 lakh; 3 BHK: from ₹95 lakh",
+        "value": {
+          "tell": true,
+          "from": false,
+          "lines": [
+            {
+              "name": "2 BHK",
+              "low": 6500000,
+              "high": 8500000,
+              "count": "once"
+            },
+            {
+              "name": "3 BHK",
+              "low": 9500000,
+              "high": null,
+              "count": "once"
+            }
+          ]
+        },
+        "mark": "9f2c41d07a3b",
+        "found": null,
+        "choices": {
+          "products": ["2 BHK", "3 BHK"],
+          "counts": ["once"],
+          "unit": "lakh"
+        }
+      },
+      {
+        "id": "hours",
+        "state": "done",
+        "words": "Monday to Saturday, 10:00 am to 7:00 pm",
+        "value": {
+          "days": [0, 1, 2, 3, 4, 5],
+          "start": "10:00",
+          "end": "19:00"
+        },
+        "mark": "9f2c41d07a3b",
+        "found": null,
+        "choices": {
+          "days": [0, 1, 2, 3, 4, 5],
+          "start": "10:00",
+          "end": "19:00"
+        }
+      },
+      {
+        "id": "place",
+        "state": "done",
+        "words": "12 Fictional Road, Pune",
+        "value": {
+          "kind": "here",
+          "place": "12 Fictional Road, Pune",
+          "areas": null
+        },
+        "mark": "9f2c41d07a3b",
+        "found": null,
+        "choices": {
+          "kinds": ["here", "we_come", "online"],
+          "place": "12 Fictional Road, Pune"
+        }
+      },
+      {
+        "id": "next",
+        "state": "done",
+        "words": "A site visit",
+        "value": {
+          "step": "visit"
+        },
+        "mark": "9f2c41d07a3b",
+        "found": null,
+        "choices": {
+          "steps": [
+            {
+              "id": "visit",
+              "label": "A site visit"
+            },
+            {
+              "id": "call",
+              "label": "A call"
+            },
+            {
+              "id": "answers",
+              "label": "Only answer questions"
+            }
+          ]
+        }
+      }
+    ],
+    "facts": [
+      {
+        "question": "Is it ready to move in?",
+        "state": "done",
+        "answer": "Yes",
+        "taps": ["Yes", "Not yet, it is being built"],
+        "found": null
+      },
+      {
+        "question": "Which banks give a loan for it?",
+        "state": "done",
+        "answer": null,
+        "taps": [],
+        "found": null
+      },
+      {
+        "question": "Is parking included?",
+        "state": "done",
+        "answer": "Yes, included",
+        "taps": ["Yes, included", "No, it is extra"],
+        "found": null
+      },
+      {
+        "question": "What is the maintenance per month?",
+        "state": "open",
+        "answer": null,
+        "taps": [],
+        "found": {
+          "words": "About ₹3,000 a month.",
+          "fromWords": "From Founders Brain",
+          "ref": "brain:own:3f1c0a52-8f0e-4d2b-9a51-0c6f2f9f7f11"
+        }
+      },
+      {
+        "question": "Is it registered with RERA?",
+        "state": "open",
+        "answer": null,
+        "taps": ["Yes", "No"],
+        "found": null
+      }
+    ],
+    "things": [
+      {
+        "id": "price_list",
+        "name": "Price list",
+        "kind": "file",
+        "ready": false,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "brochure",
+        "name": "Project brochure",
+        "kind": "file",
+        "ready": false,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "picture",
+        "name": "Floor plan",
+        "kind": "file",
+        "ready": false,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "video",
+        "name": "Site video",
+        "kind": "file",
+        "ready": false,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "website",
+        "name": "Website",
+        "kind": "link",
+        "ready": true,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "hours",
+        "name": "Opening hours",
+        "kind": "text",
+        "ready": true,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "place",
+        "name": "Site location",
+        "kind": "place",
+        "ready": true,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "instagram",
+        "name": "Instagram",
+        "kind": "link",
+        "ready": false,
+        "byPerson": false,
+        "found": {
+          "words": "instagram.com/fictional.homes",
+          "value": "https://www.instagram.com/fictional.homes",
+          "fromWords": "From your website"
+        }
+      },
+      {
+        "id": "reviews",
+        "name": "Reviews",
+        "kind": "link",
+        "ready": false,
+        "byPerson": false,
+        "found": null
+      }
+    ],
+    "asked": {
+      "count": 2,
+      "cards": [
+        {
+          "id": "ask_1a2b3c4d5e6f",
+          "question": "Do you give EMI?",
+          "leads": 3,
+          "yesNo": true,
+          "found": {
+            "words": "Yes, up to 12 months.",
+            "by": "Asha"
+          }
+        },
+        {
+          "id": "ask_9b8c7d6e5f40",
+          "question": "Which floor is free?",
+          "leads": 1,
+          "yesNo": false,
+          "found": null
+        }
+      ]
+    },
+    "website": {
+      "host": "fictionalhomes.example",
+      "read": true
+    },
+    "trial": {
+      "starters": [
+        "2 BHK available?",
+        "Is parking included?",
+        "Can I see it on Sunday?"
+      ]
+    }
+  },
+  "auto_but_not_all_taught": {
+    "canEdit": true,
+    "available": true,
+    "paused": false,
+    "mode": "auto",
+    "company": "Neelmoti Homes",
+    "trade": {
+      "id": "property",
+      "name": "Property",
+      "scene": "property",
+      "branch": "Builder"
+    },
+    "gate": {
+      "open": false,
+      "missing": ["price", "facts"]
+    },
+    "next": "price",
+    "places": {
+      "sells": true,
+      "price": false,
+      "hours": true,
+      "place": true,
+      "facts": false,
+      "next": true,
+      "things": true,
+      "trial": false
+    },
+    "cards": [
+      {
+        "id": "sells",
+        "state": "done",
+        "words": "2 BHK, 3 BHK",
+        "value": {
+          "offers": ["2 BHK", "3 BHK"]
+        },
+        "mark": "9f2c41d07a3b",
+        "found": null,
+        "choices": {
+          "offers": ["1 BHK", "2 BHK", "3 BHK", "Plots", "Shops", "Offices"]
+        }
+      },
+      {
+        "id": "price",
+        "state": "found",
+        "words": null,
+        "value": null,
+        "mark": "9f2c41d07a3b",
+        "found": {
+          "words": "₹65 lakh to ₹1.2 crore",
+          "value": {
+            "tell": true,
+            "from": false,
+            "lines": [
+              {
+                "name": "",
+                "low": 6500000,
+                "high": 12000000,
+                "count": "once"
+              }
+            ]
+          },
+          "fromWords": "From your company set-up",
+          "ref": null
+        },
+        "choices": {
+          "products": ["2 BHK", "3 BHK"],
+          "counts": ["once"],
+          "unit": "lakh"
+        }
+      },
+      {
+        "id": "hours",
+        "state": "done",
+        "words": "Monday to Saturday, 10:00 am to 7:00 pm",
+        "value": {
+          "days": [0, 1, 2, 3, 4, 5],
+          "start": "10:00",
+          "end": "19:00"
+        },
+        "mark": "9f2c41d07a3b",
+        "found": null,
+        "choices": {
+          "days": [0, 1, 2, 3, 4, 5],
+          "start": "10:00",
+          "end": "19:00"
+        }
+      },
+      {
+        "id": "place",
+        "state": "done",
+        "words": "12 Fictional Road, Pune",
+        "value": {
+          "kind": "here",
+          "place": "12 Fictional Road, Pune",
+          "areas": null
+        },
+        "mark": "9f2c41d07a3b",
+        "found": null,
+        "choices": {
+          "kinds": ["here", "we_come", "online"],
+          "place": "12 Fictional Road, Pune"
+        }
+      },
+      {
+        "id": "next",
+        "state": "done",
+        "words": "A site visit",
+        "value": {
+          "step": "visit"
+        },
+        "mark": "9f2c41d07a3b",
+        "found": null,
+        "choices": {
+          "steps": [
+            {
+              "id": "visit",
+              "label": "A site visit"
+            },
+            {
+              "id": "call",
+              "label": "A call"
+            },
+            {
+              "id": "answers",
+              "label": "Only answer questions"
+            }
+          ]
+        }
+      }
+    ],
+    "facts": [
+      {
+        "question": "Is it ready to move in?",
+        "state": "open",
+        "answer": null,
+        "taps": ["Yes", "Not yet, it is being built"],
+        "found": null
+      },
+      {
+        "question": "Which banks give a loan for it?",
+        "state": "done",
+        "answer": null,
+        "taps": [],
+        "found": null
+      },
+      {
+        "question": "Is parking included?",
+        "state": "done",
+        "answer": "Yes, included",
+        "taps": ["Yes, included", "No, it is extra"],
+        "found": null
+      },
+      {
+        "question": "What is the maintenance per month?",
+        "state": "open",
+        "answer": null,
+        "taps": [],
+        "found": {
+          "words": "About ₹3,000 a month.",
+          "fromWords": "From Founders Brain",
+          "ref": "brain:own:3f1c0a52-8f0e-4d2b-9a51-0c6f2f9f7f11"
+        }
+      },
+      {
+        "question": "Is it registered with RERA?",
+        "state": "open",
+        "answer": null,
+        "taps": ["Yes", "No"],
+        "found": null
+      }
+    ],
+    "things": [
+      {
+        "id": "price_list",
+        "name": "Price list",
+        "kind": "file",
+        "ready": false,
+        "byPerson": true,
+        "found": null
+      },
+      {
+        "id": "brochure",
+        "name": "Project brochure",
+        "kind": "file",
+        "ready": false,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "picture",
+        "name": "Floor plan",
+        "kind": "file",
+        "ready": false,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "video",
+        "name": "Site video",
+        "kind": "file",
+        "ready": false,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "website",
+        "name": "Website",
+        "kind": "link",
+        "ready": true,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "hours",
+        "name": "Opening hours",
+        "kind": "text",
+        "ready": true,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "place",
+        "name": "Site location",
+        "kind": "place",
+        "ready": true,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "instagram",
+        "name": "Instagram",
+        "kind": "link",
+        "ready": false,
+        "byPerson": false,
+        "found": {
+          "words": "instagram.com/fictional.homes",
+          "value": "https://www.instagram.com/fictional.homes",
+          "fromWords": "From your website"
+        }
+      },
+      {
+        "id": "reviews",
+        "name": "Reviews",
+        "kind": "link",
+        "ready": false,
+        "byPerson": false,
+        "found": null
+      }
+    ],
+    "asked": {
+      "count": 2,
+      "cards": [
+        {
+          "id": "ask_1a2b3c4d5e6f",
+          "question": "Do you give EMI?",
+          "leads": 3,
+          "yesNo": true,
+          "found": {
+            "words": "Yes, up to 12 months.",
+            "by": "Asha"
+          }
+        },
+        {
+          "id": "ask_9b8c7d6e5f40",
+          "question": "Which floor is free?",
+          "leads": 1,
+          "yesNo": false,
+          "found": null
+        }
+      ]
+    },
+    "website": {
+      "host": "fictionalhomes.example",
+      "read": true
+    },
+    "trial": {
+      "starters": [
+        "2 BHK available?",
+        "Is parking included?",
+        "Can I see it on Sunday?"
+      ]
+    }
+  },
+  "sales_manager_reads": {
+    "canEdit": false,
+    "available": true,
+    "paused": false,
+    "mode": "suggest",
+    "company": "Neelmoti Homes",
+    "trade": {
+      "id": "property",
+      "name": "Property",
+      "scene": "property",
+      "branch": "Builder"
+    },
+    "gate": {
+      "open": false,
+      "missing": ["price", "facts"]
+    },
+    "next": "price",
+    "places": {
+      "sells": true,
+      "price": false,
+      "hours": true,
+      "place": true,
+      "facts": false,
+      "next": true,
+      "things": true,
+      "trial": false
+    },
+    "cards": [
+      {
+        "id": "sells",
+        "state": "done",
+        "words": "2 BHK, 3 BHK",
+        "value": {
+          "offers": ["2 BHK", "3 BHK"]
+        },
+        "mark": "9f2c41d07a3b",
+        "found": null,
+        "choices": {
+          "offers": ["1 BHK", "2 BHK", "3 BHK", "Plots", "Shops", "Offices"]
+        }
+      },
+      {
+        "id": "price",
+        "state": "found",
+        "words": null,
+        "value": null,
+        "mark": "9f2c41d07a3b",
+        "found": {
+          "words": "₹65 lakh to ₹1.2 crore",
+          "value": {
+            "tell": true,
+            "from": false,
+            "lines": [
+              {
+                "name": "",
+                "low": 6500000,
+                "high": 12000000,
+                "count": "once"
+              }
+            ]
+          },
+          "fromWords": "From your company set-up",
+          "ref": null
+        },
+        "choices": {
+          "products": ["2 BHK", "3 BHK"],
+          "counts": ["once"],
+          "unit": "lakh"
+        }
+      },
+      {
+        "id": "hours",
+        "state": "done",
+        "words": "Monday to Saturday, 10:00 am to 7:00 pm",
+        "value": {
+          "days": [0, 1, 2, 3, 4, 5],
+          "start": "10:00",
+          "end": "19:00"
+        },
+        "mark": "9f2c41d07a3b",
+        "found": null,
+        "choices": {
+          "days": [0, 1, 2, 3, 4, 5],
+          "start": "10:00",
+          "end": "19:00"
+        }
+      },
+      {
+        "id": "place",
+        "state": "done",
+        "words": "12 Fictional Road, Pune",
+        "value": {
+          "kind": "here",
+          "place": "12 Fictional Road, Pune",
+          "areas": null
+        },
+        "mark": "9f2c41d07a3b",
+        "found": null,
+        "choices": {
+          "kinds": ["here", "we_come", "online"],
+          "place": "12 Fictional Road, Pune"
+        }
+      },
+      {
+        "id": "next",
+        "state": "done",
+        "words": "A site visit",
+        "value": {
+          "step": "visit"
+        },
+        "mark": "9f2c41d07a3b",
+        "found": null,
+        "choices": {
+          "steps": [
+            {
+              "id": "visit",
+              "label": "A site visit"
+            },
+            {
+              "id": "call",
+              "label": "A call"
+            },
+            {
+              "id": "answers",
+              "label": "Only answer questions"
+            }
+          ]
+        }
+      }
+    ],
+    "facts": [
+      {
+        "question": "Is it ready to move in?",
+        "state": "open",
+        "answer": null,
+        "taps": ["Yes", "Not yet, it is being built"],
+        "found": null
+      },
+      {
+        "question": "Which banks give a loan for it?",
+        "state": "done",
+        "answer": null,
+        "taps": [],
+        "found": null
+      },
+      {
+        "question": "Is parking included?",
+        "state": "done",
+        "answer": "Yes, included",
+        "taps": ["Yes, included", "No, it is extra"],
+        "found": null
+      },
+      {
+        "question": "What is the maintenance per month?",
+        "state": "open",
+        "answer": null,
+        "taps": [],
+        "found": {
+          "words": "About ₹3,000 a month.",
+          "fromWords": "From Founders Brain",
+          "ref": "brain:own:3f1c0a52-8f0e-4d2b-9a51-0c6f2f9f7f11"
+        }
+      },
+      {
+        "question": "Is it registered with RERA?",
+        "state": "open",
+        "answer": null,
+        "taps": ["Yes", "No"],
+        "found": null
+      }
+    ],
+    "things": [
+      {
+        "id": "price_list",
+        "name": "Price list",
+        "kind": "file",
+        "ready": false,
+        "byPerson": true,
+        "found": null
+      },
+      {
+        "id": "brochure",
+        "name": "Project brochure",
+        "kind": "file",
+        "ready": false,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "picture",
+        "name": "Floor plan",
+        "kind": "file",
+        "ready": false,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "video",
+        "name": "Site video",
+        "kind": "file",
+        "ready": false,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "website",
+        "name": "Website",
+        "kind": "link",
+        "ready": true,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "hours",
+        "name": "Opening hours",
+        "kind": "text",
+        "ready": true,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "place",
+        "name": "Site location",
+        "kind": "place",
+        "ready": true,
+        "byPerson": false,
+        "found": null
+      },
+      {
+        "id": "instagram",
+        "name": "Instagram",
+        "kind": "link",
+        "ready": false,
+        "byPerson": false,
+        "found": {
+          "words": "instagram.com/fictional.homes",
+          "value": "https://www.instagram.com/fictional.homes",
+          "fromWords": "From your website"
+        }
+      },
+      {
+        "id": "reviews",
+        "name": "Reviews",
+        "kind": "link",
+        "ready": false,
+        "byPerson": false,
+        "found": null
+      }
+    ],
+    "asked": {
+      "count": 2,
+      "cards": [
+        {
+          "id": "ask_1a2b3c4d5e6f",
+          "question": "Do you give EMI?",
+          "leads": 3,
+          "yesNo": true,
+          "found": {
+            "words": "Yes, up to 12 months.",
+            "by": "Asha"
+          }
+        },
+        {
+          "id": "ask_9b8c7d6e5f40",
+          "question": "Which floor is free?",
+          "leads": 1,
+          "yesNo": false,
+          "found": null
+        }
+      ]
+    },
+    "website": {
+      "host": "fictionalhomes.example",
+      "read": true
+    },
+    "trial": {
+      "starters": [
+        "2 BHK available?",
+        "Is parking included?",
+        "Can I see it on Sunday?"
+      ]
+    }
+  }
+}

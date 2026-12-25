@@ -3,6 +3,7 @@ import { herePath } from "./plain-path";
 import { isReleaseHold } from "./release-hold";
 import {
   callIdFromPath,
+  storyPath,
   callPath,
   isAppHome,
   NEW_ANALYSIS_PATH,
@@ -744,6 +745,12 @@ export function parseSubmission(value: unknown): Submission {
     sha: item.source_sha256,
     earlierReportSubmissionId: typeof earlier === "string" ? earlier : null,
   };
+}
+
+/** The call told step by step; embedded hosts have only the report itself. */
+export function storyHref(id: string, homeHref = "/"): string {
+  const href = callHref(id, homeHref);
+  return href === callPath(id) ? storyPath(id) : href;
 }
 
 export function callHref(id: string, homeHref = "/"): string {

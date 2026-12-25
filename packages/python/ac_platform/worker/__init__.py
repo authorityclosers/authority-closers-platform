@@ -87,6 +87,7 @@ from ac_platform.identity.provider_link_email import (
     PROVIDER_REMOVED_ROUTE,
 )
 from ac_platform.identity.reviewer_auth import REVIEWER_AUTH_EVENT, REVIEWER_AUTH_JOB
+from ac_platform.organisations.owners_email import OWNERS_EVENT, OWNERS_JOB, OWNERS_ROUTE
 from ac_platform.organisations.ownership_email import (
     OWNERSHIP_EVENT,
     OWNERSHIP_JOB,
@@ -168,6 +169,7 @@ OUTBOX_JOB_ROUTES: Mapping[str, OutboxJobRoute] = MappingProxyType(
         SALES_XRAY_TESTER_WELCOME_EVENT: SALES_XRAY_TESTER_WELCOME_ROUTE,
         AI_CREDIT_RUNWAY_EVENT: credit_email.ROUTE,
         OWNERSHIP_EVENT: OWNERSHIP_ROUTE,
+        OWNERS_EVENT: OWNERS_ROUTE,
         STAFF_KEY_CREATED_EVENT: STAFF_KEY_CREATED_ROUTE,
         PROVIDER_LINKED_EVENT: PROVIDER_LINKED_ROUTE,
         PROVIDER_REMOVED_EVENT: PROVIDER_REMOVED_ROUTE,
@@ -575,6 +577,7 @@ def build_default_dispatcher(
             SALES_XRAY_TESTER_WELCOME_JOB: handler,
             AI_CREDIT_RUNWAY_JOB: handler,
             OWNERSHIP_JOB: handler,
+            OWNERS_JOB: handler,
             STAFF_KEY_CREATED_JOB: handler,
             PROVIDER_LINKED_JOB: handler,
             PROVIDER_REMOVED_JOB: handler,
@@ -750,6 +753,7 @@ class DurableWorker:
                 SALES_XRAY_TESTER_WELCOME_JOB,
                 AI_CREDIT_RUNWAY_JOB,
                 OWNERSHIP_JOB,
+                OWNERS_JOB,
                 STAFF_KEY_CREATED_JOB,
                 PROVIDER_LINKED_JOB,
                 PROVIDER_REMOVED_JOB,
@@ -873,6 +877,12 @@ class DurableWorker:
             from ac_platform.organisations.ownership_email import resolve_ownership_message
 
             return await resolve_ownership_message(
+                session, self._settings, job, provider_key=provider_key
+            )
+        if job.kind == OWNERS_JOB:
+            from ac_platform.organisations.owners_email import resolve_owners_message
+
+            return await resolve_owners_message(
                 session, self._settings, job, provider_key=provider_key
             )
         if job.kind == SALES_XRAY_TESTER_WELCOME_JOB:

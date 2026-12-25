@@ -185,12 +185,7 @@
   font-size: var(--sx-text-sm);
   text-align: start;
 }
-.starters {
-  display: grid;
-  gap: 8px;
-}
-.chat .starters button,
-.starters a,
+
 .chat .reply[data-mode="mentor"] .suggestions button {
   display: flex;
   flex-direction: column;
@@ -206,13 +201,7 @@
   background: var(--sx-chat-surface);
   font-size: var(--sx-text-sm);
 }
-.starters strong {
-  font-weight: 600;
-}
-.starters span {
-  color: var(--sx-muted);
-  line-height: var(--lx-leading-devanagari);
-}
+
 .user {
   align-self: flex-end;
   max-width: 80%;
@@ -908,12 +897,15 @@
 .block {
   display: grid;
   gap: 10px;
-  padding: 14px;
-  border: 1px solid var(--sx-line);
-  border-radius: 16px;
-  background: var(--sx-surface);
-  box-shadow: 0 6px 18px -14px
-    color-mix(in oklab, var(--sx-ink) 60%, transparent);
+  padding: 18px;
+  border: var(--one-edge, 1px solid var(--sx-line));
+  border-radius: 24px;
+  background: var(
+    --one-plate,
+    linear-gradient(165deg, var(--sx-fill), transparent 58%),
+    var(--sx-surface)
+  );
+  box-shadow: var(--one-depth, inset 0 1px 0 var(--sx-lit-top));
   white-space: normal;
   animation: block-in 260ms cubic-bezier(0.2, 0, 0, 1) both;
 }
@@ -972,67 +964,81 @@
   background-size: 200% 100%;
   animation: block-shimmer 1.2s linear infinite;
 }
+/* The answers to choose from stand on the page itself, each one big soft
+   pill: tap it and it lights up. */
+.block[data-block="choices"] {
+  gap: 14px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.block[data-block="choices"] > .blockTitle {
+  font-family: var(--lx-font-display);
+  font-size: var(--sx-text-xl);
+  font-weight: 750;
+  letter-spacing: -0.015em;
+  line-height: var(--sx-leading-28);
+  text-wrap: balance;
+}
+.block[data-block="choices"]:lang(hi) > .blockTitle,
+.block[data-block="choices"]:lang(mr) > .blockTitle {
+  letter-spacing: 0;
+  line-height: var(--lx-leading-devanagari);
+}
 .choiceList {
   display: grid;
   gap: 8px;
 }
-.block .choice {
+.choiceList .choice.choice {
   display: flex;
-  min-height: 48px;
+  width: 100%;
+  min-height: 54px;
   align-items: center;
+  justify-content: space-between;
   gap: 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--sx-line-strong);
-  border-radius: 12px;
-  background: var(--sx-surface);
+  padding: 12px 18px;
+  border: 0;
+  border-radius: 27px;
+  background: var(--sx-fill-strong);
+  box-shadow:
+    inset 0 0 0 1px var(--sx-line),
+    inset 0 1px 0 var(--sx-lit-top);
   color: var(--sx-ink);
   font: inherit;
+  font-weight: 600;
   text-align: start;
   transition:
     transform 120ms,
     background-color 160ms,
-    border-color 160ms;
+    opacity 160ms;
 }
-.block .choice:active:not(:disabled) {
+.choiceList .choice:active:not(:disabled) {
   transform: scale(0.98);
 }
-.block .choice:disabled {
+.choiceList .choice.choice:disabled {
   cursor: default;
   opacity: 1;
 }
-.choiceLetter {
-  display: grid;
-  width: 26px;
-  height: 26px;
+.choiceList .choice > svg {
   flex: none;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--sx-accent-soft);
-  color: var(--sx-accent);
-  font-size: var(--sx-text-xs);
-  font-weight: 700;
 }
-.block .choice[data-state="chosen"] {
-  border-color: var(--sx-accent);
-  background: color-mix(in oklab, var(--sx-accent) 8%, var(--sx-surface));
+.choiceList .choice.choice[data-state="chosen"] {
+  background: var(--sx-accent);
+  color: var(--sx-accent-ink);
 }
-.block .choice[data-state="right"] {
-  border-color: var(--sx-good);
-  background: color-mix(in oklab, var(--sx-good) 12%, var(--sx-surface));
+.choiceList .choice.choice[data-state="right"] {
+  background: var(--sx-tone-good-soft);
+  color: var(--sx-tone-good);
   animation: choice-pop 280ms cubic-bezier(0.2, 0, 0, 1.4);
 }
-.block .choice[data-state="right"] .choiceLetter {
-  background: var(--sx-good);
-  color: var(--sx-surface);
-}
-.block .choice[data-state="wrong"] {
-  border-color: var(--sx-bad);
-  background: color-mix(in oklab, var(--sx-bad) 10%, var(--sx-surface));
+.choiceList .choice.choice[data-state="wrong"] {
+  background: var(--sx-tone-problem-soft);
+  color: var(--sx-tone-problem);
   animation: choice-shake 320ms;
 }
-.block .choice[data-state="wrong"] .choiceLetter {
-  background: var(--sx-bad);
-  color: var(--sx-surface);
+.choiceList .choice.choice[data-state="rest"] {
+  opacity: 0.55;
 }
 .choiceWhy {
   display: block;
@@ -1042,20 +1048,18 @@
   color: var(--sx-ink);
   animation: block-in 240ms both;
 }
+/* Who speaks is said by the word and its colour: no bubble in the card. */
 .scriptLine {
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 2px 8px;
-  padding: 10px 12px;
-  border-radius: 14px;
-  background: color-mix(in oklab, var(--sx-ink) 5%, var(--sx-surface));
+  padding: 6px 0;
 }
-.scriptLine[data-who="you"] {
-  margin-inline-start: 24px;
-  background: var(--sx-accent-soft);
+.scriptLine[data-who="you"] > span {
+  font-weight: 650;
 }
-.scriptLine[data-who="buyer"] {
-  margin-inline-end: 24px;
+.scriptLine[data-who="you"] > small {
+  color: var(--sx-accent);
 }
 .scriptLine > small {
   grid-column: 1;
@@ -1076,7 +1080,7 @@
   place-items: center;
   border: 0;
   border-radius: 50%;
-  background: var(--sx-surface);
+  background: none;
   color: var(--sx-accent);
 }
 .block .step {
@@ -1309,74 +1313,7 @@
   text-wrap: balance;
   animation: adRise 0.55s var(--sx-ease-out) 0.38s both;
 }
-.starters {
-  display: flex;
-  gap: 8px;
-  margin: 0 -20px;
-  padding: 2px 20px 4px;
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
-  scroll-padding-inline: 20px;
-  scrollbar-width: none;
-}
-.starters::-webkit-scrollbar {
-  display: none;
-}
-.chat .starters button,
-.starters a {
-  flex: 0 0 auto;
-  width: 196px;
-  gap: 2px;
-  padding: 12px 14px;
-  border: 1px solid var(--sx-line);
-  border-radius: 18px;
-  background: var(--sx-chat-surface);
-  color: var(--sx-ink);
-  text-decoration: none;
-  scroll-snap-align: start;
-  transition:
-    transform 160ms var(--sx-ease-out),
-    background 160ms var(--sx-ease-out);
-  animation: adRise 0.5s var(--sx-ease-out) both;
-}
-.starters > :nth-child(1) {
-  animation-delay: 0.5s;
-}
-.starters > :nth-child(2) {
-  animation-delay: 0.56s;
-}
-.starters > :nth-child(3) {
-  animation-delay: 0.62s;
-}
-.starters > :nth-child(n + 4) {
-  animation-delay: 0.68s;
-}
-.chat .starters button:active,
-.starters a:active {
-  transform: scale(0.97);
-  background: var(--sx-fill-soft);
-}
-.starters strong {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: var(--sx-text-sm);
-  font-weight: 600;
-}
-.starters span {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  font-size: var(--sx-text-sm);
-  line-height: var(--sx-leading-20);
-}
-.chat .starters .starterContinue {
-  border-color: color-mix(in oklab, var(--sx-accent) 30%, var(--sx-line));
-}
-.starterContinue strong {
-  color: var(--sx-accent);
-}
+
 .welcomeNote {
   margin: 10px 0 0;
   text-align: center;
@@ -2009,32 +1946,6 @@
   white-space: nowrap;
 }
 
-/* Three starters, the box itself right under them (sx-uiux, v1.124 review,
-   12 Dec 2026: the fourth card was cut at 1440 and repeated the box). On a
-   phone they swipe, the edge fading to say there is more; from tablet width
-   all three sit side by side. */
-.starters {
-  mask-image: linear-gradient(
-    to right,
-    var(--sx-ink) calc(100% - 36px),
-    transparent
-  );
-}
-@media (min-width: 720px) {
-  .starters {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    margin: 0;
-    padding: 2px 0 4px;
-    overflow: visible;
-    mask-image: none;
-  }
-  .chat .starters button,
-  .starters a {
-    width: auto;
-  }
-}
-
 /* Mentor's first screen: Dipak's ten categories, open, a soft tile each in
    its topic's colour with one clean mark (Dipak, call of 12 Dec 2026; owner,
    live bench: the old drawings went), then what sat behind More ways to
@@ -2551,111 +2462,6 @@
   line-height: var(--lx-leading-devanagari);
 }
 
-/* The empty chat's starters drift past in an endless loop: two copies of the
-   cards side by side, moved left by exactly one copy, so the seam never shows.
-   A finger, the pointer or keyboard focus stops it; with reduced motion it is
-   a plain row you swipe (owner, live bench 13 Dec 2026). */
-.welcome .starters {
-  display: block;
-  overflow: hidden;
-  padding: 2px 0 4px;
-  scroll-snap-type: none;
-  -webkit-mask-image: linear-gradient(
-    90deg,
-    transparent,
-    var(--sx-ink) 20px,
-    var(--sx-ink) calc(100% - 20px),
-    transparent
-  );
-  mask-image: linear-gradient(
-    90deg,
-    transparent,
-    var(--sx-ink) 20px,
-    var(--sx-ink) calc(100% - 20px),
-    transparent
-  );
-  animation: adRise 0.5s var(--sx-ease-out) 0.5s both;
-}
-.starterTrack {
-  display: flex;
-  gap: 8px;
-  width: max-content;
-  padding-left: 20px;
-  animation: adMarquee 36s linear 1.2s infinite;
-}
-.starters:hover .starterTrack,
-.starters:active .starterTrack,
-.starters:focus-within .starterTrack {
-  animation-play-state: paused;
-}
-.starterGroup {
-  display: flex;
-  gap: 8px;
-}
-.chat .starterGroup > button,
-.starterGroup > a {
-  width: max-content;
-  animation: none;
-  scroll-snap-align: none;
-}
-/* As wide as its question needs for two lines: never cut with dots. */
-.starterGroup span {
-  display: block;
-  max-width: min(28ch, 72vw);
-  text-wrap: balance;
-}
-@keyframes adMarquee {
-  to {
-    transform: translateX(calc(-50% - 4px + 10px));
-  }
-}
-.chat .starterResume {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-width: 0;
-  margin-bottom: 10px;
-  padding: 10px 14px;
-  border: 1px solid color-mix(in oklab, var(--sx-accent) 30%, var(--sx-line));
-  border-radius: 16px;
-  background: color-mix(in oklab, var(--sx-accent) 6%, var(--sx-chat-surface));
-  color: var(--sx-ink);
-  font-size: var(--sx-text-sm);
-  line-height: var(--sx-leading-20);
-  text-align: start;
-  animation: adRise 0.5s var(--sx-ease-out) 0.45s both;
-}
-.starterResume > svg,
-.starterResume > strong {
-  flex: none;
-  color: var(--sx-accent);
-}
-.starterResume > strong {
-  font-weight: 600;
-}
-.starterResume > span {
-  overflow: hidden;
-  color: var(--sx-muted);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-@media (prefers-reduced-motion: reduce) {
-  .welcome .starters {
-    overflow-x: auto;
-    -webkit-mask-image: none;
-    mask-image: none;
-    scrollbar-width: none;
-  }
-  .starterTrack {
-    padding-right: 20px;
-    animation: none;
-  }
-  .starterGroup[aria-hidden] {
-    display: none;
-  }
-}
-
 /* An Android WebView from before Chrome 108 does not know dvh: without a height
    these grew past the screen, their buttons with them. */
 @supports not (height: 1dvh) {
@@ -2940,17 +2746,6 @@
   }
 
   [data-one] .mentorAskWords strong {
-    font-weight: 650;
-  }
-
-  /* ---------- Chat's first screen ---------- */
-  [data-one] .starterGroup > :is(button, a) {
-    border: var(--one-edge);
-    border-radius: var(--sx-tile-radius);
-    background: var(--one-plate);
-  }
-
-  [data-one] .starterGroup strong {
     font-weight: 650;
   }
 

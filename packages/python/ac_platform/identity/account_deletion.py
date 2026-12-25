@@ -17,9 +17,11 @@ the owner-approved deletion process (AGENTS.md, OWNER-APPROVED DELETIONS) within
 Refused before anything changes:
 - platform staff (support, admin or owner outside customer organisations): the owner
   closes those accounts;
-- the only owner of an organisation that has other active members: they make one of
-  them the owner first (Organisation -> Members), so the team keeps its workspace.
-An organisation whose owner is its only member closes with the account.
+- the only usable owner of an organisation that has other active members: they make one
+  of them an owner first (Organisation -> Members), so the team keeps its workspace. An
+  owner who already closed their account does not count (organisations/owners.py).
+An organisation whose owner is its only member closes with the account. Where other
+owners remain, each of them is told by email.
 
 The outbox carries only the audit event id; addresses are read when the email is sent.
 """
@@ -97,15 +99,25 @@ class DeletionCheck:
     transfer_first: tuple[OwnedOrganisation, ...]
     # Organisations this person alone owns and alone uses: they close with the account.
     closes_with_account: tuple[OwnedOrganisation, ...]
+    # The owners who remain in each organisation this person owns with others.
+    remaining_owners: tuple[tuple[UUID, tuple[UUID, ...]], ...] = ()
 
     @property
     def blocked(self) -> bool:
         return self.staff or bool(self.transfer_first)
 
 
-async def deletion_check(database: AsyncSession, person_id: UUID) -> DeletionCheck:
+async def deletion_check(
+    database: AsyncSession, person_id: UUID, *, lock: bool = False
+) -> DeletionCheck:
+    """``lock``: closing for real. The person's organisations are locked first, so two
+    owners closing (or stepping down) in the same second can't both pass."""
     # Here, not at the top: the email worker imports this module's routes.
     from ac_platform.identity.application import has_platform_staff_membership
+    from ac_platform.organisations.owners import lock_organisations_of, usable_owners
+
+    if lock:
+        await lock_organisations_of(database, person_id)
 
     owner = aliased(Membership)
     other = aliased(Membership)
@@ -115,7 +127,6 @@ async def deletion_check(database: AsyncSession, person_id: UUID) -> DeletionChe
                 Tenant.id,
                 Tenant.name,
                 func.count(other.person_id),
-                func.count(other.person_id).filter(other.role == MembershipRole.OWNER.value),
             )
             .join(Organisation, Organisation.tenant_id == Tenant.id)
             .join(
@@ -125,6 +136,7 @@ async def deletion_check(database: AsyncSession, person_id: UUID) -> DeletionChe
                     owner.person_id == person_id,
                     owner.role == MembershipRole.OWNER.value,
                     owner.status == MembershipStatus.ACTIVE.value,
+                    owner.ended_at.is_(None),
                 ),
             )
             .outerjoin(
@@ -133,6 +145,7 @@ async def deletion_check(database: AsyncSession, person_id: UUID) -> DeletionChe
                     other.tenant_id == Tenant.id,
                     other.person_id != person_id,
                     other.status == MembershipStatus.ACTIVE.value,
+                    other.ended_at.is_(None),
                 ),
             )
             .where(Tenant.status == TenantStatus.ACTIVE.value)
@@ -142,15 +155,23 @@ async def deletion_check(database: AsyncSession, person_id: UUID) -> DeletionChe
     ).all()
     transfer: list[OwnedOrganisation] = []
     closes: list[OwnedOrganisation] = []
-    for tenant_id, name, others, other_owners in rows:
-        if other_owners:
-            continue  # someone else still owns it
+    remaining: list[tuple[UUID, tuple[UUID, ...]]] = []
+    for tenant_id, name, others in rows:
+        owners = tuple(
+            owner_id
+            for owner_id in await usable_owners(database, tenant_id)
+            if owner_id != person_id
+        )
+        if owners:
+            remaining.append((tenant_id, owners))
+            continue  # someone else still owns it and can act
         organisation = OwnedOrganisation(tenant_id, name, int(others))
         (transfer if others else closes).append(organisation)
     return DeletionCheck(
         staff=await has_platform_staff_membership(database, person_id),
         transfer_first=tuple(transfer),
         closes_with_account=tuple(closes),
+        remaining_owners=tuple(remaining),
     )
 
 

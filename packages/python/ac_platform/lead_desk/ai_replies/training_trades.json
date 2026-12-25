@@ -1,0 +1,225 @@
+{
+ "version": "2026-12-26",
+ "trades": {
+  "property": {
+   "offers": ["1 BHK", "2 BHK", "3 BHK", "Plots", "Shops", "Offices"],
+   "buyers": ["Families", "First home buyers", "Investors", "Businesses"],
+   "next": ["visit", "call", "answers"],
+   "next_label": "A site visit",
+   "hours": {"days": [0, 1, 2, 3, 4, 5, 6], "start": "10:00", "end": "19:00"},
+   "never": ["That the price will go up", "A possession date"],
+   "person": ["Home loan papers", "Changes to the plan"],
+   "taps": [["Yes", "Not yet, it is being built"], [], ["Yes, included", "No, it is extra"], [], ["Yes", "No"]],
+   "trial": ["2 BHK available?", "Is parking included?", "Can I see it on Sunday?"]
+  },
+  "coaching": {
+   "offers": ["Classes 5 to 10", "Classes 11 and 12", "JEE and NEET", "Spoken English", "Computer courses", "Job exams"],
+   "buyers": ["School students", "College students", "Job seekers", "Working people"],
+   "next": ["demo", "visit", "call", "answers"],
+   "next_label": "A demo class",
+   "hours": {"days": [0, 1, 2, 3, 4, 5], "start": "09:00", "end": "20:00"},
+   "never": ["Marks or a rank for sure", "A job for sure"],
+   "person": ["Scholarships", "Changing the batch"],
+   "taps": [["This week", "Next week", "On the 1st of the month"], ["Up to 15", "15 to 30", "More than 30"], ["Yes", "No"], ["Online", "At the centre", "Both"], ["Yes", "No"]],
+   "trial": ["When is the next batch?", "Online class hai kya?", "Can I come for a demo?"]
+  },
+  "insurance": {
+   "offers": ["Life", "Health", "Car", "Two-wheeler", "Business", "Travel"],
+   "buyers": ["Families", "Parents", "Vehicle owners", "Businesses"],
+   "next": ["call", "visit", "answers"],
+   "next_label": "A call",
+   "hours": {"days": [0, 1, 2, 3, 4, 5], "start": "10:00", "end": "19:00"},
+   "never": ["That a claim will be paid", "That a return is sure"],
+   "person": ["Claims", "Changing a policy"],
+   "taps": [[], [], ["Call us and we help with the claim"], ["ID and address proof", "ID proof and old policy"], ["Yes", "No"]],
+   "trial": ["Can I add my parents?", "Which papers do you need?", "Please call me tomorrow"]
+  },
+  "loans": {
+   "offers": ["Home loan", "Personal loan", "Business loan", "Car loan", "Loan on property", "Loan transfer"],
+   "buyers": ["Salaried people", "Business owners", "Home buyers", "Self-employed"],
+   "next": ["call", "visit", "answers"],
+   "next_label": "A call",
+   "hours": {"days": [0, 1, 2, 3, 4, 5], "start": "10:00", "end": "19:00"},
+   "never": ["That the loan is approved", "A sure interest rate"],
+   "person": ["Rejected files", "Old loan problems"],
+   "taps": [["ID, income proof and bank statement"], ["In 2 to 3 days", "In about a week", "In 2 to 3 weeks"], ["Salaried", "Self-employed", "Both"], ["Yes", "No"], ["Yes", "No"]],
+   "trial": ["Home loan chahiye", "Which papers do you need?", "How long does it take?"]
+  },
+  "solar": {
+   "offers": ["Home rooftop", "Business rooftop", "Solar pump", "Water heater", "Batteries", "Repair and cleaning"],
+   "buyers": ["Home owners", "Housing societies", "Factories", "Farmers"],
+   "next": ["survey", "call", "answers"],
+   "next_label": "A site survey",
+   "hours": {"days": [0, 1, 2, 3, 4, 5], "start": "10:00", "end": "18:00"},
+   "never": ["A zero bill for sure", "A subsidy date"],
+   "person": ["Subsidy papers", "Repairs"],
+   "taps": [["About 100 sq ft for 1 kW"], ["Yes, for homes", "No"], ["In a few days", "In 1 to 2 weeks", "In about a month"], ["5 years", "10 years", "25 years on panels"], ["We do it", "You do it, we show how"]],
+   "trial": ["How much roof do I need?", "Subsidy milegi kya?", "Can someone come and see?"]
+  },
+  "software": {
+   "offers": ["Ready product", "Mobile app", "Website", "CRM", "Billing", "Custom software"],
+   "buyers": ["Small businesses", "Shops", "Schools", "Big companies"],
+   "next": ["demo", "call", "answers"],
+   "next_label": "A demo",
+   "hours": {"days": [0, 1, 2, 3, 4, 5], "start": "10:00", "end": "19:00"},
+   "never": ["A launch date", "That it never fails"],
+   "person": ["Custom work", "Data questions"],
+   "taps": [["Yes, free trial", "A demo first", "No"], ["Yes", "No"], ["Our team", "A guide and support"], ["Yes, we help", "No"], ["In India"]],
+   "trial": ["Can I try it first?", "Does it work on phone?", "Show me a demo"]
+  },
+  "agency": {
+   "offers": ["Social media", "Ads", "Website", "Branding", "Video", "SEO"],
+   "buyers": ["Local businesses", "Startups", "Online shops", "Builders and clinics"],
+   "next": ["call", "visit", "answers"],
+   "next_label": "A meeting",
+   "hours": {"days": [0, 1, 2, 3, 4, 5], "start": "10:00", "end": "19:00"},
+   "never": ["A sure number of leads", "A sure rank on Google"],
+   "person": ["Custom packages", "Work already running"],
+   "taps": [[], [], ["In 2 to 3 days", "In a week", "From the 1st"], ["No", "3 months", "6 months"], ["A report every week", "A report every month"]],
+   "trial": ["What do you do each month?", "Show me your work", "How soon can you start?"]
+  },
+  "clinic": {
+   "offers": ["Check-up", "Dental", "Skin and hair", "Eye care", "Tests", "Physiotherapy"],
+   "buyers": ["Families", "Children", "Women", "Senior people"],
+   "next": ["visit", "call", "answers"],
+   "next_label": "An appointment",
+   "hours": {"days": [0, 1, 2, 3, 4, 5], "start": "10:00", "end": "20:00"},
+   "never": ["A cure for sure", "Which medicine to take"],
+   "person": ["Any medical question", "Reports"],
+   "taps": [["Yes", "No, just walk in"], ["Monday to Saturday", "Every day"], ["Yes", "Some of them", "No"], ["Old reports", "Nothing"], ["Yes", "No"]],
+   "trial": ["Is the doctor in today?", "Appointment chahiye", "Is there parking?"]
+  },
+  "travel": {
+   "offers": ["India tours", "Trips abroad", "Pilgrimage", "Honeymoon", "Group tours", "Tickets and visa"],
+   "buyers": ["Families", "Couples", "Groups", "Companies"],
+   "next": ["call", "visit", "answers"],
+   "next_label": "A call",
+   "hours": {"days": [0, 1, 2, 3, 4, 5], "start": "10:00", "end": "20:00"},
+   "never": ["That a visa is sure", "A sure seat or room"],
+   "person": ["Cancelling a trip", "Visa problems"],
+   "taps": [["Stay, travel and breakfast", "Stay and travel"], ["Yes", "No", "If you want them"], ["Yes", "No"], [], ["ID proof", "Passport", "ID proof and photos"]],
+   "trial": ["What is included?", "Flight included hai?", "4 people in December"]
+  },
+  "b2b_supply": {
+   "offers": ["We make it", "We trade it", "Custom orders", "Spare parts", "Raw material", "Packing"],
+   "buyers": ["Factories", "Shops", "Dealers", "Builders"],
+   "next": ["call", "order", "visit", "answers"],
+   "next_label": "A quote call",
+   "hours": {"days": [0, 1, 2, 3, 4, 5], "start": "09:30", "end": "18:30"},
+   "never": ["A sure delivery date", "Another buyer's rate"],
+   "person": ["Credit terms", "Quality complaints"],
+   "taps": [[], ["In 2 to 3 days", "In a week", "In 2 to 3 weeks"], ["Yes, free", "Yes, paid", "No"], ["Yes, all over India", "In our state", "No"], ["Yes", "No, it is included"]],
+   "trial": ["Minimum order kitna hai?", "Can I get a sample?", "Do you deliver to Nashik?"]
+  },
+  "interiors": {
+   "offers": ["Full home", "Kitchen", "Wardrobes", "Office", "False ceiling", "Furniture"],
+   "buyers": ["New home owners", "Families", "Offices", "Builders"],
+   "next": ["survey", "visit", "call", "answers"],
+   "next_label": "A home visit",
+   "hours": {"days": [0, 1, 2, 3, 4, 5, 6], "start": "10:00", "end": "19:00"},
+   "never": ["A sure finish date", "That nothing extra comes"],
+   "person": ["Changes in running work", "Complaints"],
+   "taps": [["In 30 to 45 days", "In 45 to 60 days", "In 2 to 3 months"], ["Yes", "No"], ["Yes", "No"], ["1 year", "5 years", "10 years"], ["Yes", "No"]],
+   "trial": ["How long for a 2 BHK?", "Do you work in my area?", "Can I see your work?"]
+  },
+  "vehicles": {
+   "offers": ["New cars", "Used cars", "Bikes", "Scooters", "Electric", "Trucks and vans"],
+   "buyers": ["Families", "First-time buyers", "Businesses", "Students"],
+   "next": ["visit", "call", "answers"],
+   "next_label": "A test drive",
+   "hours": {"days": [0, 1, 2, 3, 4, 5, 6], "start": "10:00", "end": "19:30"},
+   "never": ["A sure delivery date", "A sure exchange value"],
+   "person": ["Exchange value", "Loan papers"],
+   "taps": [["Yes", "No"], ["No waiting", "2 to 4 weeks", "1 to 3 months"], ["Yes", "No"], ["Yes", "No"], []],
+   "trial": ["Test drive milegi?", "How long is the waiting?", "Old bike exchange?"]
+  },
+  "recruitment": {
+   "offers": ["Office jobs", "Sales jobs", "Factory workers", "Drivers", "Security", "Jobs abroad"],
+   "buyers": ["Companies", "Factories", "Shops", "Job seekers"],
+   "next": ["call", "visit", "answers"],
+   "next_label": "A call",
+   "hours": {"days": [0, 1, 2, 3, 4, 5], "start": "10:00", "end": "18:30"},
+   "never": ["A job for sure", "A sure joining date"],
+   "person": ["Agreements", "Replacing a person"],
+   "taps": [["Depends on the job, a person tells you"], ["In 2 to 3 days", "In a week", "In 2 weeks"], [], ["We send another person"], ["No, never"]],
+   "trial": ["Need 5 workers", "How soon can you send people?", "Any job for me?"]
+  },
+  "events": {
+   "offers": ["Weddings", "Birthdays", "Company events", "Catering", "Decoration", "Venue"],
+   "buyers": ["Couples", "Families", "Companies", "Schools"],
+   "next": ["visit", "call", "answers"],
+   "next_label": "A visit",
+   "hours": {"days": [0, 1, 2, 3, 4, 5, 6], "start": "10:00", "end": "20:00"},
+   "never": ["That a date is booked", "A sure star guest"],
+   "person": ["Cancelling", "Changes to a booked event"],
+   "taps": [["A person checks the date for you"], ["Up to 100", "Up to 300", "Up to 1,000"], ["Yes", "No", "If you want it"], [], ["Yes, if the date is free", "No"]],
+   "trial": ["Is 14 February free?", "300 guests possible?", "Is food included?"]
+  },
+  "service_contracts": {
+   "offers": ["AC service", "Lift service", "Cleaning", "Security", "Pest control", "Repairs"],
+   "buyers": ["Homes", "Housing societies", "Offices", "Factories"],
+   "next": ["survey", "call", "answers"],
+   "next_label": "A survey",
+   "hours": {"days": [0, 1, 2, 3, 4, 5], "start": "09:00", "end": "18:00"},
+   "never": ["A sure arrival minute", "That it never breaks"],
+   "person": ["Urgent breakdowns", "Contract changes"],
+   "taps": [["Regular service and visits"], ["The same day", "In 24 hours", "In 2 days"], ["Yes", "No, they are extra", "Some of them"], ["Yes", "No"], []],
+   "trial": ["How soon do you come?", "Are parts included?", "Sunday service?"]
+  },
+  "logistics": {
+   "offers": ["Full truck", "Part load", "House shifting", "Courier", "Warehouse", "Containers"],
+   "buyers": ["Factories", "Traders", "Families", "Online shops"],
+   "next": ["call", "order", "answers"],
+   "next_label": "A rate call",
+   "hours": {"days": [0, 1, 2, 3, 4, 5], "start": "09:00", "end": "20:00"},
+   "never": ["A sure arrival time", "That nothing can break"],
+   "person": ["Lost or broken goods", "Delays"],
+   "taps": [["All over India", "In our state"], ["1 to 2 days", "3 to 5 days", "About a week"], ["Yes", "No"], ["Yes", "No", "If you want it"], ["Yes", "No"]],
+   "trial": ["Pune to Delhi, 2 tons", "Can I track my goods?", "Loading included?"]
+  },
+  "gym": {
+   "offers": ["Gym", "Yoga", "Zumba", "Personal training", "Weight loss", "Diet plan"],
+   "buyers": ["Beginners", "Women", "Working people", "Students"],
+   "next": ["visit", "call", "answers"],
+   "next_label": "A free trial",
+   "hours": {"days": [0, 1, 2, 3, 4, 5], "start": "06:00", "end": "22:00"},
+   "never": ["Kilos lost for sure", "Medical advice"],
+   "person": ["Injuries", "Refunds"],
+   "taps": [["Yes, 1 day", "Yes, 3 days", "No"], ["Yes", "No"], ["Yes", "No"], ["Yes", "No"], ["Yes", "No"]],
+   "trial": ["Is there a free trial?", "Ladies timing hai kya?", "What time do you open?"]
+  },
+  "accounts_legal": {
+   "offers": ["GST", "Income tax", "Company registration", "Accounts", "Agreements", "Court matters"],
+   "buyers": ["Small businesses", "Salaried people", "Startups", "Families"],
+   "next": ["call", "visit", "answers"],
+   "next_label": "A meeting",
+   "hours": {"days": [0, 1, 2, 3, 4, 5], "start": "10:00", "end": "18:30"},
+   "never": ["That a case will be won", "A sure refund"],
+   "person": ["Any advice on a case", "Notices"],
+   "taps": [["PAN, Aadhaar and bank statement"], ["In 2 to 3 days", "In a week", "In 2 to 3 weeks"], ["Depends on the work, a person tells you"], ["Yes", "No"], ["There can be a late fee"]],
+   "trial": ["Which papers for GST?", "Can we do it online?", "How long does it take?"]
+  },
+  "shop": {
+   "offers": ["Clothes", "Electronics", "Furniture", "Jewellery", "Groceries", "Mobiles"],
+   "buyers": ["Families", "Women", "Students", "Businesses"],
+   "next": ["order", "visit", "call", "answers"],
+   "next_label": "An order",
+   "hours": {"days": [0, 1, 2, 3, 4, 5, 6], "start": "10:00", "end": "21:00"},
+   "never": ["That something is in stock", "A sure delivery time"],
+   "person": ["Returns", "Damaged goods"],
+   "taps": [["Yes", "Only near us", "No"], ["Yes, in 7 days", "Yes, in 3 days", "No"], ["A person checks for you"], ["Yes", "No"], ["Yes, 1 year", "Yes, by the maker", "No"]],
+   "trial": ["Do you deliver?", "Can I exchange it?", "What time do you close?"]
+  },
+  "other": {
+   "offers": [],
+   "buyers": ["Families", "Businesses", "Students", "Shops"],
+   "next": ["call", "visit", "demo", "order", "answers"],
+   "next_label": "A call",
+   "hours": {"days": [0, 1, 2, 3, 4, 5], "start": "10:00", "end": "19:00"},
+   "never": ["A sure result", "A sure date"],
+   "person": ["Refunds", "Anything special"],
+   "taps": [[], ["In a few days", "In 1 to 2 weeks", "In about a month"], ["Yes", "No"], ["Nothing"], []],
+   "trial": ["How does it work?", "Do you come to my area?", "What time do you open?"]
+  }
+ }
+}

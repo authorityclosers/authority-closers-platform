@@ -984,6 +984,13 @@ export function ChatHome({
                     onAsk={(text) =>
                       void send(text, undefined, false, message.language)
                     }
+                    answered={
+                      at === messages.length - 1
+                        ? state.pending?.text
+                        : messages[at + 1].role === "user"
+                          ? messages[at + 1].text
+                          : undefined
+                    }
                     onEnd={home}
                     onSave={(saved) => saveAnswer(message.id, saved)}
                     activeLessons={growth?.active}

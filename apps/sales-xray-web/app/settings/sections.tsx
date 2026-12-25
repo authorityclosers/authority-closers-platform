@@ -36,9 +36,12 @@ import { OrganisationStages } from "../organisation/setup/stages";
 import { PulsePanel } from "../organisation/pulse/pulse-panel";
 import { BILLING_WITH_OWNER, useApkLinksAllowed } from "../purchase-policy";
 import { Panel } from "../ui/kit";
+import { TrainingHub } from "../ai-training/training-hub";
+import { TrainingScreen } from "../ai-training/training-screens";
 import { AiAppsSection } from "./ai-apps";
 import { AnalysisTimeSection } from "./analysis-time";
 import { AppScreen } from "./app-screens";
+import { CompanyNumberScreen } from "./company-number";
 import { ConnectedApps } from "./connected-apps";
 import { DevelopersSection } from "./developers";
 import { DuplicatesSection } from "./duplicates/duplicates";
@@ -351,7 +354,7 @@ export function SettingsSectionView({
         </>
       );
     case "selling":
-      return <SellingSettings />;
+      return screen ? <CompanyNumberScreen /> : <SellingSettings />;
     case "security":
       return <AccountSettings only={["security"]} />;
     case "ai-apps":
@@ -403,13 +406,17 @@ export function SettingsSectionView({
     case "apps":
       return screen ? <AppScreen slug={screen} /> : <ConnectedApps />;
     case "ai-replies":
-      return (
-        <OrganisationView
-          embedded
-          sections={["integrations"]}
-          integrationParts={["ai"]}
-        />
-      );
+      if (!screen) return <TrainingHub />;
+      // Every field as it always was, for whoever wants to read them all.
+      if (screen === "details")
+        return (
+          <OrganisationView
+            embedded
+            sections={["integrations"]}
+            integrationParts={["ai"]}
+          />
+        );
+      return <TrainingScreen slug={screen} />;
     case "developers":
       return <DevelopersSection />;
     case "pulse":

@@ -10,6 +10,8 @@ import json
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from ac_platform.ask_dipak import blocks
+
 RECENT_MESSAGES = 12
 RECENT_BYTES = 16_000
 SUMMARY_BYTES = 6_000
@@ -44,7 +46,11 @@ def context_for(history: Sequence[Mapping[str, Any]] = ()) -> dict[str, Any]:
     separate, explicitly lossy summary. Nothing is persisted back to the thread.
     """
     turns = [
-        {"role": row["role"], "text": row["text"]}
+        {
+            "role": row["role"],
+            # A card in an earlier answer goes back as its words, not as its JSON.
+            "text": blocks.plain(row["text"]) if row["role"] == "assistant" else row["text"],
+        }
         for row in history
         if row.get("role") in ("user", "assistant")
         and isinstance(row.get("text"), str)

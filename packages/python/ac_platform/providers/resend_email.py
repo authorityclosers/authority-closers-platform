@@ -407,6 +407,85 @@ def _credit_runway(variables: Mapping[str, Any]) -> RenderedEmail:
     return RenderedEmail(subject=subject, text=text, html=page)
 
 
+def _owners_email(message: EmailMessage, first_name: str) -> RenderedEmail:
+    """A company's owners changed (organisations/owners_email.py): one mail per person told."""
+    if message.communication_class != "verification_security":
+        raise PermanentProviderError("owners notice has the wrong communication class")
+    organisation = _required_text(message.variables, "organisation_name", maximum=200)
+    person = _required_text(message.variables, "person_name", maximum=200)
+    actor = _required_text(message.variables, "actor_name", maximum=200)
+    support = _required_text(message.variables, "support_email", maximum=120)
+    change, side = message.variables.get("change"), message.variables.get("side")
+    try:
+        changed = datetime.fromisoformat(
+            _required_text(message.variables, "changed_at", maximum=64).replace("Z", "+00:00")
+        )
+    except ValueError as error:
+        raise PermanentProviderError("owners notice time must be ISO-8601") from error
+    if changed.tzinfo is None:
+        raise PermanentProviderError("owners notice time must include a timezone")
+    when = changed.astimezone(UTC).strftime("%d %b %Y at %H:%M UTC")
+    equal = "All owners can do the same: everything there, including billing and who is an owner."
+    now_owner = f"{person} is now an owner of {organisation} on Sales XRay"
+    no_owner = f"{person} is no longer an owner of {organisation} on Sales XRay"
+    match (change, side):
+        case ("added", "subject"):
+            subject = f"You are now an owner of {organisation} on Sales XRay"
+            what = f"{actor} made you an owner of {organisation} on {when}. {equal}"
+        case ("added", "actor"):
+            subject = now_owner
+            what = (
+                f"You made {person} an owner of {organisation} on {when}. "
+                f"You stay an owner. {equal}"
+            )
+        case ("added", "owner"):
+            subject = now_owner
+            what = f"{actor} made {person} an owner of {organisation} on {when}. {equal}"
+        case ("stepped_down", "subject"):
+            subject = f"You are no longer an owner of {organisation} on Sales XRay"
+            by = "You stepped down" if actor == person else f"{actor} took you off"
+            what = (
+                f"{by} as owner of {organisation} on {when}. You are now an admin there. "
+                "Bills and who is an owner are for the owners."
+            )
+        case ("stepped_down", "owner" | "actor"):
+            subject = no_owner
+            by = f"{person} stepped down" if actor == person else f"{actor} took {person} off"
+            what = f"{by} as owner of {organisation} on {when}. {person} is now an admin there."
+        case ("transferred", "owner"):
+            subject = now_owner
+            what = (
+                f"{actor} moved ownership of {organisation} to {person} on {when}. "
+                "You stay an owner."
+            )
+        case ("account_closed", "owner"):
+            subject = no_owner
+            what = (
+                f"{person} closed their Sales XRay account on {when} and can no longer sign in. "
+                f"You stay an owner of {organisation}."
+            )
+        case _:
+            raise PermanentProviderError("owners notice names an unsupported change")
+    link = _action_link(message.variables)
+    not_you = f"Not expected? Write to {support} at once."
+    return RenderedEmail(
+        subject=subject,
+        text=f"Hi {first_name},\n\n{what}\n\n{not_you}\n{link}",
+        html=_email_layout(
+            preheader=html.escape(subject) + ".",
+            eyebrow="Organisation",
+            heading=html.escape(subject) + ".",
+            greeting=f"Hi {html.escape(first_name)},",
+            paragraphs=(html.escape(what),),
+            action_label="See your team",
+            action_link=html.escape(link, quote=True),
+            security_note=html.escape(not_you).replace(
+                html.escape(support), f"<strong>{html.escape(support)}</strong>"
+            ),
+        ),
+    )
+
+
 def render_email(message: EmailMessage) -> RenderedEmail:
     """Render one exact approved template without accepting arbitrary markup."""
 
@@ -674,17 +753,17 @@ def render_email(message: EmailMessage) -> RenderedEmail:
         safe_link = html.escape(link, quote=True)
         safe_support = html.escape(support)
         if recipient == "new_owner":
-            subject = f"You are now the owner of {organisation} on Sales XRay"
+            subject = f"You are now an owner of {organisation} on Sales XRay"
             what = (
-                f"{former_owner} made you the owner of {organisation} on {when}. You can now "
-                "manage everything there, including billing, and only you can give ownership "
-                f"to someone else. {former_owner} is now an admin."
+                f"{former_owner} gave you their ownership of {organisation} on {when}. You can "
+                "now manage everything there, including billing and who else is an owner. "
+                f"{former_owner} is now an admin."
             )
         else:
-            subject = f"{new_owner} is now the owner of {organisation} on Sales XRay"
+            subject = f"{new_owner} is now an owner of {organisation} on Sales XRay"
             what = (
                 f"Ownership of {organisation} moved from you to {new_owner} on {when}. You are "
-                f"now an admin there. Only {new_owner} can give ownership back."
+                "now an admin there. An owner can make you an owner again."
             )
         not_you = f"Not expected? Write to {support} at once."
         return RenderedEmail(
@@ -703,6 +782,9 @@ def render_email(message: EmailMessage) -> RenderedEmail:
                 ),
             ),
         )
+
+    if message.template == "organisation-owners":
+        return _owners_email(message, first_name)
 
     if message.template in {"identity-account-closed", "identity-account-deletion-requested"}:
         # Settings -> Security -> Delete account (identity/account_deletion.py).

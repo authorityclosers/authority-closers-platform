@@ -27,7 +27,7 @@ import {
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
-import { callHref, type LibrarySubmission } from "../acquisition-client";
+import { storyHref, type LibrarySubmission } from "../acquisition-client";
 import { callTitle } from "../call-label";
 import { useGo } from "../calls/call-rows";
 import { CallRowsSkeleton } from "../calls/call-rows-skeleton";
@@ -332,7 +332,7 @@ export function ActivityTimeline({
                   <Link
                     data-sx-feature="home_team_activity"
                     className={styles.activityRow}
-                    href={row.report ? callHref(row.report) : "/leads"}
+                    href={row.report ? storyHref(row.report) : "/leads"}
                     data-sx-action={row.report ? "report_open" : "lead_open"}
                     onClick={(click) => {
                       if (row.report || !leadId) return;

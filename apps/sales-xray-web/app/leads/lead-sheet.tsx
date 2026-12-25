@@ -91,7 +91,7 @@ import {
 
 import { createPortal, flushSync } from "react-dom";
 
-import { callHref, type UploadPolicy } from "../acquisition-client";
+import { storyHref, type UploadPolicy } from "../acquisition-client";
 import { dismissNotice, notify } from "../notice-center";
 import { unsentWrites, useWrites } from "../sync/write-queue";
 import { rememberOpened } from "../pick-up";
@@ -284,6 +284,13 @@ import {
   type NativeRecording,
   type PendingRecording,
 } from "./native-phone";
+import {
+  forgetIPhoneCall,
+  hasIPhoneTools,
+  lastIPhoneCall,
+  onIPhoneCall,
+  placeIPhoneCall,
+} from "../shell/iphone-tools";
 import { leaveAtRow, leftAtRow, useBackAtRow } from "./notes/left-at";
 import {
   pickSimulation,
@@ -3127,6 +3134,13 @@ export function askAboutCall(
   return true;
 }
 
+/** The seconds of talk to log: an answered or unclear call whose length an
+ *  iPhone didn't hear has none, which is not 0. */
+function talkSeconds(call: NativeCall): number | null {
+  if (call.durationSeconds !== null) return call.durationSeconds;
+  return hasIPhoneTools() && call.connected !== false ? null : 0;
+}
+
 /** The phone app's call, once it has ended, for the open lead. */
 export function usePhoneAppCall(
   leadId: string | null,
@@ -3142,12 +3156,30 @@ export function usePhoneAppCall(
     back.current = onBack;
   });
   useEffect(() => {
-    if (!leadId || !inPhoneApp()) return;
+    if (!leadId) return;
     const take = (call: NativeCall) => {
       if (call.leadId !== leadId || !call.endedMs) return;
       forgetAppCall(leadId);
       latest.current(call);
     };
+    // The iPhone app: iOS says the call ended, and the app says it here, also
+    // when the page comes back later. No call history, no recording.
+    if (hasIPhoneTools()) {
+      const ended = (call: NativeCall) => {
+        if (call.leadId !== leadId || !call.endedMs) return;
+        forgetIPhoneCall(leadId);
+        take(call);
+      };
+      void lastIPhoneCall(leadId).then((call) => {
+        if (call && askAboutCall(call)) ended(call);
+      });
+      return onIPhoneCall((call) => {
+        // Marked as asked, so opening the lead again doesn't ask again.
+        if (call.leadId === leadId) askAboutCall(call);
+        ended(call);
+      });
+    }
+    if (!inPhoneApp()) return;
     // Opening the lead isn't coming back: the phone is asked first then, as the
     // call may be an answered one.
     let watching = false;
@@ -3238,6 +3270,8 @@ export const AUTO_LOGGED =
 function heardLine(call: NativeCall): string {
   if (call.confirmation === "not_confirmed")
     return "Not confirmed. Your phone did not say whether the call was answered. Pick what happened below.";
+  if (call.connected === true && call.durationSeconds === null)
+    return "Your phone says they picked up.";
   if (call.connected === true)
     return `Your phone says you talked for ${talkTime(call.durationSeconds ?? 0)}.`;
   if (call.connected === false)
@@ -4005,7 +4039,7 @@ export function History({
                 {report ? (
                   <Link
                     className={page.tlAction}
-                    href={callHref(report)}
+                    href={storyHref(report)}
                     onClick={(tap) => {
                       if (plainTap(tap)) leaveAtRow(report);
                     }}
@@ -4289,7 +4323,7 @@ function SimulatedCall({
           Analysis started. The call&apos;s Report appears in a few minutes;
           record what happened below in the meantime.{" "}
           {submission ? (
-            <Link className={styles.historyLink} href={callHref(submission)}>
+            <Link className={styles.historyLink} href={storyHref(submission)}>
               Open the call
             </Link>
           ) : null}
@@ -4782,7 +4816,7 @@ function RecordingUpload({
           {automatic ? "Analysis started automatically." : "Analysis started."}{" "}
           The call&apos;s Report appears in a few minutes.{" "}
           {submission ? (
-            <Link className={styles.historyLink} href={callHref(submission)}>
+            <Link className={styles.historyLink} href={storyHref(submission)}>
               Open the call
             </Link>
           ) : null}
@@ -5421,6 +5455,14 @@ export function LeadCard({
       setCalling(false);
     }
   };
+  // The iPhone app hands the number over itself, so it can say when the call
+  // ended; if it can't, the link does it as before.
+  const callFromIPhone = async () => {
+    const number = dialPhone(detail.phone);
+    if (await placeIPhoneCall(lead.lead_id, number)) return;
+    rememberCall(lead.lead_id);
+    window.location.href = `tel:${number}`;
+  };
   const placeCall = () => {
     if (!detail.phone) return;
     if (company.ready) {
@@ -5429,6 +5471,7 @@ export function LeadCard({
       return;
     }
     if (inPhoneApp()) void callFromApp(false);
+    else if (hasIPhoneTools()) void callFromIPhone();
     else {
       rememberCall(lead.lead_id);
       window.location.href = `tel:${dialPhone(detail.phone)}`;
@@ -5448,6 +5491,11 @@ export function LeadCard({
     if (inPhoneApp()) {
       event.preventDefault();
       void callFromApp(false);
+      return;
+    }
+    if (hasIPhoneTools()) {
+      event.preventDefault();
+      void callFromIPhone();
       return;
     }
     rememberCall(lead.lead_id);
@@ -7719,7 +7767,7 @@ export function LeadSheet({
         if (!done) setBackFrom(call.leadId);
         logPhoneCall(
           call.leadId,
-          call.durationSeconds ?? 0,
+          talkSeconds(call),
           call.appCallId,
           call.appCallId ? call.startedMs : undefined,
         )
@@ -8383,7 +8431,7 @@ export function CallingLoop({
       setBackFrom(call.leadId);
       logPhoneCall(
         call.leadId,
-        call.durationSeconds ?? 0,
+        talkSeconds(call),
         call.appCallId,
         call.appCallId ? call.startedMs : undefined,
       )

@@ -827,7 +827,7 @@ describe("Call rows", () => {
     for (const fixture of FIXTURES) {
       const card = $(`[data-report-card="${id(fixture.n)}"]`)!;
       expect(card.querySelector("a")?.getAttribute("href")).toBe(
-        `/analysis/calls/${id(fixture.n)}`,
+        `/analysis/calls/${id(fixture.n)}/story`,
       );
     }
     const first = $(`[data-report-card="${id(1)}"]`)!;

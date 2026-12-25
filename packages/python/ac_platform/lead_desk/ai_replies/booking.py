@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.lead_desk import hours as work_hours
 from ac_platform.lead_desk import leave, outreach
-from ac_platform.lead_desk.ai_replies import brain, closing
+from ac_platform.lead_desk.ai_replies import brain, closing, rules
 from ac_platform.lead_desk.company_profile import told
 from ac_platform.lead_desk.contracts import (
     MeetingCommand,
@@ -44,12 +44,13 @@ _AROUND: Final = timedelta(minutes=30)  # the way to a visit and back
 
 
 def company(config: Mapping[str, Any], now: datetime) -> closing.Talk:
-    """What holds for every chat of the company: its trade, its finish line and its hours."""
+    """What holds for every chat of the company: its trade, its finish line and its hours.
+    The finish line is the one it chose, else its trade's own."""
     trade, _ = told.trade_of(config)
     return closing.Talk(
         now=now,
         hours=work_hours.parse(config) or _USUAL,
-        what=closing.finish_line(trade),
+        what=rules.read(config).next_step or closing.finish_line(trade),
         trade=trade.id if trade is not None else None,
     )
 

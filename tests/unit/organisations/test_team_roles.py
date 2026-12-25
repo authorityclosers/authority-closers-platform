@@ -120,7 +120,7 @@ async def test_admin_invites_sales_managers_and_viewers_but_not_admins_or_financ
         )
         assert result["status"] == "invited" and result["role"] == role
     for role in ("admin", "finance"):
-        with pytest.raises(AuthorizationDenied, match="Only the owner"):
+        with pytest.raises(AuthorizationDenied, match="Only an owner"):
             await invite(
                 team.tenant_id,
                 f"new-{role}@example.test",
@@ -168,7 +168,7 @@ async def test_an_invite_is_taken_back_by_whoever_may_give_its_role(state):
     for role in ("manager", "member", "viewer"):
         await take_back(role, team.admin)
     for role in ("admin", "finance"):
-        with pytest.raises(AuthorizationDenied, match="Only the owner"):
+        with pytest.raises(AuthorizationDenied, match="Only an owner"):
             await take_back(role, team.admin)
     assert waiting() == ["admin", "finance"]
     for role in ("admin", "finance"):
@@ -190,7 +190,7 @@ async def test_an_admin_adds_nobody_over_an_invitation_only_the_owner_gives(stat
         actor_person_id=state.owner_id,
         require_acceptance=True,
     )
-    with pytest.raises(AuthorizationDenied, match="Only the owner"):
+    with pytest.raises(AuthorizationDenied, match="Only an owner"):
         await add(team.tenant_id, email, "member", uuid4(), actor_person_id=team.admin)
     invite = state.session.get(OrganisationInvite, UUID(str(sent["invite_id"])))
     state.session.refresh(invite)

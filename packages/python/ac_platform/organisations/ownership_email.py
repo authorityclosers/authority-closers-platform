@@ -3,9 +3,9 @@
 Owner, 25 Oct 2026: "make owner is one click what and why?" (design:
 docs/product/roles-owner-profile-pulse.md, section 2). The transfer now needs the
 organisation's name typed, and afterwards the new owner and the former owner are each
-told by email. A message is resolved from the transfer's audit event when it is sent,
-so the outbox carries only the event id and which side to write to: never an email
-address or a name.
+told by email (further owners: owners_email.py). A message is resolved from the
+transfer's audit event when it is sent, so the outbox carries only the event id and which
+side to write to: never an email address or a name.
 """
 
 from __future__ import annotations
@@ -57,7 +57,7 @@ async def enqueue_ownership_emails(database: AsyncSession, event: AuditEvent) ->
         )
 
 
-def _name(person: Person | None) -> str:
+def person_name(person: Person | None) -> str:
     if person is None:
         return "a former member"
     return (person.display_name or person.first_name or person.email or "a member").strip()
@@ -107,8 +107,8 @@ async def resolve_ownership_message(
         variables={
             "first_name": recipient.first_name or "there",
             "organisation_name": tenant.name,
-            "new_owner_name": _name(people.get(new_owner)),
-            "former_owner_name": _name(people.get(former_owner)),
+            "new_owner_name": person_name(people.get(new_owner)),
+            "former_owner_name": person_name(people.get(former_owner)),
             "recipient": payload["recipient"],
             "changed_at": event.occurred_at.isoformat(),
             "support_email": SUPPORT_EMAIL,
@@ -123,5 +123,6 @@ __all__ = [
     "OWNERSHIP_JOB",
     "OWNERSHIP_ROUTE",
     "enqueue_ownership_emails",
+    "person_name",
     "resolve_ownership_message",
 ]

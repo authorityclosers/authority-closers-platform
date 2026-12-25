@@ -26,7 +26,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { callPath } from "../analysis-routes";
+import { storyPath } from "../analysis-routes";
 import { Avatar } from "../ui/kit";
 import { CombinedCheckin } from "../ask-dipak/combined-checkin";
 import { readyInWords } from "../calls/ready-state";
@@ -414,7 +414,7 @@ export function CallReportProgress({
           <Link
             className={styles.openReport}
             data-sx-feature="wrap_up_open_report"
-            href={callPath(submission)}
+            href={storyPath(submission)}
           >
             Open report
           </Link>

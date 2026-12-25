@@ -9,6 +9,7 @@ would, and the clock is fixed so every stored time is exact.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import secrets
@@ -1183,6 +1184,66 @@ def test_yearly_organisation_subscription_with_seats_and_roles(postgres_harness,
                 SubscriptionNotFound,
                 lambda db: world.app.read_subscription(db, as_member, subscription_id),
             )
+        finally:
+            await engine.dispose()
+
+    run(exercise())
+
+
+def test_two_people_of_one_organisation_cannot_buy_two_subscriptions(
+    postgres_harness, world: World
+):
+    """An organisation can have several owners; both press Buy in the same second."""
+
+    async def exercise():
+        engine = engine_for(postgres_harness)
+        sessions = async_sessionmaker(engine, expire_on_commit=False)
+        try:
+            organisation_id = uuid4()
+            async with sessions() as database, database.begin():
+                database.add(
+                    Tenant(
+                        id=organisation_id,
+                        slug=organisation_id.hex,
+                        name="Disposable organisation",
+                    )
+                )
+                await database.flush()
+                database.add(
+                    Organisation(
+                        tenant_id=organisation_id,
+                        created_by_person_id=world.learner.person_id,
+                        creation_command_id=uuid4(),
+                        domain_verification_token=secrets.token_urlsafe(32),
+                    )
+                )
+            first = await seed(engine, tenant_id=organisation_id, role="owner")
+            second = await seed(engine, tenant_id=organisation_id, role="owner")
+            async with sessions() as database, database.begin():
+                resolved = await world.app.service.resolve_account(
+                    database, caller(first, role="owner"), "organisation", write=True
+                )
+                account_id = resolved.account.id
+
+            async def buy(owner, key):
+                async with sessions() as database, database.begin():
+                    return await world.app.checkout(
+                        database, caller(owner, role="owner"), organisation_command(key)
+                    )
+
+            results = await asyncio.wait_for(
+                asyncio.gather(
+                    buy(first, "both-owners-1"),
+                    buy(second, "both-owners-2"),
+                    return_exceptions=True,
+                ),
+                timeout=30,
+            )
+            refused = [item for item in results if isinstance(item, BaseException)]
+            assert [type(item) for item in refused] == [SubscriptionExists]
+            async with sessions() as database:
+                owned = BillingSubscription.account_id == account_id
+                assert await count(database, BillingSubscription, owned) == 1
         finally:
             await engine.dispose()
 

@@ -33,7 +33,7 @@ from ac_platform.http.auth import require_safe_origin
 from ac_platform.http.routes import RouteContext
 from ac_platform.identity.models import Person
 from ac_platform.kernel.errors import DomainError
-from ac_platform.lead_desk.ai_replies import gate
+from ac_platform.lead_desk.ai_replies import gate, wake
 from ac_platform.lead_desk.connectors import app_return, meta
 from ac_platform.lead_desk.connectors.app_return import AppComplete, AppCompleted
 from ac_platform.lead_desk.models import LeadSocialAccount
@@ -643,6 +643,8 @@ def install_social_http(application: FastAPI, ctx: RouteContext) -> None:
             done = await inbox.receive(
                 database, delivery, now=datetime.now(UTC), names=names, app_id=cfg.app_id
             )
+        if done.messages:
+            wake.nudge()  # filed and saved: the AI starts now, not with its next tick
         # Counts and reasons only, never a message, a name or an id (structlog: the
         # stdlib logger's info lines don't reach the journal).
         events.info(

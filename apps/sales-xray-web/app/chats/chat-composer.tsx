@@ -14,6 +14,7 @@
 
 import {
   FileText,
+  GraduationCap,
   Image as ImageIcon,
   Mic,
   PencilLine,
@@ -45,7 +46,7 @@ import { useLeadLink } from "../leads/use-lead-link";
 import { dismissNotice, notify } from "../notice-center";
 import { useOnPhone } from "../ui/desk";
 import { AiChip } from "./ai-chip";
-import { AiTurn } from "./ai-turn";
+import { AiTurn, lineOf } from "./ai-turn";
 import turnStyles from "./ai-turn.module.css";
 import { aboutNow, useReplyBox } from "./ai-words";
 import { AttachSheet, checked, type Picked } from "./attach-sheet";
@@ -65,7 +66,7 @@ import { FollowUpChip, OwedChip } from "./follow-up-chip";
 import { showDoing } from "./here";
 import { chatOf, enqueue, nudge, onAnswered, useOutgoing } from "./outbox";
 import { OtherDraft } from "./other-draft";
-import { QuickReplies } from "./quick-replies";
+import { QuickChip, QuickReplies } from "./quick-replies";
 import { ReadyDraft } from "./ready-draft";
 import { askedWith, saidNow } from "./said";
 import { OptInBox, TemplateBar } from "./template-composer";
@@ -75,7 +76,9 @@ import {
   whyNot,
   written as asSent,
 } from "./things-client";
+import slab from "./turn-slab.module.css";
 import { useChatAi } from "./use-chat-ai";
+import { useFold } from "./use-fold";
 import { markMore, useMore } from "./use-more";
 import { canRecord, useRecorder, VOICE_MAX_SECONDS } from "./use-recorder";
 
@@ -240,6 +243,7 @@ export function Composer({
   onChat,
   stuck = false,
   templateGoing = false,
+  aiWrites = false,
 }: {
   detail: ChatDetail;
   /** The conversation, for everything sent from here. */
@@ -261,6 +265,8 @@ export function Composer({
   stuck?: boolean;
   /** A template of ours is on its way in this chat. */
   templateGoing?: boolean;
+  /** AI writes an answer here now: the light in the glass says it. */
+  aiWrites?: boolean;
 }) {
   const leadId = to.leadId;
   const leadLink = useLeadLink();
@@ -287,6 +293,8 @@ export function Composer({
     [chat, went],
   );
   const [adding, setAdding] = useState(false);
+  const [quick, setQuick] = useState(false);
+  const tools = useFold();
   const [picked, setPicked] = useState<Picked | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -768,13 +776,41 @@ export function Composer({
     }
   };
   const speaks = whatsapp && Boolean(detail.can?.includes("voice"));
+  // Things to send stand beside the words while those are short; with a second
+  // line, or a chat that needs somebody, they go down to the other helpers.
+  const turn = lineOf(ai, detail.channel);
+  const news =
+    cameBackTo && turn && !turn.note && turn.tone !== "waiting"
+      ? cameBackTo
+      : null;
+  const roomy =
+    ai === undefined ||
+    (!!turn &&
+      !turn.note &&
+      !news &&
+      turn.tone !== "waiting" &&
+      // A teammate's name needs the room itself.
+      !turn.turn.name &&
+      !turn.turn.writing);
+  const goesOut =
+    takesThings || !whatsapp ? (
+      <ThingsChip onOpen={() => openThings()} />
+    ) : (
+      <QuickChip onOpen={() => setQuick(true)} />
+    );
+  // AI didn't know it: the answer can be taught, once, for everybody.
+  const teaches =
+    turn?.tone === "waiting" &&
+    ai?.canTeach &&
+    (turn.turn.why === "unsure" || turn.turn.why === "blocked_reply");
   return (
     <div
-      className={styles.composer}
+      className={`${styles.composer} ${slab.slab}`}
       data-reply-area=""
       data-notice-bar={phone ? "" : undefined}
+      data-closed={open ? undefined : ""}
     >
-      {open && cameBackTo ? (
+      {open && cameBackTo && !news ? (
         <p className={turnStyles.meanwhile}>{cameBackTo}</p>
       ) : null}
       {open && leadId ? (
@@ -782,6 +818,10 @@ export function Composer({
           ai={ai}
           leadId={leadId}
           channel={detail.channel}
+          me={detail.fill?.me}
+          writes={aiWrites}
+          news={news}
+          beside={roomy ? goesOut : null}
           onAi={put}
           onStale={again}
         />
@@ -819,54 +859,63 @@ export function Composer({
         </div>
       ) : null}
       {open && (leadId || state.line) ? (
-        <div className={reply.helpers}>
-          {leadId ? (
-            <>
-              <FollowUpChip
-                leadId={leadId}
-                asked={followUp}
-                said={said}
-                onSet={again}
-                onAway={putAway}
-              />
-              <OwedChip
-                leadId={leadId}
-                owed={owed}
-                said={said}
-                onSet={again}
-                onAway={putAway}
-              />
-              <AiChip
-                ai={ai}
-                leadId={leadId}
-                channel={detail.channel}
-                accountId={detail.accountId}
-                said={said}
-                onDraft={addDraft}
-                onOffer={takesThings ? addOffer : undefined}
-                empty={!text || written.untouched}
-                inBox={written.fromAi}
-                stands={!!standing}
-                ended={fits ? ai?.ended?.[detail.channel] : undefined}
-                idle={moving}
-                onNone={again}
-              />
-              {takesThings || !whatsapp ? (
-                <ThingsChip onOpen={() => openThings()} />
-              ) : (
-                <QuickReplies
-                  detail={detail}
-                  leadName={leadName}
-                  onPick={add}
+        <div className={slab.tools} ref={tools}>
+          <div className={reply.helpers}>
+            {leadId ? (
+              <>
+                {teaches ? (
+                  <Link
+                    data-sx-feature="chats_ai_teach"
+                    data-first=""
+                    className={reply.quickChip}
+                    href={`/settings/ai-replies/asked?${new URLSearchParams({ lead: leadId, channel: detail.channel })}`}
+                  >
+                    <GraduationCap
+                      size={16}
+                      strokeWidth={2}
+                      aria-hidden="true"
+                    />
+                    Teach AI
+                  </Link>
+                ) : null}
+                <FollowUpChip
+                  leadId={leadId}
+                  asked={followUp}
+                  said={said}
+                  onSet={again}
+                  onAway={putAway}
                 />
-              )}
-            </>
-          ) : null}
-          {state.line ? (
-            <span className={reply.left} data-tone={state.tone}>
-              {state.line}
-            </span>
-          ) : null}
+                <OwedChip
+                  leadId={leadId}
+                  owed={owed}
+                  said={said}
+                  onSet={again}
+                  onAway={putAway}
+                />
+                <AiChip
+                  ai={ai}
+                  leadId={leadId}
+                  channel={detail.channel}
+                  accountId={detail.accountId}
+                  said={said}
+                  onDraft={addDraft}
+                  onOffer={takesThings ? addOffer : undefined}
+                  empty={!text || written.untouched}
+                  inBox={written.fromAi}
+                  stands={!!standing}
+                  ended={fits ? ai?.ended?.[detail.channel] : undefined}
+                  idle={moving}
+                  onNone={again}
+                />
+                {roomy ? null : goesOut}
+              </>
+            ) : null}
+            {state.line ? (
+              <span className={reply.left} data-tone={state.tone}>
+                {state.line}
+              </span>
+            ) : null}
+          </div>
         </div>
       ) : null}
       {open && quote ? (
@@ -970,7 +1019,10 @@ export function Composer({
               }}
             />
           ) : null}
-          <span className={standing ? reply.under : styles.field} data-edge="">
+          <span
+            className={standing ? reply.under : `${styles.field} ${slab.field}`}
+            data-edge=""
+          >
             <textarea
               ref={box}
               data-sx-feature="chats_composer_message"
@@ -1065,6 +1117,15 @@ export function Composer({
               sending.seenId,
             )
           }
+        />
+      ) : null}
+      {open && leadId && whatsapp && !takesThings ? (
+        <QuickReplies
+          open={quick}
+          onClose={() => setQuick(false)}
+          detail={detail}
+          leadName={leadName}
+          onPick={add}
         />
       ) : null}
       {open && adds ? (

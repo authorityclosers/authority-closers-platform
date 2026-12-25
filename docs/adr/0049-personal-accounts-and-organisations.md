@@ -17,10 +17,13 @@ tenant types and must retain their current behaviour.
 
 1. An organisation is an explicit registry row attached to one tenant. A
    tenant outside that registry keeps the existing role-permission mapping.
-2. Each organisation has exactly one active owner. Owners and admins receive
-   only `organisation_manage` in an organisation tenant. Members receive no
-   role permission there. Organisation roles never imply a platform
-   capability.
+2. Each organisation has at least one active owner, and may have several
+   (amended 25 Dec 2026; it was exactly one). Owners are equal. Every command
+   that takes an owner away locks the organisation's row first and leaves one
+   owner who can still sign in; the rule and its count live in
+   `organisations/owners.py`. Owners and admins receive only
+   `organisation_manage` in an organisation tenant. Members receive no role
+   permission there. Organisation roles never imply a platform capability.
 3. Invitations are attributable commands for `admin` or `member`; direct adds
    require an active person with a verified email. Domain settings are
    append-only versions, and the newest version is authoritative.

@@ -4,7 +4,7 @@ import { LogOut, RefreshCw, Trash2, Users } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 
-import { useSalesXraySignOut } from "./account-navigation";
+import { leaveIPhone, useSalesXraySignOut } from "./account-navigation";
 import { notify } from "./notice-center";
 import { PhoneFold } from "./settings/phone-rows";
 import { BrandTile } from "./ui/brand-tile";
@@ -200,6 +200,7 @@ function DeleteAccountFlow({
       });
       if (response.ok) {
         // The server signed this account out everywhere; drop this document too.
+        leaveIPhone();
         // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- the closed account must leave the signed-in document and route cache.
         window.location.assign(ACCOUNT_CLOSED_PATH);
         return;
@@ -324,9 +325,9 @@ function DeleteAccountFlow({
         </div>
       ) : preview.transferFirst.length ? (
         <div className={own.step}>
-          <p className={own.stepTitle}>First, choose a new owner</p>
+          <p className={own.stepTitle}>First, make someone an owner</p>
           <p className={styles.muted}>
-            Your team keeps its workspace when someone else owns it.
+            Your team keeps its workspace when someone else is an owner too.
           </p>
           <ul className={own.organisations}>
             {preview.transferFirst.map((organisation) => (
@@ -346,7 +347,7 @@ function DeleteAccountFlow({
               className={styles.secondary}
               href="/organisation"
             >
-              <Users size={15} aria-hidden="true" /> Choose a new owner
+              <Users size={15} aria-hidden="true" /> Make someone an owner
             </Link>
             <button
               data-sx-feature="account_delete_check_again"

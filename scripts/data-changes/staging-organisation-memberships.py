@@ -138,8 +138,8 @@ async def _batch(
         await session.scalars(select(Membership).where(Membership.tenant_id == args.tenant_id))
     )
     owners = [row for row in members if row.role == "owner" and row.status == "active"]
-    if len(owners) != 1:
-        raise OrganisationCommandError("exactly one active owner required")
+    if not owners:
+        raise OrganisationCommandError("an active owner is required")
     memberships = {row.person_id: row for row in members}
     reason = _reason(args)
     service = OrganisationService(

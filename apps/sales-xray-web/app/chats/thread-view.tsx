@@ -54,6 +54,8 @@ import {
 import { Composer } from "./chat-composer";
 import { useManagesChats } from "./chats-skeleton";
 import styles from "./chats.module.css";
+import turnSlab from "./turn-slab.module.css";
+import { liveNow, stir, useLiveChat } from "./live";
 import { MessageMenu } from "./message-menu";
 import { NotTeam } from "./not-team";
 import {
@@ -69,12 +71,15 @@ import {
   withdraw,
   type Outgoing,
 } from "./outbox";
+import { TypingBubble } from "./typing-bubble";
 import { unreadFrom, type UnreadFrom } from "./unread-from";
 
 export { Quote } from "./bubble";
 
-// The open chat reads again every 6 s while in view (a shared server).
+// The open chat is told of its news (live.ts) and reads all of it only then, and
+// once a minute; every 6 s while in view where nobody tells it.
 const POLL_MS = 6 * 1000;
+const FULL_READ_MS = 60 * 1000;
 const MIN_GAP_MS = 4 * 1000;
 const SENDING_EVERY_MS = 2 * 1000;
 const SENDING_FOR_MS = 60 * 1000;
@@ -152,6 +157,23 @@ function together(server: ChatMessage[], mine: Outgoing[]): ChatMessage[] {
       : shown),
     ...own.filter((message) => message.status !== "failed"),
   ];
+}
+
+const GLIDE_MS = 260;
+/** Something new under the newest: the talk moves up to make room, never in a
+ *  jump. */
+function glide(box: HTMLElement, by: number) {
+  if (
+    by <= 0 ||
+    by > box.clientHeight ||
+    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+  )
+    return;
+  for (const part of Array.from(box.children))
+    part.animate?.(
+      [{ transform: `translateY(${by}px)` }, { transform: "none" }],
+      { duration: GLIDE_MS, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+    );
 }
 
 /** The chat as this screen holds it: the server's newest ones, and those before
@@ -255,17 +277,21 @@ export function ThreadView({
   if (mark === undefined && detail && unread !== null)
     setMark(unreadFrom(detail, unread, thread));
 
+  // Who waits for the read on its way (live.ts): told once it is on the screen.
+  const waiting = useRef<((came: boolean) => void)[]>([]);
   useEffect(() => {
     if (findingTeamChat) return;
     const controller = new AbortController();
     const started = epoch.current;
     readAt.current = Date.now();
+    let came = false;
     readThread({ channel, leadId, accountId, waId }, controller.signal)
       .then((next) => {
         if (controller.signal.aborted) return;
         setFailed(next ? null : "This chat isn't here any more.");
         setTold(!next);
         if (!next || started !== epoch.current) return;
+        came = true;
         setDetail(next);
       })
       .catch((reason: unknown) => {
@@ -278,9 +304,27 @@ export function ThreadView({
             ? reason.message
             : "This chat didn't load. Try again.",
         );
+      })
+      .finally(() => {
+        // A newer read took over: that one tells them.
+        if (controller.signal.aborted) return;
+        for (const tell of waiting.current.splice(0)) tell(came);
       });
     return () => controller.abort();
   }, [channel, leadId, accountId, waId, findingTeamChat, round, setDetail]);
+
+  const known = useRef<ChatMessage[]>([]);
+  useEffect(() => {
+    known.current = detail?.messages ?? [];
+  }, [detail]);
+  const writing = useLiveChat(leadId, channel, !thread.binned, {
+    read: () =>
+      new Promise((done) => {
+        waiting.current.push(done);
+        setRound((value) => value + 1);
+      }),
+    has: (id) => known.current.some((message) => message.id === id),
+  });
 
   // One of ours went: the server's chat takes the place of its bubble.
   const changed = useRef(onChanged);
@@ -313,15 +357,19 @@ export function ThreadView({
     // One that was waiting here already is no reason to drop the first read.
     if (!latest || latest === lastSent.current) return;
     lastSent.current = latest;
+    stir();
     stick.current = true;
     setMark(null);
   }, [latest]);
 
-  // New messages while it is open: every 10 s in view, none while hidden, and
-  // once on coming back (at most every 5 s).
+  // New messages while nobody tells of them, none while hidden, and once on
+  // coming back (at most every 4 s).
   useEffect(() => {
     const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible")
+      if (
+        document.visibilityState === "visible" &&
+        (!liveNow() || Date.now() - readAt.current >= FULL_READ_MS)
+      )
         setRound((value) => value + 1);
     }, POLL_MS);
     const back = () => {
@@ -354,7 +402,7 @@ export function ThreadView({
         window.clearInterval(timer);
         return;
       }
-      if (document.visibilityState === "visible")
+      if (document.visibilityState === "visible" && !liveNow())
         setRound((value) => value + 1);
     }, SENDING_EVERY_MS);
     return () => window.clearInterval(timer);
@@ -390,14 +438,28 @@ export function ThreadView({
     queueMicrotask(() => setSeenTo(newest));
   }, [newest, away, shownAccount, round]);
 
+  // Theirs is the newest: only then an answer can still be on its way.
+  const theirsLast = messages.at(-1)?.direction === "in";
+  const writes =
+    detail && writing.typing
+      ? `${writing.typing} is typing`
+      : detail && writing.ai && theirsLast
+        ? "AI is typing"
+        : null;
+  // What comes after the chat stood here rises into its place.
+  const [stoodTo, setStoodTo] = useState<number | null>(null);
+  if (stoodTo === null && detail) setStoodTo(Date.parse(newest ?? "") || 0);
   const count = messages.length;
   // Earlier messages came in above: what is being read stays where it is.
   const above = useRef<number | null>(null);
   const markLine = useRef<HTMLLIElement>(null);
   const placed = useRef(false);
+  const tall = useRef(0);
   useLayoutEffect(() => {
     const box = scroller.current;
     if (!box) return;
+    const grew = box.scrollHeight - tall.current;
+    tall.current = box.scrollHeight;
     if (above.current !== null) {
       box.scrollTop += box.scrollHeight - above.current;
       above.current = null;
@@ -421,8 +483,10 @@ export function ThreadView({
       }
       return;
     }
-    if (stick.current) box.scrollTop = box.scrollHeight;
-  }, [count]);
+    if (!stick.current) return;
+    box.scrollTop = box.scrollHeight;
+    glide(box, grew);
+  }, [count, writes]);
 
   const [earlier, setEarlier] = useState<"idle" | "reading" | "failed">("idle");
   const readBefore = async () => {
@@ -462,12 +526,13 @@ export function ThreadView({
     if (!box || typeof ResizeObserver === "undefined") return;
     const watch = new ResizeObserver(() => {
       boxSize.current = `${box.clientWidth}x${box.clientHeight}`;
+      tall.current = box.scrollHeight;
       if (stick.current) box.scrollTop = box.scrollHeight;
     });
     watch.observe(box);
     for (const child of Array.from(box.children)) watch.observe(child);
     return () => watch.disconnect();
-  }, [loaded, count]);
+  }, [loaded, count, writes]);
 
   // iPhones lay the keyboard over the page: the chat keeps that much room free,
   // so the reply box stands on the keyboard. Android shrinks the page itself.
@@ -821,6 +886,10 @@ export function ThreadView({
                             message={message}
                             first={first}
                             last={last}
+                            fresh={
+                              stoodTo !== null &&
+                              Date.parse(message.at) > stoodTo
+                            }
                             {...acts(message)}
                           />
                         </Fragment>
@@ -829,6 +898,9 @@ export function ThreadView({
                   </li>
                 ))}
               </ol>
+              {writes ? (
+                <TypingBubble words={writes} ai={!writing.typing} />
+              ) : null}
             </>
           ) : failed ? (
             <div className={styles.listEmpty}>
@@ -872,6 +944,7 @@ export function ThreadView({
           leadName={name}
           binned={thread.binned}
           manages={manages}
+          aiWrites={writing.ai && theirsLast}
           draftKey={
             leadId
               ? channel === "whatsapp"
@@ -899,7 +972,12 @@ export function ThreadView({
           )}
         />
       ) : (
-        <div className={styles.composer} data-reply-area="" aria-hidden="true">
+        <div
+          className={`${styles.composer} ${turnSlab.slab}`}
+          data-reply-area=""
+          aria-hidden="true"
+        >
+          <div className={turnSlab.turnRoom} />
           <div className={styles.composeBox} data-placeholder />
         </div>
       )}

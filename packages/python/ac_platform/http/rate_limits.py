@@ -269,6 +269,14 @@ DEFAULT_RATE_LIMIT_RULES = (
         capacity=12,
         refill_seconds=300,
     ),
+    # The same look, to fill the answers of the AI (lead_desk/ai_replies/training_http.py).
+    RateLimitRule(
+        name="ai-training-website",
+        method="POST",
+        path=re.compile(r"^/v1/lead-desk/ai-replies/training/website$"),
+        capacity=12,
+        refill_seconds=300,
+    ),
 )
 
 

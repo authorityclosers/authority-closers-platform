@@ -1,0 +1,276 @@
+/* Settings → Selling → Company number (company-number.tsx): one thing said big
+   on the page's own ground, the company's phone above it. Tokens only. */
+
+.screen {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 12px;
+  max-width: 460px;
+  margin: 0 auto;
+  padding: 8px 4px 24px;
+  text-align: center;
+}
+
+/* The welcome's own phone (212 x 189, its shadow to the right). */
+.phone,
+.phoneSmall {
+  display: block;
+  background: url("/welcome/model/go-call-light.webp") center / contain
+    no-repeat;
+}
+
+.phone {
+  width: 212px;
+  height: 189px;
+  margin: 0 0 -8px 12px;
+}
+
+.phoneSmall {
+  flex: none;
+  width: 76px;
+  height: 68px;
+}
+
+:global(:root[data-theme="dark"]) .phone,
+:global(:root[data-theme="dark"]) .phoneSmall {
+  background-image: url("/welcome/model/go-call-dark.webp");
+}
+
+.title {
+  margin: 0;
+  color: var(--sx-ink);
+  font: var(--sx-text-large);
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.title[data-figure] {
+  font-variant-numeric: tabular-nums;
+}
+
+.say {
+  max-width: 34ch;
+  margin: 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-md);
+  line-height: var(--sx-leading-24);
+  text-wrap: balance;
+}
+
+.form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  width: 100%;
+  margin-top: 8px;
+  text-align: left;
+}
+
+/* The three papers share the row's width. */
+.kinds > * {
+  display: flex;
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.kinds button {
+  flex: 1 1 0;
+  justify-content: center;
+}
+
+.input {
+  width: 100%;
+  min-height: 48px;
+  box-sizing: border-box;
+  padding: 0 14px;
+  border: 1px solid var(--sx-line-strong);
+  border-radius: 14px;
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font: inherit;
+}
+
+.input:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.taps {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  width: 100%;
+  margin-top: 8px;
+}
+
+.taps > button {
+  width: 100%;
+  min-height: 52px;
+  height: auto;
+  padding: 10px 18px;
+  border-radius: 999px;
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  white-space: normal;
+}
+
+.small,
+.error {
+  margin: 0;
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.small {
+  color: var(--sx-muted);
+}
+
+.error {
+  color: var(--sx-bad);
+}
+
+.file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  color: var(--sx-primary-ink);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.paper {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  color: var(--sx-ink);
+}
+
+.paper > svg {
+  flex: none;
+  color: var(--sx-primary-ink);
+}
+
+.paper > span {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.paper > span > span {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.change {
+  flex: none;
+  min-height: 44px;
+  padding: 0 4px 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--sx-primary-ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.stages {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.stages li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-md);
+  font-weight: 600;
+}
+
+.stages li > * {
+  flex: none;
+}
+
+.stages li[data-state="done"],
+.stages li[data-state="now"] {
+  color: var(--sx-ink);
+}
+
+.stages li > svg {
+  color: var(--sx-primary-ink);
+}
+
+.gap {
+  width: 20px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .stages li[data-state="now"] > svg {
+    animation: turn 1.4s linear infinite;
+  }
+
+  @keyframes turn {
+    to {
+      rotate: 1turn;
+    }
+  }
+}
+
+/* Its place in Selling. */
+.card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 84px;
+  padding: 6px 16px 6px 6px;
+  border-radius: var(--sx-tile-radius);
+  background: var(--sx-tile-fill, var(--sx-surface));
+  color: var(--sx-ink);
+  text-decoration: none;
+}
+
+.card:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.cardWords {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cardWords strong {
+  font-size: var(--sx-text-md);
+  font-weight: 750;
+}
+
+.cardWords span {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+}
+
+@media (min-width: 900px) {
+  .screen {
+    padding-top: 40px;
+  }
+}

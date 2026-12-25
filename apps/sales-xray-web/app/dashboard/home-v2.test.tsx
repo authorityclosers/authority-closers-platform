@@ -199,7 +199,7 @@ it("shows the last three calls, each opening the Report or the lead", async () =
   const rows = [...container.querySelectorAll("a[data-sx-action]")];
   expect(rows).toHaveLength(3);
   expect(rows[0].textContent).toContain("Asha Fictional");
-  expect(rows[2].getAttribute("href")).toBe(`/analysis/calls/${REPORT}`);
+  expect(rows[2].getAttribute("href")).toBe(`/analysis/calls/${REPORT}/story`);
   expect(container.textContent).not.toContain("Karan");
   expect(container.querySelector('a[href="/analysis/calls"]')).not.toBeNull();
 });

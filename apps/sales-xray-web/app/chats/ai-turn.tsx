@@ -1,17 +1,24 @@
 "use client";
 
 /**
- * Whose turn it is, in one thin line above the reply box, always in the same
- * place and as tall in every state, with the one thing to change about it:
- * "AI is answering [Take over]", "You are answering [Give back to AI]",
- * "AI comes back at 4:12 pm [Keep it with me]", "Waiting for you: price
- * [No reply needed]". The server decides whose turn it is (ai_replies/brain.py);
+ * Who answers this chat, in the upper part of the reply box, always in the same
+ * place and as tall in every state. The light in the glass says it first (blue
+ * and violet: AI; amber: somebody has to; none: a person has it), then two words,
+ * then a switch with two seats: AI and you. One tap takes the chat over, one
+ * gives it back. Where a person has to answer, the one thing to change is that no
+ * reply is needed. The server decides whose turn it is (ai_replies/brain.py);
  * this says it. Every tap names the message it was shown for, so a late one never
  * answers something new.
  */
 
-import { Sparkles, UserRound, type LucideIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Sparkles, UserRound } from "lucide-react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 
 import {
   answerChat,
@@ -22,14 +29,14 @@ import {
 } from "../leads/ai-replies-client";
 import { LeadsError, setFollowUp } from "../leads/leads-client";
 import { notify } from "../notice-center";
-import { SlideText } from "../report-library/call-parts";
+import { initials, SlideText } from "../report-library/call-parts";
 import { clockTime, waitedFor } from "./chats-client";
 import { notSet } from "./follow-up-chip";
 import styles from "./ai-turn.module.css";
 import { SetTheCall } from "./set-the-call";
 import { aiWorks, type ChatAi } from "./use-chat-ai";
 
-/** What they wait for, after "Waiting for you:"; nothing where it says nothing. */
+/** What they wait for, under "Needs you"; nothing where it says nothing. */
 export const WAITS_FOR: Record<string, string> = {
   price: "price",
   discount: "a better price",
@@ -61,28 +68,22 @@ export const WAITS_FOR: Record<string, string> = {
 
 type Change = "take" | "give" | "keep" | "done";
 export type Line = {
-  /** What the colour says: whose move it is. */
+  /** What the light says: whose move it is. */
   tone: "ai" | "person" | "waiting";
   words: string;
+  /** The small line under it: what they wait for, or when AI is back. */
+  note?: string;
   /** Since when they wait. */
   since?: string;
-  /** The words name what they wait for. */
-  why?: boolean;
-  change?: { what: Change; label: string };
+  /** AI comes back by itself: one tap keeps the chat. */
+  keep?: boolean;
+  /** What stands at the right: the two seats, or "No reply needed". */
+  change?: "seats" | "done";
 };
 
-const LABEL: Record<Change, string> = {
-  take: "Take over",
-  give: "Give back to AI",
-  keep: "Keep it with me",
-  done: "No reply needed",
-};
-const ICON: Record<Line["tone"], LucideIcon> = {
-  ai: Sparkles,
-  person: UserRound,
-  waiting: UserRound,
-};
-const can = (what: Change) => ({ what, label: LABEL[what] });
+const capital = (words: string) =>
+  words.charAt(0).toUpperCase() + words.slice(1);
+const has = (name?: string | null) => (name ? `${name} answers` : "You answer");
 
 /** The line for a turn; null: this server says nothing about it. */
 export function lineOf(
@@ -102,71 +103,150 @@ export function lineOf(
     return {
       turn,
       tone: "waiting",
-      words: `Waiting for ${name || "you"}${why ? `: ${why}` : ""}`,
+      words: `Needs ${name || "you"}`,
+      note: why ? capital(why) : undefined,
       since: turn.waitingSince ?? undefined,
-      why: !!why,
-      change: can("done"),
+      change: "done",
     };
   }
   if (state === "person" && turn.backAt && auto)
     return {
       turn,
       tone: "person",
-      words: `AI comes back at ${clockTime(turn.backAt)}`,
-      change: can("keep"),
+      words: has(name),
+      note: `AI is back at ${clockTime(turn.backAt)}`,
+      keep: true,
+      change: "seats",
     };
   if (auto && turn.who === "ai")
-    return { turn, tone: "ai", words: "AI is answering", change: can("take") };
+    return { turn, tone: "ai", words: "AI answers", change: "seats" };
   return {
     turn,
-    tone: state === "person" && turn.newestId ? "waiting" : "person",
-    words: `${name || "You"} ${name ? "is" : "are"} answering`,
-    change: auto ? can("give") : undefined,
+    tone: "person",
+    words: has(name),
+    change: auto ? "seats" : undefined,
   };
 }
 
 const ahead = (iso: string) => Date.parse(iso) > Date.now();
 
-/** The line with the words marked that go first where the text is large, so that
- *  the time or the reason is read at once: "AI back 4:12 pm", "Waiting: price". */
-const withSpare = (words: string) =>
-  words
-    .split(
-      words.startsWith("AI comes")
-        ? /(comes |at )/
-        : /( for you(?=:)|back (?=to AI))/,
-    )
-    .map((part, index) =>
-      index % 2 ? (
-        <span key={index} className={styles.spare}>
-          {part}
-        </span>
-      ) : (
-        part
-      ),
-    );
+/** Words with the small ones marked that go first where the room is short: "AI
+ *  back 4:12 pm", "No reply". */
+const withSpare = (words: string, spare: RegExp) =>
+  words.split(spare).map((part, index) =>
+    index % 2 ? (
+      <span key={index} className={styles.spare}>
+        {part}
+      </span>
+    ) : (
+      part
+    ),
+  );
 
-/** "12 min": beside the words where there is room for it. */
-function Waited({ since }: { since: string }) {
+/** "12 min": after the reason where there is room for it. */
+function Waited({ since, after }: { since: string; after: boolean }) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
   const words = waitedFor(since, now);
-  return words === "now" ? null : <span className={styles.since}>{words}</span>;
+  return words === "now" ? null : (
+    <span className={styles.since}>{after ? `, ${words}` : words}</span>
+  );
+}
+
+type Who = AiTurnState["who"];
+const SEATS: Who[] = ["ai", "person"];
+
+/** The two seats: the lit one has the chat. The arrow keys move between them. */
+function Seats({
+  who,
+  me,
+  person,
+  busy,
+  onTake,
+}: {
+  who: Who;
+  /** Whose letters stand on a person's seat. */
+  me?: string | null;
+  person: string;
+  busy: boolean;
+  onTake: (who: Who) => void;
+}) {
+  const seats = useRef<Partial<Record<Who, HTMLButtonElement | null>>>({});
+  const letters = initials(me ?? null);
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (!event.key.startsWith("Arrow")) return;
+    event.preventDefault();
+    const other = who === "ai" ? "person" : "ai";
+    seats.current[other]?.focus();
+    onTake(other);
+  };
+  return (
+    <div
+      className={styles.seats}
+      role="radiogroup"
+      aria-label="Who answers"
+      aria-busy={busy || undefined}
+      data-who={who}
+      onKeyDown={onKeyDown}
+    >
+      <i className={styles.lit} aria-hidden="true" />
+      {SEATS.map((seat) => (
+        <button
+          key={seat}
+          ref={(node) => {
+            seats.current[seat] = node;
+          }}
+          data-sx-feature="chats_ai_turn"
+          data-sx-kind="change"
+          data-sx-value={seat === "ai" ? "ai_replies" : "you"}
+          type="button"
+          role="radio"
+          aria-checked={who === seat}
+          aria-label={seat === "ai" ? "AI answers" : person}
+          title={seat === "ai" ? "AI answers" : person}
+          tabIndex={who === seat ? 0 : -1}
+          onClick={() => {
+            if (who !== seat) onTake(seat);
+          }}
+        >
+          {seat === "ai" ? (
+            <Sparkles size={20} strokeWidth={2} aria-hidden="true" />
+          ) : letters ? (
+            <span aria-hidden="true">{letters}</span>
+          ) : (
+            <UserRound size={20} strokeWidth={2} aria-hidden="true" />
+          )}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 export function AiTurn({
   ai,
   leadId,
   channel,
+  me,
+  writes = false,
+  news,
+  beside,
   onAi,
   onStale,
 }: {
   ai: ChatAi;
   leadId: string;
   channel: AiChannel;
+  /** This person's name, for their seat. */
+  me?: string | null;
+  /** AI writes its answer now: the light says it, the chat's bubble tells it. */
+  writes?: boolean;
+  /** What AI did meanwhile, where the line has nothing else to add. */
+  news?: string | null;
+  /** The one helper that fits next to the words. */
+  beside?: ReactNode;
   /** The state after a tap, from the server. */
   onAi: (next: AiLeadState) => void;
   /** The tap came too late: what stands here is old. */
@@ -174,6 +254,8 @@ export function AiTurn({
 }) {
   const [busy, setBusy] = useState(false);
   const working = useRef(false);
+  // The seat moves with the finger, and back when the server says no.
+  const [aims, setAims] = useState<Who | null>(null);
   // The call they asked for, as it stood when the chat was to be done.
   const [call, setCall] = useState<{
     at: string;
@@ -183,16 +265,34 @@ export function AiTurn({
   } | null>(null);
   // Its place is kept while it is read, so nothing above the box jumps.
   if (ai === undefined)
-    return <div className={styles.line} aria-hidden="true" />;
-  const line = lineOf(ai, channel);
-  if (!line) return null;
-  const { turn, change } = line;
-  const Icon = ICON[line.tone];
+    return (
+      <>
+        <i className={styles.light} data-turn="none" aria-hidden="true" />
+        <div className={styles.line}>
+          <span className={styles.words} aria-hidden="true" />
+          {beside}
+        </div>
+      </>
+    );
+  const now = lineOf(ai, channel);
+  if (!now) return null;
+  const { turn } = now;
+  const line: Line =
+    aims === null
+      ? now
+      : {
+          tone: aims,
+          words: aims === "ai" ? "AI answers" : "You answer",
+          change: "seats",
+        };
+  const note = line.note ?? (line.tone === "waiting" ? null : news);
 
   const act = async (what: Change, callFirst = false) => {
     if (working.current) return;
     working.current = true;
     setBusy(true);
+    if (what === "take") setAims("person");
+    if (what === "give") setAims("ai");
     try {
       if (callFirst && call)
         try {
@@ -228,13 +328,13 @@ export function AiTurn({
     } finally {
       working.current = false;
       setBusy(false);
+      setAims(null);
     }
   };
   /** Done, with a call they asked for still open: that one first, once. */
-  const tapped = (what: Change) => {
+  const done = () => {
     const wish = ai?.followUp?.[channel];
     if (
-      what === "done" &&
       wish &&
       wish.why !== "promised" &&
       wish.at !== call?.at &&
@@ -246,41 +346,79 @@ export function AiTurn({
         id: crypto.randomUUID(),
         open: true,
       });
-    else void act(what);
+    else void act("done");
   };
   return (
-    <div className={styles.line} data-who={turn.who} data-tone={line.tone}>
-      <span
-        className={styles.words}
-        data-why={line.why ? "" : undefined}
-        role="status"
-        key={line.words}
-      >
-        <Icon size={16} strokeWidth={2} aria-hidden="true" />
-        <SlideText>{withSpare(line.words)}</SlideText>
-        {line.since ? <Waited since={line.since} /> : null}
-      </span>
-      {change ? (
-        <button
-          data-sx-feature="chats_ai_turn"
-          data-sx-kind="change"
-          data-sx-value={
-            change.what === "take"
-              ? "you"
-              : change.what === "give"
-                ? "ai_replies"
-                : change.what === "keep"
-                  ? "hold"
-                  : "no_reply"
-          }
-          type="button"
-          className={styles.change}
-          aria-busy={busy}
-          onClick={() => tapped(change.what)}
-        >
-          {withSpare(change.label)}
-        </button>
-      ) : null}
+    <>
+      <i
+        className={styles.light}
+        data-turn={
+          line.tone === "waiting" ? "needs" : line.tone === "ai" ? "ai" : "you"
+        }
+        data-writes={writes && line.tone === "ai" ? "" : undefined}
+        aria-hidden="true"
+      />
+      <div className={styles.line} data-tone={line.tone}>
+        <div className={styles.words}>
+          <span role="status">
+            <strong key={line.words}>
+              <SlideText>{line.words}</SlideText>
+            </strong>
+            {note || line.since ? (
+              <small
+                key={note ?? "since"}
+                data-why={note && line.since ? "" : undefined}
+              >
+                {note ? (
+                  <SlideText>
+                    {line.keep ? withSpare(note, /(is |at )/) : note}
+                  </SlideText>
+                ) : null}
+                {line.since ? (
+                  <Waited since={line.since} after={!!note} />
+                ) : null}
+              </small>
+            ) : null}
+          </span>
+          {line.keep ? (
+            <button
+              data-sx-feature="chats_ai_turn"
+              data-sx-kind="change"
+              data-sx-value="hold"
+              type="button"
+              className={styles.keep}
+              aria-label="Keep it with me"
+              aria-busy={busy}
+              onClick={() => void act("keep")}
+            >
+              Keep it
+            </button>
+          ) : null}
+        </div>
+        {beside}
+        {line.change === "seats" ? (
+          <Seats
+            who={line.tone === "ai" ? "ai" : "person"}
+            me={turn.name ?? me}
+            person={aims === null ? has(turn.name) : "You answer"}
+            busy={busy}
+            onTake={(who) => void act(who === "ai" ? "give" : "take")}
+          />
+        ) : line.change === "done" ? (
+          <button
+            data-sx-feature="chats_ai_turn"
+            data-sx-kind="change"
+            data-sx-value="no_reply"
+            type="button"
+            className={styles.done}
+            aria-label="No reply needed"
+            aria-busy={busy}
+            onClick={done}
+          >
+            {withSpare("No reply needed", /( needed)/)}
+          </button>
+        ) : null}
+      </div>
       {call ? (
         <SetTheCall
           at={call.at}
@@ -291,6 +429,6 @@ export function AiTurn({
           onClose={() => setCall(null)}
         />
       ) : null}
-    </div>
+    </>
   );
 }

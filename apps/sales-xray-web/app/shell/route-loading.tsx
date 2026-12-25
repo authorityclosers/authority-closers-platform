@@ -22,7 +22,8 @@ import { usePathname } from "next/navigation";
 import { useSyncExternalStore, type ComponentType } from "react";
 
 import { AcquisitionShell } from "../acquisition-shell";
-import { callIdFromPath } from "../analysis-routes";
+import { callIdFromPath, storyIdFromPath } from "../analysis-routes";
+import { StoryOpening } from "../call-story/story-opening";
 import { isShellRoute } from "../app-session";
 import { AskDipakOutline, opensAskHome } from "../ask-dipak/ask-dipak-outline";
 import { LeadsWaiting } from "../leads/leads-skeleton";
@@ -128,6 +129,7 @@ export type RouteLoadingKind =
   | "organisation"
   | "settings"
   | "account"
+  | "story"
   | "review"
   | "page";
 
@@ -140,6 +142,7 @@ export function routeLoadingKind(pathname: string | null): RouteLoadingKind {
   if (under(route, "/review")) return "review";
   if (!isShellRoute(route)) return "plain";
   if (route === "/" || under(route, "/analysis/new")) return "new";
+  if (storyIdFromPath(route) !== null) return "story";
   if (callIdFromPath(route) !== null || under(route, "/analysis/sample"))
     return "call";
   if (under(route, "/dashboard")) return "dashboard";
@@ -422,6 +425,8 @@ export function RouteLoading({ pathname }: { pathname?: string }) {
   switch (kind) {
     case "new":
       return <NewAnalysisSkeleton />;
+    case "story":
+      return <StoryOpening />;
     case "call":
       return <CallOpeningSkeleton />;
     case "dashboard":

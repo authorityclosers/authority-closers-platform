@@ -60,12 +60,16 @@ stdin; run the importer directly there).
 | `people invite --email E [--role R]`     | a verified account joins at once; anyone else gets the invitation e-mail; a pending invite isn't sent twice | `add_member`, `request_member(operator_auto_join)`    |
 | `people resend-invite --email E`         | revokes the pending invite and sends a new one (the app has no resend)                                      | `revoke_invite`, `request_member`                     |
 | `people set-role --person-id P --role R` | admin, manager, member, viewer or finance; never the owner                                                  | `change_member_role`                                  |
-| `people transfer-owner --person-id P`    | P owns; the old owner becomes an admin; both e-mailed                                                       | `transfer_ownership`                                  |
+| `people transfer-owner --person-id P`    | P owns; the old owner becomes an admin; both e-mailed. Refused with several owners (see below)              | `transfer_ownership`                                  |
 | `people rename --person-id P --name N`   | the account's display name                                                                                  | direct (the app lets a person rename only themselves) |
 | `people remove-member --person-id P`     | the membership ends; never the owner                                                                        | `remove_member`                                       |
 
 `people taking-leads --person-id P --taking on|off` is Team's "Taking new leads" switch (`save_rep`, only the switch
 changes; P's open leads stay). Off, the lead rules skip P, so new leads wait unassigned for a manager.
+
+An organisation can have several owners. `ac-admin action run people.add_owner` makes one more, and
+`people.owner_step_down` makes an owner an admin while another stays. `people.transfer_owner` takes
+`from_person_id` when there are several.
 
 Old names: `set-role`, `transfer-owner`, `rename-person`, `remove-member`.
 

@@ -42,7 +42,7 @@ from ac_platform.http.routes import RouteContext
 from ac_platform.identity.models import Person
 from ac_platform.kernel.errors import DomainError
 from ac_platform.lead_desk import sla
-from ac_platform.lead_desk.ai_replies import gate
+from ac_platform.lead_desk.ai_replies import gate, wake
 from ac_platform.lead_desk.ai_replies.turns import TurnView
 from ac_platform.lead_desk.chats import reads as chat_reads
 from ac_platform.lead_desk.chats import waiting
@@ -2288,6 +2288,8 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
         delivery = cloud.parse(payload)
         async with ctx.sessions() as database, database.begin():
             done = await inbox.receive(database, delivery, now=datetime.now(UTC))
+        if done.messages or done.changes:
+            wake.nudge()  # filed and saved: the AI starts now, not with its next tick
         return {
             "messages": done.messages,
             "leads": done.leads_created,

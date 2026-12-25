@@ -480,19 +480,22 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
 
             if ai_on:
                 try:
-                    runtime = mentor.runtime_for(settings)
-                    prepared = await auth.database.run_sync(
-                        lambda db: mentor.prepare(
-                            runtime,
-                            db,
-                            tenant=tenant,
-                            person=person,
-                            question=question,
-                            lessons={code: served.lessons[code] for code in ids},
-                            version=served.version,
-                            history=told,
-                        )
+                    chosen = runtime = await auth.database.run_sync(
+                        lambda db: mentor.choose(settings, db, question=question, history=history)
                     )
+                    if chosen is not None:
+                        prepared = await auth.database.run_sync(
+                            lambda db: mentor.prepare(
+                                chosen,
+                                db,
+                                tenant=tenant,
+                                person=person,
+                                question=question,
+                                lessons={code: served.lessons[code] for code in ids},
+                                version=served.version,
+                                history=told,
+                            )
+                        )
                 except Failure as error:
                     if error.code == "feature_daily_cap":
                         assistant["text"] = (

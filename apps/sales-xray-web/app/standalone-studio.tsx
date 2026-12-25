@@ -501,7 +501,9 @@ function StandaloneStudioView({
   // everywhere else, its frame included.
   const routeOutline =
     !embedded &&
-    ["leads", "growth", "ask", "chats"].includes(routeLoadingKind(pathname));
+    ["leads", "growth", "ask", "chats", "story"].includes(
+      routeLoadingKind(pathname),
+    );
   const [attempt, setAttempt] = useState(0);
   // Moves only when a workspace switch lands in place: the app frame's key
   // (the first load keeps one frame from its outline to the page).

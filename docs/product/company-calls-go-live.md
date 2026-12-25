@@ -30,6 +30,24 @@ Before real calls:
   Foreground report updates use the in-app notification badge; the current native receiver
   handles lead/gold-review data messages only. Do not send report-ready as data-only push.
 
+## Plivo: what the first calls on our own phones must show
+
+Read in the documentation, not yet seen on a real call:
+
+- The lead hears the whole notice and is then joined **without pressing a key**.
+- When the notice's address doesn't answer, the two are **not** joined without it. If they are, no real lead is called
+  until that is solved.
+- The number shown is the company's, on more than one network.
+- The recording has the seller on one side and the lead on the other.
+- The recording opens only with the sign-in, and downloads with it.
+- The second phone's call is found from the first one, and the talk time is right (it may count the notice's few
+  seconds).
+- A lead's call back rings the seller, and a missed one is on the lead.
+- The month's cost matches Plivo's bill.
+
+Then record the same approvals as above for Plivo as the processor before
+`AC_TELEPHONY_RECORDING_INTAKE=yes` or `AC_TELEPHONY_COUNSEL_CLEARED=yes`.
+
 ## Development behavior and limits
 
 The server resumes call intake every 15 seconds and after an authenticated status webhook.
@@ -52,9 +70,9 @@ is not proof of a completed report or of Android delivery.
 
 Pending provider recordings are swept for seven days. Recording files live under the
 private recording storage root in `company-calls/<tenant>/<call>.media`; they require the
-same storage backup/access controls. Canonical erasure/retention does not yet remove these
-inbox copies: real recording intake must remain disabled until lifecycle integration is
-verified. Real-call activation is still blocked by all checklist approvals above.
+same storage backup/access controls. Once the seller erases the call, the next sweep removes
+the inbox copy and, for Plivo, the provider's copy; this is tested with made-up calls only.
+Real recording intake stays off (`AC_TELEPHONY_RECORDING_INTAKE`) until it is verified here. Real-call activation is still blocked by all checklist approvals above.
 
 ## Provider references
 

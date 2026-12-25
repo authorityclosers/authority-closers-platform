@@ -18,6 +18,8 @@ import { clearLegacySpeakerProfiles } from "./speaker-profiles";
 import { forgetAccess } from "./last-access";
 import { forgetLeadData } from "./leads/list-cache-slot";
 import { forgetTyped } from "./leads/typed-text";
+import { forgetIPhoneAddress, stopIPhoneAlerts } from "./shell/iphone-alerts";
+import { stopTalk } from "./shell/iphone-tools";
 import { forgetKept } from "./shell/kept-data";
 import { confirmLogOutWithUnsent } from "./sync/write-queue";
 
@@ -31,6 +33,13 @@ export class UploadNeedsSignOutConfirmationError extends Error {
   }
 }
 
+/** Signed out on this iPhone: no more alerts, and a recording that is going on
+ *  ends. It stays on the phone for its own person only. */
+export function leaveIPhone() {
+  void stopIPhoneAlerts();
+  void stopTalk();
+}
+
 /**
  * Confirm the server's logout contract before discarding the current document.
  * The only browser state owned by this surface is the opaque submission id.
@@ -42,6 +51,8 @@ export async function requestSalesXrayLogout(
   if (upload && !upload.beginSignOut(confirmedUnresolved))
     throw new UploadNeedsSignOutConfirmationError();
   try {
+    // The next person on this iPhone hears nothing meant for this one.
+    await forgetIPhoneAddress();
     const response = await fetch("/v1/auth/logout", {
       method: "POST",
       credentials: "same-origin",
@@ -58,6 +69,7 @@ export async function requestSalesXrayLogout(
     // Drafts, half-filled answers and what was opened last.
     forgetTyped();
     forgetAccess();
+    leaveIPhone();
     // Every screen kept on this device for a quick start.
     await forgetKept();
     upload?.completeSignOut();

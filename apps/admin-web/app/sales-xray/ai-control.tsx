@@ -483,7 +483,7 @@ function RouteEditor({
         <>
           <p>
             {feature.id === "ask_dipak"
-              ? "Default: approved lesson library. A chosen route enables optional AI drafts."
+              ? "Default: the AI it has today, else Dipak’s lessons. With Claude chosen, Haiku answers and Sonnet takes the hard questions if the key has it. Questions about calls stay with the default. Claude stops by itself at its total budget."
               : "Extracts call details and follow-ups. Transcription and report scoring use their defaults."}
           </p>
           <fieldset className={styles.form} disabled={busy}>

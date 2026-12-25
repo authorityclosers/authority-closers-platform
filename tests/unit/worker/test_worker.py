@@ -38,6 +38,7 @@ from ac_platform.identity.provider_link_email import (
     PROVIDER_REMOVED_JOB,
 )
 from ac_platform.identity.reviewer_auth import REVIEWER_AUTH_EVENT, REVIEWER_AUTH_JOB
+from ac_platform.organisations.owners_email import OWNERS_EVENT, OWNERS_JOB
 from ac_platform.organisations.ownership_email import OWNERSHIP_EVENT, OWNERSHIP_JOB
 from ac_platform.outbox.models import (
     Job,
@@ -217,6 +218,7 @@ def test_outbox_route_is_exact_and_contains_no_unsafe_default_email_kind() -> No
     assert set(OUTBOX_JOB_ROUTES) == {
         ORGANISATION_INVITATION_EVENT,
         OWNERSHIP_EVENT,
+        OWNERS_EVENT,
         STAFF_KEY_CREATED_EVENT,
         PROVIDER_LINKED_EVENT,
         PROVIDER_REMOVED_EVENT,
@@ -872,6 +874,7 @@ def test_default_worker_provider_is_fake_and_unconfigured_resend_is_rejected() -
             ENROLLMENT_WELCOME_JOB,
             ORGANISATION_INVITATION_JOB,
             OWNERSHIP_JOB,
+            OWNERS_JOB,
             STAFF_KEY_CREATED_JOB,
             PROVIDER_LINKED_JOB,
             PROVIDER_REMOVED_JOB,

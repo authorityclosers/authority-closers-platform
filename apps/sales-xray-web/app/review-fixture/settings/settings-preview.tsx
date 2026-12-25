@@ -10,13 +10,18 @@
  * workspace switcher (../_fixtures/organisation-fixture).
  * `?section=plan` shows Plan & usage with the plans fixture's billing and a
  * fictional analysis-time balance; `&billing=fail` keeps those reads failing.
+ * `&screen=<slug>` opens a screen inside the section (settings-subscreens.ts).
+ * `?section=selling&number=<step>` has the company number's set-up at that step
+ * (choose, paper, have, ready, working, refused, live, legal, help, member);
+ * `&screen=number` opens it.
  */
 
 import { useSearchParams } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 
 import { AcquisitionShell } from "../../acquisition-shell";
 import { useBillingAccount } from "../../billing/use-billing-account";
+import type { CompanyNumber } from "../../leads/company-call-client";
 import { SettingsSectionView } from "../../settings/sections";
 import { SettingsShell } from "../../settings/settings-shell";
 import { isSettingsSection } from "../../settings/settings-sections";
@@ -36,7 +41,62 @@ const organisationBilling: typeof fixtureBilling = {
   },
 };
 
+const PAPERS: CompanyNumber["papers"] = [
+  { type: "gst", label: "GST certificate", name: null },
+  { type: "udyam", label: "Udyam certificate", name: null },
+  { type: "incorporation", label: "Certificate of Incorporation", name: null },
+];
+const NUMBERS: Record<string, Partial<CompanyNumber>> = {
+  choose: {},
+  paper: { step: "paper", kind: "new" },
+  have: { step: "paper", kind: "have" },
+  ready: { step: "ready", paper: { ...PAPERS[0], name: "gst.pdf" } },
+  working: { step: "working", stage: 2 },
+  refused: {
+    step: "refused",
+    reason:
+      "The photo isn't clear enough. Add the PDF, or a photo of the whole page.",
+  },
+  live: { step: "live", stage: 4, number: "+912200000001" },
+  legal: { step: "live", stage: 4, number: "+912200000001", legalWait: true },
+  help: { step: "help" },
+  member: { canManage: false },
+};
+
+/** A fictional company number at `?number=<step>`; nothing is sent. */
+function companyNumberFixture(): boolean {
+  if (typeof window === "undefined") return false;
+  const step = new URLSearchParams(window.location.search).get("number");
+  if (!step || !NUMBERS[step]) return false;
+  const next = window.fetch.bind(window);
+  const value: CompanyNumber = {
+    available: true,
+    canManage: true,
+    step: "choose",
+    stage: 0,
+    kind: null,
+    business: "Sample Traders Private Limited",
+    paper: null,
+    papers: PAPERS,
+    number: null,
+    reason: null,
+    myMobile: "+919800000001",
+    legalWait: false,
+    ...NUMBERS[step],
+  };
+  window.fetch = async (input, init) => {
+    const path = String(input instanceof Request ? input.url : input);
+    if (path.endsWith("/v1/lead-desk/calling/number"))
+      return Response.json(value);
+    if (path.endsWith("/v1/lead-desk/calling"))
+      return Response.json({ available: false });
+    return next(input, init);
+  };
+  return true;
+}
+
 function Section() {
+  useState(companyNumberFixture);
   const query = useSearchParams();
   const id = query.get("section");
   // Plan & usage reads the plans fixture's billing; ?billing=fail leaves
@@ -55,6 +115,7 @@ function Section() {
         {isSettingsSection(id) ? (
           <SettingsSectionView
             id={id}
+            screen={query.get("screen") ?? undefined}
             billing={fixture ? billing : undefined}
           />
         ) : null}

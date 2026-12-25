@@ -29,6 +29,9 @@ MAX_LOGO_BODY_BYTES = 2 * 1024 * 1024
 MAX_DECLARED_BODY_BYTES = MAX_MEDIA_CAPTION_BYTES
 # Many leads at once through the API (integrations/lead_imports.py): 10,000 rows of JSON.
 MAX_LEAD_IMPORT_BYTES = 4 * 1024 * 1024
+# The one paper of a company number's set-up: 5 MB of file as base64 in JSON
+# (lead_desk/telephony/http.py, PaperCommand).
+MAX_NUMBER_PAPER_BYTES = 7_250_000
 MAX_PROBLEM_INSTANCE_LENGTH = 512
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
@@ -90,6 +93,8 @@ def request_body_limit(scope: Scope) -> int:
         return MAX_LEAD_IMPORT_BYTES
     if _BUG_FILE_PATH.fullmatch(path):
         return MAX_BUG_FILE_BYTES
+    if path == "/v1/lead-desk/calling/number/paper":
+        return MAX_NUMBER_PAPER_BYTES
     return MAX_REQUEST_BODY_BYTES
 
 

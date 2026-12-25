@@ -14,7 +14,10 @@ by itself. Everything happens in the request's one transaction:
   send still waiting is dropped as ``lead_gone``). A row a sender holds at this moment
   is left to its sweep, so a delete never waits on a send.
 - **Untouched:** calls recorded with the lead and the call facts drawn from them. They
-  are the seller's calls, with their own delete.
+  are the seller's calls, with their own delete. A company-number call's recording is one
+  of them: one that arrives after the lead is gone becomes the seller's call on no lead,
+  and erasing that call takes our copy and the calling service's with it
+  (telephony/pipeline.py).
 - **Retired:** the bell's "is your lead now" lines for the lead are marked read, so none
   pops again or opens a lead that is gone; they stay in the bell's history (bell.py).
 - **Audit:** one audit event names who deleted which lead ids, with counts; never a

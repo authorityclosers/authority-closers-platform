@@ -1,4 +1,5 @@
-"""The AI replies loop inside the API, every 10 seconds, while Admin has them switched on.
+"""The AI replies loop inside the API, while Admin has them switched on: at once for a new
+message and for an answer just written (``wake.py``), and every 10 seconds for everything.
 
 The API never asks a model (it holds no model key). Each tick it:
 
@@ -29,7 +30,7 @@ from uuid import UUID, uuid4
 
 import httpx
 from fastapi import FastAPI
-from sqlalchemy import select, text
+from sqlalchemy import and_, or_, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -43,9 +44,12 @@ from ac_platform.lead_desk.ai_replies import (
     holding,
     intent,
     notices,
+    offers,
     rules,
     service,
+    wake,
 )
+from ac_platform.lead_desk.chats import typing
 from ac_platform.lead_desk.hours import IST
 from ac_platform.lead_desk.models import (
     Lead,
@@ -57,6 +61,7 @@ from ac_platform.lead_desk.models import (
 )
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer
 from ac_platform.lead_desk.whatsapp import things
+from ac_platform.lead_desk.whatsapp.media import MediaStore
 
 log = logging.getLogger(__name__)
 
@@ -79,8 +84,9 @@ async def _locked(db: AsyncSession) -> bool:
     )
 
 
-async def claim(db: AsyncSession, *, now: datetime) -> int:
-    """Waiting messages, each claimed by its audit row: settled by the rules, or queued."""
+async def claim(db: AsyncSession, *, now: datetime, asked: list[UUID] | None = None) -> int:
+    """Waiting messages, each claimed by its audit row: settled by the rules, or queued.
+    ``asked`` takes the replies the model is asked for."""
     claimed = 0
     late = await service.missed(db, now=now)
     for item in [*late, *await service.waiting(db, now=now)]:
@@ -137,6 +143,8 @@ async def claim(db: AsyncSession, *, now: datetime) -> int:
                 settled = service.Outcome("handoff", "late")
         if settled is not None:
             service.apply(row, ready, settled, now=now)
+        elif asked is not None:
+            asked.append(row.id)
     return claimed
 
 
@@ -176,11 +184,12 @@ async def send_on_channel(
     *,
     now: datetime,
     before: OnItsWay,
-    offer: things.Built | None = None,
+    offer: things.Ask | things.Built | None = None,
+    store: Any = None,
 ) -> Any:
     """Send through the channel's own rules, marked as an AI reply. ``before`` is called with
     the message's id right before Meta is asked, to put it on record: a restart in that moment
-    never sends it a second time."""
+    never sends it a second time. ``offer``: what goes along; ``store`` holds its file."""
     if channel == "whatsapp":
         from ac_platform.lead_desk.whatsapp import cloud
         from ac_platform.lead_desk.whatsapp import inbox as wa_inbox
@@ -213,6 +222,7 @@ async def send_on_channel(
             auto="ai_reply",
             before=lambda message: before(message.id),
             offer=offer,
+            store=store,
         )
     from ac_platform.lead_desk.social import graph
     from ac_platform.lead_desk.social import inbox as social_inbox
@@ -250,6 +260,7 @@ async def settle(
     client: httpx.AsyncClient,
     *,
     now: datetime,
+    store: Any = None,
 ) -> dict[str, int]:
     """Act on automatic replies the rules or the runner decided: send, alert or stop. One that
     waits for its time, or for somebody who types, never takes the place of those behind it."""
@@ -273,11 +284,48 @@ async def settle(
     for reply_id in pending:
         if acted >= SETTLE_BATCH:
             break
+        await _file_at_meta(sessions, client, reply_id, now=now, store=store)
         # Not one transaction: what is sent is on record before it leaves (``_send``).
         async with sessions() as db:
-            acted += await _settle_one(db, client, reply_id, out, now=now)
+            acted += await _settle_one(db, client, reply_id, out, now=now, store=store)
             await db.commit()
     return out
+
+
+async def _file_at_meta(
+    sessions: async_sessionmaker[AsyncSession],
+    client: httpx.AsyncClient,
+    reply_id: UUID,
+    *,
+    now: datetime,
+    store: Any,
+) -> None:
+    """Brings the file that goes along to Meta before anything else is looked at: that takes many
+    seconds, and nobody who writes to them meanwhile waits for it or is passed over. What goes
+    wrong here is found again, and told, when the answer is sent."""
+    if store is None:
+        return
+    from ac_platform.lead_desk.whatsapp import cloud
+    from ac_platform.lead_desk.whatsapp import inbox as wa_inbox
+
+    try:
+        async with sessions() as db:
+            row = await db.get(LeadAiReply, reply_id)
+            if row is None or row.channel != "whatsapp" or row.outcome != "drafted":
+                return
+            if (picked := offers.load(row.sample).thing) is None:
+                return
+            ready, cfg = await service.prepare_row(db, row, now=now), cloud.config()
+            thing = ready.along.get(picked) if ready is not None and ready.along else None
+            if cfg is None or thing is None or thing.media is None:
+                return
+            lead = await db.get(Lead, row.lead_id)
+            if lead is not None:
+                api = cloud.Cloud(cfg, client, timeout=8)
+                await wa_inbox.file_ready(db, cfg, api, store, lead, thing.media, now=now)
+                await db.commit()
+    except (cloud.WhatsAppError, DeskError):
+        log.info("ai reply: its file is not at Meta yet")
 
 
 async def _settle_one(
@@ -287,6 +335,7 @@ async def _settle_one(
     out: dict[str, int],
     *,
     now: datetime,
+    store: Any = None,
 ) -> bool:
     """One decided reply; False: not its time yet, or somebody else had it. The caller
     commits."""
@@ -322,7 +371,7 @@ async def _settle_one(
         out["failed"] += 1
         return True
     if row.outcome == "drafted":
-        came = await _send(db, client, lead, row, now=now)
+        came = await _send(db, client, lead, row, now=now, store=store)
         out[came] += came != "handoff"  # a hand-over is counted just below
     if row.outcome == "sent" and row.reason == "time":
         # The phone hears it as the chat that still needs a person (chat_push).
@@ -367,7 +416,13 @@ async def _wants_time(db: AsyncSession, row: LeadAiReply) -> bool:
 
 
 async def _send(
-    db: AsyncSession, client: httpx.AsyncClient, lead: Lead, row: LeadAiReply, *, now: datetime
+    db: AsyncSession,
+    client: httpx.AsyncClient,
+    lead: Lead,
+    row: LeadAiReply,
+    *,
+    now: datetime,
+    store: Any = None,
 ) -> str:
     """Send one drafted automatic reply, unless it no longer fits the conversation."""
     ready = await service.prepare_row(db, row, now=now)
@@ -405,6 +460,12 @@ async def _send(
             row.outcome, row.reason, row.draft = "handoff", "time", None
             return "handoff"
         step = kept_step
+    along = offers.shown(offers.load(row.sample), ready.along, ready.last_in_text)
+    thing = along.thing if along is not None else None
+    if along is None or (thing is not None and thing.media is not None and store is None):
+        # What the words speak of was switched off or taken away since: a person answers.
+        row.outcome, row.reason, row.draft = "handoff", "unsure", None
+        return "handoff"
     # An answer that leaves something to a person says what.
     said = row.draft if step is None else closing.no_question(row.draft)
     owes = (
@@ -422,7 +483,7 @@ async def _send(
         await db.commit()
 
     try:
-        words = await _signed(db, lead, ready, row.draft, now)
+        words = await _signed(db, lead, ready, row.draft, now, first=thing is not None)
         message = await send_on_channel(
             db,
             client,
@@ -432,9 +493,12 @@ async def _send(
             words,
             now=now,
             before=on_its_way,
-            offer=booking.buttons(step, words, service.voice(ready))
-            if row.channel == "whatsapp"
-            else None,
+            offer=None
+            if row.channel != "whatsapp"
+            else things.Ask(thing=thing.id, mark=thing.mark)
+            if thing is not None
+            else booking.buttons(step, words, service.voice(ready)),
+            store=store,
         )
     except DeskError as error:
         log.info("ai reply not sent: channel=%s status=%d", row.channel, error.status)
@@ -518,9 +582,16 @@ SIGNED_EVERY: Final[timedelta] = timedelta(days=30)
 
 
 async def _signed(
-    db: AsyncSession, lead: Lead, ready: service.Prepared, words: str, now: datetime
+    db: AsyncSession,
+    lead: Lead,
+    ready: service.Prepared,
+    words: str,
+    now: datetime,
+    *,
+    first: bool = False,
 ) -> str:
-    """The first message that goes out by itself in a chat says who writes, under its words."""
+    """The first message that goes out by itself in a chat says who writes, in their tongue: under
+    its words, or over them (``first``) where a link or a file stands below."""
     if re.search(r"(?<!\w)AI(?!\w)", words):
         return words  # they asked, and it says so itself
     table: Any = LeadWhatsAppMessage if ready.channel == "whatsapp" else LeadSocialMessage
@@ -536,12 +607,17 @@ async def _signed(
         )
         .limit(1)
     )
-    if said is not None:
-        return words
-    who = holding.i_am(ready.last_in_text, ready.settings.business_name)
+    return words if said is not None else signed(ready, words, first=first)
+
+
+def signed(ready: service.Prepared, words: str, *, first: bool = False) -> str:
+    """The words with who writes them."""
+    theirs = [turn.text for turn in reversed(ready.turns) if turn.direction == "in"]
+    tells = holding.telling([ready.last_in_text, *theirs, words])
+    who = holding.i_am(tells, ready.settings.business_name)
     if ready.talk is not None:
-        who = f"{who} {closing.person_words(ready.last_in_text)}"
-    return f"{words}\n\n{who}"
+        who = f"{who} {closing.person_words(tells)}"
+    return f"{who}\n\n{words}" if first else f"{words}\n\n{who}"
 
 
 async def _answered_by_text(db: AsyncSession, lead: Lead, row: LeadAiReply) -> bool:
@@ -591,12 +667,16 @@ async def _tell_them(
         return
     if await gate.full(db, lead, row.channel, now) or await _answered_by_text(db, lead, row):
         return
+    told = LeadAiReply.outcome == "handoff"
+    if row.reason in ("unsure", "off_topic", "blocked_reply"):
+        # The line says no more than an answer that already promised a person.
+        told = or_(told, and_(LeadAiReply.outcome == "sent", LeadAiReply.reason == "promise"))
     before = await db.scalar(
         select(LeadAiReply.id)
         .where(
             LeadAiReply.lead_id == lead.id,
             LeadAiReply.channel == row.channel,
-            LeadAiReply.outcome == "handoff",
+            told,
             LeadAiReply.sent_message_id.is_not(None),
             LeadAiReply.created_at >= now - TOLD_EVERY,
         )
@@ -754,14 +834,54 @@ async def _quiet(
     return await gate.closed(db, lead, row.channel, now) is None
 
 
+async def claim_now(
+    sessions: async_sessionmaker[AsyncSession], *, now: datetime
+) -> list[UUID] | None:
+    """The first step of a tick alone, for a message that was just filed. None: another process
+    claims at this moment."""
+    asked: list[UUID] = []
+    async with sessions() as db, db.begin():
+        if not await _locked(db):
+            return None
+        config, _ = await admin_settings.read(db)
+        if not config["enabled"]:
+            return []
+        await claim(db, now=now, asked=asked)
+    await typing.announce(sessions, asked, now)
+    return asked
+
+
+async def settle_now(
+    sessions: async_sessionmaker[AsyncSession],
+    client: httpx.AsyncClient,
+    reply_id: UUID,
+    *,
+    now: datetime,
+    store: Any = None,
+) -> bool:
+    """Act on one reply the moment it is decided, by the same rules as ``settle``."""
+    async with sessions() as db:
+        config, _ = await admin_settings.read(db)
+    if not config["enabled"]:
+        return False
+    await _file_at_meta(sessions, client, reply_id, now=now, store=store)
+    out = {"sent": 0, "handoff": 0, "stopped": 0, "failed": 0}
+    async with sessions() as db:
+        acted = await _settle_one(db, client, reply_id, out, now=now, store=store)
+        await db.commit()
+    return acted
+
+
 async def tick(
     sessions: async_sessionmaker[AsyncSession],
     client: httpx.AsyncClient,
     *,
     now: datetime,
+    store: Any = None,
 ) -> dict[str, int]:
     """One tick: nothing at all while Admin has AI replies switched off."""
     out = {"claimed": 0, "erased": 0}
+    asked: list[UUID] = []
     async with sessions() as db, db.begin():
         if not await _locked(db):
             return out
@@ -769,12 +889,13 @@ async def tick(
         if not config["enabled"]:
             return out
         await service.close_stale(db, now=now)
-        out["claimed"] = await claim(db, now=now)
+        out["claimed"] = await claim(db, now=now, asked=asked)
         await service.come_back(db, now=now)
         await service.prepare_drafts(db, config, now=now)
         for tenant_id in await service.without_profile(db, now=now):
             await notices.no_profile(db, tenant_id, now)
-    out.update(await settle(sessions, client, now=now))
+    await typing.announce(sessions, asked, now)
+    out.update(await settle(sessions, client, now=now, store=store))
     out["asked_again"] = await ask_once_more(sessions, client, now=now)
     async with sessions() as db, db.begin():
         await notices.failures(db, now)
@@ -783,33 +904,60 @@ async def tick(
 
 
 async def run(
-    sessions: async_sessionmaker[AsyncSession], stop: asyncio.Event, *, first_delay: int = _TICK
+    sessions: async_sessionmaker[AsyncSession],
+    stop: asyncio.Event,
+    *,
+    first_delay: int = _TICK,
+    store: Any = None,
 ) -> None:
     with suppress(TimeoutError):
         await asyncio.wait_for(stop.wait(), timeout=first_delay)
     async with httpx.AsyncClient(timeout=15, verify=await outbound.trusted()) as client:
-        while not stop.is_set():
-            try:
-                await tick(sessions, client, now=datetime.now(UTC))
-            except Exception:  # noqa: BLE001 - the loop must survive a bad tick
-                log.warning("ai replies tick failed", exc_info=True)
-            with suppress(TimeoutError):
-                await asyncio.wait_for(stop.wait(), timeout=_TICK)
+        lane = wake.Lane(
+            sessions,
+            lambda now: claim_now(sessions, now=now),
+            lambda reply_id, now: settle_now(sessions, client, reply_id, now=now, store=store),
+        )
+        wake._lanes.add(lane)
+        quick = asyncio.create_task(lane.run(stop), name="lead-desk-ai-quick")
+        try:
+            while not stop.is_set():
+                try:
+                    await tick(sessions, client, now=datetime.now(UTC), store=store)
+                    lane.ring(new=False)  # what the tick asked for is answered at once too
+                except Exception:  # noqa: BLE001 - the loop must survive a bad tick
+                    log.warning("ai replies tick failed", exc_info=True)
+                with suppress(TimeoutError):
+                    await asyncio.wait_for(stop.wait(), timeout=_TICK)
+        finally:
+            wake._lanes.discard(lane)
+            quick.cancel()
+            with suppress(asyncio.CancelledError):
+                await quick
+            await lane.close()
 
 
 def attach(
-    application: FastAPI, sessions: async_sessionmaker[AsyncSession], environment: str
+    application: FastAPI,
+    sessions: async_sessionmaker[AsyncSession],
+    environment: str,
+    *,
+    storage_root: str | None = None,
 ) -> None:
-    """Run the loop for the API's lifetime by wrapping the app's own lifespan."""
+    """Run the loop for the API's lifetime by wrapping the app's own lifespan. The company's files
+    that may go along with an answer lie under ``storage_root``."""
     if environment in {"local", "test"}:
         return
+    store = MediaStore(storage_root)
     inner = application.router.lifespan_context
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[Any]:
         async with inner(app) as state:
             stop = asyncio.Event()
-            task = asyncio.create_task(run(sessions, stop), name="lead-desk-ai-replies")
+            task = asyncio.create_task(
+                run(sessions, stop, store=store), name="lead-desk-ai-replies"
+            )
             try:
                 yield state
             finally:

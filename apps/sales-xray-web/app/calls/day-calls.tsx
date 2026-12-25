@@ -11,7 +11,7 @@ import { ChevronRight, FileText, MicOff, PhoneOff } from "lucide-react";
 import Link from "next/link";
 import { useRef, type MouseEvent } from "react";
 
-import { callHref } from "../acquisition-client";
+import { storyHref } from "../acquisition-client";
 import { displayName } from "../display-name";
 import { handOverLead } from "../leads/lead-handoff";
 import type { ActivityItem, LeadEvent } from "../leads/leads-client";
@@ -182,7 +182,7 @@ export function DeskDayRows({ items, answers, theirs, label }: DayRowsProps) {
                 <h3>
                   <Link
                     className={desk.open}
-                    href={report ? callHref(report) : "/leads"}
+                    href={report ? storyHref(report) : "/leads"}
                     data-sx-action={report ? "report_open" : "lead_open"}
                     onClick={(click) => open(row, report, click)}
                   >
@@ -248,7 +248,7 @@ export function DayCallRows({ items, answers, theirs, label }: DayRowsProps) {
           <li key={row.key}>
             <Link
               className={`${list.row} ${styles.row}`}
-              href={report ? callHref(report) : "/leads"}
+              href={report ? storyHref(report) : "/leads"}
               data-sx-action={report ? "report_open" : "lead_open"}
               data-missed={row.kind === "missed" ? "" : undefined}
               data-call-key={row.key}

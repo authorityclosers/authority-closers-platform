@@ -41,6 +41,7 @@ from ac_platform.lead_desk.ai_replies import (
     booking,
     brain,
     closing,
+    fits,
     gate,
     holding,
     intent,
@@ -132,6 +133,13 @@ class Prepared:
             return None
         return next((one for one in self.shelf.offered if one.id == self.tapped), None)
 
+    @property
+    def along(self) -> things.Shelf | None:
+        """What may go along with the answer: less where nobody reads it first."""
+        if not self.auto:
+            return self.shelf
+        return offers.alone(self.shelf, prices=self.settings.quote_prices)
+
 
 async def _settings(db: AsyncSession, tenant_id: UUID) -> rules.Settings:
     row = await db.get(LeadDeskSettings, tenant_id)
@@ -197,7 +205,11 @@ async def prepare(
         # Filled-in templates can carry lead-ads details (a first reply's name): left out.
         if row.body and row.kind != "template":
             by_hand = row.direction == "out" and row.auto is None
-            out.turns.append(prompt.Turn(row.direction, row.body, person=by_hand))
+            sent = ""
+            if out.shelf is not None and row.direction == "out":
+                thing = out.shelf.get(str((row.media or {}).get("thing") or ""))
+                sent = thing.name if thing is not None else ""
+            out.turns.append(prompt.Turn(row.direction, row.body, person=by_hand, sent=sent))
     last_in = next((row for row in reversed(ordered) if row.direction == "in"), None)
     out.answered = _answered(ordered)
     out.ours = _before_theirs(ordered)
@@ -467,42 +479,67 @@ async def think(model: Model, ready: Prepared) -> Outcome:
     )
     if welcome and not _question_before(ready):
         return Outcome("drafted", draft=welcome)
+    asked, shelf = fits.read(ready.turns, _asked(ready)), ready.along
+    if asked.only_nudge:
+        # A dot or "test" and nothing else in this chat: somebody tries whether we are there.
+        return Outcome("drafted", draft=holding.listening(asked.tongue))
     system, user = prompt.build(
         ready.settings,
         channel=ready.channel,
         lead_name=ready.lead_name,
         turns=ready.turns,
-        shelf=None if ready.auto else ready.shelf,
+        shelf=shelf,
         by_person=not ready.auto,
         talk=ready.talk,
+        asked=asked,
     )
     steps: list[closing.Step | None] = [None]
+    links = [one.url for one in shelf.offered if one.url] if shelf is not None else []
 
     def check(said: str) -> rules.After:
         answer = prompt.read_answer(said)
-        words = answer.reply
         steps[0] = None
+        offer = offers.Offer()
+        if not answer.handoff:
+            chosen = offers.chosen(answer.send, answer.buttons, shelf)
+            if chosen is None and ready.auto:
+                # A name that isn't there: what they asked for is looked up by the program.
+                chosen = offers.Offer()
+            if chosen is None:
+                return rules.After(
+                    False, reason="blocked_reply", notes=["promises something that isn't ready"]
+                )
+            offer = _goes_along(ready, asked, shelf, chosen, answer)
+            fitted = fits.fit(
+                answer.reply,
+                asked,
+                thing=shelf.get(offer.thing) if shelf is not None and offer.thing else None,
+                names=[one.name for one in shelf.offered] if shelf is not None else (),
+                alone=ready.auto,
+            )
+            if fitted.notes:
+                return rules.After(False, reason="blocked_reply", notes=list(fitted.notes))
+            answer = replace(answer, reply=fitted.words)
+        words = answer.reply
         if ready.talk is not None and not answer.handoff:
-            words = _led_words(ready, ready.talk, answer)
+            words = _led_words(ready, ready.talk, answer, asked)
         checked = rules.after(
             words,
             ready.settings,
             model_handoff=answer.handoff,
             model_reason=answer.reason,
             by_person=not ready.auto,
+            links=links,
         )
         if checked.ok and ready.talk is not None:
             over = closing.overstates(checked.reply, ready.settings.knowledge())
             if over is not None:
                 return rules.After(False, reason="blocked_reply", notes=[over])
-            checked, steps[0] = _with_offer(ready, ready.talk, answer, checked)
-        if not checked.ok or ready.auto:
+            checked, steps[0] = _with_offer(ready, ready.talk, answer, checked, asked)
+        if not checked.ok:
             return checked
-        offer = offers.chosen(answer.send, answer.buttons, ready.shelf)
-        if offer is None:
-            return rules.After(
-                False, reason="blocked_reply", notes=["promises something that isn't ready"]
-            )
+        if ready.auto:
+            return replace(checked, offer=offer or None)
         return replace(checked, offer=offers.with_yes(offer, checked.reply, ready.shelf))
 
     # A model with two levels asks at most twice and checks each draft itself.
@@ -517,7 +554,17 @@ async def think(model: Model, ready: Prepared) -> Outcome:
         outcome = "paused" if error.reason in ("budget", "off") else "failed"
         return Outcome(outcome, error.reason, completion=error.completion)
     if not checked.ok:
+        given = _from_facts(ready, asked, shelf, checked)
+        if given is not None:
+            return replace(given, completion=completion, notes=checked.notes)
         return Outcome("handoff", checked.reason, completion=completion, notes=checked.notes)
+    offer = checked.offer
+    if ready.auto and not intent.money(checked.reply):
+        thing = shelf.get(offer.thing) if shelf is not None and offer and offer.thing else None
+        if (thing is not None and offers.priced(thing)) or _leaves_only_the_price(ready, checked):
+            # The company's own price list answers it, or a person is told to write the price
+            # and the rest is answered: no amount stands in our words.
+            return Outcome("drafted", draft=checked.reply, completion=completion, offer=offer)
     priced = intent.asks_price(ready.last_in_text or "") or intent.money(checked.reply)
     if ready.auto and priced and not _price_as_written(ready, checked.reply):
         # No amount goes out by itself: a person sends it, with the draft ready.
@@ -530,6 +577,66 @@ async def think(model: Model, ready: Prepared) -> Outcome:
         offer=checked.offer,
         step=steps[0],
     )
+
+
+def _goes_along(
+    ready: Prepared,
+    asked: fits.Asked,
+    shelf: things.Shelf | None,
+    chosen: offers.Offer,
+    answer: prompt.Answer,
+) -> offers.Offer:
+    """What the model picked, where nobody reads it first: one thing at most, only one they asked
+    for, and never beside two times to tap. The very thing they asked for goes along even when
+    the model forgot it."""
+    if not ready.auto:
+        return chosen
+    if shelf is None or (
+        ready.talk is not None
+        and ready.talk.may_offer
+        and _goal(ready, ready.talk, answer, asked) in ("offer", "agree")
+    ):
+        return offers.Offer()
+    thing = shelf.get(chosen.thing) if chosen.thing else None
+    if thing is None or not fits.fits(thing, asked):
+        thing = fits.direct(asked, shelf)
+    return offers.Offer(thing.id if thing is not None else None)
+
+
+# A wish of a few words asks for no fact that only a person knows.
+FEW_WORDS: Final = 7
+
+
+def _from_facts(
+    ready: Prepared, asked: fits.Asked, shelf: things.Shelf | None, checked: rules.After
+) -> Outcome | None:
+    """They asked for details, a photo, a video or a brochure and the model's words can't go: what
+    the company wrote about itself goes instead, under the same checks. Where a person reads it
+    first, only when nothing but ``fits`` spoke against the draft. None: a person answers."""
+    if checked.reason not in ("blocked_reply", "unsure"):
+        return None
+    if not ready.auto and not (checked.notes and fits.WHY.issuperset(checked.notes)):
+        return None
+    if checked.reason == "unsure" and len(asked.said.split()) > FEW_WORDS:
+        return None
+    given = fits.from_facts(asked, ready.settings, shelf)
+    if given is None:
+        return None
+    again = rules.after(given.words, ready.settings, model_handoff=False, model_reason=None)
+    if not again.ok:
+        return None
+    return Outcome("drafted", draft=again.reply, offer=offers.Offer(given.thing))
+
+
+def _leaves_only_the_price(ready: Prepared, checked: rules.After) -> bool:
+    """They asked the price and something else: the reply answers the rest and says that a person
+    writes the price. That person is told (``runner``)."""
+    if not any(map(intent.asks_more, _unanswered(ready) or [ready.last_in_text or ""])):
+        return False
+    said = [one for one in intent.sentences(checked.reply) if one.strip()]
+    left = [one for one in said if intent.promises(one)]
+    rest = " ".join(one for one in said if not intent.promises(one))
+    return any(map(intent.asks_price, left)) and len(rest.split()) >= 3
 
 
 def _price_as_written(ready: Prepared, reply: str) -> bool:
@@ -552,7 +659,9 @@ def later(theirs: Sequence[str]) -> bool:
     return False
 
 
-def _goal(ready: Prepared, talk: closing.Talk, answer: prompt.Answer) -> closing.Goal:
+def _goal(
+    ready: Prepared, talk: closing.Talk, answer: prompt.Answer, asked: fits.Asked
+) -> closing.Goal:
     """What this message is for. The model says it; the rules have the last word."""
     if later(_unanswered(ready) or [ready.last_in_text or ""]):
         return "none"
@@ -561,6 +670,9 @@ def _goal(ready: Prepared, talk: closing.Talk, answer: prompt.Answer) -> closing
     if answer.step == "agree" and answer.agreed:
         return "agree"
     wants = rules.wants_time(ready.last_in_text)
+    if not wants and (asked.gives or asked.pushed):
+        # They asked to be given something, or left the last offer alone: no next step now.
+        return "ask" if closing.questions(answer.reply) else "none"
     asks = answer.step == "ask" or bool(closing.questions(answer.reply))
     if (
         wants
@@ -571,9 +683,11 @@ def _goal(ready: Prepared, talk: closing.Talk, answer: prompt.Answer) -> closing
     return "ask" if asks else "none"
 
 
-def _led_words(ready: Prepared, talk: closing.Talk, answer: prompt.Answer) -> str:
+def _led_words(
+    ready: Prepared, talk: closing.Talk, answer: prompt.Answer, asked: fits.Asked
+) -> str:
     """The model's words with one goal: one question at most, none beside an offer."""
-    goal, known = _goal(ready, talk, answer), ready.settings.knowledge()
+    goal, known = _goal(ready, talk, answer, asked), ready.settings.knowledge()
     if goal == "agree":
         return closing.read_back(answer.agreed, ready.last_in_text)
     if goal == "offer" and talk.may_offer:
@@ -595,10 +709,14 @@ OPEN: Final = "-"
 
 
 def _with_offer(
-    ready: Prepared, talk: closing.Talk, answer: prompt.Answer, checked: rules.After
+    ready: Prepared,
+    talk: closing.Talk,
+    answer: prompt.Answer,
+    checked: rules.After,
+    asked: fits.Asked,
 ) -> tuple[rules.After, closing.Step | None]:
     """The two times under the words the rules let through."""
-    if _goal(ready, talk, answer) != "offer" or not talk.may_offer:
+    if _goal(ready, talk, answer, asked) != "offer" or not talk.may_offer:
         return checked, None
     said = ready.last_in_text
     named = when.asked(said, talk.now)
@@ -643,7 +761,7 @@ def audit(
         draft=(result.draft or None) if result.outcome in ("drafted", "sent", "handoff") else None,
         sample=offers.dump(result.offer)
         if mode == "suggest"
-        else closing.dump(result.step)
+        else closing.dump(result.step) or offers.dump(result.offer)
         if mode == "auto"
         else None,
         sent_message_id=sent_message_id,

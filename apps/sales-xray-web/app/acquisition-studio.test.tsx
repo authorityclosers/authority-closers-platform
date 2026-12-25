@@ -704,12 +704,12 @@ it("shows real account recent calls on home and opens the selected saved report"
   await act(async () =>
     preview
       ?.querySelector<HTMLAnchorElement>(
-        `a[href="/analysis/calls/${secondSubmissionId}"]`,
+        `a[href="/analysis/calls/${secondSubmissionId}/story"]`,
       )
       ?.click(),
   );
   expect(navigateToAccount).toHaveBeenCalledWith(
-    `/analysis/calls/${secondSubmissionId}`,
+    `/analysis/calls/${secondSubmissionId}/story`,
   );
   expect(localStorage.getItem("ac.xray.submission.v1")).toBe(
     secondSubmissionId,
@@ -898,7 +898,9 @@ it("keeps one source upload alive across client navigation and shows the confirm
   expect(quotes()).toHaveLength(1);
   expect(accepts()).toHaveLength(1);
   expect(
-    container.querySelector('a[href="/analysis/calls/' + submissionId + '"]'),
+    container.querySelector(
+      'a[href="/analysis/calls/' + submissionId + '/story"]',
+    ),
   ).not.toBeNull();
   expect(container.textContent).toContain(secondReportSummary);
   expect(localStorage.getItem("ac.xray.submission.v1")).toBe(submissionId);
@@ -1135,7 +1137,9 @@ it("settles never-ready native checks to a visible action and keeps the saved ca
   expect(quotes()).toHaveLength(0);
   expect(accepts()).toHaveLength(0);
   expect(
-    container.querySelector('a[href="/analysis/calls/' + submissionId + '"]'),
+    container.querySelector(
+      'a[href="/analysis/calls/' + submissionId + '/story"]',
+    ),
   ).not.toBeNull();
   expect(localStorage.getItem("ac.xray.submission.v1")).toBe(submissionId);
 });
@@ -1192,7 +1196,9 @@ it("reconciles the locally hashed source after a lost PUT response without a sec
     container.querySelector('[data-upload-indicator="saved"]'),
   ).not.toBeNull();
   expect(
-    container.querySelector('a[href="/analysis/calls/' + submissionId + '"]'),
+    container.querySelector(
+      'a[href="/analysis/calls/' + submissionId + '/story"]',
+    ),
   ).not.toBeNull();
   expect(
     calls.filter(

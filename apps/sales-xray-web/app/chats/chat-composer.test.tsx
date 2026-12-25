@@ -175,17 +175,43 @@ it("says once whose chat it is, and only where a reply can go", async () => {
     turns: { whatsapp: { who: "ai" } },
   };
   await show([]);
-  expect(
-    host.querySelectorAll('[data-sx-feature="chats_ai_turn"]').length,
-  ).toBe(1);
-  expect(button("Take over")).toBeTruthy();
+  const seats = () => host.querySelectorAll('[aria-label="Who answers"]');
+  expect(seats().length).toBe(1);
+  expect(host.querySelector("[role=status]")?.textContent).toBe("AI answers");
   // One thing about AI at a time: no draft to ask for while it answers itself.
   expect(button("Suggest a reply")).toBeUndefined();
   await show([], null, "chat:b", {
     held: { key: "budget", words: "This month's WhatsApp limit is reached." },
   });
   expect(host.textContent).toContain("limit is reached");
-  expect(button("Take over")).toBeUndefined();
+  expect(seats().length).toBe(0);
+});
+
+it("offers to teach what AI didn't know, only to who may teach it", async () => {
+  const waits = (why: string, canTeach: boolean) => ({
+    channels: ["whatsapp"],
+    mode: "auto",
+    ready: true,
+    available: true,
+    canTeach,
+    handoffs: [],
+    turns: {
+      whatsapp: { who: "person", state: "waiting_for_person", why },
+    },
+  });
+  const teach = () => host.querySelector('[data-sx-feature="chats_ai_teach"]');
+  ai = waits("unsure", true);
+  await show([], null, "chat:c");
+  expect(teach()?.getAttribute("href")).toMatch(
+    /^\/settings\/ai-replies\/asked\?lead=.+&channel=whatsapp$/,
+  );
+  for (const other of [waits("price", true), waits("unsure", false)]) {
+    await leave();
+    ai = other;
+    await show([], null, "chat:c");
+    expect(host.textContent).toContain("Needs you");
+    expect(teach()).toBeNull();
+  }
 });
 
 it("fills a template's title as well as its words", async () => {

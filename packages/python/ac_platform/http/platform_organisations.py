@@ -26,7 +26,9 @@ from ac_platform.http.organisation import (
     MemberResponse,
     MembersResponse,
     OrganisationBillingResponse,
+    OwnerAddedResponse,
     OwnerTransferResponse,
+    SteppedDownResponse,
 )
 from ac_platform.identity.models import Person
 from ac_platform.identity.person_emails import owner_of
@@ -186,6 +188,13 @@ class OperatorChangeRoleRequest(ReasonRequest):
 
 class OperatorTransferOwnerRequest(ReasonRequest):
     # A JSON body carries the identifier as a string.
+    person_id: UUID = Field(strict=False)
+
+    # Whose ownership moves; needed only when the organisation has several owners.
+    from_person_id: UUID | None = Field(default=None, strict=False)
+
+
+class OperatorAddOwnerRequest(ReasonRequest):
     person_id: UUID = Field(strict=False)
 
 
@@ -518,8 +527,44 @@ def install_platform_organisations_http(
             key,
             actor_person_id=auth.resolved.actor.person_id,
             operator_reference=body.reason,
+            from_person_id=body.from_person_id,
         )
         return OwnerTransferResponse.model_validate_json(json.dumps(result))
+
+    @router.post("/{tenant_id}/owners", response_model=OwnerAddedResponse)
+    async def add_owner(
+        request: Request,
+        tenant_id: UUID,
+        body: OperatorAddOwnerRequest,
+        auth: AuthenticatedTransaction = actor_dependency,
+        key: UUID = command_dependency,
+    ) -> OwnerAddedResponse:
+        result = await (await manage(request, auth, tenant_id)).add_owner(
+            tenant_id,
+            body.person_id,
+            key,
+            actor_person_id=auth.resolved.actor.person_id,
+            operator_reference=body.reason,
+        )
+        return OwnerAddedResponse.model_validate_json(json.dumps(result))
+
+    @router.post("/{tenant_id}/owners/{person_id}/step-down", response_model=SteppedDownResponse)
+    async def step_down(
+        request: Request,
+        tenant_id: UUID,
+        person_id: UUID,
+        body: ReasonRequest,
+        auth: AuthenticatedTransaction = actor_dependency,
+        key: UUID = command_dependency,
+    ) -> SteppedDownResponse:
+        result = await (await manage(request, auth, tenant_id)).step_down(
+            tenant_id,
+            key,
+            actor_person_id=auth.resolved.actor.person_id,
+            person_id=person_id,
+            operator_reference=body.reason,
+        )
+        return SteppedDownResponse.model_validate_json(json.dumps(result))
 
     @router.delete("/{tenant_id}/invites/{invite_id}", status_code=204)
     async def revoke(

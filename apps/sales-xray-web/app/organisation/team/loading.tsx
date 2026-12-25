@@ -1,5 +1,5 @@
-import { TeamSkeleton } from "./team-page";
+import { TeamStepsSkeleton } from "../steps/team-steps";
 
 export default function Loading() {
-  return <TeamSkeleton />;
+  return <TeamStepsSkeleton />;
 }

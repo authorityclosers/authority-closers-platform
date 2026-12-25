@@ -11,6 +11,7 @@ import { useState, type CSSProperties } from "react";
 import type { ChatMessage as Message, Suggestion } from "./chat-state";
 import type { Growth } from "./coaching-client";
 import { ReplyActions } from "./reply-actions";
+import { endsWithCard, plainAnswer } from "./answer-blocks";
 import { AnswerMarkdown } from "./answer-markdown";
 import { LessonVideo } from "./lesson-video";
 import { go } from "./nav";
@@ -61,6 +62,7 @@ export function ChatMessage({
   onSave,
   activeLessons,
   onGrowthChange,
+  answered,
 }: {
   message: Message;
   mode?: "chat" | "mentor";
@@ -75,6 +77,8 @@ export function ChatMessage({
   onSave?: (saved: boolean) => Promise<void>;
   activeLessons?: readonly string[];
   onGrowthChange?: (growth: Growth) => void;
+  /** What the person said after this answer. */
+  answered?: string;
 }) {
   const copy = COPY[message.language ?? "en"];
   const [copied, setCopied] = useState(false);
@@ -139,6 +143,7 @@ export function ChatMessage({
             message={message}
             text={text}
             onAsk={busy ? undefined : onAsk}
+            answered={answered}
           />
           {!complete && <span className={css.cursor} aria-hidden="true" />}
         </div>
@@ -184,7 +189,7 @@ export function ChatMessage({
             aria-label={copied ? "Copied reply" : "Copy reply"}
             onClick={() => {
               void navigator.clipboard
-                ?.writeText(message.text)
+                ?.writeText(plainAnswer(message.text))
                 .then(() => setCopied(true))
                 .catch(() => setCopied(false));
             }}
@@ -206,7 +211,8 @@ export function ChatMessage({
           </button>
         </div>
       )}
-      {complete && active && (
+      {/* A card that ends the answer already says what to do next. */}
+      {complete && active && !endsWithCard(message.text) && (
         <div
           className={css.suggestions}
           data-diagnosis={message.source === "diagnosis" || undefined}
@@ -282,13 +288,15 @@ function AnswerText({
   message,
   text,
   onAsk,
+  answered,
 }: {
   message: Message;
   text: string;
   onAsk?: (text: string) => void;
+  answered?: string;
 }) {
   if (message.source === "ai")
-    return <AnswerMarkdown text={text} onAsk={onAsk} />;
+    return <AnswerMarkdown text={text} onAsk={onAsk} answered={answered} />;
   // Separate the existing server question without rewriting saved transcripts.
   // Use the full message boundary during reveal so the bold line never jumps.
   if (message.source === "diagnosis") {

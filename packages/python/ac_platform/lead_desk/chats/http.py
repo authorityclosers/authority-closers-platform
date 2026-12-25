@@ -2,6 +2,8 @@
 
 - ``POST /chats/read``: this person has read a conversation up to a message; the list's
   unread counts (``GET /chats``) follow on every device.
+- ``GET /chats/news``: is anything new in the open chat or the list (``live.py``)? The page
+  sends back the ``mark`` it has; 204 and no words when nothing is.
 - ``GET /chats/media/{channel}/{message_id}``: a message's photo, voice note, video or
   file, streamed from Meta (``?size=preview`` for a smaller photo, ``?part=`` for the
   second and later files of one Messenger message). Nothing is stored.
@@ -31,7 +33,7 @@ from ac_platform.http.auth import require_safe_origin
 from ac_platform.http.routes import RouteContext
 from ac_platform.identity.models import Person
 from ac_platform.kernel.errors import DomainError
-from ac_platform.lead_desk.chats import media, reads, ticks
+from ac_platform.lead_desk.chats import live, media, reads, ticks
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer, person_name
 from ac_platform.lead_desk.whatsapp.media import MediaStore
 from ac_platform.tenancy.models import Membership, Organisation
@@ -53,6 +55,15 @@ class ReadCommand(BaseModel):
 class ReadView(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
     read_to: datetime = Field(alias="readTo")
+
+
+class NewsView(BaseModel):
+    mark: str
+    chat: str | None = None
+    last: UUID | None = None
+    ai: bool = False
+    typing: str | None = None
+    list: str | None = None
 
 
 class MediaInfoView(BaseModel):
@@ -159,6 +170,28 @@ def install_chats_http(application: FastAPI, ctx: RouteContext) -> None:
             # After the answer, so opening a chat never waits for Meta.
             tasks.add_task(ticks.show, seen)
         return ReadView(read_to=held)
+
+    @router.get("/news", response_model=NewsView)
+    async def anything_new(
+        request: Request,
+        response: Response,
+        lead: UUID | None = None,
+        channel: Channel | None = None,
+        with_list: bool = Query(default=False, alias="list"),
+        mark: str | None = Query(default=None, max_length=32),
+    ) -> NewsView | Response:
+        async with desk_for(request, response) as desk:
+            found = await live.news(desk, lead_id=lead, channel=channel, with_list=with_list)
+        if found.mark == mark:
+            return Response(status_code=204, headers=PRIVATE)
+        return NewsView(
+            mark=found.mark,
+            chat=found.chat,
+            last=found.last,
+            ai=found.ai,
+            typing=found.typing,
+            list=found.list,
+        )
 
     @router.get(
         "/media/{channel}/{message_id}/info",

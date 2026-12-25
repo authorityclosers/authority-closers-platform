@@ -63,6 +63,7 @@ from sqlalchemy import and_, delete, exists, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ac_platform.lead_desk import (
+    apns,
     chat_push,
     commitment_push,
     digest_push,
@@ -105,9 +106,8 @@ _HOURS_LOCK = (1802, 1263)  # one work-hours release across processes
 Kind = Literal["new", "due"]
 
 # A reminder on an iPhone (owner, 22 Nov 2026): time-sensitive, so it breaks through a Focus
-# and stays on the lock screen; plain words only, the lead's name is read in the app. Inert
-# until the iPhone app registers for push (it needs the Time Sensitive Notifications
-# entitlement, com.apple.developer.usernotifications.time-sensitive). Android ignores it.
+# and stays on the lock screen; plain words only, the lead's name is read in the app. For an
+# iPhone reached through FCM; the app's own way is Apple's service (``apns``). Android ignores it.
 APNS_REMINDER: Final[dict[str, Any]] = {
     "headers": {"apns-priority": "10", "apns-push-type": "alert"},
     "payload": {
@@ -169,12 +169,14 @@ def config(env: Mapping[str, str] | None = None) -> FcmConfig | None:
     )
 
 
-def client_config(cfg: FcmConfig | None) -> PushConfig:
-    """What the app needs to start Firebase: public client settings, no secrets."""
+def client_config(cfg: FcmConfig | None, *, iphone: bool = False) -> PushConfig:
+    """What the app needs to start Firebase: public client settings, no secrets. ``iphone``:
+    alerts on iPhones are on here (``apns``; they need no settings in the app)."""
     if cfg is None:
         return PushConfig(enabled=False)
     return PushConfig(
         enabled=True,
+        iphone=iphone,
         project_id=cfg.project_id,
         app_id=cfg.app_id,
         api_key=cfg.api_key,
@@ -205,6 +207,8 @@ class Fcm:
     async def send(
         self, client: httpx.AsyncClient, token: str, data: Mapping[str, str]
     ) -> Literal["sent", "gone", "failed"]:
+        if apns.is_address(token):
+            return await apns.send(token, data)
         url = f"https://fcm.googleapis.com/v1/projects/{self.cfg.project_id}/messages:send"
         message: dict[str, Any] = {
             "token": token,

@@ -192,7 +192,7 @@ it("renders rep labels, distinguishes duplicate names, and filters by UUID witho
   expect(fetchMock).toHaveBeenCalledOnce();
   expect(fetchMock.mock.calls[0][0]).toBe(LIST);
   await click(`[data-submission-id="${ids[1]}"]`);
-  expect(push).toHaveBeenCalledWith(`/analysis/calls/${ids[1]}`);
+  expect(push).toHaveBeenCalledWith(`/analysis/calls/${ids[1]}/story`);
   expect(localStorage.getItem("ac.xray.submission.v1")).toBe(ids[1]);
 });
 

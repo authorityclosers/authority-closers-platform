@@ -261,14 +261,10 @@ async def _open(url: str, host: str, client: httpx.AsyncClient, resolve: Resolve
     return None
 
 
-async def check(
-    address: str,
-    *,
-    key: str | None,
-    script_url: str,
-    client: httpx.AsyncClient | None = None,
-    resolve: Resolver = resolve_host,
-) -> SiteCheck:
+async def _look(
+    address: str, client: httpx.AsyncClient | None, resolve: Resolver, seconds: float
+) -> tuple[str, Page | None]:
+    """The site's host and the page, opened with every rule above; None: it didn't open."""
     host = normalise_host(address)
     if host is None or is_test_host(host):
         raise DeskError(422, "Type the website's address, like yourbusiness.com.")
@@ -277,20 +273,43 @@ async def check(
     url = re.sub(r"^http://", "https://", text, flags=re.IGNORECASE)
     page: Page | None
     try:
-        async with asyncio.timeout(SECONDS):
+        async with asyncio.timeout(seconds):
             if client is not None:
                 page = await _open(url, host, client, resolve)
             else:
                 # Its own connection each time: nothing of one website stays for the next.
                 async with httpx.AsyncClient(
-                    verify=await outbound.trusted(), timeout=SECONDS, trust_env=False
+                    verify=await outbound.trusted(), timeout=seconds, trust_env=False
                 ) as own:
                     page = await _open(url, host, own, resolve)
     except (TimeoutError, httpx.HTTPError, httpx.InvalidURL):
         page = None
+    return host, page
+
+
+async def open_page(
+    address: str,
+    *,
+    client: httpx.AsyncClient | None = None,
+    resolve: Resolver = resolve_host,
+    seconds: float = 20.0,
+) -> tuple[str, Page | None]:
+    """A company's own start page for ``ai_replies.website_facts``, under the same rules."""
+    return await _look(address, client, resolve, seconds)
+
+
+async def check(
+    address: str,
+    *,
+    key: str | None,
+    script_url: str,
+    client: httpx.AsyncClient | None = None,
+    resolve: Resolver = resolve_host,
+) -> SiteCheck:
+    host, page = await _look(address, client, resolve, SECONDS)
     if page is None:
         return SiteCheck(host=host, state="unreachable", platform=None, tag_manager=False)
     return await asyncio.to_thread(read, page, host=host, key=key, script_url=script_url)
 
 
-__all__ = ["Page", "SiteCheck", "check", "platform_in", "read"]
+__all__ = ["Page", "SiteCheck", "check", "open_page", "platform_in", "read"]

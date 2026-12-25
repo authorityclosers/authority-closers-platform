@@ -5,7 +5,7 @@ import { X } from "lucide-react";
 import Link from "next/link";
 import type { MouseEvent } from "react";
 
-import { callHref } from "../acquisition-client";
+import { storyHref } from "../acquisition-client";
 import {
   useUploadArrived,
   useUploadSession,
@@ -139,7 +139,7 @@ export function UploadIndicator({
           <Link
             data-sx-feature="shell_upload_indicator_open_call"
             className={styles.action}
-            href={callHref(upload.submissionId, upload.homeHref)}
+            href={storyHref(upload.submissionId, upload.homeHref)}
             onClick={settle}
           >
             Open<span className={styles.aloud}> call</span>

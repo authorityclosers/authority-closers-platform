@@ -5,7 +5,7 @@ ready. One send, one place in the month, one message."""
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -48,6 +48,8 @@ class Shop(FakeCloud):
     """The same fake Meta, which also takes files, pins and answers to tap."""
 
     broken = False
+    # What happens while a file is on its way to Meta, once.
+    meanwhile: Callable[[], Awaitable[Any]] | None = None
 
     async def _take(self, what: str, more: dict[str, Any]) -> str:
         if Shop.broken:
@@ -68,6 +70,9 @@ class Shop(FakeCloud):
         return await self._take("location", more)
 
     async def upload_media(self, *_: Any, **more: Any) -> str:
+        if (meanwhile := Shop.meanwhile) is not None:
+            Shop.meanwhile = None
+            await meanwhile()
         return "770001"
 
 
@@ -75,6 +80,7 @@ class Shop(FakeCloud):
 def shop(one_rupee: None, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:  # noqa: F811
     monkeypatch.setattr(cloud, "Cloud", Shop)
     Shop.broken = False
+    Shop.meanwhile = None
     root = tmp_path / "files"
     root.mkdir()
     real = wa_media.MediaStore
@@ -87,10 +93,10 @@ async def desk_with_chat(harness: Any, tmp_path: Path) -> AsyncIterator[tuple[An
         yield at, f"/leads/{await _chat(at)}/whatsapp"
 
 
-async def _upload(at: Any, label: str = "Price list") -> str:
+async def _upload(at: Any, label: str = "Price list", filename: str = "prices.pdf") -> str:
     answer = await at.client.post(
         f"{BASE}/whatsapp/media",
-        params={"label": label, "filename": "prices.pdf"},
+        params={"label": label, "filename": filename},
         content=PDF,
         headers={**WRITE, "Content-Type": "application/octet-stream"},
     )
@@ -615,6 +621,182 @@ def test_a_tap_waits_for_a_person_where_the_ai_answers_by_itself(
             await at.call("POST", chat, commandId=str(uuid4()), thing="website")
             turn, _ = await stands()
             assert turn["state"] == "quiet"
+
+    run(exercise())
+
+
+def test_what_they_ask_for_goes_by_itself_once_and_only_while_it_is_ready(
+    postgres_harness: Any,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    async def exercise() -> None:
+        async with desk_with_chat(postgres_harness, tmp_path) as (at, chat):
+            setup, lead = at.setup, chat.split("/")[2]
+            media = await _upload(at, "Brochure", "homes.pdf")
+            await at.call("PUT", "/whatsapp/things/brochure", mediaId=media)
+            await at.call("PUT", "/whatsapp/things/website", link="homes.example")
+            write, model = await _suggesting(at, "auto")
+            after = 0.0
+
+            async def goes() -> None:
+                """The sender's next looks, with the company's files at hand."""
+                nonlocal after
+                for _ in range(2):
+                    after += 11
+                    later = datetime.now(UTC) + timedelta(seconds=after)
+                    store = wa_media.MediaStore(tmp_path)
+                    async with httpx.AsyncClient() as client:
+                        await runner.tick(setup.sessions, client, now=later, store=store)
+
+            async def asks(wamid: str, text: str, **answer: Any) -> list[dict[str, Any]]:
+                nonlocal after
+                model.answer = {"handoff": False, "reason": "ok", **answer}
+                before = len(FakeCloud.sent)
+                await at.webhook(_inbound(wamid, text, datetime.now(UTC)))
+                after += 40
+                await write(after)
+                await goes()
+                await goes()
+                return list(FakeCloud.sent[before:])
+
+            async def minutes_pass() -> None:
+                """The sender looked ahead of the clock: what is there lies behind us now."""
+                nonlocal after
+                after, by = 0.0, timedelta(minutes=5)
+                async with setup.sessions() as db, db.begin():
+                    for table in (LeadWhatsAppMessage, LeadAiReply):
+                        await db.execute(update(table).values(created_at=table.created_at - by))
+                    await db.execute(
+                        update(LeadWhatsAppMessage).values(
+                            meta_time=LeadWhatsAppMessage.meta_time - by
+                        )
+                    )
+
+            async def last() -> LeadAiReply:
+                async with setup.sessions() as db:
+                    row = await db.scalar(
+                        select(LeadAiReply)
+                        .where(
+                            LeadAiReply.mode == "auto",
+                            # The hello right before it is no answer of its own.
+                            LeadAiReply.reason.is_distinct_from("superseded"),
+                        )
+                        .order_by(LeadAiReply.created_at.desc())
+                        .limit(1)
+                    )
+                    assert row is not None
+                    return row
+
+            # A file, with who writes over its words, and never a second time.
+            sent = await asks(
+                "wamid.B",
+                "Brochure asel tar pathva",
+                reply="Ho, he ghya brochure. 2 BHK ani 3 BHK, ready to move in.",
+                send="brochure",
+            )
+            assert [one["what"] for one in sent] == ["media"], (await last()).reason
+            assert (await last()).outcome == "sent" and (await last()).reason is None
+            async with setup.sessions() as db:
+                message = await db.get(LeadWhatsAppMessage, (await last()).sent_message_id)
+                assert message is not None and message.auto == "ai_reply"
+                assert (message.media or {})["thing"] == "brochure"
+                assert message.body == (
+                    "Mi Fictional Homes cha AI assistant aahe.\n\n"
+                    "Ho, he ghya brochure. 2 BHK ani 3 BHK, ready to move in."
+                )
+
+            await minutes_pass()
+            # A link stands under the words; who writes was said already.
+            sent = await asks(
+                "wamid.W", "Website link pathva", reply="Ho, he ghya website.", send="website"
+            )
+            assert [one["body"] for one in sent] == ["Ho, he ghya website.\nhttps://homes.example"]
+
+            await minutes_pass()
+            # The price and a file in one message: the file goes with the rest of the answer,
+            # without an amount, and a person is told to write the price.
+            sent = await asks(
+                "wamid.P",
+                "Price kiti? Ani brochure pathva",
+                reply="Ho, he ghya brochure. Price ek person tumhala ithech lihil.",
+                send="brochure",
+            )
+            assert [one["what"] for one in sent] == ["media"], (await last()).reason
+            assert ((await last()).outcome, (await last()).reason) == ("sent", "promise")
+            now = await at.call("GET", f"/leads/{lead}/ai")
+            assert now["turns"]["whatsapp"]["state"] == "waiting_for_person"
+
+            await minutes_pass()
+            # Switched off between the answer and its sending: a person has it, nothing goes.
+            model.answer = {"handoff": False, "reply": "Here is it.", "send": "website"}
+            await at.webhook(_inbound("wamid.G", "Send the website link", datetime.now(UTC)))
+            before, after = len(FakeCloud.sent), after + 40
+            await write(after)
+            await at.call("PUT", "/whatsapp/things/website", on=False)
+            await goes()
+            row = await last()
+            assert (row.outcome, row.reason, row.draft) == ("handoff", "unsure", None)
+            assert all("homes.example" not in str(one) for one in FakeCloud.sent[before:])
+            now = await at.call("GET", f"/leads/{lead}/ai")
+            assert now["turns"]["whatsapp"]["state"] == "waiting_for_person"
+
+            await minutes_pass()
+            # A new file takes its time to reach Meta. Somebody writes in that very moment: their
+            # message goes at once, and the AI's does not come in behind it.
+            media = await _upload(at, "Plan", "plan.pdf")
+            await at.call("PUT", "/whatsapp/things/brochure", mediaId=media)
+
+            async def somebody_writes() -> None:
+                await at.call("POST", chat, commandId=str(uuid4()), text="I am here, one moment.")
+
+            Shop.meanwhile = somebody_writes
+            sent = await asks(
+                "wamid.T", "Brochure pathva", reply="Ho, he ghya brochure.", send="brochure"
+            )
+            assert Shop.meanwhile is None
+            assert [one["body"] for one in sent] == ["I am here, one moment."]
+            assert (await last()).outcome == "failed"
+
+    run(exercise())
+
+
+def test_the_quick_lane_sends_the_file_too_and_takes_it_to_meta_first(
+    postgres_harness: Any,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    async def exercise() -> None:
+        async with desk_with_chat(postgres_harness, tmp_path) as (at, _chat):
+            setup = at.setup
+            media = await _upload(at, "Brochure", "homes.pdf")
+            await at.call("PUT", "/whatsapp/things/brochure", mediaId=media)
+            _, model = await _suggesting(at, "auto")
+            model.answer = {
+                "handoff": False,
+                "reason": "ok",
+                "reply": "Ho, he ghya brochure. 2 BHK ani 3 BHK, ready to move in.",
+                "send": "brochure",
+            }
+            await at.webhook(_inbound("wamid.Q", "Brochure pathva", datetime.now(UTC)))
+            now = datetime.now(UTC) + timedelta(seconds=1)
+            [*_, asked] = await runner.claim_now(setup.sessions, now=now) or []
+            await cli.thinking_pass(setup.sessions, lambda _: model, now=now)
+            order: list[str] = []
+
+            async def on_its_way() -> None:
+                order.append("file")
+                assert FakeCloud.sent == before  # the words wait for the file
+
+            before = list(FakeCloud.sent)
+            Shop.meanwhile = on_its_way
+            store = wa_media.MediaStore(tmp_path)
+            async with httpx.AsyncClient() as client:
+                assert await runner.settle_now(setup.sessions, client, asked, now=now, store=store)
+                # The tick, or another process, comes to the same answer: nothing more goes.
+                assert not await runner.settle_now(
+                    setup.sessions, client, asked, now=now, store=store
+                )
+            assert order == ["file"]
+            assert [one["what"] for one in FakeCloud.sent[len(before) :]] == ["media"]
 
     run(exercise())
 

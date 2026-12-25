@@ -1,0 +1,17 @@
+/* The story lies over the whole screen. The app's frame rests under it, out of
+   sight and out of the tab order; what the frame asks in a dialog still shows. */
+.layer {
+  position: fixed;
+  z-index: 70;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  inset: 0;
+}
+
+.under :global([data-lightbox-shell]) {
+  visibility: hidden;
+}
+
+.under :global([data-lightbox-shell] dialog[open]) {
+  visibility: visible;
+}

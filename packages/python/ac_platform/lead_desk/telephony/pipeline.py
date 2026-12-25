@@ -37,6 +37,7 @@ from ac_platform.conversation_intelligence.application import (
     ConversationError,
 )
 from ac_platform.conversation_intelligence.guest_ownership import GuestOwnership
+from ac_platform.conversation_intelligence.models import ConversationRecording
 from ac_platform.conversation_intelligence.processing_plan import (
     ConversationProcessingPlans,
     PlanAcceptance,
@@ -58,9 +59,26 @@ STORED = "lead_desk.company_call.recording_stored.v1"
 SUBMITTED = "lead_desk.company_call.submitted.v1"
 STARTED = "lead_desk.company_call.analysis_started.v1"
 READY = "lead_desk.company_call.report_ready.v1"
+CLEARED = "lead_desk.company_call.recording_cleared.v1"
 # A provider call is swept until its recording is in (nothing dropped by itself, owner 20 Nov 2026):
 # the window is the 10-year sanity bound, as for the phone's call log and app uploads.
 WINDOW = timedelta(days=3653)
+
+
+# A call still open is asked about this long; a missing recording ever less often.
+FOLLOW_FOR = timedelta(days=1)
+ASK_AT_MOST = 6 * 3600.0
+
+
+def intake_on(provider: providers.Provider, environment: str) -> bool:
+    """Whether recordings of this provider's calls are kept here by themselves. A real
+    provider's are kept only once the processor, consent and erasure checks are recorded
+    (docs/product/company-calls-go-live.md); until then the seller's own tap brings one in."""
+    return (
+        not provider.real
+        or environment == "test"
+        or (os.environ.get("AC_TELEPHONY_RECORDING_INTAKE") or "").strip().lower() == "yes"
+    )
 
 
 class Pipeline:
@@ -82,6 +100,7 @@ class Pipeline:
         )
         self.environment = environment
         self._cursor: tuple[datetime, UUID] | None = None
+        self._asked: dict[UUID, datetime] = {}
         self.fake_callback: Callable[[UUID, UUID], Awaitable[bool]] | None = None
         # Test composition only. Hosted composition never enables external AI for fake audio.
         self.allow_fictional_analysis = allow_fictional_analysis and environment == "test"
@@ -121,8 +140,20 @@ class Pipeline:
 
     async def advance(self, provider: providers.Provider, tenant_id: UUID, call_id: UUID) -> None:
         """Resume one call. Another process handling it wins; the next sweep resumes it."""
-        if provider.real and self.environment != "test":
-            return  # Real audio intake awaits processor/consent/lifecycle activation.
+        if not intake_on(provider, self.environment):
+            # Real audio waits for its activation. The call itself is still followed to its
+            # end, so it lands on the lead when nobody has the app open.
+            now = datetime.now(UTC)
+            async with self.sessions() as db:
+                call = await ledger.read(db, tenant_id, call_id)
+                events = await self.events(db, call) if call is not None else {}
+            if call is not None and not call.final and now - call.requested_at < FOLLOW_FOR:
+                await service.refresh(self.sessions, provider, tenant_id, call_id, now=now)
+            elif call is not None and call.final and ledger.RECORDING in events:
+                bound = await service.for_company(self.sessions, provider, tenant_id)
+                if bound is not None:
+                    await self._cleared(bound, call, events, self.path(tenant_id, call_id))
+            return
         target = self.path(tenant_id, call_id)
         target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         with target.with_suffix(".lock").open("a+b") as lock:
@@ -144,6 +175,12 @@ class Pipeline:
             return
         async with self.sessions() as db, db.begin():
             events = await self.events(db, call)
+        bound = await service.for_company(self.sessions, provider, tenant_id)
+        if bound is None:
+            return
+        provider = bound
+        if STORED in events and await self._cleared(provider, call, events, target):
+            return
         if READY in events:
             if self.environment in {"test", "local"}:
                 return  # Tests exercise notification dispatch with an explicit fake sender.
@@ -154,8 +191,16 @@ class Pipeline:
         if call.status != "completed" or call.lead_answered is not True:
             return
         if STORED not in events:
-            # A provider may publish its recording after its terminal status callback.
-            report = await provider.report(call.sid)
+            # A provider may publish its recording after its terminal status callback. One
+            # that never comes is asked for ever less often, never dropped.
+            wait = min((now - call.requested_at).total_seconds() / 20, ASK_AT_MOST)
+            asked = self._asked.get(call_id)
+            if asked is not None and (now - asked).total_seconds() < wait:
+                return
+            if len(self._asked) > 5000:
+                self._asked.clear()
+            self._asked[call_id] = now
+            report = await service.ask(provider, call)
             if report.sid != call.sid or not report.recording_url:
                 return
             recording = await provider.fetch_recording(report.recording_url)
@@ -185,6 +230,11 @@ class Pipeline:
                         "sid": call.sid,
                         "fictional": not provider.real,
                         "lead_event_id": str(call.lead_event_id) if call.lead_event_id else None,
+                        **(
+                            {"provider_url": report.recording_url}
+                            if hasattr(provider, "delete_recording")
+                            else {}
+                        ),
                     },
                 )
                 events = await self.events(db, call)
@@ -290,12 +340,17 @@ class Pipeline:
                             session_id=actor.session_id,
                         ),
                     )
-                    await desk.attach_recording(
-                        call.lead_id,
-                        command_id=uuid5(service.NAMESPACE, f"{call.id}:attach"),
-                        submission_id=submission,
-                        call_event_id=call.lead_event_id,
-                    )
+                    # A lead deleted since (deletion.py): the recording stays the seller's
+                    # call, with its own delete, and belongs to no lead.
+                    if await db.scalar(
+                        select(Lead.id).where(Lead.tenant_id == tenant_id, Lead.id == call.lead_id)
+                    ):
+                        await desk.attach_recording(
+                            call.lead_id,
+                            command_id=uuid5(service.NAMESPACE, f"{call.id}:attach"),
+                            submission_id=submission,
+                            call_event_id=call.lead_event_id,
+                        )
         if self.runtime.authority is None:
             return
         async with self.sessions() as db, db.begin():
@@ -362,6 +417,44 @@ class Pipeline:
             )
             if status.get("report_ready"):
                 await self.notify(db, call, submission)
+
+    async def _cleared(
+        self,
+        provider: providers.Provider,
+        call: ledger.CompanyCall,
+        events: dict[str, dict[str, Any]],
+        target: Path,
+    ) -> bool:
+        """The person erased this call: our copy goes with it, and the provider's own.
+
+        Known by its fingerprint, so it holds for a recording sent on by the seller's tap
+        too. Nothing goes while any call here still has the audio, or by itself."""
+        if CLEARED in events:
+            return True
+        kept = events.get(STORED) or events.get(ledger.RECORDING) or {}
+        async with self.sessions() as db:
+            rows = (
+                await db.execute(
+                    select(ConversationRecording.deleted_at).where(
+                        ConversationRecording.tenant_id == call.tenant_id,
+                        ConversationRecording.source_sha256 == str(kept.get("sha256")),
+                    )
+                )
+            ).all()
+        if not rows or any(row.deleted_at is None for row in rows):
+            return False
+        remove = getattr(provider, "delete_recording", None)
+        url = kept.get("provider_url")
+        if remove is not None and url is None:
+            url = (await service.ask(provider, call)).recording_url
+        if remove is not None and isinstance(url, str):
+            await remove(url)  # refused or no answer: tried again on the next pass
+        await anyio.to_thread.run_sync(lambda: target.unlink(missing_ok=True))
+        async with self.sessions() as db, db.begin():
+            await self.append(
+                db, call, CLEARED, {"provider_copy": "deleted" if remove and url else "kept"}
+            )
+        return True
 
     async def notify(self, db: Any, call: ledger.CompanyCall, submission: UUID) -> None:
         """Existing notifications API supplies the seller's badge and read receipt."""
@@ -479,6 +572,7 @@ def attach(
 
             async def run() -> None:
                 while not stop.is_set():
+                    await set_up_numbers(app, pipeline)
                     found = provider()
                     if found is not None:
                         try:
@@ -498,6 +592,22 @@ def attach(
                     await task
 
     application.router.lifespan_context = lifespan
+
+
+async def set_up_numbers(app: FastAPI, pipeline: Pipeline) -> None:
+    """Each company's number set-up goes on by itself (number_setup)."""
+    from ac_platform.lead_desk.telephony import number_setup
+
+    step = getattr(app.state, "company_number_step", None)
+    if step is None:
+        return
+    try:
+        async with pipeline.sessions() as db:
+            companies = await number_setup.waiting(db)
+        for tenant_id in companies:
+            await step(tenant_id)
+    except Exception:  # noqa: BLE001 - a transient DB failure must not stop the queue
+        LOG.warning("Company-number set-up sweep failed; will retry")
 
 
 async def post_fake_callback(app: FastAPI, base_url: str, tenant: UUID, call_id: UUID) -> bool:

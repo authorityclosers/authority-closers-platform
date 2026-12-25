@@ -241,7 +241,8 @@ _NO_SAID: Final = _words(
     r"already (?:bought|purchased)(?: \S+){0,3}",
     r"already (?:joined|have (?:one|a vendor|a supplier))$",
     r"(?:khareed|kharid|(?:flat|ghar|plot) le) (?:liya|li)(?: hai)?$",
-    r"(?:joined|bought|took|taken|chose|chosen) (?:another|other|somewhere|elsewhere)(?: \S+){0,3}",
+    r"(?:joined|bought|took|taken|chose|chosen) (?:another|other|somewhere|"
+    r"elsewhere)(?: \S+){0,3}",
     r"(?:dusr[aie]|doosr[aie]|dusri|kahin aur|kahi aur) (?:\S+ ){0,4}(?:liya|li|liye|gaya|gayi)",
     r"interest(?:ed)? (?:nahi|nhi|nahin)(?: (?:hai|hu|hoon|hain))?",
     r"[zj]ar(?:u|oo)?rat (?:nahi|nhi|nahin)(?: (?:hai|hain))?",
@@ -384,7 +385,8 @@ def agrees(text: str | None) -> bool:
 
 _QUESTION: Final = _words(
     r"what|when|where|which|who|whose|why|how|can|could|do|does|is|are|will|would",
-    r"kya|kab|kaha|kahan|kaise|kaisa|kitn[aei]|kaun|kyu|kyun|kay|kadhi|kuthe|kasa|kase|kashi|kiti|kon",
+    r"kya|kab|kaha|kahan|kaise|kaisa|kitn[aei]|kaun|kyu|kyun|kay|kadhi|kuthe|kasa|kase|kashi|"
+    r"kiti|kon",
     r"क्या|कब|कहां|कहाँ|कैसे|कैसा|कितन[ाेी]|कौन|क्यों|काय|कधी|कुठे|कसे|कसा|कशी|किती|कोण|का$",
 )
 
@@ -396,7 +398,8 @@ def asks_something(text: str | None) -> bool:
 # A question of ours that one word answers. "Morning or evening?" and "which day?" need more.
 _ASKS_WHAT: Final = _words(
     r"what|when|where|which|who|whose|why|how|or",
-    r"kab|kaha|kahan|kaise|kaisa|kitn[aei]|kaun\w*|kyu|kyun|kay|kadhi|kuthe|kas[aei]|kashi|kiti|kon\w*|"
+    r"kab|kaha|kahan|kaise|kaisa|kitn[aei]|kaun\w*|kyu|kyun|kay|kadhi|kuthe|kas[aei]|kashi|"
+    r"kiti|kon\w*|"
     r"ya|kinva|(?<=\S )kya(?= \S)",
     r"कब|कहां|कहाँ|कैसे|कैसा|कितन[ाेी]|कौन\S*|क्यों|काय|कधी|कुठे|कसे|कसा|कशी|किती|कोण\S*",
     r"या|किंवा|(?<=\S )क्या(?= \S)",
@@ -410,7 +413,8 @@ _ASKS_WHAT: Final = _words(
 _ASKS_IF: Final = _words(
     r"(?:shall|should|can|could|would|may|will|do|does|did|are|is|have|has) "
     r"(?:i|we|you|u|it|this|that|the|your|our|there)",
-    r"^(?:kya|क्या)|(?:ka|kya|का|क्या)$|(?:theek|thik|ok|okay|ठीक) (?:hai|rahega|है|रहेगा|aahe|आहे)",
+    r"^(?:kya|क्या)|(?:ka|kya|का|क्या)$|(?:theek|thik|ok|okay|ठीक) (?:hai|rahega|है|रहेगा|aahe|"
+    r"आहे)",
     r"chahenge|chahoge|chalega|chalegi|chalel|sakte (?:hai|hain|ho)",
     r"चाहेंगे|चलेगा|चलेगी|चालेल|सकते (?:हैं|हो)",
     r"(?:kar|rakh|bhej|dikha|mil|bula|de|le)(?:u|un|oon|oo|ein|en|e| lein| len| dein| den)$",
@@ -485,6 +489,8 @@ _HUMAN: Final = _words(
     r"बात करनी",
     r"माणसाशी|माणूस (?:आहे|हवा|पाहिजे)",
     r"man[ua]?s(?:ashi|hashi)|manus (?:aahe|ahe|hava|pahije)",
+    r"\S*shi (?:\S+ )?bola(?:ych|ich|yach)\S*|bolu (?:dya|de)|(?:\S+शी (?:\S+ )?)?बोलू (?:द्या|दे)",
+    r"(?:no|stop|not a|not) (?:bots?|robots?|ai)|bot (?:nako|nahi|नको)",
     r"बोलायच\S*",
 )
 _HUMAN_ALONE: Final = frozenset(
@@ -536,12 +542,15 @@ def wants_time(text: str | None) -> bool:
 
 # "I paid for another software", "ek company ko paise diye the": somebody else had that money.
 _THEIR_KIND: Final = (
-    r"(?:softwares?|apps?|applications?|compan(?:y|ies)|tools?|agenc(?:y|ies)|courses?|platforms?|crm|"
-    r"vendors?|firms?|providers?|institutes?|सॉफ्टवेयर|सॉफ्टवेअर|ऐप|एप|ॲप|अॅप|कंपनी|कम्पनी|टूल|एजेंसी|"
+    r"(?:softwares?|apps?|applications?|compan(?:y|ies)|tools?|agenc(?:y|ies)|courses?|"
+    r"platforms?|crm|"
+    r"vendors?|firms?|providers?|institutes?|सॉफ्टवेयर|सॉफ्टवेअर|ऐप|एप|ॲप|अॅप|कंपनी|कम्पनी|टूल|"
+    r"एजेंसी|"
     r"एजन्सी|कोर्स|प्लेटफॉर्म|प्लॅटफॉर्म|इंस्टीट्यूट)"
 )
 _ANOTHER: Final = (
-    r"(?:another|other|different|dusr[aeiy]\w*|dus[ae]r[aeiy]\w*|doosr[aeiy]\w*|दूसर\S*|दुस[रऱ]\S*)"
+    r"(?:another|other|different|dusr[aeiy]\w*|dus[ae]r[aeiy]\w*|doosr[aeiy]\w*|दूसर\S*|"
+    r"दुस[रऱ]\S*)"
 )
 _OF_OTHERS: Final = re.compile(
     rf"(?<!\S)(?P<who>{_ANOTHER}|one|some|(?<=paid )an?|ek|eka|kisi|kunya|kontya|"
@@ -660,7 +669,8 @@ _COMPLAINT: Final = _words(
     r"complaints?|complain(?:ing)?|refund|fraud|cheat(?:ed|ing|ers?)?|scam",
     r"worst(?! affected)|pathetic|angry|disappointed|legal (?:action|notice|case)",
     r"consumer (?:court|forum)|money back",
-    r"police(?! (?:station|chowki|line|colony|quarters?))|(?:file|filing) a case|lied to (?:me|us)",
+    r"police(?! (?:station|chowki|line|colony|quarters?))|(?:file|filing) a case|lied to (?:me|"
+    r"us)",
     r"(?:bad|poor|worst|third class|kharab|bakwas|ghatiya) (?:service|experience|behaviou?r)",
     r"unhappy|ridiculous|pais[ae] (?:wapas|vapas|parat)|पैसे (?:वापस|परत)",
     r"shikayat|dhokh?a|शिकायत|धोखा|तक्रार|फसवणूक|फसव\S*",
@@ -668,7 +678,15 @@ _COMPLAINT: Final = _words(
     r"unsatisfied|dissatisfied",
     r"(?:nobody|no one|none of you) (?:ever )?(?:called|came|replied|answered|responded|helped)",
     r"(?:koi|kisi ne) (?:\S+ ){0,2}(?:nahi|nahin) (?:aaya|kiya|diya|bola)|jh[uo]o?th?",
-    r"(?:खराब|बेकार|घटिया|वाईट) (?:सर्विस|सेवा|अनुभव)|झूठ|खोटं|खोटे",
+    r"(?:खराब|बेकार|घटिया|वाईट) (?:सर्विस|सर्व्हिस|सेवा|अनुभव)|झूठ|खोटं|खोटे",
+    r"(?:va+i+t|vayit) (?:service|seva|anubhav)|(?:nobody|no one) (?:picks?|picked|"
+    r"lifts?|answers?)(?: up)?(?: (?:the|your|my) (?:phones?|calls?))?$",
+    # Not "mi phone uchalat nahi": that is about themselves.
+    r"(?<!mi )(?<!main )(?<!maza )(?<!mera )(?:phone|fon|call)(?: \S+){0,3} "
+    r"(?:uchala?t|uthat[aei]|utha rah\S*) (?:nahi|nahin|nahit)|"
+    r"(?<!main )(?<!mera )(?:phone|fon|call)(?: \S+){0,3} (?:nahi|"
+    r"nahin) (?:uthat[aei]|utha rah\S*|uchala?t)",
+    r"(?:उचलत|उचललं|उचलला) नाही\S*|नहीं (?:उठात\S*|उठाया|उठा रह\S*)",
 )
 
 
@@ -794,6 +812,11 @@ _DISCOUNT: Final = _words(
     r"\d+ ?% (?:off|discount|less|kam)",
     r"kam kar\S*|thoda kam|कम कर\S*|कमी कर\S*|डिस्काउंट|सवलत|छूट",
     r"kam (?:ho|hoga|hogi|hoge)|kam ho sak\S*|kami (?:hoil|hou|hoel|honar)\S*",
+    # "1.5 lakh kar do final": the amount is their own offer.
+    r"(?<!budget )(?:\d+(?:\.\d+)? ?(?:lakhs?|lacs?|k|hazaa?r|thousand|rs|rupees|लाख|हजार)|"
+    r"(?:rs |₹ ?)?\d{4,6}) "
+    r"(?:\S+ )?(?:kar ?do|kar dijiye|kar dya|karun dya|final|last|कर दो|कर दीजिए|करून द्या|फायनल)"
+    r"(?: final| last| na| ji| please)?$",
     r"कम (?:हो|होगा|होगी|होंगे)|कम हो सक\S*|कमी (?:होईल|होइल|होऊ|होणार|होतील)",
 )
 
@@ -824,8 +847,8 @@ _PRICE: Final = _words(
 )
 _FURTHER: Final = _words(
     r"demo|brochures?|catalog(?:ue)?s?|photos?|pictures?|videos?|floor ?plans?|address",
-    r"location|map",
-    r"ब्रोशर|फोटो|पता|पत्ता|लोकेशन|डेमो",
+    r"location|map|files?|pdfs?|details?|info|information|syllabus|mahiti|maahiti|jankari|jaankari",
+    r"ब्रोशर|फोटो|पता|पत्ता|लोकेशन|डेमो|फाईल|फाइल|पीडीएफ|माहिती|जानकारी|डिटेल्स?",
 )
 _OWN_MONEY: Final = _words(
     r"budget|afford|range|under|upto|up to|within|tak|salary|income|bill",
@@ -874,7 +897,8 @@ _EACH: Final = (
 # What a number counts when it isn't money: hours, days, rooms, sizes.
 _COUNTS: Final = (
     r"\s*(?:-|to)?\s*(?:am|pm|a\.m|p\.m|baje|bhk|rk|sq|sqft|km|kw|m|met(?:er|re)s?|mins?|"
-    r"minutes?|hrs?|hours?|days?|weeks?|months?|years?|floors?|towers?|flats?|units?|seats?|people|"
+    r"minutes?|hrs?|hours?|days?|weeks?|months?|years?|floors?|towers?|flats?|units?|seats?|"
+    r"people|"
     r"guests?|students?|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|बजे|वाजता|दिन|"
     r"दिवस|महीने|महिने)(?![a-z\u0900-\u097f])"
 )
@@ -891,8 +915,10 @@ _SPAN: Final = re.compile(
 )
 # "The rent is 900": a bare number beside a word for a price.
 _PRICED: Final = re.compile(
-    r"(?<!\S)(?:prices?|costs?|fees?|rate|rent|emi|charges?|deposit|advance|only|just|keemat|kimat|"
-    r"daam|bhav|कीमत|किंमत|फीस|फी|दाम|भाव|रेट)(?: (?:is|are|of|at|from|about|only|just|hai|है|आहे))*"
+    r"(?<!\S)(?:prices?|costs?|fees?|rate|rent|emi|charges?|deposit|advance|only|just|keemat|"
+    r"kimat|"
+    r"daam|bhav|कीमत|किंमत|फीस|फी|दाम|भाव|रेट)(?: (?:is|are|of|at|from|about|only|just|hai|है|"
+    r"आहे))*"
     rf" (\d{{2,}}(?:\.\d+)?)(?!\d|[:,.]\d)(?!{_COUNTS})"
 )
 _COUNTED: Final = re.compile(_COUNTS)
@@ -1029,7 +1055,8 @@ _HURRIES: Final = _words(
     r"hurry(?: up)?|selling (?:out )?fast|filling fast|offer ends|before it's gone|don't miss",
     r"(?:sirf|fakt|keval) \S+ (?:\S+ )?(?:bache|bacha|bachi|baki|shillak|urle)\S*|jaldi (?:kare|"
     r"karein|kijiye|karo)",
-    r"(?:सिर्फ|फक्त|केवल) \S+ (?:\S+ )?(?:बचे|बचा|बची|बाकी|शिल्लक|उरले)\S*|जल्दी (?:करें|कीजिए|करो)",
+    r"(?:सिर्फ|फक्त|केवल) \S+ (?:\S+ )?(?:बचे|बचा|बची|बाकी|शिल्लक|उरले)\S*|जल्दी (?:करें|कीजिए|"
+    r"करो)",
 )
 _LEFT: Final = _words(r"left|remaining|available|bache|baki|shillak|बचे|बाकी|शिल्लक|उपलब्ध")
 _COUNT_IN: Final = re.compile(r"\d+").findall
@@ -1076,7 +1103,8 @@ _HOUR: Final = (
     r"(?:time|timings?|slots?|schedule|appointment|visit|demo|meeting|call|booking|date|day|hour)"
 )
 _HOUR_H: Final = (
-    r"(?:time|timing|samay|vel|slot|appointment|visit|demo|meeting|call|date|समय|टाइम|टाईम|वेळ|स्लॉट|"
+    r"(?:time|timing|samay|vel|slot|appointment|visit|demo|meeting|call|date|समय|टाइम|टाईम|वेळ|"
+    r"स्लॉट|"
     r"अपॉइंटमेंट|विजिट|व्हिजिट|भेट|डेमो|मीटिंग|कॉल|तारीख)"
 )
 # "Our team will confirm the time": somebody still has to say yes to the hour they named.
@@ -1093,7 +1121,8 @@ _TIME_LEFT_OPEN: Final = re.compile(
     re.IGNORECASE,
 )
 _JOINS: Final = re.compile(
-    r"(?:\s*[,;\u2013\u2014-]|\s+(?:and|but|so|then|aur|ani|aani|lekin|par|pan|और|आणि|व|लेकिन|पण))+"
+    r"(?:\s*[,;\u2013\u2014-]|\s+(?:and|but|so|then|aur|ani|aani|lekin|par|pan|और|आणि|व|लेकिन|"
+    r"पण))+"
     r"\s*$",
     re.IGNORECASE,
 )
@@ -1144,9 +1173,180 @@ def without_time_left_open(text: str) -> str:
     return out if len(out.split()) >= 3 else text
 
 
+# The same as people type it: "team mahiti pathvel", "lavkarach milel", "jald hi bhej di jayegi".
+_NEWS: Final = (
+    r"(?:details?|info|information|m[ae]+hiti|jaa?nkaa?ri|brochures?|catalog(?:ue)?s?|photos?|"
+    r"videos?|"
+    r"pdf|links?|quotation|quote|prices?|rates?|answer|reply|uttar|jawab|माहिती|जानकारी|डिटेल\S*|"
+    r"ब्रोशर|फोटो|व्हिडिओ|वीडियो|लिंक|उत्तर|जवाब|किंमत|कीमत)"
+)
+_SOON: Final = (
+    r"(?:soon|shortly|la[vu]kar(?:a?ch)?|jald(?:i)?(?: hi)?|thody?a vel\S*|thodi der (?:mein|me)|"
+    r"लवकर(?:च)?|जल्द(?:ी)?(?: ही)?|थोड्या वेळात|थोडी देर में)"
+)
+_DO: Final = (
+    r"(?:call|phone|fon|contact|sampark|share|send|forward|reply|update|message|msg|whatsapp|mail|"
+    r"check|confirm|connect)"
+)
+_DO_D: Final = r"(?:कॉल|फोन|संपर्क|सम्पर्क|शेअर|शेयर|सेंड|मेसेज|मैसेज|रिप्लाय|रिप्लाई|अपडेट|चेक|कन्फर्म|कंफर्म|मेल)"
+_WILL_H: Final = (
+    r"(?:y?enge|y?ange|y?ega|y?egi|unga|ungi|oonga|oongi|denge|dega|degi|dunga|dungi|doonga|"
+    r"doongi|"
+    r"di ja\S+gi|diya ja\S+ga|diye ja\S+ge)"
+)
+_WILL_HD: Final = (
+    r"(?:ेंगे|एंगे|एँगे|येंगे|ेगा|ेगी|एगा|एगी|येगा|येगी|ूंगा|ूँगा|ूंगी|ूँगी|ऊंगा|ऊँगा|ऊंगी|ऊँगी|"
+    r"देंगे|देगा|देगी|दूंगा|दूँगा|दूंगी|दूँगी|दी जा\S+गी|दिया जा\S+गा|दिए जा\S+गे)"
+)
+# "Aamhi baghu", "hum dekh lenge", "we will have a look": a wait without an end.
+_WILL_LOOK: Final = _words(
+    r"(?:we|i|they|team|someone|somebody)(?:'ll| will| shall)(?: \S+){0,2}? (?:look (?:at|into)|"
+    r"have a look|take a look|see what)",
+    r"(?:a{1,2}mh?i|mi|team)(?: \S+){0,4} (?:baghu|bagh?to|bagh?te|pahu|tapasu|"
+    r"(?:baghun|check karun) (?:gheu|gheto|ghete))(?! (?:shak|ka|ya))",
+    r"(?:hum|ham|main|mai|team)(?: \S+){0,4} (?:dekhenge|dekhunga|dekhungi|"
+    r"(?:dekh|check kar) (?:lenge|lunga|lungi|leta|lete|leti))",
+    r"(?:आम्ही|मी|टीम)(?: \S+){0,4} (?:बघू|पाहू|तपासू|बघतो|बघते|पाहतो|पाहते|बघून घेऊ)(?! (?:शक|का|या))",
+    r"(?:हम|मैं|टीम)(?: \S+){0,4} (?:देखेंगे|देखूंगा|देखूंगी|देखूँगा|देखूँगी|"
+    r"(?:देख|चेक कर) (?:लेंगे|लूंगा|लूंगी|लूँगा|लूँगी|लेता|लेते|लेती))",
+)
+# "Hum aapki calls check karte hain" says what the work is.
+_THE_WORK: Final = _words(
+    r"(?:hum|ham)(?: \S+){1,5} check karte (?:hain|hai|h)", r"हम(?: \S+){1,5} चेक करते (?:हैं|है)"
+)
+_SOMEBODY_WILL: Final = _words(
+    r"(?:we|i|they|he|she|team|someone|somebody|person|people|manager|executive|expert|colleague|"
+    r"member|teammate|advisor|counsell?or|representative)(?:'ll| will| shall| is going to|"
+    r" are going "
+    r"to)(?: \S+){0,3}? (?:send|share|forward|provide|mail|email|call|ring|phone|contact|reach|"
+    r"connect|write|message|text|tell|let you know|get back|come back|get in touch|be in touch|"
+    r"follow up|update you|give you (?:\S+ ){0,3}?" + _NEWS + r")",
+    r"(?:will|shall) be (?:\S+ )?(?:sent|shared|mailed|emailed|forwarded|provided) (?:to you|"
+    r"with you|"
+    r"here|soon|shortly|by)|you(?:'ll| will) be contacted",
+    rf"you(?:'ll| will) (?:\S+ )?(?:get|receive|hear)(?: \S+){{0,6}} (?:{_SOON}|from (?:us|our|"
+    rf"the))",
+    r"let me (?:send|share|forward|check|find out|ask)",
+    # Marathi in Latin letters.
+    r"(?:pa+th?a*[vw]a?|ka+l[aw]?[vw]a?|sa+ng)(?:e?il|el|til|en|in|nar|naar)",
+    r"(?:pa+th?a*[vw]|ka+l[aw]?[vw]|sa+ng)(?:u|oo)(?! shak)",
+    r"pa+th?a*[vw]a?nyat ye\S+|pa+th?a*[vw]l[aei] jail",
+    rf"{_DO} (?:kar(?:e?il|el|til|en|in|nar|naar)|sadh(?:el|il|til))|{_DO} (?:karu|"
+    rf"sadhu)(?! (?:shak|ka))",
+    r"lih(?:il|el|itil|in|ito|ite|u)(?! shak)",
+    rf"{_NEWS}(?: \S+){{0,3}} (?:de(?:e?il|el|til|nar|naar)|deu(?! shak))",
+    rf"{_SOON}(?: \S+){{0,7}} (?:mil(?:el|til|nar)|ye(?:il|el|til)|de(?:il|el|til))",
+    # Hindi in Latin letters.
+    rf"(?:bh[ae]?j|bh[ie]jwa|likh|bata|batla|pahun?cha|{_DO} k(?:a)?r) ?(?:kar |ke )?{_WILL_H}",
+    rf"{_NEWS}(?: \S+){{0,3}} (?:de )?(?:denge|dega|degi|dunga|dungi)",
+    rf"{_SOON}(?: \S+){{0,7}} (?:mil ?ja\S+|mileg[aie]|milenge|aa ?ja\S+)",
+    # Hindi.
+    rf"(?:भेज|भिजवा|लिख|बता|पहुंचा|पहुँचा|{_DO_D} कर) ?{_WILL_HD}",
+    rf"{_NEWS}(?: \S+){{0,3}} (?:दे )?(?:देंगे|देगा|देगी|दूंगा|दूँगा|दूंगी|दूँगी)",
+    rf"{_SOON}(?: \S+){{0,7}} (?:मिल जा\S+|मिलेग[ाी]|मिलेंगे|आ जा\S+)",
+    # Marathi.
+    r"(?:पाठव|कळव|सांग)(?:ेल|तील|ेन|ीन|णार)|(?:पाठवू|कळवू|सांगू)(?! शक)|"
+    r"पाठव(?:ण्यात ये\S+|ल[ाीे] जाईल)",
+    rf"{_DO_D} (?:कर(?:ेल|तील|ेन|ीन|णार)|साध(?:ेल|तील))|{_DO_D} (?:करू|साधू)(?! (?:शक|का))",
+    r"लिह(?:ील|ेल|ितील|ीन)|लिहू(?! शक)",
+    rf"{_NEWS}(?: \S+){{0,3}} (?:दे(?:ईल|तील|णार)|देऊ(?! शक))",
+    rf"{_SOON}(?: \S+){{0,7}} (?:मिळ(?:ेल|तील|णार)|येईल|येतील)",
+)
+# What people write as often: "pathvun deto", "vicharun sangto", "team aapse baat karegi",
+# "थोड़ी देर में भेजता हूँ", "expect a call from us".
+_PEOPLE: Final = (
+    r"(?:team|teammate|colleague|executive|expert|manager|advisor|counsell?or|someone|somebody|"
+    r"(?:a|another) person|ko[nh]i(?:tari)?|sahkari|pratinidhi|vyakti|insaa?n|manus|"
+    r"टीम|सहकारी|प्रतिनिधी|प्रतिनिधि|व्यक्ती|व्यक्ति|कोणीतरी|कोणी|कोई|इंसान|माणूस)"
+)
+_WAY: Final = (
+    r"(?:call|phone|fon|message|msg|reply|mail|uttar|jawab|कॉल|फोन|मेसेज|मैसेज|रिप्लाय|उत्तर|जवाब)"
+)
+_SENDS_NOW: Final = (
+    r"(?:pa+th?a*[vw]a?t(?:o|e|oy|ey)|bh[ae]?j(?:t[aei]|wat[aei]| ?ra?h[aei]) (?:hu|"
+    r"hun|hoon|hain|hai)|"
+    r"share kar(?:to|te|toy|t[aei] (?:hu|hun|hoon|hain))|पाठव(?:तो|ते|तोय|तेय)|"
+    r"भेज(?:ता|ती|ते| रहा| रही| रहे) (?:हूं|हूँ|हैं))"
+)
+_AS_OFTEN: Final = _words(
+    rf"{_PEOPLE}(?: \S+){{0,3}} (?:will|can) (?:\S+ )?(?:help|guide|assist|explain)",
+    rf"let me (?:get|find|have)|(?:will|shall|\S+'ll) get (?:\S+ )?{_NEWS}",
+    r"expect (?:a|an|the|our) (?:\S+ )?(?:call|message|reply|mail)",
+    r"(?:am|are|i'm|we're|have) (?:asking|asked|telling|told|informing|informed) (?:the|our|my)",
+    # Marathi.
+    r"(?:pa+th?a*[vw]|ka+l[aw]?[vw])u?n (?:de(?:to|te|toy|tey|ti|tat|il|eil|el|nar)|deu(?! shak))",
+    r"vicharu?n (?:sang|ka+l[aw]?[vw]|pa+th?a*[vw]|baghu?n)\S*",
+    r"(?:\S+sh?i|\S*sobat) (?:\S+ )?bol(?:e?l|til|nar|u(?! shak))",
+    rf"{_WAY} (?:ye(?:il|el|eil|nar)|aa ?ja\S+|aa?y?eg[aie]|येईल|येणार|आ जा\S+|आएग[ाी]|आयेग[ाी])",
+    rf"{_NEWS}(?: \S+){{0,3}} (?:ye(?:il|el|eil|nar)|येईल|येणार)",
+    r"(?:पाठवून|कळवून) (?:दे(?:तो|ते|तोय|तात|ईल|तील|णार)|देऊ(?! शक))",
+    r"विचारून (?:सांग|कळव|पाठव|बघून)\S*",
+    r"\S+शी (?:\S+ )?बोल(?:ेल|तील|णार|ू(?! शक))",
+    # Hindi.
+    rf"(?:aapse|apse|tumse) (?:\S+ )?ba+t kar ?{_WILL_H}|(?:आपसे|तुमसे) (?:\S+ )?बात कर ?{_WILL_HD}",
+    r"(?:pooch|puch|poochh|puchh|pata) ?(?:kar|ke|karke) (?:bata|likh|bhej)\S*",
+    r"(?:पूछ|पता) ?(?:कर|के|करके) (?:बता|लिख|भेज)\S*",
+    r"bh[ie]jwa (?:de\S*|raha|rahe|rahi)|भिजवा (?:दे\S*|दूं\S*|दूँ\S*|रह\S*)",
+    # A person who explains, and what is on its way later.
+    rf"{_PEOPLE}(?: \S+){{0,4}} (?:samjha|bata|guide kar|samjhav|समझा|बता|गाइड कर) ?(?:de )?"
+    rf"(?:{_WILL_H}|{_WILL_HD}|degi|dega|denge)",
+    rf"{_PEOPLE}(?: \S+){{0,4}} (?:guide kar(?:e?l|til)|samjav(?:e?l|til)|"
+    rf"samjavu?n sang\S+|समजाव\S+)",
+    rf"{_SOON}(?: \S+){{0,6}} {_SENDS_NOW}",
+)
+# The same for what they get. "On the website you find all details" is a place, no promise.
+_THEY_GET: Final = _words(
+    rf"{_NEWS}(?: \S+){{0,4}} (?:mil(?:el|til|nar)|mil ?ja\S+|mileg[aie]|milenge|मिळ(?:ेल|तील|णार)|"
+    r"मिल जा\S+|मिलेग[ाी]|मिलेंगे)",
+    rf"{_NEWS}(?: \S+){{0,4}} (?:aa ?ja\S+g[aie]|आ जा\S+ग[ाी])",
+)
+_IS_THERE: Final = _words(
+    r"(?:web ?site|brochure|link|pdf|file|video|page|insta\S*|youtube|class|session|"
+    r"course|training|"
+    r"वेबसाइट|वेबसाईट|ब्रोशर|लिंक|पीडीएफ|व्हिडिओ|वीडियो|क्लास|कोर्स) ?(?:var|vr|madh?ye|madhe|par|pe|"
+    r"me|mein|वर|मध्ये|पर|में)|"
+    r"(?:वेबसाइटवर|वेबसाईटवर|ब्रोशरमध्ये|लिंकवर|व्हिडिओमध्ये|क्लासमध्ये|कोर्समध्ये)|"
+    r"(?:on|in) (?:the|our|this) (?:\S+ )?(?:web ?site|brochure|link|pdf|video|page|class|course)"
+)
+# "If you tell us your city we will check": it waits for them.
+_WAITS_FOR_THEM: Final = _words(
+    r"(?:if|once|when|after) (?:you|u)(?: \S+){1,6}",
+    r"agar|agr|jar|अगर|जर|(?:\S+(?:enge|oge|le|las|lyas|lat)|\S+(?:ेंगे|ोगे|ले|लं|ल्यास|लात)) "
+    r"(?:to|toh|tar|तो|तर)",
+    r"^(?:aap|tum|tumhi|आप|तुम|तुम्ही) (?:\S+ ){0,2}\S+(?:enge|oge|ेंगे|ोगे)",
+)
+
+
+# "Tumhi photo pathavu shakta": what they, or we, can do is no promise.
+_CAN: Final = re.compile(r"(?<!\S)\S+(?:u|ू) (?:shak|शक)\S*")
+
+
 def promises(text: str | None) -> bool:
-    """It tells them that somebody will do something: somebody then has to."""
-    return bool(text) and _any(clauses(text or ""), _LATER_BY_SOMEBODY)
+    """It tells them that somebody will do something: somebody then has to. A question ("Shall
+    we call you?") and what waits for them first promise nothing."""
+    for sentence in sentences(text or ""):
+        parts = [_THE_WORK.sub(" ", _CAN.sub(" ", part)) for part in clauses(sentence)]
+        if "?" in sentence or _any(parts, _WAITS_FOR_THEM):
+            continue
+        said = (_LATER_BY_SOMEBODY, _SOMEBODY_WILL, _AS_OFTEN, _WILL_LOOK)
+        if any(_any(parts, one) for one in said):
+            return True
+        if any(_THEY_GET.search(part) and not _IS_THERE.search(part) for part in parts):
+            return True
+    return False
+
+
+_ENDS: Final = re.compile(
+    r"(?<=[.!?\u0964])(?<!\bDr\.)(?<!\bMr\.)(?<!\bMs\.)(?<!\bMrs\.)(?<!\bRs\.)(?<!\bNo\.)"
+    r"(?<!(?<!\w)\d\.)(?=\s)|(?<=\n)",
+    re.IGNORECASE,
+)
+
+
+def sentences(text: str) -> list[str]:
+    """The sentences and the lines of a list, each with what stands around it: joined again they
+    are the same text. A link, "10.30" and "1. First" stay whole."""
+    return [part for part in _ENDS.split(text) if part]
 
 
 # "I'll check and write to you here", "we'll call you", "price bhejta hu": they are told to wait
@@ -1163,18 +1363,21 @@ _WILL: Final = (
 _DOES: Final = r"(?:check|pata|confirm|reply|update|message|msg|call|phone|contact|share)"
 _DOES_D: Final = r"(?:चेक|पता|कन्फर्म|कंफर्म|अपडेट|मैसेज|कॉल|फोन|संपर्क|शेयर)"
 _COMES_BACK: Final = _words(
-    rf"(?:{_WILL}|ill|let me|going to|gonna)(?! (?:you|u|not|never)(?!\S)) (?:\S+ ){{0,3}}?{_BACK}",
+    rf"(?:{_WILL}|ill|let me|going to|gonna)(?! (?:you|u|not|"
+    rf"never)(?!\S)) (?:\S+ ){{0,3}}?{_BACK}",
     r"(?:get|getting|come|coming) back to (?:you|u)|revert (?:back|soon|shortly|to (?:you|u))",
     r"(?:am|are|is|i'm|we're|just) (?:checking|looking into|finding out|asking)",
     r"^(?:(?:ok|please|pls|wait|just) )*checking$",
     r"(?:give|allow) (?:me|us) (?:\S+ )?(?:moment|minutes?|mins?|hours?|time|while|day)",
     r"^(?:just |only |bas )?(?:one|1|a|ek) (?:moment|minute|minit|min|sec|second)"
     r"(?: please| pls)?$",
-    r"^(?:\d{1,2}|ek|do|don|paanch) (?:moment|minutes?|minit|mins?|sec|seconds?) (?:please|pls|plz|"
+    r"^(?:\d{1,2}|ek|do|don|paanch) (?:moment|minutes?|minit|mins?|sec|seconds?) (?:please|pls|"
+    r"plz|"
     r"wait|ruko|rukiye|dijiye|do|dya|thamba)$",
     r"(?:b[ah]?ta|likh|puch|poochh?|dekh|bol)\S* (?:hu|hun|hoon|hain|he|h)",
     r"bh[ae]?j(?:t[aei]| ?ra?h[aei]) (?:hu|hun|hoon|hain|hai|he|h)",
-    r"(?:b[ah]?ta|likh|puch|poochh?|dekh|bol|bh[ae]?j)(?:y?enge|y?ange|unga|ungi|oonga|dunga|dungi|"
+    r"(?:b[ah]?ta|likh|puch|poochh?|dekh|bol|bh[ae]?j)(?:y?enge|y?ange|unga|ungi|oonga|dunga|"
+    r"dungi|"
     r"denge|y?ega|y?egi)",
     rf"(?:b[ah]?ta|likh|puch|poochh?|dekh|bol|bh[ae]?j|{_DOES} k(?:ar|r))"
     r"(?:ke|kar)? (?:denge|dunga|dungi|doonga|dega|degi|deta|dete|deti)",
@@ -1185,7 +1388,8 @@ _COMES_BACK: Final = _words(
     rf"{_DOES} kar(?:to|te|toy|tey|u|in|tat|til|el)",
     r"^(?:बस )?(?:एक|1) (?:मिनट|मिनिट)$",
     r"^(?:\d{1,2}|एक|दो|दोन|पांच|पाच) (?:मिनट|मिनिट|मिनिटे|मिनिटं) (?:रुकिए|दीजिए|द्या|थांबा)$",
-    r"(?:लिख|बता|देख|पूछ|बोल|भेज)(?:ते हैं|ता (?:हूं|हूँ)|ती (?:हूं|हूँ)|ेंगे|एंगे|येंगे|ेगी|ेगा|एगी|एगा|ूंगा|"
+    r"(?:लिख|बता|देख|पूछ|बोल|भेज)(?:ते हैं|ता (?:हूं|हूँ)|ती (?:हूं|हूँ)|ेंगे|एंगे|येंगे|ेगी|"
+    r"ेगा|एगी|एगा|ूंगा|"
     r"ूंगी|ूँगा|ूँगी|ऊंगा|ऊंगी|ऊँगा|ऊँगी)",
     rf"(?:लिख|बता|देख|पूछ|बोल|भेज|{_DOES_D} कर)(?:कर|के)? (?:देंगे|दूंगा|दूंगी|"
     r"दूँगा|दूँगी|देगी|देगा|देते|देता|देती)",

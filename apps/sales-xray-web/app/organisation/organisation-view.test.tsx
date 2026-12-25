@@ -1444,7 +1444,7 @@ it.each(["owner", "admin"])(
     } else {
       expect(button("Save domains")).toBeUndefined();
       expect(domainInput).toBeNull();
-      expect(host.textContent).toContain("Only the owner can change domains.");
+      expect(host.textContent).toContain("Only an owner can change domains.");
     }
     await editCompanyName("  Fictional Renamed Studio  ");
     await saveDetails();
@@ -1630,6 +1630,28 @@ it("makes someone the owner only after the organisation's name is typed", async 
   expect(makeOwner().disabled).toBe(true);
   await typeOrganisationName("  authority   closers ");
   expect(makeOwner().disabled).toBe(false);
+});
+
+it("opens the owner's own screen where a company can have several", async () => {
+  routes["/v1/organisation/owners"] = {
+    owners: [{ person_id: ownerId, name: "Owner", you: true, since: null }],
+    can_add: true,
+    can_step_down: false,
+    why_not: "only_owner",
+  };
+  const assign = vi
+    .spyOn(window.location, "assign")
+    .mockImplementation(() => undefined);
+  await render();
+  await click("Members");
+  await pick("Dipak", "Make owner");
+  await vi.waitFor(() =>
+    expect(assign).toHaveBeenCalledWith(
+      `/organisation/team?do=owner&who=${memberId}`,
+    ),
+  );
+  expect(host.querySelector("dialog[open]")).toBeNull();
+  assign.mockRestore();
 });
 
 it("uses the shared measured display name in People rows without rewriting identity", async () => {

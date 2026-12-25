@@ -33,6 +33,9 @@ beforeEach(() => {
   vi.stubGlobal(
     "fetch",
     vi.fn((path: string, init?: RequestInit) => {
+      // With nothing to ask here, Home asks for the AI's own card.
+      if (path.includes("/ai-replies/training/card"))
+        return Promise.resolve(new Response(JSON.stringify(NONE)));
       asked.push(`${init?.method} ${path.split("/company-profile")[1]}`);
       return new Promise<Response>((resolve) => {
         answer = (body, status = 200) =>

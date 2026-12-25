@@ -238,7 +238,7 @@ class CheckoutService:
         if not can(membership.role, "billing.view") or (
             write and not can(membership.role, "billing.pay")
         ):
-            raise BillingForbidden("Only the organisation owner can manage its billing.")
+            raise BillingForbidden("Only an owner or Finance can manage billing.")
         account = await ledger.organisation_account(tenant_id=caller.tenant_id, create=True)
         return ResolvedAccount(
             account,
@@ -360,6 +360,12 @@ class CheckoutService:
     ) -> CheckoutView:
         now = _utc(self.clock())
         resolved = await self.resolve_account(database, caller, command.account, write=True)
+        # One checkout per account at a time: two people of one organisation can pay for it.
+        await database.execute(
+            select(BillingAccount.id)
+            .where(BillingAccount.id == resolved.account.id)
+            .with_for_update()
+        )
         replay = await self._replay(
             database, resolved.account, "checkout", command.idempotency_key, command.body_sha256
         )
@@ -821,7 +827,7 @@ class CheckoutService:
             raise SubscriptionNotFound("That subscription does not exist.")
         if not resolved.can_write:
             # A reader (an organisation admin) knows the id; the refusal is the role.
-            raise BillingForbidden("Only the organisation owner can manage its billing.")
+            raise BillingForbidden("Only an owner or Finance can manage billing.")
         body_sha256 = self.digest("cancel", str(subscription_id), reason or "")
         replay = await self._replay(
             database, resolved.account, "cancel", idempotency_key, body_sha256

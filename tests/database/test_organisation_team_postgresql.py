@@ -388,7 +388,7 @@ def test_http_finance_reads_only_itself_and_admin_changes_roles(postgres_harness
                     headers=headers("admin", uuid4()),
                 )
                 assert refused.status_code == 403, refused.text
-                assert "Only the owner" in refused.text
+                assert "Only an owner" in refused.text
                 listed = await client.get(
                     "/v1/organisation/members/expired-invites", headers=headers("admin")
                 )

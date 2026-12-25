@@ -236,9 +236,9 @@ _OFFER: Final[dict[What, dict[Tongue, str]]] = {
     "survey": {
         "en": "Shall we come and have a look? {times}?",
         "hi": "क्या हमारी टीम आकर देख ले? {times}?",
-        "mr": "आमची टीम येऊन पाहू का? {times}?",
+        "mr": "आमची टीम येऊन पाहील, चालेल का? {times}?",
         "hinglish": "Kya hamari team aakar dekh le? {times}?",
-        "minglish": "Aamchi team yeun baghu ka? {times}?",
+        "minglish": "Aamchi team yeun baghel, chalel ka? {times}?",
     },
     "demo": {
         "en": "Shall we show you a demo? {times}?",
