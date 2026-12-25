@@ -1,0 +1,86 @@
+/* The strip of founders-brain-link.module.css, in the app's green, with the
+   small model on it. */
+.frame {
+  position: relative;
+}
+
+/* The card's place, before the app has started. */
+.asks {
+  display: none;
+}
+
+:global(html[data-home-asks]) .asks {
+  display: contents;
+}
+
+/* As tall as its picture, also with larger text. */
+.low.low {
+  min-height: 76px;
+}
+
+/* Named twice: it must win over the strip's own rules, whichever sheet loads
+   last. */
+.strip.strip {
+  --tone: var(--lx-home-emerald);
+
+  grid-template-columns: 76px minmax(0, 1fr) auto;
+  padding: 6px 44px 6px 8px;
+}
+
+@supports (color: oklch(from white 0.5 c h)) {
+  .strip.strip {
+    --body: oklch(from var(--lx-home-emerald) 0.45 0.09 h);
+    --lit: oklch(from var(--lx-home-emerald) 0.55 0.1 h);
+    --low: oklch(from var(--lx-home-emerald) 0.38 0.08 h);
+    --hot: oklch(from var(--lx-home-emerald) 0.7 0.12 h);
+  }
+}
+
+.picture {
+  width: 76px;
+  height: 60px;
+  background: url("/welcome/model/card-light.webp") center / contain no-repeat;
+}
+
+:global(:root[data-theme="dark"]) .picture {
+  background-image: url("/welcome/model/card-dark.webp");
+}
+
+.ask {
+  min-width: 0;
+  font-size: min(var(--sx-text-md), 18px);
+  font-weight: 750;
+  letter-spacing: -0.012em;
+  line-height: var(--sx-leading-20);
+  text-shadow: 0 1px 2px color-mix(in oklab, black 24%, transparent);
+  text-wrap: balance;
+}
+
+.go {
+  display: grid;
+  place-items: center;
+}
+
+/* A 44 px tap around a small cross. */
+.later {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  right: 0;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 20px;
+  background: none;
+  color: color-mix(in oklab, white 82%, transparent);
+  cursor: pointer;
+  place-items: center;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.later:focus-visible {
+  outline: 2px solid white;
+  outline-offset: -6px;
+}

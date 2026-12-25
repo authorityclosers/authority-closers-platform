@@ -239,6 +239,25 @@ it("sends only what was changed, on the revision it read", async () => {
   expect(onClose).toHaveBeenCalledTimes(1);
 });
 
+it("saves other changes beside a sale that is bigger than this form takes", async () => {
+  settings.read.mockResolvedValue({ ...SAVED, typical_deal: 250_000_000 });
+  await act(async () =>
+    root.render(<LeakageSettingsSheet open onClose={vi.fn()} />),
+  );
+  await until(
+    () => !feature("leakage_settings_sheet")?.querySelector("[inert]"),
+  );
+  await press(
+    [
+      ...document.querySelectorAll<HTMLButtonElement>(
+        '[data-sx-feature="leakage_settings_outcome_days"]',
+      ),
+    ].find((item) => item.textContent === "30")!,
+  );
+  await press(feature("leakage_settings_save"));
+  expect(settings.save).toHaveBeenCalledWith(3, { outcome_days: 30 });
+});
+
 it("keeps a person's changes when somebody saved first, on the new revision", async () => {
   settings.save.mockRejectedValueOnce(
     new LeadsError("Someone changed these settings. Try again.", 409),

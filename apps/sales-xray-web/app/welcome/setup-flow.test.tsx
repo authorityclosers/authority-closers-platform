@@ -221,6 +221,10 @@ async function type(selector: string, value: string) {
   });
 }
 
+/** The phone apps keep these questions; the website asks what a business sells
+ *  in its own way (company/company-flow.test.tsx). */
+const inThePhoneApp = () => vi.stubGlobal("SXPhone", {});
+
 const heading = () => host.querySelector("h1")?.textContent;
 const progress = () =>
   host.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow");
@@ -281,6 +285,7 @@ it("turns a role choice into the job title it saves", () => {
 });
 
 it("sets up a business one question at a time, then adds the first lead", async () => {
+  inThePhoneApp();
   const assign = vi
     .spyOn(window.location, "assign")
     .mockImplementation(() => undefined);
@@ -367,6 +372,7 @@ it("sets up a business one question at a time, then adds the first lead", async 
 
 /** A new business at its invite step. */
 async function atTheTeamStep() {
+  inThePhoneApp();
   await act(async () => root.render(<SetupFlow />));
   await settle();
   await press("For my business");
@@ -547,6 +553,7 @@ it("leads someone who joined only to what their role may open", async () => {
 });
 
 it("takes a double tap as one answer, never as the next question's too", async () => {
+  inThePhoneApp();
   await act(async () => root.render(<SetupFlow />));
   await settle();
   const second = [...host.querySelectorAll("button")].find((button) =>

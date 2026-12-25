@@ -1,0 +1,61 @@
+/* The model fills the space its screen gives it; without a height of its own
+   it keeps the picture's shape, so nothing moves when the picture comes. */
+.world {
+  position: relative;
+  width: 100%;
+  min-height: 0;
+  aspect-ratio: 360 / 310;
+  pointer-events: none;
+}
+
+.world > canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  animation: modelIn 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.still {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.still[data-resting] {
+  /* It goes when the live scene over it is fully there. */
+  opacity: 0;
+  transition: opacity 1ms linear 300ms;
+}
+
+.picture {
+  opacity: 0;
+}
+
+.picture[data-here] {
+  opacity: 1;
+  transition: opacity 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.words {
+  font-weight: 800;
+  text-anchor: middle;
+}
+
+@keyframes modelIn {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .world > canvas {
+    animation: none;
+  }
+
+  .still[data-resting],
+  .picture[data-here] {
+    transition: none;
+  }
+}

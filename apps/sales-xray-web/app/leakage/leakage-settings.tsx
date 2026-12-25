@@ -217,7 +217,8 @@ export function LeakageSettingsSheet({
   const typed =
     sale ?? (now.typical_deal ? GROUPED.format(now.typical_deal) : "");
   const amount = typed.trim() === "" ? 0 : amountOf(typed);
-  const wrong = amount === null || amount > MOST_A_SALE;
+  // A bigger sale saved elsewhere (in the set-up, on Home) is not wrong here.
+  const wrong = sale !== null && (amount === null || amount > MOST_A_SALE);
   const change = saved
     ? changedOnly(saved, {
         ...draft,

@@ -1,0 +1,2129 @@
+{
+  "version": "2026-12-25.2",
+  "first": [
+    "property",
+    "coaching",
+    "insurance",
+    "loans",
+    "solar",
+    "software",
+    "agency",
+    "clinic",
+    "b2b_supply"
+  ],
+  "trades": [
+    {
+      "id": "property",
+      "tile": "Property",
+      "name": "Property",
+      "icon": "building",
+      "scene": "property",
+      "template": "real_estate",
+      "search": [
+        "real estate",
+        "flat",
+        "plot",
+        "builder",
+        "broker",
+        "makaan",
+        "ghar",
+        "jamin",
+        "zameen",
+        "makan",
+        "zamin",
+        "jameen",
+        "apartment"
+      ],
+      "hear": [
+        "bungalow",
+        "flats",
+        "plots",
+        "properties",
+        "property",
+        "villa",
+        "घर",
+        "घरे",
+        "जमीन",
+        "प्रॉपर्टी",
+        "प्लॉट",
+        "फ्लॅट",
+        "फ्लॅट्स",
+        "फ्लैट",
+        "फ्लैट्स",
+        "बिल्डर",
+        "ब्रोकर",
+        "मकान"
+      ],
+      "stages": [
+        {
+          "key": "new",
+          "label": "New enquiry",
+          "milestone": "lead"
+        },
+        {
+          "key": "not_connected",
+          "label": "Not connected",
+          "milestone": "unreachable"
+        },
+        {
+          "key": "contacted",
+          "label": "Contacted",
+          "milestone": "contacted"
+        },
+        {
+          "key": "site_visit_booked",
+          "label": "Site visit booked",
+          "milestone": "appointment_booked"
+        },
+        {
+          "key": "site_visit_done",
+          "label": "Site visit done",
+          "milestone": "appointment_done"
+        },
+        {
+          "key": "negotiation",
+          "label": "Negotiation",
+          "milestone": "negotiation"
+        },
+        {
+          "key": "booked",
+          "label": "Booked",
+          "milestone": "won"
+        },
+        {
+          "key": "lost",
+          "label": "Lost",
+          "milestone": "lost"
+        }
+      ],
+      "good_call": "site_visit_booked",
+      "after_call": {
+        "ask": "What budget did they say?",
+        "said": "budget"
+      },
+      "sale": {
+        "ask": "What does one property sell for?",
+        "money": "price",
+        "counts": ["once"],
+        "unit": "lakh"
+      },
+      "branches": [
+        {
+          "id": "builder",
+          "label": "Builder",
+          "hear": ["build", "builder", "developer", "बिल्डर"],
+          "sale": {
+            "ask": "What does one flat sell for?",
+            "money": "price"
+          }
+        },
+        {
+          "id": "broker",
+          "label": "Broker",
+          "hear": ["broker", "agent", "brokerage", "dalal", "ब्रोकर", "दलाल"],
+          "sale": {
+            "ask": "What do you earn on one sale?",
+            "money": "earning"
+          }
+        },
+        {
+          "id": "rentals",
+          "label": "Rentals",
+          "hear": ["rent", "rental", "भाड़े", "भाडे", "किराया", "किराए"],
+          "sale": {
+            "ask": "What do you earn on one rental?",
+            "money": "earning",
+            "unit": null
+          },
+          "stage_words": {
+            "booked": "Rented out"
+          },
+          "after_call": {
+            "ask": "What rent can they pay?",
+            "said": "budget"
+          }
+        },
+        {
+          "id": "plots",
+          "label": "Plots",
+          "hear": ["plot", "प्लॉट"],
+          "sale": {
+            "ask": "What do you earn on one plot?",
+            "money": "earning"
+          }
+        }
+      ]
+    },
+    {
+      "id": "coaching",
+      "tile": "Coaching",
+      "name": "Coaching & courses",
+      "icon": "cap",
+      "scene": "coaching",
+      "template": "education",
+      "search": [
+        "classes",
+        "tuition",
+        "course",
+        "institute",
+        "neet",
+        "upsc",
+        "study abroad",
+        "shikshan",
+        "kaksha",
+        "shikavani",
+        "shikavni",
+        "shiksha",
+        "tution",
+        "mpsc",
+        "jee"
+      ],
+      "hear": [
+        "coaching",
+        "courses",
+        "students",
+        "tuitions",
+        "कोचिंग",
+        "कोर्स",
+        "क्लास",
+        "क्लासेस",
+        "ट्यूशन",
+        "शिकवणी"
+      ],
+      "stages": [
+        {
+          "key": "new",
+          "label": "New enquiry",
+          "milestone": "lead"
+        },
+        {
+          "key": "not_connected",
+          "label": "Not connected",
+          "milestone": "unreachable"
+        },
+        {
+          "key": "counselled",
+          "label": "Counselled",
+          "milestone": "contacted"
+        },
+        {
+          "key": "demo_booked",
+          "label": "Demo class booked",
+          "milestone": "appointment_booked"
+        },
+        {
+          "key": "demo_attended",
+          "label": "Demo attended",
+          "milestone": "appointment_done"
+        },
+        {
+          "key": "application",
+          "label": "Application started",
+          "milestone": "application"
+        },
+        {
+          "key": "enrolled",
+          "label": "Enrolled",
+          "milestone": "won"
+        },
+        {
+          "key": "lost",
+          "label": "Lost",
+          "milestone": "lost"
+        }
+      ],
+      "good_call": "demo_booked",
+      "after_call": {
+        "ask": "Which fee did you tell them?",
+        "said": "quoted"
+      },
+      "sale": {
+        "ask": "What does one course cost?",
+        "money": "price",
+        "counts": ["once", "month"],
+        "unit": null
+      },
+      "branches": [
+        {
+          "id": "school",
+          "label": "School tuition",
+          "hear": ["school", "tuition", "शाळा", "स्कूल", "शिकवणी"],
+          "sale": {
+            "ask": "What is one student’s fee?",
+            "money": "price"
+          }
+        },
+        {
+          "id": "entrance",
+          "label": "Entrance exams",
+          "hear": ["entrance", "neet", "jee"],
+          "sale": {
+            "ask": "What does one exam course cost?",
+            "money": "price"
+          }
+        },
+        {
+          "id": "jobs",
+          "label": "Job exams",
+          "hear": ["upsc", "mpsc", "ssc", "bank exam"],
+          "sale": {
+            "ask": "What does one job exam course cost?",
+            "money": "price"
+          }
+        },
+        {
+          "id": "skills",
+          "label": "Skills",
+          "hear": ["skill"],
+          "sale": {
+            "ask": "What does one course cost?",
+            "money": "price"
+          }
+        },
+        {
+          "id": "abroad",
+          "label": "Study abroad",
+          "hear": ["abroad", "overseas", "परदेश", "विदेश"],
+          "sale": {
+            "ask": "What do you earn on one student?",
+            "money": "earning"
+          },
+          "stage_words": {
+            "demo_booked": "Meeting booked",
+            "demo_attended": "Meeting done",
+            "enrolled": "Admission confirmed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "insurance",
+      "tile": "Insurance",
+      "name": "Insurance",
+      "icon": "shield",
+      "scene": "insurance",
+      "template": "insurance",
+      "search": ["lic", "mediclaim", "policy", "bima", "vima", "beema"],
+      "hear": ["insurance", "policies", "पॉलिसी", "बीमा", "विमा"],
+      "stages": [
+        {
+          "key": "new",
+          "label": "New enquiry",
+          "milestone": "lead"
+        },
+        {
+          "key": "not_connected",
+          "label": "Not connected",
+          "milestone": "unreachable"
+        },
+        {
+          "key": "needs_understood",
+          "label": "Needs understood",
+          "milestone": "contacted"
+        },
+        {
+          "key": "quote_shared",
+          "label": "Quote shared",
+          "milestone": "proposal"
+        },
+        {
+          "key": "documents",
+          "label": "Documents collected",
+          "milestone": "application"
+        },
+        {
+          "key": "checks",
+          "label": "Checks going on",
+          "milestone": "application"
+        },
+        {
+          "key": "policy_issued",
+          "label": "Policy issued",
+          "milestone": "won"
+        },
+        {
+          "key": "lost",
+          "label": "Lost",
+          "milestone": "lost"
+        }
+      ],
+      "good_call": "quote_shared",
+      "after_call": {
+        "ask": "Which premium did you quote?",
+        "said": "quoted"
+      },
+      "sale": {
+        "ask": "What do you earn on one policy?",
+        "money": "earning",
+        "counts": ["once", "year"],
+        "unit": null
+      },
+      "branches": [
+        {
+          "id": "life",
+          "label": "Life",
+          "hear": ["life", "जीवन"],
+          "sale": {
+            "ask": "What do you earn on one life policy?",
+            "money": "earning"
+          }
+        },
+        {
+          "id": "health",
+          "label": "Health",
+          "hear": ["health", "mediclaim", "आरोग्य", "स्वास्थ्य"],
+          "sale": {
+            "ask": "What do you earn on one health policy?",
+            "money": "earning"
+          }
+        },
+        {
+          "id": "motor",
+          "label": "Motor",
+          "hear": ["motor", "car", "vehicle", "मोटर"],
+          "sale": {
+            "ask": "What do you earn on one motor policy?",
+            "money": "earning"
+          }
+        },
+        {
+          "id": "business",
+          "label": "Business",
+          "hear": ["business", "व्यवसाय"],
+          "sale": {
+            "ask": "What do you earn on one business policy?",
+            "money": "earning"
+          }
+        }
+      ]
+    },
+    {
+      "id": "loans",
+      "tile": "Loans",
+      "name": "Loans",
+      "icon": "bank",
+      "scene": "loans",
+      "template": "loans",
+      "search": [
+        "loan",
+        "dsa",
+        "home loan",
+        "karz",
+        "finance",
+        "udhaar",
+        "karja",
+        "udhar"
+      ],
+      "hear": ["home loans", "loans", "कर्ज", "कर्ज़", "लोन"],
+      "stages": [
+        {
+          "key": "new",
+          "label": "New enquiry",
+          "milestone": "lead"
+        },
+        {
+          "key": "not_connected",
+          "label": "Not connected",
+          "milestone": "unreachable"
+        },
+        {
+          "key": "contacted",
+          "label": "Contacted",
+          "milestone": "contacted"
+        },
+        {
+          "key": "eligible",
+          "label": "Eligible",
+          "milestone": "qualified"
+        },
+        {
+          "key": "documents",
+          "label": "Documents collected",
+          "milestone": "application"
+        },
+        {
+          "key": "sent_to_lender",
+          "label": "Sent to lender",
+          "milestone": "application"
+        },
+        {
+          "key": "sanctioned",
+          "label": "Sanctioned",
+          "milestone": "negotiation"
+        },
+        {
+          "key": "disbursed",
+          "label": "Disbursed",
+          "milestone": "won"
+        },
+        {
+          "key": "lost",
+          "label": "Lost",
+          "milestone": "lost"
+        }
+      ],
+      "good_call": "documents",
+      "after_call": {
+        "ask": "How much do they need?",
+        "said": "budget"
+      },
+      "sale": {
+        "ask": "What do you earn on one loan?",
+        "money": "earning",
+        "counts": ["once"],
+        "unit": null
+      },
+      "branches": [
+        {
+          "id": "home",
+          "label": "Home",
+          "hear": ["home", "housing", "होम", "घर"],
+          "sale": {
+            "ask": "What do you earn on one home loan?",
+            "money": "earning"
+          }
+        },
+        {
+          "id": "personal",
+          "label": "Personal",
+          "hear": ["personal", "पर्सनल"],
+          "sale": {
+            "ask": "What do you earn on one personal loan?",
+            "money": "earning"
+          }
+        },
+        {
+          "id": "business",
+          "label": "Business",
+          "hear": ["business", "msme", "बिझनेस", "बिजनेस"],
+          "sale": {
+            "ask": "What do you earn on one business loan?",
+            "money": "earning"
+          }
+        },
+        {
+          "id": "vehicle",
+          "label": "Vehicle",
+          "hear": ["vehicle", "car", "गाडी", "गाड़ी"],
+          "sale": {
+            "ask": "What do you earn on one vehicle loan?",
+            "money": "earning"
+          }
+        },
+        {
+          "id": "lender",
+          "label": "We lend ourselves",
+          "hear": ["nbfc", "we lend"],
+          "sale": {
+            "ask": "What interest do you earn on one loan?",
+            "money": "earning"
+          },
+          "stages_off": ["sent_to_lender"]
+        }
+      ]
+    },
+    {
+      "id": "solar",
+      "tile": "Solar",
+      "name": "Solar",
+      "icon": "sun",
+      "scene": "solar",
+      "template": "home_services",
+      "search": ["solar", "panel", "rooftop", "surya", "saur"],
+      "hear": ["solar panel", "solar panels", "solar system", "सोलर", "सौर"],
+      "stages": [
+        {
+          "key": "new",
+          "label": "New enquiry",
+          "milestone": "lead"
+        },
+        {
+          "key": "not_connected",
+          "label": "Not connected",
+          "milestone": "unreachable"
+        },
+        {
+          "key": "contacted",
+          "label": "Contacted",
+          "milestone": "contacted"
+        },
+        {
+          "key": "survey_booked",
+          "label": "Site survey booked",
+          "milestone": "appointment_booked"
+        },
+        {
+          "key": "survey_done",
+          "label": "Survey done",
+          "milestone": "appointment_done"
+        },
+        {
+          "key": "quote_sent",
+          "label": "Quote sent",
+          "milestone": "proposal"
+        },
+        {
+          "key": "order_confirmed",
+          "label": "Order confirmed",
+          "milestone": "won"
+        },
+        {
+          "key": "lost",
+          "label": "Lost",
+          "milestone": "lost"
+        }
+      ],
+      "good_call": "survey_booked",
+      "after_call": {
+        "ask": "Which price did you tell them?",
+        "said": "quoted"
+      },
+      "sale": {
+        "ask": "What does one solar system cost?",
+        "money": "price",
+        "counts": ["once"],
+        "unit": "lakh"
+      },
+      "branches": [
+        {
+          "id": "home",
+          "label": "Homes",
+          "hear": ["home", "homes", "house", "houses", "घर", "घरे"],
+          "sale": {
+            "ask": "What does one home system cost?",
+            "money": "price"
+          }
+        },
+        {
+          "id": "business",
+          "label": "Business",
+          "hear": ["factories", "commercial", "industrial"],
+          "sale": {
+            "ask": "What does one business system cost?",
+            "money": "price"
+          }
+        },
+        {
+          "id": "both",
+          "label": "Both",
+          "hear": [],
+          "sale": {
+            "ask": "What does one solar system cost?",
+            "money": "price"
+          }
+        },
+        {
+          "id": "maker",
+          "label": "We make panels",
+          "hear": ["we make", "manufacture"],
+          "sale": {
+            "ask": "What is one usual order worth?",
+            "money": "price"
+          },
+          "stage_words": {
+            "survey_booked": "Meeting booked",
+            "survey_done": "Meeting done"
+          }
+        }
+      ]
+    },
+    {
+      "id": "software",
+      "tile": "Software",
+      "name": "Software",
+      "icon": "screen",
+      "scene": "software",
+      "template": "software",
+      "search": ["saas", "app", "website", "erp", "crm", "it company"],
+      "hear": [
+        "apps",
+        "software",
+        "websites",
+        "वेबसाइट",
+        "सॉफ्टवेअर",
+        "सॉफ्टवेयर"
+      ],
+      "stages": [
+        {
+          "key": "new",
+          "label": "New lead",
+          "milestone": "lead"
+        },
+        {
+          "key": "not_connected",
+          "label": "Not connected",
+          "milestone": "unreachable"
+        },
+        {
+          "key": "contacted",
+          "label": "Contacted",
+          "milestone": "contacted"
+        },
+        {
+          "key": "demo_booked",
+          "label": "Demo booked",
+          "milestone": "appointment_booked"
+        },
+        {
+          "key": "demo_done",
+          "label": "Demo done",
+          "milestone": "appointment_done"
+        },
+        {
+          "key": "proposal_sent",
+          "label": "Proposal sent",
+          "milestone": "proposal"
+        },
+        {
+          "key": "won",
+          "label": "Signed",
+          "milestone": "won"
+        },
+        {
+          "key": "lost",
+          "label": "Lost",
+          "milestone": "lost"
+        }
+      ],
+      "good_call": "demo_booked",
+      "after_call": {
+        "ask": "Which price did you tell them?",
+        "said": "quoted"
+      },
+      "sale": {
+        "ask": "What does one customer pay?",
+        "money": "price",
+        "counts": ["once", "month", "year"],
+        "unit": null
+      },
+      "branches": [
+        {
+          "id": "product",
+          "label": "Own product",
+          "hear": ["product", "saas"],
+          "sale": {
+            "ask": "What does one customer pay?",
+            "money": "price"
+          }
+        },
+        {
+          "id": "project",
+          "label": "Made to order",
+          "hear": ["project", "projects", "custom", "made to order"],
+          "sale": {
+            "ask": "What does one project cost?",
+            "money": "price"
+          },
+          "stage_words": {
+            "demo_booked": "Meeting booked",
+            "demo_done": "Meeting done"
+          }
+        },
+        {
+          "id": "both",
+          "label": "Both",
+          "hear": [],
+          "sale": {
+            "ask": "What is one usual sale worth?",
+            "money": "price"
+          }
+        }
+      ]
+    },
+    {
+      "id": "agency",
+      "tile": "Marketing",
+      "name": "Agency & marketing",
+      "icon": "megaphone",
+      "scene": "agency",
+      "template": "b2b_services",
+      "search": [
+        "digital marketing",
+        "ads",
+        "branding",
+        "design",
+        "consulting",
+        "jahirat",
+        "vigyapan"
+      ],
+      "hear": [
+        "advertising",
+        "agency",
+        "marketing",
+        "जाहिरात",
+        "मार्केटिंग",
+        "विज्ञापन"
+      ],
+      "stages": [
+        {
+          "key": "new",
+          "label": "New lead",
+          "milestone": "lead"
+        },
+        {
+          "key": "not_connected",
+          "label": "Not connected",
+          "milestone": "unreachable"
+        },
+        {
+          "key": "discovery_call",
+          "label": "Discovery call",
+          "milestone": "contacted"
+        },
+        {
+          "key": "qualified",
+          "label": "Qualified",
+          "milestone": "qualified"
+        },
+        {
+          "key": "meeting_booked",
+          "label": "Meeting booked",
+          "milestone": "appointment_booked"
+        },
+        {
+          "key": "proposal_sent",
+          "label": "Proposal sent",
+          "milestone": "proposal"
+        },
+        {
+          "key": "negotiation",
+          "label": "Negotiation",
+          "milestone": "negotiation"
+        },
+        {
+          "key": "won",
+          "label": "Won",
+          "milestone": "won"
+        },
+        {
+          "key": "lost",
+          "label": "Lost",
+          "milestone": "lost"
+        }
+      ],
+      "good_call": "meeting_booked",
+      "after_call": {
+        "ask": "What fee did you talk about?",
+        "said": "quoted"
+      },
+      "sale": {
+        "ask": "What does one client pay?",
+        "money": "price",
+        "counts": ["once", "month"],
+        "unit": null
+      },
+      "branches": [
+        {
+          "id": "marketing",
+          "label": "Marketing",
+          "hear": ["marketing", "ads", "मार्केटिंग"],
+          "sale": {
+            "ask": "What does one client pay you?",
+            "money": "price"
+          }
+        },
+        {
+          "id": "design",
+          "label": "Design",
+          "hear": ["design", "branding"],
+          "sale": {
+            "ask": "What does one design project cost?",
+            "money": "price"
+          }
+        },
+        {
+          "id": "consulting",
+          "label": "Consulting",
+          "hear": ["consulting", "consultant"],
+          "sale": {
+            "ask": "What does one consulting project cost?",
+            "money": "price"
+          }
+        }
+      ]
+    },
+    {
+      "id": "clinic",
+      "tile": "Clinic",
+      "name": "Clinic & hospital",
+      "icon": "heart",
+      "scene": "clinic",
+      "template": "clinic",
+      "search": [
+        "doctor",
+        "dental",
+        "skin",
+        "hair",
+        "ivf",
+        "eye",
+        "davakhana",
+        "hospital",
+        "dawakhana"
+      ],
+      "hear": [
+        "clinic",
+        "dentist",
+        "patients",
+        "treatment",
+        "क्लिनिक",
+        "डॉक्टर",
+        "दवाखाना",
+        "हॉस्पिटल"
+      ],
+      "stages": [
+        {
+          "key": "new",
+          "label": "New enquiry",
+          "milestone": "lead"
+        },
+        {
+          "key": "not_connected",
+          "label": "Not connected",
+          "milestone": "unreachable"
+        },
+        {
+          "key": "spoke",
+          "label": "Spoke to patient",
+          "milestone": "contacted"
+        },
+        {
+          "key": "appointment_booked",
+          "label": "Appointment booked",
+          "milestone": "appointment_booked"
+        },
+        {
+          "key": "visited",
+          "label": "Visited",
+          "milestone": "appointment_done"
+        },
+        {
+          "key": "plan_given",
+          "label": "Plan and cost given",
+          "milestone": "proposal"
+        },
+        {
+          "key": "treatment_started",
+          "label": "Treatment started",
+          "milestone": "won"
+        },
+        {
+          "key": "lost",
+          "label": "Lost",
+          "milestone": "lost"
+        }
+      ],
+      "good_call": "appointment_booked",
+      "after_call": {
+        "ask": "Which cost did you tell them?",
+        "said": "quoted"
+      },
+      "sale": {
+        "ask": "What does one treatment cost?",
+        "money": "price",
+        "counts": ["once"],
+        "unit": null
+      },
+      "branches": [
+        {
+          "id": "dental",
+          "label": "Dental",
+          "hear": ["dental", "dentist", "teeth", "दात", "दांत", "डेंटल"],
+          "sale": {
+            "ask": "What does one dental treatment cost?",
+            "money": "price"
+          }
+        },
+        {
+          "id": "skin_hair",
+          "label": "Skin & hair",
+          "hear": ["skin", "hair", "त्वचा", "केस"],
+          "sale": {
+            "ask": "What does one skin or hair treatment cost?",
+            "money": "price"
+          }
+        },
+        {
+          "id": "fertility",
+          "label": "Fertility",
+          "hear": ["ivf", "fertility"],
+          "sale": {
+            "ask": "What does one fertility treatment cost?",
+            "money": "price"
+          }
+        },
+        {
+          "id": "eye",
+          "label": "Eye",
+          "hear": ["eye", "eyes", "lasik", "डोळे", "आंख"],
+          "sale": {
+            "ask": "What does one eye treatment cost?",
+            "money": "price"
+          }
+        },
+        {
+          "id": "general",
+          "label": "General",
+          "hear": [],
+          "sale": {
+            "ask": "What does one treatment cost?",
+            "money": "price"
+          }
+        }
+      ]
+    },
+    {
+      "id": "travel",
+      "tile": "Travel",
+      "name": "Travel",
+      "icon": "plane",
+      "scene": "neutral",
+      "template": "travel",
+      "search": [
+        "tour",
+        "holiday",
+        "yatra",
+        "visa",
+        "pravas",
+        "sahal",
+        "travel agency"
+      ],
+      "hear": [
+        "holidays",
+        "tours",
+        "travel",
+        "ट्रॅव्हल",
+        "ट्रैवल",
+        "यात्रा",
+        "सहल"
+      ],
+      "stages": [
+        {
+          "key": "new",
+          "label": "New enquiry",
+          "milestone": "lead"
+        },
+        {
+          "key": "not_connected",
+          "label": "Not connected",
+          "milestone": "unreachable"
+        },
+        {
+          "key": "contacted",
+          "label": "Contacted",
+          "milestone": "contacted"
+        },
+        {
+          "key": "itinerary_sent",
+          "label": "Itinerary sent",
+          "milestone": "proposal"
+        },
+        {
+          "key": "negotiation",
+          "label": "Finalising",
+          "milestone": "negotiation"
+        },
+        {
+          "key": "booked",
+          "label": "Booked",
+          "milestone": "won"
+        },
+        {
+          "key": "lost",
+          "label": "Lost",
+          "milestone": "lost"
+        }
+      ],
+      "good_call": "itinerary_sent",
+      "after_call": {
+        "ask": "What budget per person?",
+        "said": "budget"
+      },
+      "sale": {
+        "ask": "What do you earn on one trip?",
+        "money": "earning",
+        "counts": ["once"],
+        "unit": null
+      },
+      "branches": [
+        {
+          "id": "india",
+          "label": "India",
+          "hear": []
+        },
+        {
+          "id": "abroad",
+          "label": "Abroad",
+          "hear": []
+        },
+        {
+          "id": "pilgrimage",
+          "label": "Pilgrimage",
+          "hear": [],
+          "sale": {
+            "ask": "What do you earn on one pilgrimage?",
+            "money": "earning"
+          }
+        },
+        {
+          "id": "corporate",
+          "label": "Company trips",
+          "hear": [],
+          "sale": {
+            "ask": "What do you earn on one company trip?",
+            "money": "earning"
+          }
+        },
+        {
+          "id": "tickets",
+          "label": "Tickets and hotels",
+          "hear": [],
+          "sale": {
+            "ask": "What do you earn on one booking?",
+            "money": "earning"
+          }
+        }
+      ]
+    },
+    {
+      "id": "b2b_supply",
+      "tile": "Factory",
+      "name": "Factory & supply",
+      "icon": "factory",
+      "scene": "b2b_supply",
+      "template": "b2b_supply",
+      "search": [
+        "manufacturer",
+        "trader",
+        "wholesale",
+        "machine",
+        "chemical",
+        "karkhana",
+        "supplier",
+        "export"
+      ],
+      "hear": [
+        "chemicals",
+        "factory",
+        "machinery",
+        "machines",
+        "manufacture",
+        "manufacturing",
+        "wholesaler",
+        "कारखाना",
+        "फॅक्टरी",
+        "फैक्ट्री"
+      ],
+      "stages": [
+        {
+          "key": "new",
+          "label": "New enquiry",
+          "milestone": "lead"
+        },
+        {
+          "key": "not_connected",
+          "label": "Not connected",
+          "milestone": "unreachable"
+        },
+        {
+          "key": "need_clear",
+          "label": "Need clear",
+          "milestone": "contacted"
+        },
+        {
+          "key": "quote_sent",
+          "label": "Quote sent",
+          "milestone": "proposal"
+        },
+        {
+          "key": "sample",
+          "label": "Sample or trial",
+          "milestone": "negotiation"
+        },
+        {
+          "key": "negotiation",
+          "label": "Negotiation",
+          "milestone": "negotiation"
+        },
+        {
+          "key": "order_received",
+          "label": "Order received",
+          "milestone": "won"
+        },
+        {
+          "key": "lost",
+          "label": "Lost",
+          "milestone": "lost"
+        }
+      ],
+      "good_call": "quote_sent",
+      "after_call": {
+        "ask": "Which rate did you tell them?",
+        "said": "quoted"
+      },
+      "sale": {
+        "ask": "What is one usual order worth?",
+        "money": "price",
+        "counts": ["once", "month"],
+        "unit": null
+      },
+      "branches": [
+        {
+          "id": "make",
+          "label": "We make",
+          "hear": ["make", "manufacture", "manufacturer", "manufacturing"]
+        },
+        {
+          "id": "trade",
+          "label": "We trade",
+          "hear": ["trade", "trader", "wholesale", "wholesaler", "supplier"]
+        },
+        {
+          "id": "both",
+          "label": "Both",
+          "hear": []
+        },
+        {
+          "id": "agent",
+          "label": "On commission",
+          "hear": ["commission"],
+          "sale": {
+            "ask": "What do you earn on one order?",
+            "money": "earning"
+          }
+        }
+      ]
+    },
+    {
+      "id": "interiors",
+      "tile": "Interiors",
+      "name": "Interiors",
+      "icon": "sofa",
+      "scene": "neutral",
+      "template": "interiors",
+      "search": [
+        "interior",
+        "modular kitchen",
+        "furniture",
+        "sajavat",
+        "decor",
+        "sajawat"
+      ],
+      "hear": [
+        "interior design",
+        "interiors",
+        "kitchens",
+        "इंटिरियर",
+        "इंटीरियर",
+        "फर्निचर",
+        "फर्नीचर"
+      ],
+      "stages": [
+        {
+          "key": "new",
+          "label": "New enquiry",
+          "milestone": "lead"
+        },
+        {
+          "key": "not_connected",
+          "label": "Not connected",
+          "milestone": "unreachable"
+        },
+        {
+          "key": "contacted",
+          "label": "Contacted",
+          "milestone": "contacted"
+        },
+        {
+          "key": "visit_booked",
+          "label": "Visit booked",
+          "milestone": "appointment_booked"
+        },
+        {
+          "key": "visit_done",
+          "label": "Visit done",
+          "milestone": "appointment_done"
+        },
+        {
+          "key": "design_shown",
+          "label": "Design shown",
+          "milestone": "proposal"
+        },
+        {
+          "key": "quote_sent",
+          "label": "Quote sent",
+          "milestone": "proposal"
+        },
+        {
+          "key": "booked",
+          "label": "Booked",
+          "milestone": "won"
+        },
+        {
+          "key": "lost",
+          "label": "Lost",
+          "milestone": "lost"
+        }
+      ],
+      "good_call": "visit_booked",
+      "after_call": {
+        "ask": "What budget did they say?",
+        "said": "budget"
+      },
+      "sale": {
+        "ask": "What does one project cost?",
+        "money": "price",
+        "counts": ["once"],
+        "unit": "lakh"
+      },
+      "branches": [
+        {
+          "id": "full_home",
+          "label": "Full home",
+          "hear": [],
+          "sale": {
+            "ask": "What does one home cost?",
+            "money": "price"
+          }
+        },
+        {
+          "id": "kitchen",
+          "label": "Kitchen",
+          "hear": [],
+          "sale": {
+            "ask": "What does one kitchen cost?",
+            "money": "price"
+          }
+        },
+        {
+          "id": "office",
+          "label": "Office",
+          "hear": [],
+          "sale": {
+            "ask": "What does one office cost?",
+            "money": "price"
+          }
+        }
+      ]
+    },
+    {
+      "id": "vehicles",
+      "tile": "Cars & bikes",
+      "name": "Cars & bikes",
+      "icon": "car",
+      "scene": "neutral",
+      "template": "automotive",
+      "search": [
+        "car",
+        "bike",
+        "showroom",
+        "used car",
+        "gaadi",
+        "tractor",
+        "gadi",
+        "gadya",
+        "vehicle"
+      ],
+      "hear": ["bikes", "cars", "कार", "गाड़ी", "गाडी", "बाइक", "बाईक"],
+      "stages": [
+        {
+          "key": "new",
+          "label": "New enquiry",
+          "milestone": "lead"
+        },
+        {
+          "key": "not_connected",
+          "label": "Not connected",
+          "milestone": "unreachable"
+        },
+        {
+          "key": "contacted",
+          "label": "Contacted",
+          "milestone": "contacted"
+        },
+        {
+          "key": "test_drive_booked",
+          "label": "Test drive booked",
+          "milestone": "appointment_booked"
+        },
+        {
+          "key": "test_drive_done",
+          "label": "Test drive done",
+          "milestone": "appointment_done"
+        },
+        {
+          "key": "quote_shared",
+          "label": "Quote shared",
+          "milestone": "proposal"
+        },
+        {
+          "key": "booked",
+          "label": "Booked",
+          "milestone": "won"
+        },
+        {
+          "key": "lost",
+          "label": "Lost",
+          "milestone": "lost"
+        }
+      ],
+      "good_call": "test_drive_booked",
+      "after_call": {
+        "ask": "Which price did you tell them?",
+        "said": "quoted"
+      },
+      "sale": {
+        "ask": "What do you earn on one sale?",
+        "money": "earning",
+        "counts": ["once"],
+        "unit": null
+      },
+      "branches": [
+        {
+          "id": "new_car",
+          "label": "New cars",
+          "hear": [],
+          "sale": {
+            "ask": "What do you earn on one car?",
+            "money": "earning"
+          }
+        },
+        {
+          "id": "used",
+          "label": "Used",
+          "hear": [],
+          "sale": {
+            "ask": "What do you earn on one used car?",
+            "money": "earning"
+          }
+        },
+        {
+          "id": "bikes",
+          "label": "Bikes",
+          "hear": [],
+          "sale": {
+            "ask": "What do you earn on one bike?",
+            "money": "earning"
+          }
+        },
+        {
+          "id": "commercial",
+          "label": "Commercial",
+          "hear": [],
+          "sale": {
+            "ask": "What do you earn on one vehicle?",
+            "money": "earning"
+          }
+        }
+      ]
+    },
+    {
+      "id": "recruitment",
+      "tile": "Hiring & staffing",
+      "name": "Hiring & staffing",
+      "icon": "people",
+      "scene": "neutral",
+      "template": "recruitment",
+      "search": [
+        "recruitment",
+        "placement",
+        "manpower",
+        "staffing",
+        "naukri",
+        "bharti",
+        "naukari",
+        "nokri"
+      ],
+      "hear": ["hiring", "recruiting", "नोकरी", "नौकरी", "भरती"],
+      "stages": [
+        {
+          "key": "new",
+          "label": "New enquiry",
+          "milestone": "lead"
+        },
+        {
+          "key": "not_connected",
+          "label": "Not connected",
+          "milestone": "unreachable"
+        },
+        {
+          "key": "need_understood",
+          "label": "Need understood",
+          "milestone": "contacted"
+        },
+        {
+          "key": "terms_agreed",
+          "label": "Terms agreed",
+          "milestone": "qualified"
+        },
+        {
+          "key": "profiles_sent",
+          "label": "Profiles sent",
+          "milestone": "proposal"
+        },
+        {
+          "key": "interviews",
+          "label": "Interviews",
+          "milestone": "negotiation"
+        },
+        {
+          "key": "offer",
+          "label": "Offer made",
+          "milestone": "negotiation"
+        },
+        {
+          "key": "joined",
+          "label": "Joined",
+          "milestone": "won"
+        },
+        {
+          "key": "lost",
+          "label": "Lost",
+          "milestone": "lost"
+        }
+      ],
+      "good_call": "terms_agreed",
+      "after_call": {
+        "ask": "Which fee did you talk about?",
+        "said": "quoted"
+      },
+      "sale": {
+        "ask": "What do you earn on one hire?",
+        "money": "earning",
+        "counts": ["once", "month"],
+        "unit": null
+      },
+      "branches": [
+        {
+          "id": "permanent",
+          "label": "Permanent",
+          "hear": [],
+          "sale": {
+            "ask": "What is your fee for one hire?",
+            "money": "price"
+          }
+        },
+        {
+          "id": "contract",
+          "label": "Contract staff",
+          "hear": [],
+          "sale": {
+            "ask": "What do you earn on one worker?",
+            "money": "earning"
+          }
+        },
+        {
+          "id": "abroad",
+          "label": "Abroad",
+          "hear": [],
+          "sale": {
+            "ask": "What do you earn on one hire?",
+            "money": "earning"
+          }
+        }
+      ]
+    },
+    {
+      "id": "events",
+      "tile": "Weddings & events",
+      "name": "Weddings & events",
+      "icon": "ring",
+      "scene": "neutral",
+      "template": "events",
+      "search": [
+        "wedding",
+        "shaadi",
+        "lagna",
+        "caterer",
+        "banquet",
+        "event",
+        "mandap",
+        "shadi",
+        "marriage"
+      ],
+      "hear": ["catering", "events", "weddings", "लग्न", "शादी"],
+      "stages": [
+        {
+          "key": "new",
+          "label": "New enquiry",
+          "milestone": "lead"
+        },
+        {
+          "key": "not_connected",
+          "label": "Not connected",
+          "milestone": "unreachable"
+        },
+        {
+          "key": "date_checked",
+          "label": "Date checked",
+          "milestone": "contacted"
+        },
+        {
+          "key": "visit_booked",
+          "label": "Visit booked",
+          "milestone": "appointment_booked"
+        },
+        {
+          "key": "visit_done",
+          "label": "Visit done",
+          "milestone": "appointment_done"
+        },
+        {
+          "key": "quote_sent",
+          "label": "Quote sent",
+          "milestone": "proposal"
+        },
+        {
+          "key": "negotiation",
+          "label": "Negotiation",
+          "milestone": "negotiation"
+        },
+        {
+          "key": "advance_paid",
+          "label": "Advance paid",
+          "milestone": "won"
+        },
+        {
+          "key": "lost",
+          "label": "Lost",
+          "milestone": "lost"
+        }
+      ],
+      "good_call": "visit_booked",
+      "after_call": {
+        "ask": "What budget did they say?",
+        "said": "budget"
+      },
+      "sale": {
+        "ask": "What do you earn on one event?",
+        "money": "earning",
+        "counts": ["once"],
+        "unit": null
+      },
+      "branches": [
+        {
+          "id": "planner",
+          "label": "Planner",
+          "hear": [],
+          "sale": {
+            "ask": "What do you earn on one event?",
+            "money": "earning"
+          }
+        },
+        {
+          "id": "venue",
+          "label": "Venue",
+          "hear": [],
+          "sale": {
+            "ask": "What does one booking cost?",
+            "money": "price"
+          }
+        },
+        {
+          "id": "catering",
+          "label": "Catering",
+          "hear": [],
+          "sale": {
+            "ask": "What does one event cost?",
+            "money": "price"
+          }
+        },
+        {
+          "id": "corporate",
+          "label": "Company events",
+          "hear": [],
+          "sale": {
+            "ask": "What do you earn on one company event?",
+            "money": "earning"
+          }
+        }
+      ]
+    },
+    {
+      "id": "service_contracts",
+      "tile": "Service & AMC",
+      "name": "Service & AMC",
+      "icon": "wrench",
+      "scene": "neutral",
+      "template": "service_contracts",
+      "search": [
+        "amc",
+        "lift",
+        "ac service",
+        "security guard",
+        "housekeeping",
+        "pest control",
+        "suraksha",
+        "facility",
+        "safai"
+      ],
+      "hear": ["lifts", "maintenance", "service contract"],
+      "stages": [
+        {
+          "key": "new",
+          "label": "New enquiry",
+          "milestone": "lead"
+        },
+        {
+          "key": "not_connected",
+          "label": "Not connected",
+          "milestone": "unreachable"
+        },
+        {
+          "key": "contacted",
+          "label": "Contacted",
+          "milestone": "contacted"
+        },
+        {
+          "key": "survey_booked",
+          "label": "Survey booked",
+          "milestone": "appointment_booked"
+        },
+        {
+          "key": "survey_done",
+          "label": "Survey done",
+          "milestone": "appointment_done"
+        },
+        {
+          "key": "quote_sent",
+          "label": "Quote sent",
+          "milestone": "proposal"
+        },
+        {
+          "key": "committee",
+          "label": "Waiting for approval",
+          "milestone": "negotiation"
+        },
+        {
+          "key": "contract_signed",
+          "label": "Contract signed",
+          "milestone": "won"
+        },
+        {
+          "key": "lost",
+          "label": "Lost",
+          "milestone": "lost"
+        }
+      ],
+      "good_call": "survey_booked",
+      "after_call": {
+        "ask": "Which price did you tell them?",
+        "said": "quoted"
+      },
+      "sale": {
+        "ask": "What is one yearly contract worth?",
+        "money": "price",
+        "counts": ["once", "month"],
+        "unit": null
+      },
+      "branches": [
+        {
+          "id": "lifts",
+          "label": "Lifts",
+          "hear": []
+        },
+        {
+          "id": "ac",
+          "label": "AC",
+          "hear": []
+        },
+        {
+          "id": "security",
+          "label": "Security",
+          "hear": []
+        },
+        {
+          "id": "cleaning",
+          "label": "Cleaning",
+          "hear": []
+        },
+        {
+          "id": "pest",
+          "label": "Pest control",
+          "hear": []
+        }
+      ]
+    },
+    {
+      "id": "logistics",
+      "tile": "Transport",
+      "name": "Transport",
+      "icon": "truck",
+      "scene": "neutral",
+      "template": "logistics",
+      "search": [
+        "transport",
+        "freight",
+        "courier",
+        "movers",
+        "packers",
+        "truck",
+        "vahtuk",
+        "vahatuk",
+        "tempo"
+      ],
+      "hear": ["logistics", "trucks", "ट्रक", "ट्रांसपोर्ट", "वाहतूक"],
+      "stages": [
+        {
+          "key": "new",
+          "label": "New enquiry",
+          "milestone": "lead"
+        },
+        {
+          "key": "not_connected",
+          "label": "Not connected",
+          "milestone": "unreachable"
+        },
+        {
+          "key": "need_clear",
+          "label": "Need clear",
+          "milestone": "contacted"
+        },
+        {
+          "key": "rate_sent",
+          "label": "Rate sent",
+          "milestone": "proposal"
+        },
+        {
+          "key": "trial_trip",
+          "label": "Trial trip",
+          "milestone": "negotiation"
+        },
+        {
+          "key": "negotiation",
+          "label": "Negotiation",
+          "milestone": "negotiation"
+        },
+        {
+          "key": "started",
+          "label": "Work started",
+          "milestone": "won"
+        },
+        {
+          "key": "lost",
+          "label": "Lost",
+          "milestone": "lost"
+        }
+      ],
+      "good_call": "rate_sent",
+      "after_call": {
+        "ask": "Which rate did you tell them?",
+        "said": "quoted"
+      },
+      "sale": {
+        "ask": "What does one trip cost?",
+        "money": "price",
+        "counts": ["once", "month"],
+        "unit": null
+      },
+      "branches": [
+        {
+          "id": "own_trucks",
+          "label": "Own trucks",
+          "hear": [],
+          "sale": {
+            "ask": "What does one trip cost?",
+            "money": "price"
+          }
+        },
+        {
+          "id": "booking",
+          "label": "We book trucks",
+          "hear": [],
+          "sale": {
+            "ask": "What do you earn on one trip?",
+            "money": "earning"
+          }
+        },
+        {
+          "id": "movers",
+          "label": "Movers",
+          "hear": [],
+          "sale": {
+            "ask": "What does one move cost?",
+            "money": "price"
+          },
+          "stages_off": ["trial_trip"]
+        }
+      ]
+    },
+    {
+      "id": "gym",
+      "tile": "Gym & wellness",
+      "name": "Gym & wellness",
+      "icon": "dumbbell",
+      "scene": "neutral",
+      "template": "gym",
+      "search": ["gym", "fitness", "yoga", "vyayam"],
+      "hear": ["gyms", "जिम", "योग"],
+      "stages": [
+        {
+          "key": "new",
+          "label": "New enquiry",
+          "milestone": "lead"
+        },
+        {
+          "key": "not_connected",
+          "label": "Not connected",
+          "milestone": "unreachable"
+        },
+        {
+          "key": "contacted",
+          "label": "Contacted",
+          "milestone": "contacted"
+        },
+        {
+          "key": "trial_booked",
+          "label": "Trial booked",
+          "milestone": "appointment_booked"
+        },
+        {
+          "key": "trial_done",
+          "label": "Trial done",
+          "milestone": "appointment_done"
+        },
+        {
+          "key": "joined",
+          "label": "Joined",
+          "milestone": "won"
+        },
+        {
+          "key": "lost",
+          "label": "Lost",
+          "milestone": "lost"
+        }
+      ],
+      "good_call": "trial_booked",
+      "after_call": {
+        "ask": "Which plan did you tell them?",
+        "said": "quoted"
+      },
+      "sale": {
+        "ask": "What does one membership cost?",
+        "money": "price",
+        "counts": ["once", "month"],
+        "unit": null
+      },
+      "branches": []
+    },
+    {
+      "id": "accounts_legal",
+      "tile": "Accounts, tax & legal",
+      "name": "Accounts, tax & legal",
+      "icon": "ledger",
+      "scene": "neutral",
+      "template": "b2b_services",
+      "search": [
+        "ca",
+        "chartered accountant",
+        "gst",
+        "tax",
+        "lawyer",
+        "vakil",
+        "advocate",
+        "company registration",
+        "wakil",
+        "vakeel"
+      ],
+      "hear": ["accounting", "accounts", "legal", "जीएसटी", "वकील"],
+      "stages": [
+        {
+          "key": "new",
+          "label": "New lead",
+          "milestone": "lead"
+        },
+        {
+          "key": "not_connected",
+          "label": "Not connected",
+          "milestone": "unreachable"
+        },
+        {
+          "key": "discovery_call",
+          "label": "Discovery call",
+          "milestone": "contacted"
+        },
+        {
+          "key": "qualified",
+          "label": "Qualified",
+          "milestone": "qualified"
+        },
+        {
+          "key": "meeting_booked",
+          "label": "Meeting booked",
+          "milestone": "appointment_booked"
+        },
+        {
+          "key": "proposal_sent",
+          "label": "Proposal sent",
+          "milestone": "proposal"
+        },
+        {
+          "key": "negotiation",
+          "label": "Negotiation",
+          "milestone": "negotiation"
+        },
+        {
+          "key": "won",
+          "label": "Won",
+          "milestone": "won"
+        },
+        {
+          "key": "lost",
+          "label": "Lost",
+          "milestone": "lost"
+        }
+      ],
+      "good_call": "meeting_booked",
+      "after_call": {
+        "ask": "Which fee did you tell them?",
+        "said": "quoted"
+      },
+      "sale": {
+        "ask": "What does one client pay?",
+        "money": "price",
+        "counts": ["once", "month", "year"],
+        "unit": null
+      },
+      "branches": [
+        {
+          "id": "accounts",
+          "label": "Accounts & tax",
+          "hear": []
+        },
+        {
+          "id": "law",
+          "label": "Law firm",
+          "hear": [],
+          "sale": {
+            "ask": "What does one case cost?",
+            "money": "price"
+          }
+        }
+      ]
+    },
+    {
+      "id": "shop",
+      "tile": "Shop & showroom",
+      "name": "Shop & showroom",
+      "icon": "bag",
+      "scene": "neutral",
+      "template": "retail",
+      "search": [
+        "shop",
+        "store",
+        "jewellery",
+        "electronics",
+        "dukan",
+        "showroom",
+        "furniture",
+        "dukaan",
+        "jewelry",
+        "kapda",
+        "sona"
+      ],
+      "hear": ["shops", "stores", "दुकान"],
+      "stages": [
+        {
+          "key": "new",
+          "label": "New enquiry",
+          "milestone": "lead"
+        },
+        {
+          "key": "not_connected",
+          "label": "Not connected",
+          "milestone": "unreachable"
+        },
+        {
+          "key": "contacted",
+          "label": "Contacted",
+          "milestone": "contacted"
+        },
+        {
+          "key": "visit_booked",
+          "label": "Store visit booked",
+          "milestone": "appointment_booked"
+        },
+        {
+          "key": "visited",
+          "label": "Visited store",
+          "milestone": "appointment_done"
+        },
+        {
+          "key": "bought",
+          "label": "Bought",
+          "milestone": "won"
+        },
+        {
+          "key": "lost",
+          "label": "Lost",
+          "milestone": "lost"
+        }
+      ],
+      "good_call": "visit_booked",
+      "after_call": {
+        "ask": "Which price did you tell them?",
+        "said": "quoted"
+      },
+      "sale": {
+        "ask": "What is one usual bill?",
+        "money": "price",
+        "counts": ["once"],
+        "unit": null
+      },
+      "branches": []
+    },
+    {
+      "id": "other",
+      "tile": "Something else",
+      "name": "Something else",
+      "icon": "spark",
+      "scene": "neutral",
+      "template": "simple",
+      "search": [],
+      "hear": [],
+      "stages": [
+        {
+          "key": "new",
+          "label": "New",
+          "milestone": "lead"
+        },
+        {
+          "key": "not_connected",
+          "label": "Not connected",
+          "milestone": "unreachable"
+        },
+        {
+          "key": "follow_up",
+          "label": "Follow-up",
+          "milestone": "contacted"
+        },
+        {
+          "key": "interested",
+          "label": "Interested",
+          "milestone": "qualified"
+        },
+        {
+          "key": "won",
+          "label": "Won",
+          "milestone": "won"
+        },
+        {
+          "key": "lost",
+          "label": "Lost",
+          "milestone": "lost"
+        }
+      ],
+      "good_call": "interested",
+      "after_call": {
+        "ask": "Did they mention a price?",
+        "said": null
+      },
+      "sale": {
+        "ask": "What is one usual sale worth?",
+        "money": "price",
+        "counts": ["once", "month"],
+        "unit": null
+      },
+      "branches": []
+    }
+  ]
+}

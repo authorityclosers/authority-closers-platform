@@ -26,6 +26,7 @@ function open(at: Date) {
   html.removeAttribute("data-home-quiet");
   html.removeAttribute("data-home-needs");
   html.removeAttribute("data-home-role");
+  html.removeAttribute("data-home-asks");
   html.removeAttribute("data-home-tasks");
   html.style.removeProperty("--home-needs-row");
   vi.setSystemTime(at);
@@ -206,4 +207,12 @@ it("knows who looked last before anything paints, and only by a word it knows", 
   window.localStorage.setItem("sx:home-role", "somebody");
   open(MORNING);
   expect(html.hasAttribute("data-home-role")).toBe(false);
+});
+
+it("knows before anything paints that Home asks what the company sells", () => {
+  open(MORNING);
+  expect(html.hasAttribute("data-home-asks")).toBe(false);
+  window.localStorage.setItem("sx:what-you-sell", '{"who":"p","ask":"What?"}');
+  open(MORNING);
+  expect(html.hasAttribute("data-home-asks")).toBe(true);
 });

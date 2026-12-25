@@ -30,6 +30,8 @@ it.each([
   "updates/app-updates-page.tsx",
   "chats/chats-skeleton.tsx",
   "chats/chat-line.tsx",
+  "welcome/company/company-flow.tsx",
+  "welcome/company/company-screens.tsx",
 ])("%s wears it", (file) => {
   expect(app(file)).toMatch(/\{\.\.\.oneGreen\(styles\.\w+\)\}/);
 });

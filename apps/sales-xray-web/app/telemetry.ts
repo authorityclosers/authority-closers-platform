@@ -489,6 +489,10 @@ export type FlowStep =
   | "start"
   | "name"
   | "business"
+  // What a company sells, on the website (25 Dec 2026).
+  | "closest"
+  | "usual_sale"
+  | "path"
   | "team"
   | "first"
   // First-run setup's role and photo (owner, 10 Dec 2026).

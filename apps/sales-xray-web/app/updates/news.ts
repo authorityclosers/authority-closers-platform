@@ -9,6 +9,7 @@
  * new: <title>", or "What's new: nothing to see". news.test.ts fails when that
  * line is missing, or when the newest entry is too old.
  */
+import { looksLikeApp } from "../in-app";
 import type { Capability } from "../organisation/roles";
 
 export type NewsEntry = Readonly<{
@@ -19,9 +20,19 @@ export type NewsEntry = Readonly<{
   line: string;
   /** Only for people whose role may do this; everybody without it. */
   needs?: Capability;
+  /** Not in the phone apps yet: they don't tell of it. */
+  website?: true;
 }>;
 
 export const NEWS: readonly NewsEntry[] = [
+  {
+    id: "say-what-you-sell",
+    date: "2026-12-25",
+    title: "Say what you sell",
+    line: "A few quick questions on Home, and your money estimate uses your own price.",
+    needs: "org.manage",
+    website: true,
+  },
   {
     id: "whatsapp-repaired",
     date: "2026-12-25",
@@ -105,8 +116,17 @@ export const NEWS: readonly NewsEntry[] = [
   },
 ];
 
-/** The entries for this person: `can` says what their role may do. */
+const inApp = () =>
+  typeof window !== "undefined" &&
+  looksLikeApp(window.navigator.userAgent, window);
+
+/** The entries for this person, here: `can` says what their role may do. */
 export const newsFor = (
   can: (needs: Capability) => boolean | null,
   entries: readonly NewsEntry[] = NEWS,
-) => entries.filter((entry) => !entry.needs || can(entry.needs) === true);
+) =>
+  entries.filter(
+    (entry) =>
+      (!entry.needs || can(entry.needs) === true) &&
+      !(entry.website && inApp()),
+  );
