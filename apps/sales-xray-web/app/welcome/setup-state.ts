@@ -11,12 +11,21 @@
 
 import { looksLikeApp } from "../in-app";
 
-export type SetupPath = "business" | "solo" | "join" | "pick" | "about";
+export type SetupPath =
+  | "business"
+  /** A business on the website: its name, then what it sells (company/). */
+  | "company"
+  | "solo"
+  | "join"
+  | "pick"
+  | "about";
 export type SetupStep =
   | "workspace"
   | "start"
   | "name"
   | "business"
+  /** What it sells, one usual sale and its stages: company/ asks each. */
+  | "company"
   | "role"
   | "photo"
   | "team"
@@ -86,6 +95,14 @@ export function markSetup(personId: string, mark: SetupMark) {
  */
 export const ABOUT_PATH = `${WELCOME_PATH}?about=1`;
 
+/** What the company sells, for one that is here already: the card on Home, or
+ *  this page loaded again half way through a sign-up. */
+export const SELL_PATH = `${WELCOME_PATH}?sell=1`;
+
+/** The phone apps keep their own setup for now. */
+export const businessPath = (): SetupPath =>
+  looksLikeApp(window.navigator.userAgent, window) ? "business" : "company";
+
 /**
  * The steps a path shows, in order. Members who join skip the owner's setup;
  * everyone says their role and adds a photo (both skippable).
@@ -93,6 +110,7 @@ export const ABOUT_PATH = `${WELCOME_PATH}?about=1`;
 export function stepsFor(path: SetupPath): SetupStep[] {
   if (path === "pick") return ["workspace"];
   if (path === "about") return ["role", "photo"];
+  if (path === "company") return ["start", "name", "company"];
   return path === "business"
     ? ["start", "name", "business", "role", "photo", "team", "first"]
     : ["start", "role", "photo", "first"];

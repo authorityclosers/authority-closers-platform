@@ -28,6 +28,7 @@ from uuid import UUID
 from pydantic import Field, field_validator
 
 from ac_platform.lead_desk import allocation
+from ac_platform.lead_desk.company_profile.trades import trade_name
 from ac_platform.lead_desk.contracts import SCHEMA, Command, Model
 from ac_platform.lead_desk.journey.templates import template
 
@@ -156,6 +157,7 @@ def view(rows: Iterable[Row], *, days: int, industry: str | None) -> TeamChoices
     shown_languages, more_languages = languages.chips(allocation.LANGUAGE_NAMES)
     shown_products, more_products = products.chips()
     profile = template(industry) if industry else None
+    name = profile.name if profile else trade_name(industry)
     return TeamChoices(
         days=days,
         leads=total,
@@ -163,7 +165,7 @@ def view(rows: Iterable[Row], *, days: int, industry: str | None) -> TeamChoices
         languages=shown_languages,
         products=shown_products,
         more=More(areas=more_areas, languages=more_languages, products=more_products),
-        industry=Industry(id=profile.id, name=profile.name) if profile else None,
+        industry=Industry(id=industry, name=name) if industry and name else None,
     )
 
 

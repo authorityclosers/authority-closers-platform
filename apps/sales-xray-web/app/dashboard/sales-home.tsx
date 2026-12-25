@@ -57,6 +57,7 @@ import {
 import { PullMark, usePullToRefresh } from "../shell/pull-refresh";
 import { TeamDayCard, TeamDayRow, TeamDayWay } from "./day-cards";
 import { FoundersBrainLink } from "./founders-brain-link";
+import { WhatYouSell } from "./what-you-sell";
 import { RevenueBar } from "./revenue-bar";
 import { MoneyCard, MoneyOutline } from "./money-card";
 import { ControlsRoom, TeamControls } from "./team-controls";
@@ -557,6 +558,13 @@ export function SalesHome({
   // The first steps and the team's view are drawn once the desk has
   // answered; My day says so itself, once the seller's sides are known too.
   const answered = desk.status !== "loading";
+  // The owner's own question comes before Founders Brain's: one at a time.
+  const strip = <FoundersBrainLink drawn={answered} />;
+  const question = manager ? (
+    <WhatYouSell drawn={answered}>{strip}</WhatYouSell>
+  ) : (
+    strip
+  );
   useEffect(() => {
     if (answered && !undecided && (starting || shown === "team")) onDrawn?.();
   }, [answered, undecided, starting, shown, onDrawn]);
@@ -570,6 +578,7 @@ export function SalesHome({
         {calm && manager ? (
           <ScopeRow value={view} onChange={chooseView} />
         ) : null}
+        {manager ? <WhatYouSell drawn /> : null}
         {layout === "v2" ? (
           <SetupStart desk={desk.desk} manager={manager && manages} />
         ) : (
@@ -582,9 +591,7 @@ export function SalesHome({
       <div {...one(styles.home)} data-home="" ref={area}>
         <PullMark mark={spinner} />
         <HomeLoadWatch />
-        <HomeHello>
-          {calm && brain ? <FoundersBrainLink drawn={answered} /> : null}
-        </HomeHello>
+        <HomeHello>{calm && brain ? question : null}</HomeHello>
         {/* No internet is said once, by every screen's own line
           (shell/offline-watch.tsx). */}
         {/* Team | Me and today's date on a row of their own, as in the
@@ -592,8 +599,8 @@ export function SalesHome({
         {manager && works ? (
           <ScopeRow value={view} onChange={chooseView} />
         ) : null}
-        {/* Founders Brain, where people look first. */}
-        {brain && !calm ? <FoundersBrainLink drawn={answered} /> : null}
+        {/* One question, where people look first. */}
+        {brain && !calm ? question : null}
         {/* The month's revenue against its target, above both modes
           (capture-setup session, 31 Oct 2026). */}
         {/* On a computer's Team Home the strip sits under the one control row

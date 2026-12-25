@@ -16,6 +16,7 @@
  */
 
 import { FoundersBrainOutline } from "./founders-brain-link";
+import { WhatYouSellOutline } from "./what-you-sell";
 import { useStarted } from "./home-first";
 import first from "./home-first.module.css";
 import { MoneyOutline } from "./money-card";
@@ -53,7 +54,9 @@ function Outline({ manager, started }: { manager: boolean; started: boolean }) {
       {manager ? (
         <>
           <ScopeRow value="team" onChange={nothing} undated={!started} />
-          <FoundersBrainOutline />
+          <WhatYouSellOutline>
+            <FoundersBrainOutline />
+          </WhatYouSellOutline>
           <div className={styles.mode} data-mode="team" data-still="">
             <FloorOutline
               more={<TeamMore sellers={0} />}

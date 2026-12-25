@@ -2,9 +2,12 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-import { expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
+import { can } from "../organisation/roles";
 import { NEWS, newsFor } from "./news";
+
+afterEach(() => vi.unstubAllGlobals());
 
 const DAY_MS = 86_400_000;
 
@@ -78,4 +81,17 @@ it("tells a seller nothing about pages only a manager has", () => {
   // While the role is not known, too.
   expect(newsFor(() => null)).toHaveLength(seller.length);
   expect(newsFor(() => true)).toHaveLength(NEWS.length);
+});
+
+it("tells of the questions on Home only who may answer, and only on the website", () => {
+  const ids = (role: string) =>
+    newsFor((needs) => can(role, needs)).map((entry) => entry.id);
+  expect(ids("owner")).toContain("say-what-you-sell");
+  for (const role of ["member", "viewer", "finance"])
+    expect(ids(role), role).not.toContain("say-what-you-sell");
+  vi.stubGlobal("window", {
+    navigator: { userAgent: "Mozilla/5.0 SalesXrayApp/1.0" },
+  });
+  expect(ids("owner")).not.toContain("say-what-you-sell");
+  expect(ids("owner")).toContain("whatsapp-repaired");
 });

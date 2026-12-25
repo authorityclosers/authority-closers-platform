@@ -428,6 +428,7 @@
         "business",
         "call_log",
         "calls",
+        "closest",
         "duplicate",
         "fallback_tel",
         "first",
@@ -435,6 +436,7 @@
         "name",
         "next",
         "notifications",
+        "path",
         "permits",
         "photo",
         "reason",
@@ -451,6 +453,7 @@
         "team",
         "test_call",
         "touch_no_call",
+        "usual_sale",
         "welcome"
       ]
     },

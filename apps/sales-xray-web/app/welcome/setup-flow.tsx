@@ -52,6 +52,7 @@ import {
   uploadProfilePhoto,
 } from "../settings/profile-details-client";
 import { Avatar } from "../ui/kit";
+import { oneGreen } from "../ui/one/one";
 import {
   applyTemplate,
   readJourney,
@@ -78,11 +79,13 @@ import {
   type SalesXrayWorkspace,
 } from "../sales-xray-workspaces";
 import { BrandMark } from "../shell/brand-lockup";
-import { telemetry } from "../telemetry";
+import { telemetry, type FlowStep } from "../telemetry";
 import { useFlow } from "../telemetry-flows";
 import { parseWorkspaceLeads } from "../workspace-leads-prompt";
 import {
+  businessPath,
   firstName,
+  forgetFreshSignIn,
   inviteEmails,
   markSetup,
   needsAbout,
@@ -93,11 +96,13 @@ import {
   roleChoiceOf,
   roleTitle,
   stepsFor,
+  SELL_PATH,
   suggestedBusinessName,
   type SetupPath,
   type SetupStep,
 } from "./setup-state";
 import { askForBlankLead } from "../leads/leads-client";
+import { CompanyFlow, type Screen } from "./company/company-flow";
 import styles from "./setup-flow.module.css";
 import { TRIAL_TERMS } from "../billing/trial-copy";
 
@@ -144,6 +149,8 @@ type Person = {
   about?: boolean;
   /** /welcome?about=1: already in this business; role and photo only. */
   business?: string | null;
+  /** /welcome?sell=1: this company says what it sells. */
+  sells?: Readonly<{ tenantId: string; name: string }>;
   /** Where to work, right after a sign-in (/welcome?pick=1). */
   pick?: Readonly<{
     workspaces: readonly SalesXrayWorkspace[];
@@ -357,6 +364,24 @@ async function readPerson(
       },
     };
   }
+  // The company they are in says what it sells: opened from Home, or this page
+  // loaded again half way through a sign-up.
+  const query = new URLSearchParams(window.location.search);
+  if (query.get("sell") === "1" && businessPath() === "company") {
+    const selected = organisations.find(
+      (item) => item.tenant_id === directory.selected_tenant_id,
+    );
+    if (selected)
+      return {
+        personId: body.person_id,
+        email: profile?.email ?? null,
+        name: profile?.name ?? null,
+        profile,
+        invite: null,
+        personalId: null,
+        sells: { tenantId: selected.tenant_id, name: selected.name },
+      };
+  }
   // Already in a business, with nothing to join: only their role and photo,
   // when the first-run gate sent them for those (?about=1); else home.
   if (organisations.length > 0 && !invite) {
@@ -393,6 +418,15 @@ async function readPerson(
         ?.tenant_id ?? null,
   };
 }
+
+/** What the usage events call a screen of the company's own flow. */
+const FLOW_STEP: Record<Exclude<Screen, "name">, FlowStep> = {
+  sells: "business",
+  closest: "closest",
+  usual_sale: "usual_sale",
+  path: "path",
+  ready: "first",
+};
 
 /** Home by its own name: "/" is New analysis in the phone apps' web copy. */
 const HOME_HREF = "/dashboard";
@@ -488,9 +522,13 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
         setRole(saved.choice);
         setRoleWords(saved.written);
         setOrgName(suggestedBusinessName(found.email));
-        if (found.pick) setPath("pick");
+        if (found.sells) {
+          setPath("company");
+          setCreatedTenant(found.sells.tenantId);
+        } else if (found.pick) setPath("pick");
         else if (found.business !== undefined) setPath("about");
         else if (found.invite) setPath("join");
+        else setPath(businessPath());
       })
       .catch(() => {
         if (!controller.signal.aborted) setFailed(true);
@@ -526,20 +564,28 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
   // record nothing.
   // Where to work (the pick) is not a setup step the usage events know.
   const flow = useFlow("onboarding", {
-    via: path === "pick" ? undefined : path,
+    via: path === "pick" ? undefined : path === "company" ? "business" : path,
   });
   const live = !preview && person !== null;
+  // What the company sells is asked, and reported, by its own flow.
+  const selling = step === "company" || person?.sells !== undefined;
+  const told = selling || step === "workspace" ? null : step;
   useEffect(() => {
-    if (live && step !== "workspace") flow.step(step, index, steps.length);
-  }, [flow, live, step, index, steps.length]);
+    if (live && told) flow.step(told, index, steps.length);
+  }, [flow, live, told, index, steps.length]);
 
   function exit(mark: "done" | "skipped", href: string) {
     if (step !== "workspace") {
-      if (mark === "done") flow.done({ step });
-      else flow.skip(step);
+      if (mark === "done") flow.done({ step: told ?? undefined });
+      else flow.skip(told ?? undefined);
     }
     if (preview?.onLeave) preview.onLeave(href);
-    else leave(person?.personId, mark, href);
+    // Their role and photo were not asked here: the next sign-in asks, which
+    // it does for nobody whose set-up counts as behind them (first-run.ts).
+    else if (path === "company" && createdTenant) {
+      forgetFreshSignIn();
+      leave(undefined, mark, href);
+    } else leave(person?.personId, mark, href);
   }
 
   function go(next: SetupStep, nextPath: SetupPath = path) {
@@ -547,7 +593,12 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
     setFieldError("");
     setIndex(at);
     try {
-      window.history.pushState({ ...window.history.state, sxSetup: at }, "");
+      window.history.pushState(
+        { ...window.history.state, sxSetup: at },
+        "",
+        // Loaded again, or opened later, it goes on with this company.
+        next === "company" ? SELL_PATH : undefined,
+      );
     } catch {
       // The step still changes; Back then leaves the page.
     }
@@ -672,7 +723,8 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
   async function start(answer: SetupPath) {
     if (!person || busy) return;
     setPath(answer);
-    if (answer === "business") return go("name", answer);
+    if (answer === "business" || answer === "company")
+      return go("name", answer);
     setBusy(true);
     setTaken(answer);
     try {
@@ -740,7 +792,8 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    if (created) return go("business");
+    const after = path === "company" ? "company" : "business";
+    if (created) return go(after);
     const clean = orgName.trim().replace(/\s+/g, " ");
     if (clean.length < 2 || clean.length > 80) {
       setFieldError("Use 2 to 80 characters.");
@@ -758,8 +811,8 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
       await selectWorkspace(organisation.tenantId);
       setCreated(organisation.name);
       setCreatedTenant(organisation.tenantId);
-      void loadStages();
-      go("business");
+      if (after === "business") void loadStages();
+      go(after);
     } catch (error) {
       if (error instanceof OrgApiError && error.status < 500 && error.message)
         setFieldError(error.message);
@@ -872,6 +925,46 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
       </main>
     );
 
+  if (path === "company" && (selling || step === "name"))
+    return (
+      <CompanyFlow
+        naming={
+          selling
+            ? null
+            : {
+                value: orgName,
+                error: fieldError,
+                busy,
+                made: created !== null,
+                onChange: (value) => {
+                  setOrgName(value);
+                  setFieldError("");
+                },
+                onSubmit: (event) => void create(event),
+              }
+        }
+        name={person.sells?.name ?? created ?? orgName.trim()}
+        sender={
+          createdTenant
+            ? { personId: person.personId, tenantId: createdTenant }
+            : null
+        }
+        fromHome={person.sells !== undefined}
+        onLeave={exit}
+        onName={person.sells ? undefined : () => window.history.back()}
+        onScreen={(screen, profile) => {
+          const at = profile?.steps.findIndex((each) => each === screen) ?? -1;
+          const many = profile?.steps.length ?? 0;
+          if (live && screen !== "name")
+            flow.step(FLOW_STEP[screen], 2 + (at < 0 ? many : at), 3 + many);
+        }}
+        onSet={(profile) => {
+          const kind = profile.answers.sells?.words ?? profile.trade?.name;
+          if (createdTenant && kind) void noteIndustry(createdTenant, kind);
+        }}
+      />
+    );
+
   const greeting = firstName(person.name);
   const inviteName = person.invite?.organisationName ?? "";
   // The business this person is setting up or joining (none on their own calls).
@@ -903,7 +996,12 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
         : { label: "Add your first lead", href: ADD_LEAD_HREF };
 
   return (
-    <main className={styles.page} aria-labelledby={titleId}>
+    <main
+      {...(businessPath() === "company"
+        ? oneGreen(styles.page)
+        : { className: styles.page })}
+      aria-labelledby={titleId}
+    >
       <header className={styles.top}>
         <div className={styles.topRow}>
           {index > 0 ? (
@@ -938,7 +1036,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
                 : "Skip setup"}
           </button>
         </div>
-        {steps.length > 1 ? (
+        {steps.length > 1 && path !== "company" ? (
           <div className={styles.progress}>
             <span className={styles.progressText}>
               Step {index + 1} of {steps.length}
@@ -1001,7 +1099,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
               title="For my business"
               text="Leads, calls and your sales team in one place."
               disabled={busy}
-              onPick={() => void start("business")}
+              onPick={() => void start(preview ? "business" : businessPath())}
             />
             <Choice
               icon={AudioLines}

@@ -442,3 +442,16 @@ it("sends the app from the download link to no store", async () => {
   );
   expect(open).not.toHaveBeenCalled();
 });
+
+it("waits while somebody answers the company's questions, and says it after", async () => {
+  arrivedSince(OLD, START - 60_000);
+  runs(NEW);
+  served(NEW);
+  window.history.replaceState(null, "", "/welcome?sell=1");
+  await mount(news(note("Calls open faster", 1)));
+  await wait(30_000);
+  expect(popup()).toBeNull();
+  window.history.replaceState(null, "", "/dashboard");
+  await wait(3_000);
+  expect(popup()?.getAttribute("data-update-popup")).toBe("arrived");
+});

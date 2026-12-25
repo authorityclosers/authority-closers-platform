@@ -576,6 +576,14 @@ def from_template(
     profile = template(template_id)
     if profile is None:
         raise JourneyError("Pick one of the listed kinds of business.")
+    return from_profile(profile, before, counts)
+
+
+def from_profile(
+    profile: Template, before: Journey, counts: Mapping[str, int]
+) -> tuple[Stage, ...]:
+    """The same for stages that are not one of the listed profiles (a trade's own,
+    ``company_profile/trades.py``)."""
     out: list[Stage] = []
     taken: set[str] = set()
     renamed: dict[str, str] = {}
