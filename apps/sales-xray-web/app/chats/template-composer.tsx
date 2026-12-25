@@ -29,6 +29,7 @@ import { filled, type WaTemplate } from "../leads/whatsapp-client";
 import { notify } from "../notice-center";
 import { Picker } from "../ui/picker";
 import {
+  dayAndTime,
   readWaFiles,
   type ChatDetail,
   type ThreadAddress,
@@ -124,6 +125,22 @@ export function priceLine(
     : null;
 }
 
+/** When this very template went to them today: "Sent today, 1:48 pm". */
+export function sentToday(
+  messages: ChatDetail["messages"],
+  name: string,
+  now: Date = new Date(),
+): string | null {
+  const last = messages.findLast(
+    (each) =>
+      each.direction === "out" &&
+      each.template === name &&
+      each.status !== "failed",
+  );
+  const words = last ? dayAndTime(last.at, now) : "";
+  return words.startsWith("today") ? `Sent ${words}` : null;
+}
+
 export type SentTemplate = NonNullable<Outgoing["template"]>;
 
 /** The template as they will read it, its open parts written in place. */
@@ -210,6 +227,9 @@ export function TemplateBox({
   );
   const parts = partsFor(picked);
   const price = priceLine(detail, picked);
+  const already = sentToday(detail.messages, picked.name);
+  // The first part nobody has written yet: Send waits for it.
+  const open = parts.find((_, index) => !values[index]?.trim());
   // The one that fits next best, and round again after the last.
   const next = fitting[(fitting.indexOf(picked) + 1) % fitting.length];
   const shown = new Set<number>();
@@ -247,11 +267,11 @@ export function TemplateBox({
       );
     });
   const send = () => {
-    const open = box.current?.querySelector<HTMLInputElement>(
+    const empty = box.current?.querySelector<HTMLInputElement>(
       "[data-missing] input",
     );
-    if (open) {
-      open.focus();
+    if (empty) {
+      empty.focus();
       return;
     }
     if (picked.file && !file) return;
@@ -325,6 +345,7 @@ export function TemplateBox({
         ) : null}
         <p>{written(picked.text)}</p>
       </div>
+      {already ? <p className={styles.price}>{already}</p> : null}
       {price ? <p className={styles.price}>{price}</p> : null}
       <div className={styles.templateFoot}>
         {fitting.some((template) => template !== picked) ? (
@@ -343,7 +364,8 @@ export function TemplateBox({
           type="button"
           className={styles.templateSend}
           aria-label="Send template"
-          title="Send"
+          title={open ? `Write first: ${open.label}` : "Send"}
+          data-open={open ? "" : undefined}
           disabled={busy || (Boolean(picked.file) && !file)}
           onClick={send}
         >

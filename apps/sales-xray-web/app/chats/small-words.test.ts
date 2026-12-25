@@ -5,7 +5,7 @@ import { runningChat } from "../leads/lead-chats";
 import type { WaConversation, WaTemplate } from "../leads/whatsapp-client";
 import { dayAndTime, type ChatMessage } from "./chats-client";
 import { BUILT_IN, quickText } from "./quick-replies";
-import { priceLine } from "./template-composer";
+import { priceLine, sentToday } from "./template-composer";
 import { startValues } from "./template-parts";
 import { unreadFrom } from "./unread-from";
 
@@ -65,6 +65,30 @@ const said = (id: string, minute: number, more = {}): ChatMessage =>
     at: new Date(minute * 60_000).toISOString(),
     ...more,
   }) as ChatMessage;
+
+it("says that a template went to them today, not another one, an older one or one that failed", () => {
+  const now = new Date(2027, 0, 4, 15, 0);
+  const went = (more: Partial<ChatMessage>) =>
+    ({
+      id: "t1",
+      direction: "out",
+      kind: "text",
+      text: "Hi",
+      template: "welcome",
+      status: "read",
+      at: new Date(2027, 0, 4, 13, 48).toISOString(),
+      ...more,
+    }) as ChatMessage;
+  expect(sentToday([went({})], "welcome", now)).toBe(
+    "Sent today, 1:48\u00a0pm",
+  );
+  for (const other of [
+    { template: "visit" },
+    { status: "failed" },
+    { at: new Date(2027, 0, 3, 13, 48).toISOString() },
+  ])
+    expect(sentToday([went(other)], "welcome", now)).toBeNull();
+});
 
 it("counts every message since the last opening, not only those in the list", () => {
   const messages = [said("a", 1), said("b", 2), said("c", 3), said("d", 4)];

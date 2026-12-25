@@ -109,6 +109,10 @@ export function handOverAnswer(leadId: string, calledAt?: string) {
   });
 }
 
+/** One waits to be opened by Leads as it comes. */
+export const leadWaits = (): boolean =>
+  waiting !== null && Date.now() - handedAt < HANDED_FOR_MS;
+
 /** The lead waiting to open, once; null after it has been taken. */
 export function takeHandedLead(): HandedLead | null {
   const handed = Date.now() - handedAt < HANDED_FOR_MS ? waiting : null;

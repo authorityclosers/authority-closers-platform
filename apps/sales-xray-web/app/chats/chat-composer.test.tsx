@@ -1,6 +1,6 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Composer } from "./chat-composer";
 import type { ChatDetail, ChatMessage } from "./chats-client";
@@ -83,7 +83,7 @@ beforeEach(() => {
           headers: { "content-type": "application/json" },
         });
       if (String(url).endsWith("/whatsapp/media")) return json([FILE]);
-      if (/\/ai(-turn)?$/.test(String(url)))
+      if (/\/(ai(-turn)?|chat-answer)$/.test(String(url)))
         return ai ? json(ai) : json({ detail: "No" }, 404);
       if (method === "POST" && refuse) return json({ detail: "No" }, 409);
       return json(talk(["files"]));
@@ -675,6 +675,92 @@ it("offers the follow-up we promised, and names the one it takes the place of", 
   expect(chip.textContent).toBe(
     "Follow up today, 6:00\u00a0pminstead of Tue 5 Jan, 11:30\u00a0am",
   );
+});
+
+describe("what we promised", () => {
+  const PROMISE = "00000000-0000-4000-8000-000000000071";
+  const today = new Date();
+  today.setHours(18, 0, 0, 0);
+  const at = today.toISOString();
+  const CALL = "2027-01-05T11:30:00.000Z";
+  const owed = {
+    messageId: PROMISE,
+    at,
+    label: "Write back today 6:00 pm",
+    keeps: CALL,
+    task: {
+      commandId: "00000000-0000-4000-8000-000000000072",
+      kind: "whatsapp",
+      title: "Write back, as promised",
+    },
+  };
+  const chat = { messages: [said(M1), said(M2, "out")] };
+  const away = () => host.querySelector('[aria-label^="Not needed"]');
+  const posted = (end: string) =>
+    calls
+      .filter((call) => call.method === "POST" && call.url.endsWith(end))
+      .map((call) => JSON.parse(String(call.body)));
+
+  it("stands beside the call they asked for, each with its own tap", async () => {
+    ai = suggests({
+      readyNow: {},
+      followUp: {
+        whatsapp: { at: CALL, label: "", revision: 4, why: "asked" },
+      },
+      owed: { whatsapp: owed },
+    });
+    await show([], null, "chat:o1", chat);
+    expect(button("Follow up Tue 5 Jan, 11:30\u00a0am")).toBeDefined();
+    const chip = host.querySelector<HTMLButtonElement>(
+      '[data-sx-feature="chats_owed_set"]',
+    )!;
+    expect(chip.textContent).toBe(
+      "Write back today, 6:00\u00a0pmfollow-up Tue 5 Jan, 11:30\u00a0am stays",
+    );
+    expect(host.textContent).not.toContain("instead of");
+    ai = suggests({ readyNow: {} });
+    await act(async () => chip.click());
+    // A task under the server's own id; the follow-up is left alone.
+    expect(posted("/tasks")).toEqual([
+      expect.objectContaining({
+        command_id: owed.task.commandId,
+        kind: "whatsapp",
+        title: "Write back, as promised",
+        starts_at: at,
+      }),
+    ]);
+    expect(posted("/follow-up")).toEqual([]);
+    expect(host.textContent).toContain("Set for today, 6:00\u00a0pm");
+  });
+
+  it("can be put away; what they asked for can't", async () => {
+    const promised = { at, label: "", revision: 4, why: "promised" };
+    for (const [key, state] of [
+      ["o2", { owed: { whatsapp: owed } }],
+      ["o3", { followUp: { whatsapp: { ...promised, messageId: PROMISE } } }],
+    ] as const) {
+      calls = [];
+      ai = suggests({ readyNow: {}, ...state });
+      await show([], null, `chat:${key}`, chat);
+      ai = suggests({ readyNow: {} });
+      await act(async () => (away() as HTMLButtonElement).click());
+      expect(posted("/chat-answer")).toEqual([
+        { channel: "whatsapp", what: "put_away", messageId: PROMISE },
+      ]);
+      expect(away()).toBeNull();
+      expect(host.textContent).not.toContain("6:00\u00a0pm");
+      await leave();
+    }
+    ai = suggests({
+      readyNow: {},
+      followUp: {
+        whatsapp: { at: CALL, label: "", revision: 4, why: "asked" },
+      },
+    });
+    await show([], null, "chat:o4", chat);
+    expect(button("Follow up Tue 5 Jan, 11:30\u00a0am")).toBeDefined();
+    expect(away()).toBeNull();
+  });
 });
 
 it.each([

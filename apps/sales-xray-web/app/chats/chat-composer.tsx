@@ -38,8 +38,9 @@ import {
 
 import { olderThan, VOICE_APP_VERSION } from "../bug-report/voice-note";
 import { isIPhoneApp } from "../in-app";
-import type { AiOffer } from "../leads/ai-replies-client";
+import { answerChat, type AiOffer } from "../leads/ai-replies-client";
 import { inPhoneApp, phoneStatus } from "../leads/native-phone";
+import { LeadsError } from "../leads/leads-client";
 import { useLeadLink } from "../leads/use-lead-link";
 import { dismissNotice, notify } from "../notice-center";
 import { useOnPhone } from "../ui/desk";
@@ -60,9 +61,10 @@ import {
 import styles from "./chats.module.css";
 import reply from "./composer.module.css";
 import { EarlierWords } from "./earlier-words";
-import { FollowUpChip } from "./follow-up-chip";
+import { FollowUpChip, OwedChip } from "./follow-up-chip";
 import { showDoing } from "./here";
 import { chatOf, enqueue, nudge, onAnswered, useOutgoing } from "./outbox";
+import { OtherDraft } from "./other-draft";
 import { QuickReplies } from "./quick-replies";
 import { ReadyDraft } from "./ready-draft";
 import { askedWith, saidNow } from "./said";
@@ -573,12 +575,12 @@ export function Composer({
   /** A draft, for the message that was the newest when it was asked for; else
    *  why that one doesn't wait any more. */
   const addDraft = (words: string, messageId?: string) => {
-    const late = written.draft(
+    const put = written.draft(
       words,
       aboutNow(detail.messages, messageId, mine),
     );
-    if (!late) stands();
-    return late;
+    if (!put) stands();
+    return put;
   };
   const addOffer = (offer: AiOffer) => {
     const late = written.late(aboutNow(detail.messages, offer.messageId, mine));
@@ -746,6 +748,25 @@ export function Composer({
     );
   };
   const followUp = leadId ? ai?.followUp?.[detail.channel] : undefined;
+  const owed = leadId ? ai?.owed?.[detail.channel] : undefined;
+  /** The small cross on a promise of ours: nobody is offered it any more. */
+  const putAway = async (messageId: string) => {
+    if (!leadId) return;
+    try {
+      put(await answerChat(leadId, detail.channel, "put_away", messageId));
+    } catch (reason) {
+      notify({
+        id: "chats-follow-up",
+        tone: "error",
+        title: "Not changed",
+        message:
+          reason instanceof LeadsError && reason.status
+            ? reason.message
+            : "That didn't work. Try again.",
+      });
+      again();
+    }
+  };
   const speaks = whatsapp && Boolean(detail.can?.includes("voice"));
   return (
     <div
@@ -806,6 +827,14 @@ export function Composer({
                 asked={followUp}
                 said={said}
                 onSet={again}
+                onAway={putAway}
+              />
+              <OwedChip
+                leadId={leadId}
+                owed={owed}
+                said={said}
+                onSet={again}
+                onAway={putAway}
               />
               <AiChip
                 ai={ai}
@@ -820,6 +849,7 @@ export function Composer({
                 stands={!!standing}
                 ended={fits ? ai?.ended?.[detail.channel] : undefined}
                 idle={moving}
+                onNone={again}
               />
               {takesThings || !whatsapp ? (
                 <ThingsChip onOpen={() => openThings()} />
@@ -859,7 +889,16 @@ export function Composer({
           </button>
         </div>
       ) : null}
-      {open && written.earlier && !recording ? (
+      {open && written.other && !recording ? (
+        <OtherDraft
+          words={written.other}
+          onUse={() => {
+            written.useOther();
+            stands();
+          }}
+          onDrop={written.dropOther}
+        />
+      ) : open && written.earlier && !recording ? (
         <EarlierWords onClear={() => write("")} />
       ) : null}
       {open && picked ? (

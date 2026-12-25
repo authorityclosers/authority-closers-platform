@@ -28,7 +28,7 @@ import { leaveTo } from "../shell/leave-to";
 import { SCREEN_GOING_EVENT } from "../shell/screen-transition";
 import { resetBackCloseForTests } from "../ui/back-close";
 import { WorkspaceAccessContext } from "../workspace-access";
-import { HANDED_FOR_MS, takeHandedLead } from "./lead-handoff";
+import { HANDED_FOR_MS, handOverLead, takeHandedLead } from "./lead-handoff";
 import { handOverLink, linkWords } from "./lead-link";
 import { setAheadScope } from "./leads-client";
 import { LeadsRoute } from "./leads-page";
@@ -205,6 +205,28 @@ it("opens the lead of an address the router writes as Leads comes on screen", as
   // Leads by its own tab: no lead of an earlier link.
   await show("/leads");
   expect(opened()).toEqual([]);
+});
+
+it("opens the lead that was asked for where the address still names an older one", async () => {
+  await import("./lead-sheet");
+  window.history.replaceState(null, "", "/chats");
+  await show(`/leads#lead=${ONE}#lead=${TWO}`);
+  expect(opened()).toEqual(["202"]);
+  expect(window.location.hash).toBe("");
+  await leave();
+  // Handed over from another page, by a notice and by a lead's own link: the
+  // plain address comes with the lead this page was first opened with.
+  setAheadScope("notice");
+  leaveTo(`/leads#lead=${TWO}`, router);
+  await show(`/leads#lead=${ONE}`);
+  expect(opened()).toEqual(["202"]);
+  expect(window.location.hash).toBe("");
+  await leave();
+  setAheadScope("link");
+  handOverLead(TWO);
+  await show(`/leads?again=1#lead=${ONE}`);
+  expect(opened()).toEqual(["202"]);
+  expect(window.location.hash).toBe("");
 });
 
 it("opens a notice's lead where Leads is on screen, also over another lead, and again when tapped again", async () => {

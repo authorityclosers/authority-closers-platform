@@ -25,6 +25,7 @@
 import { useEffect, useState } from "react";
 
 import { callPath } from "../analysis-routes";
+import { hashWords } from "../last-hash";
 import { chatHref, CHANNELS, type ChatChannel } from "../chats/chats-client";
 import {
   leadHasCall,
@@ -94,7 +95,7 @@ export function linkedChat(
   hash: string,
 ): { leadId: string; channel: ChatChannel } | null {
   const lead = linkedLead(hash);
-  const chat = new URLSearchParams(hash.replace(/^#/, "")).get("chat");
+  const chat = hashWords(hash).get("chat");
   const channel = CHANNELS.find((each) => each === chat);
   return lead && channel ? { leadId: lead.leadId, channel } : null;
 }

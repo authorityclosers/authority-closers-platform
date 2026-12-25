@@ -22,6 +22,7 @@ import {
 import { AcquisitionShell } from "../acquisition-shell";
 import { requestWorkspace } from "../call-ownership";
 import { displayName } from "../display-name";
+import { hashWords, lastHash, tidyHash } from "../last-hash";
 import { readLead } from "../leads/leads-client";
 import { notify, dismissNotice } from "../notice-center";
 import { SignedOutWelcome } from "../shell/signed-out-welcome";
@@ -67,7 +68,7 @@ const CLOCK_EVERY_MS = 30 * 1000;
 
 /* ---------- The open chat, after "#" ---------- */
 
-const readHash = () => window.location.hash;
+const readHash = () => lastHash(window.location.hash);
 const onHash = (change: () => void) => {
   window.addEventListener("hashchange", change);
   return () => window.removeEventListener("hashchange", change);
@@ -77,7 +78,7 @@ type Opened = Pick<ChatThread, "key" | "channel" | "leadId" | "accountId">;
 
 /** The hash holds a lead address or the WhatsApp number and opaque contact key. */
 export function openedFromHash(hash: string): Opened | null {
-  const value = new URLSearchParams(hash.replace(/^#/, "")).get("chat");
+  const value = hashWords(hash).get("chat");
   if (!value) return null;
   const [channel, leadId, accountId] = value.split(":");
   if (!CHANNELS.includes(channel as ChatChannel)) return null;
@@ -107,7 +108,7 @@ const leadChat = (leadId: string): Opened => ({
 
 function openChat(thread: Opened, replace: boolean) {
   const next = `#chat=${thread.key}`;
-  if (window.location.hash === next) return;
+  if (tidyHash() === next) return;
   if (replace) window.history.replaceState(window.history.state, "", next);
   else
     window.history.pushState(
@@ -120,8 +121,9 @@ function openChat(thread: Opened, replace: boolean) {
 }
 
 function closeChat() {
-  if (!window.location.hash) return;
-  if (pushedHash === window.location.hash) {
+  const here = tidyHash();
+  if (!here) return;
+  if (pushedHash === here) {
     pushedHash = null;
     window.history.back();
     return;
@@ -141,7 +143,8 @@ function closeChat() {
  * page before. Once per arrival; a refresh finds it done.
  */
 function putListUnder() {
-  const { hash, pathname, search } = window.location;
+  const hash = tidyHash();
+  const { pathname, search } = window.location;
   if (!openedFromHash(hash)) return;
   if (!window.history.state?.sxChatOverList) {
     window.history.replaceState(window.history.state, "", pathname + search);

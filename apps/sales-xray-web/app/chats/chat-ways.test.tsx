@@ -716,3 +716,35 @@ it("offers no other message where there is only one", async () => {
   await openBar();
   expect(host.textContent).not.toContain("Another");
 });
+
+it("Send waits quietly until every part is written, and says that this one went today", async () => {
+  chat = {
+    ...chat,
+    ...CLOSED,
+    templates: [template("visit", "Hi {{1}}, your visit is on {{2}}.", 2)],
+  };
+  chat.messages.push(
+    msg("t9", "out", "Hi Asha, your visit is on Sunday.", 0, {
+      template: "visit",
+      status: "read",
+    }),
+  );
+  await open();
+  await openBar();
+  const send = () =>
+    host.querySelector<HTMLButtonElement>(
+      '[data-sx-feature="chats_template_composer_send"]',
+    )!;
+  expect(host.textContent).toMatch(/Sent today, \d+:\d\d\s[ap]m/);
+  expect(send().hasAttribute("data-open")).toBe(true);
+  // A tap leads to the part that is missing, and nothing goes.
+  await act(async () => send().click());
+  expect(posts()).toHaveLength(0);
+  const field = document.activeElement as HTMLInputElement;
+  expect(field.tagName).toBe("INPUT");
+  await fill(field, "Monday");
+  expect(send().hasAttribute("data-open")).toBe(false);
+  await act(async () => send().click());
+  await settle();
+  expect(posts()).toHaveLength(1);
+});

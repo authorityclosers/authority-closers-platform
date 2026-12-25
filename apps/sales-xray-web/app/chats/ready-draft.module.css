@@ -78,6 +78,37 @@
   white-space: pre-wrap;
 }
 
+/* A newer draft over the box, beside words somebody changed (other-draft.tsx). */
+.other {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 16px 4px;
+}
+
+.other .words {
+  max-height: min(120px, 20dvh);
+  margin: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.use {
+  justify-self: start;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--sx-radius-sm);
+  background: none;
+  color: var(--sx-accent);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  cursor: pointer;
+}
+
 /* Why it can't go like this, in the words of the sheet it opens. */
 .wrong {
   margin-top: 4px;
@@ -101,7 +132,8 @@
 
 /* More of the answer follows below: it fades out, not cut off. */
 .ready[data-more] .edit:not([data-along], :focus-visible),
-.ready[data-more] .edit[data-along] .words {
+.ready[data-more] .edit[data-along] .words,
+.ready[data-more] .other .words:not(:focus-visible) {
   mask-image: linear-gradient(to top, transparent, var(--sx-ink) 40px);
 }
 
@@ -110,6 +142,8 @@
 }
 
 .edit:focus-visible,
+.use:focus-visible,
+.other .words:focus-visible,
 .own:focus-visible {
   outline: 2px solid transparent;
   box-shadow: var(--sx-focus-ring);

@@ -410,6 +410,16 @@ class TaskBook:
             return await self._create_own(command, owner)
         lead = await self.desk._lead(lead_id, lock=True)
         self._may_write(lead)
+        # Two phones in the same moment: the second one waited for the lead.
+        twin = await self.db.scalar(
+            select(LeadTask).where(
+                LeadTask.tenant_id == self.tenant_id,
+                LeadTask.lead_id == lead.id,
+                LeadTask.command_id == command.command_id,
+            )
+        )
+        if twin is not None:
+            return (await views(self.db, [twin], lead.name, self.now))[0]
         if command.kind not in TASK_KINDS:
             raise DeskError(422, "Pick what kind of task this is.")
         starts_at = self._when(command.starts_at)

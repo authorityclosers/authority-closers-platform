@@ -6,6 +6,7 @@ import { Composer } from "./chat-composer";
 import type { ChatDetail, ChatMessage } from "./chats-client";
 import { resetHere } from "./here";
 import { outgoing, resetOutbox } from "./outbox";
+import { markMore } from "./use-more";
 
 // The words AI put in the reply box belong to the message they answer.
 // Fictional people and words.
@@ -217,11 +218,134 @@ it("the same draft is never put under AI's words somebody went on with", async (
   await type("Yes, there is parking for three cars.");
   await tap("Suggest a reply");
   expect(box()).toBe("Yes, there is parking for three cars.");
-  // Another draft joins them, and the line says that both stand there.
+});
+
+it("another draft is read above an answer somebody changed, and takes its place with a tap", async () => {
+  await show([PARKING]);
+  await tap("Suggest a reply");
+  await type("Yes, there is parking for three cars.");
+  draft = { ...draft, draft: "Yes, two cars can park here." };
+  await tap("Suggest a reply");
+  expect(box()).toBe("Yes, there is parking for three cars.");
+  expect(host.textContent).toContain("Yes, two cars can park here.");
+  expect(host.textContent).not.toContain("under your words");
+  // Put away: the words stay as they are.
+  await tap("Keep my words");
+  expect(host.textContent).not.toContain("two cars can park");
+  expect(box()).toBe("Yes, there is parking for three cars.");
+  await tap("Suggest a reply");
+  await tap("Use this instead");
+  expect(box()).toBe("Yes, two cars can park here.");
+  expect(node("Use this instead")).toBeUndefined();
+  // It is AI's, as it came: it leaves when they write again.
+  await show([PARKING, LIFT]);
+  expect(box()).toBe("");
+});
+
+it("a draft above the box goes when they write again or the box is emptied", async () => {
+  await show([PARKING]);
+  await tap("Suggest a reply");
+  await type("Yes, there is parking for three cars.");
   draft = { ...draft, draft: NEWER };
   await tap("Suggest a reply");
-  expect(box()).toBe(`Yes, there is parking for three cars.\n${NEWER}`);
-  expect(host.textContent).toContain("AI draft under your words");
+  await show([PARKING, LIFT]);
+  expect(node("Use this instead")).toBeUndefined();
+  expect(box()).toBe("Yes, there is parking for three cars.");
+  await tap("Suggest a reply");
+  expect(node("Use this instead")).toBeDefined();
+  await type("");
+  expect(node("Use this instead")).toBeUndefined();
+});
+
+it("the ready words stand at once after a tap that ended without a draft", async () => {
+  await show([PARKING]);
+  draft = {
+    status: "handoff",
+    handoff: true,
+    reason: "unsure",
+    words: "",
+    draft: null,
+  };
+  ai = readyFor("m1", "I'll check and tell you here.");
+  await tap("Suggest a reply");
+  await act(async () => new Promise((r) => setTimeout(r, 0)));
+  expect(feature("chats_ready_edit")?.textContent).toContain(
+    "I'll check and tell you here.",
+  );
+});
+
+it("says above the box when today's drafts by itself are used up, and a tap still works", async () => {
+  ai = works({
+    turns: {
+      whatsapp: {
+        who: "person",
+        state: "waiting_for_person",
+        why: null,
+        newestId: "m1",
+      },
+    },
+    ended: {
+      whatsapp: {
+        messageId: "m1",
+        status: "paused",
+        reason: "chat_cap",
+        words: "AI wrote enough in this chat today. Tap Suggest for one more.",
+      },
+    },
+  });
+  await show([PARKING]);
+  expect(host.textContent!.split("AI wrote enough").length).toBe(2);
+  await tap("Suggest a reply");
+  expect(box()).toBe(ANSWER);
+});
+
+it.each([
+  ["time", "unsure", true],
+  ["price", "chat_cap", true],
+  ["price", "price", false],
+])(
+  "waiting for %s, left for %s: AI's own line stands: %s",
+  async (why, reason, stands) => {
+    const words = "AI wrote nothing here.";
+    ai = works({
+      turns: {
+        whatsapp: {
+          who: "person",
+          state: "waiting_for_person",
+          why,
+          newestId: "m1",
+        },
+      },
+      ended: {
+        whatsapp: { messageId: "m1", status: "handoff", reason, words },
+      },
+    });
+    await show([PARKING]);
+    expect(host.textContent!.includes(words)).toBe(stands);
+  },
+);
+
+it("marks a draft of which even a few pixels are hidden", async () => {
+  const node = document.createElement("div");
+  node.setAttribute("data-edge", "");
+  const words = document.createElement("span");
+  node.append(words);
+  document.body.append(node);
+  const size = (scroll: number, room: string) => {
+    words.style.paddingBottom = room;
+    Object.defineProperties(words, {
+      scrollHeight: { configurable: true, value: scroll },
+      clientHeight: { configurable: true, value: 100 },
+    });
+    markMore(words);
+    return node.hasAttribute("data-more");
+  };
+  expect(size(105, "0px")).toBe(true);
+  expect(size(101, "0px")).toBe(false);
+  // The room under the last line is no more words.
+  expect(size(111, "11px")).toBe(false);
+  expect(size(125, "11px")).toBe(true);
+  node.remove();
 });
 
 it("untouched AI words leave when they write again, and the new answer stands", async () => {

@@ -101,6 +101,7 @@ function Field({
   feature,
   limit,
   long = false,
+  counts = false,
   type,
   placeholder,
   onChange,
@@ -110,6 +111,8 @@ function Field({
   feature: string;
   limit: number;
   long?: boolean;
+  /** So short a limit is said before it is reached. */
+  counts?: boolean;
   type?: "url";
   placeholder?: string;
   onChange: (value: string) => void;
@@ -138,6 +141,14 @@ function Field({
           onChange={(event) => onChange(event.target.value)}
         />
       )}
+      {counts ? (
+        <small className={styles.count}>
+          {limit} letters at most
+          <span>
+            {value.length} of {limit}
+          </span>
+        </small>
+      ) : null}
     </label>
   );
 }
@@ -281,6 +292,7 @@ function OneThing({
               feature="settings_whatsapp_things_name"
               value={name}
               limit={NAME_LETTERS}
+              counts
               onChange={(value) => setDraft({ ...draft, name: value })}
             />
             <Field
@@ -425,6 +437,7 @@ function OwnThing({ busy, save }: { busy: boolean; save: Save }) {
           feature="settings_whatsapp_things_own_name"
           value={name}
           limit={NAME_LETTERS}
+          counts
           onChange={setName}
         />
         <SaveButton

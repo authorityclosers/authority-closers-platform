@@ -10,8 +10,9 @@
  * again is a new one.
  */
 
+import { lastHash, tidyHash } from "../last-hash";
 import { SCREEN_GOING_EVENT } from "../shell/screen-transition";
-import { HANDED_FOR_MS } from "./lead-handoff";
+import { HANDED_FOR_MS, leadWaits } from "./lead-handoff";
 
 const LEAD = /^#(?:[^#]*&)?lead=[0-9a-f-]{36}(?:&|$)/i;
 
@@ -27,7 +28,7 @@ export function linkWords(): string {
   // Leads never came for them: the person has moved on (lead-handoff.ts).
   if (handedAt && Date.now() - handedAt > HANDED_FOR_MS) forget();
   if (words === null) {
-    words = window.location.hash;
+    words = lastHash(window.location.hash);
     if (words) last = words;
   }
   return words;
@@ -40,7 +41,7 @@ function bring(next: string) {
   readers.forEach((reader) => reader());
 }
 
-const heard = () => bring(window.location.hash);
+const heard = () => bring(tidyHash());
 
 function taken() {
   handedAt = 0;
@@ -62,11 +63,21 @@ function elsewhere(event: Event) {
 export function onLinkWords(reader: () => void): () => void {
   if (!readers.size) window.addEventListener("hashchange", heard);
   readers.add(reader);
+  // A link or a lead handed over goes to the plain address: a "#..." there is
+  // the one this page was first opened with, for another lead.
+  const handed = handedAt > 0 || leadWaits();
   taken();
   // The router writes the address as this page comes on screen, after it was
   // drawn. The words it has read already are not a new link.
-  const here = window.location.hash;
-  if (here && here !== last) bring(here);
+  const here = tidyHash();
+  if (handed && LEAD.test(here)) {
+    window.history.replaceState(
+      window.history.state,
+      "",
+      window.location.pathname + window.location.search,
+    );
+    reader();
+  } else if (here && here !== last) bring(here);
   else reader();
   return () => {
     readers.delete(reader);

@@ -263,6 +263,46 @@ it("opens a chat with day lines, bubbles and ticks, and sends a reply", async ()
   expect(box.value).toBe("");
 });
 
+it("opens the chat a link asks for behind an older one, and Back shows the list", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    `/chats#chat=whatsapp:${OTHER}#chat=messenger:${LEAD}`,
+  );
+  await act(async () => root.render(<ChatsRoute />));
+  await settle();
+  expect(
+    host.querySelector("section[aria-label='Chat with Asha Rao']"),
+  ).not.toBeNull();
+  // The address is put right, so the next tap compares the right thing.
+  expect(window.location.hash).toBe(`#chat=messenger:${LEAD}`);
+  // The router can write both again: the chat stays the one that was asked for.
+  await act(async () => {
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `/chats#chat=whatsapp:${OTHER}#chat=messenger:${LEAD}`,
+    );
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  });
+  await settle();
+  expect(
+    host.querySelector("section[aria-label='Chat with Asha Rao']"),
+  ).not.toBeNull();
+  const back = vi
+    .spyOn(window.history, "back")
+    .mockImplementation(() => undefined);
+  await act(async () =>
+    host
+      .querySelector<HTMLButtonElement>(
+        "[data-sx-feature='chats_thread_back_to_chats']",
+      )!
+      .click(),
+  );
+  expect(back).toHaveBeenCalledOnce();
+  back.mockRestore();
+});
+
 it("says plainly why a closed chat can't be answered", async () => {
   window.history.replaceState(null, "", `/chats#chat=messenger:${LEAD}`);
   const closed = conversation();

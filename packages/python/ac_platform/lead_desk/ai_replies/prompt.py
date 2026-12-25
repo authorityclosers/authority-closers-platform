@@ -53,7 +53,9 @@ SYSTEM: Final[str] = "\n".join(
         'hand off with reason "unsure". Never guess.',
         "2. Talk only about this business, its products and services, and helping the lead "
         "take the next step it offers (a visit, a call back, a booking). If the message is "
-        'about anything else, hand off with reason "off_topic". You are not a general '
+        'about anything else, hand off with reason "off_topic". When the business has several '
+        "products or services, stay with the one they are asking about; when their last message "
+        "names none, it is the one this conversation is about. You are not a general "
         "assistant and you never chat about other subjects.",
         "A greeting alone or with a name, such as Hi, Hello, Namaste, Hii or Hey, starts "
         "a conversation with the business. Reply with a short friendly welcome and ask "
@@ -81,7 +83,10 @@ SYSTEM: Final[str] = "\n".join(
         "13. Lines marked Teammate were written by a person of the business. Go on from the "
         "last one in the same tone. Keep every promise, price and date they gave and never "
         'change one; if you would have to, hand off with reason "unsure". In a conversation '
-        "that is under way never greet or introduce yourself again.{offers}",
+        "that is under way never greet or introduce yourself again.",
+        "14. If an earlier question of theirs in this conversation has no answer yet, answer it "
+        "too when the facts have it; else say in one short sentence that a person will write "
+        "the answer here.{offers}",
         "",
         "Answer with one JSON object and nothing else:",
         '{{"reply": "<your reply>", "handoff": false, "reason": "ok"{shape}}}',

@@ -30,7 +30,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 
-import { LATE_WORDS, type Late } from "../chats/ai-words";
+import { LATE_WORDS, type Put } from "../chats/ai-words";
 import { notify } from "../notice-center";
 import { OnOff } from "../organisation/setup/on-off";
 import {
@@ -189,7 +189,9 @@ function ProfileFold({
         </span>
         <ChevronDown size={18} aria-hidden="true" />
       </summary>
-      <div className={aiStyles.foldBody}>{children}</div>
+      <div className={`${aiStyles.foldBody} ${aiStyles.answers}`}>
+        {children}
+      </div>
     </details>
   );
 }
@@ -496,7 +498,9 @@ export function AiRepliesSettings() {
             value={`${filled} of 4`}
             wants={filled < 4}
           >
-            <div className={aiStyles.profile}>{profile}</div>
+            <div className={`${aiStyles.profile} ${aiStyles.answers}`}>
+              {profile}
+            </div>
           </PhoneFold>
           {tries ? (
             <PhoneFold icon={MessageSquareText} tone="calls" title="Try it">
@@ -704,8 +708,9 @@ export function SuggestReply({
   accountId?: string | null;
   /** The chat's newest words (chats/said.ts): a note is about these alone. */
   said?: string;
-  /** Says why it stays out: they wrote again, or were answered, meanwhile. */
-  onDraft: (text: string) => Late;
+  /** Says why it stays out: they wrote again, or were answered, meanwhile; or
+   *  that it stands above the box (chats/other-draft.tsx). */
+  onDraft: (text: string) => Put;
 }) {
   const [note, setNote] = useState<string | null>(null);
   const [about, setAbout] = useState(said);
@@ -724,11 +729,13 @@ export function SuggestReply({
         (replyId) => draftStatus(leadId, replyId),
       );
       if (answer.draft && !answer.handoff && answer.status !== "queued") {
-        const late = onDraft(answer.draft);
+        const put = onDraft(answer.draft);
         setNote(
-          late
-            ? LATE_WORDS[late]
-            : "AI draft: read it, change anything, then send.",
+          put === "beside"
+            ? null
+            : put
+              ? LATE_WORDS[put]
+              : "AI draft: read it, change anything, then send.",
         );
       } else {
         setNote(
@@ -791,7 +798,7 @@ export function AiHelp({
   channel: AiChannel;
   accountId?: string | null;
   said?: string;
-  onDraft: (text: string) => Late;
+  onDraft: (text: string) => Put;
 }) {
   if (!ai?.available || ai.mode === "off" || !ai.channels.includes(channel))
     return null;

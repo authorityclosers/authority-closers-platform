@@ -1127,6 +1127,16 @@ export function dayAndTime(iso: string, now: Date = new Date()): string {
   return `${day}, ${timeOfDay(at)}`;
 }
 
+/** The same for a question about it now: "tomorrow, 11:00 am". */
+export function nearDayAndTime(iso: string, now: Date = new Date()): string {
+  const at = new Date(iso);
+  const next = new Date(now);
+  next.setDate(now.getDate() + 1);
+  return sameDay(at, next)
+    ? `tomorrow, ${timeOfDay(at)}`
+    : dayAndTime(iso, now);
+}
+
 /** The day separator between messages: Today, Yesterday, Monday, 12 October. */
 export function dayLabel(iso: string, now: Date = new Date()): string {
   const at = new Date(iso);

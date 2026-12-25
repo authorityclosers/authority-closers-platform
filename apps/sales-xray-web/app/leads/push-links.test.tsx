@@ -64,6 +64,20 @@ describe("reading the links", () => {
     });
   });
 
+  it("reads the newest link of an address that names two", () => {
+    const two = `#lead=${CALL}&report=${OLDER}#lead=${LEAD}`;
+    expect(linkedLead(two)?.leadId).toBe(LEAD);
+    expect(linkedReport(two)).toBeNull();
+    expect(linkedReport(`#lead=${OLDER}#lead=${LEAD}&report=${CALL}`)).toEqual({
+      leadId: LEAD,
+      submissionId: CALL,
+    });
+    expect(linkedAfterCall(`${two}&after_call=${CALL}`)).toBe(CALL);
+    expect(
+      linkedChat(`#lead=${OLDER}#lead=${LEAD}&chat=whatsapp`)?.leadId,
+    ).toBe(LEAD);
+  });
+
   it("finds the after-call link's call", () => {
     expect(linkedAfterCall(`#lead=${LEAD}&after_call=${CALL}`)).toBe(CALL);
     expect(linkedAfterCall(`#lead=${LEAD}`)).toBeNull();

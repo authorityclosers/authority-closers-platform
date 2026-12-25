@@ -6,6 +6,7 @@
  */
 
 import type { Thing } from "../chats/things-client";
+import type { TaskKind } from "./leads-client";
 import { waCall } from "./whatsapp-client";
 
 export type AiMode = "off" | "suggest" | "auto";
@@ -92,6 +93,18 @@ export type AiFollowUp = {
   why?: "asked" | "promised";
   /** The follow-up that stands on the lead now and would go. */
   replaces?: string | null;
+  /** Our message that promised it: with this it can be put away. */
+  messageId?: string | null;
+};
+/** What we promised to write, beside a follow-up that stays: one tap makes it a
+ *  task, under the server's own id, so that two taps make one. */
+export type AiOwed = {
+  messageId: string;
+  at: string;
+  label: string;
+  /** The follow-up on the lead that stays. */
+  keeps?: string | null;
+  task: { commandId: string; kind: TaskKind; title: string };
 };
 export type AiHandoff = { channel: AiChannel; reason: string; at: string };
 export type AiLeadState = {
@@ -109,6 +122,7 @@ export type AiLeadState = {
   /** WhatsApp, where a thing or buttons go along; seen and sent as one. */
   offers?: Partial<Record<AiChannel, AiOffer>>;
   followUp?: Partial<Record<AiChannel, AiFollowUp>>;
+  owed?: Partial<Record<AiChannel, AiOwed>>;
   ended?: Partial<Record<AiChannel, AiEnded>>;
   /** What AI did here since this person last looked. */
   meanwhile?: Partial<Record<AiChannel, { answered: number; words: string }>>;
@@ -135,6 +149,7 @@ export const HANDOFF_WORDS: Record<string, string> = {
   late: "Their message waited too long for AI.",
   thanks: "They only said thanks or ok. No reply is needed.",
   chat_cap: "AI wrote enough in this chat today.",
+  time: "They want to agree on a time. Please answer this one.",
   budget: "AI replies are paused for now.",
   off: "AI replies are switched off for now.",
   failed: "The AI couldn't answer just now.",
@@ -202,7 +217,7 @@ export function setAiTurn(
 export function answerChat(
   leadId: string,
   channel: AiChannel,
-  what: "send_ready" | "let_ai" | "mine" | "keep" | "done",
+  what: "send_ready" | "let_ai" | "mine" | "keep" | "done" | "put_away",
   messageId?: string | null,
   /** With "send_ready": the words that were read; others never go. */
   text?: string,

@@ -2392,11 +2392,18 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
             created_at=row.created_at,
         )
 
+    async def media_list(desk: LeadDesk) -> list[MediaView]:
+        """What a person picks from: without the files of things that are switched off."""
+        _, config = await desk.settings()
+        off = things.files_off(config)
+        files = await wa_media.library(desk.db, desk.tenant_id)
+        return [media_view(row) for row in files if row.id not in off]
+
     @router.get("/whatsapp/media", response_model=list[MediaView], response_model_by_alias=True)
     async def whatsapp_media(request: Request, response: Response) -> list[MediaView]:
         """The workspace's WhatsApp files (anyone on the team may send one in a chat)."""
         async with desk_for(request, response) as desk:
-            return [media_view(row) for row in await wa_media.library(desk.db, desk.tenant_id)]
+            return await media_list(desk)
 
     @router.post(
         "/whatsapp/media",
@@ -2434,7 +2441,7 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
         """Archive a file: it stays for the messages that carried it, and goes out no more."""
         async with desk_for(request, response, write=True) as desk:
             await wa_media.archive(desk, media_id)
-            return [media_view(row) for row in await wa_media.library(desk.db, desk.tenant_id)]
+            return await media_list(desk)
 
     @router.get("/whatsapp/media/{media_id}/file", response_model=None)
     async def whatsapp_media_file(media_id: UUID, request: Request, response: Response) -> Response:

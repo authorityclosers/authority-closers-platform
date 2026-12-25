@@ -40,6 +40,13 @@
   box-shadow: var(--sx-focus-ring);
 }
 
+label > .count {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
 .on {
   display: flex;
   align-items: center;

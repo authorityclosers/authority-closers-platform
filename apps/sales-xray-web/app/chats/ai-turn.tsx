@@ -20,11 +20,13 @@ import {
   type AiLeadState,
   type AiTurnState,
 } from "../leads/ai-replies-client";
-import { LeadsError } from "../leads/leads-client";
+import { LeadsError, setFollowUp } from "../leads/leads-client";
 import { notify } from "../notice-center";
 import { SlideText } from "../report-library/call-parts";
 import { clockTime, waitedFor } from "./chats-client";
+import { notSet } from "./follow-up-chip";
 import styles from "./ai-turn.module.css";
+import { SetTheCall } from "./set-the-call";
 import { aiWorks, type ChatAi } from "./use-chat-ai";
 
 /** What they wait for, after "Waiting for you:"; nothing where it says nothing. */
@@ -37,7 +39,7 @@ export const WAITS_FOR: Record<string, string> = {
   unsure: "AI doesn't know this",
   off_topic: "not about your business",
   not_text: "a photo, voice note or file",
-  time: "confirm the time",
+  time: "agree on a time",
   promise: "do what AI promised",
   child: "a child writes",
   private: "a private matter",
@@ -120,6 +122,8 @@ export function lineOf(
   };
 }
 
+const ahead = (iso: string) => Date.parse(iso) > Date.now();
+
 /** The line with the words marked that go first where the text is large, so that
  *  the time or the reason is read at once: "AI back 4:12 pm", "Waiting: price". */
 const withSpare = (words: string) =>
@@ -167,6 +171,13 @@ export function AiTurn({
 }) {
   const [busy, setBusy] = useState(false);
   const working = useRef(false);
+  // The call they asked for, as it stood when the chat was to be done.
+  const [call, setCall] = useState<{
+    at: string;
+    revision: number;
+    id: string;
+    open: boolean;
+  } | null>(null);
   // Its place is kept while it is read, so nothing above the box jumps.
   if (ai === undefined)
     return <div className={styles.line} aria-hidden="true" />;
@@ -175,11 +186,26 @@ export function AiTurn({
   const { turn, change } = line;
   const Icon = ICON[line.tone];
 
-  const act = async (what: Change) => {
+  const act = async (what: Change, callFirst = false) => {
     if (working.current) return;
     working.current = true;
     setBusy(true);
     try {
+      if (callFirst && call)
+        try {
+          await setFollowUp(
+            { lead_id: leadId, revision: call.revision },
+            new Date(call.at),
+            call.id,
+          );
+        } catch (reason) {
+          // Not set: the chat isn't done either, and what stands here is read again.
+          notSet(reason);
+          onStale?.();
+          setCall(null);
+          return;
+        }
+      if (call) setCall({ ...call, open: false });
       onAi(
         what === "take"
           ? await setAiTurn(leadId, channel, "person")
@@ -200,6 +226,24 @@ export function AiTurn({
       working.current = false;
       setBusy(false);
     }
+  };
+  /** Done, with a call they asked for still open: that one first, once. */
+  const tapped = (what: Change) => {
+    const wish = ai?.followUp?.[channel];
+    if (
+      what === "done" &&
+      wish &&
+      wish.why !== "promised" &&
+      wish.at !== call?.at &&
+      ahead(wish.at)
+    )
+      setCall({
+        at: wish.at,
+        revision: wish.revision,
+        id: crypto.randomUUID(),
+        open: true,
+      });
+    else void act(what);
   };
   return (
     <div className={styles.line} data-who={turn.who} data-tone={line.tone}>
@@ -229,10 +273,20 @@ export function AiTurn({
           type="button"
           className={styles.change}
           aria-busy={busy}
-          onClick={() => void act(change.what)}
+          onClick={() => tapped(change.what)}
         >
           {withSpare(change.label)}
         </button>
+      ) : null}
+      {call ? (
+        <SetTheCall
+          at={call.at}
+          open={call.open}
+          busy={busy}
+          onSet={() => void act("done", true)}
+          onNo={() => void act("done")}
+          onClose={() => setCall(null)}
+        />
       ) : null}
     </div>
   );

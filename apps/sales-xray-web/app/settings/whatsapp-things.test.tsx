@@ -182,6 +182,15 @@ it("starts from what the company told us, and shows it as they will read it", as
   });
 });
 
+it("says how long a name may be, and how much of it is used", async () => {
+  await show();
+  const row = fold("Something of your own")!;
+  await tap(button("Something of your own"));
+  expect(row.textContent).toContain("20 letters at most0 of 20");
+  await type(row, "input:not([hidden])", "Price list");
+  expect(row.textContent).toContain("10 of 20");
+});
+
 it("adds a thing of their own once, however often Save is tapped", async () => {
   await show();
   const row = fold("Something of your own")!;

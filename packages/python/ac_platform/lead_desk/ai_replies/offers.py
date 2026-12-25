@@ -2,8 +2,9 @@
 
 The model picks by id from a short list; the program checks each id against the shelf
 (``whatsapp/things.py``) and puts the message together. It never writes a button, a link or a file
-name itself. Nothing here is sent: a person reads the words, sees the thing and the buttons, and
-sends them. An answer that goes by itself carries none.
+name itself. "Yes" the program adds, under a question that a plain yes answers. Nothing here is
+sent: a person reads the words, sees the thing and the buttons, and sends them. An answer that
+goes by itself carries none.
 """
 
 from __future__ import annotations
@@ -13,11 +14,19 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Final
 
-from ac_platform.lead_desk.ai_replies import holding
+from ac_platform.lead_desk.ai_replies import holding, intent
 from ac_platform.lead_desk.whatsapp import things
 
 CALL: Final = "call"
 # In the buyer's own way of writing; each reads as a wish for a call when it comes back.
+YES: Final = "yes"
+YES_WORDS: Final[dict[str, str]] = {
+    "en": "Yes",
+    "hi": "हाँ",
+    "mr": "हो",
+    "hinglish": "Yes",
+    "minglish": "Yes",
+}
 CALL_WORDS: Final[dict[str, str]] = {
     "en": "Call me",
     "hi": "मुझे कॉल करें",
@@ -28,7 +37,7 @@ CALL_WORDS: Final[dict[str, str]] = {
 RULE: Final = "\n".join(
     (
         "",
-        "14. A person reads your reply before it is sent, and can send one thing with it. Things "
+        "15. A person reads your reply before it is sent, and can send one thing with it. Things "
         "ready to send, by id:",
         "{things}",
         'When one of them answers their last message, put its id in "send" and say in the reply '
@@ -90,6 +99,15 @@ def chosen(send: Any, buttons: Any, shelf: things.Shelf | None) -> Offer | None:
     return Offer(thing or None, tuple(picked[: things.MOST_BUTTONS]))
 
 
+def with_yes(offer: Offer, reply: str, shelf: things.Shelf | None) -> Offer:
+    """A draft that ends in a yes-or-no question gets "Yes" as its first button, where buttons go
+    along at all."""
+    if shelf is None or not shelf.offered or not intent.asks_yes_or_no(reply):
+        return offer
+    rest = tuple(one for one in offer.buttons if one != YES)
+    return Offer(offer.thing, (YES, *rest)[: things.MOST_BUTTONS])
+
+
 def dump(offer: Offer | None) -> str | None:
     """As the draft's row keeps it: ids of the shelf, no words."""
     if not offer:
@@ -119,8 +137,9 @@ def shown(offer: Offer, shelf: things.Shelf | None, said: str | None) -> Shown |
         return None
     options = []
     for one in offer.buttons:
-        if one == CALL:
-            options.append(things.Option(title=CALL_WORDS[holding.tongue(said)]))
+        if one in (CALL, YES):
+            title = (CALL_WORDS if one == CALL else YES_WORDS)[holding.tongue(said)]
+            options.append(things.Option(title=title))
         elif one in ready:
             options.append(things.Option(thing=one, title=ready[one].name))
     return Shown(ready[offer.thing] if offer.thing else None, tuple(options))
