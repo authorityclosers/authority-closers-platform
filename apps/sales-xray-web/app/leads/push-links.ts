@@ -13,6 +13,10 @@
  *   in that call on top (LeadSheet's `linkedCall`, call-things.tsx), then "How
  *   did it go?" when it is the lead's newest call without an answer yet.
  *
+ * - `/leads#lead=<lead>&chat=<whatsapp|messenger|instagram>` opens that lead's
+ *   chat in Chats, in place of this page: a customer's message rang the phone
+ *   (24 Dec 2026).
+ *
  * Each link acts once: after it, Back or a later visit to Leads with the same
  * address opens nothing. The same link opened again is a new one (lead-link.ts
  * gives each its turn) and acts again.
@@ -21,9 +25,11 @@
 import { useEffect, useState } from "react";
 
 import { callPath } from "../analysis-routes";
+import { chatHref, CHANNELS, type ChatChannel } from "../chats/chats-client";
 import {
   leadHasCall,
   linkedAfterCall,
+  linkedLead,
   linkedReport,
   readLead,
 } from "./leads-client";
@@ -81,4 +87,30 @@ export function useReportLink(
     return () => controller.abort();
   }, [hash, leadId, callId, fallback, replace]);
   return !!link && fallback !== hash && !done.has(hash);
+}
+
+/** The chat a link opens, or null. */
+export function linkedChat(
+  hash: string,
+): { leadId: string; channel: ChatChannel } | null {
+  const lead = linkedLead(hash);
+  const chat = new URLSearchParams(hash.replace(/^#/, "")).get("chat");
+  const channel = CHANNELS.find((each) => each === chat);
+  return lead && channel ? { leadId: lead.leadId, channel } : null;
+}
+
+/** A chat link: replaces this page with that chat, once. True for such a link,
+ *  so the lead itself never opens under it. */
+export function useChatLink(
+  hash: string,
+  replace: (href: string) => void,
+): boolean {
+  const chat = linkedChat(hash);
+  const href = chat && chatHref(chat.channel, chat.leadId);
+  useEffect(() => {
+    if (!href || done.has(hash)) return;
+    done.add(hash);
+    replace(href);
+  }, [hash, href, replace]);
+  return chat !== null;
 }

@@ -267,3 +267,56 @@ it("lays out the day by the hour, with a Now line", async () => {
   expect(words[meera]).toContain("Late");
   expect(items[brochure].hasAttribute("data-done")).toBe(true);
 });
+
+/** A phone: its width asks "wide?" and hears no. */
+const onPhone = () =>
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn().mockReturnValue({
+      matches: false,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }),
+  );
+
+// 25 Dec 2026: four bare noughts said one thing four times.
+it("says a day without calls in one line on a phone, and keeps the figures on a computer", async () => {
+  const day = (calls: number) => (
+    <DoneToday
+      id="done"
+      figures={[
+        {
+          key: "attempted",
+          label: "Attempted",
+          value: calls,
+          href: "/a",
+          icon: <Layers />,
+        },
+        {
+          key: "talk",
+          label: "Talk time",
+          value: "0 min",
+          href: "/t",
+          icon: <Layers />,
+        },
+      ]}
+    />
+  );
+  const list = () => host.querySelector("ul");
+  await draw(day(0));
+  expect(list()?.hidden).toBe(false);
+  expect(host.textContent).not.toContain("No calls yet today");
+  onPhone();
+  try {
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await draw(day(0));
+    expect(host.textContent).toContain("No calls yet today");
+    expect(list()?.hidden).toBe(true);
+    await draw(day(1));
+    expect(host.textContent).not.toContain("No calls yet today");
+    expect(list()?.hidden).toBe(false);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

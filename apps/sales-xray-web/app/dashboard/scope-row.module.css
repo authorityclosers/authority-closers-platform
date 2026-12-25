@@ -243,3 +243,30 @@
     top: -81px;
   }
 }
+
+/* A phone page in the one language (ui/one): the day is a quiet button. */
+@media (max-width: 899.98px) {
+  [data-one] .row {
+    gap: 8px;
+    margin-block: -4px;
+  }
+
+  [data-one] .today {
+    height: 46px;
+    border: var(--one-edge);
+    background: var(--one-plate);
+    box-shadow: var(--one-depth);
+    font-weight: 500;
+  }
+
+  [data-one] .today[data-past] {
+    border-color: transparent;
+    background: var(--one-chosen);
+    color: var(--one-chosen-ink);
+    font-weight: 650;
+  }
+
+  [data-one] .today svg {
+    color: var(--sx-ink-3);
+  }
+}

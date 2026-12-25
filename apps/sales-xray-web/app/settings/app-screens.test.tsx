@@ -60,6 +60,13 @@ const whatsapp = () => ({
         enforced: true,
         globalStop: false,
       },
+      monthlyLimit: {
+        rupees: 500,
+        used: 409.4,
+        near: true,
+        full: false,
+        revision: 4,
+      },
     },
   ],
   templates: [
@@ -213,6 +220,24 @@ it("says what is wrong once, with one button, and a row for each part", async ()
   }
 });
 
+it("has a row and a screen for the month's limit, with Save once it changed", async () => {
+  await show("whatsapp");
+  const href = "/settings/apps/whatsapp/limit";
+  expect(hrefs()).toContain(href);
+  expect(subScreenAt(href)?.title).toBe("Monthly limit");
+  expect(host.textContent).toContain("₹410 of ₹500 used");
+  expect(host.textContent).toContain("At the limit, messages stop.");
+  await show("whatsapp/limit");
+  expect(button("Save")).toBeUndefined();
+  await tap(button("₹1,000"));
+  await tap(button("Save"));
+  expect(sent[0]).toMatchObject({
+    path: `/whatsapp/numbers/${NUMBER}/monthly-limit`,
+    method: "PUT",
+    body: { rupees: 1000, revision: 4 },
+  });
+});
+
 it("offers Connect, and nothing to disconnect, before an app is connected", async () => {
   await show("google-ads");
   expect(button("Connect")).toBeTruthy();
@@ -255,11 +280,12 @@ it("never opens sending to real leads without the second yes", async () => {
   });
 });
 
-it("shows each template's words, where it stands and why Meta said no", async () => {
+it("shows each message, where it stands and what stops it", async () => {
   await show("whatsapp/templates");
   expect(host.textContent).toContain("Lead welcome");
-  expect(host.textContent).toContain("Meta said: PROMOTIONAL");
-  await tap(button("Check with Meta"));
+  expect(host.textContent).toContain("Needs a fix");
+  expect(host.textContent).not.toContain("PROMOTIONAL");
+  await tap(button("Check with WhatsApp"));
   expect(sent[0].path).toBe(`/whatsapp/numbers/${NUMBER}/templates/sync`);
 });
 
@@ -378,6 +404,68 @@ it("says why an app can't do its whole job, open on a computer, with where to fi
   expect(what.querySelector("a")?.getAttribute("href")).toBe(
     "/settings/apps/whatsapp/sending",
   );
+});
+
+it("puts the button that cures the head's own line under it, and no other", async () => {
+  const hours = {
+    short: "After-hours replies don't go out. Your work hours aren't set.",
+    reason: "Without work hours, no time counts as after hours.",
+    fix: "Set the days and hours your team works.",
+    page: "/settings/lead-rules",
+    action: "Set work hours",
+  };
+  const manager = "https://business.facebook.com/wa/manage/home/";
+  const headOf = async (lastError: object | null) => {
+    apps = [
+      connected({
+        state: lastError ? "problem" : "ready",
+        connect: null,
+        lastError,
+        blockers: [hours],
+      }),
+    ];
+    await act(async () => root.render(null));
+    forgetApps();
+    await show("whatsapp");
+    expect(host.querySelector("header")).not.toBeNull();
+    return [...host.querySelectorAll("header a, header button")].map((one) => [
+      one.textContent,
+      one.getAttribute("href"),
+    ]);
+  };
+  const toDo = () =>
+    host.querySelector('[aria-label="What to do"]')!.textContent;
+  for (const desk of [true, false]) {
+    seen.desk = desk;
+    expect(await headOf(null)).toEqual([
+      ["Set work hours", "/settings/lead-rules"],
+    ]);
+    // A slow line has no button; the hours keep theirs where they are said.
+    expect(
+      await headOf({
+        at: NOW,
+        words: "WhatsApp is limiting messages right now. Try again later.",
+        connect: false,
+      }),
+    ).toEqual([]);
+    if (desk) expect(toDo()).toContain("Set work hours");
+    expect(
+      await headOf({
+        at: NOW,
+        words: "WhatsApp needs a working payment method on this account.",
+        page: manager,
+        action: "Add a payment method",
+        connect: false,
+      }),
+    ).toEqual([["Add a payment method", manager]]);
+    expect(
+      await headOf({
+        at: NOW,
+        words: "WhatsApp ended this connection. Connect the number again.",
+        connect: true,
+      }),
+    ).toEqual([["Ask us", expect.stringMatching(/^mailto:/)]]);
+  }
 });
 
 it("gives a WhatsApp number we connect together a way to ask us on a computer", async () => {

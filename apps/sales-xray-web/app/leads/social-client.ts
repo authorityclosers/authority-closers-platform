@@ -82,15 +82,23 @@ export const CONNECT_URL = "/v1/lead-desk/messaging/connect";
 export function sendSocial(
   leadId: string,
   body: {
+    /** The send's own id: the same one again never sends twice. */
+    commandId?: string;
     channel: SocialChannel;
     accountId: string;
     text: string;
     humanAgent?: boolean;
+    /** The newest message on the sender's screen, and whether this is the
+     *  answer that stood ready (whatsapp-client.ts). */
+    seenId?: string;
+    ready?: boolean;
   },
+  signal?: AbortSignal,
 ): Promise<SocialConversation> {
   return waCall<SocialConversation>(`/leads/${leadId}/social`, {
     method: "POST",
     body: JSON.stringify({ commandId: crypto.randomUUID(), ...body }),
+    signal,
   });
 }
 

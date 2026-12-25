@@ -159,6 +159,8 @@ it("lists exactly the calls the number on Home counted, over every page", async 
   expect(container.querySelector("h2")?.textContent).toBe(
     "Today's calls · connected",
   );
+  // How long the call was, in words at the row's end (a phone's list).
+  expect(rows()[0].textContent).toContain("3 min");
   // The team's day: who called, and a report one tap away.
   expect(rows()[0].textContent).toContain("Meera called · 3:14");
   expect(rows()[0].getAttribute("href")).toContain(REPORT);

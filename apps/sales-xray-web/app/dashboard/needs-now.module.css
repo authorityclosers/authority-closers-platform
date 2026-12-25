@@ -441,3 +441,114 @@
     color: var(--sx-paper);
   }
 }
+
+/* The way on of a job that stands alone (below). */
+.on {
+  display: none;
+}
+
+/* A phone in the one language (ui/one): the plate every card has; the strip
+   stays the page's one strong place. */
+@media (max-width: 899.98px) {
+  [data-one] .card {
+    padding: 16px;
+    border: var(--one-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--one-plate);
+    box-shadow: var(--one-depth);
+  }
+
+  [data-one] .card[data-clear] {
+    min-height: 56px;
+    padding-block: 12px;
+    align-content: center;
+  }
+
+  [data-one] .head {
+    padding-inline: 0;
+  }
+
+  [data-one] .head h2 {
+    font-weight: 650;
+    letter-spacing: 0;
+  }
+
+  [data-one] .head .clear {
+    color: var(--sx-ink);
+    font-size: var(--sx-text-md);
+    line-height: var(--sx-leading-24);
+  }
+
+  [data-one] .head .clear > svg {
+    color: var(--sx-tone-good);
+  }
+
+  [data-one] .open {
+    color: var(--one-chosen-ink);
+    font-weight: 500;
+  }
+
+  [data-one] .open b {
+    font-weight: 500;
+  }
+
+  [data-one] .open > svg {
+    display: none;
+  }
+
+  [data-one] .rest a {
+    border-radius: var(--sx-radius-sm);
+  }
+
+  [data-one] .figure > svg {
+    width: 20px;
+    height: 20px;
+    stroke-width: 1.75;
+  }
+
+  [data-one] .figure strong {
+    font-weight: 650;
+  }
+
+  [data-one] .rest .name {
+    color: var(--sx-muted);
+    font-weight: 500;
+  }
+
+  /* One other job: a row, not a lone figure in the middle of a line. */
+  [data-one] .rest:has(> li:only-child) {
+    margin-block: -4px -12px;
+  }
+
+  [data-one] .rest > li:only-child > a {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 56px;
+    padding: 0;
+  }
+
+  [data-one] .rest > li:only-child .figure {
+    display: contents;
+  }
+
+  [data-one] .rest > li:only-child .name {
+    flex: 1;
+    color: var(--sx-ink);
+    font-size: var(--sx-text-md);
+    font-weight: 650;
+    line-height: var(--sx-leading-24);
+    text-align: left;
+  }
+
+  [data-one] .rest > li:only-child .figure strong {
+    order: 1;
+  }
+
+  [data-one] .rest > li:only-child .on {
+    display: block;
+    flex: none;
+    order: 2;
+    color: var(--sx-muted);
+  }
+}

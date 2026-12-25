@@ -52,6 +52,10 @@ export const SURELY_OPEN_MS = 6000;
 /** Whether this browser or app turns speech into text at all. */
 export const speechAvailable = () => Boolean(speechOf());
 
+let microphonesOn = 0;
+/** Somebody speaks into a question box now, on any screen (updates/calm.ts). */
+export const dictating = () => microphonesOn > 0;
+
 function drop(active: Recognition) {
   active.onresult = active.onerror = active.onend = active.onstart = null;
   try {
@@ -78,6 +82,13 @@ export function useDictation({
     () => false,
   );
   const [listening, setListening] = useState(false);
+  useEffect(() => {
+    if (!listening) return;
+    microphonesOn += 1;
+    return () => {
+      microphonesOn -= 1;
+    };
+  }, [listening]);
   /** Tapped, but the microphone isn't open yet: words said now are lost. */
   const [opening, setOpening] = useState(false);
   const recognition = useRef<Recognition | null>(null);

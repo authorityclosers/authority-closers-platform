@@ -352,9 +352,9 @@ it("shows Plan & usage only to whoever pays in an organisation", async () => {
   expect(owner.querySelector('a[href="/settings/plan"]')).not.toBeNull();
 });
 
-it("puts the current workspace first on a phone, others one tap away", async () => {
+it("has one row to the workspace sheet on a phone, and no second list of them", async () => {
   asPhone(true);
-  const onSelectWorkspace = vi.fn();
+  const onOpenWorkspaces = vi.fn();
   const onClose = vi.fn();
   const sheet = await open({
     onClose,
@@ -363,52 +363,61 @@ it("puts the current workspace first on a phone, others one tap away", async () 
       { tenant_id: "personal-one", kind: "personal", name: "Fictional" },
     ],
     currentWorkspaceId: "org-one",
-    onSelectWorkspace,
+    onOpenWorkspaces,
   });
-  const group = sheet.querySelector('[aria-label="Workspace"]')!;
-  const current = group.querySelector('[aria-current="true"]')!;
-  expect(current.textContent).toContain("AC");
-  expect(current.textContent).toContain("Organisation · Admin");
-  const personal = [...group.querySelectorAll("button")].find((row) =>
-    row.textContent?.includes("Personal · Just you"),
+  expect(sheet.textContent).not.toContain("Just you");
+  expect(sheet.querySelector('[aria-current="true"]')).toBeNull();
+  const row = sheet.querySelector<HTMLButtonElement>(
+    '[data-sx-feature="shell_settings_menu_switch_workspace"]',
   )!;
-  expect(personal.querySelector("b")?.textContent).toBe("Personal");
-  await act(async () => (current as HTMLButtonElement).click());
-  expect(onSelectWorkspace).not.toHaveBeenCalled();
-  // One tap switches, no confirming (owner, live bench, 11 Dec 2026).
-  await act(async () => personal.click());
-  expect(onClose).toHaveBeenCalled();
-  expect(onSelectWorkspace).toHaveBeenCalledWith("personal-one");
+  expect(row.textContent).toBe("Switch workspace");
+  await act(async () => row.click());
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(onOpenWorkspaces).toHaveBeenCalledTimes(1);
 });
 
-it("offers invitations and Create apart, even with one workspace", async () => {
+it("keeps the way to a new organisation with one workspace, and invitations", async () => {
   asPhone(true);
-  const onCreateOrganisation = vi.fn();
-  const onClose = vi.fn();
-  const sheet = await open({
-    onClose,
+  const onOpenWorkspaces = vi.fn();
+  const one: Props = {
     workspaces: [
       { tenant_id: "personal-one", kind: "personal", name: "Fictional" },
     ],
     currentWorkspaceId: "personal-one",
-    onSelectWorkspace: () => {},
+    onOpenWorkspaces,
+  };
+  const sheet = await open({
+    ...one,
     invitesWaiting: 2,
-    onCreateOrganisation,
+    canCreateOrganisation: true,
   });
-  const group = sheet.querySelector('[aria-label="Workspace"]')!;
-  // One workspace is not a choice: no row for it.
-  expect(group.textContent).not.toContain("Personal");
-  const invitations = group.querySelector<HTMLAnchorElement>(
+  const invitations = sheet.querySelector<HTMLAnchorElement>(
     'a[href="/organisation/invites"]',
   )!;
   expect(invitations.textContent).toContain("Invitations");
   expect(invitations.textContent).toContain("2");
-  const create = [...group.querySelectorAll("button")].find((row) =>
-    row.textContent?.startsWith("Create an organisation"),
-  )!;
-  await act(async () => create.click());
-  expect(onClose).toHaveBeenCalled();
-  expect(onCreateOrganisation).toHaveBeenCalledTimes(1);
+  const row = '[data-sx-feature="shell_settings_menu_switch_workspace"]';
+  // One workspace is not a choice, but the sheet can make a second.
+  expect(sheet.querySelector(row)?.textContent).toBe("Workspace");
+  await act(async () => root.unmount());
+  host.remove();
+  expect((await open(one)).querySelector(row)).toBeNull();
+});
+
+it("says a second line on a phone's row only where it is a value", async () => {
+  asPhone(true);
+  routing.read.mockResolvedValue({ rules: [], people: [] });
+  const sheet = await open(
+    { organisation: true, insights: true },
+    orgAccess("owner"),
+  );
+  await act(async () => {
+    for (let n = 0; n < 4; n++) await Promise.resolve();
+  });
+  const notes = [...sheet.querySelectorAll("ul[aria-label] li small")].map(
+    (note) => note.textContent,
+  );
+  expect(notes).toEqual(["Percent split is off"]);
 });
 
 it("computers: Edit my profile first, then the layout; the phone sheet has neither", async () => {
@@ -458,12 +467,12 @@ it("computers: Edit my profile first, then the layout; the phone sheet has neith
 
   desktop(false);
   const sheet = await open({ organisation: true }, orgAccess("member"));
-  // The phone sheet keeps its own Edit my profile row (with its hint), unchanged.
-  expect(
-    [...sheet.querySelectorAll("a")].filter(
-      (link) => link.textContent === "Edit my profile",
-    ),
-  ).toEqual([]);
+  // The phone sheet has its own Edit my profile row, among your settings.
+  const mine = [...sheet.querySelectorAll("a")].filter(
+    (link) => link.textContent === "Edit my profile",
+  );
+  expect(mine).toHaveLength(1);
+  expect(mine[0].closest('ul[aria-label="Your settings"]')).not.toBeNull();
   expect(sheet.querySelector('[role="radiogroup"]')).toBeNull();
   forgetLayout();
 });
@@ -547,7 +556,7 @@ it("keeps the phone pages and workspace list off the computer's card", async () 
       { tenant_id: "personal-one", kind: "personal", name: "Fictional" },
     ],
     currentWorkspaceId: "org-one",
-    onSelectWorkspace: () => {},
+    onOpenWorkspaces: () => {},
   });
   expect(menu.querySelector('nav[aria-label="More pages"]')).toBeNull();
   expect(menu.querySelector('[aria-label="Workspace"]')).toBeNull();

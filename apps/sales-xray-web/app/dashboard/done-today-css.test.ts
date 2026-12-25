@@ -18,3 +18,21 @@ it("lays each Done today figure as its ring beside its number over its name", ()
   expect(css).toMatch(/\.doneLabel\s*\{[^}]*grid-area:\s*label/);
   expect(css).toMatch(/\.doneValue\s*\{[^}]*grid-area:\s*value/);
 });
+
+// The + floats over the page's right edge and keeps its place (owner): on a
+// phone the link to the day's details stands beside the title, clear of it.
+it("keeps See details out from under the +", () => {
+  expect(css).toMatch(
+    /\[data-one\] \.card:has\(> \.done\) > \.cardHead\s*\{[^}]*justify-content:\s*flex-start/,
+  );
+});
+
+it("keeps Team's See details out from under the +, too", () => {
+  const floor = readFileSync(
+    join(process.cwd(), "app/dashboard/team-floor.module.css"),
+    "utf8",
+  );
+  expect(floor).toMatch(
+    /\[data-one\] \.sellers > \.head\s*\{[^}]*justify-content:\s*flex-start/,
+  );
+});

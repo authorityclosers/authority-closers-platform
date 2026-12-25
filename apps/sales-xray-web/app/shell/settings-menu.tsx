@@ -12,8 +12,8 @@
  *    leads, All company settings, Team & roles), on computers too (IA-fix
  *    R7, 11 Dec 2026); phones: your settings (Profile, Selling,
  *    Notifications): each two taps from anywhere;
- * 3. phones: the pages that are not tabs, then where you work (current
- *    first, others one tap away, Create an organisation apart);
+ * 3. phones: the way to the workspace sheet, then the pages that are not
+ *    tabs;
  * 4. computers: Edit my profile first (UX research 11 Dec, R5: changing your
  *    name or photo took 4 clicks), then the layout, Classic or New (owner,
  *    11 Dec 2026), with "Back to classic" while the new one is on;
@@ -24,6 +24,7 @@ import {
   BarChart3,
   Bell,
   Bug,
+  Building2,
   ChevronLeft,
   ChevronRight,
   Clock3,
@@ -90,10 +91,10 @@ import { ActionList, ActionRow } from "../ui/kit";
 import { Sheet, SHEET_PHONE_QUERY } from "../ui/sheet";
 import { useShellUpdates } from "./updates-store";
 import {
-  WorkspacePicker,
   WorkspaceTile,
   workspaceLine,
   workspaceName,
+  workspaceShortLine,
   type PickerWorkspace,
 } from "./workspace-picker";
 import { LayoutChoice } from "./layout-choice/layout-choice";
@@ -209,6 +210,12 @@ function Row({
   );
 }
 
+/** How the split stands, short, for a phone's row; nothing while unknown. */
+function shortSplit(line: string | null | undefined) {
+  if (!line || line === SPLIT_LINE_UNKNOWN) return undefined;
+  return line.replace(/^(Percent split is off):.*$/, "$1");
+}
+
 export function SettingsMenu({
   open,
   anchorRef,
@@ -221,9 +228,9 @@ export function SettingsMenu({
   insights = false,
   workspaces = [],
   currentWorkspaceId = null,
-  onSelectWorkspace,
+  onOpenWorkspaces,
   invitesWaiting = 0,
-  onCreateOrganisation,
+  canCreateOrganisation = false,
   initialView = "main",
 }: {
   initialView?: View;
@@ -231,14 +238,16 @@ export function SettingsMenu({
   organisation?: boolean;
   /** The selected organisation's owner or admin: phones reach Insights here. */
   insights?: boolean;
-  /** Where your calls live; phones switch here (computers use the sidebar). */
+  /** Where your calls live. */
   workspaces?: readonly PickerWorkspace[];
   currentWorkspaceId?: string | null;
-  onSelectWorkspace?: (tenantId: string) => void;
+  /** Opens the workspace sheet; phones only (computers use the sidebar). */
+  onOpenWorkspaces?: () => void;
   /** Invitations waiting for you: one row to the Invitations page. */
   invitesWaiting?: number;
-  /** Offered only where the server can create organisations. */
-  onCreateOrganisation?: () => void;
+  /** The workspace sheet offers a new organisation: its row stays with one
+   *  workspace. */
+  canCreateOrganisation?: boolean;
   open: boolean;
   anchorRef: RefObject<HTMLElement | null>;
   onClose: () => void;
@@ -477,7 +486,6 @@ export function SettingsMenu({
     ...(id === "profile"
       ? {
           label: "Edit my profile",
-          hint: "Your name, photo, phone and Google logins",
         }
       : {}),
     href: `/settings/${id}`,
@@ -491,12 +499,7 @@ export function SettingsMenu({
         workspace.kind !== "personal",
     ) ?? null;
 
-  const choose = (tenantId: string) => {
-    if (tenantId === currentWorkspaceId) return;
-    onClose();
-    onSelectWorkspace?.(tenantId);
-  };
-  const canSwitch = Boolean(onSelectWorkspace) && workspaces.length > 1;
+  const canSwitch = Boolean(onOpenWorkspaces) && workspaces.length > 1;
 
   const goToNav = (
     <nav className={styles.goTo} aria-label="More pages">
@@ -511,6 +514,7 @@ export function SettingsMenu({
         >
           <span aria-hidden="true">{item.icon}</span>
           {item.label}
+          <ChevronRight className={styles.tileEnd} aria-hidden="true" />
         </Link>
       ))}
       {openPhoneCalls ? (
@@ -527,6 +531,7 @@ export function SettingsMenu({
             <Smartphone size={20} />
           </span>
           Calls on this phone
+          <ChevronRight className={styles.tileEnd} aria-hidden="true" />
         </button>
       ) : null}
       {phoneApp ? (
@@ -543,6 +548,7 @@ export function SettingsMenu({
             <ListChecks size={20} />
           </span>
           Phone setup
+          <ChevronRight className={styles.tileEnd} aria-hidden="true" />
         </button>
       ) : null}
     </nav>
@@ -705,7 +711,11 @@ export function SettingsMenu({
                   />
                   <span className={styles.orgCopy}>
                     <b>{workspaceName(currentWorkspace)}</b>
-                    <small>{workspaceLine(currentWorkspace)}</small>
+                    <small>
+                      {phone
+                        ? workspaceShortLine(currentWorkspace)
+                        : workspaceLine(currentWorkspace)}
+                    </small>
                   </span>
                   <ChevronRight
                     size={18}
@@ -723,7 +733,12 @@ export function SettingsMenu({
                 data-sx-feature="shell_settings_menu_who_gets_new_leads"
                 icon={<Percent size={18} />}
                 title="Who gets new leads"
-                note={splitNote ?? SPLIT_LINE_UNKNOWN}
+                // A phone says how it stands: "Percent split is off".
+                note={
+                  phone
+                    ? shortSplit(splitNote)
+                    : (splitNote ?? SPLIT_LINE_UNKNOWN)
+                }
                 href={LEAD_SPLIT_HREF}
                 onClick={onClose}
               />
@@ -733,7 +748,7 @@ export function SettingsMenu({
                 data-sx-feature="shell_settings_menu_close"
                 icon={<UsersRound size={18} />}
                 title={sectionById("team").label}
-                note={sectionById("team").hint}
+                note={phone ? undefined : sectionById("team").hint}
                 href="/settings/team"
                 onClick={onClose}
               />
@@ -752,7 +767,6 @@ export function SettingsMenu({
                 key={item.href}
                 icon={item.icon}
                 title={item.label}
-                note={item.hint}
                 href={item.href}
                 onClick={onClose}
               />
@@ -763,51 +777,37 @@ export function SettingsMenu({
               data-sx-feature="shell_settings_menu_close"
               icon={<Settings2 size={18} />}
               title="Settings"
-              note={
-                organisation
-                  ? "Everything you and your organisation can set"
-                  : "Everything you can set"
-              }
               href="/settings"
               onClick={onClose}
             />
+            {/* Where you work has one place, the sheet the company's name in
+                the top bar opens (25 Dec 2026): this row leads there too. */}
+            {canSwitch || (onOpenWorkspaces && canCreateOrganisation) ? (
+              <ActionRow
+                data-sx-feature="shell_settings_menu_switch_workspace"
+                icon={<Building2 size={20} />}
+                title={canSwitch ? "Switch workspace" : "Workspace"}
+                onClick={() => {
+                  onClose();
+                  onOpenWorkspaces?.();
+                }}
+              />
+            ) : null}
+            {invitesWaiting > 0 ? (
+              <ActionRow
+                data-sx-feature="shell_settings_menu_invitations"
+                icon={<MailOpen size={20} />}
+                title="Invitations"
+                end={String(invitesWaiting)}
+                href="/organisation/invites"
+                onClick={onClose}
+              />
+            ) : null}
           </ActionList>
         </section>
       ) : null}
 
       {phone ? goToNav : null}
-
-      {phone && (canSwitch || invitesWaiting > 0 || onCreateOrganisation) ? (
-        <section className={styles.section} aria-label="Workspace">
-          <h3 className={styles.heading}>Workspace</h3>
-          <WorkspacePicker
-            workspaces={canSwitch ? workspaces : []}
-            branding={branding}
-            currentId={currentWorkspaceId}
-            onSelect={choose}
-            personName={name}
-            personPhotoUrl={photoUrl}
-            personEmail={email}
-            onCreate={
-              onCreateOrganisation
-                ? () => {
-                    onClose();
-                    onCreateOrganisation();
-                  }
-                : undefined
-            }
-          />
-          {invitesWaiting > 0 ? (
-            <Row
-              icon={<MailOpen size={17} />}
-              label="Invitations"
-              badge={String(invitesWaiting)}
-              href="/organisation/invites"
-              onClick={onClose}
-            />
-          ) : null}
-        </section>
-      ) : null}
 
       {/* Computers, both layouts: your name and photo one click from You
           (UX research 11 Dec, R5: it took 4 clicks; phones have it under

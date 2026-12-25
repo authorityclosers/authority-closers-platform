@@ -247,3 +247,44 @@
     padding: 0 10px;
   }
 }
+
+/* A phone page in the one language (ui/one): the chosen half is a tint. */
+@media (max-width: 899.98px) {
+  [data-one] .switch[data-look="home"] {
+    box-sizing: border-box;
+    height: 46px;
+    border: var(--sx-well-edge);
+    background: var(--one-track);
+    box-shadow: none;
+  }
+
+  [data-one] .switch[data-look="home"] .pill {
+    background: var(--one-chosen);
+    box-shadow: none;
+  }
+
+  [data-one] .switch[data-look="home"] .thumb {
+    transition: transform var(--sx-dur-base) var(--sx-ease-out);
+  }
+
+  [data-one] .switch[data-look="home"] .option {
+    min-height: 0;
+    color: var(--sx-ink-3);
+    font-weight: 500;
+  }
+
+  [data-one] .switch[data-look="home"] .option > svg {
+    flex: none;
+  }
+
+  [data-one] .switch[data-look="home"] .option[aria-checked="true"] {
+    color: var(--one-chosen-ink);
+    font-weight: 650;
+  }
+}
+
+@media (max-width: 899.98px) and (prefers-reduced-motion: reduce) {
+  [data-one] .switch[data-look="home"] .thumb {
+    transition: none;
+  }
+}

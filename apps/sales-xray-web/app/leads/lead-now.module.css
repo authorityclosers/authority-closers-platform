@@ -390,3 +390,129 @@ button.note {
     transition: none;
   }
 }
+
+/* ---------- A phone in the one language (ui/one, 25 Dec 2026) ----------
+   Conversation, Email, Details, Form answers and People are rows of one plate:
+   bare marks, a hairline between them, nothing filled inside. */
+.rest {
+  display: contents;
+}
+
+.foldAside {
+  display: none;
+}
+
+@media (max-width: 599.98px) {
+  [data-one] .rest {
+    display: grid;
+    min-width: 0;
+    padding: 4px 16px;
+    overflow: clip;
+    border: var(--one-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--one-plate);
+    box-shadow: var(--one-depth);
+  }
+
+  [data-one] .rest > * {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  [data-one][data-one] .rest > * + * {
+    border-top: 0.5px solid var(--sx-hairline);
+  }
+
+  [data-one][data-one] .rest > section {
+    padding-block: 12px;
+  }
+
+  [data-one] .rest .group {
+    overflow: visible;
+  }
+
+  [data-one] .fold {
+    position: relative;
+  }
+
+  [data-one] .fold + .fold {
+    border-top: 0.5px solid var(--sx-hairline);
+  }
+
+  [data-one] .foldButton {
+    min-height: 56px;
+    padding: 8px 0;
+  }
+
+  [data-one] .foldButton:active {
+    background: none;
+    opacity: 0.7;
+  }
+
+  [data-one] .foldIcon {
+    width: 20px;
+    height: 24px;
+    border-radius: 0;
+    background: none;
+    color: var(--sx-ink-3);
+  }
+
+  [data-one] .foldIcon > svg {
+    width: 20px;
+    height: 20px;
+    stroke-width: 1.75;
+  }
+
+  [data-one] .foldTitle {
+    font-weight: 500;
+  }
+
+  [data-one] .foldHint {
+    font-weight: 500;
+  }
+
+  [data-one] .foldArrow {
+    transition-duration: var(--sx-dur-base);
+  }
+
+  [data-one] .foldBody {
+    padding: 0 0 16px;
+    animation-duration: 220ms;
+  }
+
+  /* See all, in the row's own line and out of its arrow's way. */
+  [data-one] .foldAside {
+    position: absolute;
+    top: 0;
+    right: 30px;
+    display: grid;
+    height: max(
+      56px,
+      calc(
+        16px + var(--sx-text-sm) * var(--sx-leading-20) + var(--sx-text-xs) *
+          var(--sx-leading-16)
+      )
+    );
+    align-items: center;
+  }
+
+  [data-one] .foldHead:has(+ .foldAside) .foldWords {
+    padding-right: 60px;
+  }
+
+  [data-one] .path[data-open] {
+    animation-duration: 220ms;
+  }
+
+  [data-one] .wants strong {
+    font-weight: 650;
+  }
+
+  [data-one] .wants > span:not(.readerOnly) {
+    font-weight: 500;
+  }
+}

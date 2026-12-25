@@ -5,6 +5,7 @@
  */
 
 import { LeadsError } from "./leads-client";
+import type { WaMonthlyLimit } from "./whatsapp-money";
 
 const BASE = "/v1/lead-desk";
 
@@ -75,8 +76,15 @@ export type WaNumber = {
   /** For owners and admins, in the settings only; the first to cure first. */
   blocks?: WaBlock[] | null;
   missed?: WaMissed | null;
+  monthlyLimit?: WaMonthlyLimit | null;
   /** Whose phone a test of the first message goes to. */
   testPhone?: string | null;
+};
+/** One part of a template to fill in, by what it stands for. */
+export type WaBlank = {
+  means: "name" | "business" | "other";
+  label: string;
+  example: string;
 };
 export type WaTemplate = {
   name: string;
@@ -88,11 +96,35 @@ export type WaTemplate = {
   /** "document", "image" or "video" when it sends a file. */
   file?: string | null;
   rejectedReason?: string | null;
+  /** What each value of a send stands for, in the order they go. */
+  blanks?: WaBlank[];
+  title?: string | null;
+  footer?: string | null;
+  buttons?: string[];
+  /** Why it can't be sent, plainly (refused, resting, stopped). */
+  why?: string | null;
+  /** Asked for as about an enquiry; WhatsApp counts it as an offer. */
+  turned?: boolean;
+  /** WhatsApp lets its words be changed now. */
+  editable?: boolean;
+  /** Why this app can't send it although WhatsApp approved it. */
+  cannot?: string | null;
+  /** Its parts were named by whoever wrote it, not read from the words. */
+  told?: boolean;
+  /** In a chat: how well it fits this person now; null while it wouldn't be
+   *  true of them ("sorry we missed your call" to somebody who never called). */
+  fit?: number | null;
+  /** The numbers that can send it. */
+  numberIds?: string[];
 };
 export type WaStatus = {
   configured: boolean;
   numbers: WaNumber[];
   templates: WaTemplate[];
+  /** What a message calls the business. */
+  business?: string | null;
+  /** The template just made or changed. */
+  made?: { name: string; language: string } | null;
 };
 export type WaMessage = {
   id: string;
@@ -114,6 +146,28 @@ export type WaMessage = {
     by?: string | null;
   } | null;
   reactions?: { emoji: string; direction: "in" | "out"; by?: string | null }[];
+  /** A place they sent. */
+  place?: {
+    latitude: number;
+    longitude: number;
+    name?: string | null;
+    address?: string | null;
+  } | null;
+  contacts?: { name?: string | null; phones?: string[] }[];
+  filename?: string | null;
+  /** The page's own id of this send (chats/outbox.ts). */
+  commandId?: string | null;
+  /** A failed message that can go again as it is; missing on an older API. */
+  again?: boolean;
+  /** Sending it again as it is can't work. */
+  useless?: boolean;
+  /** Changed or taken back by whoever wrote it; one taken back has no words. */
+  edited?: boolean;
+  deleted?: boolean;
+  /** What came in that isn't words or a file: "form", "order", "edit", "number". */
+  what?: string | null;
+  /** They listened to this voice note. */
+  played?: boolean;
 };
 export type WaConversation = {
   configured: boolean;
@@ -125,8 +179,31 @@ export type WaConversation = {
   optedIn: boolean;
   optInHow?: string | null;
   templates: WaTemplate[];
+  /** What a message calls the business. */
+  business?: string | null;
   /** What this chat takes from this person right now; none on an older API. */
   can?: ("files" | "voice" | "replies" | "reactions")[];
+  /** There are earlier messages than these. */
+  older?: boolean;
+  /** They asked us to stop, and haven't said yes since. */
+  stopped?: boolean;
+  stoppedAt?: string | null;
+  /** Why nothing can go from here right now, in plain words. */
+  held?: { key: string; words: string } | null;
+  /** What fills a template: their first name, the business, the seller. */
+  fill?: {
+    name?: string | null;
+    business?: string | null;
+    me?: string | null;
+    /** The booked meeting's day and time. */
+    when?: string | null;
+  } | null;
+  /** The team's ready messages, with {first_name} and the like in them. */
+  quick?: { key: string; label: string; text: string }[];
+  /** Their WhatsApp name, while the lead is only a number. */
+  profile?: string | null;
+  /** What matters about them, in one line; nothing known, nothing here. */
+  about?: string | null;
 };
 /** Settings → WhatsApp → Not leads: numbers that never become leads. */
 export type WaNotLead = { number: string; label?: string | null };
@@ -177,6 +254,10 @@ export type SlaReport = {
 
 /** The answer, and whether WhatsApp refused what was sent: the server then
  *  answers 200 with the chat as it stands and X-WhatsApp-Error: 1. */
+/** Somebody answered them while this was being written: nothing went, and the
+ *  person decides whether it still should. */
+export class ChatCrossed extends LeadsError {}
+
 export async function waAnswer<T>(
   path: string,
   init: RequestInit = {},
@@ -199,10 +280,10 @@ export async function waAnswer<T>(
     } catch {
       /* no body */
     }
-    throw new LeadsError(
-      detail ?? "That didn't work. Try again.",
-      response.status,
-    );
+    const words = detail ?? "That didn't work. Try again.";
+    throw response.headers.get("x-chat-crossed") === "1"
+      ? new ChatCrossed(words, response.status)
+      : new LeadsError(words, response.status);
   }
   return {
     body: (await response.json()) as T,
@@ -222,6 +303,11 @@ export const START_URL = `${BASE}/whatsapp/start`;
 export function sendWhatsApp(
   leadId: string,
   body: {
+    /** The send's own id: the same one again never sends twice. */
+    commandId?: string;
+    numberId?: string;
+    /** A failed message to send once more as it was. */
+    again?: string;
     text?: string;
     template?: string;
     language?: string;
@@ -230,21 +316,28 @@ export function sendWhatsApp(
     mediaId?: string;
     /** The message being answered. */
     replyToId?: string;
+    /** The newest message on the sender's screen: an answer given since is
+     *  shown to them first. */
+    seenId?: string;
+    /** The answer that stood ready, sent as it was. */
+    ready?: boolean;
   },
+  signal?: AbortSignal,
 ): Promise<WaConversation> {
   return waCall<WaConversation>(`/leads/${leadId}/whatsapp`, {
     method: "POST",
     body: JSON.stringify({ commandId: crypto.randomUUID(), ...body }),
+    signal,
   });
 }
 
-/** The body of a template with its parts filled in, as the person reads it. */
-export function filled(text: string, values: string[]): string {
-  return text.replace(/\{\{(\d{1,2})\}\}/g, (whole, n: string) => {
-    const value = values[Number(n) - 1];
-    return value ? value : whole;
-  });
+/** They wrote STOP and haven't said yes since. */
+export function askedToStop(chat: WaConversation): boolean {
+  return chat.stopped ?? (!chat.optedIn && /\bstop/i.test(chat.optInHow ?? ""));
 }
+
+/** The body of a template with its parts filled in, as the person reads it. */
+export { fill as filled } from "./wa-templates/blanks";
 
 /** "Free replies for 3 more hours" or the template rule, for the composer. */
 export function windowLine(
@@ -254,8 +347,8 @@ export function windowLine(
   if (!chat.windowOpen || !chat.windowClosesAt)
     // A lead from a form may never have written here: no "last message" then.
     return chat.messages.some((message) => message.direction === "in")
-      ? "More than 24 hours since their last message: send an approved template."
-      : "They haven't written to you here yet: start with an approved template.";
+      ? "Send a template: you can write freely once they answer."
+      : "They haven't written yet: start with a template.";
   const minutes = Math.max(
     0,
     Math.round(

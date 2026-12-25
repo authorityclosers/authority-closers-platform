@@ -22,7 +22,7 @@ from ac_platform.ai_spend import ledger
 from ac_platform.audit.models import AuditEvent
 from ac_platform.audit.service import verify_audit_chain
 from ac_platform.integrations.models import IntegrationSecret
-from ac_platform.lead_desk.ai_replies import admin_settings, cli, rules
+from ac_platform.lead_desk.ai_replies import admin_settings, cli, companies, rules
 from ac_platform.lead_desk.models import (
     Lead,
     LeadAiReply,
@@ -45,6 +45,12 @@ from tests.unit.lead_desk_ai_replies.businesses import HOMES
 @pytest.fixture
 def postgres_harness() -> Any:
     yield from _postgres_harness.__wrapped__()  # type: ignore[attr-defined]
+
+
+@pytest.fixture(autouse=True)
+def every_company_named(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These routes try every protocol; the privacy page's own list has its own tests."""
+    monkeypatch.setattr(companies, "named", lambda company: True)
 
 
 def prepare(
@@ -258,6 +264,20 @@ def test_real_reply_queue_draft_and_actual_destination_settlement(
         ]
     assert len(spend) == 1 and spend[0].provider == row.provider and spend[0].requests == 1
     assert spend[0].inr == row.cost_inr
+
+
+def test_an_approved_route_never_reaches_a_company_the_privacy_page_does_not_name(
+    postgres_harness: Any,
+    monkeypatch: Any,
+) -> None:
+    case, identifier, _, runtime = prepare(postgres_harness, ("anthropic",))
+    calls = mock_child(
+        monkeypatch, case, identifier, lambda c, r: httpx.Response(200, json=answer(c.kind))
+    )
+    monkeypatch.setattr(companies, "named", lambda company: company == "gemini")
+    assert run(case, runtime)[0]["outcome"] != "drafted"
+    row = get(case, identifier)
+    assert calls == [] and row.draft is None and row.cost_inr is None
 
 
 def test_fallback_reserves_both_and_attributes_each_actual_provider_once(

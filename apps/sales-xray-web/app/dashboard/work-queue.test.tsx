@@ -381,3 +381,38 @@ it("says a lead's name once on a phone, and late work in its own colour", async 
     [false, false, false, true],
   ]);
 });
+
+// 25 Dec 2026: on a phone the Work queue is one row, opened by a tap or by a
+// link to one of its lists.
+it("is one row on a phone, and opens by a tap or by a link to a list", async () => {
+  const original = window.matchMedia;
+  window.matchMedia = vi.fn().mockReturnValue({
+    matches: false,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }) as unknown as typeof window.matchMedia;
+  const row = () =>
+    host.querySelector<HTMLButtonElement>(
+      '[data-sx-feature="home_work_queue_open"]',
+    );
+  const hidden = () =>
+    host.querySelector('[role="tablist"]')?.closest("[inert]") !== null;
+  try {
+    await act(async () => root.render(<WorkQueue />));
+    expect(row()?.getAttribute("aria-expanded")).toBe("false");
+    expect(hidden()).toBe(true);
+    await act(async () => row()?.click());
+    expect(row()?.getAttribute("aria-expanded")).toBe("true");
+    expect(hidden()).toBe(false);
+
+    await act(async () => root.unmount());
+    resetHomeReads();
+    window.history.replaceState(null, "", "/dashboard?queue=stale");
+    root = createRoot(host);
+    await act(async () => root.render(<WorkQueue />));
+    expect(row()?.getAttribute("aria-expanded")).toBe("true");
+    expect(hidden()).toBe(false);
+  } finally {
+    window.matchMedia = original;
+  }
+});

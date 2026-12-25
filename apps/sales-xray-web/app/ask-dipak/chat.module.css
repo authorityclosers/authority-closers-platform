@@ -1253,6 +1253,16 @@
 .chat .header .modeSwitch button[aria-pressed="true"] {
   color: var(--sx-ink);
 }
+/* On a phone what is chosen in a switch is a tint, as on Home (ui/one). */
+@media (max-width: 899.98px) {
+  .chat .header .modeSwitch [role="group"] > span {
+    background: var(--one-chosen);
+    box-shadow: none;
+  }
+  .chat .header .modeSwitch button[aria-pressed="true"] {
+    color: var(--one-chosen-ink);
+  }
+}
 
 /* The empty chat: mark and one question in the middle, starters above the box. */
 .welcome {
@@ -2654,5 +2664,308 @@
   }
   .drawer {
     height: 100vh;
+  }
+}
+
+/* ---------- A phone in the one language (ui/one, 25 Dec 2026) ----------
+   One green, one plate, one coloured card: the day's challenge. */
+@media (max-width: 899.98px) {
+  [data-one].chat {
+    --sx-accent: var(--lx-home-primary);
+    --sx-accent-ink: var(--one-main-ink);
+  }
+
+  :global(:root[data-theme="dark"]) [data-one].chat {
+    --sx-accent: var(--sx-tone-good);
+  }
+
+  /* In light, on the grey ground of the other pages, behind its bar too; what
+     the person wrote stands on it in white. */
+  :global(:root:not([data-theme="dark"]) [data-shell-content]):has(.chat) {
+    --sx-chat-canvas: var(--sx-paper);
+    --sx-chat-user: var(--sx-surface);
+  }
+
+  [data-one] .mentorHead {
+    font-size: var(--sx-text-md);
+    font-weight: 650;
+    line-height: var(--sx-leading-24);
+  }
+
+  [data-one] .mentorHead button {
+    color: var(--one-chosen-ink);
+    font-size: var(--sx-text-sm);
+    font-weight: 500;
+  }
+
+  [data-one] .mentorNext {
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+
+  /* Where you left off: a row on its own plate; the colour is the day's. */
+  [data-one] .mentorContinue {
+    min-height: 64px;
+    padding: 10px 16px;
+    border: var(--one-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--one-plate);
+    box-shadow: var(--one-depth);
+    color: var(--sx-ink);
+  }
+
+  [data-one] .mentorContinue > svg {
+    color: var(--sx-muted);
+  }
+
+  [data-one] .mentorContinue .mentorTopicWords > span {
+    color: var(--sx-muted);
+    opacity: 1;
+  }
+
+  [data-one] :is(.mentorContinueMark, .mentorActionMark, .mentorTopicMark) {
+    width: auto;
+    height: auto;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  [data-one] .mentorContinueMark {
+    color: var(--sx-ink-3);
+  }
+
+  [data-one] .mentorTopicWords strong {
+    font-weight: 650;
+  }
+
+  [data-one] .mentorTopicWords > span {
+    font-weight: 500;
+  }
+
+  [data-one] .mentorChallenge {
+    border-radius: var(--sx-tile-radius);
+    box-shadow: var(--one-depth);
+  }
+
+  [data-one] .mentorChallenge > button:first-child {
+    padding: 12px 0 12px 16px;
+  }
+
+  [data-one] .mentorChallenge .mentorTopicWords strong {
+    font-size: var(--sx-text-md);
+    line-height: var(--sx-leading-24);
+  }
+
+  /* ---------- Pinned skills ---------- */
+  [data-one] .mentorPinRow {
+    margin-bottom: 24px;
+    padding-block: 0;
+  }
+
+  [data-one].chat .mentorPinRow > button {
+    min-height: 56px;
+    padding: 0;
+  }
+
+  [data-one] .mentorPinned {
+    margin-bottom: 24px;
+  }
+
+  [data-one] .mentorPinList {
+    gap: 0;
+    padding: 0 16px;
+    border: var(--one-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--one-plate);
+    box-shadow: var(--one-depth);
+  }
+
+  [data-one] .mentorPinList li + li {
+    border-top: 0.5px solid var(--sx-hairline);
+  }
+
+  [data-one] .mentorPinList button {
+    min-height: 64px;
+    padding: 8px 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  [data-one] .mentorPinList button > svg {
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    background: none;
+    color: var(--sx-ink-3);
+  }
+
+  [data-one] .mentorPinWords {
+    gap: 2px;
+  }
+
+  [data-one] .mentorPinWords strong {
+    font-weight: 650;
+  }
+
+  [data-one] .mentorPinWords span {
+    font-weight: 500;
+  }
+
+  /* While the pins are read: as tall as the row. */
+  [data-one] .mentorPinWait {
+    min-height: 32px;
+  }
+
+  /* ---------- The ten topics ---------- */
+  [data-one] .mentorTopics {
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+
+  [data-one] .mentorTopicGrid {
+    gap: 8px;
+  }
+
+  [data-one] .mentorTopic {
+    box-sizing: border-box;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 104px;
+    padding: 14px;
+    border: var(--one-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--one-plate);
+    box-shadow: var(--one-depth);
+  }
+
+  [data-one] .mentorTopicMark svg {
+    width: 24px;
+    height: 24px;
+    stroke-width: 1.75;
+  }
+
+  [data-one] .mentorTopic .mentorTopicWords > span {
+    display: none;
+  }
+
+  /* ---------- Practise: one plate, two rows of three ---------- */
+  [data-one] .mentorTools {
+    gap: 0;
+    overflow: hidden;
+    border: var(--one-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--one-plate);
+    box-shadow: var(--one-depth);
+  }
+
+  [data-one] .mentorTools > button,
+  [data-one] .mentorTools > a {
+    min-height: 80px;
+    border: 0 solid var(--sx-hairline);
+    border-radius: 0;
+    background: none;
+    font-weight: 500;
+  }
+
+  [data-one] .mentorTools > :nth-child(3n + 2) {
+    border-inline-width: 0.5px;
+  }
+
+  [data-one] .mentorTools > :nth-child(n + 4) {
+    border-top-width: 0.5px;
+  }
+
+  [data-one] .mentorTools svg {
+    color: var(--sx-ink-3);
+    stroke-width: 1.75;
+  }
+
+  [data-one] .mentorMore {
+    margin-top: -4px;
+    color: var(--one-chosen-ink);
+    font-weight: 500;
+  }
+
+  [data-one] .practiceFormats button {
+    min-height: 44px;
+    border: 0;
+    background: var(--sx-fill);
+    font-weight: 500;
+  }
+
+  /* ---------- Ask now: rows on one plate ---------- */
+  [data-one] .mentorAsk {
+    gap: 0;
+    margin-bottom: 12px;
+  }
+
+  [data-one] .mentorAsk > .mentorHead {
+    margin-bottom: 12px;
+  }
+
+  [data-one] .mentorAsk > button {
+    min-height: 64px;
+    padding: 10px 16px;
+    border: var(--one-edge);
+    border-radius: 0;
+    border-block-width: 0;
+    background: var(--one-solid);
+  }
+
+  [data-one] .mentorAsk > button + button {
+    border-top: 0.5px solid var(--sx-hairline);
+  }
+
+  [data-one] .mentorAsk > .mentorHead + button {
+    border-top-width: 1px;
+    border-start-start-radius: var(--sx-tile-radius);
+    border-start-end-radius: var(--sx-tile-radius);
+  }
+
+  [data-one] .mentorAsk > button:last-child {
+    border-bottom-width: 1px;
+    border-end-start-radius: var(--sx-tile-radius);
+    border-end-end-radius: var(--sx-tile-radius);
+  }
+
+  [data-one] .mentorAsk > button > svg:first-child {
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    background: none;
+    color: var(--sx-ink-3);
+    stroke-width: 1.75;
+  }
+
+  [data-one] .mentorAskWords strong {
+    font-weight: 650;
+  }
+
+  /* ---------- Chat's first screen ---------- */
+  [data-one] .starterGroup > :is(button, a) {
+    border: var(--one-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--one-plate);
+  }
+
+  [data-one] .starterGroup strong {
+    font-weight: 650;
+  }
+
+  [data-one] .welcomeNote {
+    font-weight: 500;
+  }
+}
+
+/* Large text: a topic is a row, its mark beside its name. */
+@media (max-width: 899.98px) {
+  @container ask-topics (max-width: 19em) {
+    [data-one] .mentorTopic {
+      justify-content: flex-start;
+      gap: 12px;
+      min-height: 64px;
+    }
   }
 }

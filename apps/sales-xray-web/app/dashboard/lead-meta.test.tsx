@@ -4,7 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { LeadMeta } from "./lead-meta";
+import { LeadMeta, pageWords } from "./lead-meta";
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -62,4 +62,14 @@ it("slides a list's long name to its end on a phone, and leaves the short ones s
   const css = readFileSync("app/dashboard/lead-meta.module.css", "utf8");
   const phone = css.slice(css.indexOf("@media (max-width: 899.98px)"));
   expect(phone).toMatch(/\.words \{\s*text-overflow: clip;/);
+});
+
+// 25 Dec 2026: "/free-masterclass" on a seller's Home read as an address.
+it("says a page's address in words, and leaves every other source alone", () => {
+  expect(pageWords("/free-masterclass")).toBe("Free masterclass");
+  expect(pageWords("/offers/new_year.html?utm=1")).toBe("Offers new year");
+  expect(pageWords("/")).toBe("Website");
+  expect(pageWords("Sales coaching lead form")).toBe(
+    "Sales coaching lead form",
+  );
 });

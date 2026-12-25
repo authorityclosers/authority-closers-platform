@@ -69,9 +69,8 @@ async function show(can?: ChatDetail["can"]) {
             can,
           } as unknown as ChatDetail
         }
-        leadId={LEAD}
+        to={{ channel: "whatsapp", leadId: LEAD, accountId: null }}
         onPick={onPick}
-        onSent={() => {}}
       />,
     ),
   );
@@ -111,7 +110,10 @@ it.each([[undefined], [[]], [["replies", "reactions", "voice"] as const]])(
     expect(document.querySelector("dialog")!.textContent).toContain(
       "Send a template",
     );
-    expect(document.querySelector("dialog")!.textContent).toContain("Hi {{1}}");
+    expect(document.querySelector("dialog")!.textContent).toContain("Hi");
+    expect(
+      document.querySelector('dialog [aria-label="Customer\'s name"]'),
+    ).not.toBeNull();
     // The team's files aren't even asked for.
     expect(fetch).not.toHaveBeenCalled();
   },
@@ -149,7 +151,7 @@ it("refuses a file over 16 MB before anything is uploaded, in plain words", asyn
 it("holds pictures to WhatsApp's 5 MB and videos to 16", () => {
   expect(tooBig(sized("site.jpg", "image/jpeg", 5 * MB))).toBeNull();
   expect(tooBig(sized("site.jpg", "image/jpeg", 7.2 * MB))).toBe(
-    "This picture is 7.2 MB. WhatsApp takes pictures up to 5 MB: send a smaller one.",
+    "This picture is 7.2 MB. WhatsApp takes pictures up to 5 MB.",
   );
   expect(tooBig(sized("tour.mp4", "video/mp4", 12 * MB))).toBeNull();
   expect(tooBig(sized("tour.mp4", "video/mp4", 40 * MB))).toContain("16 MB");

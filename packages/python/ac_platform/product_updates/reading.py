@@ -20,11 +20,15 @@ from ac_platform.call_ai.capture_stopped import DEDUPE as STOPPED_KEY
 from ac_platform.conversation_intelligence.internal_tester import InternalTesterPolicy
 from ac_platform.kernel.authz import ActorContext
 from ac_platform.lead_desk import bell
+from ac_platform.lead_desk.ai_replies.notices import DEDUPE as AI_REPLY_KEY
+from ac_platform.lead_desk.ai_replies.notices import KIND as AI_REPLY_KIND
 from ac_platform.lead_desk.capture_reminder import BODY as REMINDER_BODY
 from ac_platform.lead_desk.capture_reminder import KEY as CAPTURE_KEY
 from ac_platform.lead_desk.capture_reminder import as_bell, reminder_day
 from ac_platform.lead_desk.task_given import DEDUPE as GIVEN_KEY
 from ac_platform.lead_desk.task_given import KIND as GIVEN_KIND
+from ac_platform.lead_desk.whatsapp.template_news import DEDUPE as TEMPLATE_KEY
+from ac_platform.lead_desk.whatsapp.template_news import KIND as TEMPLATE_KIND
 from ac_platform.product_updates.models import Notification, ProductUpdate, UpdateSeen
 from ac_platform.tenancy.models import Membership, Organisation
 from ac_platform.tenancy.roles import roles_with
@@ -101,6 +105,16 @@ def shown_here(tenant_id: UUID | None) -> Any:
             ~Notification.dedupe_key.startswith(BRAIN_KEY),
             Notification.tenant_id == tenant_id,
         ),
+        # A chat the AI handed to a person opens only there.
+        or_(
+            ~Notification.dedupe_key.startswith(AI_REPLY_KEY),
+            Notification.tenant_id == tenant_id,
+        ),
+        # What WhatsApp decided about a message opens in the workspace that wrote it.
+        or_(
+            ~Notification.dedupe_key.startswith(TEMPLATE_KEY),
+            Notification.tenant_id == tenant_id,
+        ),
     )
 
 
@@ -155,6 +169,10 @@ def _shown_kind(event: Notification) -> str:
     """The kind the bell shows: some lines are known by their dedupe key alone."""
     if event.dedupe_key.startswith(BRAIN_KEY):
         return BRAIN_KIND
+    if event.dedupe_key.startswith(AI_REPLY_KEY):
+        return AI_REPLY_KIND
+    if event.dedupe_key.startswith(TEMPLATE_KEY):
+        return TEMPLATE_KIND
     return GIVEN_KIND if event.dedupe_key.startswith(GIVEN_KEY) else event.kind
 
 

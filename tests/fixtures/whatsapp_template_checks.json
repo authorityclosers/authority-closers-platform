@@ -1,0 +1,54 @@
+[
+  {
+    "body": "Hi {{1}}, thank you for contacting {{2}}. We will call you soon.",
+    "found": []
+  },
+  {
+    "body": "Hello, our office is closed today. We will call you tomorrow.",
+    "found": []
+  },
+  {
+    "body": "नमस्ते {{1}}, {{2}} से संपर्क करने के लिए धन्यवाद। हम आपको जल्द कॉल करेंगे।",
+    "found": []
+  },
+  { "body": "   ", "found": ["empty"] },
+  { "body": "{{1}} hello there my friend", "found": ["start"] },
+  { "body": "*{{1}}*, your visit is booked for today", "found": ["start"] },
+  { "body": "Your visit with us is on {{1}}", "found": ["end"] },
+  { "body": "Hi {{1}}, your meeting with us is at {{2}}.", "found": ["end"] },
+  {
+    "body": "Hi {{1}} and {{3}}, thank you all for the visit today",
+    "found": ["gaps"]
+  },
+  {
+    "body": "Hi {{1}}{{2}}, thank you very much for your visit",
+    "found": ["together"]
+  },
+  {
+    "body": "Hi {{1}} {{2}}, thank you very much for your visit",
+    "found": ["together"]
+  },
+  {
+    "body": "Hi {{name}}, thank you very much for your visit",
+    "found": ["braces"]
+  },
+  { "body": "Hi {1}, thank you very much for your visit", "found": ["braces"] },
+  { "body": "Hi {{1}}, see {{2}} today", "found": ["many"] },
+  {
+    "body": "Hi {{1}}, the details are here: https://bit.ly/abc for you",
+    "found": ["link"]
+  },
+  {
+    "body": "Hi {{1}}, write to us at wa.me/910000000000 any time",
+    "found": ["link"]
+  },
+  {
+    "body": "Hi {{1}}, the details are at https://example.com/plans for you",
+    "found": []
+  },
+  {
+    "body": "Hi {{1}}, please send us your card number to book",
+    "found": ["private"]
+  },
+  { "body": "Hi {{1}}, please bring your PAN card to the visit", "found": [] }
+]

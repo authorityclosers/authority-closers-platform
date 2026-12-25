@@ -811,3 +811,23 @@
   background: var(--lx-home-emerald);
   color: var(--sx-surface);
 }
+
+/* A phone in the one language (ui/one): quiet, as high as the switch beside it. */
+@media (max-width: 899.98px) {
+  [data-one] :is(.gear, .gearRoom) {
+    box-sizing: border-box;
+    width: 46px;
+    height: 46px;
+  }
+
+  [data-one] .gear {
+    border: var(--one-edge);
+    background: var(--one-plate);
+    box-shadow: var(--one-depth);
+  }
+
+  [data-one] .gear svg {
+    color: var(--sx-ink-3);
+    stroke-width: 1.75;
+  }
+}

@@ -101,6 +101,7 @@ from ac_platform.lead_desk.models import (
     LeadTouchReply,
     LeadWhatsAppMessage,
 )
+from ac_platform.lead_desk.whatsapp import counts
 from ac_platform.tenancy.models import Membership
 from ac_platform.tenancy.roles import can
 
@@ -716,6 +717,7 @@ async def last_inbound(db: AsyncSession, tenant_id: UUID, lead_id: UUID) -> dict
                 LeadWhatsAppMessage.tenant_id == tenant_id,
                 LeadWhatsAppMessage.lead_id == lead_id,
                 LeadWhatsAppMessage.direction == "in",
+                counts.message_came(),
             )
         ),
     )

@@ -35,6 +35,7 @@ import {
   setWriteIdentity,
 } from "../sync/write-queue";
 import type { HomeSide } from "./my-day-client";
+import { tellQueueOverdue } from "./queue-overdue";
 
 const homes = [
   ["Home", await import("./seller-home")],
@@ -184,3 +185,41 @@ it.each(homes)(
     expect(unsentWrites()).toHaveLength(0);
   },
 );
+
+// 25 Dec 2026: a phone's Work queue is folded far down, so what is late there
+// stands in the head of Today's list, with the queue's own number.
+it("says on a phone what is late in the Work queue, beside See all", async () => {
+  const [, home] = homes[0];
+  const list = (
+    <home.TodaysList
+      side="inbound"
+      own={own}
+      tasks={[]}
+      failed={false}
+      onDone={() => undefined}
+      onRetry={() => undefined}
+      onMoved={() => undefined}
+    />
+  );
+  const late = () =>
+    host.querySelector('[data-sx-feature="home_today_late_open"]');
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn().mockReturnValue({
+      matches: false,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }),
+  );
+  try {
+    await act(async () => root.render(list));
+    expect(late()).toBeNull();
+    await act(async () => tellQueueOverdue(11));
+    expect(late()?.textContent).toBe("11 late");
+    await act(async () => tellQueueOverdue(0));
+    expect(late()).toBeNull();
+  } finally {
+    await act(async () => tellQueueOverdue(null));
+    vi.unstubAllGlobals();
+  }
+});

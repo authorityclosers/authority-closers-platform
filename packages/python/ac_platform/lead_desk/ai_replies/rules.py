@@ -7,10 +7,13 @@ message, in English, Hindi, Marathi and the Hinglish leads write:
 
 - A person asks to stop (STOP, unsubscribe, "band karo", "बंद करो", "थांबवा"): no
   reply, and no more automatic messages to them.
-- A person asks for a human, complains, or talks price while the organisation hasn't
-  allowed price answers, or bargains at all: no AI reply; the lead's seller is told.
-- A drafted reply that names a price while price answers are off, or a phone number,
-  email or link the organisation didn't write down, is not sent.
+- A plain "not interested" ends the talk: no reply, no new offer.
+- A person asks for a human, complains, writes about a payment, or asks the price while
+  the organisation hasn't allowed price answers, or bargains at all: no AI reply; the
+  lead's seller is told. How the words are read: ``intent``.
+- A drafted reply that names a price while price answers are off, an amount, phone number,
+  email or link the organisation didn't write down, or that says something is booked,
+  confirmed or paid, is not offered or sent.
 
 Settings are data per organisation (``ai_replies`` in its Lead Desk settings).
 """
@@ -22,11 +25,15 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Final, Literal
 
+from ac_platform.lead_desk.ai_replies import intent
+
 Mode = Literal["off", "suggest", "auto"]
 Reason = Literal[
     "opt_out",
+    "not_interested",
     "human",
     "complaint",
+    "payment",
     "price",
     "discount",
     "unsure",
@@ -35,157 +42,33 @@ Reason = Literal[
     "no_profile",
     "window",
     "blocked_reply",
+    "child",
+    "private",
+    "papers",
 ]
 KEY: Final[str] = "ai_replies"
 CHANNELS: Final[tuple[str, ...]] = ("whatsapp", "messenger", "instagram")
 MAX_FAQS: Final[int] = 40
 MAX_TEXT: Final[int] = 4000
 REPLY_LIMIT: Final[int] = 700
+# What a company can choose: after how many minutes the AI answers again by itself.
+BACK_AFTER: Final[tuple[int, ...]] = (1, 2, 5, 10, 15, 30, 60)
 
-# Words are matched as whole words (any case) or, for scripts without spaces between
-# the words that matter here, as phrases.
-_OPT_OUT: Final[tuple[str, ...]] = (
-    "stop",
-    "unsubscribe",
-    "stop messaging",
-    "stop messages",
-    "don't message",
-    "dont message",
-    "do not message",
-    "remove me",
-    "opt out",
-    "band karo",
-    "mat bhejo",
-    "message mat",
-    "बंद करो",
-    "बंद करें",
-    "मत भेजो",
-    "मैसेज मत",
-    "थांबवा",
-    "पाठवू नका",
-)
-_HUMAN: Final[tuple[str, ...]] = (
-    "human",
-    "real person",
-    "a person",
-    "agent",
-    "representative",
-    "talk to someone",
-    "speak to someone",
-    "call me",
-    "manager",
-    "insaan",
-    "kisi se baat",
-    "baat karni",
-    "call karo",
-    "phone karo",
-    "इंसान",
-    "किसी से बात",
-    "बात करनी",
-    "कॉल करो",
-    "फोन करो",
-    "माणसाशी",
-    "फोन करा",
-)
-_COMPLAINT: Final[tuple[str, ...]] = (
-    "complaint",
-    "complain",
-    "refund",
-    "fraud",
-    "cheat",
-    "cheated",
-    "scam",
-    "worst",
-    "pathetic",
-    "angry",
-    "disappointed",
-    "legal",
-    "consumer court",
-    "shikayat",
-    "dhokha",
-    "शिकायत",
-    "धोखा",
-    "तक्रार",
-    "फसवणूक",
-)
-_PRICE: Final[tuple[str, ...]] = (
-    "price",
-    "prices",
-    "pricing",
-    "cost",
-    "costs",
-    "rate",
-    "rates",
-    "fees",
-    "fee",
-    "charges",
-    "how much",
-    "budget",
-    "emi",
-    "lakh",
-    "lakhs",
-    "crore",
-    "kitna",
-    "kitne",
-    "kitni",
-    "daam",
-    "keemat",
-    "kimat",
-    "कीमत",
-    "दाम",
-    "कितना",
-    "कितने",
-    "किंमत",
-    "किती",
-    "शुल्क",
-)
-_DISCOUNT: Final[tuple[str, ...]] = (
-    "discount",
-    "negotiate",
-    "negotiable",
-    "best price",
-    "final price",
-    "lowest",
-    "cheaper",
-    "reduce",
-    "kam karo",
-    "kam kar",
-    "thoda kam",
-    "कम करो",
-    "कम कर",
-    "डिस्काउंट",
-    "सवलत",
-)
-_MONEY: Final[re.Pattern[str]] = re.compile(
-    r"(₹|\brs\.?\s*\d|\binr\b|\$\s*\d|\d[\d,]*(\.\d+)?\s*(/-|lakh|lac|crore|cr\b|k\b))",
-    re.IGNORECASE,
-)
 _PHONE: Final[re.Pattern[str]] = re.compile(r"\+?\d[\d\s-]{7,}\d")
 _EMAIL: Final[re.Pattern[str]] = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
+# A private number a person typed, as the model sees it (``prompt.cover``).
+COVERED: Final[re.Pattern[str]] = re.compile(r"\[(?:phone|card|ID) number\]|\[email\]")
 _LINK: Final[re.Pattern[str]] = re.compile(r"(https?://|www\.)\S+", re.IGNORECASE)
-
-
-def _has(text: str, phrases: Sequence[str]) -> bool:
-    folded = text.casefold()
-    words = set(re.findall(r"[\w']+", folded))
-    for phrase in phrases:
-        key = phrase.casefold()
-        if " " in key or not key.isascii():
-            if key in folded:
-                return True
-        elif key in words:
-            return True
-    return False
 
 
 def opt_out(text: str | None) -> bool:
     """They asked to stop: the whole message is a stop word, or it says so plainly."""
-    if not text:
-        return False
-    stripped = text.strip().casefold().strip(".!")
-    if stripped in {"stop", "unsubscribe", "stop all", "बंद"}:
-        return True
-    return _has(text, [p for p in _OPT_OUT if p != "stop"])
+    return intent.stop(text)
+
+
+not_interested = intent.not_interested
+says_yes = intent.says_yes
+wants_time = intent.wants_time
 
 
 @dataclass(frozen=True, slots=True)
@@ -198,6 +81,10 @@ class Settings:
     offerings: str = ""
     faqs: tuple[tuple[str, str], ...] = ()
     notes: str = ""
+    # How long a person who has the chat keeps it once the buyer writes again, in minutes:
+    # inside the work hours, and outside them.
+    back_in: int = 5
+    back_out: int = 1
 
     @property
     def has_profile(self) -> bool:
@@ -237,7 +124,14 @@ def read(config: Mapping[str, Any]) -> Settings:
             if isinstance(item, Mapping) and item.get("question") and item.get("answer")
         ),
         notes=str(value.get("notes") or "")[:MAX_TEXT],
+        back_in=_minutes(value.get("back_in"), 5),
+        back_out=_minutes(value.get("back_out"), 1),
     )
+
+
+def _minutes(value: Any, usual: int) -> int:
+    whole = isinstance(value, int) and not isinstance(value, bool)
+    return value if whole and value in BACK_AFTER else usual
 
 
 def as_config(settings: Settings) -> dict[str, Any]:
@@ -250,6 +144,8 @@ def as_config(settings: Settings) -> dict[str, Any]:
         "offerings": settings.offerings,
         "faqs": [{"question": q, "answer": a} for q, a in settings.faqs],
         "notes": settings.notes,
+        "back_in": settings.back_in,
+        "back_out": settings.back_out,
     }
 
 
@@ -262,6 +158,27 @@ class Before:
     stop: bool = False  # they opted out: no automatic message to them again
 
 
+def for_a_person(text: str | None) -> Reason | None:
+    """What only a person can answer, whatever the settings: a complaint or anger, somebody
+    under eighteen, a wish to talk to somebody, money or bank details, health or the law, ID
+    papers."""
+    if not text or opt_out(text):
+        return None
+    if intent.complains(text):
+        return "complaint"
+    if intent.angry(text):
+        return "complaint"
+    if intent.is_child(text):
+        return "child"
+    if intent.asks_person(text):
+        return "human"
+    if intent.says_paid(text) or intent.names_bank(text):
+        return "payment"
+    if intent.is_private(text):
+        return "private"
+    return "papers" if intent.gives_papers(text) else None
+
+
 def before(text: str | None, settings: Settings, *, window_open: bool) -> Before:
     if not text or not text.strip():
         return Before(False, "not_text")
@@ -271,13 +188,14 @@ def before(text: str | None, settings: Settings, *, window_open: bool) -> Before
         return Before(False, "window")
     if not settings.has_profile:
         return Before(False, "no_profile")
-    if _has(text, _HUMAN):
-        return Before(False, "human")
-    if _has(text, _COMPLAINT):
-        return Before(False, "complaint")
-    if _has(text, _DISCOUNT):
+    if intent.not_interested(text):
+        return Before(False, "not_interested")
+    if (why := for_a_person(text)) is not None:
+        return Before(False, why)
+    if intent.bargains(text):
         return Before(False, "discount")
-    if not settings.quote_prices and (_has(text, _PRICE) or _MONEY.search(text)):
+    # The other half of "Price for 6 people? And a demo?" can be answered.
+    if not settings.quote_prices and intent.asks_price(text) and not intent.asks_more(text):
         return Before(False, "price")
     return Before(True)
 
@@ -332,8 +250,18 @@ def after(
     text = text[:REPLY_LIMIT]
     known = settings.knowledge()
     notes: list[str] = []
-    if not settings.quote_prices and _MONEY.search(text):
+    if not settings.quote_prices and intent.money(text):
         notes.append("names a price")
+    if intent.unknown_amounts(_PHONE.sub(" ", text), known):
+        notes.append("names an amount you didn't write down")
+    if intent.softens(text, known):
+        notes.append("hints at a lower price")
+    if intent.hurries(text, known):
+        notes.append("makes a hurry you didn't write down")
+    if intent.says_done(text, known):
+        notes.append("says something is booked, confirmed or paid")
+    if COVERED.search(text):
+        notes.append("repeats a covered number")
     known_digits = re.sub(r"\D", "", known)
     for match in _PHONE.finditer(text):
         if re.sub(r"\D", "", match.group(0)) not in known_digits:

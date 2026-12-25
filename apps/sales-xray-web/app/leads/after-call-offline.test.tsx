@@ -402,9 +402,13 @@ it("says a lead moved, and shows its new stage, when it can't be read again yet"
   // The rest comes by itself with the next read.
   reads = true;
   onServer = lead(4, { stage: "interested", stage_label: "Keen buyer" });
-  await act(async () => new Promise((done) => setTimeout(done, 400)));
-  await flush();
-  expect(stage() ?? document.body.textContent).toContain("Keen buyer");
+  await vi.waitFor(
+    async () => {
+      await flush();
+      expect(stage() ?? document.body.textContent).toContain("Keen buyer");
+    },
+    { timeout: 10_000, interval: 50 },
+  );
   expect(document.querySelector("dialog[open]")).toBeNull();
 });
 

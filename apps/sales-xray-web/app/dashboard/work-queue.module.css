@@ -113,3 +113,105 @@
     font-weight: 650;
   }
 }
+
+/* A phone in the one language (ui/one, 25 Dec 2026): the queue is one row that
+   opens in its place; its lists lie on the same plate. */
+@media (max-width: 899.98px) {
+  .phone[class] {
+    padding-block: 4px;
+  }
+
+  .phone > h2 {
+    margin: 0;
+  }
+
+  .phone [data-late] {
+    color: var(--sx-tone-action);
+    font-size: var(--sx-text-sm);
+    font-weight: 500;
+  }
+
+  .phoneLists {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+    padding-bottom: 12px;
+  }
+
+  .phone .tabs {
+    padding: 4px 16px 4px 0;
+    mask-image: linear-gradient(to right, black calc(100% - 16px), transparent);
+    scrollbar-width: none;
+  }
+
+  .phone .tabs button {
+    min-height: 44px;
+    padding: 0 16px;
+    border: 0;
+    background: var(--sx-fill);
+    color: var(--sx-ink-2);
+    font-weight: 500;
+  }
+
+  .phone .tabs button[aria-selected="true"] {
+    background: var(--one-chosen);
+    color: var(--one-chosen-ink);
+    font-weight: 650;
+  }
+
+  .phone .row {
+    box-sizing: border-box;
+    align-items: center;
+    min-height: 64px;
+    padding: 8px 0;
+    border-bottom: 0.5px solid var(--sx-hairline);
+  }
+
+  .phone .row:last-child {
+    border-bottom: 0;
+  }
+
+  .phone .main {
+    gap: 2px;
+  }
+
+  .phone .main strong {
+    font-size: var(--sx-text-md);
+    font-weight: 650;
+    line-height: var(--sx-leading-24);
+  }
+
+  /* Late in a whole list of late ones: its mark has the colour, not the line. */
+  .phone .main small[data-late] {
+    color: var(--sx-muted);
+  }
+
+  .phone .main small[data-late] > svg {
+    margin: -2px 4px 0 0;
+    vertical-align: middle;
+    color: var(--sx-tone-action);
+  }
+
+  .phone .main small,
+  .phone .main small[data-late] {
+    font-size: var(--sx-text-xs);
+    font-weight: 500;
+    line-height: var(--sx-leading-16);
+  }
+
+  .phone .action {
+    min-width: 44px;
+    padding: 0 16px;
+    border: 0;
+    background: var(--sx-fill);
+    font-weight: 500;
+  }
+
+  .phone h4 {
+    margin: 12px 0 0;
+    color: var(--sx-muted);
+    font-size: var(--sx-text-xs);
+    font-weight: 500;
+    line-height: var(--sx-leading-16);
+  }
+}

@@ -137,6 +137,29 @@ it("says a lead of the viewer's was assigned to you, and why in the same words",
   expect(host.textContent).toContain("because they had the fewest open leads.");
 });
 
+// 25 Dec 2026: a phone keeps why the lead went to them behind a tap on the
+// line; the time stays beside it.
+it("opens why the lead was picked at a tap on its line", async () => {
+  const given = {
+    kind: "assigned",
+    at: "2026-11-09T09:30:00Z",
+    owner_name: "Kavya Fictional",
+    allocation_reason: "0 open leads (fewest)",
+  } as LeadEvent;
+  await act(async () => root.render(<History events={[given, note(8)]} />));
+  const taps = host.querySelectorAll<HTMLButtonElement>(
+    '[data-sx-feature="lead_history_why_picked"]',
+  );
+  expect(taps.length).toBe(1);
+  const why = document.getElementById(taps[0].getAttribute("aria-controls")!)!;
+  expect(why.textContent).toMatch(/^Picked automatically because/);
+  expect(why.hasAttribute("data-open")).toBe(false);
+  expect(why.querySelector("time")).toBeNull();
+  await act(async () => taps[0].click());
+  expect(taps[0].getAttribute("aria-expanded")).toBe("true");
+  expect(why.hasAttribute("data-open")).toBe(true);
+});
+
 // 23 Dec 2026: in the Android app, and on the page the app was opened on, Back
 // from a call's report draws the lead anew. It stood at the lead's top, with
 // that call folded away under See more.

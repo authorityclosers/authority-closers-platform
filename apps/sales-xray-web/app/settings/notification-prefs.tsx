@@ -15,6 +15,7 @@ import {
   CalendarClock,
   ChartColumn,
   ClockAlert,
+  MessagesSquare,
   MoonStar,
   Send,
   UsersRound,
@@ -52,6 +53,7 @@ import styles from "./notification-prefs.module.css";
 
 type Switch =
   | "new_enquiry"
+  | "chats"
   | "follow_up_due"
   | "missed_follow_up"
   | "team_alerts"
@@ -126,6 +128,7 @@ function Row({
 /** A seller's rows while the panel reads, each at its own height. */
 const READING: { title: string; line: ReactNode }[] = [
   { title: "New enquiry", line: <Skeleton width={170} height={18} /> },
+  { title: "Chats", line: <Skeleton width={220} height={18} /> },
   {
     title: "Follow-up due",
     line: (
@@ -221,7 +224,7 @@ export function NotificationPrefs() {
   }, []);
   if (away) return null;
   if (!prefs)
-    return desk ? <Reading /> : <PhoneRowsGhost rows={[6]} label="Loading" />;
+    return desk ? <Reading /> : <PhoneRowsGhost rows={[7]} label="Loading" />;
 
   const save = async (change: Partial<NotifyPrefs>) => {
     const next = { ...prefs, ...change };
@@ -230,6 +233,7 @@ export function NotificationPrefs() {
       setPrefs(
         await saveNotify({
           new_enquiry: next.new_enquiry,
+          ...(typeof next.chats === "boolean" ? { chats: next.chats } : {}),
           follow_up_due: next.follow_up_due,
           missed_follow_up: next.missed_follow_up,
           team_alerts: next.team_alerts,
@@ -298,7 +302,7 @@ export function NotificationPrefs() {
       setTesting(false);
     }
   };
-  const flip = (key: Switch, label: string, on = prefs[key]) => (
+  const flip = (key: Switch, label: string, on = prefs[key] === true) => (
     <Toggle
       label={label}
       on={on}
@@ -341,7 +345,7 @@ export function NotificationPrefs() {
       <OnOff
         feature="settings_notice_toggle"
         label={label}
-        on={prefs[key]}
+        on={prefs[key] === true}
         disabled={busy}
         onChange={(next) => void save({ [key]: next })}
       />
@@ -354,6 +358,15 @@ export function NotificationPrefs() {
           title="New enquiry"
           control={onOff("new_enquiry", "New enquiry")}
         />
+        {typeof prefs.chats === "boolean" ? (
+          <PhoneFold
+            icon={MessagesSquare}
+            tone="leads"
+            title="Chats"
+            sub="Only when a person has to answer"
+            control={onOff("chats", "Chats")}
+          />
+        ) : null}
         <PhoneFold
           icon={CalendarClock}
           tone="leads"
@@ -432,6 +445,11 @@ export function NotificationPrefs() {
         <Row title="New enquiry" line="A lead given to you, at once">
           {flip("new_enquiry", "New enquiry")}
         </Row>
+        {typeof prefs.chats === "boolean" ? (
+          <Row title="Chats" line="Only when a person has to answer">
+            {flip("chats", "Chats")}
+          </Row>
+        ) : null}
         <Row
           title="Follow-up due"
           line={prefs.follow_up_due ? whenChips : "Off"}

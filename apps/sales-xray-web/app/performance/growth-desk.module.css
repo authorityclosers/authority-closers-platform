@@ -236,3 +236,40 @@
     font-size: var(--sx-text-xl);
   }
 }
+
+/* A phone's outline: its first plate as tall as it stood last here. */
+@media (max-width: 899.98px) {
+  [data-one] .waitPhone {
+    gap: 12px;
+  }
+
+  [data-one] .waitFirst {
+    box-sizing: border-box;
+    min-height: var(--sx-room-growthfirst, 146px);
+  }
+
+  [data-one] .waitFirst {
+    grid-template-rows: 24px 1fr;
+    gap: 16px;
+  }
+
+  [data-one] .waitFirst > span {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    align-items: center;
+  }
+
+  [data-one] .waitFirst i {
+    width: 60%;
+  }
+
+  [data-one] .waitFirst > span + span i {
+    height: 40px;
+    border-radius: var(--sx-radius-sm);
+  }
+
+  [data-one] .waitStream > span > i:nth-child(2) {
+    display: none;
+  }
+}

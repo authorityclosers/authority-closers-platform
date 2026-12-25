@@ -15,12 +15,14 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react";
 
 import { dayName, indiaToday, shiftDay } from "../dashboard/home-day";
 import { leadsHref } from "../dashboard/seller-home";
 import { keepRoom } from "../shell/kept-rooms";
 import { tick } from "../ui/haptics";
+import { look } from "../ui/one/one";
 import styles from "./growth-quiet.module.css";
 import { isPastMonth, monthName } from "./growth-months";
 import { both, readDailyCalls, type GrowthPeriod } from "./growth-visual";
@@ -54,6 +56,8 @@ export function GrowthQuiet({
   day = null,
   team,
   onLine,
+  needs = null,
+  plate,
   children,
 }: {
   period: GrowthPeriod;
@@ -63,6 +67,10 @@ export function GrowthQuiet({
   team: boolean;
   /** Whether the line stands alone: no day to beat was found. */
   onLine?: (alone: boolean) => void;
+  /** What waits, on the line's own plate: a phone. */
+  needs?: ReactNode;
+  /** The phone's plate, for whoever keeps its height. */
+  plate?: RefObject<HTMLDivElement | null>;
   /** The page's own picture of a day, drawn here for the day to beat. */
   children: (effort: Effort, day: string) => ReactNode;
 }) {
@@ -92,35 +100,51 @@ export function GrowthQuiet({
   }, [before]);
   const alone = !today || before === "none" || before === "failed";
   useLayoutEffect(() => onLine?.(alone), [alone, onLine]);
+  const line = (
+    <div className={styles.line}>
+      <span className={styles.icon} aria-hidden="true">
+        <Phone size={20} strokeWidth={2.2} />
+      </span>
+      <b>
+        {day
+          ? "No calls that day"
+          : past
+            ? `No calls in ${monthName(period)}`
+            : WORDS[period]}
+      </b>
+      {day || past ? null : (
+        <Link
+          data-sx-feature="growth_quiet_who_to_call"
+          href={leadsHref("inbound", { view: "to_call" })}
+          onClick={() => tick()}
+        >
+          Who to call
+        </Link>
+      )}
+    </div>
+  );
   return (
     <section className={styles.quiet} aria-label="From calls to meetings">
-      <div className={styles.line}>
-        <span className={styles.icon} aria-hidden="true">
-          <Phone size={20} strokeWidth={2.2} />
-        </span>
-        <b>
-          {day
-            ? "No calls that day"
-            : past
-              ? `No calls in ${monthName(period)}`
-              : WORDS[period]}
-        </b>
-        {day || past ? null : (
-          <Link
-            data-sx-feature="growth_quiet_who_to_call"
-            href={leadsHref("inbound", { view: "to_call" })}
-            onClick={() => tick()}
-          >
-            Who to call
-          </Link>
-        )}
-      </div>
+      {plate ? (
+        <div ref={plate} className={`${look.plate} ${styles.now}`}>
+          {line}
+          {needs}
+        </div>
+      ) : (
+        line
+      )}
       {!today || before === "failed" ? null : before === "wait" ? (
-        <div className={styles.room} aria-hidden="true" />
+        <div
+          className={`${styles.room} ${plate ? look.plate : ""}`}
+          aria-hidden="true"
+        />
       ) : before === "none" ? (
         <div ref={room} className={styles.none} aria-hidden="true" />
       ) : (
-        <div ref={room} className={styles.before}>
+        <div
+          ref={room}
+          className={`${styles.before} ${plate ? look.plate : ""}`}
+        >
           <h3>{dayName(before.day)}</h3>
           {children(before.effort, before.day)}
         </div>

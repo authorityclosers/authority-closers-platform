@@ -15,6 +15,7 @@ export const QUIET_ATTRIBUTE = "data-home-quiet";
 export const NEEDS_ATTRIBUTE = "data-home-needs";
 export const ROLE_ATTRIBUTE = "data-home-role";
 export const TASKS_ATTRIBUTE = "data-home-tasks";
+export const SHORT_ATTRIBUTE = "data-home-short";
 const NEEDS_ROW = "--home-needs-row";
 /** The day's first opening before this hour expects no calls yet. */
 const MORNING_ENDS = 11;
@@ -23,13 +24,16 @@ export type NeedsShape = "clear" | "one" | "row";
 /** Whose Home: none where it last saw no organisation. */
 export type HomeRole = "manager" | "seller" | "none";
 /** d: the day `q` (no calls yet) is about; n, h: Needs you now, its row's height;
- *  t: a seller's Tasks tile showed the day's boxes. */
+ *  t: a seller's Tasks tile showed the day's boxes; s: their company has neither
+ *  of the two stages nearest a sale, so their Home has no tiles for them. Not
+ *  known yet: the four tiles every Home has. */
 type Shape = {
   d?: string;
   q?: boolean;
   n?: NeedsShape;
   h?: number;
   t?: boolean;
+  s?: boolean;
 };
 
 const today = (now: Date) =>
@@ -46,8 +50,9 @@ export function homeShapeInitScript(): string {
     who: ROLE_KEY,
     role: ROLE_ATTRIBUTE,
     tasks: TASKS_ATTRIBUTE,
+    short: SHORT_ATTRIBUTE,
   });
-  return `(function(){try{var n=${names},d=document.documentElement,t=new Date(),s=JSON.parse(localStorage.getItem(n.key)||"{}")||{},r=localStorage.getItem(n.who);if(/^(manager|seller|none)$/.test(r))d.setAttribute(n.role,r);if(s.d===t.getFullYear()+"-"+(t.getMonth()+1)+"-"+t.getDate()?s.q:t.getHours()<n.noon)d.setAttribute(n.quiet,"");if(/^(clear|one|row)$/.test(s.n))d.setAttribute(n.needs,s.n);if(s.h>0&&s.h<200)d.style.setProperty(n.row,s.h+"px");if(s.t===true)d.setAttribute(n.tasks,"")}catch(e){}})();`;
+  return `(function(){try{var n=${names},d=document.documentElement,t=new Date(),s=JSON.parse(localStorage.getItem(n.key)||"{}")||{},r=localStorage.getItem(n.who);if(/^(manager|seller|none)$/.test(r))d.setAttribute(n.role,r);if(s.d===t.getFullYear()+"-"+(t.getMonth()+1)+"-"+t.getDate()?s.q:t.getHours()<n.noon)d.setAttribute(n.quiet,"");if(/^(clear|one|row)$/.test(s.n))d.setAttribute(n.needs,s.n);if(s.h>0&&s.h<200)d.style.setProperty(n.row,s.h+"px");if(s.t===true)d.setAttribute(n.tasks,"");if(s.s!==false)d.setAttribute(n.short,"")}catch(e){}})();`;
 }
 
 function keep(next: Shape) {
@@ -79,6 +84,12 @@ export function noteHomeNeeds(shape: NeedsShape, row = 0) {
 export function noteHomeTasks(boxes: boolean) {
   document.documentElement.toggleAttribute(TASKS_ATTRIBUTE, boxes);
   keep({ t: boxes });
+}
+
+/** A seller's numbers are here: whether the two stage tiles are missing. */
+export function noteHomeShort(short: boolean) {
+  document.documentElement.toggleAttribute(SHORT_ATTRIBUTE, short);
+  keep({ s: short });
 }
 
 /** The role this device saw last, null until it has seen one. */

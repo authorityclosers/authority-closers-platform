@@ -21,26 +21,27 @@ import {
 
 import { AcquisitionShell } from "../acquisition-shell";
 import { requestWorkspace } from "../call-ownership";
-import { readMe, type Desk } from "../leads/leads-client";
+import { displayName } from "../display-name";
+import { readLead } from "../leads/leads-client";
 import { notify, dismissNotice } from "../notice-center";
 import { SignedOutWelcome } from "../shell/signed-out-welcome";
 import { Empty } from "../ui/kit";
 import { useWorkspaceAccess } from "../workspace-access";
-import { rememberSeen, useSeenMarks } from "./chats-badge";
+import { rememberSeen, useOutbox, useSeenMarks } from "./chats-badge";
 import {
   CHANNELS,
   CHATS_PATH,
-  isUnread,
-  filterThreads,
-  NO_FILTER,
+  isNumber,
+  countWaiting,
   sameThread,
+  sortThreads,
   readSla,
+  threadKey,
   type ChatChannel,
-  type ChatFilter,
   type ChatThread,
   type Sla,
 } from "./chats-client";
-import { refreshChats, useChats } from "./chats-store";
+import { canLookBack, lookBack, refreshChats, useChats } from "./chats-store";
 import {
   ChatListSkeleton,
   ChatsFrame,
@@ -48,7 +49,7 @@ import {
   PickHint,
   useManagesChats,
 } from "./chats-skeleton";
-import { ThreadFilters, ThreadList } from "./thread-list";
+import { ThreadList } from "./thread-list";
 import {
   InboxBar,
   inboxOf,
@@ -57,7 +58,9 @@ import {
 } from "./inbox-phone";
 import { LeadPanel, LeadSheetDialog } from "./lead-panel";
 import { readPanelChoice, savePanelChoice, useMedia } from "./media";
+import { NewChat } from "./new-chat";
 import { noteChats } from "./none-yet";
+import { enqueue, retry, rowEntry, useOutgoing, withOutgoing } from "./outbox";
 import { ThreadView } from "./thread-view";
 
 const CLOCK_EVERY_MS = 30 * 1000;
@@ -94,11 +97,24 @@ export function openedFromHash(hash: string): Opened | null {
 // phone's own back button and the arrow do the same thing.
 let pushedHash: string | null = null;
 
+/** One lead's WhatsApp chat, before the list knows it. */
+const leadChat = (leadId: string): Opened => ({
+  key: threadKey("whatsapp", leadId),
+  channel: "whatsapp",
+  leadId,
+  accountId: null,
+});
+
 function openChat(thread: Opened, replace: boolean) {
   const next = `#chat=${thread.key}`;
   if (window.location.hash === next) return;
   if (replace) window.history.replaceState(window.history.state, "", next);
-  else window.history.pushState(window.history.state, "", next);
+  else
+    window.history.pushState(
+      { ...window.history.state, sxChatOverList: true },
+      "",
+      next,
+    );
   if (!replace || pushedHash) pushedHash = next;
   window.dispatchEvent(new HashChangeEvent("hashchange"));
 }
@@ -119,6 +135,40 @@ function closeChat() {
   window.dispatchEvent(new HashChangeEvent("hashchange"));
 }
 
+/**
+ * A chat opened from a lead's page or an alert: the list goes under it, so the
+ * phone's own Back shows the chats first, as the arrow does, and only then the
+ * page before. Once per arrival; a refresh finds it done.
+ */
+function putListUnder() {
+  const { hash, pathname, search } = window.location;
+  if (!openedFromHash(hash)) return;
+  if (!window.history.state?.sxChatOverList) {
+    window.history.replaceState(window.history.state, "", pathname + search);
+    window.history.pushState(
+      { ...window.history.state, sxChatOverList: true },
+      "",
+      hash,
+    );
+  }
+  pushedHash = hash;
+}
+
+/** The name of a lead whose chat is not in the list yet. */
+function useLeadName(leadId: string | null): string | undefined {
+  const [found, setFound] = useState<{ id: string; name: string } | null>(null);
+  useEffect(() => {
+    if (!leadId) return;
+    const controller = new AbortController();
+    readLead(leadId, controller.signal).then(
+      ({ lead }) => setFound({ id: leadId, name: displayName(lead.name) }),
+      () => !controller.signal.aborted && setFound({ id: leadId, name: "" }),
+    );
+    return () => controller.abort();
+  }, [leadId]);
+  return found && found.id === leadId ? found.name : undefined;
+}
+
 export { ChatsSkeleton };
 
 /* ---------- The page ---------- */
@@ -134,12 +184,16 @@ export function ChatsRoute() {
   const personId = access?.context?.personId ?? null;
   const contextKey = `${personId}:${access?.context?.tenantId}`;
 
-  const [me, setMe] = useState<Desk["me"] | null>(null);
   const [sla, setSla] = useState<Sla | null>(null);
-  const [filter, setFilter] = useState<ChatFilter>(NO_FILTER);
   const [inbox, setInbox] = useState<InboxFilter>(NO_INBOX_FILTER);
   const marks = useSeenMarks(personId);
-  const manages = useManagesChats();
+  const manages = useManagesChats() === true;
+  const [starting, setStarting] = useState(false);
+  useOutbox(
+    authenticated ? contextKey : null,
+    !!access && access.status !== "loading",
+  );
+  const mine = useOutgoing();
   // One shared reader: every 15 s while this screen is open and in view,
   // paused while hidden, again on coming back and right after a send.
   const { list, error } = useChats({ live: authenticated, screen: true });
@@ -155,15 +209,14 @@ export function ChatsRoute() {
 
   const refresh = useCallback(() => void refreshChats({ force: true }), []);
 
-  // Who I am here (managers see the team's chats) and the reply target.
+  useEffect(() => {
+    if (authenticated) putListUnder();
+  }, [authenticated, hash]);
+
+  // The reply target, where the list doesn't bring it.
   useEffect(() => {
     if (!authenticated) return;
-    const controller = new AbortController();
-    readMe(controller.signal)
-      .then(setMe)
-      .catch(() => undefined);
     void readSla().then(setSla);
-    return () => controller.abort();
   }, [authenticated, contextKey]);
 
   // With a list on screen, a failed refresh is a corner card only.
@@ -188,7 +241,14 @@ export function ChatsRoute() {
     return () => window.clearInterval(clock);
   }, []);
 
-  const threads = useMemo(() => list?.threads ?? [], [list]);
+  // What is on its way shows in its row at once (outbox.ts).
+  const threads = useMemo(
+    () =>
+      sortThreads(
+        (list?.threads ?? []).map((thread) => withOutgoing(thread, mine)),
+      ),
+    [list, mine],
+  );
   // The next outline knows whether there was anything to show.
   useEffect(() => {
     if (list) noteChats(contextKey, !list.threads.length);
@@ -199,6 +259,12 @@ export function ChatsRoute() {
         opened.leadId ? sameThread(thread, opened) : thread.key === opened.key,
       )) ??
     null;
+  // Written to first, or older than the list: the lead itself knows its name.
+  const unlisted = useLeadName(
+    authenticated && list && opened?.leadId && !openThread
+      ? opened.leadId
+      : null,
+  );
 
   if (!authenticated) {
     const loading =
@@ -259,19 +325,22 @@ export function ChatsRoute() {
   }
 
   const ready = !!list;
-  // The role is in the session from the first paint; the desk's own answer
-  // only fills in when the session doesn't say.
-  const canManage = manages ?? me?.can_manage === true;
-  const showScopes = canManage && (list ? list.owners : true);
-  const channels = [...new Set(threads.map((thread) => thread.channel))];
-  const waiting = threads.filter((thread) => thread.waiting).length;
-  const unread = threads.filter((thread) => isUnread(thread, marks)).length;
-  const phoneInbox = inboxOf(threads, inbox, marks);
+  const showScopes = manages && (list ? list.owners : true);
+  const phoneInbox = inboxOf(threads, inbox, marks, personId);
+  const waiting = countWaiting(threads, marks);
   const shownThread = opened
     ? {
         ...opened,
         // Undefined while the list loads; empty when the chat is older than it.
-        leadName: openThread?.leadName ?? (ready ? "" : undefined),
+        leadName: openThread
+          ? openThread.leadName
+          : opened.leadId
+            ? unlisted
+            : ready
+              ? ""
+              : undefined,
+        unnamed: openThread?.unnamed ?? (!!unlisted && isNumber(unlisted)),
+        unread: openThread?.unread,
         place: openThread?.place,
         waId: openThread?.waId,
         binned: openThread?.binned,
@@ -288,13 +357,28 @@ export function ChatsRoute() {
     savePanelChoice(!panelShown);
   };
 
+  /** The row's last message didn't go: that one once more, never a second. */
+  const sendAgain = (thread: ChatThread) => {
+    const waiting = rowEntry(thread, mine);
+    if (waiting && !waiting.lost) retry(waiting.id);
+    else if (!waiting && thread.lastId && thread.channel === "whatsapp")
+      enqueue({
+        to: thread,
+        kind: thread.lastKind ?? "text",
+        text: "",
+        again: thread.lastId,
+      });
+    // Anything else needs a look first: the chat says what can be done.
+    else openChat(thread, !!opened);
+  };
+
   return (
     <AcquisitionShell
       authenticated
       active="chats"
       mobileFit
       immersive={narrow || !!opened}
-      pageName={unread ? `Chats (${unread})` : "Chats"}
+      pageName={waiting ? `Chats (${waiting})` : "Chats"}
     >
       <ChatsFrame
         open={!!opened}
@@ -313,63 +397,50 @@ export function ChatsRoute() {
         list={
           ready ? (
             <>
-              {narrow ? (
-                <InboxBar
-                  filter={inbox}
-                  onChange={setInbox}
-                  threads={threads}
-                  views={phoneInbox.views}
-                  manages={showScopes}
-                />
-              ) : (
-                <ThreadFilters
-                  filter={filter}
-                  onChange={setFilter}
-                  showScopes={showScopes}
-                  counts={{ waiting }}
-                  channels={channels}
-                  resultCount={
-                    filter.search.trim()
-                      ? filterThreads(
-                          threads,
-                          filter,
-                          me?.person_id ?? personId,
-                        ).length
-                      : undefined
-                  }
-                />
-              )}
+              <InboxBar
+                filter={inbox}
+                onChange={setInbox}
+                threads={threads}
+                views={phoneInbox.views}
+                manages={showScopes}
+                onNew={() => setStarting(true)}
+              />
               <ThreadList
                 threads={threads}
-                only={narrow ? phoneInbox.shown : undefined}
-                filter={narrow ? NO_FILTER : filter}
-                me={me?.person_id ?? personId}
+                shown={phoneInbox.shown}
                 marks={marks}
                 sla={list?.sla ?? sla}
                 activeKey={openThread?.key ?? opened?.key ?? null}
-                showOwner={showScopes}
                 now={now}
                 onOpen={(thread) => openChat(thread, !!opened)}
-                onClear={() => {
-                  setFilter(NO_FILTER);
-                  setInbox(NO_INBOX_FILTER);
-                }}
-                canConnect={canManage}
+                onClear={() => setInbox(NO_INBOX_FILTER)}
+                onAgain={sendAgain}
+                onOlder={canLookBack() ? () => void lookBack() : undefined}
+                canConnect={manages}
               />
             </>
           ) : (
-            <ChatListSkeleton manages={canManage} />
+            <ChatListSkeleton manages={manages} />
           )
         }
         thread={
           shownThread ? (
             <ThreadView
-              key={shownThread.key}
+              // One lead has one WhatsApp chat, whichever number the row names.
+              key={
+                shownThread.channel === "whatsapp" && shownThread.leadId
+                  ? threadKey("whatsapp", shownThread.leadId)
+                  : shownThread.key
+              }
               thread={shownThread}
               leadShown={panelShown}
               onLead={toggleLead}
               onBack={closeChat}
               onChanged={refresh}
+              onMadeLead={(id) => {
+                refresh();
+                openChat(leadChat(id), true);
+              }}
               onSeen={(at, accountId) => {
                 // Read up to the newest message on screen, on every device.
                 if (personId && openThread)
@@ -380,6 +451,18 @@ export function ChatsRoute() {
             <PickHint />
           )
         }
+      />
+      <NewChat
+        open={starting}
+        manages={manages}
+        onClose={() => setStarting(false)}
+        onPick={(id) => {
+          setStarting(false);
+          const known = threads.find(
+            (thread) => thread.channel === "whatsapp" && thread.leadId === id,
+          );
+          openChat(known ?? leadChat(id), !!opened);
+        }}
       />
       {narrow && leadId ? (
         <LeadSheetDialog

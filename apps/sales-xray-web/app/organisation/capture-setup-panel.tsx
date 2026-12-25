@@ -388,6 +388,27 @@ export function useCaptureTeam(on = true): {
   };
 }
 
+/** "2 phones need an update"; null when none does (R17). */
+export function updateWords(rows: readonly CaptureTeamRow[]): string | null {
+  const count = rows.reduce(
+    (sum, row) => sum + (row.devices ?? []).filter((d) => d.update_app).length,
+    0,
+  );
+  if (!count) return null;
+  return count === 1
+    ? "1 phone needs an update"
+    : `${count} phones need an update`;
+}
+
+/** Which of a seller's phones that is: named only when they have several. */
+function updateFact(row: CaptureTeamRow): string | null {
+  const old = (row.devices ?? []).filter((device) => device.update_app);
+  if (!old.length) return null;
+  return (row.devices ?? []).length > 1
+    ? `App update needed on ${old.map((device) => device.name).join(", ")}`
+    : "App update needed";
+}
+
 const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
 
 /** The one button for whoever still has it to do. How many is the ring's to say. */
@@ -559,6 +580,7 @@ export function CaptureSetupPanel() {
   const logOff = rows?.filter((row) => row.call_log_off).length ?? 0;
   // Owner, 30 Oct 2026 (fix 5): "calls without recordings today".
   const lacking = unrecorded(team?.missingToday ?? 0, team?.incomingToday ?? 0);
+  const updates = updateWords(rows ?? []);
   const others = waiting.filter((row) => row.person_id !== me);
   const mine = waiting.find((row) => row.person_id === me) ?? null;
   const summary = !rows
@@ -572,6 +594,7 @@ export function CaptureSetupPanel() {
         lacking
           ? `${lacking.calls} without a recording today${lacking.part}`
           : null,
+        updates,
       ]
         .filter(Boolean)
         .join(" · ");
@@ -618,6 +641,7 @@ export function CaptureSetupPanel() {
     ];
     const confirmation = row.call_confirmation;
     const facts = [
+      updateFact(row),
       withoutRecording(row),
       foundNotAttached(row),
       ...phones,
@@ -815,11 +839,16 @@ export function CaptureSetupPanel() {
             ) : (
               <p className={family.heroLine}>{summary}</p>
             )
-          ) : lacking ? (
-            <p className={family.heroLine}>
-              {lacking.calls} not recorded today{lacking.part}
-            </p>
-          ) : null}
+          ) : (
+            <>
+              {lacking ? (
+                <p className={family.heroLine}>
+                  {lacking.calls} not recorded today{lacking.part}
+                </p>
+              ) : null}
+              {updates ? <p className={family.heroLine}>{updates}</p> : null}
+            </>
+          )}
           {!rows ? (
             <KeptHelp />
           ) : mine || others.length ? (

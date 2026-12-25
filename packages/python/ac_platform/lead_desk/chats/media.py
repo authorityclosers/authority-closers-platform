@@ -29,12 +29,14 @@ from ac_platform.lead_desk import outbound
 from ac_platform.lead_desk.models import (
     LeadSocialAccount,
     LeadSocialMessage,
+    LeadWhatsAppMedia,
     LeadWhatsAppMessage,
     LeadWhatsAppNumber,
 )
 from ac_platform.lead_desk.social import graph
 from ac_platform.lead_desk.store import LeadDesk
 from ac_platform.lead_desk.whatsapp import cloud, inbox
+from ac_platform.lead_desk.whatsapp.media import MediaStore
 
 log = structlog.get_logger(__name__)
 
@@ -82,6 +84,8 @@ class Source:
     name: str | None
     size: int | None
     kind: str
+    # A file from the workspace's own WhatsApp files: kept here, so shown from here.
+    data: bytes | None = None
 
 
 def meta_host(url: str) -> bool:
@@ -160,7 +164,34 @@ async def _graph_get(
     return body
 
 
-async def _whatsapp(desk: LeadDesk, message_id: UUID, client: httpx.AsyncClient) -> Source:
+async def _own_file(
+    desk: LeadDesk, message: LeadWhatsAppMessage, store: MediaStore | None
+) -> Source | None:
+    """A file we sent from the workspace's WhatsApp files (also one archived since)."""
+    found = str((message.media or {}).get("library_id") or "")
+    if not found or store is None or not store.available:
+        return None
+    try:
+        row = await desk.db.get(LeadWhatsAppMedia, UUID(found))
+        if row is None or row.tenant_id != desk.tenant_id:
+            return None
+        data = store.read(row.storage_key, expected_sha256=row.sha256)
+    except (ValueError, OSError):  # a damaged id, or a file no longer in the store
+        return None
+    return Source(
+        url="",
+        token=None,
+        mime=content_type(row.content_type),
+        name=row.filename,
+        size=len(data),
+        kind=row.kind,
+        data=data,
+    )
+
+
+async def _whatsapp(
+    desk: LeadDesk, message_id: UUID, client: httpx.AsyncClient, store: MediaStore | None = None
+) -> Source:
     message = await desk.db.scalar(
         select(LeadWhatsAppMessage).where(
             LeadWhatsAppMessage.id == message_id,
@@ -168,7 +199,7 @@ async def _whatsapp(desk: LeadDesk, message_id: UUID, client: httpx.AsyncClient)
             LeadWhatsAppMessage.erased_at.is_(None),
         )
     )
-    if message is None:
+    if message is None or (message.media or {}).get("deleted"):
         raise MediaError(404, "This file isn't in a chat on your desk.")
     if message.lead_id is not None:
         await desk._lead(message.lead_id)
@@ -177,6 +208,9 @@ async def _whatsapp(desk: LeadDesk, message_id: UUID, client: httpx.AsyncClient)
         is None
     ):
         raise MediaError(404, "This file isn't in a chat on your desk.")
+    own = await _own_file(desk, message, store)
+    if own is not None:
+        return own
     media = message.media or {}
     media_id = str(media.get("id") or "")
     if message.kind not in MEDIA_KINDS["whatsapp"] or not cloud.META_ID.fullmatch(media_id):
@@ -286,10 +320,11 @@ async def find(
     part: int = 0,
     preview: bool = False,
     client: httpx.AsyncClient,
+    store: MediaStore | None = None,
 ) -> Source:
     """Where Meta keeps one message's file, for someone who may see the lead."""
     if channel == "whatsapp":
-        return await _whatsapp(desk, message_id, client)
+        return await _whatsapp(desk, message_id, client, store)
     if channel in ("messenger", "instagram"):
         return await _social(desk, channel, message_id, part, preview, client)
     raise MediaError(404, "Pick WhatsApp, Messenger or Instagram.")
@@ -385,6 +420,33 @@ async def download(source: Source, *, byte_range: str | None) -> Download:
     except BaseException:
         await owner.aclose()
         raise
+
+
+def from_here(source: Source, byte_range: str | None) -> tuple[int, dict[str, str], bytes]:
+    """Our own file as (status, headers, bytes); a part of it when the player asks for one
+    (an iPhone plays a video only that way)."""
+    data = source.data or b""
+    headers = {
+        "Content-Type": source.mime,
+        "Content-Disposition": disposition(source.mime, source.name, source.kind),
+        "Cache-Control": "private, max-age=300",
+        "Vary": "Cookie",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; sandbox",
+        "Accept-Ranges": "bytes",
+    }
+    asked = re.fullmatch(r"bytes=(\d{0,12})-(\d{0,12})", byte_range or "")
+    if asked is None or not (asked[1] or asked[2]) or not data:
+        return 200, headers, data
+    if asked[1]:
+        start, end = int(asked[1]), int(asked[2]) if asked[2] else len(data) - 1
+    else:
+        start, end = max(0, len(data) - int(asked[2])), len(data) - 1
+    end = min(end, len(data) - 1)
+    if start > end:
+        return 416, {**headers, "Content-Range": f"bytes */{len(data)}"}, b""
+    headers["Content-Range"] = f"bytes {start}-{end}/{len(data)}"
+    return 206, headers, data[start : end + 1]
 
 
 @dataclass(frozen=True, slots=True)

@@ -1,0 +1,112 @@
+/**
+ * What a person sees that is new, in plain words (owner, 25 Dec 2026). The list
+ * comes with the pages themselves, so it never tells of something these pages
+ * don't have yet, and it needs no internet.
+ *
+ * Every release that changes what a person sees adds one entry or more at the
+ * top: a title of at most four words, one sentence, the day it goes live. No
+ * names and no figures. The release text in docs/releases names it: "What's
+ * new: <title>", or "What's new: nothing to see". news.test.ts fails when that
+ * line is missing, or when the newest entry is too old.
+ */
+import type { Capability } from "../organisation/roles";
+
+export type NewsEntry = Readonly<{
+  id: string;
+  /** The day it went live, "2026-12-25". */
+  date: string;
+  title: string;
+  line: string;
+  /** Only for people whose role may do this; everybody without it. */
+  needs?: Capability;
+}>;
+
+export const NEWS: readonly NewsEntry[] = [
+  {
+    id: "whatsapp-repaired",
+    date: "2026-12-25",
+    title: "WhatsApp chats, repaired",
+    line: "Orders and forms now show as new messages, and a failed one tells you what to do.",
+  },
+  {
+    id: "calmer-phone-pages",
+    date: "2026-12-25",
+    title: "Calmer phone pages",
+    line: "Home, Leads, Calls and Ask Dipak share one quiet look on a phone.",
+  },
+  {
+    id: "updates-by-themselves",
+    date: "2026-12-25",
+    title: "Updates come by themselves",
+    line: "Settings, App updates, shows which one you have and what is new.",
+  },
+  {
+    id: "easier-chats",
+    date: "2026-12-25",
+    title: "Easier chats",
+    line: "One plain list, a new chat in a tap, and quick replies in the reply box.",
+  },
+  {
+    id: "leads-open-at-once",
+    date: "2026-12-24",
+    title: "Leads open at once",
+    line: "Tap a lead and its page is there, also on a slow phone.",
+  },
+  {
+    id: "connect-website",
+    date: "2026-12-24",
+    title: "Connect your website",
+    line: "Add website takes three steps and says Connected by itself.",
+    needs: "org.manage",
+  },
+  {
+    id: "answers-stay-safe",
+    date: "2026-12-24",
+    title: "Your answer stays safe",
+    line: "How a call went is kept on the phone and sent once, also on a slow line.",
+  },
+  {
+    id: "numbers-open-lists",
+    date: "2026-12-24",
+    title: "Numbers open their list",
+    line: "Tap a number, like missed calls, and you see exactly those.",
+  },
+  {
+    id: "one-tap-after-call",
+    date: "2026-12-23",
+    title: "One tap after calls",
+    line: "Not connected plans the next try for you, and you can change it.",
+  },
+  {
+    id: "team-today",
+    date: "2026-12-23",
+    title: "Team today",
+    line: "One row for each seller, those who need help first.",
+    needs: "team.view",
+  },
+  {
+    id: "work-without-internet",
+    date: "2026-12-23",
+    title: "Work without internet",
+    line: "A task, a note or a new stage waits on the phone and goes once.",
+  },
+  {
+    id: "duplicates-page",
+    date: "2026-12-23",
+    title: "One page for duplicates",
+    line: "See two leads side by side, merge them, or take the merge back.",
+    needs: "leads.manage",
+  },
+  {
+    id: "clearer-lead-page",
+    date: "2026-12-22",
+    title: "Clearer lead page",
+    line: "Plain words, and the main buttons close to your thumb.",
+  },
+];
+
+/** The entries for this person: `can` says what their role may do. */
+export const newsFor = (
+  can: (needs: Capability) => boolean | null,
+  entries: readonly NewsEntry[] = NEWS,
+) => entries.filter((entry) => !entry.needs || can(entry.needs) === true);

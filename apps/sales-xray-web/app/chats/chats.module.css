@@ -31,23 +31,10 @@
   min-width: 0;
   min-height: 0;
   flex-direction: column;
-  background-color: var(--sx-paper);
-  background-image: radial-gradient(
-    color-mix(in oklab, var(--sx-line) 75%, transparent) 1px,
-    transparent 1.4px
-  );
-  background-size: 20px 20px;
+  background: var(--sx-paper);
 }
 
 /* ---------- Filters ---------- */
-
-.filters {
-  display: grid;
-  flex: none;
-  gap: 8px;
-  padding: 12px 12px 10px;
-  border-bottom: 1px solid var(--sx-line);
-}
 
 .search {
   display: flex;
@@ -82,85 +69,6 @@
   font: inherit;
   font-size: var(--sx-text-sm);
   outline: none;
-}
-
-.scopes {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 2px;
-  padding: 2px;
-  border-radius: var(--sx-radius-sm);
-  background: var(--sx-sunken);
-}
-
-.scopes button {
-  min-height: calc(var(--sx-control-h) - 4px);
-  padding: 0 8px;
-  border: 0;
-  border-radius: calc(var(--sx-radius-sm) - 2px);
-  background: transparent;
-  color: var(--sx-muted);
-  font: inherit;
-  font-size: var(--sx-text-sm);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.scopes button[aria-pressed="true"] {
-  background: var(--sx-surface);
-  color: var(--sx-ink);
-  box-shadow: var(--lx-shadow-1);
-}
-
-.chips {
-  display: flex;
-  min-height: 30px;
-  gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.chips::-webkit-scrollbar {
-  display: none;
-}
-
-.chip {
-  position: relative;
-  display: inline-flex;
-  flex: none;
-  box-sizing: border-box;
-  align-items: center;
-  gap: 4px;
-  height: 30px;
-  padding: 0 11px;
-  border: 1px solid var(--sx-line);
-  border-radius: 999px;
-  background: var(--sx-surface);
-  color: var(--sx-ink-2);
-  font: inherit;
-  font-size: var(--sx-text-xs);
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background-color var(--lx-dur-quick) var(--lx-ease-quick),
-    color var(--lx-dur-quick) var(--lx-ease-quick);
-}
-
-.chip::before {
-  position: absolute;
-  inset: -7px 0;
-  content: "";
-}
-
-.chip:hover {
-  background: var(--sx-sunken);
-}
-
-.chip[aria-pressed="true"] {
-  border-color: transparent;
-  background: var(--sx-ink);
-  color: var(--sx-surface);
 }
 
 /* ---------- The list ---------- */
@@ -264,7 +172,7 @@
   font-size: var(--sx-text-sm);
 }
 
-.rowText > span:not(.unreadDot):not(.ticks) {
+.rowText > span:not(.unreadDot, .unreadCount, .wait, .ticks) {
   flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -284,73 +192,6 @@
   background: var(--sx-accent);
   box-shadow: 0 0 0 3px var(--sx-accent-soft);
   animation: chats-pop var(--lx-dur-move) var(--lx-ease-pop, ease-out) both;
-}
-
-.rowMeta {
-  display: flex;
-  min-width: 0;
-  min-height: 20px;
-  align-items: center;
-  gap: 6px;
-  color: var(--sx-muted);
-  font-size: var(--sx-text-xs);
-}
-
-.rowPlace {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.owner,
-.wait {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 3px;
-  height: 20px;
-  padding: 0 7px;
-  border-radius: 999px;
-  background: var(--sx-sunken);
-  color: var(--sx-ink-2);
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-/* A narrow phone with the phone type scale (Liquid Glass, 22 Oct 2026): the
-   owner's name gives way first; the app and the waiting time stay whole. */
-.rowMeta > .owner {
-  flex: 0 1 auto;
-  min-width: 0;
-}
-
-.ownerName {
-  overflow: hidden;
-  min-width: 0;
-  text-overflow: ellipsis;
-}
-
-.owner[data-none] {
-  background: color-mix(in oklab, var(--sx-warn) 12%, transparent);
-  color: var(--lx-focus-ink);
-}
-
-.wait {
-  margin-left: auto;
-  background: var(--sx-accent-soft);
-  color: var(--lx-strength-ink);
-  font-variant-numeric: tabular-nums;
-}
-
-.wait[data-tone="warn"] {
-  background: color-mix(in oklab, var(--sx-warn) 14%, transparent);
-  color: var(--lx-focus-ink);
-}
-
-.wait[data-tone="bad"] {
-  background: var(--sx-bad-soft);
-  color: var(--sx-bad);
 }
 
 /* A chat row's outline at the row's own height (97 px at 390 with the phone
@@ -647,6 +488,7 @@
 
 .bubble {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   box-sizing: border-box;
   max-width: min(72%, 560px);
   gap: 3px;
@@ -687,6 +529,7 @@
 
 .attachment {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   padding: 6px 10px 6px 8px;
@@ -748,7 +591,8 @@
   color: var(--sx-muted);
 }
 
-.ticks[data-status="read"] {
+.ticks[data-status="read"],
+.ticks[data-status="played"] {
   color: var(--sx-accent);
 }
 
@@ -787,21 +631,6 @@
   padding: 10px 12px 12px;
   border-top: 1px solid var(--sx-line);
   background: var(--sx-surface);
-}
-
-.windowLine {
-  margin: 0;
-  padding: 8px 12px;
-  border-radius: var(--sx-radius-sm);
-  background: var(--sx-sunken);
-  color: var(--sx-ink-2);
-  font-size: var(--sx-text-sm);
-  line-height: var(--sx-leading-20);
-}
-
-.windowLine[data-tone="warn"] {
-  background: color-mix(in oklab, var(--sx-warn) 11%, transparent);
-  color: var(--lx-focus-ink);
 }
 
 .composeBox {
@@ -873,9 +702,9 @@
   place-items: center;
   border: 0;
   border-radius: 50%;
-  background: var(--lx-gradient-primary, var(--sx-accent));
-  color: var(--sx-accent-ink);
-  box-shadow: var(--lx-shadow-cta);
+  background: var(--sx-gloss);
+  color: var(--sx-gloss-ink);
+  box-shadow: var(--sx-gloss-depth);
   cursor: pointer;
   transition:
     transform var(--lx-dur-quick) var(--lx-ease-quick),
@@ -896,8 +725,6 @@
 .sendButton:focus-visible,
 .backButton:focus-visible,
 .headAction:focus-visible,
-.chip:focus-visible,
-.scopes button:focus-visible,
 .linkButton:focus-visible {
   outline: 2px solid transparent;
   box-shadow: var(--sx-focus-ring);
@@ -937,24 +764,12 @@
   }
 
   .row,
-  .chip,
   .sendButton {
     transition: none;
   }
 }
 
 /* ---------- Touch ---------- */
-
-@media (pointer: coarse) {
-  .chip {
-    height: 36px;
-    padding: 0 13px;
-  }
-
-  .chips {
-    min-height: 36px;
-  }
-}
 
 /* ---------- Phones and tablets: one pane at a time, edge to edge ---------- */
 
@@ -989,10 +804,6 @@
   .bubble,
   .failedLine {
     max-width: 84%;
-  }
-
-  .filters {
-    padding: 10px 16px 8px;
   }
 
   .listBody {
@@ -1206,19 +1017,6 @@
   text-decoration: none;
 }
 
-.ownerSelect {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: var(--sx-control-h);
-  padding: 0 8px;
-  border: 1px solid var(--sx-line);
-  border-radius: var(--sx-radius-sm);
-  background: var(--sx-surface);
-  color: var(--sx-ink);
-  font: inherit;
-  font-size: var(--sx-text-sm);
-}
-
 .panelNotes {
   display: grid;
   gap: 8px;
@@ -1328,44 +1126,6 @@
 
 /* ---------- Phones: the lead as a sheet ---------- */
 
-.sheet {
-  box-sizing: border-box;
-  width: 100%;
-  max-width: 560px;
-  max-height: min(86dvh, 760px);
-  margin: auto auto 0;
-  padding: 0;
-  overflow: hidden;
-  border: 0;
-  border-radius: 20px 20px 0 0;
-  background: var(--sx-surface);
-  color: var(--sx-ink);
-  box-shadow: var(--sx-shadow-float);
-}
-
-.sheet[open] {
-  display: flex;
-  flex-direction: column;
-  animation: chats-sheet var(--lx-dur-move) var(--lx-ease-move) both;
-}
-
-.sheet::backdrop {
-  background: var(--sx-scrim);
-}
-
-.sheet .panelBody {
-  padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
-}
-
-.sheetGrip {
-  flex: none;
-  width: 40px;
-  height: 4px;
-  margin: 8px auto 0;
-  border-radius: 999px;
-  background: var(--sx-line-strong);
-}
-
 @keyframes chats-slide {
   from {
     opacity: 0;
@@ -1388,7 +1148,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .panelPane,
-  .sheet[open],
   .callAction {
     animation: none;
     transition: none;
@@ -1397,31 +1156,6 @@
 
 /* ---------- WhatsApp templates and opt-in ---------- */
 
-.composeNote {
-  margin: 0;
-  color: var(--sx-muted);
-  font-size: var(--sx-text-sm);
-  line-height: var(--sx-leading-20);
-}
-
-.templateBox {
-  display: grid;
-  gap: 8px;
-}
-
-.templatePick {
-  display: grid;
-  gap: 4px;
-}
-
-.templatePick > span,
-.templatePreview span {
-  color: var(--sx-muted);
-  font-size: var(--sx-text-xs);
-  font-weight: 650;
-}
-
-.templateParts input,
 .optIn input {
   box-sizing: border-box;
   width: 100%;
@@ -1435,35 +1169,10 @@
   font-size: var(--sx-text-sm);
 }
 
-.templateParts input:focus,
 .optIn input:focus {
   border-color: var(--sx-accent);
   outline: none;
   box-shadow: var(--sx-focus-ring);
-}
-
-.templateParts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 6px;
-}
-
-.templatePreview {
-  display: grid;
-  gap: 4px;
-  max-height: 132px;
-  padding: 8px 12px;
-  overflow-y: auto;
-  border-radius: 12px 12px 4px 12px;
-  background: color-mix(in oklab, var(--lx-teal) 12%, var(--sx-surface));
-}
-
-.templatePreview p {
-  margin: 0;
-  color: var(--sx-ink);
-  font-size: var(--sx-text-sm);
-  line-height: var(--sx-leading-20);
-  white-space: pre-wrap;
 }
 
 .templateSend {
@@ -1573,7 +1282,6 @@
     min-height: 40px;
   }
 
-  .templateParts input,
   .optIn input {
     min-height: 44px;
   }
@@ -1599,18 +1307,6 @@
   box-shadow:
     0 0 0 2px var(--sx-surface),
     inset 0 0 0 1px var(--sx-line);
-}
-
-.sending {
-  color: var(--sx-muted);
-  font-style: italic;
-  animation: chats-breathe 1.4s ease-in-out infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .sending {
-    animation: none;
-  }
 }
 
 /* ---------- Who has the lead: a picker that finds by name ---------- */
@@ -1822,13 +1518,14 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   width: min(280px, 62vw);
+  max-width: 100%;
   min-height: 52px;
   box-sizing: border-box;
   gap: 10px;
   padding: 8px 12px;
   border: 1px solid var(--sx-line);
   border-radius: 12px;
-  margin: 1px -2px 2px;
+  margin: 1px 0 2px;
   background: color-mix(in oklab, var(--sx-ink) 4%, transparent);
   color: var(--sx-ink);
   text-decoration: none;
@@ -1886,67 +1583,6 @@
 
 /* ---------- 22 Oct 2026: one row of small controls; the app in words ---------- */
 
-.filterRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 14px 6px;
-}
-
-.iconChip {
-  display: inline-grid;
-  flex: none;
-  width: 34px;
-  height: 34px;
-  place-items: center;
-  border: 1px solid var(--sx-line);
-  border-radius: 50%;
-  background: var(--sx-surface);
-  color: var(--sx-ink-2);
-  cursor: pointer;
-}
-
-/* An icon, then the shared picker, which brings its own box (31 Oct 2026). */
-.pickChip {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 5px;
-}
-
-.pickChip > svg {
-  color: var(--sx-muted);
-  pointer-events: none;
-}
-
-.iconChip:focus-visible,
-.searchClose:focus-visible {
-  outline: none;
-  box-shadow: var(--sx-focus-ring);
-}
-
-.searchClose {
-  display: inline-grid;
-  flex: none;
-  width: 30px;
-  height: 30px;
-  place-items: center;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--sx-muted);
-  cursor: pointer;
-}
-
-.channelTag {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 4px;
-  color: var(--sx-ink-2);
-  font-weight: 600;
-}
-
 .unreadCount {
   flex: none;
   min-width: 20px;
@@ -1963,81 +1599,16 @@
   text-align: center;
 }
 
-.rowText > span.unreadCount:not(.ticks) {
-  flex: none;
-  overflow: visible;
-}
-
 /* Where more chats join the list as it nears its end (24 Oct 2026). */
 .moreRows {
   height: 1px;
   list-style: none;
 }
 
-/* One height for every control in Chats' filter row on touch screens, as
-   the chips (polish pass, 24 Oct 2026). */
-@media (pointer: coarse) {
-  .iconChip {
-    width: 36px;
-    height: 36px;
-  }
-}
-
 /* ---------- sx-redesign board pick "calm list" (owner, 21 Nov 2026) ----------
    The v1.90 Home family: All | Waiting as solid deep-green pills, the chats in
    one white radius-22 card with hairlines, soft lead faces, bold unread rows
    and a solid green count. Tokens only, light and dark from them. */
-
-.segment {
-  display: inline-flex;
-  flex: none;
-  gap: 2px;
-  padding: 3px;
-  border-radius: var(--sx-radius-pill);
-  background: var(--sx-fill);
-}
-
-.segmentItem {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: var(--sx-radius-pill);
-  background: transparent;
-  color: var(--sx-ink-2);
-  font: inherit;
-  font-size: var(--sx-text-sm);
-  font-weight: 650;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-/* The picked filter is the family's deep green with white words in both
-   themes (in dark the emerald was a light mint with dark words); v1.98. */
-.segmentItem[aria-pressed="true"] {
-  background: var(--sx-gloss);
-  color: var(--sx-gloss-ink);
-  box-shadow: var(--sx-gloss-depth);
-}
-
-.segmentItem:focus-visible {
-  outline: none;
-  box-shadow: var(--sx-focus-ring);
-}
-
-.filters {
-  border-bottom: 0;
-}
-
-.filterRow {
-  gap: 10px 8px;
-}
-
-.filterRow > .chip {
-  margin-left: auto;
-}
 
 /* Lead faces: soft v1.90 tints, dark ink letters. */
 .chatAvatar > span:first-child {
@@ -2093,29 +1664,6 @@
   font-weight: 650;
 }
 
-/* Who and how long: quiet grey words, not more chips. */
-.owner {
-  gap: 6px;
-  height: auto;
-  padding: 0;
-  background: transparent;
-  color: var(--sx-muted);
-  font-weight: 600;
-}
-
-.owner[data-none] {
-  background: transparent;
-}
-
-/* The last message didn't go: said in words where there is room for them. */
-.rowFailed {
-  flex: none;
-  margin-right: 4px;
-  color: var(--sx-bad);
-  font-style: normal;
-  font-weight: 650;
-}
-
 /* Phones and tablets: the canvas behind, the chats in one white card. */
 @media (max-width: 899.98px) {
   .root,
@@ -2125,10 +1673,6 @@
 
   .root[data-open="thread"] {
     background: var(--sx-surface);
-  }
-
-  .filters {
-    padding: 8px 16px 12px;
   }
 
   .listBody {
@@ -2188,94 +1732,10 @@
   }
 }
 
-/* One line of filters; it slides sideways on a narrow phone. */
-.filterRow {
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
-  margin: -2px -16px;
-  padding: 2px 16px;
-}
-
-.filterRow::-webkit-scrollbar {
-  display: none;
-}
-
-.pickChip button {
-  min-height: 40px;
-  border-radius: var(--sx-radius-pill);
-  color: var(--sx-ink-2);
-  font-weight: 650;
-  white-space: nowrap;
-}
-
-.filterRow > .chip {
-  flex: none;
-  height: 40px;
-}
-
-@media (min-width: 900px) {
-  .filterRow {
-    margin: -2px -12px;
-    padding: 2px 12px;
-  }
-}
-
-/* Beside an open chat the filters take two whole lines: All, Waiting and the
-   name filter, then whose chats and which app. Nothing slides out of sight. */
-@media (min-width: 900px) {
-  .root[data-open="thread"] .filterRow {
-    flex-wrap: wrap;
-    gap: 8px;
-    margin: 0;
-    padding: 0;
-    overflow: visible;
-  }
-
-  .root[data-open="thread"] .segment {
-    flex: 1 1 calc(100% - 56px);
-  }
-
-  .root[data-open="thread"] .segmentItem {
-    flex: 1 1 auto;
-    justify-content: center;
-    padding: 0 10px;
-    white-space: nowrap;
-  }
-
-  .root[data-open="thread"] .filterRow > .chip {
-    order: 1;
-    justify-content: center;
-    width: 40px;
-    padding: 0;
-  }
-
-  .root[data-open="thread"] .chipWord,
-  .root[data-open="thread"] .pickChip > svg {
-    display: none;
-  }
-
-  .root[data-open="thread"] .pickChip {
-    order: 2;
-    flex: 1 1 0;
-    min-width: max-content;
-  }
-
-  .root[data-open="thread"] .pickChip > :last-child,
-  .root[data-open="thread"] .pickChip button {
-    flex: 1;
-    width: 100%;
-  }
-}
-
 /* List, chat and lead side by side on a small computer: the face already
    carries the app's mark, so its name gives its room to the seller and the
    wait, and a message may use most of the chat's width. */
 @media (min-width: 1200px) and (max-width: 1399.98px) {
-  .root[data-panel="open"] .rowMeta:has(.owner) .channelTag[data-app] {
-    display: none;
-  }
-
   .root[data-panel="open"] .bubble {
     max-width: 90%;
   }
@@ -2313,15 +1773,6 @@
     background: transparent;
   }
 
-  .root[data-open="list"] .filters {
-    padding: 4px 0 14px;
-  }
-
-  .root[data-open="list"] .filterRow {
-    margin: -2px 0;
-    padding: 2px 0;
-  }
-
   .root[data-open="list"] .listBody {
     flex: 0 1 auto;
     margin: 0 0 8px;
@@ -2336,56 +1787,6 @@
     min-height: 72px;
     padding: 12px 20px;
     border-radius: 0;
-  }
-
-  .root[data-open="list"] .rowMain {
-    grid-template-columns: minmax(0, 1fr) auto 68px;
-    align-items: center;
-    column-gap: 12px;
-  }
-
-  .root[data-open="list"] .rowTop {
-    display: contents;
-  }
-
-  .root[data-open="list"] .rowTop strong {
-    grid-area: 1 / 1;
-  }
-
-  .root[data-open="list"] .rowTop time {
-    grid-area: 1 / 3;
-    text-align: right;
-  }
-
-  .root[data-open="list"] .rowMeta {
-    display: grid;
-    grid-area: 1 / 2;
-    grid-template-columns: auto minmax(0, 9.5rem) 6.5rem;
-    justify-items: start;
-    gap: 12px;
-  }
-
-  .root[data-open="list"] .rowMeta .owner {
-    grid-column: 2;
-  }
-
-  .root[data-open="list"] .rowMeta .wait {
-    grid-column: 3;
-    justify-self: end;
-    margin: 0;
-  }
-
-  /* The face carries the app's mark. */
-  .root[data-open="list"] .rowMeta .channelTag[data-app] {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-
-  .root[data-open="list"] .rowText {
-    grid-area: 2 / 1 / 3 / 4;
   }
 
   .root[data-open="list"] .listBody > li + li .row::before {
@@ -2407,47 +1808,13 @@
 /* Readability gate (wb-ci, 21 Nov 2026): 44 px to tap on a phone, the
    seller's name whole, and room under each face for its channel mark. */
 @media (max-width: 899.98px) {
-  .segmentItem,
-  .filterRow > .chip,
-  .pickChip button {
-    min-height: 44px;
-  }
-
-  .filterRow > .chip {
-    height: 44px;
-  }
-
   .chatAvatar {
     margin-bottom: 6px;
   }
-}
 
-.rowMeta {
-  flex-wrap: wrap;
-  row-gap: 2px;
-}
-
-.rowMeta > .owner {
-  flex: none;
-}
-
-.ownerName {
-  overflow: visible;
-  text-overflow: clip;
-  white-space: nowrap;
-}
-
-/* Judge round (sx-redesign, 21 Nov 2026): the filters fade at the edge where
-   more of them slide in; the empty state's mark is dark ink on soft grey. */
-@media (max-width: 899.98px) {
-  .filterRow {
-    padding-right: 32px;
-    -webkit-mask-image: linear-gradient(
-      to right,
-      black calc(100% - 32px),
-      transparent
-    );
-    mask-image: linear-gradient(to right, black calc(100% - 32px), transparent);
+  /* One face on every phone page: the kit's grey, no colour by name. */
+  .chatAvatar[data-tone] > span:first-child {
+    background: var(--sx-fill);
   }
 }
 
@@ -2461,38 +1828,11 @@
    have waited for an answer; the message, what is unread and whose lead it
    is. */
 .phoneMark,
-.waitShort,
 .headCall {
   display: none;
 }
 
-.ownerFace {
-  display: grid;
-  flex: none;
-  place-items: center;
-}
-
-/* Beside an open chat the list is narrow: the biggest part of the wait, so
-   every row keeps one height. */
-@media (min-width: 900px) {
-  .root[data-open="thread"] .waitWhole {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-
-  .root[data-open="thread"] .waitShort {
-    display: inline;
-  }
-}
-
 @media (max-width: 899.98px) {
-  .listPane > .filters {
-    display: none;
-  }
-
   .listBody {
     flex: 1;
     margin: 0;
@@ -2550,54 +1890,6 @@
     flex: none;
     align-self: center;
     color: var(--sx-muted);
-  }
-
-  .row .rowMeta {
-    flex-wrap: nowrap;
-    gap: 6px;
-    min-height: 24px;
-  }
-
-  .row .rowMeta > .channelTag,
-  .row .ownerName {
-    display: none;
-  }
-
-  .row .wait {
-    align-self: center;
-    height: 22px;
-    margin: 0 0 0 auto;
-    padding: 0 8px 0 6px;
-    font-size: var(--sx-text-xs);
-    font-weight: 750;
-  }
-
-  .row .wait:not([data-tone="warn"], [data-tone="bad"]) {
-    background: color-mix(in oklab, var(--sx-accent) 10%, var(--sx-surface));
-  }
-
-  .row .waitWhole {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-
-  .row .waitShort {
-    display: inline;
-  }
-
-  .row .ownerFace {
-    display: grid;
-    width: 20px;
-    height: 20px;
-    place-items: center;
-  }
-
-  .row .owner[data-none] {
-    background: transparent;
-    color: var(--lx-home-violet);
   }
 
   .listPane > .listEmpty {
@@ -2667,7 +1959,9 @@
     color: var(--sx-ink);
   }
 
+  /* Its mark is small in its 44 px, so the name takes what is over. */
   .headCall {
+    margin-right: -8px;
     color: var(--lx-home-emerald);
   }
 
@@ -2714,12 +2008,6 @@
 
   .composeBox {
     gap: 6px;
-  }
-
-  .composeBox .sendButton:not(:disabled) {
-    background: var(--sx-gloss);
-    color: var(--sx-gloss-ink);
-    box-shadow: var(--sx-gloss-depth);
   }
 }
 
@@ -2799,7 +2087,6 @@
   max-height: 260px;
   border-radius: 12px;
   object-fit: cover;
-  opacity: 0.7;
 }
 
 .answering,
@@ -2931,14 +2218,418 @@
 /* An Android WebView from before Chrome 108 does not know dvh: without a height
    these grew past the screen, their buttons with them. */
 @supports not (height: 1dvh) {
-  .sheet {
-    max-height: min(86vh, 760px);
-  }
   @media (max-width: 899.98px) {
     .composeBox textarea,
     .composeBox textarea:focus,
     .composeBox textarea:focus-visible {
       max-height: min(132px, 30vh);
     }
+  }
+}
+
+/* ---------- One look on every width (24 Dec 2026) ----------
+   The list: the name, the last words, the time, one mark. The talk keeps the
+   height; its helpers float over it, so nothing moves when they come and go. */
+
+.row,
+.listBody .row,
+.root[data-open="list"] .listBody .row {
+  grid-template-columns: 52px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  min-height: 76px;
+  padding: 0 16px;
+}
+
+.row .chatAvatar {
+  margin: 0;
+}
+
+.row .chatAvatar > .channelMark {
+  right: -3px;
+  bottom: -3px;
+}
+
+.row .rowMain {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}
+
+.row .rowTop {
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+}
+
+.row .rowTop time {
+  margin-left: auto;
+  padding-left: 4px;
+}
+
+.row .rowText {
+  gap: 6px;
+  min-height: 24px;
+}
+
+.row[data-again] .rowMain {
+  padding-right: 44px;
+}
+
+.rowText[data-failed],
+.row[data-unread] .rowText[data-failed] {
+  color: var(--sx-bad);
+}
+
+.phoneMark {
+  display: grid;
+  flex: none;
+  color: var(--sx-muted);
+}
+
+.rowText > span.wait,
+.rowText > span.unreadCount,
+.rowText > span.unreadDot {
+  flex: none;
+  overflow: visible;
+}
+
+/* What waits there, in one small word at the row's end. */
+.row .wait {
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+.row .wait[data-tone="ai"] {
+  color: var(--lx-missed-ink);
+}
+
+.row .wait[data-tone="warn"],
+.row .wait[data-tone="bad"] {
+  background: transparent;
+  color: var(--lx-focus-ink);
+}
+
+.listBody > li {
+  position: relative;
+}
+
+.rowAgain {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  right: 8px;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  margin-top: -22px;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--sx-bad);
+  cursor: pointer;
+}
+
+.rowAgain:active {
+  opacity: 0.6;
+}
+
+.olderRow {
+  display: grid;
+  padding: 12px;
+  place-items: center;
+}
+
+.linkButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+}
+
+.rowSkeleton > *,
+.root[data-open="list"] .rowSkeleton > * {
+  min-height: 76px;
+}
+
+.noFace {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+
+.talk {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.offline {
+  position: absolute;
+  z-index: 3;
+  top: 8px;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  margin: 0;
+  padding: 7px 14px;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-ink);
+  color: var(--sx-surface);
+  box-shadow: var(--sx-shadow-1);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  text-align: center;
+  transform: translateX(-50%);
+  animation: chats-fade 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.toNewest {
+  position: absolute;
+  z-index: 2;
+  right: 14px;
+  bottom: 14px;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--sx-elevated);
+  color: var(--sx-ink);
+  box-shadow: var(--sx-shadow-float);
+  cursor: pointer;
+  animation: chats-fade 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.toNewest > span {
+  position: absolute;
+  top: -6px;
+  right: -4px;
+  min-width: 22px;
+  height: 22px;
+  box-sizing: border-box;
+  padding: 0 6px;
+  border-radius: var(--sx-radius-pill);
+  background: var(--lx-home-emerald);
+  color: var(--sx-surface);
+  font-size: var(--sx-text-xs);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: var(--sx-leading-20);
+}
+
+@keyframes chats-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.earlier {
+  display: block;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  margin: 8px auto 0;
+  background: transparent;
+  color: var(--sx-accent);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.earlier:disabled {
+  color: var(--sx-muted);
+}
+
+.unreadLine,
+.quietLine {
+  display: flex;
+  justify-content: center;
+  margin: 12px 0 4px;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  font-weight: 650;
+}
+
+.quietLine {
+  margin: 6px 0;
+  color: var(--sx-muted);
+}
+
+.unreadLine > span {
+  padding: 3px 12px;
+  border-radius: var(--sx-radius-pill);
+  background: color-mix(
+    in oklab,
+    var(--lx-home-emerald) 16%,
+    var(--sx-surface)
+  );
+}
+
+.bubbleText a,
+.contact a {
+  color: var(--sx-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.attachment > span {
+  flex: 1 1 130px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.contact {
+  display: grid;
+  gap: 2px;
+  min-width: min(200px, 56vw);
+}
+
+.contact > strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+}
+
+.contact > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: var(--sx-text-md);
+  font-variant-numeric: tabular-nums;
+}
+
+.failedLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px 8px;
+}
+
+.failedLine > span {
+  min-width: 0;
+}
+
+.retryButton {
+  position: relative;
+  min-height: 36px;
+  margin: 0 0 8px;
+}
+
+/* 44 px to tap, 36 px to look at. */
+.retryButton::before {
+  position: absolute;
+  inset: -4px 0;
+  content: "";
+}
+
+.retryButton[data-quiet],
+.failedLine[data-ask] .retryButton {
+  border-color: var(--sx-line);
+  background: transparent;
+  color: var(--sx-ink-2);
+}
+
+.saveName {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--sx-accent);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.saveName::before {
+  position: absolute;
+  inset: -12px -8px;
+  content: "";
+}
+
+.threadTitle small:has(.saveName) {
+  overflow: visible;
+}
+
+.mediaRetry {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--sx-accent);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.rowAgain:focus-visible,
+.toNewest:focus-visible,
+.earlier:focus-visible,
+.saveName:focus-visible,
+.mediaRetry:focus-visible,
+.bubbleText a:focus-visible,
+.contact a:focus-visible {
+  outline: 2px solid transparent;
+  border-radius: 8px;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.rowAgain:focus-visible,
+.toNewest:focus-visible {
+  border-radius: 50%;
+}
+
+@media (min-width: 900px) {
+  .listBody > li + li .row::before,
+  .root[data-open="list"] .listBody > li + li .row::before {
+    right: 16px;
+    left: 80px;
+  }
+
+  .root[data-open="thread"] .listBody {
+    padding: 0 0 8px;
+  }
+
+  .root[data-open="thread"] .listBody .row {
+    border-radius: 0;
+  }
+}
+
+@media (max-width: 899.98px) {
+  .headCall {
+    display: grid;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .offline,
+  .toNewest {
+    animation: none;
   }
 }

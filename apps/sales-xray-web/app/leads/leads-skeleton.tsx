@@ -343,6 +343,9 @@ export function LeadsSkeleton({ tab = null }: { tab?: string | null }) {
       <div
         className={`${styles.root} ${wait.root}`}
         data-tab="desk"
+        // The phone's one look (ui/one), by its name alone: this outline is in
+        // every page's code, so it brings no style of its own.
+        data-one=""
         // The top bar as the page has it, from the first frame (lightbox-shell).
         data-leads-chats-here=""
         aria-busy="true"

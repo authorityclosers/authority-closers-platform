@@ -4,12 +4,13 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import {
   clockTime,
+  countWaiting,
   dayLabel,
   listTime,
-  NO_FILTER,
+  sortThreads,
   type ChatThread,
 } from "./chats-client";
-import { FIRST_ROWS, ThreadFilters, ThreadList } from "./thread-list";
+import { FIRST_ROWS, ThreadList } from "./thread-list";
 
 vi.mock("next/link", () => ({
   default: ({
@@ -64,12 +65,10 @@ it("paints the first rows with the screen and more as the list nears its end", a
   const list = (
     <ThreadList
       threads={threads}
-      filter={NO_FILTER}
-      me={null}
+      shown={threads}
       marks={{}}
       sla={null}
       activeKey={null}
-      showOwner={false}
       now={now}
       onOpen={() => undefined}
       onClear={() => undefined}
@@ -91,81 +90,124 @@ it("paints the first rows with the screen and more as the list nears its end", a
   vi.unstubAllGlobals();
 });
 
-it("says once on a phone how long they have waited, where the clock stands; a computer shows both", async () => {
-  const wide = (phone: boolean) =>
+it("has two lines, one word and a count a row, the same on a phone and a computer", async () => {
+  const threads = [
+    { ...thread(0), waiting: true, unread: 2 },
+    { ...thread(1), waiting: true, unread: 0 },
+    { ...thread(2), lastDirection: "out" as const, lastStatus: "read" },
+  ];
+  for (const phone of [true, false]) {
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: query.includes("max-width: 899.98px") && phone,
       addEventListener: () => {},
       removeEventListener: () => {},
     }));
-  const list = (
-    <ThreadList
-      threads={[{ ...thread(2), waiting: true, unread: 2 }, thread(1)]}
-      filter={NO_FILTER}
-      me={null}
-      marks={{}}
-      sla={null}
-      activeKey={null}
-      showOwner={false}
-      now={now}
-      onOpen={() => undefined}
-      onClear={() => undefined}
-    />
-  );
-  const waits = () =>
-    host.querySelectorAll('[title="Waiting for a reply"]').length;
-  wide(true);
-  await act(async () => root.render(list));
-  expect(waits()).toBe(1);
-  // The answered chat keeps its time.
-  expect(host.querySelectorAll("time")).toHaveLength(1);
-  await act(async () => root.render(null));
-  wide(false);
-  await act(async () => root.render(list));
-  expect(waits()).toBe(1);
-  expect(host.querySelectorAll("time")).toHaveLength(2);
+    await act(async () => root.render(null));
+    await act(async () =>
+      root.render(
+        <ThreadList
+          threads={threads}
+          shown={threads}
+          marks={{}}
+          sla={{ on: true, minutes: 10 } as never}
+          activeKey={null}
+          now={now}
+          onOpen={() => undefined}
+          onClear={() => undefined}
+        />,
+      ),
+    );
+    const [unread, waiting, answered] = host.querySelectorAll(
+      '[data-sx-feature="chats_thread_open"]',
+    );
+    // What waits, in a word; how many are unread; the time always.
+    expect(unread.textContent).toContain("2 unread");
+    expect(unread.textContent).toContain("Waiting for your answer, now");
+    expect(waiting.textContent).toContain("Waiting for your answer, 1 h");
+    expect(answered.textContent).not.toContain("Waiting");
+    expect(answered.querySelector('[aria-label="Read"]')).not.toBeNull();
+    expect(host.querySelectorAll("time")).toHaveLength(3);
+  }
   vi.unstubAllGlobals();
 });
 
-it("shows the seller's face by the name on a computer, and says a message didn't go", async () => {
-  vi.stubGlobal("matchMedia", () => ({
-    matches: false,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-  }));
+it("says why a message didn't go, and sends it again from the list", async () => {
+  const again = vi.fn();
+  const open = vi.fn();
+  const failed: ChatThread = {
+    ...thread(1),
+    lastDirection: "out",
+    lastStatus: "failed",
+    lastId: "m9",
+    lastError: "WhatsApp refused the message. Try again.",
+  };
+  const threads = [
+    failed,
+    // The same to a number without WhatsApp can't arrive either.
+    {
+      ...failed,
+      key: "none",
+      leadId: "none",
+      lastError: "This number can't get WhatsApp messages.",
+    },
+    { ...failed, ...{ key: "bin", leadId: "bin", binned: true } },
+  ];
   await act(async () =>
     root.render(
       <ThreadList
-        threads={[
-          {
-            ...thread(1),
-            ownerId: "p1",
-            ownerName: "Meera Fictional",
-            lastDirection: "out",
-            lastStatus: "failed",
-          },
-          { ...thread(2), lastDirection: "out", lastStatus: "read" },
-        ]}
-        filter={NO_FILTER}
-        me={null}
+        threads={threads}
+        shown={threads}
         marks={{}}
         sla={null}
         activeKey={null}
-        showOwner
         now={now}
-        onOpen={() => undefined}
+        onOpen={open}
         onClear={() => undefined}
+        onAgain={again}
       />,
     ),
   );
-  const [failed, read] = host.querySelectorAll(
+  const [first, row] = host.querySelectorAll(
     '[data-sx-feature="chats_thread_open"]',
   );
-  expect(failed.querySelector('img[src="/v1/people/p1/photo"]')).not.toBeNull();
-  expect(failed.textContent).toContain("Not sent");
-  expect(read.textContent).toContain("Unassigned");
-  expect(read.textContent).not.toContain("Not sent");
-  vi.unstubAllGlobals();
+  expect(first.textContent).toContain("WhatsApp refused the message.");
+  expect(row.textContent).toContain("Not on WhatsApp");
+  expect(row.innerHTML).toContain(
+    "Not sent: This number can't get WhatsApp messages.",
+  );
+  const buttons = host.querySelectorAll<HTMLButtonElement>(
+    '[data-sx-feature="chats_list_send_again"]',
+  );
+  // A lead in the Bin gets nothing, nor does a number without WhatsApp.
+  expect(buttons).toHaveLength(1);
+  await act(async () => buttons[0].click());
+  expect(again).toHaveBeenCalledWith(failed);
+  expect(open).not.toHaveBeenCalled();
+});
+
+it("offers the chats before this month at the end of the list", async () => {
+  const older = vi.fn();
+  const list = (onOlder?: () => void) => (
+    <ThreadList
+      threads={[thread(1)]}
+      shown={[thread(1)]}
+      marks={{}}
+      sla={null}
+      activeKey={null}
+      now={now}
+      onOpen={() => undefined}
+      onClear={() => undefined}
+      onOlder={onOlder}
+    />
+  );
+  await act(async () => root.render(list(older)));
+  const more = host.querySelector<HTMLButtonElement>(
+    '[data-sx-feature="chats_list_older"]',
+  )!;
+  await act(async () => more.click());
+  expect(older).toHaveBeenCalledOnce();
+  await act(async () => root.render(list()));
+  expect(host.textContent).not.toContain("Older chats");
 });
 
 it("tells times the same way with its formats made once", () => {
@@ -197,50 +239,49 @@ it("tells times the same way with its formats made once", () => {
   );
 });
 
-it.each([360, 390, 768, 1440])(
-  "anchors Whose chats below its trigger and inside a %i px viewport",
-  async (width) => {
-    const menuWidth = 168;
-    const anchorLeft = width - 120;
-    vi.stubGlobal("innerWidth", width);
-    vi.stubGlobal("innerHeight", 800);
-    const measureWidth = vi
-      .spyOn(HTMLElement.prototype, "offsetWidth", "get")
-      .mockReturnValue(menuWidth);
-    try {
-      await act(async () =>
-        root.render(
-          <div style={{ overflow: "hidden" }}>
-            <ThreadFilters
-              filter={NO_FILTER}
-              onChange={vi.fn()}
-              showScopes
-              counts={{ waiting: 1 }}
-              channels={["whatsapp"]}
-            />
-          </div>,
-        ),
-      );
-      const trigger = host.querySelector<HTMLButtonElement>(
-        'button[aria-haspopup="listbox"]',
-      )!;
-      vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue(
-        new DOMRect(anchorLeft, 100, 88, 44),
-      );
-      await act(async () => trigger.click());
-
-      const menu = host.querySelector<HTMLElement>(
-        '[role="listbox"][aria-label="Whose chats"]',
-      )!.parentElement!;
-      expect(menu.getAttribute("popover")).toBe("manual");
-      expect(menu.style.top).toBe("150px");
-      const left = Number.parseFloat(menu.style.left);
-      expect(left).toBeLessThan(anchorLeft);
-      expect(left).toBeGreaterThanOrEqual(8);
-      expect(left + menuWidth).toBe(width - 8);
-    } finally {
-      measureWidth.mockRestore();
-      vi.unstubAllGlobals();
-    }
-  },
-);
+it("puts who needs a person first, then what AI has in hand, each with a word", async () => {
+  const waits = { waiting: true, lastDirection: "in" as const, unread: 0 };
+  const threads = sortThreads([
+    { ...thread(0), lastDirection: "out" },
+    { ...thread(1), ...waits, turn: { who: "ai", state: "ai" } },
+    {
+      ...thread(2),
+      ...waits,
+      turn: { who: "person", state: "waiting_for_person", why: "price" },
+    },
+    {
+      ...thread(3),
+      ...waits,
+      turn: { who: "person", state: "person" },
+      waitingSince: thread(5).lastAt,
+    },
+  ]);
+  expect(threads.map((each) => each.leadName)).toEqual([
+    // The longest wait first, whoever wrote last.
+    "Fictional Lead 4",
+    "Fictional Lead 3",
+    "Fictional Lead 2",
+    "Fictional Lead 1",
+  ]);
+  // The same number on Chats, the tab and Home: read or not, two people wait.
+  expect(countWaiting(threads, {})).toBe(2);
+  await act(async () =>
+    root.render(
+      <ThreadList
+        threads={threads}
+        shown={threads}
+        marks={{}}
+        sla={null}
+        activeKey={null}
+        now={now}
+        onOpen={() => undefined}
+        onClear={() => undefined}
+      />,
+    ),
+  );
+  const rows = [...host.querySelectorAll("li")].map((row) => row.textContent);
+  expect(rows[0]).toContain("ReplyWaiting for your answer");
+  expect(rows[1]).toContain("PriceWaiting for your answer");
+  expect(rows[2]).toContain("AI is answering");
+  expect(rows[3]).not.toMatch(/Waiting|AI/);
+});

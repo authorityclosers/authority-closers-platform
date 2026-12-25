@@ -81,3 +81,10 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* As the page itself: a phone in light stands on the other pages' ground. */
+@media (max-width: 899.98px) {
+  :global(:root:not([data-theme="dark"]) [data-shell-content]):has(.home) {
+    --sx-chat-canvas: var(--sx-paper);
+  }
+}

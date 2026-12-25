@@ -1,9 +1,10 @@
+import { UserRound } from "lucide-react";
 import type { CSSProperties } from "react";
 
 import { BRANDS, type Brand } from "../brands/brand-registry";
 import { BrandMark } from "../report-entities";
 import { Avatar } from "../ui/kit";
-import { CHANNEL_LABEL, type ChatChannel } from "./chats-client";
+import { CHANNEL_LABEL, isNumber, type ChatChannel } from "./chats-client";
 import styles from "./chats.module.css";
 
 // The apps' own marks, from the brand library the Lead sources use too.
@@ -56,7 +57,8 @@ export function avatarTone(name: string): (typeof TONES)[number] {
   return TONES[sum % TONES.length];
 }
 
-/** The person's initials with their channel's mark on the corner. */
+/** The person's initials with their channel's mark on the corner; a person's
+ *  outline while all we have is a number, never its first digit. */
 export function ChatAvatar({
   name,
   channel,
@@ -72,7 +74,13 @@ export function ChatAvatar({
       data-tone={avatarTone(name)}
       aria-hidden="true"
     >
-      <Avatar name={name} size={size} />
+      {isNumber(name) ? (
+        <span className={styles.noFace} style={{ width: size, height: size }}>
+          <UserRound size={Math.round(size * 0.55)} strokeWidth={2} />
+        </span>
+      ) : (
+        <Avatar name={name.replace(/^~/, "")} size={size} />
+      )}
       <ChannelMark
         channel={channel}
         size={Math.max(14, Math.round(size * 0.42))}

@@ -20,6 +20,8 @@ const SETTINGS: AiSettings = {
   notes: "",
   ready: true,
   available: true,
+  backIn: 5,
+  backOut: 1,
 };
 
 let root: Root;
@@ -97,6 +99,26 @@ it("sets the mode and the business profile in Settings", async () => {
     faqs: [{ question: "Sunday visits?", answer: "Yes, 10am to 7pm." }],
   });
   expect(host.textContent).toContain("Saved.");
+});
+
+it("asks how soon AI comes back, only where AI answers by itself", async () => {
+  await act(async () => root.render(<AiRepliesSettings />));
+  const times = () =>
+    host.querySelector('[aria-label="Minutes in working hours"]');
+  expect(times()).toBeNull();
+  const auto = [
+    ...host.querySelectorAll('[aria-label="How it helps"] button'),
+  ].find((item) => item.textContent === "Auto") as HTMLButtonElement;
+  await act(async () => auto.click());
+  const fifteen = [...times()!.querySelectorAll("button")].find(
+    (item) => item.textContent === "15",
+  )!;
+  await act(async () => fifteen.click());
+  await act(async () => button("Save").click());
+  expect(calls.find((call) => call.method === "PUT")?.body).toMatchObject({
+    backIn: 15,
+    backOut: 1,
+  });
 });
 
 // Owner bug #46 (27 Oct 2026): while AI replies is coming soon, the settings

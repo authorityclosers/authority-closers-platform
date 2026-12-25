@@ -128,3 +128,59 @@
     background: var(--side);
   }
 }
+
+/* A phone page in the one language (ui/one): the chosen side is a tint. */
+@media (max-width: 899.98px) {
+  [data-one] .sides {
+    box-sizing: border-box;
+    height: 46px;
+    border: var(--sx-well-edge);
+    background: var(--one-track);
+    box-shadow: none;
+  }
+
+  [data-one] .sides::before {
+    background: var(--one-chosen);
+    box-shadow: none;
+    transition: translate var(--sx-dur-base) var(--sx-ease-out);
+  }
+
+  [data-one] .sides[data-value="cold"]::before {
+    background: var(--one-chosen-cold);
+  }
+
+  [data-one] .option {
+    min-height: 0;
+    color: var(--sx-ink-3);
+    font-weight: 500;
+  }
+
+  [data-one] .option svg {
+    stroke-width: 2;
+  }
+
+  [data-one] .option[aria-checked="true"] {
+    color: var(--one-chosen-ink);
+    font-weight: 650;
+  }
+
+  [data-one] .sides[data-value="cold"] .option[aria-checked="true"] {
+    color: var(--one-chosen-cold-ink);
+  }
+}
+
+@media (max-width: 899.98px) and (prefers-reduced-motion: reduce) {
+  [data-one] .sides::before {
+    transition: none;
+  }
+}
+
+/* Three words beside other buttons keep 8 px to the pill's edge: the pictures
+   come only where a third of the row holds both. */
+@media (max-width: 899.98px) {
+  @container (max-width: 19em) {
+    [data-one] .option svg {
+      display: none;
+    }
+  }
+}

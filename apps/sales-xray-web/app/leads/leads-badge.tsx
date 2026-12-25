@@ -14,7 +14,7 @@
 
 import { useSyncExternalStore } from "react";
 
-import { useUnreadChats } from "../chats/chats-badge";
+import { useWaitingChats } from "../chats/chats-badge";
 import { afterFirstPaint } from "../shell/after-first-paint";
 import { onWorkspaceChange, workspaceGeneration } from "../workspace-change";
 import { readBadge, type Badge } from "./badge-client";
@@ -125,7 +125,7 @@ const serverSnapshot = () => null;
 /** Not live: no reads, no timer, no listeners. */
 const idle = () => () => undefined;
 
-/** The counts the badge shows: late calls, else calls due and unread chats
+/** The counts the badge shows: late calls, else calls due and chats that wait
  *  (also the calm desktop rail's one badge, shell/calm/calm-rail.tsx). */
 export function useLeadsCounts(live: boolean, withChats: boolean) {
   const latest = useSyncExternalStore(
@@ -134,11 +134,11 @@ export function useLeadsCounts(live: boolean, withChats: boolean) {
     serverSnapshot,
   );
   const badge = live ? latest : null;
-  const unread = useUnreadChats(live && withChats);
+  const waiting = useWaitingChats(live && withChats);
   const late = badge?.overdue ?? 0;
   // Late rows are To Call rows; an older server may count them apart.
   const due = Math.max(badge?.to_call ?? 0, late);
-  return { late, due, unread, count: due + unread };
+  return { late, due, waiting, count: due + waiting };
 }
 
 /**
@@ -148,11 +148,11 @@ export function useLeadsCounts(live: boolean, withChats: boolean) {
  * robot, 31 Oct 2026: it said "3, 3 late Leads"). The badge itself is hidden.
  */
 export function useLeadsBadgeWords(live: boolean, withChats = false): string {
-  const { late, due, unread } = useLeadsCounts(live, withChats);
+  const { late, due, waiting } = useLeadsCounts(live, withChats);
   return [
     due ? `, ${due} to call` : "",
     late ? `, ${late} late` : "",
-    unread ? `, ${unread} unread chats` : "",
+    waiting ? `, ${waiting} chats waiting` : "",
   ].join("");
 }
 
@@ -168,10 +168,10 @@ export function LeadsTabIcon({
   strokeWidth?: number;
   /** Signed in, loaded and not under test; otherwise no badge and no read. */
   live: boolean;
-  /** Phones: Chats lives inside Leads, so unread chats count here too. */
+  /** Phones: Chats lives inside Leads, so the ones that wait count here too. */
   withChats?: boolean;
 }) {
-  // To Call's rows and unread chats; red when any row is late.
+  // To Call's rows and chats that wait; red when any row is late.
   const { late, count } = useLeadsCounts(live, withChats);
   return (
     <span className={styles.tabIcon}>

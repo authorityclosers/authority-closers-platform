@@ -4,6 +4,7 @@ import { controlChoiceValue } from "../ui/kit";
 import { Moon, Sun } from "lucide-react";
 
 import { useTheme } from "../lightbox/theme-provider";
+import { one } from "../ui/one/one";
 import styles from "./settings-hub.module.css";
 
 /**
@@ -21,7 +22,7 @@ export function ThemePills({ labelledBy }: { labelledBy?: string }) {
   ] as const;
   return (
     <span
-      className={styles.pills}
+      {...one(styles.pills)}
       role="radiogroup"
       aria-labelledby={labelledBy}
       aria-label={labelledBy ? undefined : "Look"}

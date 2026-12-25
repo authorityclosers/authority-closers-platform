@@ -120,3 +120,26 @@
     transition: none;
   }
 }
+
+/* A phone in the one language (ui/one, 25 Dec 2026): on a plate, as rows. */
+@media (max-width: 899.98px) {
+  [data-one] .came h2 {
+    font-weight: 650;
+  }
+
+  [data-one] .came p,
+  [data-one] .came a > span {
+    font-weight: 500;
+  }
+
+  [data-one] .came b {
+    font-weight: 650;
+  }
+}
+
+@media (max-width: 899.98px) and (prefers-reduced-motion: no-preference) {
+  [data-one] .came a::before {
+    animation-duration: 220ms;
+    animation-delay: min(calc(var(--in) * 20ms), 70ms);
+  }
+}

@@ -972,3 +972,153 @@
     max-height: min(640px, calc(100vh - 32px));
   }
 }
+
+/* ---------- You in the one language (25 Dec 2026) ----------
+   Every group is the same plate of 56 px rows: a plain icon, a name, and a
+   second line only where it says how something stands. */
+@media (max-width: 899.98px) {
+  .sheet .heading {
+    margin: 0 4px;
+    color: var(--sx-ink);
+    font-size: var(--sx-text-md);
+    font-weight: 650;
+    line-height: var(--sx-leading-24);
+  }
+
+  .sheet .group {
+    gap: 8px;
+  }
+
+  .sheet :is(.who, .goTo, .list, .group > ul) {
+    border: var(--sx-tile-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--sx-tile-fill);
+    box-shadow: var(--sx-tile-depth);
+  }
+
+  .sheet :is(.goTo, .list, .group > ul) {
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .sheet :is(.tile, .row) {
+    gap: 12px;
+    font-weight: 650;
+  }
+
+  .sheet .group > ul > li > :is(a, button):not(.orgCard) {
+    min-height: 56px;
+    gap: 12px;
+    padding: 6px 16px;
+  }
+
+  .sheet .orgCard {
+    min-height: 64px;
+    padding: 8px 16px;
+  }
+
+  .sheet .orgCopy b {
+    font-weight: 650;
+    text-overflow: clip;
+  }
+
+  /* Icons stand on the plate, without a box of their own. */
+  .sheet :is(.tile > span, .rowIcon, .group [data-tone]) {
+    width: 20px;
+    height: 20px;
+    border-radius: 0;
+    background: none;
+    color: var(--sx-ink-3);
+  }
+
+  .sheet :is(.tile > span, .rowIcon, .group [data-tone]) svg {
+    width: 20px;
+    height: 20px;
+    stroke-width: 1.75;
+  }
+
+  .sheet .tile[aria-current="page"] > span {
+    background: none;
+    color: var(--sx-primary-ink);
+  }
+
+  /* One hairline for every row, from its name to the plate's inner edge. */
+  .sheet :is(.row, .group > ul > li) {
+    position: relative;
+  }
+
+  .sheet .row + .row,
+  .sheet .group > ul > li + li {
+    box-shadow: none;
+  }
+
+  .sheet .tile + .tile::before,
+  .sheet .row + .row::before,
+  .sheet .group > ul > li + li::before {
+    position: absolute;
+    top: 0;
+    right: 16px;
+    left: 48px;
+    border-top: 0.5px solid var(--sx-hairline);
+    content: "";
+    pointer-events: none;
+  }
+
+  /* The kit draws a line of its own here; the organisation's card has one
+     under it already. */
+  .sheet.sheet .group > ul > li + li::before {
+    right: 16px;
+    left: 48px;
+    height: 0;
+    background: none;
+  }
+
+  .sheet .group > ul > li:has(> .orgCard) + li::before {
+    display: none;
+  }
+
+  .sheet .group > ul strong {
+    font-size: var(--sx-text-md);
+    line-height: var(--sx-leading-24);
+  }
+
+  .sheet .group > ul > li > * > svg:last-child {
+    grid-column: 4;
+  }
+
+  .sheet .tileEnd {
+    width: 16px;
+    height: 16px;
+    margin-left: auto;
+    color: var(--sx-muted);
+  }
+
+  .sheet .badge {
+    background: var(--sx-tone-good-soft);
+    color: var(--sx-primary-ink);
+    font-weight: 500;
+  }
+
+  .sheet .whoText b {
+    font-weight: 650;
+  }
+
+  .sheet .whoText small {
+    font-weight: 500;
+  }
+
+  .sheet .who[data-quick] > .quick > svg {
+    color: var(--sx-ink-3);
+  }
+
+  .sheet .who[data-quick] > :is(.quick, .logOut) {
+    font-size: var(--sx-text-xs);
+    font-weight: 500;
+  }
+
+  .sheet .who[data-quick] > :is(.quick, .logOut) > svg {
+    width: 24px;
+    height: 24px;
+    stroke-width: 1.75;
+  }
+}

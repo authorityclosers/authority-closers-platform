@@ -139,3 +139,21 @@
     transition: none;
   }
 }
+
+/* A phone in the one language (ui/one): the plate every card there has. */
+@media (max-width: 899.98px) {
+  [data-one] .card {
+    border: var(--one-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--one-plate);
+    box-shadow: var(--one-depth);
+  }
+
+  [data-one] .targets h2 {
+    font-weight: 650;
+  }
+
+  [data-one] .line strong {
+    font-weight: 650;
+  }
+}

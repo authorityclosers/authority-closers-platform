@@ -919,3 +919,278 @@
     opacity: 0;
   }
 }
+
+/* ---------- A phone in the one language (ui/one, 25 Dec 2026) ----------
+   What belongs together lies on one plate; four sizes of text, three weights;
+   colour only where it says a state. The day's picture is the strong place. */
+.noDial {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 56px;
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+  line-height: var(--sx-leading-24);
+}
+
+.noDial svg {
+  flex: none;
+  color: var(--sx-ink-3);
+}
+
+@media (max-width: 899.98px) {
+  [data-one] .first {
+    padding-block: 0;
+  }
+
+  [data-one] .first[data-dial] {
+    padding-top: 16px;
+    background: var(--one-light), var(--one-plate);
+  }
+
+  /* ---------- The dial ---------- */
+  [data-one] .speed {
+    padding-bottom: 16px;
+  }
+
+  [data-one] .speed > strong {
+    bottom: 40px;
+    font-weight: 750;
+    letter-spacing: -0.02em;
+  }
+
+  [data-one] .speed > strong[data-long] {
+    font-size: var(--sx-text-2xl);
+  }
+
+  [data-one] :is(.dialFoot, .dialFoot small) {
+    font-weight: 500;
+  }
+
+  /* ---------- What waits ---------- */
+  [data-one] .needs {
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    grid-auto-flow: row;
+    gap: 12px;
+    padding: 12px 0 16px;
+    border-top: 0.5px solid var(--sx-hairline);
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  [data-one] .needs > :is(a, div) {
+    --tone: var(--sx-ink-3);
+
+    justify-items: start;
+    gap: 2px;
+    padding: 0;
+    text-align: start;
+  }
+
+  [data-one] .needs > :is(a, div) + :is(a, div) {
+    border-inline-start: 0;
+  }
+
+  [data-one] .needs > :is(a, div)[data-need="late"] {
+    --tone: var(--sx-tone-action);
+  }
+
+  [data-one] .needs > :is(a, div)[data-need="backlog"] {
+    --tone: var(--sx-tone-calls);
+  }
+
+  [data-one] .needs > :is(a, div) > span {
+    gap: 8px;
+  }
+
+  [data-one] .needs svg {
+    width: 20px;
+    height: 20px;
+    stroke-width: 1.75;
+  }
+
+  [data-one] .needs strong {
+    font-size: var(--sx-text-2xl);
+    font-weight: 750;
+    line-height: var(--sx-leading-36);
+  }
+
+  [data-one] .needs small {
+    color: var(--sx-muted);
+    font-weight: 500;
+  }
+
+  /* ---------- Calls flowing down to meetings ---------- */
+  [data-one] .stream {
+    --water: clamp(40px, 100cqi - 14rem, 88px);
+
+    grid-template-columns: var(--water) minmax(3.2rem, auto) minmax(0, 1fr);
+    column-gap: 12px;
+  }
+
+  [data-one] .stream > :is(a, div) {
+    grid-template-columns: var(--water) 3.2rem minmax(0, 1fr);
+    grid-template-columns: subgrid;
+    grid-template-rows: auto auto;
+    align-content: center;
+    align-items: baseline;
+    column-gap: 12px;
+  }
+
+  [data-one] .stream [data-stop] {
+    stop-color: var(--growth-breath, var(--lx-home-emerald));
+  }
+
+  [data-one] .stream [data-stop="pooled"] {
+    stop-opacity: 0.6;
+  }
+
+  [data-one] .bank {
+    stroke: var(
+      --growth-bank,
+      color-mix(in oklab, var(--lx-home-emerald) 72%, transparent)
+    );
+  }
+
+  [data-one] .stream strong {
+    font-size: var(--sx-text-md);
+    font-weight: 650;
+    letter-spacing: 0;
+    line-height: var(--sx-leading-20);
+  }
+
+  [data-one] .stream > :is(a, div) > span,
+  [data-one] .stream > :is(a, div) > span:last-child {
+    grid-column: 3;
+    font-weight: 500;
+  }
+
+  [data-one] .stream em {
+    grid-row: 2;
+    grid-column: 3;
+    justify-self: start;
+    color: var(--sx-muted);
+    font-size: var(--sx-text-xs);
+    font-weight: 500;
+  }
+
+  /* Three facts on one line; large text takes a second. */
+  [data-one] .facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    margin-top: 12px;
+    padding: 12px 0 0;
+    border-top: 0.5px solid var(--sx-hairline);
+  }
+
+  [data-one] .facts > span > svg {
+    display: none;
+  }
+
+  [data-one] .facts > span > span {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
+  }
+
+  [data-one] .facts b {
+    font-size: var(--sx-text-xs);
+    font-weight: 650;
+  }
+
+  [data-one] .facts small {
+    font-weight: 500;
+  }
+
+  /* ---------- Titled parts ---------- */
+  [data-one] .block {
+    gap: 12px;
+    margin-top: 0;
+  }
+
+  [data-one] :is(.block > h2, .titled > h2) {
+    font-weight: 650;
+    letter-spacing: 0;
+  }
+
+  [data-one] .bubbles {
+    padding-bottom: 0;
+  }
+
+  [data-one] .bubbles b {
+    font-weight: 650;
+  }
+
+  [data-one] .bubbles small {
+    font-size: var(--sx-text-xs);
+    font-weight: 500;
+  }
+
+  [data-one] .sides {
+    border-radius: 14px;
+  }
+
+  [data-one] .sides > div svg {
+    width: 20px;
+    height: 20px;
+    stroke-width: 1.75;
+  }
+
+  [data-one] .sides strong {
+    font-size: var(--sx-text-2xl);
+    font-weight: 750;
+    letter-spacing: -0.02em;
+  }
+
+  [data-one] .sides small,
+  [data-one] :is(.versus dt, .versus dd small) {
+    font-weight: 500;
+  }
+
+  [data-one] .versus dd {
+    font-weight: 650;
+  }
+
+  [data-one] .block > .zeros,
+  [data-one] .zeros b {
+    font-weight: 500;
+  }
+
+  [data-one] .every {
+    min-height: 44px;
+    margin-block: -8px;
+    color: var(--one-chosen-ink);
+    font-weight: 500;
+  }
+
+  [data-one] :is(.count, .hour) {
+    font-weight: 500;
+  }
+
+  [data-one] [data-top] > .count {
+    font-weight: 650;
+  }
+}
+
+/* Everything is in its place within 300 ms. */
+@media (max-width: 899.98px) and (prefers-reduced-motion: no-preference) {
+  [data-one] :is(.dialDone, .bead, .stream > svg, .crest, .versus dd::before) {
+    animation-duration: 300ms;
+  }
+
+  [data-one] .stream > :is(a, div),
+  [data-one] .bubbles li {
+    animation-duration: 220ms;
+    animation-delay: min(var(--in), 70ms);
+  }
+
+  [data-one] .water {
+    animation-duration: 220ms;
+    animation-delay: 70ms;
+  }
+}

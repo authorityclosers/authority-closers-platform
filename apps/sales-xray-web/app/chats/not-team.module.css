@@ -1,0 +1,41 @@
+.more {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--sx-ink-2);
+  cursor: pointer;
+}
+
+.more:hover,
+.more:active {
+  background: var(--sx-fill);
+}
+
+.more:focus-visible {
+  outline: 2px solid transparent;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.body {
+  display: grid;
+  gap: 16px;
+  padding-bottom: 8px;
+}
+
+.body p {
+  margin: 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-md);
+  line-height: var(--sx-leading-24);
+}
+
+.go {
+  width: 100%;
+  min-height: 52px;
+}

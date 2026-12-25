@@ -51,3 +51,17 @@ it("knows a list with leads, and one with more to load, by names no row carries"
       read(file).match(/data-has-leads=/g)?.length,
     );
 });
+
+// 25 Dec 2026: the head's ground faded for half a second when the theme came,
+// so in dark a light slab stood behind the tabs. On a phone it has no ground
+// at the top, and never fades one.
+it("gives a phone's head no ground at the top, and never fades one", () => {
+  const block = css.slice(css.indexOf("[data-one] .head {"));
+  const rule = block.slice(0, block.indexOf("}"));
+  expect(rule).toMatch(/background: none;/);
+  expect(rule).toMatch(
+    /transition-property: margin, padding, box-shadow, top;/,
+  );
+  expect(rule).not.toMatch(/transition[^;]*background/);
+  expect(css).toMatch(/:global\(\[data-scrolled\]\) \[data-one\] \.head \{/);
+});

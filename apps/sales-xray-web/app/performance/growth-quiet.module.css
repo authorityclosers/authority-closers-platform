@@ -104,3 +104,85 @@
     opacity: 0;
   }
 }
+
+/* ---------- A phone in the one language (ui/one, 25 Dec 2026) ----------
+   One plate: nobody has called yet, whom to call, and what waits. */
+@media (max-width: 899.98px) {
+  [data-one] .quiet {
+    gap: 12px;
+  }
+
+  [data-one] .now {
+    padding-block: 0;
+  }
+
+  [data-one] .line {
+    min-height: 56px;
+  }
+
+  [data-one] .icon {
+    width: 20px;
+    height: 20px;
+    background: none;
+    color: var(--sx-ink-3);
+  }
+
+  [data-one] .icon svg {
+    stroke-width: 1.75;
+  }
+
+  [data-one] .line > b {
+    font-weight: 650;
+    line-height: var(--sx-leading-24);
+  }
+
+  [data-one] .line > a {
+    padding: 0;
+    background: none;
+    color: var(--one-chosen-ink);
+    font-weight: 500;
+  }
+
+  /* The day to beat: a quiet green breath, so nobody reads it as today. */
+  [data-one] .before {
+    --lx-home-emerald: var(--sx-ink-3);
+    --growth-breath: color-mix(
+      in oklab,
+      var(--sx-tone-good) 10%,
+      var(--lx-surface)
+    );
+    --growth-bank: color-mix(
+      in oklab,
+      var(--sx-tone-good) 34%,
+      var(--lx-surface)
+    );
+
+    gap: 8px;
+  }
+
+  :global(:root[data-theme="dark"]) [data-one] .before {
+    --growth-breath: color-mix(
+      in oklab,
+      var(--sx-tone-good) 14%,
+      var(--lx-surface)
+    );
+  }
+
+  [data-one] .before > h3 {
+    color: var(--sx-ink);
+    font-size: var(--sx-text-md);
+    font-weight: 650;
+    line-height: var(--sx-leading-24);
+  }
+
+  [data-one] .room {
+    box-sizing: border-box;
+    min-height: var(--sx-room-growthquiet, 322px);
+  }
+}
+
+@media (max-width: 899.98px) and (prefers-reduced-motion: no-preference) {
+  [data-one] .before {
+    animation-duration: 220ms;
+  }
+}

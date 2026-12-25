@@ -85,6 +85,8 @@ def test_pack_prunes_like_the_app_build_and_names_the_zip_by_its_sha256(tmp_path
             "brands/a.json",
             "brands/index.json",
             "developers/sx.py",
+            "developers/connect-website.tgz",
+            "developers/sales-xray-wordpress.zip",
             "developers/__pycache__/sx.cpython-312.pyc",
             "health",
         ),
@@ -130,11 +132,30 @@ def test_the_zip_is_the_same_bytes_for_the_same_export(tmp_path: Path) -> None:
         "fast.wasm",
         "run.sh",
         "NOTES",
+        "plugin.zip",
+        "leads/connect-website.tgz",
     ],
 )
 def test_no_native_code_or_unknown_file_ever_goes_in_a_bundle(tmp_path: Path, native: str) -> None:
     with pytest.raises(tool.BundleError, match="not a web file"):
         _pack(tmp_path, (native,))
+
+
+def test_every_file_the_website_serves_as_is_can_go_in_a_bundle_or_is_left_out(
+    tmp_path: Path,
+) -> None:
+    # What stands in public/ goes into the export unchanged. A kind of file the bundle refuses would
+    # stop the phones' update after the release is live, so it stops here instead.
+    export = _export(tmp_path)
+    public = Path(__file__).parents[2] / "apps/sales-xray-web/public"
+    names = [path.relative_to(public) for path in public.rglob("*") if path.is_file()]
+    assert Path("developers/connect-website.tgz") in names
+    for name in names:
+        target = export / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"x")
+    tool.prune(export)
+    tool.check_files(tool.file_list(export))
 
 
 def test_a_bundle_without_the_apps_pages_is_refused(tmp_path: Path) -> None:

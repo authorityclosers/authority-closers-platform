@@ -26,11 +26,24 @@ a different signing key: confirm affected users can move to Play before blocking
 it. Roll back a mistaken minimum to `0.0.0` through the normal configuration path.
 
 The web client recognises `SalesXrayApp/<major.minor.patch>` in the installed
-Android app's user agent. Browsers are unaffected. Required updates cannot be
-dismissed; recommendations can be held for three days on that device. The button
-opens the Play listing. The current SXPhone bridge has no in-app update method.
-iOS and desktop values are published for future clients; this web guard only
-recognises the existing Android marker.
+app's user agent, on Android and iPhone. Browsers are unaffected.
+
+- **Required** covers the app and cannot be dismissed.
+- **Recommended** covers nothing. It is said once per version in a small pop-up at a
+  quiet moment, and stays on Settings, App updates, with the store's button. Set it
+  only once that version is live in that store: it is the only way the pages know of
+  it. Android and iPhone have a value each. `0.0.0` says nothing.
+- Managers see how many of their team's Android phones run an older app than the
+  recommended one on Settings, Sellers' phones. The download-link app (`0.x`) and a
+  phone not heard from in 14 days are left out.
+
+An app that lists `openStoreUpdate` in its `webShell` answer opens Google Play's own
+update window; an older one opens the Play listing, an iPhone the App Store page.
+
+The pop-up after an update and the What's new list read `app/updates/news.ts`, newest
+first. A release text says `What's new: <title>` for an entry there, or `What's new:
+nothing to see`; a test fails when it says neither, or when the newest entry is older
+than 14 days.
 
 API changes only add: keep old fields, routes and meanings working for installed
 clients. This guard is a user-experience switch, not authorization and not a reason

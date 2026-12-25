@@ -1407,7 +1407,7 @@ function useTap() {
                 "",
                 "",
                 "Actions",
-                "Send a WhatsApp template",
+                "Send a WhatsApp message",
                 "welcome lead",
                 "Check who gets it",
               ];

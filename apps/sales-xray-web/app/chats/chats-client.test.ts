@@ -5,12 +5,10 @@ import {
   composerState,
   dayGroups,
   fileSize,
-  filterThreads,
   hasMedia,
   isUnread,
   mediaUrl,
   markSeen,
-  NO_FILTER,
   previewLine,
   readChats,
   readSeen,
@@ -66,7 +64,7 @@ const thread = (extra: Partial<ChatThread> = {}): ChatThread => ({
   ...extra,
 });
 
-it("merges WhatsApp, Messenger and Instagram, waiting first then newest", async () => {
+it("merges WhatsApp, Messenger and Instagram, the newest first", async () => {
   routes["/social/inbox"] = () =>
     json([
       {
@@ -101,12 +99,12 @@ it("merges WhatsApp, Messenger and Instagram, waiting first then newest", async 
     ]);
   const list = await readChats();
   expect(list.threads.map((t) => [t.channel, t.leadName])).toEqual([
-    ["instagram", "Ravi Iyer"],
     ["whatsapp", "Asha Rao"],
     ["messenger", "Asha Rao"],
+    ["instagram", "Ravi Iyer"],
   ]);
-  expect(list.threads[0].key).toBe(`instagram:${LEAD_B}`);
-  expect(list.threads[0].lastDirection).toBe("in");
+  expect(list.threads[2].key).toBe(`instagram:${LEAD_B}`);
+  expect(list.threads[2].lastDirection).toBe("in");
   // The server doesn't send owners yet: no Mine / Unassigned filter.
   expect(list.owners).toBe(false);
 });
@@ -147,36 +145,6 @@ it("reads the owner and reply clock when the server sends them", async () => {
     place: "Messenger · Fictional Homes",
     waitingSince: "2027-01-15T08:50:00Z",
   });
-});
-
-it("filters by whose, channel, waiting and name", () => {
-  const threads = [
-    thread(),
-    thread({
-      key: "whatsapp:x",
-      channel: "whatsapp",
-      leadName: "Ravi Iyer",
-      waiting: false,
-      ownerId: "me",
-    }),
-  ];
-  expect(filterThreads(threads, NO_FILTER, "me")).toHaveLength(2);
-  expect(
-    filterThreads(threads, { ...NO_FILTER, scope: "mine" }, "me"),
-  ).toHaveLength(1);
-  expect(
-    filterThreads(threads, { ...NO_FILTER, scope: "unassigned" }, "me")[0]
-      .leadName,
-  ).toBe("Asha Rao");
-  expect(
-    filterThreads(threads, { ...NO_FILTER, channel: "whatsapp" }, "me"),
-  ).toHaveLength(1);
-  expect(
-    filterThreads(threads, { ...NO_FILTER, waitingOnly: true }, "me"),
-  ).toHaveLength(1);
-  expect(
-    filterThreads(threads, { ...NO_FILTER, search: "ravi" }, "me")[0].leadName,
-  ).toBe("Ravi Iyer");
 });
 
 it("marks a chat seen up to its newest message, per person", () => {
@@ -321,10 +289,11 @@ it("explains Meta's 24-hour window in plain words", () => {
       }),
       NOW,
     ).line,
-  ).toMatch(/within 20 min/);
+  ).toMatch(/^20 min left/);
   expect(
     composerState(detail({ windowOpen: false, channel: "whatsapp" }), NOW),
-  ).toMatchObject({ canWrite: false, line: expect.stringMatching(/template/) });
+    // The template bar right under it says what to do: no sentence over it.
+  ).toMatchObject({ canWrite: false, line: "" });
   expect(
     composerState(detail({ windowOpen: false, humanAgent: true }), NOW),
   ).toMatchObject({ canWrite: true, line: expect.stringMatching(/7 days/) });
@@ -333,33 +302,69 @@ it("explains Meta's 24-hour window in plain words", () => {
   );
 });
 
-it("never speaks of a last message to a lead who hasn't written", () => {
-  const message = (direction: "in" | "out") => ({
-    id: direction,
-    direction,
-    kind: "text",
-    text: "Hello",
-    status: "sent",
-    at: NOW.toISOString(),
-  });
-  const line = (extra: Partial<ChatDetail>) =>
+it.each([
+  { optedIn: true },
+  { optedIn: false },
+  { stopped: true },
+  { held: { key: "paused", words: "WhatsApp sending is paused." } },
+])("puts no sentence over what already says it (%j)", (extra) => {
+  // The bar, the question about their yes and the held line each say one thing.
+  expect(
     composerState(
       detail({ windowOpen: false, channel: "whatsapp", ...extra }),
       NOW,
-    ).line;
-  const ours = [message("out")];
-  expect(line({ optedIn: true })).toBe(
-    "They haven't written yet: send an approved template.",
-  );
-  expect(line({ optedIn: true, messages: ours })).toBe(
-    "They haven't written yet: send an approved template.",
-  );
-  expect(line({ optedIn: false, messages: ours })).toMatch(
-    /^They haven't written yet\. .*agreed to hear from you/,
-  );
-  expect(
-    line({ optedIn: true, messages: [message("in"), message("out")] }),
-  ).toMatch(/^Their last message is more than 24 hours old/);
+    ),
+  ).toMatchObject({ canWrite: false, line: "" });
+});
+
+it("names a lead without a name by their WhatsApp name, marked as theirs", async () => {
+  const row = (more: Record<string, unknown>) => ({
+    key: "k",
+    channel: "whatsapp",
+    leadId: LEAD_A,
+    leadName: "+91 00000 12345",
+    lastText: "Hi",
+    lastAt: "2027-01-15T09:00:00Z",
+    waiting: true,
+    windowOpen: true,
+    ...more,
+  });
+  routes["/v1/lead-desk/chats"] = () =>
+    json({
+      threads: [
+        row({ profile: "asha rao" }),
+        row({ leadId: LEAD_B, profile: null }),
+      ],
+    });
+  const { threads } = await readChats();
+  expect(threads.map((each) => [each.leadName, each.unnamed])).toEqual([
+    ["~Asha Rao", true],
+    ["+91 00000 12345", true],
+  ]);
+});
+
+it("shows one row for a lead who wrote to two of our numbers", async () => {
+  const row = (accountId: string, lastAt: string) => ({
+    key: accountId,
+    channel: "whatsapp",
+    leadId: LEAD_A,
+    leadName: "Asha Rao",
+    lastText: "Hi",
+    lastAt,
+    waiting: true,
+    windowOpen: true,
+    accountId,
+  });
+  routes["/v1/lead-desk/chats"] = () =>
+    json({
+      threads: [
+        row(ACCOUNT, "2027-01-15T09:00:00Z"),
+        row(LEAD_B, "2027-01-15T09:30:00Z"),
+      ],
+    });
+  const { threads } = await readChats();
+  expect(threads).toHaveLength(1);
+  expect(threads[0].accountId).toBe(LEAD_B);
 });
 
 it("opens the chat's own Page when a lead wrote to two", async () => {

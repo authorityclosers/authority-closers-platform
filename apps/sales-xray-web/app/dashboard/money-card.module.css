@@ -646,3 +646,95 @@
     padding: 0 16px 14px;
   }
 }
+
+/* A phone in the one language (ui/one): the two sums on the plate every card
+   has. What they are counted from stands in the sum each one opens, and what
+   is late already in Needs you now above. */
+@media (max-width: 899.98px) {
+  [data-one] .card {
+    padding: 16px;
+    border: var(--one-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--one-plate);
+    box-shadow: var(--one-depth);
+  }
+
+  [data-one] .head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-inline: 0;
+  }
+
+  [data-one] .head h2 {
+    font-weight: 650;
+    letter-spacing: 0;
+  }
+
+  [data-one] .why svg {
+    color: var(--sx-muted);
+  }
+
+  [data-one] .rule {
+    flex: none;
+    font-weight: 500;
+    line-height: var(--sx-leading-16);
+  }
+
+  [data-one] .ruleMore,
+  [data-one] .counts {
+    display: none;
+  }
+
+  [data-one] .glass {
+    height: max(80px, 5rem);
+    border-radius: 12px;
+  }
+
+  [data-one] .pane {
+    background: linear-gradient(
+      180deg,
+      color-mix(in oklab, var(--tone) 13%, transparent),
+      color-mix(in oklab, var(--tone) 7%, transparent)
+    );
+  }
+
+  [data-one] .glass::after {
+    display: none;
+  }
+
+  [data-one] .figureHalf strong {
+    font-size: min(var(--sx-text-2xl), 9.4cqi);
+    font-weight: 750;
+    letter-spacing: -0.02em;
+  }
+
+  [data-one] .figureHalf strong[data-size="long"] {
+    font-size: min(var(--sx-text-xl), 8cqi);
+  }
+
+  [data-one] .figureHalf > span {
+    font-size: min(var(--sx-text-sm), 4.6cqi);
+    font-weight: 500;
+  }
+
+  /* The sum's own room; closed, nothing stands under the two. */
+  [data-one] .card:not([data-open]) {
+    row-gap: 0;
+  }
+
+  [data-one] .card:not([data-open]) > .head {
+    margin-bottom: 12px;
+  }
+}
+
+/* Large text: "Estimate" takes a line of its own before it is cut. */
+@media (max-width: 899.98px) {
+  @container (max-width: 17rem) {
+    [data-one] .head {
+      flex-wrap: wrap;
+      gap: 0 12px;
+    }
+  }
+}

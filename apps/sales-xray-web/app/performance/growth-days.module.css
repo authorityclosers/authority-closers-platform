@@ -258,3 +258,57 @@
     background: var(--lx-home-primary);
   }
 }
+
+/* ---------- A phone in the one language (ui/one, 25 Dec 2026) ---------- */
+@media (max-width: 899.98px) {
+  [data-one] .name strong {
+    font-weight: 750;
+    letter-spacing: -0.01em;
+  }
+
+  [data-one] .name > svg {
+    width: 20px;
+    height: 20px;
+    color: var(--sx-ink-3);
+    stroke-width: 1.75;
+  }
+
+  [data-one] .name > svg:last-child {
+    width: 16px;
+    height: 16px;
+    color: var(--sx-muted);
+  }
+
+  /* 36 px to the eye, 44 to a finger. */
+  [data-one] .spans button {
+    box-sizing: border-box;
+    padding: 0 14px;
+    border: 0 solid transparent;
+    border-block-width: 4px;
+    border-radius: 22px;
+    background-clip: padding-box;
+    color: var(--sx-ink-3);
+    font-weight: 500;
+  }
+
+  [data-one] .spans button[aria-pressed="true"] {
+    background-color: var(--one-chosen);
+    color: var(--one-chosen-ink);
+    font-weight: 650;
+  }
+
+  [data-one] .tube > span,
+  [data-one] .tube small {
+    font-weight: 500;
+  }
+
+  [data-one] .tube b {
+    font-weight: 650;
+  }
+}
+
+@media (max-width: 379.98px) {
+  [data-one] .spans button {
+    padding: 0 10px;
+  }
+}

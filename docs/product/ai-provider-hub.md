@@ -228,6 +228,29 @@ records a paid start. Other providers/custom destinations cannot inherit native
 Gemini payload, consent or price contracts through this launch path. The binding
 does not activate draft routes or create a cross-provider fallback.
 
+### AI replies: Claude beside Gemini
+
+The AI replies runner answers with Claude once two things are true: the public privacy page
+names Anthropic (`lead_desk/ai_replies/companies.py`, held to the page by tests) and the runner
+has Claude's key. Until then Gemini answers alone, as before. The key comes from either place:
+
+- the Anthropic connection saved on the Providers page. The runner's parent process opens it
+  with the launcher's `master_key_file`, or with `AC_INTEGRATIONS_SEAL_KEY` in the worker's
+  own environment under the Infisical launcher, and gives it to that one child only;
+- `ANTHROPIC_API_KEY` in the Infisical folder the runner's Gemini launcher reads.
+
+When the saved connection changes, the runner stops with `claude_key_changed` and its service
+starts it again with the new key. The models, their thinking, the share for hard chats and the
+caps are Admin settings (`lead_desk_ai.*`). Calls are not part of this: their model menu has no
+Claude model.
+
+Admin shows where it stands from the last answers since the key changed: `answers` only after a
+real answer by Claude, `silent` when Gemini had to stand in for all of the last ones, `not_open`
+when a key is saved but the runner can't open it. A company that is silent twice running is not
+asked first for two minutes. To go back to Gemini, choose its model for both levels: Claude then
+only stands in. To stop Claude altogether, retire the saved connection (and take
+`ANTHROPIC_API_KEY` out of Infisical if it is there).
+
 ### Speech protocol references
 
 The existing classic options are preserved. Official endpoint, authentication,

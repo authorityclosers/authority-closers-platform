@@ -1,0 +1,462 @@
+/* Where the reply box stands (chat-composer.tsx): its helpers, the template
+   and the lines that say why nothing can be written. One row while closed; an
+   open template scrolls inside itself and leaves the talk its height. */
+
+.helpers {
+  container: helpers / inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+/* Large text on a small phone: "Suggest" stays beside Quick replies, one row. */
+@container helpers (max-width: 19em) {
+  .spare {
+    display: none;
+  }
+}
+
+.quickChip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-pill);
+  background: transparent;
+  color: var(--sx-ink-2);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+/* 44 px to tap, 36 px to look at. */
+.quickChip::before {
+  position: absolute;
+  inset: -5px 0;
+  content: "";
+}
+
+.left {
+  margin-left: auto;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 650;
+}
+
+.left[data-tone="warn"] {
+  color: var(--lx-focus-ink);
+}
+
+.quickList {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.quickList li + li {
+  border-top: 1px solid var(--sx-hairline);
+}
+
+.quickList button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 12px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--sx-ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.quickList strong {
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+}
+
+.quickList span {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+/* Under a ready answer the box itself waits, still there for the keyboard: the
+   first letter is theirs and the answer is gone (ready-draft.tsx). */
+.under {
+  position: absolute;
+  width: 1px !important;
+  height: 1px !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ---------- Closed: one bar ---------- */
+
+.bar {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 20px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 7px 16px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--sx-gloss);
+  color: var(--sx-gloss-ink);
+  box-shadow: var(--sx-gloss-depth);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.bar > span {
+  display: grid;
+  min-width: 0;
+}
+
+.bar strong {
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+}
+
+.bar small {
+  overflow: hidden;
+  font-size: var(--sx-text-xs);
+  opacity: 0.86;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bar:active {
+  opacity: 0.88;
+}
+
+/* ---------- Open: the message as they will read it ---------- */
+
+.template {
+  display: grid;
+  gap: 8px;
+  animation: composer-open 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes composer-open {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.templateHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.round {
+  display: grid;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--sx-ink-2);
+  cursor: pointer;
+}
+
+.about {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.templateFoot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.templateBubble {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  max-height: min(210px, 32vh);
+  box-sizing: border-box;
+  padding: 10px 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 18px 18px 5px 18px;
+  background: color-mix(in oklab, var(--lx-teal) 16%, var(--sx-surface));
+}
+
+.templateBubble p {
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  line-height: var(--sx-leading-28);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.templateFile {
+  min-height: 44px;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+}
+
+.templateFile[data-missing] {
+  min-height: 0;
+  color: var(--lx-focus-ink);
+  font-weight: 650;
+}
+
+.held {
+  white-space: nowrap;
+}
+
+/* A part is as wide as its words: the hidden copy after it gives the width. */
+.slot {
+  position: relative;
+  display: inline-grid;
+  max-width: 100%;
+  /* The comma or full stop after it stands close, as in the message. */
+  margin-right: -2px;
+  vertical-align: baseline;
+}
+
+.slot::after {
+  grid-area: 1 / 1;
+  overflow: hidden;
+  padding: 0 3px;
+  font-weight: 650;
+  white-space: pre;
+  visibility: hidden;
+  content: attr(data-value);
+}
+
+.slot input {
+  grid-area: 1 / 1;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 6px;
+  margin: 0;
+  background: color-mix(in oklab, var(--sx-surface) 70%, transparent);
+  color: var(--sx-ink);
+  font: inherit;
+  font-weight: 650;
+  line-height: inherit;
+}
+
+.slot[data-missing] input {
+  background: color-mix(in oklab, var(--sx-warn) 22%, var(--sx-surface));
+}
+
+.slot input::placeholder {
+  color: var(--lx-focus-ink);
+  opacity: 1;
+}
+
+.slot input:focus {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.templateSend,
+.another {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 96px;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 0 18px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-gloss);
+  color: var(--sx-gloss-ink);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+  box-shadow: var(--sx-gloss-depth);
+  cursor: pointer;
+}
+
+.another {
+  background: var(--sx-fill);
+  color: var(--sx-ink);
+  box-shadow: none;
+}
+
+.templateSend:disabled {
+  background: var(--sx-fill);
+  color: var(--sx-muted);
+  box-shadow: none;
+  cursor: default;
+}
+
+/* ---------- Nothing can be written: one line and the way on ---------- */
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+}
+
+.line > p {
+  display: grid;
+  flex: 1 1 14rem;
+  gap: 1px;
+  min-width: 0;
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+}
+
+.line small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  font-weight: 500;
+}
+
+.lineGo,
+.lineQuiet {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 64px;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-gloss);
+  color: var(--sx-gloss-ink);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.lineQuiet {
+  justify-content: flex-start;
+  padding: 0;
+  background: transparent;
+  color: var(--sx-ink-2);
+}
+
+.lineGo:disabled {
+  background: var(--sx-fill);
+  color: var(--sx-muted);
+  cursor: default;
+}
+
+.optIn,
+.how {
+  display: grid;
+  gap: 8px;
+}
+
+.how {
+  animation: composer-open 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.howWays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.howWays button {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-fill);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.howWays button[aria-pressed="true"] {
+  background: color-mix(
+    in oklab,
+    var(--lx-home-emerald) 18%,
+    var(--sx-surface)
+  );
+}
+
+.howRow {
+  display: flex;
+  gap: 8px;
+}
+
+.howRow input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--sx-fill);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-md);
+}
+
+.howRow input:focus,
+.quickChip:focus-visible,
+.quickList button:focus-visible,
+.bar:focus-visible,
+.round:focus-visible,
+.templateSend:focus-visible,
+.another:focus-visible,
+.lineGo:focus-visible,
+.lineQuiet:focus-visible,
+.howWays button:focus-visible {
+  outline: 2px solid transparent;
+  box-shadow: var(--sx-focus-ring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .template,
+  .how {
+    animation: none;
+  }
+}

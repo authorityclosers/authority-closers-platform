@@ -64,6 +64,9 @@ export type AnswerPicks = Readonly<{
   /** "Interested in", and whether it was typed under Other. */
   interest?: string | null;
   interestOther?: boolean;
+  /** "Did a price come up?", and its amount as typed. */
+  priceSaid?: string | null;
+  priceText?: string;
   /** The lead's stage and step when the picks were made: a moved lead starts fresh. */
   leadStage?: string | null;
   leadStep?: string | null;
@@ -114,9 +117,17 @@ export function parsePicks(raw: unknown): AnswerPicks {
     "leadStage",
     "leadStep",
     "interest",
+    "priceSaid",
   ] as const)
     if (key in value && textOrNull(value[key])) picks[key] = value[key];
-  for (const key of ["next", "custom", "closeNote", "deal", "note"] as const)
+  for (const key of [
+    "next",
+    "custom",
+    "closeNote",
+    "deal",
+    "note",
+    "priceText",
+  ] as const)
     if (text(value[key])) picks[key] = value[key];
   for (const key of [
     "quick",

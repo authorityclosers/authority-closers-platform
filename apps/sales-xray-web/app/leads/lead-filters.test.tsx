@@ -746,3 +746,32 @@ it("says Any on every row that filters nothing", async () => {
   expect(rows.length).toBeGreaterThan(6);
   expect(rows.filter((row) => !row.endsWith("Any"))).toEqual([]);
 });
+
+// The phone's index: Clear filters keeps its room and comes with the first
+// choice; the sort alone gives it nothing to do (25 Dec 2026).
+it("shows Clear filters in the phone's index only once something is on", async () => {
+  const draw = (more: Record<string, string>, staged = false) =>
+    act(async () =>
+      root.render(
+        <FilterSheet
+          open
+          onClose={() => undefined}
+          filters={{ ...NONE, more }}
+          defaultWho="team"
+          canPickWho
+          pipes={[]}
+          onApply={() => undefined}
+          index={{ stage: null, came: null, tag: null, staged }}
+        />,
+      ),
+    );
+  const idle = () => button("Clear filters").hasAttribute("data-idle");
+  await draw({ sort: "name", view: "to_call" });
+  expect(idle()).toBe(true);
+  await draw({ source: "csv" });
+  expect(idle()).toBe(false);
+  await draw({ step: "won" });
+  expect(idle()).toBe(false);
+  await draw({}, true);
+  expect(idle()).toBe(false);
+});

@@ -142,6 +142,16 @@ def check(
     return None
 
 
+def left(connection: Any, *, environment: str, now: datetime | None = None) -> Decimal:
+    """Rupees left under this environment's daily and monthly caps, whichever is less."""
+    now = now or datetime.now(UTC)
+    config, _ = read_settings(connection, policy.environment_name(environment))
+    day = ledger.totals(ledger.read(connection, now - timedelta(hours=24)))
+    month = ledger.totals(ledger.read(connection, ledger.month_start(now)))
+    room = min(config["daily_cap_inr"] - day.total, config["monthly_cap_inr"] - month.total)
+    return max(Decimal(0), Decimal(room))
+
+
 async def check_async(
     database: Any,
     feature: str,

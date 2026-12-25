@@ -26,10 +26,16 @@ type Read<T> = {
 
 function shared<T>(read: (signal: AbortSignal) => Promise<T>) {
   let value: T | null = null;
+  // How often something was saved: a read that began before that is old.
+  let saves = 0;
   const watching = new Set<() => void>();
-  const set = (next: T) => {
+  const show = (next: T) => {
     value = next;
     watching.forEach((tell) => tell());
+  };
+  const set = (next: T) => {
+    saves += 1;
+    show(next);
   };
   const watch = (tell: () => void) => {
     watching.add(tell);
@@ -46,11 +52,12 @@ function shared<T>(read: (signal: AbortSignal) => Promise<T>) {
     const [tries, setTries] = useState(0);
     useEffect(() => {
       const controller = new AbortController();
+      const began = saves;
       read(controller.signal).then(
         (next) => {
           if (controller.signal.aborted) return;
           setFailed(null);
-          set(next);
+          if (began === saves) show(next);
         },
         (reason: unknown) => {
           if (controller.signal.aborted) return;

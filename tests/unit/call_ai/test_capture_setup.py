@@ -236,3 +236,24 @@ def test_sellers_must_and_owners_and_admins_only_when_they_call() -> None:
         assert capture_setup.required_for(role, calls_leads=True) is True
     for role in ("viewer", "finance"):
         assert capture_setup.required_for(role, calls_leads=True) is False
+
+
+def test_a_phone_needs_an_update_only_when_its_store_is_known_to_have_one():
+    now = datetime(2026, 11, 20, 9, 0, tzinfo=UTC)
+
+    def phone(version: object, days: int = 1) -> dict[str, object]:
+        return {"app_version": version, "reported_at": (now - timedelta(days=days)).isoformat()}
+
+    needs = capture_setup.needs_app_update
+    assert needs(phone("1.2.9"), "1.2.10", now)
+    assert not needs(phone("1.2.10"), "1.2.10", now)
+    assert not needs(phone("1.3.0"), "1.2.10", now)
+    # Nothing set for the store: nothing is said.
+    assert not needs(phone("1.2.9"), "0.0.0", now)
+    # The download-link app has no store, and a phone not heard from may be gone.
+    assert not needs(phone("0.3.4"), "1.2.10", now)
+    assert not needs(phone("1.2.9", days=20), "1.2.10", now)
+    assert not needs(phone(None), "1.2.10", now)
+    assert not needs(phone("one"), "1.2.10", now)
+    assert not needs({"app_version": "1.2.9"}, "1.2.10", now)
+    assert not needs(None, "1.2.10", now)

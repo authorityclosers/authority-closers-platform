@@ -1,0 +1,178 @@
+/* A chat that needs a person, over the page (chat-line.tsx), in the place and the
+   material of a new lead's card, but slim (notice-center.module.css, .islands). */
+.line {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px 14px;
+  box-sizing: border-box;
+  width: min(100%, 440px);
+  min-height: 60px;
+  padding: 8px 4px 8px 12px;
+  border: 1px solid var(--sx-glass-edge);
+  border-radius: 22px;
+  background: var(--sx-surface);
+  box-shadow: var(--sx-glass-shadow);
+  pointer-events: auto;
+  animation: chat-line-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* The whole line opens the chat; its own buttons stand over it. */
+.open {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.text {
+  display: grid;
+  min-width: 0;
+  pointer-events: none;
+}
+
+.top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.top strong {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+.top > span {
+  flex: none;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+}
+
+.said {
+  overflow: hidden;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.answer {
+  grid-row: 2;
+  grid-column: 2 / -1;
+  padding: 0 8px 4px 0;
+  pointer-events: none;
+  text-wrap: balance;
+}
+
+.answer,
+.note {
+  color: var(--lx-missed-ink);
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+  line-height: var(--sx-leading-16);
+  overflow-wrap: anywhere;
+}
+
+.act {
+  position: relative;
+  min-height: 40px;
+  margin: 0;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-gloss);
+  color: var(--sx-gloss-ink);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.act[aria-busy="true"] {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.close {
+  position: relative;
+  display: grid;
+  width: 40px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--sx-ink-2);
+  cursor: pointer;
+}
+
+.act:active,
+.close:active {
+  opacity: 0.8;
+}
+
+.open:focus-visible,
+.act:focus-visible,
+.close:focus-visible {
+  outline: 2px solid transparent;
+  box-shadow: var(--sx-focus-ring);
+}
+
+/* A long button on a phone, or large text: the words keep the width and the
+   button takes its own row under them. */
+@container island (max-width: 27em) {
+  .line[data-long] {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .line[data-long] .act {
+    grid-row: 2;
+    grid-column: 2;
+    justify-self: start;
+    margin-bottom: 4px;
+  }
+}
+
+@container island (max-width: 19em) {
+  .line:has(.act) .answer {
+    grid-row: 2;
+  }
+
+  .line:has(.act) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .line .act {
+    grid-row: 3;
+    grid-column: 2;
+    justify-self: start;
+    margin-bottom: 4px;
+  }
+}
+
+@keyframes chat-line-in {
+  from {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .line {
+    animation: none;
+  }
+}

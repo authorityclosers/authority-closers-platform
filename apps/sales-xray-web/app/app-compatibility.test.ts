@@ -4,8 +4,6 @@ import {
   compareVersions,
   installedAndroidVersion,
   parseVersion,
-  REMIND_AFTER_MS,
-  reminderHeld,
   updateState,
   validConfig,
 } from "./app-compatibility";
@@ -53,13 +51,6 @@ describe("app compatibility", () => {
       expect(installedAndroidVersion(ua)).toBeNull();
       expect(updateState(ua, config)).toBeNull();
     }
-  });
-  it("holds a recommendation three days, rejecting corrupt/future storage", () => {
-    const now = 1000;
-    expect(reminderHeld(String(now + REMIND_AFTER_MS), now)).toBe(true);
-    expect(reminderHeld(String(now), now)).toBe(false);
-    expect(reminderHeld("NaN", now)).toBe(false);
-    expect(reminderHeld(String(now + REMIND_AFTER_MS + 1), now)).toBe(false);
   });
   it("rejects malformed configuration", () => {
     expect(validConfig(config)).toBe(true);

@@ -44,6 +44,10 @@ class TestCommand(BaseModel):
     account_id: UUID | None = None
     # WhatsApp: the automatic first message to the person's own phone.
     first_message: bool = False
+    # WhatsApp: this approved message to the person's own phone.
+    template: str | None = Field(default=None, max_length=512)
+    language: str | None = Field(default=None, max_length=16)
+    media_id: UUID | None = None
     send_reply: bool = False
     confirm: bool = False
     customer_id: str | None = Field(default=None, max_length=32)
@@ -160,6 +164,15 @@ def install_connected_apps_http(application: FastAPI, ctx: RouteContext) -> None
                 return await apps.test_first_message(
                     desk,
                     command.number_id,
+                    store=MediaStore(settings.sales_xray_storage_root),
+                )
+            if app == "whatsapp" and command.template:
+                return await apps.test_template(
+                    desk,
+                    command.number_id,
+                    command.template,
+                    needs(command.language, "Pick the message's language."),
+                    media_id=command.media_id,
                     store=MediaStore(settings.sales_xray_storage_root),
                 )
             if app == "whatsapp":

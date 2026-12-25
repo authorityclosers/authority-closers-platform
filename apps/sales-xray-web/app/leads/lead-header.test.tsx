@@ -106,8 +106,9 @@ async function open(
   next: string | null,
   phone: string | null = "+919876543210",
   email: string | null = null,
+  extra: Partial<LeadDetail> = {},
 ) {
-  shown = { ...detail(next, phone), email };
+  shown = { ...detail(next, phone), email, ...extra };
   await act(async () =>
     root.render(
       <LeadSheet
@@ -142,11 +143,36 @@ it("says the next follow-up under the name, and opens its presets", async () => 
 
 it("says Not set when no follow-up is set (Leads part 06)", async () => {
   await open(null);
+  const line = button("Next follow-up · Not set")!;
+  // A phone says it as what to do (25 Dec 2026); the CSS shows one of the two.
+  expect(line.lastElementChild?.textContent).toBe("Set a follow-up");
+});
+
+// 25 Dec 2026: on a phone "Not contacted yet · See all" is the Conversation's
+// own link; the row on top stays for a stop only (lead-page.module.css).
+it("opens all calls and messages from the Conversation's head", async () => {
+  await open(null, "+919876543210", null, {
+    outreach: {
+      channel: "whatsapp",
+      verdict: "ok",
+      reasons: [],
+      words: "Not contacted yet",
+      last_touch_at: null,
+    },
+  });
+  const see = document.querySelector<HTMLButtonElement>(
+    '[aria-label="Conversation"] [data-sx-feature="lead_fold_touches_open"]',
+  )!;
+  // Beside the fold's own button, never inside it.
+  expect(see.closest("h3")).toBeNull();
   expect(
-    [...document.querySelectorAll("button")].some(
-      (item) => item.textContent === "Next follow-up · Not set",
-    ),
-  ).toBe(true);
+    document
+      .querySelector('[data-sx-feature="outreach_line"]')
+      ?.parentElement?.hasAttribute("data-stops"),
+  ).toBe(false);
+  expect(document.body.textContent).not.toContain("Calls and messages");
+  await act(async () => see.click());
+  expect(document.body.textContent).toContain("Calls and messages");
 });
 
 it("greys a box that can't work, and a tap says why with its fix", async () => {

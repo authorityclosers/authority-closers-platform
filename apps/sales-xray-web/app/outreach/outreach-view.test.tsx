@@ -28,7 +28,8 @@ vi.mock("./outreach-client", async (importOriginal) => ({
   readOutreach: api.read,
   readSenders: api.senders,
 }));
-vi.mock("../leads/leads-client", () => ({
+vi.mock("../leads/leads-client", async (original) => ({
+  ...(await original<typeof import("../leads/leads-client")>()),
   readTeam: () =>
     Promise.resolve({
       reps: [{ person_id: "p2", name: "Rohan Fictional" }],

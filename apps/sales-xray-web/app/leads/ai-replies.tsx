@@ -24,6 +24,7 @@ import {
   PenLine,
   Plus,
   Sparkles,
+  Timer,
   Trash2,
   type LucideIcon,
 } from "lucide-react";
@@ -104,6 +105,49 @@ const LOGO = <AppLogo icon={Sparkles} />;
 const SUMMARY = "Answers your leads' messages from your business profile.";
 const HOW_IT_WORKS =
   "It replies on WhatsApp, Messenger and Instagram, only about your business and only from what you write here, in the lead's own language. It hands the chat to a person on complaints, price talk, anything it can't answer from your profile, or when they ask for a person, and stops when they say STOP.";
+
+const AFTER_MINUTES = [1, 5, 15, 30, 60];
+
+/** How long a person has before AI answers in their place: complaints, money and
+ *  what else only a person may answer never go back by themselves. */
+function BackTimes({
+  settings,
+  onChange,
+}: {
+  settings: AiSettings;
+  onChange: (patch: Partial<AiSettings>) => void;
+}) {
+  const rows = [
+    ["Minutes in working hours", "backIn", settings.backIn],
+    ["Minutes after work", "backOut", settings.backOut],
+  ] as const;
+  return (
+    <div className={aiStyles.back}>
+      <p className={aiStyles.modeHint}>
+        When a person has the chat and doesn&apos;t answer, AI does after this
+        many minutes. Complaints and payments stay with a person.
+      </p>
+      {rows.map(([label, key, value]) =>
+        value === undefined ? null : (
+          <div key={key}>
+            <span>{label}</span>
+            <Segmented
+              label={label}
+              value={String(value)}
+              items={[...new Set([...AFTER_MINUTES, value])]
+                .sort((a, b) => a - b)
+                .map((minutes) => ({
+                  key: String(minutes),
+                  label: `${minutes}`,
+                }))}
+              onChange={(minutes) => onChange({ [key]: Number(minutes) })}
+            />
+          </div>
+        ),
+      )}
+    </div>
+  );
+}
 
 /** How much of the business profile the AI can answer from (of 4 parts). */
 function profileParts(settings: AiSettings): number {
@@ -354,6 +398,8 @@ export function AiRepliesSettings() {
         : form.channels.filter((c) => c !== channel),
     });
 
+  const comesBack = form.mode === "auto" && form.backIn !== undefined;
+
   // A phone: how it helps, where, and what it may say, as rows that open in
   // place (owner, 18 Dec 2026).
   if (!desk)
@@ -382,6 +428,18 @@ export function AiRepliesSettings() {
             />
           ))}
         </PhoneRows>
+        {comesBack ? (
+          <PhoneRows name="AI comes back">
+            <PhoneFold
+              icon={Timer}
+              tone="leads"
+              title="AI comes back"
+              value={`${form.backIn}\u00a0min`}
+            >
+              <BackTimes settings={form} onChange={set} />
+            </PhoneFold>
+          </PhoneRows>
+        ) : null}
         <PhoneRows name="Where it answers">
           {(Object.keys(CHANNEL_LABELS) as AiChannel[]).map((channel) => (
             <PhoneFold
@@ -487,6 +545,7 @@ export function AiRepliesSettings() {
         <p className={aiStyles.modeHint}>
           {MODES.find((mode) => mode.value === form.mode)?.hint}
         </p>
+        {comesBack ? <BackTimes settings={form} onChange={set} /> : null}
       </Group>
       <Group title="Where it answers">
         <div className={aiStyles.channels} role="group" aria-label="Channels">
@@ -513,7 +572,7 @@ export function AiRepliesSettings() {
         </div>
         <SwitchRow
           label="Give prices as written"
-          hint="Never discounts. Off: price questions go to a person."
+          hint="Only in drafts you check and send. Never discounts."
           checked={form.quotePrices}
           onChange={(on) => set({ quotePrices: on })}
         />

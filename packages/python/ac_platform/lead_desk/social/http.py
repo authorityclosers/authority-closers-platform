@@ -33,6 +33,7 @@ from ac_platform.http.auth import require_safe_origin
 from ac_platform.http.routes import RouteContext
 from ac_platform.identity.models import Person
 from ac_platform.kernel.errors import DomainError
+from ac_platform.lead_desk.ai_replies import gate
 from ac_platform.lead_desk.connectors import app_return, meta
 from ac_platform.lead_desk.connectors.app_return import AppComplete, AppCompleted
 from ac_platform.lead_desk.models import LeadSocialAccount
@@ -128,6 +129,10 @@ class SendCommand(_Command):
     account_id: UUID | None = Field(default=None, alias="accountId")
     text: str = Field(min_length=1, max_length=2000)
     human_agent: bool = Field(default=False, alias="humanAgent")
+    # The newest message on their screen, and whether the ready answer goes as it stood
+    # (ai_replies/gate.py, ``crossed``).
+    seen_id: UUID | None = Field(default=None, alias="seenId")
+    ready: bool = False
 
 
 class InboxView(BaseModel):
@@ -509,6 +514,17 @@ def install_social_http(application: FastAPI, ctx: RouteContext) -> None:
     ) -> SocialConversation:
         cfg = social_config()
         async with desk_for(request, response, write=True) as desk:
+            await gate.hold(desk, lead_id)
+            crossed = await gate.crossed(
+                desk,
+                lead_id,
+                command.channel,
+                command.seen_id,
+                command_id=command.command_id,
+                ready=command.ready,
+            )
+            if crossed is not None:
+                raise HTTPException(409, crossed, headers={**PRIVATE, "X-Chat-Crossed": "1"})
             message = await inbox.send(
                 desk,
                 cfg,

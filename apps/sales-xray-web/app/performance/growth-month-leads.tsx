@@ -15,6 +15,7 @@ import { deskRequest, type LeadPage } from "../leads/leads-client";
 import { aheadFirst } from "../leads/stages-first";
 import { SlideText } from "../report-library/call-parts";
 import { tick } from "../ui/haptics";
+import { look } from "../ui/one/one";
 import styles from "./growth-month-leads.module.css";
 import { isPastMonth, lastDay, monthName } from "./growth-months";
 
@@ -106,7 +107,7 @@ export function MonthLeads({
   const most = Math.max(1, ...rows.map((row) => row.count));
   return (
     <section
-      className={styles.came}
+      className={`${styles.came} ${look.plate}`}
       aria-labelledby="growth-came"
       aria-busy={read ? undefined : true}
     >

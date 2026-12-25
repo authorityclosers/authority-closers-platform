@@ -60,6 +60,8 @@ REQUIRED = ("index.html", "dashboard/index.html", "leads/index.html", "chats/ind
 PRUNED_DIRS = ("review-fixture", "auth", "organisation/invites", "provider-review")
 # Server-only answers the export writes as plain files: the web server's health check (app/health/route.ts).
 PRUNED_FILES = ("health",)
+# Downloads for a customer's own website (/developers); the app asks the server for them, as for any other file.
+DEVELOPER_DOWNLOADS = ("*.tgz", "*.zip")
 MAX_BUNDLE_BYTES = 64 * 1024 * 1024
 MAX_FILES = 20_000
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
@@ -85,6 +87,10 @@ def prune(export: Path) -> None:
         shutil.rmtree(cache, ignore_errors=True)
     for pattern in ("*.py", "*.pyc"):
         for path in export.rglob(pattern):
+            path.unlink()
+    # The website plugin and the install command live beside it, and only there: a packed file anywhere else is refused.
+    for pattern in DEVELOPER_DOWNLOADS:
+        for path in (export / "developers").glob(pattern):
             path.unlink()
     # The brand icon packs load on demand from the server, as in the app build.
     brands = export / "brands"

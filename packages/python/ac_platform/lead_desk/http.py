@@ -40,6 +40,7 @@ from ac_platform.lead_desk import (
     bulk_jobs,
     capture_guard,
     capture_refusals,
+    chat_push,
     choices,
     digest_push,
     due_soon,
@@ -54,6 +55,7 @@ from ac_platform.lead_desk import (
     older_leads,
     outreach,
     owner_alerts,
+    price_talk,
     pulse,
     push,
     recording_guard,
@@ -157,6 +159,7 @@ from ac_platform.lead_desk.contracts import (
     PhoneLogged,
     PhoneLogResult,
     PhoneReport,
+    PriceCommand,
     PushConfig,
     Reassign,
     RecordingCall,
@@ -1421,6 +1424,15 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         async with desk_for(request, response, write=True) as lead_desk:
             return await lead_desk.note(lead_id, command)
 
+    @router.post("/leads/{lead_id}/price", response_model=LeadDetail, response_model_by_alias=True)
+    async def save_price(
+        lead_id: UUID, command: PriceCommand, request: Request, response: Response
+    ) -> LeadDetail:
+        """Add, correct or take off the price that came up with a lead (price_talk.py)."""
+        no_query(request)
+        async with desk_for(request, response, write=True) as lead_desk:
+            return await price_talk.save(lead_desk, lead_id, command)
+
     @router.post(
         "/leads/{lead_id}/follow-up", response_model=LeadDetail, response_model_by_alias=True
     )
@@ -1540,6 +1552,10 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         async with desk_for(request, response) as lead_desk:
             from ac_platform.lead_desk.response_ladder import words
 
+            # They just wrote on WhatsApp: what they said, and the way to the chat.
+            wrote = await chat_push.words(lead_desk, lead_id)
+            if wrote is not None:
+                return wrote
             # A call push just sent to this seller for this lead (report ready, or its
             # commitments), while it is the lead's latest alert.
             ready = await report_push.call_words(lead_desk, lead_id)

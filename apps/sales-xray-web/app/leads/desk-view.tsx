@@ -39,6 +39,7 @@ import {
 import { ChannelMark } from "../chats/channel-mark";
 import { haptic } from "../ui/haptics";
 import { Avatar, Badge, Button, Kpi, Panel, Tiles, type Tone } from "../ui/kit";
+import { Slide } from "../ui/one/one";
 import { useRowKeys } from "../ui/row-keys";
 import {
   arrivedAt,
@@ -488,7 +489,7 @@ export function LeadLine({
               {/* The name steps aside for the face when large text leaves
                   no room (leads.module.css, lead-card container). */}
               <span className={styles.ownerName}>
-                {row.owner_name.trim().split(/\s+/)[0]}
+                <Slide>{row.owner_name.trim().split(/\s+/)[0]}</Slide>
               </span>
             </span>
           </>
@@ -690,7 +691,7 @@ export function LeadLine({
                 // (owner, live bench, 12 Dec 2026).
                 data-long={compact && row.name.length > 22 ? "" : undefined}
               >
-                {row.name}
+                {compact ? <Slide>{row.name}</Slide> : row.name}
               </span>
               {/* When it came in, at the line's end; New since the last
                 visit (owner, 16 Nov 2026). A work-view row keeps the name

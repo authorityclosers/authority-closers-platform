@@ -12,7 +12,9 @@ message or an AI draft.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
@@ -33,11 +35,58 @@ from ac_platform.http.auth import (
 )
 from ac_platform.http.routes import RouteContext
 from ac_platform.kernel.errors import DomainError
-from ac_platform.lead_desk.ai_replies import admin_settings
-from ac_platform.lead_desk.models import LeadAiSettings
+from ac_platform.lead_desk.ai_replies import admin_settings, claude_key, companies
+from ac_platform.lead_desk.models import LeadAiReply, LeadAiSettings
 
 PRIVATE = {"Cache-Control": "private, no-store"}
-PROVIDER_LABELS = {"gemini": "Google Gemini"}
+PROVIDER_LABELS = companies.LABELS
+
+
+PROVIDERS_PAGE = "/sales-xray/providers"
+
+
+LATELY = 5  # answers looked at to say how it goes now
+SILENT = 3  # of them, none by Claude though it was asked first
+PICKED_UP = timedelta(minutes=2)  # the runner starts again with a new key within this
+
+
+@dataclass(frozen=True, slots=True)
+class Lately:
+    """One answer: by Claude, or by Google while the runner had both keys (``asked``)."""
+
+    by_claude: bool
+    asked: bool
+
+
+CLAUDE_WORDS: dict[str, str] = {
+    "not_named": "Off: the privacy page doesn't name Anthropic yet. Google answers.",
+    "no_key": "Add the Claude key: Providers & costs, tab Providers. Choose Anthropic / Claude, "
+    "paste the key, choose a model, Test connection, Save key. Until then Google answers.",
+    "saved": "Key saved. Claude starts with the next message; Google answers until then.",
+    "not_open": "Key saved, but the program that writes the replies can't open it: one step on "
+    "the server is missing. Google answers until then.",
+    "silent": "Claude didn't answer the last messages, so Google did. Check the credit and the "
+    "key at Anthropic, then save the key again under Providers & costs.",
+    "stand_in": "Google writes the replies, as chosen here. Claude steps in when it doesn't "
+    "answer.",
+    "answers": "Claude answers. Google steps in when it doesn't.",
+}
+
+
+def claude_state(*, named: bool, saved: bool, chosen: bool, lately: Sequence[Lately]) -> str:
+    """How it stands with Claude, from what really happened (``lately``: newest first, since
+    the key was last changed). ``chosen``: one of the two levels is a model of Claude's."""
+    if not named:
+        return "not_named"
+    if not lately:
+        return "saved" if saved else "no_key"
+    if not (lately[0].asked or lately[0].by_claude):  # Google alone: the runner has no key
+        return "not_open" if saved else "no_key"
+    if not chosen:
+        return "stand_in"
+    if any(answer.by_claude for answer in lately):
+        return "answers"
+    return "silent" if len(lately) >= SILENT else "saved"
 
 
 class SettingsCommand(BaseModel):
@@ -104,11 +153,14 @@ def install_ai_replies_admin_http(application: FastAPI, ctx: RouteContext) -> No
             )
         ).all()
         recent = (await db.execute(_RECENT)).mappings().all()
+        writer = await claude(auth, config)
         return {
             "environment": settings.environment,
             "revision": revision,
             "config": config,
-            "provider_label": PROVIDER_LABELS.get(str(config["provider"]), config["provider"]),
+            "provider_label": PROVIDER_LABELS[
+                claude_key.COMPANY if writer["state"] == "answers" else str(config["provider"])
+            ],
             "key": "Infisical, read only by the AI replies runner",
             "providers": [
                 {"provider": name, "label": PROVIDER_LABELS.get(name, name)}
@@ -119,6 +171,8 @@ def install_ai_replies_admin_http(application: FastAPI, ctx: RouteContext) -> No
                 for item in model_menu.MODELS.values()
                 if item.provider in admin_settings.PROVIDERS
             ],
+            "reply_models": admin_settings.reply_models(),
+            "claude": writer,
             "presets_inr": list(admin_settings.PRESETS),
             "periods": list(admin_settings.PERIODS),
             "max_cap_inr": admin_settings.MAX_CAP,
@@ -159,6 +213,58 @@ def install_ai_replies_admin_http(application: FastAPI, ctx: RouteContext) -> No
             ],
         }
 
+    async def claude(auth: AuthenticatedTransaction, config: dict[str, Any]) -> dict[str, Any]:
+        """Whether Claude writes the replies, and what is missing when it doesn't. The page
+        can't ask the runner: it reads the last answers since the key was saved or taken away."""
+        db, tenant = auth.database, settings.operations_tenant_id
+        assert tenant is not None
+        key = claude_key.newest((await db.execute(claude_key.saved(tenant))).all())
+        changed = claude_key.last_change((await db.execute(claude_key.every(tenant))).all())
+        answers = select(
+            LeadAiReply.provider,
+            LeadAiReply.outcome,
+            LeadAiReply.usage_ref,
+            LeadAiReply.created_at,
+        ).where(LeadAiReply.provider.is_not(None))
+        if changed is not None:
+            answers = answers.where(LeadAiReply.created_at >= changed)
+        rows = (
+            await db.execute(answers.order_by(LeadAiReply.created_at.desc()).limit(LATELY))
+        ).all()
+        lately = [
+            Lately(
+                # A request that got no answer is on the bill, but it is no answer.
+                by_claude=row.provider == claude_key.COMPANY and row.outcome != "failed",
+                asked=str(row.usage_ref or "").startswith(admin_settings.ASKED),
+            )
+            for row in rows
+        ]
+        if changed is not None and rows and not lately[0].asked and not lately[0].by_claude:
+            # Written by the runner that hadn't seen the new key yet: says nothing.
+            lately = lately if rows[0].created_at >= changed + PICKED_UP else []
+        state = claude_state(
+            named=companies.named(claude_key.COMPANY),
+            saved=key is not None,
+            chosen=any(
+                admin_settings.company_of(str(config[f"{level}_model"])) == claude_key.COMPANY
+                for level in ("everyday", "hard")
+            ),
+            lately=lately,
+        )
+        return {
+            "state": state,
+            "words": CLAUDE_WORDS[state],
+            "href": PROVIDERS_PAGE if state in ("no_key", "silent") else None,
+            "last_answer_at": next(
+                (
+                    row.created_at.isoformat()
+                    for row, one in zip(rows, lately, strict=False)
+                    if one.by_claude
+                ),
+                None,
+            ),
+        }
+
     async def save_audited(
         auth: AuthenticatedTransaction,
         actor: Any,
@@ -170,6 +276,8 @@ def install_ai_replies_admin_http(application: FastAPI, ctx: RouteContext) -> No
         before, current = await admin_settings.read(auth.database)
         if current != expected:
             raise HTTPException(409, "Someone changed these settings. Refresh and try again.")
+        # A page that doesn't know a newer setting yet never resets it.
+        config = {**{key: before[key] for key in admin_settings.KEPT}, **config}
         try:
             revision = await admin_settings.save(
                 auth.database, config, person_id=actor.person_id, now=datetime.now(UTC)

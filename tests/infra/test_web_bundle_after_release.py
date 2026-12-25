@@ -268,3 +268,9 @@ def test_the_promoted_commit_wins_over_an_earlier_staging_build_of_the_same_vers
     dispatches = [c for c in _calls(tmp_path) if c[:2] == ["workflow", "run"]]
     assert len(dispatches) == 1 and f"frozen_sha={FULL}" in dispatches[0]
     assert not [c for c in _calls(tmp_path) if c[0] == "api" and c[1].endswith("/1111111")]
+
+
+def test_the_apps_pages_are_built_with_their_release() -> None:
+    build = (ROOT / ".github/workflows/sales-xray-web-bundle.yml").read_text()
+    step = build[: build.index("pnpm --filter @ac/sales-xray-web build")].rsplit("- name:", 1)[1]
+    assert "AC_RELEASE_ID: ${{ inputs.frozen_sha }}" in step

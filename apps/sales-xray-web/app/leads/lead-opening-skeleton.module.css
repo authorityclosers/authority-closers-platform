@@ -84,3 +84,63 @@
     background: var(--sx-surface, var(--lx-surface));
   }
 }
+
+.next {
+  display: grid;
+}
+
+/* The page's own plates and heights in the one language (ui/one): the next
+   step is a row, the four marks have no tiles. */
+@media (max-width: 599.98px) {
+  .root[data-one] .card,
+  .root[data-one] .actions {
+    border: var(--one-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--one-plate);
+    box-shadow: var(--one-depth);
+  }
+
+  .root[data-one] .card {
+    align-content: space-between;
+    box-sizing: border-box;
+    gap: 12px;
+    min-height: 281px;
+  }
+
+  .root[data-one] .actions + .card {
+    align-content: start;
+    min-height: 117px;
+  }
+
+  /* The bars read on the plate in both themes. */
+  .root[data-one] [aria-hidden="true"] :empty {
+    background-color: color-mix(in oklab, var(--sx-ink) 9%, transparent);
+  }
+
+  .root[data-one] .next {
+    height: 36px;
+    align-items: center;
+  }
+
+  .root[data-one] .next > * {
+    width: 46% !important;
+    height: 14px !important;
+    border-radius: 7px !important;
+  }
+
+  .root[data-one] .actions {
+    height: 77px;
+    align-content: center;
+    box-sizing: border-box;
+    padding: 0 4px;
+  }
+
+  .root[data-one] .action > :first-child {
+    width: 28px !important;
+    height: 28px !important;
+  }
+
+  .root[data-one] .row:nth-of-type(n + 3) {
+    display: none;
+  }
+}

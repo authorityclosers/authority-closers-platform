@@ -185,13 +185,15 @@ import {
   isRelativeUpdateHref,
   type UpdateNotification,
 } from "./updates-client";
-import { ChatsTabIcon, useUnreadChats } from "../chats/chats-badge";
+import { ChatAlerts } from "../chats/chat-alerts";
+import { ChatsTabIcon, useWaitingChats } from "../chats/chats-badge";
 import type { Command } from "../ui/command-bar";
 import { useRegisteredCommands } from "../ui/command-registry";
 import { handOverLead } from "../leads/lead-handoff";
 import { useLeadOpener } from "../leads/lead-opener";
 import { leavingOverlay } from "../ui/back-close";
 import { leaveTo } from "./leave-to";
+import { UPDATES_HREF, UpdatesHost } from "../updates/updates-host";
 import { pagePlaceOf } from "./page-place";
 import { DeskBack, DeskName, PhoneLead } from "./phone-lead";
 import { plainTap } from "./step-back";
@@ -521,6 +523,11 @@ function LightboxShellFrame({
     },
     [router],
   );
+  // The bell's line of a new version opens App updates (24 Dec 2026).
+  const openUpdates = useCallback(
+    () => navigateEvent(UPDATES_HREF),
+    [navigateEvent],
+  );
   useComputerWindow(
     updatesContextKey ? updates.unread_count : 0,
     navigateEvent,
@@ -536,7 +543,7 @@ function LightboxShellFrame({
       notifications={updates.notifications}
       unreadCount={updates.unread_count}
       status={updates.notifications_status}
-      openNews={openNews}
+      openNews={openUpdates}
       openEvent={openEvent}
       markRead={markRead}
       retry={updates.refresh}
@@ -1237,7 +1244,7 @@ function LightboxShellFrame({
   // badges are hidden from screen readers (the test robot, 31 Oct 2026).
   const workWords = useLeadsBadgeWords(leadsLive, true);
   const leadsWords = useLeadsBadgeWords(leadsLive);
-  const unreadChats = useUnreadChats(leadsLive);
+  const waitingChats = useWaitingChats(leadsLive);
   useEffect(() => {
     if (!invites.live) return;
     const open = () => setCreateOpen(true);
@@ -1723,7 +1730,10 @@ function LightboxShellFrame({
   // Dec 2026); Ask Dipak's own box sits at the bottom, so it keeps the bar's.
   // A report is for reading: the + floated onto its words (Dipak's report
   // on a 360 px phone, 12 Dec 2026), so there it stays in the bar too.
-  const addFloats = phoneTab !== "ask" && !readingReport && !immersive;
+  // Settings has nothing to add, and its rows end in switches and pills that
+  // the + stood on (25 Dec 2026).
+  const adds = !guest && !inSettings(shownPath);
+  const addFloats = adds && phoneTab !== "ask" && !readingReport && !immersive;
   // A report on a phone: Back to Calls leads the bar, the workspace's mark
   // stays for context (its menu switches workspace), add, search and the bell
   // keep their places, and the "Report" row goes so the report's own title
@@ -2526,7 +2536,7 @@ function LightboxShellFrame({
                 data-bar-chats=""
                 href="/chats"
                 aria-label={
-                  unreadChats ? `Chats, ${unreadChats} unread` : "Chats"
+                  waitingChats ? `Chats, ${waitingChats} waiting` : "Chats"
                 }
               >
                 <ChatsTabIcon size={20} live={leadsLive} />
@@ -2536,7 +2546,7 @@ function LightboxShellFrame({
                 floats in the corner above the tab bar, so the workspace's
                 name keeps its room (owner, live bench, 12 Dec 2026). Ask
                 Dipak, with its own box at the bottom, keeps it up here. */}
-            {guest || addFloats ? null : addButton}
+            {!adds || addFloats ? null : addButton}
             {/* On Ask Dipak the bar's search is his: Search and Saved
                 lessons (Dipak's spec, 13 Nov 2026, section 2). */}
             {guest ? null : phoneTab === "ask" ? (
@@ -2580,7 +2590,7 @@ function LightboxShellFrame({
                 className={styles.pageRowTool}
                 href="/chats"
                 aria-label={
-                  unreadChats ? `Chats, ${unreadChats} unread` : "Chats"
+                  waitingChats ? `Chats, ${waitingChats} waiting` : "Chats"
                 }
               >
                 <ChatsTabIcon size={22} live={leadsLive} />
@@ -2759,7 +2769,7 @@ function LightboxShellFrame({
           the organisation's, the other places, Log out). */}
       {/* The floating + (owner, live bench, 12 Dec 2026): bottom right,
           above the tab bar and any corner card. */}
-      {guest || !addFloats ? null : addButton}
+      {addFloats ? addButton : null}
       <nav
         ref={tabBarRef}
         className={styles.bottomNav}
@@ -2901,6 +2911,11 @@ function LightboxShellFrame({
         // shell's other ids, and its byte-identical snapshot, stay as they were.
         <>
           <AfterCallGuard openLead={navigateEvent} />
+          <ChatAlerts live={leadsLive} />
+          {/* New versions come by themselves and say so (owner, 24 Dec 2026). */}
+          {process.env.NODE_ENV === "test" ? null : (
+            <UpdatesHost updates={updates} />
+          )}
           <UploadsBlockedBanner />
         </>
       ) : null}
@@ -2919,9 +2934,9 @@ function LightboxShellFrame({
           open={workspaceSheetOpen}
           onClose={() => setWorkspaceSheetOpen(false)}
           title="Workspace"
-          description="Where your calls, leads and reports live."
         >
           <WorkspacePicker
+            sheet
             workspaces={switchable}
             currentId={effectiveTenantId}
             picked={switchingTo}
@@ -2961,15 +2976,10 @@ function LightboxShellFrame({
               onClick={() => setWorkspaceSheetOpen(false)}
             >
               <span className={styles.placeIcon} aria-hidden="true">
-                <Settings size={18} />
+                <Settings size={20} strokeWidth={1.75} />
               </span>
               <span className={styles.placeWords}>
                 <b>Settings</b>
-                <small>
-                  {shownWorkspace?.kind === "organisation"
-                    ? "Your profile, team, leads and apps"
-                    : "Your profile, alerts and apps"}
-                </small>
               </span>
               <ChevronRight size={18} aria-hidden="true" />
             </ScreenLink>
@@ -3001,11 +3011,9 @@ function LightboxShellFrame({
             (workspace) => workspace.sales_xray_enabled,
           )}
           currentWorkspaceId={effectiveTenantId}
-          onSelectWorkspace={(tenantId) => void handleSelectWorkspace(tenantId)}
+          onOpenWorkspaces={() => setWorkspaceSheetOpen(true)}
           invitesWaiting={invites.invites.length}
-          onCreateOrganisation={
-            invites.live ? () => setCreateOpen(true) : undefined
-          }
+          canCreateOrganisation={invites.live}
         />
       ) : null}
       {guest || !(quiet || commandOpen) ? null : (

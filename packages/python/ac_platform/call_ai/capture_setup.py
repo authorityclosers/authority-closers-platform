@@ -19,6 +19,7 @@ and managers read everyone's in Team.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final, Literal
@@ -163,6 +164,32 @@ def device_name(entry: Any, found: Setup | None) -> str:
         return name
     device = entry.get("device_id")
     return phone_label(device if isinstance(device, str) else None, family, found)
+
+
+# A phone's version is asked about only while the phone still reports it.
+APP_SEEN_WITHIN: Final = timedelta(days=14)
+APP_VERSION: Final = re.compile(r"(\d{1,6})\.(\d{1,6})\.(\d{1,6})", re.ASCII)
+
+
+def needs_app_update(entry: Any, newest: str, now: datetime) -> bool:
+    """Whether a phone runs an app older than the one its store has now (R17). False when
+    that isn't known ("0.0.0"), when the phone hasn't said lately, and for the
+    download-link app (0.x), which no store brings a newer one."""
+    if not isinstance(entry, dict):
+        return False
+    said, at = entry.get("app_version"), entry.get("reported_at")
+    if not isinstance(said, str) or not isinstance(at, str):
+        return False
+    mine, store = APP_VERSION.fullmatch(said.strip()), APP_VERSION.fullmatch(newest)
+    try:
+        heard = datetime.fromisoformat(at)
+    except ValueError:
+        return False
+    heard = heard if heard.tzinfo else heard.replace(tzinfo=UTC)
+    if mine is None or store is None or now - heard > APP_SEEN_WITHIN:
+        return False
+    version = tuple(int(part) for part in mine.groups())
+    return version[0] > 0 and version < tuple(int(part) for part in store.groups())
 
 
 def device_recording(entry: Any, legacy: Any) -> dict[str, Any] | None:

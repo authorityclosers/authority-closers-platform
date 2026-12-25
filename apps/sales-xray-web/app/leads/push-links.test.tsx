@@ -25,8 +25,10 @@ import {
 import {
   forgetPushLinks,
   isPushLink,
+  linkedChat,
   markPushLink,
   pushLinkDone,
+  useChatLink,
   useReportLink,
 } from "./push-links";
 
@@ -179,5 +181,33 @@ describe("the report link", () => {
     await mount(`#lead=${LEAD}&after_call=${CALL}`);
     expect(reads.readLead).not.toHaveBeenCalled();
     expect(seen.every((pending) => pending === false)).toBe(true);
+  });
+});
+
+describe("a customer's message", () => {
+  it("opens the chat in place of Leads, once, and never the lead under it", async () => {
+    expect(linkedChat(`#lead=${LEAD}`)).toBeNull();
+    expect(linkedChat(`#lead=${LEAD}&chat=whatsapp`)).toEqual({
+      leadId: LEAD,
+      channel: "whatsapp",
+    });
+    expect(linkedChat(`#lead=${LEAD}&chat=instagram`)?.channel).toBe(
+      "instagram",
+    );
+    const replace = vi.fn();
+    let under: boolean | null = null;
+    function Page({ hash }: { hash: string }) {
+      under = useChatLink(hash, replace);
+      return null;
+    }
+    const host = document.createElement("div");
+    const page = createRoot(host);
+    const link = `#lead=${LEAD}&chat=whatsapp&turn=71`;
+    await act(async () => page.render(<Page hash={link} />));
+    await act(async () => page.render(<Page hash={link} />));
+    expect(replace).toHaveBeenCalledOnce();
+    expect(replace).toHaveBeenCalledWith(`/chats#chat=whatsapp:${LEAD}`);
+    expect(under).toBe(true);
+    await act(async () => page.unmount());
   });
 });

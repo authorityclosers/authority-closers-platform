@@ -19,3 +19,9 @@
   font-size: var(--sx-text-xs);
   line-height: var(--sx-leading-16);
 }
+
+@media (max-width: 899.98px) {
+  [data-one] .block h2 {
+    font-weight: 650;
+  }
+}

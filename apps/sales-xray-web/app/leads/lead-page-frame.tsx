@@ -24,6 +24,7 @@ import { createPortal } from "react-dom";
 import { useLeftBehind } from "../shell/left-behind";
 import { useBackClose } from "../ui/back-close";
 import { Avatar } from "../ui/kit";
+import { one } from "../ui/one/one";
 import { useLeadOpener } from "./lead-opener";
 import { SlideText } from "../report-library/call-parts";
 import styles from "./lead-page.module.css";
@@ -214,7 +215,7 @@ export function LeadPageFrame({
   return createPortal(
     <section
       ref={page}
-      className={styles.page}
+      {...one(styles.page)}
       aria-label={label}
       data-lead-page=""
     >

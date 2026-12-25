@@ -23,6 +23,7 @@ import type { Performance } from "../leads/leads-client";
 import { Segmented } from "../ui/kit";
 import styles from "./home-today.module.css";
 import { talkOrDash } from "./talk-time";
+import { phoneHome } from "./wide-home";
 
 /** One of the top four: a number, its red rule, and where it opens. */
 export type Four = {
@@ -367,6 +368,12 @@ const CLOCK = new Intl.DateTimeFormat("en-US", {
   timeZone: "Asia/Kolkata",
 });
 
+/** "1:20 PM", on a phone "1:20 pm", as every time there. */
+const clock = (at: string) => {
+  const said = CLOCK.format(new Date(at));
+  return phoneHome() ? said.toLowerCase() : said;
+};
+
 /** "45 min", "1 h", "1 h 20 min". */
 export function breakLength(minutes: number): string {
   if (minutes < 60) return `${minutes} min`;
@@ -379,7 +386,7 @@ export function BreakRow({ gap }: { gap: HomeBreak }) {
   return (
     <li className={styles.breakRow} data-red={gap.planned ? undefined : ""}>
       <span>
-        {`${CLOCK.format(new Date(gap.start))} – ${CLOCK.format(new Date(gap.end))}`}
+        {`${clock(gap.start)} – ${clock(gap.end)}`}
         {gap.planned ? <small>Set break</small> : null}
       </span>
       <strong>{`${gap.approximate ? "≈ " : ""}${breakLength(gap.minutes)}`}</strong>

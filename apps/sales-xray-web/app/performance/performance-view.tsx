@@ -21,6 +21,7 @@ import { dayName, useHomeDay } from "../dashboard/home-day";
 import { BreakRow, breakLength } from "../dashboard/home-today";
 import { inr } from "../dashboard/revenue-client";
 import { useOnPhone } from "../ui/desk";
+import { one } from "../ui/one/one";
 import { Segmented, SkeletonRow } from "../ui/kit";
 import { SectionBoundary } from "../ui/section-boundary";
 import {
@@ -144,6 +145,13 @@ const CLOCK = new Intl.DateTimeFormat("en-US", {
   timeZone: "Asia/Kolkata",
 });
 
+/** A phone writes "1:28 am", as its other pages do. */
+const PHONE_CLOCK = new Intl.DateTimeFormat("en-IN", {
+  hour: "numeric",
+  minute: "2-digit",
+  timeZone: "Asia/Kolkata",
+});
+
 /** "45 calls · 42% connected · 1 h 20 min talk". */
 export function sellerLine(seller: SellerEffort): string {
   const attempted = seller.inbound.attempted + seller.cold.attempted;
@@ -199,11 +207,12 @@ function Breaks({
   /** A chosen past day, or null for today. */
   day: string | null;
 }) {
+  const clock = useOnPhone() ? PHONE_CLOCK : CLOCK;
   return (
     <>
       {seller.first_call_at && seller.last_call_at ? (
         <p className={styles.line}>
-          {`${day ? dayName(day) : "Today"}: first call ${CLOCK.format(new Date(seller.first_call_at))}, last call ends ${CLOCK.format(new Date(seller.last_call_at))}`}
+          {`${day ? dayName(day) : "Today"}: first call ${clock.format(new Date(seller.first_call_at))}, last call ends ${clock.format(new Date(seller.last_call_at))}`}
         </p>
       ) : null}
       {/* A break is time between calls: none before the first call. */}
@@ -339,7 +348,7 @@ export function PerformanceLoading({
     </>
   );
   return withPeriod ? (
-    <div className={styles.page} data-growth-page="">
+    <div {...one(styles.page)} data-growth-page="">
       <div className={styles.periodRoom} aria-hidden="true">
         {Array.from({ length: 7 }, (_, index) => (
           <i key={index} />
@@ -458,7 +467,7 @@ export function PerformanceView({
   );
   return (
     <>
-      <div className={styles.page} data-growth-page="">
+      <div {...one(styles.page)} data-growth-page="">
         {phone ? (
           <GrowthDays
             period={period}
@@ -662,7 +671,7 @@ export function PerformanceView({
         )}
       </div>
       <div
-        className={styles.foot}
+        {...one(styles.foot)}
         data-growth-foot={state.status === "loading" && !last ? "waits" : ""}
       >
         {/* The reader's own recordings. On a computer's Growth a team's stand

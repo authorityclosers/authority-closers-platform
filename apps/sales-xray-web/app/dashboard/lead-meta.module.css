@@ -133,3 +133,73 @@
     mask-image: none;
   }
 }
+
+/* A phone page in the one language (ui/one): one plain line, what happened
+   first, then where from; the longer one slides. */
+@media (max-width: 899.98px) {
+  [data-one] .meta {
+    flex-wrap: nowrap;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  /* More than two things: as many lines as they need. */
+  [data-one] .meta:has(> li:nth-child(3)) {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+
+  [data-one] .meta li,
+  [data-one] .meta li[data-tone="quiet"] {
+    flex: 0 1 auto;
+    gap: 4px;
+    min-width: 0;
+    height: auto;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    color: var(--sx-muted);
+    font-weight: 500;
+    line-height: var(--sx-leading-16);
+    animation: none;
+  }
+
+  [data-one] .words[data-sliding] {
+    margin-left: 0;
+  }
+
+  [data-one] .meta li[data-part="story"] {
+    flex-shrink: 0;
+    order: -1;
+    max-width: 62%;
+  }
+
+  [data-one] .meta li svg {
+    color: var(--sx-muted);
+    stroke-width: 2;
+  }
+
+  [data-one] .meta li:is([data-tone="warn"], [data-tone="bad"]) svg {
+    color: var(--sx-tone-action);
+  }
+
+  [data-one] .meta li[data-tone="bad"] svg {
+    color: var(--sx-tone-problem);
+  }
+
+  [data-one] .meta li[data-tone="good"] svg {
+    color: var(--sx-tone-good);
+  }
+}
+
+@media (max-width: 899.98px) and (prefers-reduced-motion: reduce) {
+  [data-one] .meta {
+    flex-wrap: wrap;
+    gap: 2px 12px;
+  }
+
+  [data-one] .meta li {
+    min-height: 0;
+  }
+}

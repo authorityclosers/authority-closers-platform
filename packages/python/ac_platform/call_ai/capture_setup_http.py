@@ -30,6 +30,7 @@ from sqlalchemy import select
 
 from ac_platform.call_ai import auto_consent, capture_health, capture_setup, missing_recordings
 from ac_platform.conversation_intelligence.sales_xray_tenants import SALES_XRAY_MEMBER_ROLES
+from ac_platform.http.app_config import read_app_config
 from ac_platform.http.auth import require_safe_origin
 from ac_platform.http.routes import RouteContext
 from ac_platform.identity.models import Person
@@ -308,6 +309,7 @@ def install_capture_setup_http(application: FastAPI, ctx: RouteContext) -> None:
                 stored,
                 team=True,
             )
+            newest_app = read_app_config(settings).recommended_app_version["android"]
             people: list[dict[str, Any]] = []
             for person, member_role in rows:
                 consent = await consent_of(request, auth, tenant_id, person.id)
@@ -315,6 +317,7 @@ def install_capture_setup_http(application: FastAPI, ctx: RouteContext) -> None:
                 # Every phone of this seller's, newest first, each with its own recording
                 # and call logging (phone personas ph1-55 and ph1-46, 1 Nov 2026).
                 devices: list[dict[str, Any]] = []
+                listed: set[str] = set()
                 for entry in phone_devices(stored, str(person.id), now):
                     name = capture_setup.device_name(entry, setup)
                     recording = capture_setup.recording_state(
@@ -331,8 +334,13 @@ def install_capture_setup_http(application: FastAPI, ctx: RouteContext) -> None:
                             "recording": recording,
                             "capture_health": capture_health.device_health(entry, now),
                             "call_log_off": capture_setup.call_log_off(entry),
+                            # An older app than Google Play's (R17); an install the phone
+                            # had before its newest one says nothing about it now.
+                            "update_app": name not in listed
+                            and capture_setup.needs_app_update(entry, newest_app, now),
                         }
                     )
+                    listed.add(name)
                 # The line Team shows first: a phone that doesn't record, else the newest.
                 recording = next(
                     (

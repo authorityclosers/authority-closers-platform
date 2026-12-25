@@ -44,9 +44,10 @@ export const SUB_SCREENS: readonly SubScreen[] = [
   ...apps("whatsapp", "WhatsApp", {
     replies: "Automatic replies",
     templates: "Message templates",
-    "new-template": "New template",
+    "new-template": "New message",
     test: "Send a test",
     sending: "Who can get messages",
+    limit: "Monthly limit",
     missed: "No first message",
     "not-leads": "Not leads",
   }),

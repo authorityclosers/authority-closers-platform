@@ -27,6 +27,7 @@ import { useRef } from "react";
 
 import { useSlide } from "../shell/use-slide";
 import styles from "./lead-meta.module.css";
+import { useWideHome } from "./wide-home";
 
 type Chip = { icon: LucideIcon; text: string; tone: string; title?: string };
 
@@ -77,6 +78,19 @@ function sourceChip(label: string): Chip {
   return { icon: Globe, text: label, tone: "web" };
 }
 
+/** "/free-masterclass" is a page's address, not its name: a phone says "Free
+ *  masterclass". Anything else stays as it is; the title keeps the address. */
+export function pageWords(text: string): string {
+  if (!/^\/[^\s]*$/.test(text)) return text;
+  const words = text
+    .split(/[?#]/)[0]
+    .replace(/\.[a-z]+$/i, "")
+    .split(/[/_-]+/)
+    .filter(Boolean)
+    .join(" ");
+  return words ? words.replace(/^./, (c) => c.toUpperCase()) : "Website";
+}
+
 function storyChip(part: string): Chip {
   const p = part.trim();
   const l = p.toLowerCase();
@@ -125,8 +139,17 @@ export function LeadMeta({
   why: string | null | undefined;
   className?: string;
 }) {
+  const wide = useWideHome();
   const chips: Chip[] = [];
-  if (source) chips.push(sourceChip(source));
+  if (source) {
+    const chip = sourceChip(source);
+    chips.push(
+      wide
+        ? chip
+        : { ...chip, text: pageWords(chip.text), title: chip.title ?? source },
+    );
+  }
+  const from = chips.length;
   for (const part of (why ?? "").split("·"))
     if (part.trim()) chips.push(storyChip(part));
   if (!chips.length) return null;
@@ -138,6 +161,7 @@ export function LeadMeta({
           <li
             key={`${chip.text}-${n}`}
             data-tone={chip.tone}
+            data-part={n < from ? "source" : "story"}
             title={chip.title}
             style={{ animationDelay: `${n * 15}ms` }}
           >

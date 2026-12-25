@@ -1326,20 +1326,26 @@ a.nextName:active::after,
 .next button[class*="capsule"],
 .homeBand a[class*="capsule"],
 .homeBand button[class*="capsule"] {
-  background: linear-gradient(
-    180deg,
-    color-mix(in oklab, white 14%, var(--lx-home-primary)),
-    var(--lx-home-primary) 60%,
-    color-mix(in oklab, black 10%, var(--lx-home-primary))
+  /* On a phone the one main button of ui/one; else Home's own gloss. */
+  background: var(
+    --one-main,
+    linear-gradient(
+      180deg,
+      color-mix(in oklab, white 14%, var(--lx-home-primary)),
+      var(--lx-home-primary) 60%,
+      color-mix(in oklab, black 10%, var(--lx-home-primary))
+    )
   ) !important;
-  box-shadow:
+  box-shadow: var(
+    --one-main-depth,
     inset 0 1px 0 color-mix(in oklab, white 35%, transparent),
     inset 0 -1px 0 color-mix(in oklab, black 18%, transparent),
     0 2px 4px color-mix(in oklab, var(--lx-home-primary) 30%, transparent),
     0 10px 20px -10px
-      color-mix(in oklab, var(--lx-home-primary) 60%, transparent) !important;
+      color-mix(in oklab, var(--lx-home-primary) 60%, transparent)
+  ) !important;
   /* The gloss's own ink: the Call lens's ink turns near-black in dark. */
-  color: var(--sx-gloss-ink);
+  color: var(--one-main-ink, var(--sx-gloss-ink));
   font-weight: 700;
   transition: transform 140ms ease-out;
 }
@@ -1396,8 +1402,8 @@ a.nextName:active::after,
     opacity: 0;
     transform: translateY(24px) scale(0.5);
     transition:
-      transform 200ms ease-in,
-      opacity 160ms ease-in;
+      transform 200ms var(--sx-ease-out),
+      opacity 160ms var(--sx-ease-out);
   }
   .homeBand.bandAway button {
     pointer-events: none;
@@ -3173,6 +3179,604 @@ a.nextName:active::after,
   }
 }
 
+/* When the lead came in, to the minute: a phone's, in the head. */
+.nextCame {
+  display: none;
+}
+
+/* Today's list on a phone: what is late, beside See all. */
+.headEnd,
+.lateLink {
+  text-decoration: none;
+}
+
+/* Inbound | Cold, and on a phone the past days beside it. */
+.sideRow {
+  display: grid;
+  min-width: 0;
+}
+
+/* ---------- A phone in the one language (ui/one, 25 Dec 2026) ----------
+   One plate look, one main button, rows on the plate with a hairline between
+   them; every number once. A computer keeps what stands above. */
+@media (max-width: 899.98px) {
+  [data-one] .me {
+    gap: 12px;
+  }
+
+  [data-one] .sideRow {
+    margin-top: -4px;
+  }
+
+  [data-one] .sideRow[data-day] {
+    grid-template-columns: minmax(0, 1fr) 46px;
+    gap: 8px;
+  }
+
+  [data-one] .overview[data-pill] {
+    min-height: 46px;
+  }
+
+  [data-one] .overview h2 {
+    padding: 0;
+    font-size: var(--sx-text-md);
+    font-weight: 650;
+    line-height: var(--sx-leading-24);
+    letter-spacing: 0;
+  }
+
+  [data-one] .overview[data-bare] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  /* A company without those stages had no tiles for them last time either. */
+  :global(html[data-home-short]) [data-one] .cards.cards > li[data-maybe] {
+    display: none;
+  }
+
+  /* Four numbers, each a tap: its icon, the figure, its word. */
+  [data-one] .cards.cards {
+    grid-auto-rows: 1fr;
+    gap: 8px;
+  }
+
+  [data-one] .cards.cards [data-card] {
+    grid-template-columns: 20px minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    grid-template-areas: "i v f" "l l l";
+    align-content: center;
+    column-gap: 10px;
+    row-gap: 2px;
+    min-height: 88px;
+    padding: 12px 16px !important;
+    border: var(--one-edge) !important;
+    outline: none;
+    border-radius: var(--sx-tile-radius) !important;
+    background: var(--one-plate) !important;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: var(--one-depth) !important;
+    transition: transform var(--sx-dur-instant) var(--sx-ease-out);
+  }
+
+  [data-one] .cards.cards a[data-card]:active {
+    transform: var(--sx-press-sink);
+  }
+
+  [data-one] .cards.cards [data-card] > span:first-child {
+    align-self: center;
+    width: 20px !important;
+    height: 20px !important;
+    border-radius: 0 !important;
+    background: none !important;
+    color: var(--sx-ink-3) !important;
+  }
+
+  [data-one]
+    .cards.cards
+    [data-card]:is([data-card="new"], [data-card="follow_ups"])
+    > span:first-child {
+    color: var(--sx-tone-calls) !important;
+  }
+
+  [data-one]
+    .cards.cards
+    [data-card][data-card="follow_ups"]
+    > span:first-child {
+    color: var(--sx-tone-action) !important;
+  }
+
+  [data-one]
+    .cards.cards
+    [data-card][data-card="interested"]
+    > span:first-child {
+    color: var(--sx-tone-good) !important;
+  }
+
+  [data-one] .cards.cards [data-card] [data-icon] svg {
+    width: 20px;
+    height: 20px;
+    stroke-width: 1.75;
+  }
+
+  [data-one] .cards.cards [data-card] strong {
+    align-self: center;
+    min-height: 0;
+    margin: 0;
+    font-size: var(--sx-text-2xl);
+    font-weight: 750;
+    line-height: var(--sx-leading-36);
+    letter-spacing: -0.02em;
+  }
+
+  [data-one] .cards.cards [data-card] strong[data-zero] {
+    color: var(--sx-muted);
+  }
+
+  [data-one] .cards.cards [data-card] strong[aria-busy] {
+    width: 40px;
+    height: 28px;
+    margin-block: 4px;
+  }
+
+  [data-one] .cards.cards [data-card] > span:nth-child(2) {
+    margin: 0;
+    color: var(--sx-ink-2);
+    font-size: min(var(--sx-text-sm), 12.5cqi);
+    font-weight: 500;
+    line-height: var(--sx-leading-20);
+    text-wrap: balance;
+  }
+
+  /* What a card opens is in its name; the caption stays for a screen reader. */
+  [data-one] .cards.cards [data-card] > span:nth-child(4) {
+    position: absolute;
+    display: block;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  [data-one] .cards.cards [data-card] :is([data-go], [data-marks]) {
+    display: none;
+  }
+
+  [data-one] .cards.cards [data-card] > [data-flag] {
+    display: block;
+    grid-area: f;
+    align-self: center;
+    color: var(--sx-tone-action);
+    font-size: var(--sx-text-xs);
+    font-weight: 500;
+    line-height: var(--sx-leading-16);
+  }
+
+  /* Next action: the page's one strong place. */
+  [data-one] .next.next {
+    padding: 16px;
+    border: var(--one-edge) !important;
+    outline: none;
+    border-radius: var(--sx-tile-radius) !important;
+    background: var(--one-light), var(--one-plate) !important;
+    box-shadow: var(--one-depth);
+  }
+
+  [data-one] .nextHead {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 12px;
+  }
+
+  [data-one] :is(.nextHead h2, .pendingHead h2) {
+    font-size: var(--sx-text-md);
+    font-weight: 650;
+    line-height: var(--sx-leading-24);
+    letter-spacing: 0;
+  }
+
+  [data-one] :is(.nextBadge, .nextHead > .chip) {
+    display: none;
+  }
+
+  [data-one] .nextCame {
+    display: block;
+    color: var(--sx-muted);
+    font-size: var(--sx-text-xs);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    line-height: var(--sx-leading-16);
+    white-space: nowrap;
+  }
+
+  /* What is late in the folded Work queue, beside See all. */
+  [data-one] .headEnd {
+    display: inline-flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  [data-one] .lateLink {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 44px;
+    color: var(--sx-tone-action);
+    font-size: var(--sx-text-sm);
+    font-weight: 500;
+    line-height: var(--sx-leading-20);
+    white-space: nowrap;
+  }
+
+  [data-one] .next[data-lead] {
+    grid-template-columns: 40px minmax(0, 1fr);
+  }
+
+  [data-one] .next[data-lead] > .nextFace {
+    width: 40px;
+    height: 40px;
+    background: var(--sx-fill-strong);
+    box-shadow: none;
+    color: var(--sx-ink-2);
+    font-size: var(--sx-text-sm);
+    font-weight: 650;
+    letter-spacing: 0;
+  }
+
+  [data-one] .next[data-lead] > .nextName {
+    margin-left: -6px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+  }
+
+  [data-one] .next[data-lead] > .nextMeta {
+    margin: 0;
+  }
+
+  [data-one] .next[data-lead] > :last-child {
+    font-weight: 650;
+  }
+
+  [data-one] .next[data-lead="wait"] > .nextName {
+    height: 20px;
+    margin-block: 4px;
+  }
+
+  [data-one] .next[data-lead="wait"] > .nextWhy {
+    height: 12px;
+    margin: 3px 0 2px;
+  }
+
+  /* Caught up: one small sign, the words, the way on. */
+  [data-one] .nextArt {
+    width: 32px;
+    height: 32px;
+    margin-bottom: 4px;
+    background: none;
+    box-shadow: none;
+    color: var(--sx-tone-good);
+  }
+
+  [data-one] .nextArt > i {
+    display: none;
+  }
+
+  [data-one] .nextArt > svg {
+    animation: none;
+  }
+
+  [data-one] .next .tonal {
+    min-height: 48px;
+    background: var(--sx-fill);
+    color: var(--sx-ink);
+    font-weight: 500;
+  }
+
+  /* A call still waiting for its answer. */
+  [data-one] .pending {
+    border: var(--one-edge) !important;
+    outline: none;
+    border-radius: var(--sx-tile-radius) !important;
+    background: var(--one-plate) !important;
+    box-shadow: var(--one-depth);
+  }
+
+  [data-one] .pendingDo {
+    color: var(--one-chosen-ink);
+  }
+
+  /* Rows lie on the plate; a hairline parts them, from the words on. */
+  [data-one] .listRow {
+    margin: 0 !important;
+    border-radius: 0;
+  }
+
+  [data-one] .listRow > div,
+  [data-one] .listRow[data-late="true"] > div {
+    min-height: 64px;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  [data-one] .listRow + .listRow::before {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 56px;
+    z-index: 1;
+    height: 0.5px;
+    background: var(--sx-hairline);
+    content: "";
+  }
+
+  /* What slides over the swipe's two sides is solid. */
+  [data-one]
+    .swipeRow.swipeRow.swipeRow:is([data-swipe="right"], [data-swipe="left"])
+    .swipeFace {
+    background: var(--one-solid);
+  }
+
+  [data-one] .rowsWait {
+    gap: 0;
+    margin: 0;
+  }
+
+  [data-one] .rowsWait > li {
+    grid-template-rows: 16px 12px;
+    gap: 8px 12px;
+    height: 64px;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  [data-one] .rowsWait i:nth-child(5) {
+    display: none;
+  }
+
+  [data-one] .seeAll > svg {
+    display: none;
+  }
+
+  [data-one] .seeAll {
+    color: var(--one-chosen-ink);
+    font-weight: 500;
+  }
+
+  [data-one] .listQuiet {
+    padding: 8px 0 0;
+  }
+
+  /* Nothing here: one line on the plate, its next step at the right. */
+  [data-one] .allClear.allClear[data-clear-tile] {
+    min-height: 56px;
+    margin: 0;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  [data-one] .allClear.allClear[data-clear-tile] .clearArt {
+    width: 20px;
+    height: 20px;
+    background: none;
+    color: var(--sx-tone-good);
+  }
+
+  [data-one] .allClear.allClear:has(b[data-late]) .clearArt {
+    color: var(--sx-tone-action);
+  }
+
+  [data-one] .clearWords b,
+  [data-one] .clearWords b[data-late] {
+    color: var(--sx-ink);
+    font-size: var(--sx-text-md);
+    font-weight: 650;
+    line-height: var(--sx-leading-24);
+  }
+
+  [data-one] .clearWords small {
+    font-weight: 500;
+  }
+
+  [data-one] .allClear.allClear[data-clear-tile] > a {
+    min-height: 44px;
+    padding: 0;
+    background: none;
+    color: var(--one-chosen-ink);
+    font-weight: 500;
+  }
+
+  [data-one] .doneAndFace {
+    gap: 12px;
+  }
+
+  /* An owner's own tasks and follow-ups on the team's Home. */
+  [data-one] .homeCard[data-look="list"] {
+    gap: 4px;
+    padding: 16px 16px 8px;
+    border: var(--one-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--one-plate);
+    box-shadow: var(--one-depth);
+  }
+
+  [data-one] .listHead {
+    align-items: baseline;
+    gap: 8px;
+    min-height: 24px;
+    padding: 0;
+  }
+
+  [data-one] .listBadge {
+    display: none;
+  }
+
+  [data-one] .listHead > .listTitle {
+    display: flex;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 8px;
+  }
+
+  [data-one] .listTitle h2 {
+    font-weight: 650;
+    letter-spacing: 0;
+  }
+
+  [data-one] .headPill,
+  [data-one] .headPill[data-tone] {
+    padding: 0;
+    background: none;
+    color: var(--sx-muted);
+    font-weight: 500;
+    filter: none;
+  }
+
+  [data-one] .headPill[data-tone="late"] {
+    color: var(--sx-tone-action);
+  }
+
+  [data-one] .listHead > .seeAll {
+    margin-block: -12px;
+    margin-left: auto;
+  }
+
+  [data-one] .homeCard[data-look="list"] .cardRows {
+    gap: 0;
+  }
+
+  [data-one] .homeCard[data-look="list"] .cardRow,
+  [data-one] .homeCard[data-look="list"] .cardRow .swipeFace {
+    border-radius: 0;
+  }
+
+  [data-one] .homeCard[data-look="list"] .cardRow .swipeFace {
+    gap: 12px;
+    padding: 10px 0;
+    background: none;
+  }
+
+  [data-one] .homeCard[data-look="list"] .cardRow + .cardRow::before,
+  [data-one] .homeCard > .nothingMine::before {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 52px;
+    z-index: 1;
+    height: 0.5px;
+    background: var(--sx-hairline);
+    content: "";
+  }
+
+  [data-one] .homeCard[data-look="list"] .followFace {
+    width: 40px;
+    height: 40px;
+    background: var(--sx-fill-strong);
+    box-shadow: none;
+    color: var(--sx-ink-2);
+    font-size: var(--sx-text-sm);
+    font-weight: 650;
+  }
+
+  [data-one] .homeCard[data-look="list"] .cardText strong {
+    font-size: var(--sx-text-md);
+    font-weight: 650;
+    line-height: var(--sx-leading-24);
+  }
+
+  /* What it is for is the row's one line; the stage is on the lead. */
+  [data-one] .cardText:has(> .followWhy) > .followStage {
+    display: none;
+  }
+
+  /* The words say it; the mark carries its own inline display. */
+  [data-one] .cardText > .followStage > [data-stage-mark] {
+    display: none !important;
+  }
+
+  [data-one] .cardText > .followWhy,
+  [data-one] .cardText > .followStage {
+    font-weight: 500;
+  }
+
+  [data-one] .homeCard .whenStack,
+  [data-one] .homeCard .whenStack * {
+    color: var(--sx-ink-2);
+    font-size: var(--sx-text-xs);
+    font-weight: 500;
+    line-height: var(--sx-leading-16);
+  }
+
+  [data-one] .homeCard[data-look="list"] .followCall {
+    width: 44px;
+    height: 44px;
+    background: var(--sx-fill);
+    color: var(--one-chosen-ink);
+  }
+
+  [data-one] .followCall svg {
+    width: 20px;
+    height: 20px;
+    stroke-width: 1.75;
+  }
+
+  [data-one] .nothingMine {
+    padding: 4px 16px;
+    border: var(--one-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--one-plate);
+    box-shadow: var(--one-depth);
+  }
+
+  [data-one] .homeCard > .nothingMine {
+    position: relative;
+    min-height: 56px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  [data-one] .homeCard > .nothingMine::before {
+    left: 32px;
+  }
+
+  [data-one] .nothingMine > a {
+    gap: 12px;
+    color: var(--sx-ink-2);
+    font-weight: 500;
+  }
+
+  [data-one] .nothingMine > a > svg {
+    width: 20px;
+    height: 20px;
+    color: var(--sx-ink-3);
+    stroke-width: 1.75;
+  }
+
+  [data-one] .nothingMine > button {
+    padding: 0 0 0 12px;
+    background: none;
+    color: var(--one-chosen-ink);
+    font-weight: 500;
+  }
+
+  [data-one] .nothingMine > button > svg {
+    display: none;
+  }
+}
+
 /* A WebView without color-mix() (Chrome before 111) drops the whole colour it
    stands in: what carries white words keeps its fill. */
 @supports not (color: color-mix(in oklab, red, blue)) {
@@ -3180,7 +3784,7 @@ a.nextName:active::after,
   .next button[class*="capsule"],
   .homeBand a[class*="capsule"],
   .homeBand button[class*="capsule"] {
-    background: var(--lx-home-primary) !important;
+    background: var(--one-main, var(--lx-home-primary)) !important;
   }
 
   .sideBadge {

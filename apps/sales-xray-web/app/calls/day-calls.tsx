@@ -17,7 +17,7 @@ import { handOverLead } from "../leads/lead-handoff";
 import type { ActivityItem, LeadEvent } from "../leads/leads-client";
 import {
   avatarTone,
-  CallLengthDial,
+  durationWords,
   firstName,
   initials,
   SlideText,
@@ -281,7 +281,9 @@ export function DayCallRows({ items, answers, theirs, label }: DayRowsProps) {
               ) : null}
               <span className={list.srOnly}>{row.line}</span>
               {seconds ? (
-                <CallLengthDial seconds={seconds} />
+                <span className={list.rowLength} aria-hidden="true">
+                  {durationWords(seconds)}
+                </span>
               ) : (
                 <span className={styles.noTalk} aria-hidden="true">
                   <PhoneOff size={18} strokeWidth={2} />

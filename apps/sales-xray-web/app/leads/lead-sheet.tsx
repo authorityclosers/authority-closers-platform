@@ -134,6 +134,7 @@ function cheer() {
 import { useFlow } from "../telemetry-flows";
 import { CallFacts } from "../call-engine/call-facts";
 import { Avatar, Badge, Button, Empty, Field } from "../ui/kit";
+import { look, one } from "../ui/one/one";
 import {
   leadLink,
   addNote,
@@ -329,6 +330,14 @@ import { CallDoor } from "./call-door";
 import { CallThings } from "./call-things";
 import type { Commitment } from "../call-engine/call-data-client";
 import { MissReasons, NextTry } from "./not-connected";
+import { PriceAsk } from "./price-ask";
+import { PriceLine, PriceSheet, usePriceHeard } from "./price-line";
+import {
+  NO_PRICE,
+  priceOf,
+  recordingAsked,
+  type PriceDraft,
+} from "./price-talk";
 import { headerSource, sourceKind, SourceMark } from "./source-mark";
 import { mainPath, StageStepper } from "./stage-stepper";
 import { wallClock } from "./zone-clock";
@@ -1037,6 +1046,14 @@ function keptPicks(
   };
 }
 
+/** "Did a price come up?" as it was left on this call, or null. */
+function keptPrice(found: AnswerPicks | null): PriceDraft | null {
+  const said = found?.priceSaid;
+  return said === "none" || said === "budget" || said === "quoted"
+    ? { said, text: found?.priceText ?? "" }
+    : null;
+}
+
 /**
  * Where a saved answer put the lead and when its next call is, with Undo while
  * the server allows it: right after Save, or once an answer kept on this phone
@@ -1319,6 +1336,15 @@ export function CallOutcome({
   const [interestOther, setInterestOther] = useState(
     restored?.interestOther ?? false,
   );
+  // "Did a price come up?" (24 Dec 2026): only where the server keeps it.
+  const [price, setPrice] = useState<PriceDraft>(
+    () => keptPrice(restored) ?? NO_PRICE,
+  );
+  // An amount this call's report heard already: offered, never filled in.
+  const priceHeard = usePriceHeard(
+    detail.lead.lead_id,
+    detail.takes_price ? recordingAsked(detail.events, heard?.appCallId) : null,
+  );
   // Null while they are read the first time: the pills' room is kept then, so
   // nothing below moves when they come.
   const [interests, setInterests] = useState<string[] | null>(() =>
@@ -1515,6 +1541,8 @@ export function CallOutcome({
           note,
           interest,
           interestOther,
+          priceSaid: price.said,
+          priceText: price.text,
           leadStage,
           leadStep,
         },
@@ -1549,6 +1577,7 @@ export function CallOutcome({
     note,
     interest,
     interestOther,
+    price,
     leadStage,
     leadStep,
   ]);
@@ -1603,6 +1632,8 @@ export function CallOutcome({
       if (found.interest !== undefined) setInterest(found.interest);
       if (found.interestOther !== undefined)
         setInterestOther(found.interestOther);
+      const foundPrice = keptPrice(found);
+      if (foundPrice) setPrice(foundPrice);
       if (found.note && !readDraft(draftKey)) setNoteState(found.note);
     };
     window.addEventListener(ANSWER_STATE_EVENT, take);
@@ -2069,6 +2100,11 @@ export function CallOutcome({
             interest?.trim() &&
             interest.trim() !== (current.lead.interest ?? "")
               ? interest.trim()
+              : undefined,
+          // A Won deal says its amount instead.
+          price:
+            detail.takes_price && talk === "talked" && stage !== "won"
+              ? (priceOf(price) ?? undefined)
               : undefined,
         },
       );
@@ -2750,9 +2786,14 @@ export function CallOutcome({
               }}
             />
           )}
+          {/* Under the next call's times, which stay as they are. */}
+          {detail.takes_price && stage !== "won" ? (
+            <PriceAsk value={price} heard={priceHeard} onChange={setPrice} />
+          ) : null}
           {/* The wrap-up asks only what Save needs: an optional deal value
               waits for the lead's stage sheet (v1.93, board 1 option B). */}
-          {(stage === "interested" && !wrapUp) || stage === "won" ? (
+          {(stage === "interested" && !wrapUp && !detail.takes_price) ||
+          stage === "won" ? (
             <Field
               label={
                 stage === "won" ? "Deal amount (₹)" : "Deal value (₹, optional)"
@@ -2913,7 +2954,7 @@ export function LogThis({
         onClick={onOpen}
       >
         <NotebookPen size={16} aria-hidden="true" />
-        Log a call
+        <span className={page.dockWords}>Log a call</span>
       </button>
     </p>
   );
@@ -3631,6 +3672,36 @@ export function historyDisc(event: LeadEvent): {
   }
 }
 
+/** Why the lead went to this person. A phone shows it at a tap on the line,
+ *  the time staying in sight; wider screens show it at once. */
+function WhyPicked({ words }: { words: string }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <>
+      <button
+        type="button"
+        className={page.tlWhy}
+        aria-expanded={open}
+        aria-controls={id}
+        aria-label="Why this person"
+        data-sx-feature="lead_history_why_picked"
+        onClick={() => setOpen((shown) => !shown)}
+      >
+        <ChevronDown size={16} aria-hidden="true" />
+      </button>
+      <span
+        id={id}
+        className={page.tlDetail}
+        data-why=""
+        data-open={open ? "" : undefined}
+      >
+        {words}
+      </span>
+    </>
+  );
+}
+
 /**
  * The lead's call history (lead page P5, spec §3): today's history in one
  * column, newest first, each event a tinted disc on a 2 dp line, its title
@@ -3851,6 +3922,9 @@ export function History({
           const words = event.private
             ? "Only you see this call. It isn't counted."
             : text.detail;
+          const picked =
+            (event.kind === "assigned" || event.kind === "reassigned") &&
+            /\bPicked automatically\b/.test(words ?? "");
           return (
             <Fragment key={`${event.at}-${index}`}>
               {header}
@@ -3891,7 +3965,9 @@ export function History({
                   </span>
                   {/* The time keeps a line of its own: long words are cut
                       after two lines, and it went with them. */}
-                  {words ? (
+                  {words && picked ? (
+                    <WhyPicked words={words} />
+                  ) : words ? (
                     <span className={page.tlDetail}>{words}</span>
                   ) : null}
                   <span className={page.tlDetail}>
@@ -5491,11 +5567,14 @@ export function LeadCard({
   const [staging, setStaging] = useState(false);
   // Notes in a sheet (lead page P5): the Note action and the latest note open it.
   const [noting, setNoting] = useState(false);
+  // The price that came up (price-line.tsx), corrected or added in a sheet.
+  const [pricing, setPricing] = useState(false);
   // The Call bar steps aside while a form or sheet is open over the lead (phone QA,
   // 1 Nov 2026, ph2-32: Cancel in Edit sat under it, and a tap dialled).
   const formOpen =
     editing ||
     noting ||
+    pricing ||
     reminding ||
     tasking ||
     asking ||
@@ -5632,6 +5711,8 @@ export function LeadCard({
   const missing = EDITABLE.filter(
     (key) => !valueOf(key).trim() && key !== editKey,
   );
+  const canPrice =
+    !!detail.takes_price && !detail.price && detail.lead.stage !== "won";
   const shownRows =
     editKey && !keyed.some((row) => row.key === editKey)
       ? [...keyed, { key: editKey, label: FIELD_LABELS[editKey], value: "" }]
@@ -5820,6 +5901,10 @@ export function LeadCard({
     >
       <CalendarClock size={16} aria-hidden="true" />
       {followWords}
+      {/* With no day yet a phone asks for one. */}
+      {lead.next_action_at ? null : (
+        <span className={page.followAsk}>Set a follow-up</span>
+      )}
       {followNote}
     </button>
   ) : lead.next_action_at ? (
@@ -6015,7 +6100,7 @@ export function LeadCard({
     ) : null;
 
   return (
-    <div className={`${styles.card} ${page.stack}`}>
+    <div {...one(`${styles.card} ${page.stack}`)}>
       <MergedInto detail={detail} />
       {/* One header row (owner, #29, 26 Oct 2026: the avatar floated beside
           a four-line subtitle, the × sat alone in its corner and the lead's
@@ -6085,7 +6170,19 @@ export function LeadCard({
                       />
                     </span>
                     <span className={page.ownerWord}>Owner: </span>
-                    {isMine ? "You" : lead.owner_name}
+                    {isMine ? (
+                      "You"
+                    ) : (
+                      <span>
+                        {displayFirst(lead.owner_name)}
+                        {/* The whole name is under People on a phone. */}
+                        <span className={page.ownerRest}>
+                          {lead.owner_name
+                            .trim()
+                            .slice(displayFirst(lead.owner_name).length)}
+                        </span>
+                      </span>
+                    )}
                   </p>
                 ) : null}
                 <MaybeSame detail={detail} />
@@ -6094,6 +6191,11 @@ export function LeadCard({
             {/* What they want, then the one next step; the tags when there
                 are any (Tag itself is among the details). */}
             <LeadWants wants={wants} />
+            <PriceLine
+              detail={detail}
+              me={me?.person_id}
+              onOpen={() => setPricing(true)}
+            />
             <div className={page.followRow}>
               {followLine}
               {onThings ? <CallDoor things={things} onOpen={onThings} /> : null}
@@ -6104,7 +6206,12 @@ export function LeadCard({
         {/* The outreach counter (v1.95): how often we reached them, and
             whether a message may go now; See all opens every one. */}
         {contactShown?.words ? (
-          <div className={page.outreachRow}>
+          <div
+            className={page.outreachRow}
+            // On a phone it stands here only when nobody may write or call
+            // now; else See all is in the Conversation's head.
+            data-stops={contactShown.verdict === "block" ? "" : undefined}
+          >
             <OutreachLine
               tight
               guard={contactShown}
@@ -6670,339 +6777,379 @@ export function LeadCard({
           us follow, then the chats themselves, then about the lead, then the
           Timeline. The owner's review, 17 Nov 2026: Call history and Timeline
           stay two sections ("don vegallyaac gossttii"). */}
-      <div className={now.group}>
-        <Fold
-          title="Conversation"
-          hint={tries}
-          icon={<MessagesSquare size={18} />}
-          feature="lead_fold_conversation"
-          {...fold("talk")}
-        >
-          <History
-            events={detail.events}
-            me={me?.person_id}
-            mine={isMine ? lead.owner_name : null}
-            onChanged={onChanged}
-            leadId={lead.lead_id}
-            onTouches={() => setTouching(true)}
-            chats={chats}
-            focusAt={focusAt}
-            upcoming={
-              lead.next_action_at &&
-              !closed &&
-              !lateFollowUp(lead.next_action_at)
-                ? {
-                    at: lead.next_action_at,
-                    note: detail.next_action_note
-                      ? onLeadPage(detail.next_action_note, lead.name)
-                      : null,
-                  }
-                : null
+      {/* On a phone everything from here down is one plate of rows. */}
+      <div className={now.rest}>
+        <div className={now.group}>
+          <Fold
+            title="Conversation"
+            hint={tries}
+            aside={
+              contactShown?.words ? (
+                <button
+                  type="button"
+                  className={look.link}
+                  data-sx-feature="lead_fold_touches_open"
+                  aria-label="All calls and messages with this lead"
+                  onClick={() => setTouching(true)}
+                >
+                  See all
+                </button>
+              ) : null
             }
-            onGenerate={recording && !recordingNow ? toRecording : undefined}
-            shown={3}
-          />
-          {latestNote ? (
-            <button
-              type="button"
-              className={`${page.noteCard} ${now.note}`}
-              aria-haspopup="dialog"
-              onClick={() => setNoting(true)}
-            >
-              {noteTold ? (
-                <span className={now.allNotes}>All notes</span>
-              ) : (
-                <>
-                  <span className={page.cardTitle}>Latest note</span>
-                  <span className={page.noteText}>{latestNote.note}</span>
-                  <span className={page.noteBy}>
-                    {[
-                      isOwn(latestNote, me?.person_id)
-                        ? "You"
-                        : latestNote.actor_name,
-                      ago(latestNote.at),
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </span>
-                </>
-              )}
-            </button>
-          ) : null}
-        </Fold>
-      </div>
-      <Picker open={noting} onClose={() => setNoting(false)} title="Notes">
-        <NotesSection
-          detail={detail}
-          me={me?.person_id}
-          onSaved={onChanged}
-          all
-        />
-      </Picker>
-      {recordingNow ? null : recording}
-      {/* Owner, 19 Oct: every call becomes data. What the calls told us,
-          and the few things the engine is unsure of, asked one at a time. */}
-      <CallFacts detail={detail} onChanged={onChanged} />
-      {detail.call_mode === "simulated" && detail.can_edit ? (
-        <SimulatedCall detail={detail} onDone={onChanged} onBusy={setTesting} />
-      ) : null}
-
-      <WhatsAppThread
-        leadId={lead.lead_id}
-        name={lead.name}
-        manager={detail.can_assign}
-        canSend={detail.can_edit}
-        shared={{ chat: conversations.wa }}
-        onChanged={() =>
-          void readLead(lead.lead_id).then(onChanged, () => undefined)
-        }
-      />
-      <SocialThread
-        leadId={lead.lead_id}
-        canSend={detail.can_edit}
-        shared={{ chat: conversations.social }}
-      />
-
-      {detail.can_edit ? (
-        <LeadEmail key={lead.lead_id} leadId={lead.lead_id} />
-      ) : null}
-      <div className={now.group}>
-        <Fold
-          title="Details"
-          hint={
-            detail.phone ? displayPhone(detail.phone) : (detail.email ?? null)
-          }
-          icon={<ListTree size={18} />}
-          feature="lead_fold_details"
-          sectionRef={detailsPanel}
-          {...fold("details")}
-        >
-          {shownRows.length ? (
-            <dl className={styles.detailRows}>
-              {shownRows.map((row) => {
-                const key = detail.can_edit ? row.key : null;
-                const open = key !== null && key === editKey;
-                return (
-                  <div
-                    key={row.label}
-                    data-edit-key={key ?? undefined}
-                    data-editable={key ? "" : undefined}
-                    data-editing={open ? "" : undefined}
-                    data-saved={key && key === savedKey ? "" : undefined}
-                    onClick={
-                      key && !open
-                        ? (event) => {
-                            // A number or address still calls or writes.
-                            if ((event.target as Element).closest("a")) return;
-                            // A tap anywhere on the Phone (or Email) row calls
-                            // (or writes), as Call does; its pencil edits
-                            // (owner, live bench, 12 Dec 2026).
-                            const link =
-                              event.currentTarget.querySelector<HTMLAnchorElement>(
-                                "dd a",
-                              );
-                            if (link) {
-                              haptic("tap");
-                              link.click();
-                              return;
-                            }
-                            startEdit(key);
-                          }
-                        : undefined
+            icon={<MessagesSquare size={18} />}
+            feature="lead_fold_conversation"
+            {...fold("talk")}
+          >
+            <History
+              events={detail.events}
+              me={me?.person_id}
+              mine={isMine ? lead.owner_name : null}
+              onChanged={onChanged}
+              leadId={lead.lead_id}
+              onTouches={() => setTouching(true)}
+              chats={chats}
+              focusAt={focusAt}
+              upcoming={
+                lead.next_action_at &&
+                !closed &&
+                !lateFollowUp(lead.next_action_at)
+                  ? {
+                      at: lead.next_action_at,
+                      note: detail.next_action_note
+                        ? onLeadPage(detail.next_action_note, lead.name)
+                        : null,
                     }
-                  >
-                    <dt>{row.label}</dt>
-                    <dd>
-                      {open ? (
-                        <input
-                          value={draft}
-                          aria-label={row.label}
-                          maxLength={
-                            key === "email" ? 320 : key === "phone" ? 40 : 200
-                          }
-                          inputMode={
-                            key === "phone"
-                              ? "tel"
-                              : key === "email"
-                                ? "email"
-                                : undefined
-                          }
-                          enterKeyHint="done"
-                          autoComplete="off"
-                          placeholder={`Add ${row.label.toLowerCase()}`}
-                          onChange={(event) => setDraft(event.target.value)}
-                          onKeyDown={(event) => {
-                            if (event.key === "Enter") {
-                              event.preventDefault();
-                              void saveRow();
+                  : null
+              }
+              onGenerate={recording && !recordingNow ? toRecording : undefined}
+              shown={3}
+            />
+            {latestNote ? (
+              <button
+                type="button"
+                className={`${page.noteCard} ${now.note}`}
+                aria-haspopup="dialog"
+                onClick={() => setNoting(true)}
+              >
+                {noteTold ? (
+                  <span className={now.allNotes}>All notes</span>
+                ) : (
+                  <>
+                    <span className={page.cardTitle}>Latest note</span>
+                    <span className={page.noteText}>{latestNote.note}</span>
+                    <span className={page.noteBy}>
+                      {[
+                        isOwn(latestNote, me?.person_id)
+                          ? "You"
+                          : latestNote.actor_name,
+                        ago(latestNote.at),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  </>
+                )}
+              </button>
+            ) : null}
+          </Fold>
+        </div>
+        <Picker open={noting} onClose={() => setNoting(false)} title="Notes">
+          <NotesSection
+            detail={detail}
+            me={me?.person_id}
+            onSaved={onChanged}
+            all
+          />
+        </Picker>
+        {pricing ? (
+          <PriceSheet
+            detail={detail}
+            onClose={() => setPricing(false)}
+            onSaved={onChanged}
+          />
+        ) : null}
+        {recordingNow ? null : recording}
+        {/* Owner, 19 Oct: every call becomes data. What the calls told us,
+          and the few things the engine is unsure of, asked one at a time. */}
+        <CallFacts detail={detail} onChanged={onChanged} />
+        {detail.call_mode === "simulated" && detail.can_edit ? (
+          <SimulatedCall
+            detail={detail}
+            onDone={onChanged}
+            onBusy={setTesting}
+          />
+        ) : null}
+
+        <WhatsAppThread
+          leadId={lead.lead_id}
+          name={lead.name}
+          manager={detail.can_assign}
+          canSend={detail.can_edit}
+          shared={{ chat: conversations.wa }}
+          onChanged={() =>
+            void readLead(lead.lead_id).then(onChanged, () => undefined)
+          }
+        />
+        <SocialThread
+          leadId={lead.lead_id}
+          canSend={detail.can_edit}
+          shared={{ chat: conversations.social }}
+        />
+
+        {detail.can_edit ? (
+          <LeadEmail key={lead.lead_id} leadId={lead.lead_id} />
+        ) : null}
+        <div className={now.group}>
+          <Fold
+            title="Details"
+            hint={
+              detail.phone ? displayPhone(detail.phone) : (detail.email ?? null)
+            }
+            icon={<ListTree size={18} />}
+            feature="lead_fold_details"
+            sectionRef={detailsPanel}
+            {...fold("details")}
+          >
+            {shownRows.length ? (
+              <dl className={styles.detailRows}>
+                {shownRows.map((row) => {
+                  const key = detail.can_edit ? row.key : null;
+                  const open = key !== null && key === editKey;
+                  return (
+                    <div
+                      key={row.label}
+                      data-edit-key={key ?? undefined}
+                      data-editable={key ? "" : undefined}
+                      data-editing={open ? "" : undefined}
+                      data-saved={key && key === savedKey ? "" : undefined}
+                      onClick={
+                        key && !open
+                          ? (event) => {
+                              // A number or address still calls or writes.
+                              if ((event.target as Element).closest("a"))
+                                return;
+                              // A tap anywhere on the Phone (or Email) row calls
+                              // (or writes), as Call does; its pencil edits
+                              // (owner, live bench, 12 Dec 2026).
+                              const link =
+                                event.currentTarget.querySelector<HTMLAnchorElement>(
+                                  "dd a",
+                                );
+                              if (link) {
+                                haptic("tap");
+                                link.click();
+                                return;
+                              }
+                              startEdit(key);
                             }
-                            if (event.key === "Escape") setEditKey(null);
-                          }}
-                        />
-                      ) : (
-                        row.value
-                      )}
-                    </dd>
-                    {open ? (
-                      <span className={styles.rowActs}>
+                          : undefined
+                      }
+                    >
+                      <dt>{row.label}</dt>
+                      <dd>
+                        {open ? (
+                          <input
+                            value={draft}
+                            aria-label={row.label}
+                            maxLength={
+                              key === "email" ? 320 : key === "phone" ? 40 : 200
+                            }
+                            inputMode={
+                              key === "phone"
+                                ? "tel"
+                                : key === "email"
+                                  ? "email"
+                                  : undefined
+                            }
+                            enterKeyHint="done"
+                            autoComplete="off"
+                            placeholder={`Add ${row.label.toLowerCase()}`}
+                            onChange={(event) => setDraft(event.target.value)}
+                            onKeyDown={(event) => {
+                              if (event.key === "Enter") {
+                                event.preventDefault();
+                                void saveRow();
+                              }
+                              if (event.key === "Escape") setEditKey(null);
+                            }}
+                          />
+                        ) : (
+                          row.value
+                        )}
+                      </dd>
+                      {open ? (
+                        <span className={styles.rowActs}>
+                          <button
+                            type="button"
+                            className={styles.rowEdit}
+                            onClick={() => setEditKey(null)}
+                          >
+                            <X size={15} aria-hidden="true" />
+                            <span className={styles.srOnly}>Cancel</span>
+                          </button>
+                          <button
+                            type="button"
+                            className={styles.rowSave}
+                            disabled={savingRow}
+                            onClick={() => void saveRow()}
+                          >
+                            <Check size={15} aria-hidden="true" />
+                            <span className={styles.srOnly}>Save details</span>
+                          </button>
+                        </span>
+                      ) : key ? (
                         <button
                           type="button"
                           className={styles.rowEdit}
-                          onClick={() => setEditKey(null)}
+                          aria-label={`Edit ${row.label}`}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            startEdit(key);
+                          }}
                         >
-                          <X size={15} aria-hidden="true" />
-                          <span className={styles.srOnly}>Cancel</span>
+                          <Pencil size={14} aria-hidden="true" />
                         </button>
-                        <button
-                          type="button"
-                          className={styles.rowSave}
-                          disabled={savingRow}
-                          onClick={() => void saveRow()}
+                      ) : null}
+                      {open && (rowError || formGave(key)) ? (
+                        <p
+                          className={styles.rowNote}
+                          data-tone={rowError ? "bad" : undefined}
+                          role={rowError ? "alert" : undefined}
                         >
-                          <Check size={15} aria-hidden="true" />
-                          <span className={styles.srOnly}>Save details</span>
-                        </button>
-                      </span>
-                    ) : key ? (
-                      <button
-                        type="button"
-                        className={styles.rowEdit}
-                        aria-label={`Edit ${row.label}`}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          startEdit(key);
-                        }}
-                      >
-                        <Pencil size={14} aria-hidden="true" />
-                      </button>
-                    ) : null}
-                    {open && (rowError || formGave(key)) ? (
-                      <p
-                        className={styles.rowNote}
-                        data-tone={rowError ? "bad" : undefined}
-                        role={rowError ? "alert" : undefined}
-                      >
-                        <Info size={13} aria-hidden="true" />
-                        {rowError ??
-                          `Came in from the ${fromForm}. Change it only if it's wrong.`}
-                      </p>
-                    ) : null}
-                  </div>
-                );
-              })}
-            </dl>
-          ) : (
-            <p className={styles.hint}>No details yet.</p>
-          )}
-          {detail.can_edit && missing.length ? (
-            <p className={styles.addRow}>
-              <span>Add</span>
-              {missing.map((key) => (
-                <button
-                  key={key}
-                  type="button"
-                  className={styles.addChip}
-                  onClick={() => startEdit(key)}
-                >
-                  <Plus size={13} aria-hidden="true" />
-                  {FIELD_LABELS[key]}
-                </button>
-              ))}
+                          <Info size={13} aria-hidden="true" />
+                          {rowError ??
+                            `Came in from the ${fromForm}. Change it only if it's wrong.`}
+                        </p>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </dl>
+            ) : (
+              <p className={styles.hint}>No details yet.</p>
+            )}
+            {detail.can_edit && (missing.length || canPrice) ? (
+              <p className={styles.addRow}>
+                <span>Add</span>
+                {missing.map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    className={styles.addChip}
+                    onClick={() => startEdit(key)}
+                  >
+                    <Plus size={13} aria-hidden="true" />
+                    {FIELD_LABELS[key]}
+                  </button>
+                ))}
+                {canPrice ? (
+                  <button
+                    type="button"
+                    className={styles.addChip}
+                    aria-haspopup="dialog"
+                    data-sx-feature="lead_price_add"
+                    onClick={() => setPricing(true)}
+                  >
+                    <Plus size={13} aria-hidden="true" />
+                    Price
+                  </button>
+                ) : null}
+              </p>
+            ) : null}
+            {lead.tags?.length ? null : tagsLine}
+            <p className={now.link}>
+              <CopyLeadLink leadId={lead.lead_id} />
             </p>
-          ) : null}
-          {lead.tags?.length ? null : tagsLine}
-          <p className={now.link}>
-            <CopyLeadLink leadId={lead.lead_id} />
-          </p>
-          <LeadTimeline lead={lead} full={!!me?.can_manage} />
-        </Fold>
-        {answers.length ? (
-          <Fold
-            title={origin ? "From the chat" : "Form answers"}
-            count={answers.length}
-            icon={<ClipboardList size={18} />}
-            feature="lead_fold_answers"
-            {...fold("answers")}
-          >
-            <dl className={styles.detailRows}>
-              {answers.map((field, index) => (
-                <div key={`${field.label}-${index}`}>
-                  <dt>{field.label}</dt>
-                  <dd>
-                    {lead.source === "meta"
-                      ? formAnswer(field.value)
-                      : field.value}
-                  </dd>
-                </div>
-              ))}
-            </dl>
+            <LeadTimeline lead={lead} full={!!me?.can_manage} />
           </Fold>
-        ) : null}
-        <Fold
-          title="People"
-          hint={
-            !lead.owner_name
-              ? "Not assigned yet"
-              : isMine
-                ? "You"
-                : lead.owner_name
-          }
-          icon={<UsersRound size={18} />}
-          feature="lead_fold_people"
-          {...fold("people")}
-        >
-          {/* Owner, 18 Oct: "With X · 0 open leads (fewest)" and "Move to…" were
+          {answers.length ? (
+            <Fold
+              title={origin ? "From the chat" : "Form answers"}
+              count={answers.length}
+              icon={<ClipboardList size={18} />}
+              feature="lead_fold_answers"
+              {...fold("answers")}
+            >
+              <dl className={styles.detailRows}>
+                {answers.map((field, index) => (
+                  <div key={`${field.label}-${index}`}>
+                    <dt>{field.label}</dt>
+                    <dd>
+                      {lead.source === "meta"
+                        ? formAnswer(field.value)
+                        : field.value}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </Fold>
+          ) : null}
+          <Fold
+            title="People"
+            hint={
+              !lead.owner_name
+                ? "Not assigned yet"
+                : isMine
+                  ? "You"
+                  : lead.owner_name
+            }
+            icon={<UsersRound size={18} />}
+            feature="lead_fold_people"
+            {...fold("people")}
+          >
+            {/* Owner, 18 Oct: "With X · 0 open leads (fewest)" and "Move to…" were
           not intuitive. It says who has the lead, why, and offers Reassign:
           one compact row whose Reassign opens its own sheet (owner, #33,
           26 Oct 2026). */}
-          <section className={styles.ownerLine} aria-label="Owner">
-            <PersonAvatar
-              personId={lead.owner_person_id}
-              name={lead.owner_name ?? "No owner"}
-              photoUrl={lead.owner_photo_url}
-              size={32}
-            />
-            <span className={styles.ownerWords}>
-              <small>Assigned to</small>
-              <strong>
-                {!lead.owner_name
-                  ? "Not assigned yet"
-                  : isMine
-                    ? "You"
-                    : lead.owner_name}
-              </strong>
-            </span>
-            {detail.can_assign && detail.reps.length ? (
-              <button
-                type="button"
-                className={styles.ownerAction}
-                aria-haspopup="dialog"
-                onClick={() => setPicking(true)}
-              >
-                <Shuffle size={20} aria-hidden="true" />
-                {lead.owner_name ? "Reassign" : "Assign"}
-              </button>
-            ) : null}
-            {!detail.can_assign && detail.can_give ? (
-              <GiveLead detail={detail} onGiven={onChanged} />
-            ) : null}
-            <small className={styles.ownerNote}>
-              {inOneLine([
-                ownerNote(
-                  detail.owner_reason,
-                  isMine,
-                  !!lastGiven && isOwn(lastGiven, me?.person_id),
-                ),
-                // When the person sent it: an older enquiry came in on its own day.
-                firstContactWords(
-                  detail.first_call_minutes,
-                  ago(lead.received_at ?? lead.created_at),
-                  triesOf(detail) > 0,
-                ),
-              ])}
-            </small>
-          </section>
-        </Fold>
+            <section className={styles.ownerLine} aria-label="Owner">
+              <PersonAvatar
+                personId={lead.owner_person_id}
+                name={lead.owner_name ?? "No owner"}
+                photoUrl={lead.owner_photo_url}
+                size={32}
+              />
+              <span className={styles.ownerWords}>
+                <small>Assigned to</small>
+                <strong>
+                  {!lead.owner_name
+                    ? "Not assigned yet"
+                    : isMine
+                      ? "You"
+                      : lead.owner_name}
+                </strong>
+              </span>
+              {detail.can_assign && detail.reps.length ? (
+                <button
+                  type="button"
+                  className={styles.ownerAction}
+                  aria-haspopup="dialog"
+                  onClick={() => setPicking(true)}
+                >
+                  <Shuffle size={20} aria-hidden="true" />
+                  {lead.owner_name ? "Reassign" : "Assign"}
+                </button>
+              ) : null}
+              {!detail.can_assign && detail.can_give ? (
+                <GiveLead detail={detail} onGiven={onChanged} />
+              ) : null}
+              <small className={styles.ownerNote}>
+                {inOneLine([
+                  ownerNote(
+                    detail.owner_reason,
+                    isMine,
+                    !!lastGiven && isOwn(lastGiven, me?.person_id),
+                  ),
+                  // When the person sent it: an older enquiry came in on its own day.
+                  firstContactWords(
+                    detail.first_call_minutes,
+                    ago(lead.received_at ?? lead.created_at),
+                    triesOf(detail) > 0,
+                  ),
+                ])}
+              </small>
+            </section>
+          </Fold>
+        </div>
       </div>
       {detail.can_assign && detail.reps.length ? (
         <ReassignSheet
@@ -8062,7 +8209,7 @@ function PaneOrSheet({
         open={open}
         label={label}
         onClose={onClose}
-        footer={footer ? <div className={now.overFoot}>{footer}</div> : null}
+        footer={footer ? <div {...one(now.overFoot)}>{footer}</div> : null}
         settled={settled}
         className={styles.leadOverPage}
       >

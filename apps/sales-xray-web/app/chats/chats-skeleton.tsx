@@ -11,7 +11,8 @@ import { MessagesSquare } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { AcquisitionShell } from "../acquisition-shell";
-import { Skeleton, SkeletonRow } from "../ui/kit";
+import { SkeletonRow } from "../ui/kit";
+import { oneGreen } from "../ui/one/one";
 import { useWorkspaceAccess } from "../workspace-access";
 import styles from "./chats.module.css";
 import { InboxBarSkeleton } from "./inbox-phone";
@@ -32,7 +33,7 @@ export function ChatsFrame({
 }) {
   return (
     <div
-      className={styles.root}
+      {...oneGreen(styles.root)}
       data-open={open ? "thread" : "list"}
       data-panel={panel ? "open" : undefined}
     >
@@ -57,42 +58,28 @@ export function PickHint() {
       </span>
       <p className={styles.emptyTitle}>Pick a chat</p>
       <p className={styles.emptyText}>
-        WhatsApp, Messenger and Instagram, all in one place. Chats waiting for a
-        reply are at the top.
+        Your messages from WhatsApp, Messenger and Instagram open here.
       </p>
     </div>
   );
 }
 
 /**
- * Owners and admins sort chats by whose they are (Mine / Unassigned / All).
+ * Owners and admins see the team's chats and their own apart (Mine).
  * The session knows the role at the first paint, so that row is drawn from
  * the start instead of appearing later and pushing the list down
  * (orchestrator's pane pass, 20 Oct). Null while the session loads.
  */
-export function useManagesChats(): boolean | null {
+export function useManagesChats(
+  right: Parameters<typeof can>[1] = "leads.manage",
+): boolean | null {
   const access = useWorkspaceAccess();
   const tenantId = access?.context?.tenantId;
   if (!tenantId || !access?.workspaces) return null;
   const role = access.workspaces.find(
     (workspace) => workspace.tenant_id === tenantId,
   )?.role;
-  return can(role, "leads.manage");
-}
-
-/** The filter row as it stands (Liquid Glass polish, 22 Oct 2026): Name, whose
- * chats (managers), Waiting, and the channel, at their own sizes at 390 px. */
-export function FiltersSkeleton({ scopes = false }: { scopes?: boolean }) {
-  return (
-    <div className={styles.filters} aria-hidden="true">
-      <div className={styles.filterRow}>
-        <Skeleton width={81} height={36} radius="pill" />
-        {scopes ? <Skeleton width={143} height={34} radius="pill" /> : null}
-        <Skeleton width={102} height={36} radius="pill" />
-        <Skeleton width={125} height={34} radius="pill" />
-      </div>
-    </div>
-  );
+  return can(role, right);
 }
 
 /** Same rows, same heights: the list keeps its place while it loads. */
@@ -101,7 +88,7 @@ export function ThreadListSkeleton({ rows = 8 }: { rows?: number }) {
     <div className={styles.listBody} aria-hidden="true">
       {Array.from({ length: rows }, (_, index) => (
         <div key={index} className={styles.rowSkeleton}>
-          <SkeletonRow avatar={40} lines={3} />
+          <SkeletonRow avatar={44} lines={2} />
         </div>
       ))}
     </div>
@@ -114,7 +101,6 @@ export function ChatListSkeleton({ manages }: { manages: boolean }) {
   return (
     <>
       <InboxBarSkeleton manages={manages} none={none} />
-      <FiltersSkeleton scopes={manages} />
       {none ? null : <ThreadListSkeleton />}
     </>
   );

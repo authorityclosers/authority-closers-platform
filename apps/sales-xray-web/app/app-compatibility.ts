@@ -57,10 +57,3 @@ export function validConfig(value: unknown): value is AppConfig {
       (typeof config.message === "string" && config.message.length <= 280))
   );
 }
-export const REMIND_AFTER_MS = 3 * 24 * 60 * 60 * 1000;
-export function reminderHeld(until: string | null, now: number): boolean {
-  const value = Number(until);
-  return (
-    Number.isFinite(value) && value > now && value <= now + REMIND_AFTER_MS
-  );
-}

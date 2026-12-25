@@ -431,3 +431,60 @@ it("shows a task somebody gave you, and opens Tasks", async () => {
   await act(async () => rows()[0].click());
   expect(openEvent).toHaveBeenCalledExactlyOnceWith(given);
 });
+
+it("shows a chat AI left to a person, and opens that lead", async () => {
+  const left: UpdateNotification = {
+    ...event,
+    id: "fictional-chat",
+    kind: "ai_reply",
+    title: "Asha Menon needs you",
+    body: "They asked for a person.",
+    href: "/leads?lead=fictional",
+    urgent: true,
+  };
+  const openEvent = vi.fn().mockResolvedValue(undefined);
+  await act(async () =>
+    root.render(
+      <UpdatesBell
+        notifications={[left]}
+        unreadCount={1}
+        status="ready"
+        openNews={vi.fn()}
+        openEvent={openEvent}
+      />,
+    ),
+  );
+  await act(async () => trigger().click());
+  expect(rows()[0].textContent).toContain("Asha Menon needs you");
+  expect(rows()[0].querySelector("small")?.textContent).toBe(left.body);
+  await act(async () => rows()[0].click());
+  expect(openEvent).toHaveBeenCalledExactlyOnceWith(left);
+});
+
+it("shows WhatsApp's answer about a message, and opens the messages", async () => {
+  const answer: UpdateNotification = {
+    ...event,
+    id: "fictional-template",
+    kind: "whatsapp_template",
+    title: "WhatsApp approved “Welcome”",
+    body: "It is ready to send.",
+    href: "/settings/apps/whatsapp/templates",
+    urgent: false,
+  };
+  const openEvent = vi.fn().mockResolvedValue(undefined);
+  await act(async () =>
+    root.render(
+      <UpdatesBell
+        notifications={[answer]}
+        unreadCount={1}
+        status="ready"
+        openNews={vi.fn()}
+        openEvent={openEvent}
+      />,
+    ),
+  );
+  await act(async () => trigger().click());
+  expect(rows()[0].textContent).toContain("WhatsApp approved “Welcome”");
+  await act(async () => rows()[0].click());
+  expect(openEvent).toHaveBeenCalledExactlyOnceWith(answer);
+});

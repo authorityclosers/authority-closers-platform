@@ -3558,6 +3558,25 @@ span.homeName {
       inset 0 1px 0 color-mix(in oklab, white 24%, transparent);
   }
 
+  /* In dark, the bright green of the page's own main button (ui/one) under
+     its near-black ink; the deep one was a second, duller green beside it. */
+  :global(:root[data-theme="dark"]) .barAdd[data-float] {
+    color: var(--lx-on-teal);
+  }
+
+  :global(:root[data-theme="dark"]) .barAdd[data-float]::before {
+    background: linear-gradient(
+      180deg,
+      color-mix(in oklab, white 12%, var(--sx-tone-good)),
+      var(--sx-tone-good) 60%,
+      color-mix(in oklab, black 4%, var(--sx-tone-good))
+    );
+    box-shadow:
+      inset 0 1px 0 color-mix(in oklab, white 45%, transparent),
+      0 10px 22px -12px
+        color-mix(in oklab, var(--sx-tone-good) 60%, transparent);
+  }
+
   .barAdd[data-float] > svg {
     width: 24px;
     height: 24px;
@@ -4797,8 +4816,55 @@ body:has([data-lead-head]):not(:has([data-lead-page][data-left-behind]))
       background: var(--lx-home-primary);
     }
 
+    :global(:root[data-theme="dark"]) .barAdd[data-float]::before {
+      background: var(--sx-tone-good);
+    }
+
     .mobileBar::after {
       background: var(--lx-paper);
     }
+  }
+}
+
+/* The workspace sheet in the one language (25 Dec 2026): Settings is the last
+   row of the plate Create an organisation opens; alone, a plate of its own. */
+@media (max-width: 899.98px) {
+  .placeLinks {
+    border: var(--sx-tile-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--sx-tile-fill);
+  }
+
+  [data-sheet]:has(> button[data-sx-feature$="create_an_organisation"])
+    + .placeLinks {
+    margin-top: 0;
+    border-top: 0.5px solid var(--sx-hairline);
+    border-start-start-radius: 0;
+    border-start-end-radius: 0;
+  }
+
+  .placeLink {
+    grid-template-columns: 20px minmax(0, 1fr) 16px;
+    min-height: 56px;
+    padding: 0 16px;
+  }
+
+  .placeLink > svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .placeIcon {
+    width: 20px;
+    height: 20px;
+    border-radius: 0;
+    background: none;
+    color: var(--sx-ink-3);
+  }
+
+  .placeWords b {
+    font-size: var(--sx-text-md);
+    font-weight: 650;
+    line-height: var(--sx-leading-24);
   }
 }

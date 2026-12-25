@@ -24,6 +24,10 @@ export type AiSettings = {
   available: boolean;
   /** Paused for now: no drafts until Sales Xray resumes them. */
   paused?: boolean;
+  /** Auto: AI answers again when a person hasn't for this many minutes, in
+   *  working hours and outside them. An older server doesn't say. */
+  backIn?: number;
+  backOut?: number;
 };
 export type AiDraftStatus =
   | "queued"
@@ -40,6 +44,29 @@ export type AiDraft = {
   reason?: string | null;
   words: string;
 };
+/** Whose chat it is on a channel; "name" is the teammate who has it (none: you).
+ *  `who` answers the next message; `state` says how things stand now. */
+export type AiTurnState = {
+  who: "ai" | "person";
+  why?: string | null;
+  name?: string | null;
+  state?: "ai" | "person" | "waiting_for_person" | "quiet";
+  since?: string | null;
+  /** When AI answers what waits, unless a person does before. */
+  backAt?: string | null;
+  /** A person keeps it: AI never comes back by itself. */
+  keep?: boolean;
+  /** A teammate who types in this chat now. */
+  writing?: string | null;
+  waitingSince?: string | null;
+  /** The newest message that waits: every tap names the one it was shown for. */
+  newestId?: string | null;
+  count?: number;
+};
+/** The answer that stands ready for the newest message; `byAi` false: a plain line. */
+export type AiReady = { messageId: string; text: string; byAi: boolean };
+/** "Call me tomorrow at 5", one tap away; the lead's revision goes with it. */
+export type AiFollowUp = { at: string; label: string; revision: number };
 export type AiHandoff = { channel: AiChannel; reason: string; at: string };
 export type AiLeadState = {
   channels: AiChannel[];
@@ -50,12 +77,20 @@ export type AiLeadState = {
   /** Paused for now: no drafts until Sales Xray resumes them. */
   paused?: boolean;
   handoffs: AiHandoff[];
+  /** Older answers had none: the chat's line then stays away. */
+  turns?: Partial<Record<AiChannel, AiTurnState>>;
+  readyNow?: Partial<Record<AiChannel, AiReady>>;
+  followUp?: Partial<Record<AiChannel, AiFollowUp>>;
+  /** What AI did here since this person last looked. */
+  meanwhile?: Partial<Record<AiChannel, { answered: number; words: string }>>;
 };
 
 /** Why a person should answer, in the seller's words. */
 export const HANDOFF_WORDS: Record<string, string> = {
   human: "They asked for a person.",
   complaint: "It sounds like a complaint.",
+  not_interested: "They said they don't need this.",
+  payment: "They wrote about a payment. Please check it and answer.",
   price: "Price question — best you answer this one.",
   discount: "They want a better price.",
   unsure: "The answer isn't in your business profile.",
@@ -67,6 +102,9 @@ export const HANDOFF_WORDS: Record<string, string> = {
     "Add your business profile in Settings → Integrations → AI replies.",
   blocked_reply:
     "The draft said something your profile doesn't, so it wasn't used.",
+  repeated: "They sent the same words three times.",
+  late: "Their message waited too long for AI.",
+  chat_cap: "AI wrote enough in this chat today.",
   budget: "AI replies are paused for now.",
   off: "AI replies are switched off for now.",
   failed: "The AI couldn't answer just now.",
@@ -110,4 +148,75 @@ export function draftStatus(
 
 export function leadAi(leadId: string): Promise<AiLeadState> {
   return waCall<AiLeadState>(`/leads/${leadId}/ai`);
+}
+
+/** "Take over" (person) and "Give to AI" (ai): kept in the lead's history. */
+export function setAiTurn(
+  leadId: string,
+  channel: AiChannel,
+  who: AiTurnState["who"],
+): Promise<AiLeadState> {
+  return waCall<AiLeadState>(`/leads/${leadId}/ai-turn`, {
+    method: "POST",
+    body: JSON.stringify({ channel, who }),
+  });
+}
+
+/** One tap on what waits, from the chat, the list or a notice. The server looks
+ *  again: when they wrote since, nothing is done (409, in plain words). */
+export function answerChat(
+  leadId: string,
+  channel: AiChannel,
+  what: "send_ready" | "let_ai" | "mine" | "keep" | "done",
+  messageId?: string | null,
+  /** With "send_ready": the words that were read; others never go. */
+  text?: string,
+): Promise<AiLeadState> {
+  return waCall<AiLeadState>(`/leads/${leadId}/chat-answer`, {
+    method: "POST",
+    body: JSON.stringify({
+      channel,
+      what,
+      messageId: messageId ?? null,
+      ...(text ? { text } : {}),
+    }),
+  });
+}
+
+/** A chat that needs this person, for the line on top of the screen they are on. */
+export type ChatAlert = {
+  key: string;
+  leadId: string;
+  channel: AiChannel;
+  name: string;
+  said: string;
+  note: string;
+  /** New when it should be heard again. */
+  mark: string;
+  messageId?: string | null;
+  ready: boolean;
+  answer?: string | null;
+  canAi: boolean;
+};
+export type HereNow = { turn?: string | null; alerts?: ChatAlert[] };
+
+/** This page, on this device: an app that only stands open on another one never
+ *  ends the typing here. */
+const DEVICE = Math.random().toString(36).slice(2, 14) || "page";
+
+/** Where this person is in the app; the answer says what needs them. */
+export function sayHere(
+  body: {
+    front: boolean;
+    leadId?: string;
+    channel?: AiChannel;
+    doing?: "typing" | "recording" | "choosing";
+  },
+  keepalive = false,
+): Promise<HereNow> {
+  return waCall<HereNow>("/chats/here", {
+    method: "POST",
+    body: JSON.stringify({ ...body, device: DEVICE }),
+    keepalive,
+  });
 }

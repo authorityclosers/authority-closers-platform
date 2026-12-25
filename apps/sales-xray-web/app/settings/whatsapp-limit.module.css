@@ -1,0 +1,75 @@
+/* The month's limit on a WhatsApp number: what is used, the amount, quick picks. */
+.used {
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-xl);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  line-height: var(--sx-leading-28);
+  overflow-wrap: anywhere;
+}
+
+.amount {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+}
+
+.amount input {
+  font-variant-numeric: tabular-nums;
+}
+
+.picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pick {
+  flex: 1 1 auto;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--sx-fill);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pick[aria-pressed="true"] {
+  /* The one that is on, not a button to press: Save is the only filled one. */
+  background: color-mix(
+    in oklab,
+    var(--lx-home-emerald) 18%,
+    var(--sx-surface)
+  );
+  box-shadow: inset 0 0 0 1.5px var(--lx-home-emerald);
+}
+
+.pick:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.pick:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.hint {
+  margin: 0;
+  color: var(--sx-tone-problem);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.hint:empty {
+  display: none;
+}

@@ -98,8 +98,18 @@ def check(config: Mapping[str, Any] | None, *, to: str, automatic: bool) -> None
 
 
 async def guard(
-    db: AsyncSession, *, tenant_id: UUID, number_id: UUID, to: str, automatic: bool
+    db: AsyncSession,
+    *,
+    tenant_id: UUID,
+    number_id: UUID,
+    to: str,
+    automatic: bool,
+    message_id: UUID | None = None,
 ) -> None:
+    """The last check before Meta is asked. ``message_id``: the stored message; under a monthly
+    limit only one that has its place in the month leaves (budget.place)."""
+    from ac_platform.lead_desk.whatsapp import budget
+
     # Read scalar columns to bypass the ORM identity map. Jobs may have loaded the
     # number before an admin paused it. Do not hold a row lock over network I/O.
     found = (
@@ -113,6 +123,7 @@ async def guard(
     if found is None or found.status != "active":
         raise cloud.WhatsAppError("This WhatsApp number is no longer connected here.")
     check(found.config, to=to, automatic=automatic)
+    budget.check(db, found.config, message_id)
 
 
 async def change(

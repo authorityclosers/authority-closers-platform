@@ -11,6 +11,7 @@ import {
 import { Gauge, PhoneCall, PhoneMissed, Repeat2, Timer } from "lucide-react";
 import { daysFrom } from "./task-words";
 
+import { one } from "../ui/one/one";
 import styles from "./lead-signals.module.css";
 
 export function slaWords(
@@ -154,7 +155,7 @@ export function LeadSignals({
 export function ReEnquiry({ lead }: { lead: LeadRow }) {
   if (!lead.re_enquiry_count) return null;
   return (
-    <aside className={styles.repeat} aria-label="Re-enquiry">
+    <aside {...one(styles.repeat)} aria-label="Re-enquiry">
       <strong>Enquired again (#{lead.re_enquiry_count + 1})</strong>
       <p>
         Originally acquired via {lead.source_label}. Re-enquired via{" "}

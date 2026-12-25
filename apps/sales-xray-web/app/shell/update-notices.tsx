@@ -29,6 +29,8 @@ import { recentAge } from "./calm/recents";
 import { ringNewLead } from "./new-lead-ring";
 import type { SxEventId } from "../sounds/library";
 import { playEvent } from "../sounds/player";
+import { newsUntold } from "../updates/arrival";
+import { ownRelease } from "../updates/use-app-updates";
 
 type Updates = Omit<ReturnType<typeof useShellUpdates>, "refresh">;
 
@@ -44,6 +46,8 @@ const VERB: Record<UpdateNotification["kind"], string> = {
   bug_solved: "Open",
   founders_brain: "Read",
   task_given: "Open tasks",
+  ai_reply: "Open lead",
+  whatsapp_template: "Open",
   updates: "What's new",
 };
 
@@ -61,6 +65,8 @@ export const LINE_SOUND: Partial<
   invite_received: "sx.new_message",
   bug_solved: "sx.new_message",
   task_given: "sx.new_message",
+  ai_reply: "sx.new_message",
+  whatsapp_template: "sx.new_message",
 };
 
 const POPPED_KEY = "sx-activity-popped";
@@ -213,7 +219,8 @@ export function UpdateNotices({
     try {
       storage = window.sessionStorage;
     } catch {}
-    if (note && claimUpdateCard(storage)) {
+    // A new version's own pop-up tells its news; never both (24 Dec 2026).
+    if (note && newsUntold(note, ownRelease()) && claimUpdateCard(storage)) {
       const id = `update:${contextKey}:${note.key}`;
       active.current.add(id);
       raiseAlert({

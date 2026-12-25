@@ -9,7 +9,7 @@
 const KEY = "sx:rooms";
 const PROPERTY = "--sx-room-";
 
-export type Room = "recents" | "growthquiet";
+export type Room = "recents" | "growthquiet" | "growthfirst";
 
 /** For the root layout, before the page paints. */
 export function roomsInitScript(): string {

@@ -426,7 +426,7 @@ export type ManageActions = {
   onTag: () => void;
   /** Archive (hidden while SHELF_ACTIONS_ENABLED is false). */
   onArchive?: () => void;
-  /** Send a WhatsApp template (ticked leads only). */
+  /** Send a WhatsApp message (ticked leads only). */
   onWhatsApp?: () => void;
   /** Move to the Bin (owners and admins). */
   onBin?: () => void;
@@ -443,7 +443,7 @@ function moreItems(actions: ManageActions, withArchive: boolean): MoreItem[] {
     });
   items.push({
     key: "whatsapp",
-    label: "Send a WhatsApp template",
+    label: "Send a WhatsApp message",
     icon: <MessageCircle size={18} aria-hidden="true" />,
     disabled: !actions.onWhatsApp,
     run: () => actions.onWhatsApp?.(),

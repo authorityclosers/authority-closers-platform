@@ -1,0 +1,236 @@
+[
+  {
+    "key": "welcome",
+    "language": "en",
+    "needs": "new",
+    "text": "Hi {{1}}, thank you for contacting {{2}}. We have your enquiry and will call you soon. You can also ask us anything here."
+  },
+  {
+    "key": "welcome",
+    "language": "hi",
+    "needs": "new",
+    "text": "नमस्ते {{1}}, {{2}} से संपर्क करने के लिए धन्यवाद। आपकी पूछताछ हमें मिल गई है और हम जल्द ही आपको कॉल करेंगे। कोई सवाल हो तो यहीं लिखें।"
+  },
+  {
+    "key": "welcome",
+    "language": "mr",
+    "needs": "new",
+    "text": "नमस्कार {{1}}, {{2}} कडे चौकशी केल्याबद्दल धन्यवाद. तुमची चौकशी आम्हाला मिळाली आहे आणि आम्ही लवकरच तुम्हाला कॉल करू. काही प्रश्न असेल तर इथेच लिहा."
+  },
+  {
+    "key": "call_back",
+    "language": "en",
+    "needs": "call_back",
+    "text": "Hi {{1}}, you asked {{2}} for a call. What time suits you today? Reply here and we will call you then."
+  },
+  {
+    "key": "call_back",
+    "language": "hi",
+    "needs": "call_back",
+    "text": "नमस्ते {{1}}, आपने {{2}} से कॉल के लिए कहा था। आज किस समय बात करना ठीक रहेगा? यहीं जवाब दें, हम उसी समय कॉल करेंगे।"
+  },
+  {
+    "key": "call_back",
+    "language": "mr",
+    "needs": "call_back",
+    "text": "नमस्कार {{1}}, तुम्ही {{2}} कडून कॉल मागितला होता. आज कोणत्या वेळी बोलणे सोयीचे आहे? इथेच उत्तर द्या, आम्ही त्याच वेळी कॉल करू."
+  },
+  {
+    "key": "missed_call",
+    "language": "en",
+    "needs": "missed_call",
+    "text": "Hi {{1}}, sorry we missed your call to {{2}}. Reply here with a good time and we will call you back."
+  },
+  {
+    "key": "missed_call",
+    "language": "hi",
+    "needs": "missed_call",
+    "text": "नमस्ते {{1}}, {{2}} पर आपका कॉल हम उठा नहीं पाए, इसके लिए क्षमा करें। सही समय यहीं लिखें, हम आपको कॉल करेंगे।"
+  },
+  {
+    "key": "missed_call",
+    "language": "mr",
+    "needs": "missed_call",
+    "text": "नमस्कार {{1}}, {{2}} ला आलेला तुमचा कॉल आम्ही घेऊ शकलो नाही, क्षमस्व. सोयीची वेळ इथे लिहा, आम्ही तुम्हाला कॉल करू."
+  },
+  {
+    "key": "tried_calling",
+    "language": "en",
+    "needs": "tried_calling",
+    "text": "Hi {{1}}, we called you about your enquiry with {{2}} but couldn't reach you. When is a good time to talk?"
+  },
+  {
+    "key": "tried_calling",
+    "language": "hi",
+    "needs": "tried_calling",
+    "text": "नमस्ते {{1}}, {{2}} में आपकी पूछताछ के बारे में हमने कॉल किया था, पर बात नहीं हो पाई। बात करने का सही समय कौन सा है?"
+  },
+  {
+    "key": "tried_calling",
+    "language": "mr",
+    "needs": "tried_calling",
+    "text": "नमस्कार {{1}}, {{2}} मधील तुमच्या चौकशीबद्दल आम्ही कॉल केला होता, पण बोलणे झाले नाही. बोलण्यासाठी सोयीची वेळ कोणती?"
+  },
+  {
+    "key": "meeting_confirmed",
+    "language": "en",
+    "needs": "meeting",
+    "text": "Hi {{1}}, your meeting with {{2}} is booked for {{3}}. Reply here if you need another time."
+  },
+  {
+    "key": "meeting_confirmed",
+    "language": "hi",
+    "needs": "meeting",
+    "text": "नमस्ते {{1}}, {{2}} के साथ आपकी मुलाकात {{3}} के लिए तय हो गई है। समय बदलना हो तो यहीं लिखें।"
+  },
+  {
+    "key": "meeting_confirmed",
+    "language": "mr",
+    "needs": "meeting",
+    "text": "नमस्कार {{1}}, {{2}} सोबत तुमची भेट {{3}} साठी ठरली आहे. वेळ बदलायची असेल तर इथेच लिहा."
+  },
+  {
+    "key": "meeting_reminder",
+    "language": "en",
+    "needs": "meeting",
+    "text": "Hi {{1}}, a reminder of your meeting with {{2}} on {{3}}. Reply here if you can't make it."
+  },
+  {
+    "key": "meeting_reminder",
+    "language": "hi",
+    "needs": "meeting",
+    "text": "नमस्ते {{1}}, याद दिला दें कि {{2}} के साथ आपकी मुलाकात {{3}} को है। न आ सकें तो यहीं बता दें।"
+  },
+  {
+    "key": "meeting_reminder",
+    "language": "mr",
+    "needs": "meeting",
+    "text": "नमस्कार {{1}}, {{2}} सोबतच्या तुमच्या भेटीची ही आठवण. भेट {{3}} ला आहे. येणे शक्य नसेल तर इथेच कळवा."
+  },
+  {
+    "key": "details",
+    "language": "en",
+    "needs": "asked",
+    "text": "Hi {{1}}, here is what you asked {{2}} for: {{3}}. Reply here if anything is not clear."
+  },
+  {
+    "key": "details",
+    "language": "hi",
+    "needs": "asked",
+    "text": "नमस्ते {{1}}, आपने {{2}} से जो जानकारी माँगी थी वह यह है: {{3}}। कुछ समझ न आए तो यहीं पूछें।"
+  },
+  {
+    "key": "details",
+    "language": "mr",
+    "needs": "asked",
+    "text": "नमस्कार {{1}}, तुम्ही {{2}} कडे मागितलेली माहिती अशी आहे: {{3}}. काही समजले नाही तर इथेच विचारा."
+  },
+  {
+    "key": "payment_reminder",
+    "language": "en",
+    "needs": "by_hand",
+    "text": "Hi {{1}}, your payment of {{2}} to {{3}} is due on {{4}}. If you have already paid, please ignore this message."
+  },
+  {
+    "key": "payment_reminder",
+    "language": "hi",
+    "needs": "by_hand",
+    "text": "नमस्ते {{1}}, {{2}} को आपका {{3}} का भुगतान {{4}} तक देना है। अगर आप भुगतान कर चुके हैं तो इस संदेश पर ध्यान न दें।"
+  },
+  {
+    "key": "payment_reminder",
+    "language": "mr",
+    "needs": "by_hand",
+    "text": "नमस्कार {{1}}, {{2}} ला तुमचे {{3}} चे पेमेंट {{4}} पर्यंत द्यायचे आहे. पैसे भरले असतील तर या संदेशाकडे दुर्लक्ष करा."
+  },
+  {
+    "key": "feedback",
+    "language": "en",
+    "needs": "visited",
+    "text": "Hi {{1}}, thank you for your visit to {{2}}. How was it? Reply with a number from 1 to 5, where 5 is the best."
+  },
+  {
+    "key": "feedback",
+    "language": "hi",
+    "needs": "visited",
+    "text": "नमस्ते {{1}}, {{2}} में आने के लिए धन्यवाद। आपका अनुभव कैसा रहा? 1 से 5 तक एक अंक भेजें, 5 सबसे अच्छा।"
+  },
+  {
+    "key": "feedback",
+    "language": "mr",
+    "needs": "visited",
+    "text": "नमस्कार {{1}}, {{2}} ला भेट दिल्याबद्दल धन्यवाद. तुमचा अनुभव कसा होता? 1 ते 5 मधील एक आकडा पाठवा, 5 सर्वात चांगला."
+  },
+  {
+    "key": "follow_up",
+    "language": "en",
+    "needs": "enquired",
+    "text": "Hi {{1}}, you had asked {{2}} about our services. Are you still interested? Reply here and we will help you with the next step."
+  },
+  {
+    "key": "follow_up",
+    "language": "hi",
+    "needs": "enquired",
+    "text": "नमस्ते {{1}}, आपने {{2}} से हमारी सेवाओं के बारे में पूछा था। क्या आप अब भी इच्छुक हैं? यहीं जवाब दें, हम आगे मदद करेंगे।"
+  },
+  {
+    "key": "follow_up",
+    "language": "mr",
+    "needs": "enquired",
+    "text": "नमस्कार {{1}}, तुम्ही {{2}} कडे आमच्या सेवांबद्दल विचारले होते. तुम्हाला अजूनही रस आहे का? इथेच उत्तर द्या, आम्ही पुढे मदत करू."
+  },
+  {
+    "key": "offer",
+    "language": "en",
+    "needs": "by_hand",
+    "text": "Hi {{1}}, {{2}} has an offer for you: {{3}}. It is open till {{4}}. Reply here to know more."
+  },
+  {
+    "key": "offer",
+    "language": "hi",
+    "needs": "by_hand",
+    "text": "नमस्ते {{1}}, {{2}} की ओर से आपके लिए एक ऑफ़र है: {{3}}। यह {{4}} तक है। ज़्यादा जानने के लिए यहीं लिखें।"
+  },
+  {
+    "key": "offer",
+    "language": "mr",
+    "needs": "by_hand",
+    "text": "नमस्कार {{1}}, {{2}} कडून तुमच्यासाठी एक ऑफर आहे: {{3}}. ही {{4}} पर्यंत आहे. अधिक माहितीसाठी इथेच लिहा."
+  },
+  {
+    "key": "festival_greeting",
+    "language": "en",
+    "needs": "by_hand",
+    "text": "Hi {{1}}, all of us at {{2}} wish you and your family a very happy {{3}}. Thank you for being with us."
+  },
+  {
+    "key": "festival_greeting",
+    "language": "hi",
+    "needs": "by_hand",
+    "text": "नमस्ते {{1}}, {{2}} परिवार की ओर से आपको और आपके परिवार को {{3}} की हार्दिक शुभकामनाएँ। हमारे साथ जुड़े रहने के लिए धन्यवाद।"
+  },
+  {
+    "key": "festival_greeting",
+    "language": "mr",
+    "needs": "by_hand",
+    "text": "नमस्कार {{1}}, {{2}} परिवारातर्फे तुम्हाला आणि तुमच्या कुटुंबाला {{3}} च्या हार्दिक शुभेच्छा. आमच्यासोबत असल्याबद्दल धन्यवाद."
+  },
+  {
+    "key": "something_new",
+    "language": "en",
+    "needs": "by_hand",
+    "text": "Hi {{1}}, there is something new at {{2}}: {{3}}. Reply here and we will send you the details."
+  },
+  {
+    "key": "something_new",
+    "language": "hi",
+    "needs": "by_hand",
+    "text": "नमस्ते {{1}}, {{2}} में कुछ नया है: {{3}}। यहीं जवाब दें, हम आपको पूरी जानकारी भेजेंगे।"
+  },
+  {
+    "key": "something_new",
+    "language": "mr",
+    "needs": "by_hand",
+    "text": "नमस्कार {{1}}, {{2}} मध्ये काहीतरी नवीन आहे: {{3}}. इथेच उत्तर द्या, आम्ही सर्व माहिती पाठवू."
+  }
+]

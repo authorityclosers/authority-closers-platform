@@ -17,6 +17,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
+import { one } from "../ui/one/one";
 import { useBackClose } from "../ui/back-close";
 import { useTabAgain } from "../shell/tab-again";
 import { ChatWelcome } from "./chat-welcome";
@@ -700,7 +701,7 @@ export function ChatHome({
   if (restoredKey !== key)
     return (
       <DsScope>
-        <section className={css.chat} aria-label="Ask Dipak" aria-busy="true" />
+        <section {...one(css.chat)} aria-label="Ask Dipak" aria-busy="true" />
       </DsScope>
     );
   // Chat's own start: an empty chat, or none yet. Lessons: its page.
@@ -737,7 +738,7 @@ export function ChatHome({
     <DsScope>
       <section
         ref={root}
-        className={css.chat}
+        {...one(css.chat)}
         data-chat-mode={chatMode || undefined}
         aria-label={chatMode ? "Ask Dipak chat" : "Ask Dipak home"}
       >

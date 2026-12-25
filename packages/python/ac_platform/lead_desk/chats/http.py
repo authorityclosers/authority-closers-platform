@@ -21,7 +21,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, Response
+from fastapi import APIRouter, BackgroundTasks, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
@@ -31,8 +31,9 @@ from ac_platform.http.auth import require_safe_origin
 from ac_platform.http.routes import RouteContext
 from ac_platform.identity.models import Person
 from ac_platform.kernel.errors import DomainError
-from ac_platform.lead_desk.chats import media, reads
+from ac_platform.lead_desk.chats import media, reads, ticks
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer, person_name
+from ac_platform.lead_desk.whatsapp.media import MediaStore
 from ac_platform.tenancy.models import Membership, Organisation
 
 PRIVATE = {"Cache-Control": "private, no-store", "Vary": "Cookie"}
@@ -66,6 +67,7 @@ def install_chats_http(application: FastAPI, ctx: RouteContext) -> None:
     router = APIRouter(prefix="/v1/lead-desk/chats", tags=["lead-desk"])
     settings = ctx.settings
     read_actor = getattr(ctx.require_actor, "read_only", ctx.require_actor)
+    store = MediaStore(settings.sales_xray_storage_root)
 
     def same_host(request: Request) -> None:
         if not settings.is_sales_xray_host(request.url.hostname):
@@ -134,10 +136,13 @@ def install_chats_http(application: FastAPI, ctx: RouteContext) -> None:
             raise HTTPException(401, "Sign in to see your leads.", headers=PRIVATE) from None
 
     @router.post("/read", response_model=ReadView, response_model_by_alias=True)
-    async def read(command: ReadCommand, request: Request, response: Response) -> ReadView:
+    async def read(
+        command: ReadCommand, request: Request, response: Response, tasks: BackgroundTasks
+    ) -> ReadView:
         """The person's own bookkeeping, not a change to the lead: it takes the read
         sign-in (no session write) and still needs this app's page as the origin."""
         async with desk_for(request, response, origin=True) as desk:
+            before = await reads.held(desk, command.channel, command.lead_id, command.account_id)
             held = await reads.mark(
                 desk,
                 channel=command.channel,
@@ -145,7 +150,15 @@ def install_chats_http(application: FastAPI, ctx: RouteContext) -> None:
                 account_id=command.account_id,
                 read_to=command.read_to,
             )
-            return ReadView(read_to=held)
+            seen = (
+                await ticks.newest(desk, command.lead_id, held)
+                if command.channel == "whatsapp" and (before is None or held > before)
+                else None
+            )
+        if seen is not None:
+            # After the answer, so opening a chat never waits for Meta.
+            tasks.add_task(ticks.show, seen)
+        return ReadView(read_to=held)
 
     @router.get(
         "/media/{channel}/{message_id}/info",
@@ -161,7 +174,7 @@ def install_chats_http(application: FastAPI, ctx: RouteContext) -> None:
     ) -> MediaInfoView:
         async with desk_for(request, response) as desk, await media.client() as client:
             found = media.info(
-                await media.find(desk, channel, message_id, part=part, client=client)
+                await media.find(desk, channel, message_id, part=part, client=client, store=store)
             )
         return MediaInfoView(kind=found.kind, mime=found.mime, name=found.name, size=found.size)
 
@@ -172,13 +185,22 @@ def install_chats_http(application: FastAPI, ctx: RouteContext) -> None:
         request: Request,
         part: int = Query(default=0, ge=0, le=9),
         size: Literal["full", "preview"] = "full",
-    ) -> StreamingResponse:
+    ) -> Response:
         # The database work ends before the file streams: a long voice note never holds
         # a transaction open.
         async with desk_for(request, None) as desk, await media.client() as client:
             source = await media.find(
-                desk, channel, message_id, part=part, preview=size == "preview", client=client
+                desk,
+                channel,
+                message_id,
+                part=part,
+                preview=size == "preview",
+                client=client,
+                store=store,
             )
+        if source.data is not None:
+            status, headers, data = media.from_here(source, request.headers.get("range"))
+            return Response(data, status_code=status, headers=headers)
         try:
             opened = await media.download(source, byte_range=request.headers.get("range"))
         except media.MediaError as error:

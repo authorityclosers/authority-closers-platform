@@ -6866,3 +6866,244 @@ button.chip {
     text-shadow: none;
   }
 }
+
+/* The icon of who has not started: a phone's (below). */
+.notStartedMark {
+  display: none;
+}
+
+.teamPlate {
+  display: none;
+}
+
+/* ---------- A phone in the one language (ui/one, 25 Dec 2026) ----------
+   One gap between plates and more before the team; one place about the team. */
+@media (max-width: 899.98px) {
+  [data-one] .floor,
+  [data-one] .mineBlock {
+    gap: 12px;
+  }
+
+  /* The team first, then what is yours. */
+  [data-one] .mineBlock[class] {
+    order: 6;
+  }
+
+  [data-one] .today > .head[data-controls] {
+    gap: 8px;
+  }
+
+  [data-one] .head h2 {
+    font-size: var(--sx-text-md);
+    font-weight: 650;
+    line-height: var(--sx-leading-24);
+    letter-spacing: 0;
+  }
+
+  /* Beside its title, as Done today's: at the right end the + lay on it. */
+  [data-one] .sellers > .head {
+    justify-content: flex-start;
+  }
+
+  [data-one] .seeAll {
+    margin-block: -10px;
+    color: var(--one-chosen-ink);
+    font-weight: 500;
+  }
+
+  [data-one] .seeAll > svg {
+    display: none;
+  }
+
+  /* No calls yet: a quiet row. */
+  [data-one] .quietDay {
+    min-height: 56px;
+    padding: 4px 16px;
+    border: var(--one-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--one-plate);
+    box-shadow: var(--one-depth);
+  }
+
+  [data-one] .quietDayIcon {
+    width: 20px;
+    height: 20px;
+    border-radius: 0;
+    background: none;
+    color: var(--sx-ink-3);
+  }
+
+  [data-one] .quietDayIcon > svg {
+    stroke-width: 1.75;
+  }
+
+  [data-one] .quietDayWords b {
+    font-weight: 650;
+    line-height: var(--sx-leading-24);
+  }
+
+  [data-one] .quietDayWords small {
+    font-weight: 500;
+  }
+
+  [data-one] .quietDayWords .updated[data-young] {
+    display: none;
+  }
+
+  [data-one] .quietDayGo {
+    padding: 0;
+    background: none;
+    color: var(--one-chosen-ink);
+    font-weight: 500;
+  }
+
+  [data-one] .quietWait .quietDayIcon {
+    border-radius: 6px;
+    background: var(--sx-fill);
+  }
+
+  [data-one] .quietWait .quietDayGo {
+    width: 88px;
+    min-height: 12px;
+    background: var(--sx-fill);
+  }
+
+  /* The names under the deck: 44 px to a finger, no more air than that, so the
+     jobs below stand clear of the + on a small phone. */
+  [data-one] .topDeck .topDots {
+    margin-block: -8px -12px;
+  }
+
+  /* The day's numbers: his ring and pages as they are, on the common plate. */
+  [data-one] .topTrack > li > :is(.hero, section) {
+    border-radius: var(--sx-tile-radius);
+  }
+
+  /* The team: its cards when someone has called, then one plate of rows. */
+  [data-one] .sellers[data-team] {
+    margin-top: 12px;
+  }
+
+  [data-one] .teamPlate {
+    display: grid;
+    padding-block: 4px;
+  }
+
+  [data-one] .teamPlate > ul {
+    --one-indent: 32px;
+  }
+
+  [data-one] .sellers[data-team="plate"],
+  :global(html[data-home-quiet]) [data-one] .sellers[data-team="wait"] {
+    gap: 0;
+    padding: 16px 16px 4px;
+    border: var(--one-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--one-plate);
+    box-shadow: var(--one-depth);
+  }
+
+  [data-one] .sellers[data-team="plate"] .teamPlate,
+  :global(html[data-home-quiet])
+    [data-one]
+    .sellers[data-team="wait"]
+    .teamPlate {
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  [data-one] .sellers[data-team="plate"] .sellerTable,
+  :global(html[data-home-quiet])
+    [data-one]
+    .sellers[data-team="wait"]
+    .loading {
+    display: none;
+  }
+
+  [data-one] .notStarted {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  [data-one] .notStartedHead {
+    gap: 12px;
+    min-height: 56px;
+    border-radius: var(--sx-radius-sm);
+    color: var(--sx-ink);
+    font-size: var(--sx-text-md);
+    font-weight: 650;
+    line-height: var(--sx-leading-24);
+  }
+
+  [data-one] .notStartedHead b {
+    font-weight: 650;
+  }
+
+  [data-one] .notStartedMark {
+    display: grid;
+    order: -1;
+    color: var(--sx-ink-3);
+  }
+
+  [data-one] .notStartedFaces {
+    order: 1;
+  }
+
+  [data-one] .notStarted .notStartedFaces .rowFace {
+    box-shadow: none;
+  }
+
+  [data-one] .notStartedHead > svg {
+    order: 2;
+  }
+
+  [data-one] .notStarted li {
+    border-top: 0;
+    background: linear-gradient(var(--sx-hairline), var(--sx-hairline)) 52px 0 /
+      100% 0.5px no-repeat;
+  }
+
+  [data-one] .notStarted > ul .rowFace {
+    width: 40px;
+    height: 40px;
+  }
+
+  [data-one] .notStartedWho em {
+    padding: 0;
+    background: none;
+    color: var(--sx-tone-action);
+    font-size: var(--sx-text-xs);
+    font-weight: 500;
+  }
+
+  [data-one] .notStartedGo {
+    min-height: 44px;
+    padding: 0;
+    background: none;
+    color: var(--one-chosen-ink);
+    font-weight: 500;
+  }
+
+  [data-one] .notStartedGo > svg {
+    display: none;
+  }
+
+  /* A seller's card: the common plate, its figures in the common sizes. */
+  [data-one] .sellers[data-look="b"] .deckTrack .previewSeller {
+    border: var(--one-edge);
+    border-radius: var(--sx-tile-radius);
+    background: var(--one-plate);
+    box-shadow: var(--one-depth);
+  }
+
+  [data-one] .noSellers {
+    border-radius: var(--sx-tile-radius);
+    background: var(--one-plate);
+    box-shadow: var(--one-depth);
+  }
+}

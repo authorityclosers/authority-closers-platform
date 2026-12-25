@@ -196,7 +196,10 @@ it("opens any month back to the first, each number with the leads it counts", as
     `/analysis/calls?day=${older}&outcome=connected`,
   );
   // Leads, not calls: no list of calls is as long.
-  expect(link("leads reached")).toBeUndefined();
+  const reached = [...host.querySelectorAll("a")].filter((item) =>
+    /^\d+leads reached/.test(item.textContent ?? ""),
+  );
+  expect(reached).toHaveLength(0);
 });
 
 it("says where a month's leads stand today, the nearest to a sale first", async () => {

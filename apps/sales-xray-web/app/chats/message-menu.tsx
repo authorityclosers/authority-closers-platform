@@ -113,6 +113,7 @@ export function MessageMenu({
   )?.emoji;
   return (
     <Sheet
+      wide="center"
       open={message !== null}
       onClose={onClose}
       title="Message"

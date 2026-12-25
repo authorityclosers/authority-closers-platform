@@ -419,3 +419,71 @@
     background: var(--sx-side);
   }
 }
+
+/* A phone page in the one language (ui/one): what is chosen is a tint, so the
+   page's main button is the one bright thing. Cold keeps its blue. */
+@media (max-width: 899.98px) {
+  [data-one] .selector[data-tone="home"] {
+    box-sizing: border-box;
+    height: 46px;
+    padding: 3px;
+    border: var(--sx-well-edge);
+    background: var(--one-track);
+    box-shadow: none;
+  }
+
+  [data-one] .selector[data-tone="home"]::before {
+    background: var(--one-chosen);
+    box-shadow: none;
+    transition: translate var(--sx-dur-base) var(--sx-ease-out);
+  }
+
+  [data-one] .selector[data-tone="home"][data-value="cold"]::before {
+    background: var(--one-chosen-cold);
+  }
+
+  [data-one] .selector[data-tone="home"] .option {
+    gap: 6px;
+    min-height: 0;
+    color: var(--sx-ink-3);
+    font-size: min(var(--sx-text-sm), 8cqi);
+    font-weight: 500;
+  }
+
+  [data-one]
+    .selector[data-tone="home"]
+    .option[aria-checked="true"][data-side="inbound"] {
+    color: var(--one-chosen-ink);
+    font-weight: 650;
+  }
+
+  [data-one]
+    .selector[data-tone="home"]
+    .option[aria-checked="true"][data-side="cold"] {
+    color: var(--one-chosen-cold-ink);
+    font-weight: 650;
+  }
+
+  [data-one] .selector[data-tone="home"] .icon svg {
+    stroke-width: 2;
+  }
+
+  /* Large text beside Leads' two buttons: the words alone keep clear of the
+     pill's edge. */
+  @container (max-width: 11.5rem) {
+    [data-one] .selector[data-tone="home"] .option .icon.icon {
+      display: none;
+    }
+  }
+
+  /* "Inbound" and "Cold" say it whole. */
+  [data-one] .selector[data-tone="home"] .leads {
+    display: none;
+  }
+}
+
+@media (max-width: 899.98px) and (prefers-reduced-motion: reduce) {
+  [data-one] .selector[data-tone="home"]::before {
+    transition: none;
+  }
+}

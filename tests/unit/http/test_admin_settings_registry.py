@@ -51,6 +51,7 @@ LEAD_AI_ANSWER = {
         for item in model_menu.MODELS.values()
         if item.provider in lead_ai.PROVIDERS
     ],
+    "reply_models": lead_ai.reply_models(),
 }
 
 
@@ -207,6 +208,9 @@ def test_ai_replies_changes_pass_the_lead_desks_validation_at_their_bounds(item)
 def test_ai_replies_bounds_and_periods_match_the_lead_desk() -> None:
     assert find("lead_desk_ai.cap_inr").maximum == lead_ai.MAX_CAP
     assert [value for value, _ in find("lead_desk_ai.period").options] == list(lead_ai.PERIODS)
+    for level in ("everyday", "hard"):
+        thinking = find(f"lead_desk_ai.{level}_thinking").options
+        assert [value for value, _ in thinking] == list(lead_ai.THINKING)
     # Changing one field sends the rest of the saved settings back unchanged.
     body = request_body(find("lead_desk_ai.cap_inr"), LEAD_AI_ANSWER, 300)
     assert body["config"] == {**LEAD_AI_ANSWER["config"], "cap_inr": 300}

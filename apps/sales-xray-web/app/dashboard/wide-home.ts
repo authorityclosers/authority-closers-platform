@@ -21,3 +21,7 @@ export function useWideHome(): boolean {
     () => false,
   );
 }
+
+/** The same question outside a component, for words made from data read after
+ *  the page is up: a phone's Home. */
+export const phoneHome = () => query()?.matches === false;

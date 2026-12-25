@@ -42,6 +42,7 @@ from ac_platform.lead_desk import (
     older_leads,
     outreach,
     owner_words,
+    price_talk,
     reassign_guard,
     recording_guard,
     reports,
@@ -112,6 +113,7 @@ from ac_platform.lead_desk.contracts import (
     LeadMade,
     LeadMatch,
     LeadPage,
+    LeadPrice,
     LeadRow,
     LeadsDeleted,
     LeadSince,
@@ -3374,7 +3376,10 @@ class LeadDesk:
                 .limit(100)
             )
         ).all()
+        priced = await price_talk.current(self.db, self.tenant_id, lead.id)
         people: set[UUID | None] = {lead.owner_person_id}
+        if priced is not None:
+            people.add(priced.actor_person_id)
         for event in events:
             people.add(event.actor_person_id)
             for key in ("to", "from"):
@@ -3552,9 +3557,28 @@ class LeadDesk:
             worked_before=worked_before,
             undo_result=await self._undoable(lead),
             won_amount=await self._won_amount(lead),
+            price=self._lead_price(priced, names, photos),
             # Read by any member (v1.93.1): the next try after a call falls in them.
             work_hours=hours_view(work_hours.parse((await self.settings())[1]), self.now),
             outreach=await outreach.for_lead(self, lead),
+        )
+
+    @staticmethod
+    def _lead_price(
+        event: LeadEvent | None,
+        names: Mapping[UUID, str],
+        photos: Mapping[UUID, str | None],
+    ) -> LeadPrice | None:
+        found = price_talk.read(event.data) if event is not None else None
+        if event is None or found is None:
+            return None
+        by = event.actor_person_id
+        return LeadPrice(
+            **found.model_dump(),
+            at=event.created_at,
+            by_person_id=by,
+            by_name=names.get(by) if by else None,
+            by_photo_url=photos.get(by) if by else None,
         )
 
     async def _won_amount(self, lead: Lead) -> int | None:
@@ -3788,6 +3812,7 @@ class LeadDesk:
             and isinstance(data.get("amount"), int)
             and not isinstance(data["amount"], bool)
             else None,
+            price=price_talk.read(data) if event.kind in ("result", "edited") else None,
             meeting_action=text("action") if meeting else None,
             task_id=self._uuid(data.get("task_id")) if event.kind == "task" else None,
             task_action=text("action") if event.kind == "task" else None,
@@ -5696,6 +5721,12 @@ class LeadDesk:
             "was_due": was_due,
             "before": before,
             **({"interest": lead.interest} if "interest" in before else {}),
+            # A price that came up in the talk: kept with the answer, and undone with it.
+            **(
+                {price_talk.PRICE: price_talk.stored(command.price)}
+                if command.price is not None and command.connected
+                else {}
+            ),
         }
         if move is not None:
             # The call moved the lead: the same record, one history line (the result).

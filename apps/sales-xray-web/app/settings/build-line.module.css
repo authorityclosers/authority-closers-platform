@@ -1,7 +1,28 @@
 /* One quiet line at the foot of Help & support: the build, for phone proof and
    bug reports. */
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 16px;
+  margin-top: 4px;
+}
+.updates {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--sx-primary-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  text-decoration: none;
+}
+.updates:focus-visible {
+  outline: 2px solid var(--sx-accent);
+  outline-offset: 2px;
+}
 .line {
-  margin: 4px 0 0;
+  margin: 0;
   padding: 10px 0;
   color: var(--sx-muted);
   font-size: var(--sx-text-xs);

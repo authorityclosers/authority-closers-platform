@@ -1781,6 +1781,36 @@ it("keeps Visits and bookings off a phone-width Home", async () => {
   }
 });
 
+// 25 Dec 2026: a phone had four places about the team (who needs help, who has
+// not started, Your team, Results); now one plate holds them as rows.
+it("keeps a phone's rows about the team on one plate", async () => {
+  answer({
+    "/v1/lead-desk": owner(desk([row("Fictional buyer")])),
+    "/v1/lead-desk/performance/sellers*": effort(false),
+    "/v1/lead-desk/reports/performance*": performance(),
+  });
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  await mount(true);
+  await act(async () => Promise.resolve());
+  const team = host.querySelector('[aria-labelledby="sellers-title"]')!;
+  expect(team.querySelector("h2")?.textContent).toBe("Team");
+  const plate = team.querySelector("ul")!;
+  expect(
+    [...plate.children].map((item) => item.querySelector("a, button")),
+  ).not.toContain(null);
+  const names = [...plate.children].map((item) => item.textContent ?? "");
+  expect(names).toHaveLength(4);
+  expect(names[1]).toMatch(/not started/i);
+  expect(names[2]).toContain("Your team");
+  expect(names[3]).toContain("Results");
+  expect(host.querySelectorAll('a[href="/reports"]')).toHaveLength(1);
+  expect(host.querySelectorAll('a[href="/settings/team"]')).toHaveLength(1);
+});
+
 // 23 Dec 2026: after a new start of the app Home was an outline until the desk
 // had answered, and its counts, money and tasks only a round after that.
 it.each([true, false])(
