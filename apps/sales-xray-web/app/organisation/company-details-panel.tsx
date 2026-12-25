@@ -9,6 +9,7 @@ import {
   ImageIcon,
   Landmark,
   MapPin,
+  Package,
   ReceiptText,
   Users,
   type LucideIcon,
@@ -18,14 +19,23 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type FormEvent,
 } from "react";
 
+import { looksLikeApp } from "../in-app";
 import { OrgLogo } from "../shell/org-logo";
-import { PhoneFold, PhoneRows, PhoneRowsGhost } from "../settings/phone-rows";
+import {
+  PhoneFold,
+  PhoneLink,
+  PhoneRows,
+  PhoneRowsGhost,
+  RowsOnDesk,
+} from "../settings/phone-rows";
 import { Address } from "../ui/address";
 import { useDesk } from "../ui/desk";
 import { Sheet } from "../ui/sheet";
+import { SELL_PATH } from "../welcome/setup-state";
 import { useLogoUpload } from "./company-logo-panel";
 import family from "./family.module.css";
 import {
@@ -79,6 +89,32 @@ type Props = {
  * is none, is the one hero above. This is the form pattern for Settings.
  * Remount private state for each tenant/role; directory roles never grant access.
  */
+const never = () => () => {};
+
+/** A new company's set-up, again whenever they like. The phone apps keep their
+ *  own set-up (setup-state.ts), so there it has nothing to open. */
+function SetUpAgain() {
+  const here = useSyncExternalStore(
+    never,
+    () => !looksLikeApp(window.navigator.userAgent, window),
+    () => false,
+  );
+  return here ? (
+    <RowsOnDesk>
+      <PhoneRows name="Company set-up">
+        <PhoneLink
+          icon={Package}
+          tone="company"
+          title="What do you sell?"
+          value="Set up again"
+          href={SELL_PATH}
+          feature="org_company_details_what_you_sell"
+        />
+      </PhoneRows>
+    </RowsOnDesk>
+  ) : null;
+}
+
 export function CompanyDetailsPanel(props: Props) {
   if (!props.authenticated || !props.tenantId) return null;
   return (
@@ -94,11 +130,14 @@ export function CompanyDetailsPanel(props: Props) {
           </p>
         </div>
       ) : (
-        <DetailsEditor
-          key={`${props.tenantId}:${props.role}`}
-          {...props}
-          tenantId={props.tenantId}
-        />
+        <>
+          <DetailsEditor
+            key={`${props.tenantId}:${props.role}`}
+            {...props}
+            tenantId={props.tenantId}
+          />
+          <SetUpAgain />
+        </>
       )}
     </section>
   );

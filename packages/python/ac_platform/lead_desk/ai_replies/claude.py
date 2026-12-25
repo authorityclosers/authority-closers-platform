@@ -16,6 +16,9 @@ import httpx
 from ac_platform.call_data.provider import Answer, ProviderFailure
 
 KEY: Final[str] = "ANTHROPIC_API_KEY"
+#: A key made for a whole organisation says with every request which workspace it works in.
+#: Kept beside the key; a key made for one workspace needs none.
+WORKSPACE: Final[str] = "ANTHROPIC_WORKSPACE_ID"
 URL: Final[str] = "https://api.anthropic.com/v1/messages"
 VERSION: Final[str] = "2023-06-01"
 SECONDS: Final[float] = 40.0  # a chat waits: after this the other company is asked
@@ -23,10 +26,15 @@ MAX_TOKENS: Final[int] = 4000  # the thinking and the answer together
 
 
 class Claude:
-    def __init__(self, key: str | None = None) -> None:
+    def __init__(self, key: str | None = None, workspace: str | None = None) -> None:
         value = (os.environ.get(KEY, "") if key is None else key).strip()
         # What can't stand in a request header is no key: Google answers, nothing stops.
         self._key = value if all(32 < ord(char) < 127 for char in value) else ""
+        # The environment's workspace belongs to the environment's key, never to another one.
+        if workspace is None:
+            workspace = os.environ.get(WORKSPACE, "") if key is None else ""
+        workspace = workspace.strip()
+        self._workspace = workspace if all(32 < ord(char) < 127 for char in workspace) else ""
 
     def __repr__(self) -> str:
         return f"Claude(ready={self.ready})"
@@ -57,10 +65,13 @@ class Claude:
                 },
             },
         }
+        headers = {"x-api-key": self._key, "anthropic-version": VERSION}
+        if self._workspace:
+            headers["anthropic-workspace-id"] = self._workspace
         try:
             response = httpx.post(
                 URL,
-                headers={"x-api-key": self._key, "anthropic-version": VERSION},
+                headers=headers,
                 json=body,
                 timeout=httpx.Timeout(SECONDS, connect=10.0),
             )

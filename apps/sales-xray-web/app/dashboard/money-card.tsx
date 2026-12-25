@@ -62,7 +62,7 @@ const DealSheet = late(() =>
 const DEAL = [DealSheet];
 
 /** The leads by stage as the lists the card opens show them: no test lead. */
-async function readCounts(
+export async function readCounts(
   side: FloorSide,
   fresh: boolean,
   signal: AbortSignal,

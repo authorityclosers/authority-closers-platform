@@ -188,6 +188,9 @@ def test_won_needs_its_amount_and_the_month_reads_against_its_targets(
                 "organisation",
                 200000,
             )
+            # Day by day up to today: the same money.
+            assert sum(team["won_by_day"]) == team["won"]
+            assert 1 <= len(team["won_by_day"]) <= 31
             names = [line["name"] for line in team["sellers"]]
             assert names == sorted(names, key=str.lower) and len(names) == 2
             seller_line = next(

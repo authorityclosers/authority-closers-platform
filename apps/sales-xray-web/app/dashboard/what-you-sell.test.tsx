@@ -76,14 +76,14 @@ async function visit(card: unknown) {
   await act(async () => root.render(null));
 }
 
-it("asks the owner, in place of the other question, and opens the flow", async () => {
+it("asks over the other question, which never waits for it, and opens the flow", async () => {
   await draw(false);
   expect(link()).toBeNull();
   expect(other()).not.toBeNull();
   await answer(START);
   expect(link()?.textContent).toBe("What do you sell?");
   expect(link()?.getAttribute("href")).toBe("/welcome?sell=1");
-  expect(other()).toBeNull();
+  expect(other()).not.toBeNull();
 });
 
 it("never pushes a Home already drawn: it waits for the next opening", async () => {
@@ -128,6 +128,18 @@ it("goes away at once with Later, and tells the server", async () => {
   expect(asked.at(-1)).toBe("POST /card/later");
 });
 
+it("waits a week after Later here, also where the server keeps only the owner's", async () => {
+  await visit(START);
+  await draw(true);
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('[aria-label="Later"]')!.click(),
+  );
+  await act(async () => root.render(null));
+  await visit(START);
+  await draw(true);
+  expect(link()).toBeNull();
+});
+
 it("is not in the phone apps yet, and asks nothing there", async () => {
   vi.stubGlobal("SXPhone", {});
   await draw(false);
@@ -144,7 +156,7 @@ it("has its place kept in Home's outline", async () => {
       </WhatYouSellOutline>,
     ),
   );
-  expect(other()).toBeNull();
+  expect(other()).not.toBeNull();
   expect(host.querySelector("div div")).not.toBeNull();
 });
 

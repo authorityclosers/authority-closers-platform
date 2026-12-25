@@ -662,6 +662,7 @@
    "admin_py": [
     "ask-dipak videos",
     "ask-dipak add-video",
+    "ask-dipak publish-video",
     "ask-dipak remove-video"
    ],
    "ac_admin": [],
@@ -750,7 +751,8 @@
    "ui": "Ask Dipak › Lesson",
    "session_routes": [
     "GET /v1/sales-xray/ask-dipak/lessons/{question_id}",
-    "GET /v1/sales-xray/ask-dipak/videos"
+    "GET /v1/sales-xray/ask-dipak/videos",
+    "GET /v1/sales-xray/ask-dipak/videos/{name}"
    ],
    "api": [
     "GET /v1/api/ask-dipak/lessons/{question_id}"

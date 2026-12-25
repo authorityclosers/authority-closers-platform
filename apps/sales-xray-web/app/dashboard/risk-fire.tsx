@@ -7,7 +7,8 @@
  * about four seconds and dies down to glowing cracks; a tap on the money
  * lights it again. Only a picture: nothing for a screen reader, nothing
  * for reduced motion, a saved-data connection or a phone on lite glass, and
- * nothing is drawn while it is still or off screen.
+ * nothing is drawn while it is still or off screen. A picture that can't be
+ * drawn, or a drawing the browser took back, leaves the calm glass.
  */
 
 import { useEffect, useRef } from "react";
@@ -58,7 +59,7 @@ float layer(vec2 u,float k){
 void main(){
   vec2 u=vec2(v.x*a,v.y);
   float f=layer(u,0.)+layer(u,.5);
-  f*=smoothstep(1.,.35,v.y/max(h,.05))*smoothstep(0.,.18,h);
+  f*=(1.-smoothstep(.35,1.,v.y/max(h,.05)))*smoothstep(0.,.18,h);
   float c=crack(vec2(u.x,v.y*1.25))*g;
   float low=exp(-v.y*5.)*(.22*g+.35*h);
   // The plate's foot is one white band: held back, so the words there stay
@@ -72,7 +73,11 @@ void main(){
   gl_FragColor=vec4(col*o,o);
 }`;
 
-type Fire = { draw: (at: number, glow: number) => void; end: () => void };
+type Fire = {
+  /** False when nothing could be drawn. */
+  draw: (at: number, glow: number) => boolean;
+  end: () => void;
+};
 
 function build(canvas: HTMLCanvasElement, plate: HTMLImageElement) {
   const gl = canvas.getContext("webgl", {
@@ -125,6 +130,7 @@ function build(canvas: HTMLCanvasElement, plate: HTMLImageElement) {
   const fire: Fire = {
     draw(now, left) {
       const box = canvas.getBoundingClientRect();
+      if (!box.width || !box.height || gl.isContextLost()) return false;
       const scale = Math.min(1.5, window.devicePixelRatio || 1);
       const width = Math.max(1, Math.round(box.width * scale));
       const height = Math.max(1, Math.round(box.height * scale));
@@ -144,6 +150,7 @@ function build(canvas: HTMLCanvasElement, plate: HTMLImageElement) {
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+      return true;
     },
     end() {
       gl.getExtension("WEBGL_lose_context")?.loseContext();
@@ -170,14 +177,18 @@ function crackle(tapped: boolean) {
 }
 
 export function RiskFire() {
-  const ref = useRef<HTMLCanvasElement>(null);
+  const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
-    const canvas = ref.current;
+    const host = ref.current;
     // The part that burns may be one pane of its card.
     const card =
-      canvas?.closest<HTMLElement>("[data-burns]") ?? canvas?.parentElement;
-    if (!canvas || !card || typeof IntersectionObserver === "undefined") return;
+      host?.closest<HTMLElement>("[data-burns]") ?? host?.parentElement;
+    if (!host || !card || typeof IntersectionObserver === "undefined") return;
     if (!mayBurn()) return;
+    // A canvas of its own each time: Home stays drawn while another tab is
+    // open (shell/kept-tabs.tsx), and one that was given up never draws again.
+    const canvas = document.createElement("canvas");
+    host.append(canvas);
     let fire: Fire | null = null;
     let plate: HTMLImageElement | null = null;
     let frame = 0;
@@ -186,22 +197,38 @@ export function RiskFire() {
     let visible = false;
     let gone = false;
 
+    /** Back to the calm glass, at once. */
+    const out = () => {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      delete host.dataset.lit;
+      delete card.dataset.burning;
+    };
     const step = (now: number) => {
       frame = 0;
-      if (gone || !fire || !visible) return;
+      if (gone || !fire || !lit) return;
       const at = now - lit;
+      // The still glow is right wherever it is; the flames wait to be seen.
+      if (!visible && at < BURN_MS) return;
       if (now - drawn >= FRAME_MS - 2 || at >= BURN_MS) {
         drawn = now;
-        fire.draw(Math.min(at, BURN_MS), Math.min(1, at / 1_600) * 0.8);
+        if (!fire.draw(Math.min(at, BURN_MS), Math.min(1, at / 1_600) * 0.8))
+          return out();
+        host.dataset.lit = "";
       }
-      if (at < BURN_MS) frame = requestAnimationFrame(step);
-      else delete card.dataset.burning;
+      if (at >= BURN_MS) return void delete card.dataset.burning;
+      card.dataset.burning = "";
+      frame = requestAnimationFrame(step);
+    };
+    /** Draws what stands now again: another size, another theme, back in view. */
+    const again = () => {
+      cancelAnimationFrame(frame);
+      drawn = 0;
+      step(performance.now());
     };
     const light = (tapped: boolean) => {
       if (gone || !fire) return;
       lit = performance.now();
-      canvas.dataset.lit = "";
-      card.dataset.burning = "";
       crackle(tapped);
       if (!frame) frame = requestAnimationFrame(step);
     };
@@ -215,28 +242,64 @@ export function RiskFire() {
         fire = build(canvas, plate);
         light(tapped);
       };
+      // The next look or tap asks for it again.
+      plate.onerror = () => {
+        plate = null;
+      };
       plate.src = PLATE;
     };
+    // The browser takes the drawing back when it runs short: the glass stands
+    // alone until it gives it again.
+    const lost = (event: Event) => {
+      event.preventDefault();
+      fire = null;
+      out();
+    };
+    const restored = () => {
+      if (gone || !plate) return;
+      fire = build(canvas, plate);
+      again();
+    };
+    canvas.addEventListener("webglcontextlost", lost);
+    canvas.addEventListener("webglcontextrestored", restored);
     const watcher = new IntersectionObserver(
-      ([entry]) => {
-        visible = !!entry?.isIntersecting;
+      (entries) => {
+        // Several changes can come at once: the last one is where it is now.
+        visible = !!entries.at(-1)?.isIntersecting;
         if (!visible) return;
         if (!plate) load(false);
-        else if (fire && !frame) frame = requestAnimationFrame(step);
+        else again();
       },
       { threshold: 0.55 },
     );
     watcher.observe(card);
+    const sizes = new ResizeObserver(again);
+    sizes.observe(host);
+    const theme = new MutationObserver(again);
+    theme.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme"],
+    });
+    const back = () => {
+      if (!document.hidden) again();
+    };
+    document.addEventListener("visibilitychange", back);
     const money = card.querySelector("[data-ignite]");
     const tap = () => load(true);
     money?.addEventListener("click", tap);
     return () => {
       gone = true;
       watcher.disconnect();
+      sizes.disconnect();
+      theme.disconnect();
+      document.removeEventListener("visibilitychange", back);
       money?.removeEventListener("click", tap);
-      cancelAnimationFrame(frame);
+      canvas.removeEventListener("webglcontextlost", lost);
+      canvas.removeEventListener("webglcontextrestored", restored);
+      out();
+      canvas.remove();
       fire?.end();
     };
   }, []);
-  return <canvas ref={ref} className={styles.fire} aria-hidden="true" />;
+  return <span ref={ref} className={styles.fire} aria-hidden="true" />;
 }

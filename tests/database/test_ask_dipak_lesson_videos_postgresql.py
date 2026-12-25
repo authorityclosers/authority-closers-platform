@@ -13,7 +13,9 @@ their version never change. Disposable loopback PostgreSQL; fictional people and
 from __future__ import annotations
 
 import copy
+import hashlib
 import importlib.util
+import io
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
@@ -230,6 +232,159 @@ def test_videos_stay_off_until_switched_on_and_each_is_added_by_the_cli(
                         apply=True,
                     )
                 assert await rows() == count
+        finally:
+            catalogue.use_lessons(catalogue.bundled_lessons())
+            await setup.engine.dispose()
+
+    run(exercise())
+
+
+def _mp4(size: int) -> bytes:
+    return b"\x00\x00\x00\x20ftypisom" + bytes(i % 251 for i in range(size - 12))
+
+
+def _jpg(width: int, height: int) -> bytes:
+    from PIL import Image
+
+    out = io.BytesIO()
+    Image.new("RGB", (width, height), (40, 90, 90)).save(out, format="JPEG")
+    return out.getvalue()
+
+
+def test_the_private_store_keeps_only_real_files_under_their_own_hash(tmp_path: Path) -> None:
+    files = videos.VideoFiles(tmp_path)
+    data = _mp4(5_000)
+    name = files.keep(data, "mp4")
+    assert name == f"{hashlib.sha256(data).hexdigest()}.mp4"
+    kept = files.find(name)
+    assert kept is not None and kept.read_bytes() == data
+    assert kept.stat().st_mode & 0o777 == 0o600
+    assert files.keep(data, "mp4") == name  # again: the same file
+    assert [item.name for item in (tmp_path / videos.FOLDER).iterdir()] == [name]
+    for bad, ending in ((b"<html>", "mp4"), (b"<html>", "jpg"), (_jpg(4, 4), "mp4")):
+        with pytest.raises(videos.VideoError):
+            files.keep(bad, ending)
+    for wrong in ("../x.mp4", "x.mp4", name.replace(".mp4", ".html"), f"{name}\n"):
+        assert files.find(wrong) is None
+    (tmp_path / videos.FOLDER / f"{'c' * 64}.mp4").symlink_to(kept)
+    assert files.find(f"{'c' * 64}.mp4") is None
+    # No store here: nothing is found and nothing can be kept.
+    nowhere = videos.VideoFiles(None)
+    assert nowhere.find(name) is None
+    with pytest.raises(videos.VideoError):
+        nowhere.keep(data, "mp4")
+
+
+def test_a_published_file_is_served_in_parts_only_while_a_shown_lesson_names_it(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    tool = _admin()
+
+    async def exercise() -> None:
+        setup = await _setup(postgres_harness, tmp_path)
+        operator = setup.state.person_id
+        async with setup.sessions() as db, db.begin():
+            await db.execute(
+                update(Person).where(Person.id == operator).values(email_verified_at=NOW)
+            )
+        store = tmp_path / "lesson-store"
+        store.mkdir()
+        settings = setup.settings.model_copy(
+            update={
+                "operations_tenant_id": setup.state.tenant_id,
+                "public_learner_tenant_id": uuid4(),
+                "sales_xray_storage_root": str(store),
+            }
+        )
+        video, poster = _mp4(200_000), _jpg(64, 36)
+        (tmp_path / "v.mp4").write_bytes(video)
+        (tmp_path / "p.jpg").write_bytes(poster)
+
+        async def cli(*argv: str, apply: bool = True) -> Any:
+            given = ["ask-dipak", *argv, "--environment", "development"]
+            given += ["--actor-person-id", str(operator), "--approver", "owner-test"]
+            given += ["--issue", "TEST-3", "--command-id", str(uuid4())]
+            return await tool.execute(
+                setup.sessions, settings, tool.parse([*given, *(["--apply"] if apply else [])])
+            )
+
+        publish = ("publish-video", "--lesson", "ob03", "--file", str(tmp_path / "v.mp4"))
+        publish += ("--poster-file", str(tmp_path / "p.jpg"), "--seconds", "181")
+        publish += ("--recorded", "dipak")
+        try:
+            install_ask_dipak_coaching_http(
+                setup.app, RouteContext(settings, setup.require_actor, setup.sessions)
+            )
+            transport = httpx.ASGITransport(app=setup.app)
+            async with (
+                httpx.AsyncClient(transport=transport, base_url=ORIGIN) as http,
+                httpx.AsyncClient(transport=transport, base_url=ORIGIN) as stranger,
+            ):
+                http.cookies.set(setup.settings.session_cookie_name, setup.token)
+
+                # A dry run writes no file and no row.
+                dry = await cli(*publish, apply=False)
+                assert dry["rolled_back"] is True
+                assert list(store.iterdir()) == []
+
+                done = await cli(*publish)
+                assert done["status"] == "applied"
+                shown = done["after"]["videos"]["OB03"]
+                assert shown["wide"] is True and shown["recorded"] == "dipak"
+                assert shown["src"] == f"{BASE}/videos/{hashlib.sha256(video).hexdigest()}.mp4"
+
+                # Kept, but the switch is off: not served.
+                assert (await http.get(shown["src"])).status_code == 404
+                await cli("videos", "on")
+                assert (await http.get(f"{BASE}/videos")).json()["videos"] == {"OB03": shown}
+
+                whole = await http.get(shown["src"])
+                assert whole.status_code == 200 and whole.content == video
+                assert whole.headers["content-type"] == "video/mp4"
+                assert whole.headers["accept-ranges"] == "bytes"
+                assert whole.headers["cache-control"] == "private, max-age=3600"
+                assert whole.headers["x-content-type-options"] == "nosniff"
+                picture = await http.get(shown["poster"])
+                assert picture.content == poster
+                assert picture.headers["content-type"] == "image/jpeg"
+
+                # An iPhone asks for the first two bytes, then parts of the file.
+                for asked, start, end in (
+                    ("bytes=0-1", 0, 1),
+                    ("bytes=0-", 0, len(video) - 1),
+                    ("bytes=70000-150000", 70_000, 150_000),
+                    ("bytes=-500", len(video) - 500, len(video) - 1),
+                ):
+                    part = await http.get(shown["src"], headers={"Range": asked})
+                    assert part.status_code == 206
+                    assert part.content == video[start : end + 1]
+                    assert part.headers["content-range"] == f"bytes {start}-{end}/{len(video)}"
+                    assert part.headers["content-length"] == str(end - start + 1)
+                    assert part.headers["cache-control"] == "private, max-age=3600"
+                past = await http.get(shown["src"], headers={"Range": "bytes=900000-"})
+                assert past.status_code == 416
+
+                # Nobody signed in, another file in the store, a made-up name: nothing.
+                assert (await stranger.get(shown["src"])).status_code in (401, 403)
+                other = videos.VideoFiles(store).keep(_mp4(3_000), "mp4")
+                assert (await http.get(f"{BASE}/videos/{other}")).status_code == 404
+                assert (await http.get(f"{BASE}/videos/x.mp4")).status_code == 422
+                assert (await http.get(f"{shown['src']}?a=1")).status_code == 404
+
+                # Off, or taken off the lesson: the file stops too.
+                await cli("videos", "off")
+                assert (await http.get(shown["src"])).status_code == 404
+                await cli("videos", "on")
+                assert (await http.get(shown["src"])).status_code == 200
+                await cli("remove-video", "--lesson", "OB03")
+                assert (await http.get(shown["src"])).status_code == 404
+
+                # A file that isn't a video is refused and not kept.
+                (tmp_path / "v.mp4").write_bytes(b"<html>not a video</html>")
+                before = sorted((store / videos.FOLDER).iterdir())
+                with pytest.raises(tool.OrganisationCommandError):
+                    await cli(*publish)
+                assert sorted((store / videos.FOLDER).iterdir()) == before
         finally:
             catalogue.use_lessons(catalogue.bundled_lessons())
             await setup.engine.dispose()

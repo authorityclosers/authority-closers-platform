@@ -74,6 +74,15 @@ _KNOWN_VALUES: dict[str, frozenset[str]] = {
             "email.identity_login_code.v1",
             "email.identity_password_reset.v1",
             "email.identity_verification.v1",
+            "email.identity_provider_connected.v1",
+            "email.identity_provider_linked.v1",
+            "email.identity_provider_removed.v1",
+            "email.identity_account_closed.v1",
+            "email.identity_account_deletion_requested.v1",
+            "email.organisation_ownership.v1",
+            "email.sales_xray_tester_welcome.v1",
+            "email.admin_staff_key_created.v1",
+            "email.ai_credit_runway.v1",
             "internal.test.v1",
         }
     ),
@@ -101,6 +110,12 @@ def _bounded_int(minimum: int, maximum: int) -> Any:
     return lambda value: (
         isinstance(value, int) and not isinstance(value, bool) and minimum <= value <= maximum
     )
+
+
+def known_error_code(code: str) -> str:
+    """The code itself when the list above has it, else the general one: an error nobody named
+    is still counted, and counting it never stops the work it is about."""
+    return code if code in _KNOWN_VALUES["error_code"] else "provider_error"
 
 
 _VALUE_RULES: dict[str, Any] = {

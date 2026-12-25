@@ -10,6 +10,8 @@ import type { TaskKind } from "./leads-client";
 import { waCall } from "./whatsapp-client";
 
 export type AiMode = "off" | "suggest" | "auto";
+/** How far the AI may go: it only answers, or it leads to a call or a visit. */
+export type AiReach = "answers" | "leads";
 export type AiChannel = "whatsapp" | "messenger" | "instagram";
 export type Faq = { question: string; answer: string };
 export type AiSettings = {
@@ -30,6 +32,8 @@ export type AiSettings = {
    *  working hours and outside them. An older server doesn't say. */
   backIn?: number;
   backOut?: number;
+  /** An older server doesn't say. */
+  reach?: AiReach;
 };
 export type AiDraftStatus =
   | "queued"
@@ -150,6 +154,9 @@ export const HANDOFF_WORDS: Record<string, string> = {
   thanks: "They only said thanks or ok. No reply is needed.",
   chat_cap: "AI wrote enough in this chat today.",
   time: "They want to agree on a time. Please answer this one.",
+  close: "Ready to close: they said yes to what they want.",
+  contract: "They ask about a contract or an agreement.",
+  guarantee: "They want a promise. Only you can give one.",
   budget: "AI replies are paused for now.",
   off: "AI replies are switched off for now.",
   failed: "The AI couldn't answer just now.",

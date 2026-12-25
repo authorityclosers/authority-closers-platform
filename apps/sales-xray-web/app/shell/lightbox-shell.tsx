@@ -61,6 +61,7 @@ import {
 import { useBranding } from "./branding-store";
 import { AddSheet } from "./add-sheet";
 import { AskBarTools } from "../ask-dipak/ask-bar-tools";
+import { useBrainOn } from "../ask-dipak/brain-on";
 import { AskDipakLockup } from "../ask-dipak/lockup";
 import { searchTogether, warmLeadsSearch } from "./search-together";
 import { useAppRouter } from "./app-router";
@@ -1193,6 +1194,7 @@ function LightboxShellFrame({
   )?.role;
   // What counts everybody's leads is for those who may see the team.
   const teamViewer = inOrganisation && can(roleHere, "team.view");
+  const brainOn = useBrainOn();
   const areas = sidebarAreas({
     organisation: inOrganisation,
     team: inOrganisation || orgHere,
@@ -1201,6 +1203,7 @@ function LightboxShellFrame({
     manages: can(roleHere, "leads.manage"),
     // Plan & billing only for whoever pays (persona QA, 31 Oct 2026).
     billing: can(roleHere, "billing.view"),
+    brain: brainOn,
   });
   // Account belongs to no area: the panel keeps Home's pages there.
   const shownArea = areas.find((item) => item.key === listArea) ?? areas[0];
@@ -2184,6 +2187,13 @@ function LightboxShellFrame({
                         {page.hubTab ? (
                           <HubPlace
                             section={page.hubTab}
+                            place={rowPlace}
+                            row={row}
+                          />
+                        ) : brainOn &&
+                          (page.key === "ask" || page.key === "brain") ? (
+                          <BrainPlace
+                            brain={page.key === "brain"}
                             place={rowPlace}
                             row={row}
                           />
@@ -3255,6 +3265,36 @@ function LiveHubPlace({
   return row(
     pageHere("", place, false, { section, tab: params?.get("tab") ?? null }),
   );
+}
+
+/** Ask Dipak's row and Founders Brain's: one page, lit by the ?view= it shows. */
+function BrainPlace({
+  brain,
+  place,
+  row,
+}: {
+  brain: boolean;
+  place: string | undefined;
+  row: (here: boolean) => ReactNode;
+}) {
+  return (
+    <Suspense fallback={row(!brain && place === "ask")}>
+      <LiveBrainPlace brain={brain} place={place} row={row} />
+    </Suspense>
+  );
+}
+
+function LiveBrainPlace({
+  brain,
+  place,
+  row,
+}: {
+  brain: boolean;
+  place: string | undefined;
+  row: (here: boolean) => ReactNode;
+}) {
+  const shown = useSearchParams()?.get("view") === "brain";
+  return row(place === "ask" && shown === brain);
 }
 
 function SubPlace(props: SubPlaceProps) {

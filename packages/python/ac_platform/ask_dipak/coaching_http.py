@@ -8,6 +8,8 @@ GET  /v1/sales-xray/ask-dipak/lessons/{id}          a question and its lesson (n
 GET  /v1/sales-xray/ask-dipak/videos                the lessons' approved videos, none while
                                                     the switch is off (videos.py; owner, 19 Nov
                                                     2026: off until Dipak and the owner approve)
+GET  /v1/sales-xray/ask-dipak/videos/{file}         one of those videos' own files, in parts when
+                                                    the player asks (an iPhone needs that)
 GET  /v1/sales-xray/ask-dipak/how-to-improve?skills=&objections=
                                                     Dipak's questions for a report's weaknesses
 GET  /v1/sales-xray/ask-dipak/growth                my ticked and active missions, with counts
@@ -29,6 +31,7 @@ from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request, Response
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ac_platform.ask_dipak import (
@@ -45,6 +48,14 @@ from ac_platform.http.routes import RouteContext
 from ac_platform.kernel.errors import DomainError
 
 PRIVATE = {"Cache-Control": "private, no-store"}
+# A video's file never changes under its name, but it is for signed-in people only and can be
+# switched off: the person's own phone may keep it for an hour, nothing in between may.
+VIDEO_HEADERS = {
+    "Cache-Control": "private, max-age=3600",
+    "Vary": "Cookie",
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "default-src 'none'; sandbox",
+}
 QUESTION = r"^([A-Z]{2}[0-9]{2}|NEW-[0-9]{3})$"
 KEYS = r"^[a-z_,]{0,400}$"
 
@@ -245,6 +256,23 @@ def install_ask_dipak_coaching_http(app: FastAPI, ctx: RouteContext) -> None:
         response.headers.update(PRIVATE)
         on_app_host(request)
         return {"videos": await videos.served(auth.database)}
+
+    @router.get("/videos/{name}")
+    async def lesson_video_file(
+        request: Request,
+        name: str = Path(pattern=videos.FILE_NAME, max_length=68),
+        auth: AuthenticatedTransaction = read_dependency,
+    ) -> FileResponse:
+        on_app_host(request)
+        path = None
+        if videos.is_served(await videos.served(auth.database), name):
+            path = videos.VideoFiles(settings.sales_xray_storage_root).find(name)
+        if path is None:
+            raise HTTPException(404, "No such video.", headers=PRIVATE)
+        # FileResponse answers byte ranges; the database work is over before it streams.
+        return FileResponse(
+            path, media_type=videos.FILE_TYPES[name.rsplit(".", 1)[1]], headers=VIDEO_HEADERS
+        )
 
     @router.get("/how-to-improve")
     async def improve(

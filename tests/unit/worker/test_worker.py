@@ -903,3 +903,24 @@ def test_worker_lease_must_cover_the_bounded_provider_timeout() -> None:
             lease_for=timedelta(seconds=30),
             provider_timeout=timedelta(seconds=25),
         )
+
+
+def test_every_mail_the_worker_sends_can_be_counted_whatever_went_wrong() -> None:
+    class Unnamed(Exception):
+        pass
+
+    sink = InMemoryTelemetrySink()
+    worker = DurableWorker(
+        _factory(AsyncMock()), settings=_settings(), telemetry=TelemetryRecorder(sink)
+    )
+    kinds = sorted(worker.allowed_job_kinds)
+    for kind in kinds:
+        for error in (None, Unnamed()):
+            worker._emit(
+                "worker.job.succeeded",
+                SimpleNamespace(kind=kind, attempt_count=1),  # type: ignore[arg-type]
+                outcome="failed" if error else "succeeded",
+                error=error,
+            )
+    assert len(sink.events) == 2 * len(kinds)
+    assert {one.attributes.get("error_code") for one in sink.events} == {None, "provider_error"}

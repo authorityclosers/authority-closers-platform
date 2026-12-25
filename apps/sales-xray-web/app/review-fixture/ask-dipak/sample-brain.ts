@@ -2,7 +2,9 @@
  * A made-up Founders Brain for the demo screen (?view=brain): a fictional
  * maker of office chairs with a few answers given, two of them today. The
  * server's rules in small, so an answer saved here comes back like a real one.
- * &brain=first nothing answered · done today's five are given · all every
+ * &brain=full 171 questions, 98 answered, three of its own ·
+ * old the same demo from a server without private and own answers ·
+ * first nothing answered · done today's five are given · all every
  * question · seller reading only · off.
  */
 type Question = {
@@ -102,6 +104,123 @@ const ANSWERS: Record<number, string> = {
   12: "I say my name, then I ask who sits longest in their office. I never start with the price.",
 };
 
+/** A brain of the real size: 171 questions in seven parts, 98 answered. */
+const SIZES = [31, 48, 26, 20, 17, 12, 17];
+const KNOWN = [28, 31, 17, 12, 6, 0, 4];
+/** What follows a part's first questions; round again when it is long. */
+const MORE = [
+  [
+    "Who was our first customer?",
+    "What nearly made us stop?",
+    "Which promise do we never break?",
+    "What are we proudest of?",
+  ],
+  [
+    "Who is our best customer?",
+    "What do they worry about before they buy?",
+    "Who else decides with them?",
+    "When is someone not a fit for us?",
+  ],
+  [
+    "What do we do that others do not?",
+    "What breaks first, and what do we do then?",
+    "Which chair for someone who sits all day?",
+  ],
+  [
+    "What do I say in the first minute?",
+    "What do I ask before I speak of the chair?",
+    "How do I end the first call?",
+  ],
+  [
+    "When do I say the price?",
+    "What do I say when they ask for less?",
+    "How do they pay?",
+  ],
+  [
+    "When do I call again?",
+    "What do I write after the call?",
+    "When do I stop?",
+  ],
+  [
+    "Show me how you start a call.",
+    "Show me how you answer “too costly”.",
+    "Show me how you ask for the order.",
+  ],
+];
+const LINES = [
+  "The Classic is ₹8,400. Delivery is free above five chairs.",
+  "Say the price once, then stop talking. Let the customer speak first.",
+  "डिलीवरी चार दिन में होती है। पुणे के बाहर सात दिन लगते हैं।",
+  "आम्ही पाच वर्षांची हमी देतो. चाक आणि गॅस पंप तुटला तर आम्ही घरी येऊन बदलतो.",
+  "Up to five percent on your own. More than that, call me first.",
+  "We measure the person first, then we talk about the chair.",
+];
+function full(): Question[] {
+  let number = 0;
+  return DAYS.flatMap(([, part, intro, texts], at) =>
+    Array.from({ length: SIZES[at] }, (_, index): Question => {
+      number += 1;
+      const known = index < KNOWN[at];
+      return {
+        id: `q${String(number).padStart(3, "0")}`,
+        number,
+        day: at + 1,
+        part,
+        intro,
+        topic: part,
+        text:
+          texts[index] ?? MORE[at][(index - texts.length) % MORE[at].length],
+        answer: known
+          ? ((number < 3 ? ANSWERS[number] : null) ??
+            LINES[(index + at) % LINES.length])
+          : null,
+        answered_at: known
+          ? new Date(Date.now() - (number + 30) * 3_600_000).toISOString()
+          : null,
+        edited: false,
+        skipped: false,
+      };
+    }),
+  );
+}
+
+type Own = {
+  id: string;
+  topic: string;
+  question: string;
+  answer: string;
+  owner_only: boolean;
+  updated_at: string;
+};
+let own: Own[] = [
+  {
+    id: "own-1",
+    topic: "Price",
+    question: "How much discount can I give on ten chairs?",
+    answer:
+      "Seven percent on ten chairs, and free delivery.\nNever say it before they ask.",
+    owner_only: false,
+    updated_at: "2026-12-20T10:00:00Z",
+  },
+  {
+    id: "own-2",
+    topic: "Price",
+    question: "What is our lowest price for a big order?",
+    answer: "₹6,900 a chair above fifty. Only I decide this.",
+    owner_only: true,
+    updated_at: "2026-12-21T10:00:00Z",
+  },
+  {
+    id: "own-3",
+    topic: "Product",
+    question: "पट्टा तुटला तर काय करायचं?",
+    answer: "फोटो मागवा. दोन दिवसांत नवीन पट्टा मोफत पाठवतो.",
+    owner_only: false,
+    updated_at: "2026-12-22T10:00:00Z",
+  },
+];
+const hidden = new Set(["q003"]);
+
 let questions: Question[] | null = null;
 
 function begin(state: string | null): Question[] {
@@ -142,22 +261,97 @@ function begin(state: string | null): Question[] {
 }
 
 /** The demo's answer to one request of the brain's three routes. */
-export function sampleBrain(path: string, init?: RequestInit): unknown {
+export function sampleBrain(
+  path: string,
+  init?: RequestInit,
+  query = "",
+): unknown {
   const state = new URLSearchParams(window.location.search).get("brain");
   if (state === "off") return { enabled: false };
-  questions ??= begin(state);
+  const big = state === "full" || state === "seller";
+  questions ??= big ? full() : begin(state);
+  const edits = state !== "seller";
+  const old = state === "old";
+  if (!big && state !== null) own = [];
+  const mine = own.filter((item) => edits || !item.owner_only);
+  if (path.endsWith("/search")) {
+    const words = (
+      new URLSearchParams(query)
+        .get("q")
+        ?.toLowerCase()
+        .match(/[\p{L}\p{M}\d]+/gu) ?? []
+    ).filter((word) => word.length > 3);
+    const all = [
+      ...mine.map((item) => ({ ...item, kind: "own" })),
+      ...questions
+        .filter((item) => item.answer && (edits || !hidden.has(item.id)))
+        .map((item) => ({
+          id: item.id,
+          kind: "asked",
+          topic: item.part,
+          question: item.text,
+          answer: item.answer,
+          owner_only: hidden.has(item.id),
+        })),
+    ];
+    const score = (item: { question: string; answer: string | null }) =>
+      words.filter((word) =>
+        `${item.question} ${item.answer}`.toLowerCase().includes(word),
+      ).length;
+    return {
+      hits: all
+        .filter((item) => score(item) > 0)
+        .sort((a, b) => score(b) - score(a))
+        .slice(0, 8),
+    };
+  }
+  if (path.includes("/own")) {
+    const body = init?.body
+      ? (JSON.parse(String(init.body)) as Partial<Own>)
+      : {};
+    const id = path.split("/")[5];
+    if (path.endsWith("/archive")) own = own.filter((item) => item.id !== id);
+    else if (id)
+      own = own.map((item) => (item.id === id ? { ...item, ...body } : item));
+    else
+      own = [
+        {
+          id: `own-${own.length + 10}`,
+          topic: "",
+          question: "",
+          answer: "",
+          owner_only: false,
+          updated_at: new Date().toISOString(),
+          ...body,
+        },
+        ...own,
+      ];
+    return own.find((item) => item.id === id) ?? own[0] ?? {};
+  }
   const id = path.split("/").at(-1);
   const one = questions.find((item) => item.id === id);
   if (init?.method === "PUT" && one) {
     if (path.includes("/skips/")) one.skipped = !one.answer;
     else {
       one.edited = Boolean(one.answer);
-      one.answer = (JSON.parse(String(init.body)) as { text: string }).text;
+      const body = JSON.parse(String(init.body)) as {
+        text: string;
+        owner_only?: boolean;
+      };
+      one.answer = body.text;
+      if (body.owner_only) hidden.add(one.id);
+      else if (body.owner_only === false) hidden.delete(one.id);
       one.answered_at = new Date().toISOString();
       one.skipped = false;
     }
   }
   const open = questions.filter((item) => !item.answer);
+  const known =
+    questions.length -
+    open.length -
+    (edits
+      ? 0
+      : questions.filter((item) => item.answer && hidden.has(item.id)).length);
   return {
     enabled: true,
     can_edit: state !== "seller",
@@ -165,9 +359,24 @@ export function sampleBrain(path: string, init?: RequestInit): unknown {
     framing: "Imagine I joined your sales team this morning.",
     per_sitting: 5,
     days: DAYS.map(([theme], at) => ({ day: at + 1, theme })),
-    questions: questions.map((item) => ({ ...item })),
+    questions: questions.map((item) =>
+      edits || !hidden.has(item.id)
+        ? { ...item }
+        : { ...item, answer: null, answered_at: null },
+    ),
     next: (open.find((item) => !item.skipped) ?? open[0])?.id ?? null,
-    answered: questions.length - open.length,
+    answered: known,
     total: questions.length,
+    ...(old
+      ? {}
+      : {
+          own: mine,
+          owner_only: edits ? [...hidden] : [],
+          counts: {
+            answered: known,
+            total: questions.length,
+            own: mine.length,
+          },
+        }),
   };
 }

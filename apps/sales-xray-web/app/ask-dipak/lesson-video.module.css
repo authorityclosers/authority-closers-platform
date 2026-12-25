@@ -1,4 +1,4 @@
-/* A lesson's video: a phone-shaped frame (9:16), its poster with one play button, the clock in a corner. */
+/* A lesson's video: a phone-shaped frame (9:16; a landscape recording its own 16:9), its poster with one play button, the clock in a corner. */
 .video {
   display: grid;
   justify-items: center;
@@ -15,6 +15,11 @@
   border-radius: 20px;
   background: var(--sx-surface);
   box-shadow: var(--sx-tile-depth);
+}
+
+.frame[data-wide] {
+  width: min(100%, 480px);
+  aspect-ratio: 16 / 9;
 }
 
 .media {
@@ -62,6 +67,20 @@
 
 .start:hover .play {
   transform: translate(-50%, -50%) scale(1.06);
+}
+
+/* A recording's speaker sits in the middle: the button keeps to the corner, off the face. */
+.frame[data-wide] .play {
+  top: auto;
+  bottom: 12px;
+  left: 12px;
+  width: 56px;
+  height: 56px;
+  transform: none;
+}
+
+.frame[data-wide] .start:hover .play {
+  transform: scale(1.06);
 }
 
 .time {

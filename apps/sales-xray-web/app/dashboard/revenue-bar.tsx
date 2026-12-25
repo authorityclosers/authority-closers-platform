@@ -189,6 +189,50 @@ function useCountUp(to: number, ms = 900): number {
   return value;
 }
 
+/** What it takes to reach the rest, and for the team each seller's month. */
+export function MonthSheet({
+  revenue,
+  open,
+  onClose,
+}: {
+  revenue: Revenue;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const needs =
+    revenue.target !== null && revenue.won < revenue.target
+      ? revenue.needs
+      : null;
+  return (
+    <Sheet
+      data-sx-feature="home_revenue_bar_sheet"
+      open={open}
+      onClose={onClose}
+      title={`${monthName(revenue.month)} revenue`}
+    >
+      {needs ? (
+        <div className={styles.takesBox}>
+          <p className={styles.takesWhy}>
+            {needs.estimate ? "At typical rates" : "At your 90-day rates"}
+          </p>
+          <p className={styles.takesChain}>{chainLine(needs)}</p>
+        </div>
+      ) : null}
+      {revenue.scope === "team" ? (
+        <ul className={styles.sellers}>
+          {revenue.sellers.map((seller) => (
+            <SellerLine
+              key={seller.person_id}
+              seller={seller}
+              monthGone={revenue.month_gone}
+            />
+          ))}
+        </ul>
+      ) : null}
+    </Sheet>
+  );
+}
+
 /**
  * The month's revenue (Home studio, 4 Nov 2026): one line that says what is
  * left, a slim neutral track with the month's tick, and the month's figures
@@ -293,32 +337,11 @@ export function RevenueBar({
         </div>
       </section>
       {opens ? (
-        <Sheet
-          data-sx-feature="home_revenue_bar_sheet"
+        <MonthSheet
+          revenue={revenue}
           open={open}
           onClose={() => setOpen(false)}
-          title={`${monthName(revenue.month)} revenue`}
-        >
-          {needs ? (
-            <div className={styles.takesBox}>
-              <p className={styles.takesWhy}>
-                {needs.estimate ? "At typical rates" : "At your 90-day rates"}
-              </p>
-              <p className={styles.takesChain}>{chainLine(needs)}</p>
-            </div>
-          ) : null}
-          {scope === "team" ? (
-            <ul className={styles.sellers}>
-              {revenue.sellers.map((seller) => (
-                <SellerLine
-                  key={seller.person_id}
-                  seller={seller}
-                  monthGone={revenue.month_gone}
-                />
-              ))}
-            </ul>
-          ) : null}
-        </Sheet>
+        />
       ) : null}
     </>
   );

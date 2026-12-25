@@ -1,6 +1,7 @@
 import { CALLS_PAGE_NAME } from "../calls-page-name";
 import {
   AudioLines,
+  BrainCircuit,
   Contact,
   GraduationCap,
   LayoutGrid,
@@ -118,6 +119,7 @@ export function sidebarAreas({
   manager,
   manages = manager,
   billing = manages,
+  brain = false,
 }: {
   /** An organisation is the selected workspace. */
   organisation: boolean;
@@ -130,6 +132,8 @@ export function sidebarAreas({
   /** May see billing (roles.ts "billing.view"): Plan & billing (persona QA,
       31 Oct 2026: a sales manager saw it). */
   billing?: boolean;
+  /** Founders Brain is on for this company (ask-dipak/brain-on.ts). */
+  brain?: boolean;
 }): SidebarArea[] {
   const areas: SidebarArea[] = [
     {
@@ -226,6 +230,16 @@ export function sidebarAreas({
         href: "/ask-dipak",
         icon: MessageCircleQuestion,
       },
+      ...(brain
+        ? [
+            {
+              key: "brain",
+              label: "Founders Brain",
+              href: "/ask-dipak?view=brain",
+              icon: BrainCircuit,
+            },
+          ]
+        : []),
     ],
   });
   return areas;

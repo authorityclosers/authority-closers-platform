@@ -14,370 +14,63 @@ Ask Dipak, Home or anywhere else changes.
 The questions are Dipak's interview guide, "The First Seven Days in Sales"
 (``founders_brain_questions``): 171 questions over seven days, asked one at a time, a few per
 sitting, starting at the next open one. A question the founder skips waits until the rest
-are done. The matching is deliberately simple for v0: the seller's question and the interview
-question are compared word by word, across the languages sellers write in (``fit``).
+are done. Beside the 171 stand the company's own questions and answers, in the same store under
+``OWN_PREFIX``. How a seller's words find an answer is in ``founders_brain_match``.
+
+An answer can be for the owner and admins only. Every reader here leaves those out unless it
+is told ``private=True``, which only ``sees_private`` may decide. In the store such an answer
+is a passage at ``CLOSED`` instead of the first place, behind an access entry nobody holds, so
+neither the general knowledge search nor a reader of first passages ever meets it.
 """
 
 from __future__ import annotations
 
 import hashlib
+import json
 import re
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from functools import lru_cache
 from typing import Any
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ac_platform.ask_dipak.founders_brain_match import Fit as Fit
+from ac_platform.ask_dipak.founders_brain_match import closeness
+from ac_platform.ask_dipak.founders_brain_match import fit as fit
 from ac_platform.ask_dipak.founders_brain_questions import QUESTIONS as QUESTIONS
 from ac_platform.ask_dipak.founders_brain_questions import Question as Question
 from ac_platform.knowledge.contracts import canonical_knowledge_version_digest
 from ac_platform.knowledge.models import (
     KnowledgeChunk,
+    KnowledgeChunkACL,
     KnowledgeSource,
     KnowledgeSourceVersion,
     KnowledgeVersionPurpose,
 )
 from ac_platform.lead_desk.models import LeadDeskSettings
+from ac_platform.tenancy.models import Membership
+from ac_platform.tenancy.roles import can
 
 FLAG = "founders_brain"
 SKIPPED = "founders_brain_skipped"
 PURPOSE = "support_assistance"
 KEY_PREFIX = "founders-brain:"
 SOURCE_KIND = "founder_interview"
+OWN_PREFIX = "founders-brain-own:"
+OWN_KIND = "founder_own_question"
 MAX_ANSWER = 4000
+MAX_QUESTION = 300
+MAX_TOPIC = 60
+MAX_HITS = 8
+# Where a passage stands in its version: open to the team, for the owner and admins only, and
+# what is noted beside a question of the company's own.
+OPEN, CLOSED, NOTED = 0, 1, 2
 
 
 BY_ID = {question.id: question for question in QUESTIONS}
-
-# Words that say nothing about what is asked: small words, and the ones every sales question
-# holds (customer, lead, call ...), in English, Hinglish, Hindi and Marathi.
-_STOP = frozenset(
-    re.findall(
-        r"\S+",
-        """
-    a about above actually after again all already also although always am an and another any
-    anybody anyone anything are around as ask asked asking asks at away be because been before
-    being below best better between both but by came can cannot could did do does doing done
-    down dont during each either else even ever every everyone everything exactly few find for
-    from get gets getting give gives giving go goes going gonna good got had handle handling
-    has have having he hello help helps her here hey hi him his how i if in into is isnt it its
-    ive just keep know known knows let lets like ll lot make makes making many may maybe me
-    might mine more must my myself need needed needs never no nor not now of off often ok okay
-    on once one ones only onto or other others our out over own part person people please put
-    quite re really right said same say saying says see seem seems shall she should show shows
-    since so some somebody someone something sometimes still such sure take takes taking tell
-    telling tells than thank thanks that the their them then there these they thing things this
-    those though through till time times to today together told too tried truly try trying two
-    under until up upon us use used using usually ve very via want wanted wants was way ways we
-    well were what whatever whats which while will with within without wont would yes yet you
-    your yours yourself arent believe bina cant come comes coming couldnt didnt doesnt exact
-    feel feels hasnt havent id ill im konta konte konti shivay shouldnt sounds theyre theyve
-    think thinking thinks wasnt whos wouldnt youd youre youve yesterday yesterdays tomorrow
-    answer answers buyer buyers buying call called calling calls client clients customer
-    customers lead leads prospect prospects question questions sale sales salesman salespeople
-    salesperson sell seller sellers selling aap aapka aapke aapko ab abhi agar aisa aise aata
-    aate aati aana aaya aaye aayi aahe aahet ani apna apne apni aur bata batao batana batau
-    bataye bas bhi bol bola bolana bolao bole boli bolo bolna bolta bolte bolti bolu bolun
-    chahiye chahta chahte chahti che chi cha de dena denge deta dete deti diya dono du ek gaya
-    gaye gayi grahak grahakala grahakane hai hain haan hamara hamare hame ho hoga hoge hogi
-    hona hota hote hoti hu hua hue hui hun hum iska iske iski isko isme jab jaise jata jate
-    jati jo ka kahta kahte kahti kaisa kaise kaisi kar karan karaycha karaychi karayche karo
-    karke karna karne karni karta karte karti karu karun karunga kasa kase kashi kay kaay ke
-    keh kehna kehta kehte kehti ki kiya kiye ko koi kr krna krte kuch kya lag lagta le lekin
-    lena leta liye lo log main mai maang maange maangta maangte mala mang mange mangta mangte
-    mat maza mein mere meri mera mi milega mujhe na nahi nahin nako naste navhta ne nhi nahiye
-    pahije paas pan par pe phir raha rahe rahi rha rhe rhi sab sakta sakte sakti sake sang
-    sanga sangaycha sangu sangto se sir madam ji tar te tha thi toh tu tum tumhi tya tyala un
-    unka unke unko usse uska uske uski usko vo voh wo woh wala wale wali ya yaar yah ye yeh
-    baad nantar accept accepted accepts suddenly dusra dusri dusre dusara dusari kyunki kyonki
-    pucha puche puchna puchta zala zali zale
-    chuka chuki chuke चुका चुकी चुके
-    अगर अब अभी आ आप आपका आपकी आपके आपको आता आती आते आना आया आये आई आए आला आली आले आहे आहेत आणि
-    आणखी आपण आपला आपली आपले आम्ही इस इसका इसकी इसके इसको इसे उस उसका उसकी उसके उसको उसे उन उनका
-    उनकी उनके उनको उन्हें एक ऐसा ऐसी ऐसे और कर करके करणे करना करनी करने करता करती करते करायचं
-    करायचा करायची करायचे करावं करावा करावी करावे करू करूँ करूं करेंगे करो करें कहता कहती कहते
-    कहना कहा कहूँ कहूं का काय किया किए किसी की कुछ के कैसा कैसी कैसे कशी कसं कसा कसे को कोई
-    कोणता कोणती कोणते कोणत्या कौनसा कौनसी क्या गया गई गए चाहिए चाहता चाहती चाहते चाहिये जब जर
-    जरी जाता जाती जाते जी जो ज्या तक तब तर तरी तुम तुम्ही तू ते तेव्हा तो त्या त्याचा त्याची
-    त्याचे त्याने त्याला था थी थे दिया दे देऊ देता देती देते देना देने दो द्यायचं द्यायचा
-    द्यायची द्यायचे द्यावं न नंतर नक्की नहीं नही नाही नका ने पण पर पास पाहिजे फिर बता बताऊँ
-    बताऊं बताएं बताओ बताना बताया बद्दल बाद बारे बोल बोलता बोलती बोलते बोलतो बोलना बोलायचं
-    बोलायचे बोलावं बोला बोले बोलूँ बोलूं बोलू भी म्हणजे म्हणतात म्हणतो म्हणते म्हणाला म्हणाले
-    म्हणून मला माझा माझी माझे माझ्या मांग मांगता मांगे मागतो मागत मी मुझे में मेरा मेरी मेरे
-    मैं या यह यहाँ याचा याला यांना ये रहा रही रहे राहिला लिए ले लेकिन लेना लोग वह वाला वाली
-    वाले वे वो व सकता सकती सकते सब सर साठी सांग सांगायचं सांगायचे सांगावं सांगू सी सा से हम
-    हमारा हमारी हमारे हमें हा ही हुआ हुई हूँ हूं हे है हैं हो होगा होगी होता होती होते होना होय
-    हां कॉल कॉलवर फोन बिना शिवाय बिल्कुल सोच सोचना सोचते विचार विचारायचं विचारू पूछ पूछता पूछते
-    पूछे पूछना पूछूं दूसरा दूसरी दूसरे दुसरा दुसरी दुसरे दुसऱ्या क्योंकि कारण झाला झाली झाले
-        """,
-    )
-)
-_STOP_STEMS = ("ग्राहक", "कस्टमर", "क्लायंट", "क्लाइंट", "लीड")
-
-# One idea in the languages sellers write in: the first word stands for the rest ("*" is any
-# ending).
-_SAME_WORDS = """
-who: whom whose kaun kon kisko kisse kiski kiska kiske konala konachi konakade कौन किसक*
-who: किसस* किसे कोण कोणी कोणाला कोणाकडे कोणाशी कोणाचा कोणाची कोणाचे
-when: kab kabtak kadhi कब कधी
-where: kahan kaha kuthe कहाँ कहां कुठे
-why: kyun kyu kyon kyo क्यों* क्यूं* क्यू* कशामुळे
-price: prices pricing priced rate rates keemat kimat kimmat daam dam bhav bhaav कीमत* क़ीमत*
-price: किंमत* किमत* दाम* भाव रेट प्राइस* प्राईस*
-expensive: costly mehnga mehenga mehanga mahanga mahenga mahag महंग* महँग* महाग*
-cheaper: cheap cheapest sasta saste sasti swast svasta सस्त* स्वस्त*
-lowest: minimum least
-discount: discounts discounted sawlat savlat sawalat छूट* सवलत* डिस्काउंट* डिस्काऊंट*
-offer: offers offered ऑफर*
-approval: approve approves approved permission allowed manjuri manzuri manjoori
-approval: manzoori parvangi ijazat मंजूर* मंज़ूर* परवानग* अनुमति* इजाज़त* इजाजत*
-refund: refunds refunded रिफंड* रिफ़ंड*
-cancel: cancels cancelled canceled cancelling cancellation radd रद्द* कैंसल* कैंसिल* कॅन्सल*
-order: orders ordered ऑर्डर* आर्डर*
-rule: rules niyam नियम*
-complaint: complaints complain complains complained shikayat takrar शिकायत* तक्रार*
-delivery: deliver delivers delivered deliveries डिलीवर* डिलिव्हर* डिलीव्हर* डिलिवर*
-date: dates tarikh tareekh तारीख* तारखे*
-promise: promises promised commit commitment commitments vada wada vaada waada वादा* वादे* वचन*
-pay: pays paying paid payment payments भुगतान* पेमेंट* पेमेन्ट*
-instalment: instalments installment installments emi kist kisht hapta किस्त* किश्त* हप्त*
-guarantee: guarantees guaranteed garantee guaranty गारंट* गॅरंट* ग्यारंट* हमी*
-warranty: warranties वारंटी* वॉरंटी*
-result: results outcome outcomes natija nateeja नतीज* परिणाम* रिजल्ट* रिझल्ट*
-partner: partners पार्टनर* साथीदार* भागीदार*
-family: wife husband spouse patni pati biwi bivi parivar gharwale gharwalo gharche परिवार*
-family: पत्नी* पति* पती* बीवी* कुटुंब* घरवाल* घरच* बायको* नवर*
-message: messages msg sms मैसेज* मेसेज* संदेश*
-whatsapp: व्हाट्सएप* व्हॉट्सअॅप* व्हॉट्सॲप*
-send: sends sending sent bhej bheju bhejna bheje pathav pathavu pathvaycha भेज* पाठव*
-reply: replies replied replying respond responds response jawab javab uttar जवाब* उत्तर*
-follow: following followup फॉलो*
-first: pehla pehli pehle pahila pahili pahile पहल* पहिल*
-last: आखिरी* शेवट*
-next: agla agle agli pudhcha pudhche pudhchi अगल* पुढच* पुढे
-step: steps kadam कदम* पाऊल*
-three: 3 teen tin तीन*
-month: months mahina mahine mahino महीन* महिन*
-information: info jankari jaankari mahiti जानकारी* माहिती*
-new: naya naye nayi nava navin नया* नये* नए* नई* नवीन* नव्या*
-contact: contacts contacted contacting sampark संपर्क* सम्पर्क*
-soon: jaldi lavkar जल्दी* लवकर*
-busy: vyast बिजी* व्यस्त*
-money: paisa paise pese पैस*
-budget: बजट* बजेट*
-product: products प्रोडक्ट* उत्पाद* प्रॉडक्ट*
-company: companies कंपनी* कम्पनी*
-start: started starting starts begin began beginning shuru suru शुरू* शुरु* सुरू* सुरु*
-decision: decisions decide decides deciding faisla nirnay फैसल* फ़ैसल* निर्णय*
-buy: buys bought purchase purchases purchasing purchased kharid kharidna खरीद* ख़रीद* विकत
-problem: problems samasya dikkat adchan समस्या* दिक्कत* अडचण* प्रॉब्लम*
-mistake: mistakes galti galtiyan chook गलती* गलतिय* ग़लत* चूक* चुकीच*
-value: values valued मूल्य*
-team: teams टीम*
-demo: demos डेमो*
-tax: taxes gst टैक्स* जीएसटी*
-quote: quotes quotation quotations कोटेशन* कोटेशन*
-record: records recorded note notes नोट नोंद*
-"""
-
-# The words a question turns on: two questions that name different ones ask different things.
-_ASKS = frozenset({"who", "when", "where", "why", "much"})
-
-# Fixed phrases, read before single words. A customer's line said in its usual words ("I'll
-# think about it") counts as two words of its own.
-_PHRASES = tuple(
-    (re.compile(pattern), f" {same} ")
-    for pattern, same in (
-        (
-            r"\b(?:think|thinks|thinking) (?:about|over) (?:it|this|that)\b|\bthink it over\b|"
-            r"\b(?:need to|want to|wants to|needs to|let me|will|ill) think\b|"
-            r"\bsoch ?(?:kar|ke|samajh ?kar) (?:bata|bola|dekh)\w*|"
-            r"\bsoch(?:unga|ungi|enge|ta hu|te hai)\b|\bvichar kar\w* (?:sang|kalav)\w*|"
-            r"सोच ?(?:कर|के|समझकर) (?:बता|देख)[\u0900-\u097f]*|सोच(?:ूंगा|ूँगा|ेंगे)|"
-            r"विचार कर[\u0900-\u097f]* (?:सांग|कळव|बघ)[\u0900-\u097f]*",
-            "undecided later",
-        ),
-        (
-            r"\bcosts? so much\b|\b(?:too|so|very|bahut|bohot|itna|itni|khup|zyada) "
-            r"(?:expensive|costly|high|meh[ae]?ng\w*|mahag\w*)|"
-            r"(?:बहुत|इतना|इतनी|ज्यादा|ज़्यादा|खूप|इतकं|इतका|इतकी) "
-            r"(?:महंग|महँग|महाग)[\u0900-\u097f]*",
-            "expensive price",
-        ),
-        (
-            r"\bmoney back\b|\bpais[ae] (?:wapas|vapas|parat)\w*|"
-            r"पैस[\u0900-\u097f]* (?:वापस|परत)[\u0900-\u097f]*",
-            "refund",
-        ),
-        (
-            r"\b(?:not|nahi|nahin) (?:happy|satisfied|khush)\b|\bkhush (?:nahi|nahin)\b|"
-            r"(?:खुश|ख़ुश) नहीं|(?:खुश|समाधानी) नाही",
-            "unhappy",
-        ),
-        (
-            r"\b(?:dont|do not|never|stop) (?:contact|call|message|text)(?:ing)? "
-            r"(?:me|us|him|her|them)\b|"
-            r"\b(?:call|contact|phone|message|msg) (?:mat|nahi|nako) (?:kar\w*|kijiye)|"
-            r"(?:कॉल|फोन|फ़ोन|संपर्क|मैसेज) (?:मत|नहीं) कर[\u0900-\u097f]*|"
-            r"(?:कॉल|फोन|संपर्क|मेसेज) करू नका",
-            "leave alone",
-        ),
-        (
-            r"\b(?:im|i am|is|are|he|she|they|customer) busy\b|"
-            r"\bbusy (?:right now|now|hai|hain|hu|hun|hoon|aahe|ahe|abhi)\b|"
-            r"(?:बिजी|व्यस्त|बिझी) (?:है|हैं|हूँ|हूं|आहे)[\u0900-\u097f]*",
-            "busy moment",
-        ),
-        (
-            r"\b(?:just|only|sirf|bas) (?:wants? |chahiye )?(?:some |a little )?"
-            r"(?:info\w*|jaa?nkari|details)\b|(?:सिर्फ|केवल|फक्त|बस) (?:जानकारी|माहिती)",
-            "information onlyasking",
-        ),
-        (
-            r"\b(?:can|could|may) i (?:give|offer)\b|\bi (?:can|could|may) (?:give|offer)\b|"
-            r"\ballowed to (?:give|offer)\b|\bde sakt[aei]\b|दे सकत[ाीे]|"
-            r"देऊ शकत[\u0900-\u097f]*",
-            "maygive",
-        ),
-        (
-            r"\bpayment plans?\b|\bpart ?payments?\b|\bpay (?:in )?(?:parts|instal\w*|emi)\b",
-            "instalment pay",
-        ),
-        (
-            r"\b(?:first|pehla|pahila) (?:ever )?(?:customer|client|grahak)\b|"
-            r"(?:पहला|पहिला) ग्राहक",
-            "first firstcustomer",
-        ),
-        (
-            r"\bhow (?:soon|quickly|early)\b|\bkitn[aei] (?:jald\w*|der)\b|"
-            r"कितन[ाेी] (?:जल्द|देर)[\u0900-\u097f]*|किती लवकर",
-            "when soon",
-        ),
-        (
-            r"\b(?:sabse|sab se|kam se) kam\b|\bkamit kami\b|(?:सबसे|कम से) कम|कमीत कमी|"
-            r"सर्वात कमी",
-            "lowest",
-        ),
-        (
-            r"\b(?:zyada|jyada) se (?:zyada|jyada)\b|\bjastit jast\b|"
-            r"(?:ज्यादा|ज़्यादा) से (?:ज्यादा|ज़्यादा)|जास्तीत जास्त|"
-            r"\b(?:biggest|maximum|max|highest)\b",
-            "most much",
-        ),
-        (r"\bhow (?:much|many)\b|\bkitn[aei]\b|\bkiti\b|कितन[ाेी]|किती", "much"),
-        (r"\bfollow ?ups?\b|फॉलो ?अप[\u0900-\u097f]*", "follow"),
-        # "Which", "a customer who ..." and "when a customer ..." ask neither who nor when.
-        (r"\bkaun ?s[aie]\b|कौन ?स[ाीे]", ""),
-        (
-            r"\b(?:customer|client|buyer|lead|person|people|someone|somebody|anyone|guy|those|one)"
-            r"s? who\b",
-            "",
-        ),
-        (
-            r"\bwhen\b(?! (?:should|do|does|did|will|can|could|is|are|must|might|would|to|shall)"
-            r"\b)",
-            "",
-        ),
-    )
-)
-
-
-def _read_same_words() -> tuple[dict[str, str], tuple[tuple[str, str], ...]]:
-    whole: dict[str, str] = {}
-    stems: list[tuple[str, str]] = []
-    for line in _SAME_WORDS.strip().splitlines():
-        same, _, others = line.partition(":")
-        for word in others.split():
-            if word.endswith("*"):
-                stems.append((word[:-1], same))
-            else:
-                whole[word] = same
-    # The longest stem first, so a longer word is never taken for a shorter one.
-    return whole, tuple(sorted(stems, key=lambda stem: -len(stem[0])))
-
-
-_WHOLE, _STEMS = _read_same_words()
-
-
-def _same(word: str) -> str:
-    """The one word that stands for this one, whatever its language, number or ending."""
-    if word in _WHOLE:
-        return _WHOLE[word]
-    if word >= "\u0900":
-        return next((same for stem, same in _STEMS if word.startswith(stem)), word)
-    if len(word) > 4 and word.endswith("s") and not word.endswith("ss"):
-        single = word[:-3] + "y" if word.endswith("ies") else word[:-1]
-        return _WHOLE.get(single, single)
-    return word
-
-
-def _plain(text: str) -> str:
-    return " ".join(re.findall(r"[0-9a-z\u0900-\u097f]+", re.sub("['\u2019]", "", text.lower())))
-
-
-def _words(text: str) -> frozenset[str]:
-    """The words of a text that say what it is about."""
-    plain = _plain(text)
-    for pattern, same in _PHRASES:
-        plain = pattern.sub(same, plain)
-    kept = (word for word in plain.split() if word not in _STOP)
-    real = (_same(word) for word in kept if not word.startswith(_STOP_STEMS))
-    return frozenset(word for word in real if len(word) >= 3 and word not in _STOP)
-
-
-# The interview questions never change while the app runs: each is read once.
-_interview_words = lru_cache(maxsize=256)(_words)
-
-
-@dataclass(frozen=True, slots=True)
-class Fit:
-    """How a founder's answer fits what a seller asks. ``alone``: he was asked the same, so
-    his answer is the whole reply; else it only touches on it, a note above Dipak's own."""
-
-    alone: bool
-    score: float
-
-
-def fit(asked: str, interview: str, answer: str = "") -> Fit | None:
-    """How the answer to an interview question fits a seller's question; None when it
-    doesn't. One word alone never fits.
-
-    The same question: at least two of the seller's real words are in the interview question
-    itself, and they are most of what he says (three quarters of two or three words, 60% of
-    more) and a fair part of what the founder was asked. Who, when, where, why and how much
-    have to agree. Less than that is a note, when 60% of the seller's words, and at least
-    two, are in the question and the answer together, one of them in the question."""
-    if _plain(asked) == _plain(interview):
-        # His own question word for word, as "Try it" in the interview asks it.
-        return Fit(True, 3.0)
-    words, wanted = _words(asked), _interview_words(interview)
-    real = words - _ASKS
-    shared = real & wanted
-    if not shared:
-        return None
-    asks, wanted_asks = words & _ASKS, wanted & _ASKS
-    same = asks & wanted_asks
-    count = len(shared) + len(same)
-    share = count / (len(real) + len(same))
-    cover = count / len(wanted)
-    if len(shared) >= 2:
-        alone = (
-            share >= (0.6 if count >= 3 else 0.75)
-            and cover >= 1 / 3
-            and (not wanted_asks or bool(same) or len(shared) >= 3 or cover >= 0.6)
-        )
-    else:
-        # "Who hears about a complaint?": one word and the same who, and little else.
-        alone = count >= 2 and share >= 0.8 and cover >= 0.6
-    if alone and (same or not asks or not wanted_asks):
-        return Fit(True, share + cover)
-    touched = real & (wanted | _words(answer))
-    part = len(touched) / len(real)
-    return Fit(False, part) if len(touched) >= 2 and part >= 0.6 else None
 
 
 async def _now(db: AsyncSession) -> datetime:
@@ -447,11 +140,31 @@ def _passage(question: Question, answer: str) -> str:
     return f"{question.text}\n\n{answer}"
 
 
-async def _active(db: AsyncSession, tenant: UUID) -> list[tuple[str, str, Any]]:
-    """Each answered question's (question id, passage, version) for this workspace, the
-    newest answer first."""
+async def sees_private(db: AsyncSession, tenant: UUID, person: UUID) -> bool:
+    """Whether this person is an owner or admin here: they write the answers and see them all."""
+    role = await db.scalar(
+        select(Membership.role).where(
+            Membership.tenant_id == tenant,
+            Membership.person_id == person,
+            Membership.status == "active",
+            Membership.ended_at.is_(None),
+        )
+    )
+    return can(role, "org.manage")
+
+
+async def _active(
+    db: AsyncSession, tenant: UUID, prefix: str
+) -> list[tuple[str, dict[int, str], KnowledgeSourceVersion]]:
+    """Each answer kept under the prefix now: its id, its passages by place and its version,
+    the newest first. Owner-only ones are among them: the callers here leave them out."""
     rows = await db.execute(
-        select(KnowledgeSource.source_key, KnowledgeChunk.passage, KnowledgeSourceVersion)
+        select(
+            KnowledgeSource.source_key,
+            KnowledgeChunk.ordinal,
+            KnowledgeChunk.passage,
+            KnowledgeSourceVersion,
+        )
         .join(
             KnowledgeSourceVersion,
             (KnowledgeSourceVersion.source_id == KnowledgeSource.id)
@@ -464,13 +177,15 @@ async def _active(db: AsyncSession, tenant: UUID) -> list[tuple[str, str, Any]]:
         )
         .where(
             KnowledgeSource.tenant_id == tenant,
-            KnowledgeSource.source_key.startswith(KEY_PREFIX),
+            KnowledgeSource.source_key.startswith(prefix, autoescape=True),
             KnowledgeSourceVersion.status == "active",
-            KnowledgeChunk.ordinal == 0,
         )
         .order_by(KnowledgeSourceVersion.valid_from.desc(), KnowledgeSource.source_key)
     )
-    return [(key.removeprefix(KEY_PREFIX), passage, version) for key, passage, version in rows]
+    found: dict[str, tuple[str, dict[int, str], KnowledgeSourceVersion]] = {}
+    for key, ordinal, passage, version in rows:
+        found.setdefault(key, (key.removeprefix(prefix), {}, version))[1][ordinal] = passage
+    return list(found.values())
 
 
 def _answer_of(question_id: str, passage: str) -> str:
@@ -481,42 +196,163 @@ def _answer_of(question_id: str, passage: str) -> str:
 
 @dataclass(frozen=True, slots=True)
 class Kept:
-    """One question's current answer: its words, since when, and whether it changed an
-    earlier one."""
+    """One question's current answer: its words, since when, whether it changed an earlier
+    one, and whether only the owner and admins may see it."""
 
     text: str
     at: datetime
     edited: bool
+    owner_only: bool = False
 
 
-async def kept(db: AsyncSession, tenant: UUID) -> dict[str, Kept]:
-    """The founder's current answer to each question answered so far, with its date."""
+async def _open_before(db: AsyncSession, tenant: UUID) -> set[str]:
+    """The interview questions with an earlier answer that the team could read."""
+    keys = await db.scalars(
+        select(KnowledgeSource.source_key)
+        .join(KnowledgeSourceVersion, KnowledgeSourceVersion.source_id == KnowledgeSource.id)
+        .join(KnowledgeChunk, KnowledgeChunk.source_version_id == KnowledgeSourceVersion.id)
+        .where(
+            KnowledgeSource.tenant_id == tenant,
+            KnowledgeSource.source_kind == SOURCE_KIND,
+            KnowledgeSourceVersion.status == "superseded",
+            KnowledgeChunk.ordinal == OPEN,
+        )
+    )
+    return {key.removeprefix(KEY_PREFIX) for key in keys}
+
+
+async def kept(db: AsyncSession, tenant: UUID, *, private: bool = False) -> dict[str, Kept]:
+    """The founder's current answer to each interview question answered so far, with its
+    date; the owner-only ones only with ``private``. Without it an answer counts as changed
+    only when an earlier one was open: "edited" never tells of an owner-only one before it."""
+    changed = None if private else await _open_before(db, tenant)
     return {
-        qid: Kept(_answer_of(qid, passage), version.valid_from, version.version_no > 1)
-        for qid, passage, version in await _active(db, tenant)
+        qid: Kept(
+            _answer_of(qid, passages[CLOSED if CLOSED in passages else OPEN]),
+            version.valid_from,
+            version.version_no > 1 if changed is None else qid in changed,
+            CLOSED in passages,
+        )
+        for qid, passages, version in await _active(db, tenant, KEY_PREFIX)
+        if private or CLOSED not in passages
     }
 
 
 async def answers(db: AsyncSession, tenant: UUID) -> dict[str, str]:
-    """The founder's current answer to each question answered so far."""
+    """The founder's current answers that the whole team may read."""
     return {qid: answer.text for qid, answer in (await kept(db, tenant)).items()}
 
 
-async def save(db: AsyncSession, tenant: UUID, question_id: str, text: str) -> bool:
-    """Keeps the founder's answer as a new version of that question's source; the old one
-    is superseded, never rewritten. Returns False when the answer didn't change."""
-    question = BY_ID.get(question_id)
-    if question is None:
-        raise KeyError(question_id)
-    answer = text.strip()
-    if not answer or len(answer) > MAX_ANSWER:
-        raise ValueError("answer")
-    key = f"{KEY_PREFIX}{question.id}"
-    source = await db.scalar(
+@dataclass(frozen=True, slots=True)
+class Own:
+    """One question the company wrote itself, with its answer."""
+
+    id: str
+    topic: str
+    question: str
+    answer: str
+    owner_only: bool
+    at: datetime
+    language: str = ""
+    source: str = ""
+    # Whether the words come from an imported file, unchanged in the app since.
+    imported: bool = False
+
+
+async def own(db: AsyncSession, tenant: UUID, *, private: bool = False) -> list[Own]:
+    """The company's own questions with their answers, the newest first; the owner-only ones
+    only with ``private``."""
+    found: list[Own] = []
+    for own_id, passages, version in await _active(db, tenant, OWN_PREFIX):
+        closed = CLOSED in passages
+        if closed and not private:
+            continue
+        question, _, answer = passages[CLOSED if closed else OPEN].partition("\n\n")
+        noted = json.loads(passages.get(NOTED, "{}"))
+        found.append(
+            Own(
+                id=own_id,
+                topic=str(noted.get("topic", "")),
+                question=question,
+                answer=answer,
+                owner_only=closed,
+                at=version.valid_from,
+                language=str(noted.get("language", "")),
+                source=str(noted.get("source", "")),
+                imported=noted.get("imported") is True,
+            )
+        )
+    return found
+
+
+async def private_ids(db: AsyncSession, tenant: UUID) -> set[str]:
+    """Which answers are for the owner and admins only (an own question as ``own:<id>``),
+    also those put away since."""
+    keys = await db.scalars(
+        select(KnowledgeSource.source_key)
+        .join(KnowledgeSourceVersion, KnowledgeSourceVersion.source_id == KnowledgeSource.id)
+        .join(KnowledgeChunk, KnowledgeChunk.source_version_id == KnowledgeSourceVersion.id)
+        .where(
+            KnowledgeSource.tenant_id == tenant,
+            KnowledgeSource.source_kind.in_((SOURCE_KIND, OWN_KIND)),
+            KnowledgeSourceVersion.status != "superseded",
+            KnowledgeChunk.ordinal == CLOSED,
+        )
+    )
+    return {
+        f"own:{key.removeprefix(OWN_PREFIX)}"
+        if key.startswith(OWN_PREFIX)
+        else key.removeprefix(KEY_PREFIX)
+        for key in keys
+    }
+
+
+async def _source(db: AsyncSession, tenant: UUID, key: str) -> KnowledgeSource | None:
+    source: KnowledgeSource | None = await db.scalar(
         select(KnowledgeSource)
         .where(KnowledgeSource.tenant_id == tenant, KnowledgeSource.source_key == key)
         .with_for_update()
     )
+    return source
+
+
+async def _newest(db: AsyncSession, source: KnowledgeSource) -> KnowledgeSourceVersion | None:
+    version: KnowledgeSourceVersion | None = await db.scalar(
+        select(KnowledgeSourceVersion)
+        .where(
+            KnowledgeSourceVersion.source_id == source.id,
+            KnowledgeSourceVersion.tenant_id == source.tenant_id,
+        )
+        .order_by(KnowledgeSourceVersion.version_no.desc())
+        .limit(1)
+        .with_for_update()
+    )
+    return version
+
+
+async def _passages(db: AsyncSession, version: KnowledgeSourceVersion) -> dict[int, str]:
+    rows = await db.execute(
+        select(KnowledgeChunk.ordinal, KnowledgeChunk.passage).where(
+            KnowledgeChunk.source_version_id == version.id,
+            KnowledgeChunk.tenant_id == version.tenant_id,
+        )
+    )
+    return {ordinal: passage for ordinal, passage in rows}
+
+
+async def _write(
+    db: AsyncSession,
+    tenant: UUID,
+    key: str,
+    passages: Mapping[int, str],
+    *,
+    title: str,
+    locator: str,
+    kind: str,
+) -> bool:
+    """Keeps the passages as the source's newest version; the one before is superseded, never
+    rewritten. False when they are what stands already."""
+    source = await _source(db, tenant, key)
     now = await _now(db)
     previous = None
     if source is None:
@@ -524,38 +360,20 @@ async def save(db: AsyncSession, tenant: UUID, question_id: str, text: str) -> b
             id=uuid4(),
             tenant_id=tenant,
             source_key=key,
-            title=question.text[:200],
-            provenance_uri=f"sales-xray://founders-brain/{question.id}",
-            source_kind=SOURCE_KIND,
+            title=title,
+            provenance_uri=f"sales-xray://{locator}",
+            source_kind=kind,
         )
         db.add(source)
         await db.flush()
     else:
-        previous = await db.scalar(
-            select(KnowledgeSourceVersion)
-            .where(
-                KnowledgeSourceVersion.source_id == source.id,
-                KnowledgeSourceVersion.tenant_id == tenant,
-            )
-            .order_by(KnowledgeSourceVersion.version_no.desc())
-            .limit(1)
-            .with_for_update()
-        )
-    passage = _passage(question, answer)
+        previous = await _newest(db, source)
     if previous is not None and previous.status == "active":
-        current = await db.scalar(
-            select(KnowledgeChunk.passage).where(
-                KnowledgeChunk.source_version_id == previous.id,
-                KnowledgeChunk.tenant_id == tenant,
-                KnowledgeChunk.ordinal == 0,
-            )
-        )
-        if current == passage:
+        if await _passages(db, previous) == passages:
             return False
         previous.status = "superseded"
         previous.valid_until = now
         await db.flush()
-    locator = f"founders-brain/{question.id}"
     version = KnowledgeSourceVersion(
         id=uuid4(),
         source_id=source.id,
@@ -564,49 +382,229 @@ async def save(db: AsyncSession, tenant: UUID, question_id: str, text: str) -> b
         status="active",
         valid_from=now,
         valid_until=None,
-        content_sha256=canonical_knowledge_version_digest([(0, locator, passage)]),
+        content_sha256=canonical_knowledge_version_digest(
+            [(place, locator, passage) for place, passage in passages.items()]
+        ),
         supersedes_version_id=previous.id if previous is not None else None,
     )
     db.add(version)
     await db.flush()
     db.add(KnowledgeVersionPurpose(source_version_id=version.id, tenant_id=tenant, purpose=PURPOSE))
-    db.add(
-        KnowledgeChunk(
+    closed = []
+    for place, passage in passages.items():
+        chunk = KnowledgeChunk(
             id=uuid4(),
             source_version_id=version.id,
             tenant_id=tenant,
-            ordinal=0,
+            ordinal=place,
             locator=locator,
             passage=passage,
             content_sha256=hashlib.sha256(passage.encode("utf-8")).hexdigest(),
         )
-    )
+        db.add(chunk)
+        if place != OPEN:
+            closed.append(chunk.id)
+    await db.flush()
+    for chunk_id in closed:
+        db.add(
+            KnowledgeChunkACL(
+                chunk_id=chunk_id,
+                tenant_id=tenant,
+                # A subject nobody is ever given: the general search never returns these.
+                acl_subject_id=uuid5(tenant, "founders-brain-closed"),
+            )
+        )
     await db.flush()
     return True
 
 
-async def answer_for(db: AsyncSession, tenant: UUID, question: str) -> dict[str, Any] | None:
+def _clean(text: str, most: int, what: str, *, line: bool = False) -> str:
+    text = text.replace("\x00", "")
+    text = " ".join(text.split()) if line else text.strip()
+    if not text or len(text) > most:
+        raise ValueError(what)
+    return text
+
+
+async def save(
+    db: AsyncSession,
+    tenant: UUID,
+    question_id: str,
+    text: str,
+    owner_only: bool | None = None,
+) -> bool:
+    """Keeps the founder's answer to an interview question; who may see it stays as it was
+    unless ``owner_only`` says so. Returns False when nothing changed."""
+    question = BY_ID.get(question_id)
+    if question is None:
+        raise KeyError(question_id)
+    answer = _clean(text, MAX_ANSWER, "answer")
+    key = f"{KEY_PREFIX}{question.id}"
+    if owner_only is None:
+        source = await _source(db, tenant, key)
+        version = await _newest(db, source) if source is not None else None
+        owner_only = version is not None and CLOSED in await _passages(db, version)
+    return await _write(
+        db,
+        tenant,
+        key,
+        {CLOSED if owner_only else OPEN: _passage(question, answer)},
+        title=question.text[:200],
+        locator=f"founders-brain/{question.id}",
+        kind=SOURCE_KIND,
+    )
+
+
+async def save_own(
+    db: AsyncSession,
+    tenant: UUID,
+    own_id: str,
+    *,
+    question: str,
+    answer: str,
+    topic: str = "",
+    owner_only: bool = False,
+    language: str = "",
+    source: str = "",
+    imported: bool = False,
+) -> bool:
+    """Keeps one of the company's own questions with its answer. False when nothing changed."""
+    question = _clean(question, MAX_QUESTION, "question", line=True)
+    answer = _clean(answer, MAX_ANSWER, "answer")
+    topic = " ".join(topic.replace("\x00", "").split())
+    if len(topic) > MAX_TOPIC:
+        raise ValueError("topic")
+    noted = {"topic": topic, "language": language, "source": source, "imported": imported}
+    return await _write(
+        db,
+        tenant,
+        f"{OWN_PREFIX}{own_id}",
+        {
+            CLOSED if owner_only else OPEN: f"{question}\n\n{answer}",
+            NOTED: json.dumps(noted, ensure_ascii=False, sort_keys=True),
+        },
+        # The source's own line never changes and is open: it holds none of the words.
+        title="A question of the company's own",
+        locator=f"founders-brain/own/{own_id}",
+        kind=OWN_KIND,
+    )
+
+
+async def archive_own(db: AsyncSession, tenant: UUID, own_id: str) -> bool:
+    """Puts one of the company's own questions away: kept in the store, shown nowhere."""
+    source = await _source(db, tenant, f"{OWN_PREFIX}{own_id}")
+    version = await _newest(db, source) if source is not None else None
+    if version is None or version.status != "active":
+        return False
+    version.status = "withdrawn"
+    version.valid_until = await _now(db)
+    await db.flush()
+    return True
+
+
+async def put_away_ids(db: AsyncSession, tenant: UUID) -> set[str]:
+    """The company's own questions that were put away and not kept again since."""
+    keys = await db.scalars(
+        select(KnowledgeSource.source_key)
+        .join(KnowledgeSourceVersion, KnowledgeSourceVersion.source_id == KnowledgeSource.id)
+        .where(
+            KnowledgeSource.tenant_id == tenant,
+            KnowledgeSource.source_kind == OWN_KIND,
+            KnowledgeSourceVersion.status == "withdrawn",
+        )
+    )
+    return {key.removeprefix(OWN_PREFIX) for key in keys}
+
+
+@dataclass(frozen=True, slots=True)
+class Entry:
+    """One answered question, the interview's (``asked``) or the company's own."""
+
+    id: str
+    kind: str
+    topic: str
+    question: str
+    answer: str
+    owner_only: bool
+    at: datetime
+
+    def fit(self, asked: str) -> Fit | None:
+        return fit(asked, self.question, self.answer, own=self.kind == "own")
+
+
+async def _entries(db: AsyncSession, tenant: UUID, private: bool) -> list[Entry]:
+    """Every answer this person may see, the newest first."""
+    found = [
+        Entry(qid, "asked", BY_ID[qid].part, BY_ID[qid].text, item.text, item.owner_only, item.at)
+        for qid, item in (await kept(db, tenant, private=private)).items()
+        if qid in BY_ID
+    ]
+    found += [
+        Entry(item.id, "own", item.topic, item.question, item.answer, item.owner_only, item.at)
+        for item in await own(db, tenant, private=private)
+    ]
+    return sorted(found, key=lambda entry: entry.at, reverse=True)
+
+
+async def answer_for(
+    db: AsyncSession, tenant: UUID, question: str, *, private: bool = False
+) -> dict[str, Any] | None:
     """The founder's answer that best fits a seller's question, when the workspace has the
     brain on and one fits; else None (Ask Dipak then answers exactly as before). ``alone``
-    says whether it is the whole reply or a note above Dipak's own answer."""
+    says whether it is the whole reply or only the closest one, a note above Dipak's own
+    answer. An owner-only answer takes part only with ``private``."""
     if not await enabled(db, tenant):
         return None
-    best: tuple[Fit, str, str] | None = None
-    for question_id, passage, _ in await _active(db, tenant):
-        interview = BY_ID.get(question_id)
-        if interview is None:
-            continue
-        text = _answer_of(question_id, passage)
-        found = fit(question, interview.text, text)
+    best: tuple[Fit, Entry] | None = None
+    for entry in await _entries(db, tenant, private):
+        found = entry.fit(question)
         # Of two that fit equally well the newest answer stands: they come newest first.
         if found and (best is None or (found.alone, found.score) > (best[0].alone, best[0].score)):
-            best = (found, question_id, text)
+            best = (found, entry)
     if best is None:
         return None
-    return {"question_id": best[1], "text": best[2], "alone": best[0].alone}
+    match, entry = best
+    return {
+        "question_id": entry.id,
+        "kind": entry.kind,
+        "question": entry.question,
+        "text": entry.answer,
+        "alone": match.alone,
+        "owner_only": entry.owner_only,
+    }
+
+
+async def search(
+    db: AsyncSession, tenant: UUID, query: str, *, private: bool = False
+) -> list[dict[str, Any]]:
+    """The answers that belong to what somebody types on the brain's page, best first."""
+    asked = query.strip()
+    if not asked:
+        return []
+    ranked: list[tuple[float, Entry]] = []
+    for entry in await _entries(db, tenant, private):
+        found = entry.fit(asked)
+        score = (10 if found.alone else 5) + found.score if found else 0.0
+        score += closeness(asked, entry.question, f"{entry.topic}\n{entry.answer}")
+        if score > 0:
+            ranked.append((score, entry))
+    ranked.sort(key=lambda item: item[0], reverse=True)
+    return [
+        {
+            "id": entry.id,
+            "kind": entry.kind,
+            "topic": entry.topic,
+            "question": entry.question,
+            "answer": entry.answer,
+            "owner_only": entry.owner_only,
+        }
+        for _, entry in ranked[:MAX_HITS]
+    ]
 
 
 FOUNDER_LABEL = "Founder's answer"
+CLOSEST_LABEL = "Closest answer from your founder"
+OWNER_ONLY_LABEL = "only the owner and admins see this"
 # What the company sells and what it costs (days 3 and 5 of the guide): a general tip never
 # stands beside the founder's own words on these, only the way to the lesson.
 FACT_DAYS = frozenset({3, 5})
@@ -636,15 +634,77 @@ def founder_message(
     """The chat message that answers with the founder's own words, with the question they
     answer; ``language`` is the chat's, so the app labels it in that language (the founder's
     words are never translated)."""
-    question = BY_ID.get(found["question_id"])
+    guide = BY_ID.get(found["question_id"])
+    question = found.get("question") or (guide.text if guide else None)
+    closest = not found.get("alone", True)
+    owner_only = bool(found.get("owner_only"))
+    label = CLOSEST_LABEL if closest else FOUNDER_LABEL
     return {
         "id": str(uuid4()),
         "role": "assistant",
         "source": "founder",
-        "label": FOUNDER_LABEL,
+        "label": f"{label} ({OWNER_ONLY_LABEL})" if owner_only else label,
         "text": found["text"],
         "founder_question_id": found["question_id"],
-        **({"founder_question": question.text} if question else {}),
+        **({"founder_question": question} if question else {}),
+        **({"founder_kind": "own"} if found.get("kind") == "own" else {}),
+        **({"closest": True} if closest else {}),
+        **({"owner_only": True} if owner_only else {}),
         **({"language": language} if language else {}),
         "created_at": created_at,
     }
+
+
+# What stands in an old chat where an answer is no longer this person's to read.
+NOT_SHOWN = {
+    "en": "This answer is no longer shown here. Please ask your founder.",
+    "hi": "यह जवाब अब यहाँ नहीं दिखता। कृपया अपने संस्थापक से पूछें।",
+    "mr": "हे उत्तर आता इथे दिसत नाही. कृपया तुमच्या संस्थापकांना विचारा.",
+    "hinglish": "Yeh jawab ab yahan nahi dikhta. Apne founder se poochhein.",
+}
+
+
+def is_private(message: Mapping[str, Any], private: Collection[str]) -> bool:
+    """Whether a chat message holds an answer that is, or was when given, owner-only."""
+    if message.get("source") != "founder":
+        return False
+    own_question = "own:" if message.get("founder_kind") == "own" else ""
+    return bool(message.get("owner_only")) or (
+        f"{own_question}{message.get('founder_question_id')}" in private
+    )
+
+
+def private_places(messages: Sequence[Mapping[str, Any]], private: Collection[str]) -> set[int]:
+    """Where a chat holds an owner-only answer: the answer itself, and what the AI wrote in
+    later turns when it had read that answer, open at the time, in the same chat."""
+    places: set[int] = set()
+    read = told = False
+    for at, message in enumerate(messages):
+        if message.get("role") == "user":
+            told = read
+        elif is_private(message, private):
+            places.add(at)
+            # One that was owner-only when given never went to the AI.
+            read = read or not message.get("owner_only")
+        elif told and message.get("source") == "ai":
+            places.add(at)
+    return places
+
+
+def without_private(
+    messages: list[dict[str, Any]], private: Collection[str]
+) -> list[dict[str, Any]]:
+    """The chat for somebody who may not see owner-only answers (any more): one that was
+    made owner-only since, or was given while they were an admin, keeps its place only."""
+    places = private_places(messages, private)
+    gone = {"founder_question", "founder_question_id", "founder_kind", "owner_only", "closest"}
+    return [
+        {
+            **{key: value for key, value in message.items() if key not in gone},
+            **({"label": FOUNDER_LABEL} if message.get("source") == "founder" else {}),
+            "text": NOT_SHOWN.get(str(message.get("language")), NOT_SHOWN["en"]),
+        }
+        if at in places
+        else message
+        for at, message in enumerate(messages)
+    ]

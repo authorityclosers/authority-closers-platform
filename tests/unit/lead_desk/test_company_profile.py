@@ -240,11 +240,12 @@ def test_who_may_take_the_suggested_stages() -> None:
 # ----- Home's card ----------------------------------------------------------------------
 
 
-def test_the_card_is_the_owners_alone() -> None:
-    assert profile.card_of({}, "owner", NOW) == profile.CardView(
-        show=True, kind="start", ask="What do you sell?", next="sells"
-    )
-    for role in ("admin", "manager", "member", "viewer", "finance"):
+def test_the_card_is_for_whoever_may_answer_it() -> None:
+    for role in ("owner", "admin"):
+        assert profile.card_of({}, role, NOW) == profile.CardView(
+            show=True, kind="start", ask="What do you sell?", next="sells"
+        )
+    for role in ("manager", "member", "viewer", "finance"):
         assert not profile.card_of({}, role, NOW).show
 
 

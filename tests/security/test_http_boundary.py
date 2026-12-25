@@ -14,6 +14,10 @@ from ac_platform.http.request_limits import (
     RequestBodyLimitMiddleware,
     request_body_limit,
 )
+from ac_platform.identity.person_photos import MAX_BYTES
+from ac_platform.lead_desk.whatsapp.chatfile import MOST
+from ac_platform.lead_desk.whatsapp.media import LIMITS
+from ac_platform.media.local_avatar_processing import MAX_LOGO_BYTES
 
 
 class ChunkedBody(AsyncByteStream):
@@ -36,6 +40,17 @@ def test_media_routes_use_explicit_bounded_body_limits() -> None:
         == MAX_REQUEST_BODY_BYTES
     )
     assert request_body_limit({"path": "/v1/media/asset/playback-token"}) == MAX_REQUEST_BODY_BYTES
+
+
+def test_each_upload_may_be_as_big_as_its_own_route_says() -> None:
+    lead = "/v1/lead-desk/leads/0b9d5f0e-6f0a-4b56-9b0e-2f6f3f6b7a10/whatsapp"
+    assert request_body_limit({"path": "/v1/lead-desk/whatsapp/media"}) == max(LIMITS.values())
+    assert request_body_limit({"path": f"{lead}/file"}) == MOST
+    assert request_body_limit({"path": f"{lead}/messages"}) == MAX_REQUEST_BODY_BYTES
+    assert request_body_limit({"path": "/v1/organisation/settings/logo"}) == MAX_LOGO_BYTES
+    assert request_body_limit({"path": "/v1/me/sales-xray-profile/photo"}) == MAX_BYTES
+    for path in ("/v1/lead-desk/whatsapp/media/1", "/v1/lead-desk/whatsapp/things"):
+        assert request_body_limit({"path": path}) == MAX_REQUEST_BODY_BYTES
 
 
 def _body_limit_app() -> RequestBodyLimitMiddleware:

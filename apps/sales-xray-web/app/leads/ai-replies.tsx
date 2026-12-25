@@ -16,6 +16,7 @@
 import {
   Bot,
   Building2,
+  CalendarCheck,
   Check,
   ChevronDown,
   CircleOff,
@@ -63,6 +64,7 @@ import {
   type AiChannel,
   type AiDraft,
   type AiLeadState,
+  type AiReach,
   type AiSettings,
 } from "./ai-replies-client";
 import { LeadsError } from "./leads-client";
@@ -92,6 +94,28 @@ const MODE_ROWS: Record<
   suggest: { icon: PenLine, words: "AI drafts, a seller sends" },
   auto: { icon: Bot, words: "AI answers, hands over when unsure" },
 };
+const REACHES: {
+  value: AiReach;
+  label: string;
+  icon: LucideIcon;
+  words: string;
+  hint: string;
+}[] = [
+  {
+    value: "answers",
+    label: "Only answers",
+    icon: MessageSquareText,
+    words: "Answers what they ask",
+    hint: "It answers what they ask, and nothing more.",
+  },
+  {
+    value: "leads",
+    label: "Leads to the next step",
+    icon: CalendarCheck,
+    words: "Asks, then offers two free times",
+    hint: "It asks one thing at a time, then offers a call or a visit at two free times. When they pick one, it is on the lead. When they want to buy, you close.",
+  },
+];
 const CHANNEL_LABELS: Record<AiChannel, string> = {
   whatsapp: "WhatsApp",
   messenger: "Messenger",
@@ -247,6 +271,7 @@ export function AiRepliesSettings() {
           notes: form.notes,
           backIn: form.backIn,
           backOut: form.backOut,
+          reach: form.reach,
         }),
       });
       setBase(next);
@@ -445,6 +470,22 @@ export function AiRepliesSettings() {
             />
           ))}
         </PhoneRows>
+        {form.mode !== "off" && form.reach ? (
+          <PhoneRows name="How far it goes">
+            {REACHES.map((reach) => (
+              <PhoneChoice
+                feature="settings_ai_replies_reach"
+                key={reach.value}
+                icon={reach.icon}
+                tone="leads"
+                title={reach.label}
+                sub={reach.words}
+                picked={form.reach === reach.value}
+                onPick={() => set({ reach: reach.value })}
+              />
+            ))}
+          </PhoneRows>
+        ) : null}
         {comesBack ? (
           <PhoneRows name="AI comes back">
             <PhoneFold
@@ -566,6 +607,24 @@ export function AiRepliesSettings() {
         </p>
         {comesBack ? <BackTimes settings={form} onChange={set} /> : null}
       </Group>
+      {form.mode !== "off" && form.reach ? (
+        <Group title="How far it goes">
+          <div className={aiStyles.mode}>
+            <Segmented
+              label="How far it goes"
+              value={form.reach}
+              items={REACHES.map((reach) => ({
+                key: reach.value,
+                label: reach.label,
+              }))}
+              onChange={(reach) => set({ reach })}
+            />
+          </div>
+          <p className={aiStyles.modeHint}>
+            {REACHES.find((reach) => reach.value === form.reach)?.hint}
+          </p>
+        </Group>
+      ) : null}
       <Group title="Where it answers">
         <div className={aiStyles.channels} role="group" aria-label="Channels">
           {(Object.keys(CHANNEL_LABELS) as AiChannel[]).map((channel) => (
@@ -591,7 +650,11 @@ export function AiRepliesSettings() {
         </div>
         <SwitchRow
           label="Give prices as written"
-          hint="Only in drafts you check and send. Never discounts."
+          hint={
+            form.mode === "auto" && form.reach === "leads"
+              ? "A price you wrote goes out as written. Never discounts."
+              : "Only in drafts you check and send. Never discounts."
+          }
           checked={form.quotePrices}
           onChange={(on) => set({ quotePrices: on })}
         />

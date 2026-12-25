@@ -899,12 +899,12 @@ async def _choose(
 
 
 def card_of(config: Mapping[str, Any], role: str, now: datetime) -> CardView:
-    """The owner's one card on Home: not begun, or left half way."""
+    """The one card on an owner's or admin's Home: not begun, or left half way."""
     here = standing(config)
     skips = here.profile.get("skips")
     until = _at(here.profile.get("ask_after"))
     if (
-        role != "owner"
+        role not in ("owner", "admin")
         or here.profile.get("done") is True
         or (isinstance(skips, int) and skips >= MOST_SKIPS)
         or (until is not None and now < until)

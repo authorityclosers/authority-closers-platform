@@ -11,7 +11,10 @@ Exactly these go to the model, nothing else:
   message;
 - the words of this conversation's last 10 messages, from that channel only, without
   filled-in WhatsApp templates;
-- the lead's first name, only when the lead didn't come from Meta lead ads.
+- the lead's first name, only when the lead didn't come from Meta lead ads;
+- where the company lets the AI lead to the next step (``closing``): the day and the hour in
+  India, what was asked already and, unless the lead came from Meta lead ads, whether they are
+  new, in talks or a customer, and the time of a visit that is planned.
 
 Never sent: what one sale is usually worth to the business, the names of its lead stages,
 phone, card, Aadhaar and PAN numbers and emails, also when somebody types one in the chat
@@ -33,7 +36,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final
 
-from ac_platform.lead_desk.ai_replies import intent, offers
+from ac_platform.lead_desk.ai_replies import closing, intent, offers
 from ac_platform.lead_desk.ai_replies.rules import Settings, script_of
 from ac_platform.lead_desk.whatsapp.things import Shelf
 
@@ -86,7 +89,7 @@ SYSTEM: Final[str] = "\n".join(
         "that is under way never greet or introduce yourself again.",
         "14. If an earlier question of theirs in this conversation has no answer yet, answer it "
         "too when the facts have it; else say in one short sentence that a person will write "
-        "the answer here.{offers}",
+        "the answer here.{offers}{leads}",
         "",
         "Answer with one JSON object and nothing else:",
         '{{"reply": "<your reply>", "handoff": false, "reason": "ok"{shape}}}',
@@ -184,11 +187,14 @@ def build(
     turns: Sequence[Turn],
     shelf: Shelf | None = None,
     by_person: bool = False,
+    talk: closing.Talk | None = None,
 ) -> tuple[str, str]:
     """The system and user messages for one reply. ``by_person``: a person reads and sends it;
-    ``shelf``: what may go along with it, only then."""
+    ``shelf``: what may go along with it, only then. ``talk``: it leads the chat
+    to the next step."""
     extra = offers.rule(shelf)
     last_in = next((t.text for t in reversed(turns) if t.direction == "in"), "")
+    last_out = next((t.text for t in reversed(turns) if t.direction == "out"), None)
     system = SYSTEM.format(
         channel=CHANNEL_NAMES.get(channel, channel),
         business=settings.business_name or "the business",
@@ -197,16 +203,23 @@ def build(
         else PRICES_OFF_BUT_MORE
         if intent.asks_price(last_in) and intent.asks_more(last_in)
         else PRICES_OFF,
-        times=TIMES_SAID if by_person else TIMES_LEFT,
+        times=closing.times_rule()
+        if talk is not None and talk.may_offer and not (by_person and closing.is_offer(last_out))
+        else TIMES_SAID
+        if by_person
+        else TIMES_LEFT,
         knowledge=settings.knowledge() or "(none)",
         offers=extra,
-        shape=offers.SHAPE if extra else "",
+        leads=closing.rule(talk) if talk is not None else "",
+        shape=(offers.SHAPE if extra else "") + (closing.SHAPE if talk is not None else ""),
     )
     words = (lead_name or "").strip().split()
     # A lead saved under a number or an address has no name to say.
     named = words and not re.search(r"[\d@+]", words[0])
     first = words[0][:40] if named else "unknown"
     lines = [f"Lead's first name: {first}"]
+    if talk is not None:
+        lines += closing.facts(talk, [cover(t.text) for t in turns if t.direction == "out"])
     lines.append("The conversation so far, oldest first:")
     for turn in list(turns)[-HISTORY:]:
         who = "Lead" if turn.direction == "in" else "Teammate" if turn.person else "Business"
@@ -224,6 +237,8 @@ class Answer:
     # As it said them: ``offers.chosen`` checks them.
     send: object = None
     buttons: object = None
+    step: closing.Goal = "none"
+    agreed: tuple[str, ...] = ()
 
 
 def read_answer(text: str | None) -> Answer:
@@ -243,6 +258,9 @@ def read_answer(text: str | None) -> Answer:
     raw_reply, raw_reason = value.get("reply"), value.get("reason")
     reply = raw_reply if isinstance(raw_reply, str) else ""
     reason = raw_reason if isinstance(raw_reason, str) else None
-    if not handoff and not reply.strip():
+    step, agreed = closing.goal_of(value.get("step")), tuple(closing.lines_of(value.get("agreed")))
+    if not handoff and not reply.strip() and not (step == "agree" and agreed):
         return Answer("", True, "unsure")
-    return Answer(reply.strip(), handoff, reason, value.get("send"), value.get("buttons"))
+    return Answer(
+        reply.strip(), handoff, reason, value.get("send"), value.get("buttons"), step, agreed
+    )

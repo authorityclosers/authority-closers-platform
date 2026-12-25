@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import math
 from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import TYPE_CHECKING, Any, Final
@@ -190,6 +191,20 @@ def working_days_left(now: datetime, month: date, hours: work_hours.WorkHours | 
         left += work_hours.works(hours, day)
         day += timedelta(days=1)
     return left
+
+
+def by_day(
+    amounts: Iterable[tuple[datetime, int]], now: datetime, month: date
+) -> tuple[int, ...]:
+    """What was won on each day of the month up to today, day 1 first, India time. The days
+    add up to all the amounts: one dated outside them counts on the nearest day."""
+    length = (next_month(month) - month).days
+    today = now.astimezone(IST).date()
+    days = [0] * min(length, max(1, (today - month).days + 1))
+    for won_at, amount in amounts:
+        day = (won_at.astimezone(IST).date() - month).days
+        days[min(max(day, 0), len(days) - 1)] += amount
+    return tuple(days)
 
 
 def even_split(organisation: int | None, sellers: int) -> int | None:
@@ -518,6 +533,7 @@ async def revenue(desk: LeadDesk, scope: str) -> RevenueView:
         if team_target
         else None,
         sellers=lines,
+        won_by_day=by_day(((row.won_at, row.amount) for row in deals.values()), desk.now, month),
     )
 
 

@@ -112,6 +112,7 @@ from ac_platform.providers import (
     create_email_provider_from_settings,
 )
 from ac_platform.telemetry import InMemoryTelemetrySink, TelemetryCategory, TelemetryRecorder
+from ac_platform.telemetry.models import known_error_code
 from ac_platform.worker.reviewer_email import resolve_reviewer_auth_message
 
 ENROLLMENT_WELCOME_EVENT = "enrollment.welcome.requested.v1"
@@ -1244,7 +1245,7 @@ class DurableWorker:
             "outcome": outcome,
         }
         if error is not None:
-            attributes["error_code"] = _error_code(error)
+            attributes["error_code"] = known_error_code(_error_code(error))
         self._telemetry.emit(
             name,
             attributes,

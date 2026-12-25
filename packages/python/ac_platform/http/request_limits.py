@@ -21,6 +21,11 @@ MAX_BUG_REPORT_BYTES = 8 * 1024 * 1024
 MAX_BUG_FILE_BYTES = 21 * 1024 * 1024
 # A person's own banner picture, animated or still (identity/person_banners.py).
 MAX_BANNER_BYTES = 5 * 1024 * 1024
+# A file for WhatsApp, 16 MB at most by WhatsApp's own rule (lead_desk/whatsapp/media.py and
+# chatfile.py say how big each kind may be).
+MAX_WHATSAPP_FILE_BYTES = 16 * 1024 * 1024
+# An organisation's logo and a person's photo, before they are cut to size.
+MAX_LOGO_BODY_BYTES = 2 * 1024 * 1024
 MAX_DECLARED_BODY_BYTES = MAX_MEDIA_CAPTION_BYTES
 # Many leads at once through the API (integrations/lead_imports.py): 10,000 rows of JSON.
 MAX_LEAD_IMPORT_BYTES = 4 * 1024 * 1024
@@ -51,6 +56,8 @@ _APP_CALL_UPLOAD_PATH = re.compile(r"/v1/api/calls")
 # A seller's call an organisation's key sends (PUT, recordings:write; recordings_api.py),
 # under the same byte cap as the app's own upload.
 _API_RECORDING_BYTES_PATH = re.compile(rf"/v1/api/recordings/{_UUID}/source")
+# One file for the organisation's WhatsApp shelf, or for one chat.
+_WHATSAPP_FILE_PATH = re.compile(rf"/v1/lead-desk/(?:whatsapp/media|leads/{_UUID}/whatsapp/file)")
 
 
 def request_body_limit(scope: Scope) -> int:
@@ -73,6 +80,10 @@ def request_body_limit(scope: Scope) -> int:
         return MAX_MEDIA_CAPTION_BYTES
     if path == "/v1/me/sales-xray-profile/banner":
         return MAX_BANNER_BYTES
+    if path in ("/v1/organisation/settings/logo", "/v1/me/sales-xray-profile/photo"):
+        return MAX_LOGO_BODY_BYTES
+    if _WHATSAPP_FILE_PATH.fullmatch(path):
+        return MAX_WHATSAPP_FILE_BYTES
     if path == "/v1/bug-reports":
         return MAX_BUG_REPORT_BYTES
     if path == "/v1/api/leads/imports" or _LEAD_IMPORT_UPLOAD_PATH.fullmatch(path):

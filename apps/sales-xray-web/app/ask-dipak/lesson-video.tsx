@@ -24,12 +24,17 @@ export type { LessonVideoFile } from "./lesson-videos";
 
 export const VIDEO_COPY = {
   title: "The lesson in a minute",
+  longTitle: "Watch the lesson",
   note: "AI voice · Hindi on screen",
+  ownNote: "Dipak’s own recording",
   play: "Play the lesson video",
 } as const;
 
 export const clock = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+
+/** Longer than this is not "in a minute". */
+const A_MINUTE = 90;
 
 export function LessonVideo({ id }: { id: string }) {
   const file = useLessonVideoFile(id);
@@ -49,7 +54,7 @@ export function LessonVideo({ id }: { id: string }) {
   if (!file) return null;
   return (
     <figure className={styles.video} data-lesson-video={id}>
-      <div className={styles.frame}>
+      <div className={styles.frame} data-wide={file.wide}>
         {playing ? (
           <video
             data-sx-feature="askdipak_lesson_video_media"
@@ -99,8 +104,12 @@ export function LessonVideo({ id }: { id: string }) {
         )}
       </div>
       <figcaption className={styles.caption}>
-        <strong>{VIDEO_COPY.title}</strong>
-        <span>{VIDEO_COPY.note}</span>
+        <strong>
+          {file.seconds > A_MINUTE ? VIDEO_COPY.longTitle : VIDEO_COPY.title}
+        </strong>
+        <span>
+          {file.recorded === "dipak" ? VIDEO_COPY.ownNote : VIDEO_COPY.note}
+        </span>
       </figcaption>
     </figure>
   );

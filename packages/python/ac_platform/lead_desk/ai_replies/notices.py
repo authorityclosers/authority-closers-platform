@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.lead_desk import bell
 from ac_platform.lead_desk import hours as work_hours
+from ac_platform.lead_desk.ai_replies import closing
 from ac_platform.lead_desk.models import Lead, LeadAiReply, LeadWhatsAppMessage
 from ac_platform.product_updates.models import Notification
 from ac_platform.tenancy.models import Membership
@@ -38,6 +39,7 @@ QUIET: Final[tuple[str, ...]] = (
     "person_turn",
     "complaint",
     "human",
+    "close",
 )
 
 WORDS: Final[dict[str, str]] = {
@@ -56,6 +58,10 @@ WORDS: Final[dict[str, str]] = {
     "child": "They may be under eighteen. Please answer them yourself.",
     "private": "They wrote about health or the law. Please answer them yourself.",
     "papers": "They wrote about ID papers. Please answer them yourself.",
+    "close": "They said yes to what they want. Read it in the chat and finish it with them.",
+    "time": "They want to agree on a time. Please answer them yourself.",
+    "contract": "They ask about a contract or an agreement. Please answer them yourself.",
+    "guarantee": "They want a promise. Only you can give one. Please answer them yourself.",
     "switched": "AI answers were switched off while they waited. The draft is in the chat.",
     "order": "They sent an order. Please answer them yourself.",
     "form": "They filled in a form. Please answer them yourself.",
@@ -64,7 +70,8 @@ WORDS: Final[dict[str, str]] = {
     "no_number": "WhatsApp hides this number. Add their phone number to reply.",
 }
 # Told even when another line about this lead went out today.
-BY_ITSELF: Final[tuple[str, ...]] = ("complaint", "human", "payment", "changed")
+BY_ITSELF: Final[tuple[str, ...]] = ("complaint", "human", "payment", "changed", "close")
+TITLES: Final[dict[str, str]] = {"close": "Ready to close: {name}", "set": "{name}: a time is set"}
 # Their stop came with a change of an earlier message: they wrote nothing since.
 STOPPED: Final = "They asked to stop messages."
 CHANGED: Final[dict[str, str]] = {
@@ -165,7 +172,7 @@ async def _tell(
         await _people(db, lead.tenant_id, lead.owner_person_id),
         lead.tenant_id,
         key=f"{DEDUPE}{lead.id}:{channel}:{sort}:{day}",
-        title=f"{lead.name[:120]} needs you",
+        title=TITLES.get(sort, "{name} needs you").replace("{name}", lead.name[:120]),
         body=body,
         href=bell.link(lead.id),
         now=now,
@@ -194,6 +201,29 @@ async def _wrote_nothing_since(db: AsyncSession, lead: Lead, row: LeadAiReply) -
 
 async def confirm_time(db: AsyncSession, lead: Lead, row: LeadAiReply, now: datetime) -> int:
     return await tell(db, lead, row, sort="time", body=CONFIRM, now=now)
+
+
+async def time_set(
+    db: AsyncSession, lead: Lead, row: LeadAiReply, step: closing.Step, now: datetime
+) -> int:
+    """They picked a time: it stands on the lead already."""
+    what = {
+        "visit": "A visit",
+        "survey": "A visit at their place",
+        "demo": "A demo",
+        "call": "A call",
+    }[step.what]
+    body = f"{what} on {closing.spoken(step.times[0], 'en')}. They picked it in the chat."
+    return await tell(db, lead, row, sort="set", body=body, now=now)
+
+
+async def time_unsaid(
+    db: AsyncSession, lead: Lead, row: LeadAiReply, step: closing.Step, now: datetime
+) -> int:
+    """The time stands on the lead, and the line that confirms it to them did not go."""
+    at = closing.spoken(step.times[0], "en")
+    body = f"They picked {at} and it is on the lead, but our answer did not reach them. Tell them."
+    return await tell(db, lead, row, sort="unsaid", body=body, now=now)
 
 
 async def promised(db: AsyncSession, lead: Lead, row: LeadAiReply, now: datetime) -> int:

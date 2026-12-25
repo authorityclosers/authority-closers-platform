@@ -1,0 +1,158 @@
+/* The deck on top of the team's Home. Its height never changes with the
+   picture in it, so nothing under it moves. */
+.deck {
+  --hero-tall: calc(394px + 4.6rem);
+
+  position: relative;
+  min-width: 0;
+}
+
+.window {
+  position: relative;
+  height: var(--hero-tall);
+  margin-inline: calc(-1 * var(--hero-side, 0px));
+  overflow: clip;
+  overflow-clip-margin: 40px;
+  touch-action: pan-y;
+}
+
+/* The next one is there for the finger alone. */
+.slide {
+  position: absolute;
+  inset: 0 var(--hero-side, 0px);
+  visibility: hidden;
+}
+
+.slide[data-front],
+.slide[data-near] {
+  visibility: visible;
+}
+
+.stage {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.stage[data-live] {
+  opacity: 1;
+  transition: opacity 260ms linear;
+}
+
+.stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Which one it is: thin marks, the one in front longer. */
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  margin-top: 4px;
+}
+
+.marks {
+  display: flex;
+}
+
+.mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 24px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mark::after {
+  position: absolute;
+  inset: -10px 0;
+  content: "";
+}
+
+.mark i {
+  width: 18px;
+  height: 3px;
+  border-radius: 2px;
+  background: color-mix(in oklab, var(--sx-ink) 22%, transparent);
+  transition:
+    width 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    background 240ms linear;
+}
+
+.mark[aria-current] i {
+  width: 30px;
+  background: var(--sx-ink);
+}
+
+/* A finger needs none. */
+.arrow {
+  display: none;
+}
+
+:is(.mark, .arrow):focus-visible {
+  border-radius: 8px;
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+@media (min-width: 900px) {
+  .deck {
+    --hero-tall: clamp(420px, calc(100dvh - 392px), 620px);
+  }
+
+  .foot {
+    gap: 6px;
+    height: 36px;
+    margin-top: 6px;
+  }
+
+  .mark {
+    height: 36px;
+  }
+
+  .mark i {
+    width: 24px;
+  }
+
+  .mark[aria-current] i {
+    width: 38px;
+  }
+
+  .arrow {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--sx-ink-3);
+    cursor: pointer;
+  }
+
+  .arrow:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--sx-ink) 8%, transparent);
+    color: var(--sx-ink);
+  }
+
+  .arrow:disabled {
+    opacity: 0.3;
+    cursor: default;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mark i,
+  .stage[data-live] {
+    transition: none;
+  }
+}

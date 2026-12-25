@@ -4,6 +4,7 @@ import {
   areaFor,
   calmAreas,
   calmPanel,
+  homePages,
   litItem,
   type CalmAreaKey,
   type CalmViewer,
@@ -120,6 +121,20 @@ describe("the side panel's pages", () => {
 
   // 22 Dec 2026: late, today's and coming tasks stand on one page, so the
   // three rows that opened it are one.
+  it("Founders Brain: below Ask Dipak's chat and on Home, where it is on", () => {
+    const names = (key: CalmAreaKey, viewer: CalmViewer, brain: boolean) =>
+      [
+        ...calmPanel(key, viewer, { brain }),
+        ...(key === "home" ? homePages(viewer, { brain }) : []),
+      ].flatMap((section) => section.items.map((item) => item.label));
+    for (const viewer of [OWNER, ADMIN, MANAGER, SELLER]) {
+      expect(names("ask", viewer, true)[1]).toBe("Founders Brain");
+      expect(names("home", viewer, true)).toContain("Founders Brain");
+      expect(names("ask", viewer, false)).not.toContain("Founders Brain");
+      expect(names("home", viewer, false)).not.toContain("Founders Brain");
+    }
+  });
+
   it("Tasks: the one page, then My work", () => {
     expect(rows("tasks", SELLER)).toEqual(["Tasks", "My work"]);
   });

@@ -17,6 +17,7 @@ import {
   sayWaiting,
   useWaitingPairs,
 } from "../../settings/duplicates/duplicates-client";
+import { useBrainOn } from "../../ask-dipak/brain-on";
 import { useWorkspaceAccess } from "../../workspace-access";
 import { OLDER_CHANGED } from "./older/older-client";
 import { can } from "../../organisation/roles";
@@ -102,7 +103,8 @@ function Sidebar({
   collapsed,
   ...rail
 }: CalmSidebarProps & { search: string }) {
-  const options = { homeHref, uploadHref };
+  const brain = useBrainOn();
+  const options = { homeHref, uploadHref, brain };
   const areas = calmAreas(viewer, options);
   // An area this role has no place in (a seller on a Manage address) lights
   // nothing; the panel keeps Home's shortcuts.
@@ -232,7 +234,9 @@ function Sidebar({
         // A new one, so the page beside it does not slide as it comes or goes.
         key={bare ? "bare" : "pages"}
         sections={
-          homeish ? homePages(viewer) : calmPanel(shown, viewer, options)
+          homeish
+            ? homePages(viewer, options)
+            : calmPanel(shown, viewer, options)
         }
         recents={homeish ? recents : null}
         peek={peeked}

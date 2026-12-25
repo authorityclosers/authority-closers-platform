@@ -164,6 +164,7 @@ def test_reads_need_no_approver_and_writes_need_one():
         ("workspaces", "list"),
         ("workspaces", "show"),
         ("workspaces", "switches"),
+        ("workspaces", "ai-replies"),
         ("leads", "list"),
     ):
         args = grouped(*argv, write=False)
@@ -176,6 +177,13 @@ def test_reads_need_no_approver_and_writes_need_one():
     tool._check_command(grouped("workspaces", "switches", "--stage", "on"))
     with pytest.raises(OrganisationCommandError):
         grouped("workspaces", "switches", "--stage", "maybe")
+
+
+def test_how_far_the_ai_may_go_is_set_by_two_words_only():
+    for extra in (("--reach", "leads"), ("--reach", "answers"), ("--prices", "off")):
+        assert tool._writes(grouped("workspaces", "ai-replies", *extra))
+    with pytest.raises(OrganisationCommandError):
+        grouped("workspaces", "ai-replies", "--reach", "everything")
 
 
 def test_lead_selections_are_ids_or_a_filter():

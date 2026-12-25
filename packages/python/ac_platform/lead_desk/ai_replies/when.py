@@ -37,7 +37,7 @@ _PART: Final[tuple[tuple[re.Pattern[str], int], ...]] = tuple(
         (r"night|tonight|raat|ratri|रात|रात्री", NIGHT),
     )
 )
-_CLOCK: Final = re.compile(
+CLOCK: Final = re.compile(
     r"(?<![\w:.])(?P<hour>\d{1,2})(?:[:.](?P<minute>[0-5]\d))? ?"
     r"(?P<half>a ?m|p ?m)?(?P<word> ?(?:o'?clock|baje|bje|vajta|wajta|बजे|वाजता|वाजले))?"
     r"(?![\w:%]| ?(?:bhk|rk|lakh|lac|cr|crore|k|sq|people|days?|weeks?|months?|years?|th|st|nd|rd))"
@@ -94,7 +94,7 @@ def _hour(said: str) -> tuple[int, int] | None:
     """The clock time they name; a bare 1 to 7 is the afternoon's, as people say it. Twelve at
     night ends that day: 24."""
     part = next((hour for pattern, hour in _PART if pattern.search(said)), None)
-    for match in _CLOCK.finditer(said):
+    for match in CLOCK.finditer(said):
         hour, minute = int(match.group("hour")), int(match.group("minute") or 0)
         half = (match.group("half") or "").replace(" ", "")
         before = said[: match.start()].split()[-1:] or [""]
@@ -117,7 +117,7 @@ def _hour(said: str) -> tuple[int, int] | None:
     return (part, 0) if part is not None else None
 
 
-def _flat(text: str) -> str:
+def flat(text: str) -> str:
     return " ".join(re.sub(r"[,;!?()\"\n\u0964]+|\.(?!\d)", " ", intent.plain(text)).split())
 
 
@@ -135,11 +135,59 @@ def _ahead(said: str, local: datetime) -> int | None:
     return None
 
 
+@dataclass(frozen=True, slots=True)
+class Hour:
+    """An hour they named, as they said it: "4" may be either half of the day."""
+
+    hour: int
+    minute: int
+    half: str = ""
+
+    def fits(self, at: datetime) -> bool:
+        local = at.astimezone(IST)
+        if local.minute != self.minute or local.hour % 12 != self.hour % 12:
+            return False
+        if self.hour > 12:
+            return local.hour == self.hour
+        return not self.half or (local.hour >= 12) == (self.half == "pm")
+
+
+@dataclass(frozen=True, slots=True)
+class Named:
+    """What a short answer says about a time, each part only when it is there."""
+
+    day: date | None
+    hours: tuple[Hour, ...]
+    part: int | None  # the hour a word such as "evening" stands for
+
+
+def named(said: str, now: datetime) -> Named:
+    """The day, the hours and the part of the day in words that went through ``flat``."""
+    local = now.astimezone(IST)
+    ahead = _ahead(said, local)
+    hours = tuple(
+        Hour(hour, int(match.group("minute") or 0), (match.group("half") or "").replace(" ", ""))
+        for match in CLOCK.finditer(said)
+        if 1 <= (hour := int(match.group("hour"))) <= 23
+    )
+    part = next((hour for pattern, hour in _PART if pattern.search(said)), None)
+    day_ = local.date() + timedelta(days=ahead) if ahead is not None else None
+    return Named(day_, hours, part)
+
+
+def without_time(said: str) -> str:
+    """The words beside the day and the hour."""
+    rest = CLOCK.sub(" ", said)
+    for pattern in (_AFTER, _TOMORROW, _TODAY, *_DAYS, *(one for one, _ in _PART)):
+        rest = pattern.sub(" ", rest)
+    return " ".join(rest.split())
+
+
 def asked(text: str | None, now: datetime) -> Asked | None:
     """When they want to hear from us, from one message."""
     if not text:
         return None
-    said = _flat(text)
+    said = flat(text)
     if _PAST.search(said):
         return None
     local = now.astimezone(IST)
@@ -217,6 +265,6 @@ def promised(text: str, said_at: datetime, hours: WorkHours, now: datetime) -> d
     if named is not None and named.exact and named.at > now:
         return named.at
     local = said_at.astimezone(IST)
-    ahead = _ahead(_flat(text), local)
+    ahead = _ahead(flat(text), local)
     day = local.date() + timedelta(days=ahead) if ahead is not None else None
     return write_back(hours, now, day=day)

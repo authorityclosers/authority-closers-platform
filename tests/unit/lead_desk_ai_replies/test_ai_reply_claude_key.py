@@ -12,8 +12,9 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from ac_platform.call_data.provider import ProviderFailure
 from ac_platform.integrations import sealed
-from ac_platform.lead_desk.ai_replies import claude_key, cli, companies
+from ac_platform.lead_desk.ai_replies import claude, claude_key, cli, companies
 from ac_platform.provider_hub import envelope, workers
 from ac_platform.provider_hub.adapters import BASES
 from tests.unit.conversation_intelligence.test_service_config import manifest, write_config
@@ -95,7 +96,11 @@ def test_a_key_saved_in_admin_reaches_the_child(
     # Without the platform key the parent can't open it: Google goes on alone.
     assert claude_key.for_child(parent.arguments) == seen
     monkeypatch.setenv(sealed.ENV, MASTER)
-    assert claude_key.for_child(parent.arguments) == {**seen, "ANTHROPIC_API_KEY": VALUE}
+    assert claude_key.for_child(parent.arguments) == {
+        **seen,
+        "ANTHROPIC_API_KEY": VALUE,
+        "ANTHROPIC_WORKSPACE_ID": "",
+    }
     # And it is really handed over, without the platform key.
     captured: dict[str, Any] = {}
 
@@ -208,3 +213,27 @@ def test_a_new_or_retired_key_ends_the_child(monkeypatch: pytest.MonkeyPatch) ->
     assert changed(new, old) and changed()
     monkeypatch.setenv(claude_key.SEEN, f"{tenant}:")
     assert not changed() and changed(new)
+
+
+@pytest.mark.parametrize(
+    ("workspace", "sent"),
+    [("wrkspc_fictional\n", "wrkspc_fictional"), ("", None), ("two words", None)],
+)
+def test_an_organisations_key_names_its_workspace(
+    workspace: str, sent: str | None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[dict[str, str]] = []
+
+    def post(url: str, *, headers: dict[str, str], **rest: Any) -> Any:
+        asked.append(headers)
+        return SimpleNamespace(status_code=400)
+
+    monkeypatch.setattr(claude.httpx, "post", post)
+    monkeypatch.setenv(claude.KEY, VALUE)
+    monkeypatch.setenv(claude.WORKSPACE, workspace)
+    # The environment's key goes with the environment's workspace; another key does not.
+    for client in (claude.Claude(), claude.Claude("sk-fictional-other")):
+        with pytest.raises(ProviderFailure, match="provider_http_400"):
+            client.generate_json(model="m", system="s", user="u", schema={}, thinking="low")
+    assert asked[0].get("anthropic-workspace-id") == sent
+    assert "anthropic-workspace-id" not in asked[1]

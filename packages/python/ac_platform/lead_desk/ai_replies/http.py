@@ -96,6 +96,10 @@ WORDS: dict[str, str] = {
     "child": "They may be under eighteen.",
     "private": "It's about health or the law.",
     "papers": "It's about ID papers.",
+    "close": "Ready to close: they said yes to what they want.",
+    "time": "They want to agree on a time.",
+    "contract": "They ask about a contract or an agreement.",
+    "guarantee": "They want a promise. Only you can give one.",
     "switched": "AI answers were switched off.",
     brain.THANKS: "They only said thanks or ok. No reply is needed.",
 }
@@ -141,6 +145,8 @@ class AiSettingsCommand(_Command):
     # outside them. An older page sends none, and they stay as they are.
     back_in: int | None = Field(default=None, alias="backIn", ge=1, le=60)
     back_out: int | None = Field(default=None, alias="backOut", ge=1, le=60)
+    # How far the AI may go. An older page sends none, and it stays as it is.
+    reach: rules.Reach | None = None
 
 
 class AiSettingsView(BaseModel):
@@ -155,6 +161,7 @@ class AiSettingsView(BaseModel):
     notes: str
     back_in: int = Field(alias="backIn")
     back_out: int = Field(alias="backOut")
+    reach: rules.Reach
     ready: bool
     available: bool  # switched on in Admin for this environment
     paused: bool  # at Admin's cap: no suggestions until it is raised
@@ -412,6 +419,7 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
             notes=value.notes,
             back_in=value.back_in,
             back_out=value.back_out,
+            reach=value.reach,
             ready=value.has_profile,
             available=available,
             paused=paused,
@@ -451,6 +459,7 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
                 notes=command.notes,
                 back_in=command.back_in or before.back_in,
                 back_out=command.back_out or before.back_out,
+                reach=command.reach or before.reach,
             )
             if row is None:
                 row = LeadDeskSettings(

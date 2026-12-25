@@ -26,7 +26,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from itertools import takewhile
 from typing import Any, Final, Protocol
@@ -35,15 +35,19 @@ from uuid import UUID, uuid4
 from sqlalchemy import and_, case, exists, func, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ac_platform.lead_desk import hours as work_hours
 from ac_platform.lead_desk.ai_replies import (
     admin_settings,
+    booking,
     brain,
+    closing,
     gate,
     holding,
     intent,
     offers,
     prompt,
     rules,
+    when,
 )
 from ac_platform.lead_desk.models import (
     Lead,
@@ -118,6 +122,8 @@ class Prepared:
     # Our words right before what they wrote last, templates too (None: not kept). For the rules
     # alone, never for the model. Not read: the turns say it.
     ours: list[str | None] | None = None
+    # Only where the company lets the AI lead to the next step.
+    talk: closing.Talk | None = None
 
     @property
     def wanted(self) -> things.Thing | None:
@@ -209,7 +215,25 @@ async def prepare(
         )
         if account_id is None and channel != "whatsapp":
             out.account_id = getattr(last_in, "account_id", None)
+    if settings.leads:
+        choice = (
+            (last_in.media or {}).get(cloud.CHOICE) if channel == "whatsapp" and last_in else None
+        )
+        talk = await booking.talk(db, lead, channel, config, choice=choice, now=now)
+        out.talk = replace(talk, asked=_questions_asked(out.turns))
     return out
+
+
+def _questions_asked(turns: Sequence[prompt.Turn]) -> int:
+    """Our questions since the last time we offered; a hello's "How can we help?" is none."""
+    asked = 0
+    for turn in reversed(turns):
+        if turn.direction != "out":
+            continue
+        if closing.is_offer(turn.text):
+            break
+        asked += bool(closing.questions(turn.text)) and not turn.text.startswith(rules.WELCOMES)
+    return asked
 
 
 def _newest(table: Any) -> tuple[Any, ...]:
@@ -290,6 +314,7 @@ class Outcome:
     completion: Completion | None = None
     notes: list[str] = field(default_factory=list)
     offer: offers.Offer | None = None
+    step: closing.Step | None = None  # what the program does with it (``closing``)
 
 
 def decide(ready: Prepared) -> Outcome | None:
@@ -302,11 +327,89 @@ def decide(ready: Prepared) -> Outcome | None:
         return Outcome("drafted", draft=offers.words(wanted), offer=offers.Offer(wanted.id))
     if not decided.go:
         return Outcome("handoff", decided.reason)
+    if ready.talk is not None and (led := _led(ready, ready.talk)) is not None:
+        return led
     if _only_thanks(ready):
         return Outcome("handoff", brain.THANKS)
     if ready.auto and _repeated(ready):
         return Outcome("handoff", "repeated")
     return None
+
+
+def _last_ours(ready: Prepared) -> str | None:
+    """Our words they answer now."""
+    if ready.ours is not None:
+        return ready.ours[0] if ready.ours else None
+    theirs = len(_unanswered(ready))
+    before = ready.turns[: len(ready.turns) - theirs]
+    return before[-1].text if before else None
+
+
+def _led(ready: Prepared, talk: closing.Talk) -> Outcome | None:
+    """What the program settles by itself where the AI leads: what only a person may promise,
+    the yes to a read-back, and the time they picked."""
+    said = ready.last_in_text
+    if (why := closing.for_a_person(said)) is not None:
+        return Outcome("handoff", why)
+    ours = _last_ours(ready)
+    if closing.is_read_back(ours):
+        if closing.says_yes(said):
+            return Outcome("handoff", brain.CLOSE)
+        return None if intent.asks_something(said) else Outcome("handoff", "unsure")
+    if not ready.auto:
+        return None  # a person reads it, and books with the button of the chat
+    if talk.planned is not None and (
+        rules.wants_time(said) or any(map(closing.changes_plan, _unanswered(ready) or [said or ""]))
+    ):
+        return Outcome("handoff", "time")  # another time than the one that stands
+    return _picked(ready, talk, ours)
+
+
+def agreed(ready: Prepared) -> list[str]:
+    """What they said yes to, from the read-back they answered."""
+    return closing.agreed_in(_last_ours(ready))
+
+
+def voice(ready: Prepared) -> str | None:
+    """What to read their tongue from: our own offer when they answer it, else their words."""
+    return closing.voice(_last_ours(ready)) or ready.last_in_text
+
+
+def _picked(ready: Prepared, talk: closing.Talk, ours: str | None) -> Outcome | None:
+    """They answer the times we offered: this program writes the answer, never the model."""
+    said = ready.last_in_text
+    if talk.tapped is not None:
+        found = next((one for one in talk.offered if talk.tapped in one.times), None)
+        pick: closing.Pick | None = closing.Pick(at=talk.tapped)
+    elif closing.is_offer(ours) and talk.offered:
+        found = talk.offered[0]
+        pick = closing.pick(said, found.times, talk.now)
+    else:
+        return None
+    if pick is None:
+        return None
+    if found is None or talk.planned is not None or not talk.host:
+        return Outcome("handoff", "time")
+    said = voice(ready)
+    if pick.at is not None:
+        if pick.at >= talk.now + closing.STILL and talk.free(pick.at, found.what):
+            step = closing.Step("book", found.what, (pick.at,))
+            return Outcome("drafted", draft=closing.set_words(found.what, pick.at, said), step=step)
+        return _offer_again(talk, found.what, None, said)
+    if pick.other is not None:
+        return _offer_again(talk, found.what, pick.other, said)
+    return Outcome("handoff", "time")
+
+
+def _offer_again(
+    talk: closing.Talk, what: closing.What, first: datetime | None, said: str | None
+) -> Outcome:
+    times = talk.times(what, first)
+    if len(times) < 2:
+        return Outcome("handoff", "time")
+    asked = first is not None and first in times
+    words = (closing.offer_words if asked else closing.gone_words)(what, times, said)
+    return Outcome("drafted", draft=words, step=closing.Step("offer", what, times))
 
 
 def _unanswered(ready: Prepared) -> list[str]:
@@ -371,17 +474,28 @@ async def think(model: Model, ready: Prepared) -> Outcome:
         turns=ready.turns,
         shelf=None if ready.auto else ready.shelf,
         by_person=not ready.auto,
+        talk=ready.talk,
     )
+    steps: list[closing.Step | None] = [None]
 
     def check(said: str) -> rules.After:
         answer = prompt.read_answer(said)
+        words = answer.reply
+        steps[0] = None
+        if ready.talk is not None and not answer.handoff:
+            words = _led_words(ready, ready.talk, answer)
         checked = rules.after(
-            answer.reply,
+            words,
             ready.settings,
             model_handoff=answer.handoff,
             model_reason=answer.reason,
             by_person=not ready.auto,
         )
+        if checked.ok and ready.talk is not None:
+            over = closing.overstates(checked.reply, ready.settings.knowledge())
+            if over is not None:
+                return rules.After(False, reason="blocked_reply", notes=[over])
+            checked, steps[0] = _with_offer(ready, ready.talk, answer, checked)
         if not checked.ok or ready.auto:
             return checked
         offer = offers.chosen(answer.send, answer.buttons, ready.shelf)
@@ -404,10 +518,99 @@ async def think(model: Model, ready: Prepared) -> Outcome:
         return Outcome(outcome, error.reason, completion=error.completion)
     if not checked.ok:
         return Outcome("handoff", checked.reason, completion=completion, notes=checked.notes)
-    if ready.auto and (intent.asks_price(ready.last_in_text or "") or intent.money(checked.reply)):
+    priced = intent.asks_price(ready.last_in_text or "") or intent.money(checked.reply)
+    if ready.auto and priced and not _price_as_written(ready, checked.reply):
         # No amount goes out by itself: a person sends it, with the draft ready.
         return Outcome("handoff", "price", draft=checked.reply, completion=completion)
-    return Outcome("drafted", None, draft=checked.reply, completion=completion, offer=checked.offer)
+    return Outcome(
+        "drafted",
+        None,
+        draft=checked.reply,
+        completion=completion,
+        offer=checked.offer,
+        step=steps[0],
+    )
+
+
+def _price_as_written(ready: Prepared, reply: str) -> bool:
+    """A price goes out by itself only where the AI leads, the company lets it say prices, and
+    every figure stands in the one answer of the company that fits what they ask."""
+    if ready.talk is None or not ready.settings.quote_prices or not intent.money(reply):
+        return False
+    theirs = [turn.text for turn in ready.turns if turn.direction == "in"]
+    return closing.price_as_written(reply, ready.settings.priced(), theirs)
+
+
+def later(theirs: Sequence[str]) -> bool:
+    """They want to be left for now, in what they wrote last or right before it (the newest
+    first), unless they ask for something since."""
+    for words in theirs:
+        if closing.says_later(words):
+            return True
+        if "?" in words or rules.wants_time(words):
+            return False
+    return False
+
+
+def _goal(ready: Prepared, talk: closing.Talk, answer: prompt.Answer) -> closing.Goal:
+    """What this message is for. The model says it; the rules have the last word."""
+    if later(_unanswered(ready) or [ready.last_in_text or ""]):
+        return "none"
+    if not ready.auto and closing.is_offer(_last_ours(ready)):
+        return "none"  # they answer the times: the person who reads it books
+    if answer.step == "agree" and answer.agreed:
+        return "agree"
+    wants = rules.wants_time(ready.last_in_text)
+    asks = answer.step == "ask" or bool(closing.questions(answer.reply))
+    if (
+        wants
+        or answer.step in ("offer", "agree")
+        or (asks and talk.asked >= closing.MOST_QUESTIONS)
+    ):
+        return "offer"
+    return "ask" if asks else "none"
+
+
+def _led_words(ready: Prepared, talk: closing.Talk, answer: prompt.Answer) -> str:
+    """The model's words with one goal: one question at most, none beside an offer."""
+    goal, known = _goal(ready, talk, answer), ready.settings.knowledge()
+    if goal == "agree":
+        return closing.read_back(answer.agreed, ready.last_in_text)
+    if goal == "offer" and talk.may_offer:
+        return closing.no_question(closing.without_own_times(answer.reply, known, talk.now)) or OPEN
+    words = answer.reply
+    if ready.auto:
+        # The time that stands may be said; any other one is the program's to name.
+        if talk.planned is not None:
+            at = talk.planned[1]
+            known = f"{known}\n{when.clock(at)}\n{closing.button(at, 'en')}"
+        words = closing.without_own_times(words, known, talk.now, days=False)
+    if later(_unanswered(ready) or [ready.last_in_text or ""]):
+        return closing.no_question(words)
+    return closing.one_question(words)
+
+
+# Stands for "nothing to say before the offer" until the offer is there.
+OPEN: Final = "-"
+
+
+def _with_offer(
+    ready: Prepared, talk: closing.Talk, answer: prompt.Answer, checked: rules.After
+) -> tuple[rules.After, closing.Step | None]:
+    """The two times under the words the rules let through."""
+    if _goal(ready, talk, answer) != "offer" or not talk.may_offer:
+        return checked, None
+    said = ready.last_in_text
+    named = when.asked(said, talk.now)
+    first = named.at if named is not None and named.exact else None
+    day = named.at.astimezone(work_hours.IST).date() if named is not None else None
+    what: closing.What = "call" if intent.wants_call(said or "") else talk.what
+    times = talk.times(what, first, day)
+    words = "" if checked.reply == OPEN else checked.reply
+    if len(times) < 2:
+        return (checked, None) if words else (rules.After(False, reason="unsure"), None)
+    offer = closing.offer_words(what, times, said)
+    return replace(checked, reply=f"{words} {offer}".strip()), closing.Step("offer", what, times)
 
 
 def company_used_up(ready: Prepared) -> Outcome:
@@ -438,7 +641,11 @@ def audit(
         outcome=result.outcome,
         reason=result.reason[:24] if result.reason else None,
         draft=(result.draft or None) if result.outcome in ("drafted", "sent", "handoff") else None,
-        sample=offers.dump(result.offer) if mode == "suggest" else None,
+        sample=offers.dump(result.offer)
+        if mode == "suggest"
+        else closing.dump(result.step)
+        if mode == "auto"
+        else None,
         sent_message_id=sent_message_id,
         provider=done.provider[:64] if done else None,
         model=done.model[:128] if done else None,
@@ -470,7 +677,7 @@ def apply(row: LeadAiReply, ready: Prepared, result: Outcome, *, now: datetime) 
     final = audit(ready, result, mode=row.mode, now=now)
     for name in FIELDS:
         setattr(row, name, getattr(final, name))
-    if row.mode == "suggest":
+    if row.mode in ("suggest", "auto"):
         row.sample = final.sample
 
 
@@ -508,8 +715,11 @@ def in_all(row: LeadAiReply, result: Outcome) -> Outcome:
     return replace(result, completion=whole)
 
 
-async def prepare_try(db: AsyncSession, tenant_id: UUID, channel: str, sample: str) -> Prepared:
+async def prepare_try(
+    db: AsyncSession, tenant_id: UUID, channel: str, sample: str, *, now: datetime | None = None
+) -> Prepared:
     """ "Try it": the business's own sample message, as if a person had just sent it."""
+    settings, config = await _read(db, tenant_id)
     return Prepared(
         tenant_id=tenant_id,
         lead_id=None,
@@ -517,10 +727,11 @@ async def prepare_try(db: AsyncSession, tenant_id: UUID, channel: str, sample: s
         owner_person_id=None,
         channel=channel,
         account_id=None,
-        settings=await _settings(db, tenant_id),
+        settings=settings,
         turns=[prompt.Turn("in", sample)],
         last_in_text=sample,
         window_open=True,
+        talk=booking.company(config, now or datetime.now(UTC)) if settings.leads else None,
     )
 
 
@@ -529,7 +740,7 @@ async def prepare_row(db: AsyncSession, row: LeadAiReply, *, now: datetime) -> P
     if row.mode == "try":
         if not row.sample:
             return None
-        return await prepare_try(db, row.tenant_id, row.channel, row.sample)
+        return await prepare_try(db, row.tenant_id, row.channel, row.sample, now=now)
     if row.lead_id is None:
         return None
     lead = await db.get(Lead, row.lead_id)
@@ -675,6 +886,7 @@ async def ready_draft(db: AsyncSession, ready: Prepared) -> Outcome | None:
     offer = offers.load(kept)
     if (
         draft is None
+        or closing.books(kept)  # it says "Done", and only the program writes the time down
         or offers.shown(offer, ready.shelf, ready.last_in_text) is None
         or not rules.before(ready.last_in_text, ready.settings, window_open=ready.window_open).go
     ):

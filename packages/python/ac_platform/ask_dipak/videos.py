@@ -17,13 +17,21 @@ production) shows no video until someone turns it on as a recorded data change.
 The app asks ``GET /v1/sales-xray/ask-dipak/videos`` once per visit and never keeps the answer,
 so switching off takes effect at the next visit. The files are not in the web app's build; an
 approved video is added with where it is served from.
+
+``admin.py ask-dipak publish-video`` keeps a file here (25 Dec 2026): ``VideoFiles``, one folder
+in the environment's private Sales XRay store, beside ``whatsapp-media`` and ``person-photos``.
+A file is named by its own SHA-256 and served to signed-in people at ``FILES_PATH``, only while
+the switch is on and a lesson's video names it (``is_served``).
 """
 
 from __future__ import annotations
 
+import hashlib
+import os
 import re
 from collections.abc import Mapping
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
@@ -40,6 +48,14 @@ MAX_URL = 300
 _URL = re.compile(r"^(/(?!/)[A-Za-z0-9._~/-]+|https://[A-Za-z0-9.-]+(/[A-Za-z0-9._~%/-]*)?)$")
 _VIDEO = (".mp4",)
 _POSTER = (".jpg", ".jpeg", ".png", ".webp")
+# Who speaks, when it is not the studio's AI voice: the app says so under the video.
+RECORDED = ("dipak",)
+
+FOLDER = "ask-dipak-videos"
+FILES_PATH = "/v1/sales-xray/ask-dipak/videos/"
+FILE_NAME = r"^[0-9a-f]{64}\.(mp4|jpg)$"
+FILE_TYPES = {"mp4": "video/mp4", "jpg": "image/jpeg"}
+MAX_FILE_BYTES = {"mp4": 60 * 1024 * 1024, "jpg": 1024 * 1024}
 
 
 class VideoError(ValueError):
@@ -58,17 +74,33 @@ def _url(value: Any, ends: tuple[str, ...], what: str) -> str:
     return value
 
 
-def check_video(lesson: str, src: Any, poster: Any, seconds: Any) -> dict[str, Any]:
-    """One lesson's video as stored and served, or VideoError."""
+def check_video(
+    lesson: str,
+    src: Any,
+    poster: Any,
+    seconds: Any,
+    *,
+    wide: Any = None,
+    recorded: Any = None,
+) -> dict[str, Any]:
+    """One lesson's video as stored and served, or VideoError. ``wide`` (a landscape picture)
+    and ``recorded`` (whose own recording it is) are kept only when they say something."""
     if lesson not in catalogue.QUESTION_IDS:
         raise VideoError(f"{lesson} is not one of Dipak's questions")
     if isinstance(seconds, bool) or not isinstance(seconds, int) or not 1 <= seconds <= MAX_SECONDS:
         raise VideoError(f"seconds must be a whole number from 1 to {MAX_SECONDS}")
-    return {
+    if recorded is not None and recorded not in RECORDED:
+        raise VideoError(f"recorded must be {' or '.join(RECORDED)}")
+    video: dict[str, Any] = {
         "src": _url(src, _VIDEO, "src"),
         "poster": _url(poster, _POSTER, "poster"),
         "seconds": seconds,
     }
+    if wide is True:
+        video["wide"] = True
+    if recorded is not None:
+        video["recorded"] = recorded
+    return video
 
 
 def state_of(source: Any) -> dict[str, Any]:
@@ -82,11 +114,68 @@ def state_of(source: Any) -> dict[str, Any]:
             if not isinstance(video, Mapping):
                 raise VideoError("not a video")
             videos[lesson] = check_video(
-                lesson, video.get("src"), video.get("poster"), video.get("seconds")
+                lesson,
+                video.get("src"),
+                video.get("poster"),
+                video.get("seconds"),
+                wide=video.get("wide"),
+                recorded=video.get("recorded"),
             )
         except VideoError:
             continue
     return {"enabled": raw.get("enabled") is True, "videos": dict(sorted(videos.items()))}
+
+
+def is_served(videos: Mapping[str, Any], name: str) -> bool:
+    """Whether one of the videos the app may show is, or has as its poster, this file."""
+    address = FILES_PATH + name
+    return any(address in (video["src"], video["poster"]) for video in videos.values())
+
+
+class VideoFiles:
+    """The approved videos' files, one private folder in the environment's Sales XRay store.
+    A name is the file's own SHA-256, so a name always means the same bytes."""
+
+    def __init__(self, storage_root: str | os.PathLike[str] | None) -> None:
+        root = Path(storage_root) if storage_root else None
+        self.folder = (
+            root / FOLDER if root is not None and root.is_absolute() and root.is_dir() else None
+        )
+
+    def find(self, name: str) -> Path | None:
+        """The kept file with this name, or None."""
+        if self.folder is None or not re.fullmatch(FILE_NAME, name):
+            return None
+        path = self.folder / name
+        return path if path.is_file() and not path.is_symlink() else None
+
+    def name_for(self, data: bytes, ending: str) -> str:
+        """The name this file is kept under, or VideoError for one that isn't what it says."""
+        real = data[4:8] == b"ftyp" if ending == "mp4" else data.startswith(b"\xff\xd8\xff")
+        if not real:
+            raise VideoError(f"that is not a real .{ending} file")
+        if len(data) > MAX_FILE_BYTES[ending]:
+            raise VideoError(f"keep a .{ending} under {MAX_FILE_BYTES[ending] // 1024**2} MB")
+        return f"{hashlib.sha256(data).hexdigest()}.{ending}"
+
+    def keep(self, data: bytes, ending: str) -> str:
+        """Write the file once (temporary file, fsync, rename) and return its name."""
+        name = self.name_for(data, ending)
+        if self.folder is None:
+            raise VideoError("this environment has no private store for files")
+        if self.find(name) is not None:
+            return name
+        self.folder.mkdir(mode=0o700, exist_ok=True)
+        temporary = self.folder / f".upload-{name}-{os.getpid()}.tmp"
+        try:
+            with open(temporary, "xb", opener=lambda p, f: os.open(p, f, 0o600)) as output:
+                output.write(data)
+                output.flush()
+                os.fsync(output.fileno())
+            os.replace(temporary, self.folder / name)
+        finally:
+            temporary.unlink(missing_ok=True)
+        return name
 
 
 async def _newest(db: AsyncSession) -> Version | None:
@@ -151,4 +240,14 @@ async def record(
     return {"status": "eligible", "before": before, "after": after, "row_id": str(row.id)}
 
 
-__all__ = ["OFF", "VideoError", "check_video", "current", "record", "served", "state_of"]
+__all__ = [
+    "OFF",
+    "VideoError",
+    "VideoFiles",
+    "check_video",
+    "current",
+    "is_served",
+    "record",
+    "served",
+    "state_of",
+]

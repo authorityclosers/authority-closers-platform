@@ -61,8 +61,10 @@ FRESH: Final = timedelta(minutes=10)
 CROSSED: Final = timedelta(seconds=50)
 # What only a person may answer still waits for one when they say hello days later.
 TOPIC_FOR: Final = timedelta(days=7)
+# They said yes to what was read back to them: a person finishes the sale.
+CLOSE: Final = "close"
 # A chat stays with a person once one of these was said, until somebody gives it back.
-STAYS: Final[tuple[str, ...]] = ("complaint", "human")
+STAYS: Final[tuple[str, ...]] = ("complaint", "human", CLOSE)
 # An answer the AI gave that leaves something to a person: a time to confirm, or something it
 # said somebody will do. The reason of a "sent" row.
 OWES: Final[tuple[str, ...]] = ("time", "promise")

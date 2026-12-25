@@ -23,6 +23,7 @@ const SETTINGS: AiSettings = {
   paused: false,
   backIn: 5,
   backOut: 1,
+  reach: "answers",
 };
 
 let root: Root;
@@ -114,8 +115,32 @@ it("sets the mode and the business profile in Settings", async () => {
       "notes",
       "offerings",
       "quotePrices",
+      "reach",
     ].sort(),
   );
+});
+
+it("sets how far the AI may go, and says what a price then does", async () => {
+  await act(async () => root.render(<AiRepliesSettings />));
+  const pick = async (label: string, name: string) => {
+    const found = [
+      ...host.querySelectorAll(`[aria-label="${label}"] button`),
+    ].find((item) => item.textContent === name) as HTMLButtonElement;
+    await act(async () => found.click());
+  };
+  expect(host.textContent).toContain("It answers what they ask");
+  await pick("How far it goes", "Leads to the next step");
+  expect(host.textContent).toContain("offers a call or a visit");
+  expect(host.textContent).toContain("Only in drafts you check and send.");
+  await pick("How it helps", "Auto");
+  expect(host.textContent).toContain("A price you wrote goes out as written.");
+  await act(async () => button("Save").click());
+  expect(calls.find((call) => call.method === "PUT")?.body).toMatchObject({
+    mode: "auto",
+    reach: "leads",
+  });
+  await pick("How it helps", "Off");
+  expect(host.querySelector('[aria-label="How far it goes"]')).toBeNull();
 });
 
 it("says which questions it opened with, so that an answer of the shelf stays", async () => {

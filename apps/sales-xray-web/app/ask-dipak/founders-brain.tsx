@@ -3,30 +3,18 @@
 /**
  * Founders Brain: the founder teaches the app the company, one gentle question
  * at a time, by voice or typing, and sees each answer land: his own lines, and
- * the part of the brain that grew. It opens on today's one question (Dipak's
- * guide, a few a day); every question is one tap away. Sellers get his answers
- * first in Ask Dipak and read them here, the new ones on top. Off for every
- * workspace until an operator turns it on: with it off, or for a seller, the
- * menu row draws nothing.
+ * the part of the brain that grew. It opens on the glass brain with the next
+ * question (Dipak's guide, a few a day) and "Ask the brain"; every theme is one
+ * tap away (brain-home.tsx). Sellers have the same brain to ask and to read,
+ * the new answers on top. Off for every workspace until an operator turns it
+ * on: with it off nothing leads here.
  *
  * Speaking uses Ask Dipak's own mic: the words land in the box to review, and
  * nothing is saved until Save. Where speech isn't supported there is typing.
  * What is shown back is cut from the founder's words, never written for him.
  */
 
-import {
-  ArrowRight,
-  BrainCircuit,
-  Check,
-  Keyboard,
-  ListChecks,
-  LoaderCircle,
-  Lock,
-  MessageCircleQuestion,
-  Mic,
-  Plus,
-  Square,
-} from "lucide-react";
+import { ArrowRight, BrainCircuit, Check } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -43,35 +31,55 @@ import { notify } from "../notice-center";
 import { useBackClose } from "../ui/back-close";
 import { useWorkspaceAccess } from "../workspace-access";
 import { Breadcrumb } from "./bits";
+import { BrainGlass } from "./brain-glass";
 import {
-  brainWho,
-  hasMet,
-  keepBrain,
-  lastSeen,
-  markMet,
-  markSeen,
-} from "./brain-kept";
+  Answer,
+  Find,
+  Hub,
+  OnlyYou,
+  Own,
+  Theme,
+  Themes,
+  newKept,
+  said,
+  type Care,
+} from "./brain-home";
+import { brainWho, keepBrain, lastSeen, markSeen } from "./brain-kept";
+import { heardBrain } from "./brain-on";
 import {
   answeredToday,
+  isPrivate,
+  keepsOwn,
   linesOf,
   litOf,
   newAnswers,
   partsOf,
+  placeOfTopic,
   questionsFor,
   type BrainPart,
   type OpenBrain,
 } from "./brain-parts";
-import { BrainSign } from "./brain-sign";
+import {
+  Voicebox,
+  keepVoice,
+  keptVoice,
+  type Voice,
+  type Words,
+} from "./brain-voice";
 import {
   MAX_ANSWER,
+  addOwn,
+  archiveOwn,
+  changeOwn,
   readBrain,
   saveAnswer,
   skipQuestion,
   type Brain,
   type BrainQuestion,
+  type OwnAnswer,
+  type OwnWords,
 } from "./founders-brain-client";
 import { askInChat, go } from "./nav";
-import { useDictation } from "./use-dictation";
 import styles from "./founders-brain.module.css";
 
 const lessMotion = () =>
@@ -92,7 +100,9 @@ export function FoundersBrainRow() {
   }, []);
   // Home's row draws from the count read here (dashboard/founders-brain-link).
   useEffect(() => {
-    if (brain) keepBrain(who, brain);
+    if (!brain) return;
+    keepBrain(who, brain);
+    heardBrain(who, brain);
   }, [brain, who]);
   if (!brain?.enabled || !brain.can_edit) return null;
   return (
@@ -117,6 +127,7 @@ export function FoundersBrainRow() {
  *  they are saved. Logging out forgets them, and so does another person's
  *  sign-in. */
 const NEW_WORDS = "new";
+const NEW_QUESTION = "new-question";
 const wordsKey = (who: string, question: string) =>
   `founders-brain:${who}:${question}`;
 const keptWords = (who: string | null, question: string) =>
@@ -144,7 +155,9 @@ export function FoundersBrainScreen({
   const who = brainWho(useWorkspaceAccess()?.context);
   // Each saved answer too, so Home's row has the new count on the way back.
   useEffect(() => {
-    if (brain) keepBrain(who, brain);
+    if (!brain) return;
+    keepBrain(who, brain);
+    heardBrain(who, brain);
   }, [brain, who]);
   useEffect(() => {
     let live = true;
@@ -155,9 +168,9 @@ export function FoundersBrainScreen({
       live = false;
     };
   }, [round]);
-  if (brain?.enabled && brain.can_edit)
+  if (brain?.enabled)
     return (
-      <Interview
+      <Desk
         brain={brain}
         who={who}
         ask={ask}
@@ -190,12 +203,10 @@ export function FoundersBrainScreen({
         </div>
       ) : brain === null ? (
         <Opening />
-      ) : !brain.enabled ? (
+      ) : (
         <div className={styles.note}>
           <p>Founders Brain isn’t on for your company yet.</p>
         </div>
-      ) : (
-        <Answers brain={brain} who={who} />
       )}
     </div>
   );
@@ -209,206 +220,50 @@ function Opening() {
         Opening…
       </span>
       <div className={styles.brain}>
-        <BrainSign size={128} lit={[]} working />
+        <BrainGlass lit={[]} />
       </div>
-      <div className={styles.ghost} aria-hidden="true">
+      <div className={`${styles.words} ${styles.ghost}`} aria-hidden="true">
         <i />
         <i />
         <i />
       </div>
     </div>
-  );
-}
-
-/** The language a founder speaks in, kept on this device between visits. */
-const VOICE_KEY = "sx.founders-brain.voice";
-const VOICES = [
-  ["hi-IN", "Hindi / Hinglish", "Hindi"],
-  ["en-IN", "English", "English"],
-  ["mr-IN", "Marathi", "Marathi"],
-] as const;
-type Voice = (typeof VOICES)[number][0];
-function keptVoice(): Voice {
-  try {
-    const kept = window.localStorage.getItem(VOICE_KEY);
-    return VOICES.find(([key]) => key === kept)?.[0] ?? "hi-IN";
-  } catch {
-    return "hi-IN";
-  }
-}
-
-/** The seven parts and how much each knows; the one that just grew lights up. */
-function Parts({
-  parts,
-  grown,
-  before,
-  onOpen,
-  children,
-}: {
-  parts: readonly BrainPart[];
-  grown?: number;
-  /** The grown part's count before this answer, to count up from. */
-  before?: number;
-  onOpen?: (at: number) => void;
-  children?: ReactNode;
-}) {
-  return (
-    <div className={styles.parts} data-grown={grown !== undefined || undefined}>
-      {parts.map((part) => {
-        const mine = grown === part.at;
-        const inside = (
-          <>
-            <part.Icon size={20} aria-hidden="true" />
-            <strong>{part.name}</strong>
-            <span>
-              {mine && before !== undefined ? (
-                <Count from={before} to={part.answered} />
-              ) : (
-                part.answered || null
-              )}
-            </span>
-          </>
-        );
-        const props = {
-          className: styles.part,
-          "data-part": part.at,
-          "data-known": part.answered > 0 || undefined,
-          "data-grown": mine || undefined,
-        };
-        return onOpen ? (
-          <button
-            key={part.day}
-            type="button"
-            {...props}
-            onClick={() => onOpen(part.at)}
-          >
-            {inside}
-          </button>
-        ) : (
-          <div key={part.day} {...props}>
-            {inside}
-          </div>
-        );
-      })}
-      {children}
-    </div>
-  );
-}
-
-/** One figure that rolls up by one as its part lights up. */
-function Count({ from, to }: { from: number; to: number }) {
-  const [shown, setShown] = useState(from);
-  useEffect(() => {
-    if (shown === to) return;
-    const timer = window.setTimeout(() => setShown(to), lessMotion() ? 0 : 620);
-    return () => window.clearTimeout(timer);
-  }, [shown, to]);
-  return (
-    <b key={shown} className={shown === from ? undefined : styles.rolled}>
-      {shown}
-    </b>
-  );
-}
-
-/**
- * What a seller reads, from the bell's "Founders Brain updated": what is new
- * since they last looked, in short, then every answer by part. Reading only.
- */
-function Answers({ brain, who }: { brain: OpenBrain; who: string | null }) {
-  const titleId = useId();
-  const parts = partsOf(brain);
-  // The line is drawn once, as the page opens: reading doesn't empty it.
-  const [since] = useState(() => lastSeen(who));
-  useEffect(() => markSeen(who), [who]);
-  // The first time everything would be new: then the latest few lead in.
-  const fresh = since ? newAnswers(brain, since) : [];
-  const latest = fresh.length
-    ? fresh.slice(0, 6)
-    : newAnswers(brain, 0).slice(0, 3);
-  const known = parts.filter((part) => part.answered);
-  return (
-    <section className={styles.stage} aria-labelledby={titleId}>
-      <div className={styles.brain}>
-        <BrainSign size={112} lit={litOf(parts)} />
-      </div>
-      <h1 id={titleId}>Your founder’s answers</h1>
-      {known.length === 0 ? (
-        <p className={styles.lead}>
-          No answers yet. They show here once your founder adds them.
-        </p>
-      ) : (
-        <>
-          <button
-            type="button"
-            className={styles.primary}
-            onClick={() => askInChat("")}
-          >
-            <MessageCircleQuestion size={18} aria-hidden="true" />
-            Ask a question
-          </button>
-          {latest.length ? (
-            <section className={styles.fresh} aria-label="New answers">
-              <h2>{fresh.length ? `New · ${fresh.length}` : "Latest"}</h2>
-              {latest.map((item) => (
-                <Short key={item.id} item={item} />
-              ))}
-            </section>
-          ) : null}
-          <section className={styles.fresh} aria-label="All answers">
-            <h2>All answers</h2>
-            {known.map((part) => (
-              <details key={part.day} className={styles.fold}>
-                <summary data-part={part.at}>
-                  <part.Icon size={20} aria-hidden="true" />
-                  <strong>{part.name}</strong>
-                  <span>{part.answered}</span>
-                </summary>
-                {part.questions
-                  .filter((item) => item.answer)
-                  .map((item) => (
-                    <Short key={item.id} item={item} />
-                  ))}
-              </details>
-            ))}
-          </section>
-        </>
-      )}
-    </section>
-  );
-}
-
-/** An answer in two lines under its question; a tap opens the rest. */
-function Short({ item }: { item: BrainQuestion }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <button
-      type="button"
-      className={styles.short}
-      aria-expanded={open}
-      onClick={() => setOpen(!open)}
-    >
-      <small>{item.text}</small>
-      <span data-open={open || undefined}>{item.answer}</span>
-    </button>
   );
 }
 
 type At =
-  | Readonly<{ kind: "today" }>
+  | Readonly<{ kind: "home" }>
+  | Readonly<{ kind: "today"; starts?: "speak" | "type" }>
   | Readonly<{ kind: "ask"; id: string }>
-  | Readonly<{ kind: "all"; part?: number; pick?: boolean }>
-  | Readonly<{ kind: "say" }>;
+  | Readonly<{ kind: "find" }>
+  | Readonly<{ kind: "part"; part: number }>
+  | Readonly<{ kind: "own"; id?: string; question?: string; part?: number }>
+  /** Something new, with a server that has no place for own questions. */
+  | Readonly<{ kind: "say" }>
+  | Readonly<{ kind: "pick" }>;
 
 /** An answer that has just landed, for the step that shows it. */
 type Learned = Readonly<{
-  question: BrainQuestion;
+  key: string;
+  question: string;
   lines: readonly string[];
   part: number;
   before: number;
   edited: boolean;
 }>;
 
-function Interview({
+const without = <T,>(all: Readonly<Record<string, T>>, id: string) =>
+  Object.fromEntries(Object.entries(all).filter(([key]) => key !== id));
+
+const nameOf = (at: At, parts: readonly BrainPart[]) =>
+  at.kind === "part"
+    ? (parts[at.part]?.name ?? "Founders Brain")
+    : at.kind === "find"
+      ? "Ask the brain"
+      : "Founders Brain";
+
+/** The whole of it for one person: the brain, and beside it where they are. */
+function Desk({
   brain,
   who,
   ask,
@@ -423,8 +278,14 @@ function Interview({
   back: () => void;
   to: string;
 }) {
+  const edits = brain.can_edit;
+  const modern = keepsOwn(brain);
+  const adds: At = modern ? { kind: "own" } : { kind: "say" };
+  // Home's own button opens the question at once; Back is the brain itself.
   const [trail, setTrail] = useState<readonly At[]>(() => [
-    { kind: ask === "new" ? "say" : "today" },
+    { kind: "home" },
+    ...(edits && ask === "new" ? [adds] : []),
+    ...(edits && ask === "today" ? [{ kind: "today" } as const] : []),
   ]);
   const at = trail[trail.length - 1];
   const deeper = trail.length > 1;
@@ -433,11 +294,20 @@ function Interview({
     () => setTrail((now) => (now.length > 1 ? now.slice(0, -1) : now)),
     [],
   );
-  // The phone's Back steps out of a chosen question or the list first.
+  // The phone's Back steps out of a question, a theme or the search first.
   useBackClose(deeper, close);
+  const [learned, setLearned] = useState<Learned | null>(null);
+  const screen = useRef<HTMLDivElement>(null);
+  // A new place starts at its top.
+  const place = `${trail.length}:${at.kind}:${"part" in at ? at.part : ""}:${learned ? "learned" : ""}`;
+  const placed = useRef(place);
+  useLayoutEffect(() => {
+    if (placed.current === place) return;
+    placed.current = place;
+    screen.current?.scrollIntoView?.({ block: "start" });
+  }, [place]);
 
   const [voice, setVoice] = useState<Voice>(keptVoice);
-  const [learned, setLearned] = useState<Learned | null>(null);
   const [busy, setBusy] = useState(false);
   /** Answers and skips of this visit; the server's own dates know the rest. */
   const [given, setGiven] = useState(0);
@@ -448,15 +318,21 @@ function Interview({
       ? Math.max(brain.per_sitting, answeredToday(brain) + 1)
       : brain.per_sitting,
   );
-  const [met, setMet] = useState(
-    () => ask !== null || brain.answered > 0 || hasMet(who),
-  );
+  const [words, setWords] = useState("");
   const [thought, setThought] = useState(() => keptWords(who, NEW_WORDS));
+  /** The question of his own that those words answer. */
+  const [asks, setAsks] = useState(() => keptWords(who, NEW_QUESTION));
   const [chosen, setChosen] = useState<string | null>(null);
   const [lastSaved, setLastSaved] = useState<BrainQuestion | null>(null);
   /** Words not saved yet, by question: a look at the list keeps them, and so
    *  do leaving the page and closing the app (keepWords). */
   const [drafts, setDrafts] = useState<Readonly<Record<string, string>>>({});
+  /** "Only you", chosen and not saved yet, by question. */
+  const [hides, setHides] = useState<Readonly<Record<string, boolean>>>({});
+  /** An own answer being changed, or one to a question the search had not. */
+  const [ownWords, setOwnWords] = useState<Readonly<Record<string, string>>>(
+    {},
+  );
   const wordsOf = (item: BrainQuestion) =>
     drafts[item.id] ?? (keptWords(who, item.id) || item.answer || "");
   useEffect(() => {
@@ -466,9 +342,19 @@ function Interview({
         keepWords(who, item.id, words === item.answer ? "" : words);
     }
   }, [brain, drafts, who]);
-  useEffect(() => keepWords(who, NEW_WORDS, thought), [thought, who]);
+  useEffect(() => {
+    if (!edits) return;
+    keepWords(who, NEW_WORDS, thought);
+    keepWords(who, NEW_QUESTION, asks);
+  }, [thought, asks, who, edits]);
+  // Reading: the line of what is new is drawn once, as the page opens.
+  const [since] = useState(() => (edits ? 0 : lastSeen(who)));
+  useEffect(() => {
+    if (!edits) markSeen(who);
+  }, [who, edits]);
 
   const parts = useMemo(() => partsOf(brain), [brain]);
+  const lit = useMemo(() => litOf(parts), [parts]);
   const count = Math.max(answeredToday(brain), given) + skips;
   const today = brain.questions.find((item) => item.id === brain.next);
   const question =
@@ -479,71 +365,134 @@ function Interview({
         : undefined;
   const resting = at.kind === "today" && Boolean(today) && count >= limit;
 
+  const own =
+    at.kind === "own" && at.id
+      ? (brain.own?.find((item) => item.id === at.id) ?? null)
+      : null;
+  /** Where its words wait: never the ones begun for another question. */
+  const ownKey =
+    own?.id ?? (at.kind === "own" && at.question ? `new:${at.question}` : null);
+
   const speakIn = (next: Voice) => {
     setVoice(next);
-    try {
-      window.localStorage.setItem(VOICE_KEY, next);
-    } catch {
-      // A private window keeps nothing; the choice holds for this visit.
-    }
+    keepVoice(next);
   };
+
+  /** Runs a save; the brain is seen working for a moment, however quick. */
+  async function working<T>(save: () => Promise<T>): Promise<T> {
+    setBusy(true);
+    try {
+      const [next] = await Promise.all([
+        save(),
+        new Promise((done) => setTimeout(done, lessMotion() ? 0 : 900)),
+      ]);
+      return next;
+    } finally {
+      setBusy(false);
+    }
+  }
+  const knownIn = (part: number) =>
+    (parts[part]?.answered ?? 0) + (parts[part]?.own.length ?? 0);
 
   /** Keeps an answer, then shows what of it landed where. */
   const keep = async (item: BrainQuestion, answer: string, words = answer) => {
+    const hidden = modern
+      ? (hides[item.id] ?? isPrivate(brain, item.id))
+      : undefined;
+    const next = await working(() => saveAnswer(item.id, answer, hidden));
+    const part = parts.find(({ day }) => day === item.day)?.at ?? 0;
+    setLearned({
+      key: item.id,
+      question: item.text,
+      lines: linesOf(words),
+      part,
+      before: parts[part]?.answered ?? 0,
+      edited: Boolean(item.answer),
+    });
+    if (!item.answer) setGiven((now) => now + 1);
+    // Saved: nothing of it waits on this device, even if he has left.
+    keepWords(who, item.id, "");
+    setDrafts((now) => ({ ...now, [item.id]: answer }));
+    setHides((now) => without(now, item.id));
+    if (at.kind === "say") {
+      keepWords(who, NEW_WORDS, "");
+      setThought("");
+    }
+    setLastSaved(item);
+    onChange(next);
+  };
+
+  const keepOwn = async (item: OwnAnswer | null, own: OwnWords) => {
+    const next = await working(async () => {
+      if (item) await changeOwn(item.id, own);
+      else await addOwn(own);
+      return readBrain();
+    });
+    const part = placeOfTopic(own.topic, brain);
+    setLearned({
+      key: item?.id ?? "own",
+      question: own.question,
+      lines: linesOf(own.answer),
+      part,
+      before: knownIn(part),
+      edited: Boolean(item),
+    });
+    if (ownKey) setOwnWords((now) => without(now, ownKey));
+    else {
+      keepWords(who, NEW_WORDS, "");
+      keepWords(who, NEW_QUESTION, "");
+      setThought("");
+      setAsks("");
+    }
+    onChange(next);
+  };
+
+  const care: Care = edits
+    ? {
+        edit: (item) =>
+          open(
+            item.kind === "own"
+              ? { kind: "own", id: item.id }
+              : { kind: "ask", id: item.id },
+          ),
+        hide: modern
+          ? async (item, on) => {
+              if (item.kind === "own") {
+                await changeOwn(item.id, { owner_only: on });
+                onChange(await readBrain());
+              } else onChange(await saveAnswer(item.id, item.answer, on));
+            }
+          : undefined,
+      }
+    : null;
+
+  const goOn = useCallback(() => {
+    setLearned(null);
+    setChosen(null);
+    // An answer opened from a list goes back to it; one of the day goes on to
+    // the next open question.
+    setTrail((now) => {
+      const here = now[now.length - 1].kind;
+      return here === "today" || here === "say"
+        ? [{ kind: "home" }, { kind: "today" }]
+        : now.slice(0, -1);
+    });
+  }, []);
+
+  const skip = async (item: BrainQuestion) => {
     setBusy(true);
     try {
-      // The brain is seen working for a moment, however quick the server is.
-      const [next] = await Promise.all([
-        saveAnswer(item.id, answer),
-        new Promise((done) => setTimeout(done, lessMotion() ? 0 : 900)),
-      ]);
-      const part = parts.find(({ day }) => day === item.day);
-      setLearned({
-        question: item,
-        lines: linesOf(words),
-        part: part?.at ?? 0,
-        before: part?.answered ?? 0,
-        edited: Boolean(item.answer),
-      });
-      if (!item.answer) setGiven((now) => now + 1);
-      // Saved: nothing of it waits on this device, even if he has left.
-      keepWords(who, item.id, "");
-      setDrafts((now) => ({ ...now, [item.id]: answer }));
-      if (at.kind === "say") {
-        keepWords(who, NEW_WORDS, "");
-        setThought("");
-      }
-      setLastSaved(item);
+      const next = await skipQuestion(item.id);
+      setSkips((now) => now + 1);
       onChange(next);
     } finally {
       setBusy(false);
     }
   };
 
-  const goOn = useCallback(() => {
-    setLearned(null);
-    setThought("");
-    setChosen(null);
-    // A changed answer goes back to where it was opened from; a new one on to
-    // the next open question.
-    setTrail((now) =>
-      learned?.edited && now.length > 1
-        ? now.slice(0, -1)
-        : [{ kind: "today" }],
-    );
-  }, [learned]);
-
-  const meet = !met && !learned;
-  const lit = litOf(parts);
-  const label = meet
-    ? to
-    : at.kind === "all" || !deeper
-      ? deeper
-        ? "Founders Brain"
-        : to
-      : trail[trail.length - 2].kind === "all"
-        ? "All questions"
-        : "Founders Brain";
+  const home = at.kind === "home" && !learned;
+  const label = deeper ? nameOf(trail[trail.length - 2], parts) : to;
+  const thinking = busy && !home;
 
   let content: ReactNode;
   if (learned)
@@ -552,17 +501,126 @@ function Interview({
         learned={learned}
         parts={parts}
         last={!brain.next || count >= limit}
+        goesOn={at.kind === "today" || at.kind === "say"}
         onNext={goOn}
-        onTry={() => askInChat(learned.question.text)}
+        onTry={() => askInChat(learned.question)}
       />
     );
-  else if (meet)
+  else if (at.kind === "home") {
+    // The first time everything would be new: then the latest few lead in.
+    const fresh = since ? newKept(brain, since) : [];
+    const latest = edits
+      ? []
+      : fresh.length
+        ? fresh.slice(0, 6)
+        : newKept(brain, 0).slice(0, 3);
     content = (
-      <Meet
-        onStart={() => {
-          markMet(who);
-          setMet(true);
+      <Hub
+        brain={brain}
+        next={today ?? null}
+        busy={busy}
+        onAnswer={(starts) => {
+          setLimit((now) => Math.max(now, count + 1));
+          open({ kind: "today", starts });
         }}
+        onSkip={() => {
+          if (today)
+            skip(today).catch((problem: unknown) =>
+              notify({
+                id: "founders-brain-skip",
+                tone: "error",
+                title: said(problem),
+              }),
+            );
+        }}
+        onAsk={() => {
+          setWords("");
+          open({ kind: "find" });
+        }}
+        onAdd={() => open(adds)}
+        fresh={
+          latest.length ? (
+            <section className={styles.fresh} aria-label="New answers">
+              <h2>{fresh.length ? `New · ${fresh.length}` : "Latest"}</h2>
+              {latest.map((item) => (
+                <Answer
+                  key={`${item.kind}:${item.id}`}
+                  item={item}
+                  care={null}
+                  part={parts[placeOfTopic(item.topic, brain)]}
+                />
+              ))}
+            </section>
+          ) : null
+        }
+      />
+    );
+  } else if (at.kind === "find")
+    content = (
+      <Find
+        brain={brain}
+        parts={parts}
+        words={words}
+        onWords={setWords}
+        voice={voice}
+        onVoice={speakIn}
+        care={care}
+        onTeach={
+          edits && modern ? (question) => open({ kind: "own", question }) : null
+        }
+        onChat={askInChat}
+      />
+    );
+  else if (at.kind === "part" && parts[at.part])
+    content = (
+      <Theme
+        key={at.part}
+        brain={brain}
+        part={parts[at.part]}
+        care={care}
+        onAnswer={(id) => open({ kind: "ask", id })}
+        onAdd={
+          edits && modern ? () => open({ kind: "own", part: at.part }) : null
+        }
+      />
+    );
+  else if (at.kind === "own")
+    content = (
+      <Own
+        key={own?.id ?? "new"}
+        item={own}
+        question={at.question ?? asks}
+        onQuestion={ownKey ? undefined : setAsks}
+        topic={at.part ?? null}
+        parts={parts}
+        brain={brain}
+        text={ownKey ? (ownWords[ownKey] ?? own?.answer ?? "") : thought}
+        onText={(next) => {
+          const from = (now: string) =>
+            typeof next === "function" ? next(now) : next;
+          if (ownKey)
+            setOwnWords((now) => ({
+              ...now,
+              [ownKey]: from(now[ownKey] ?? own?.answer ?? ""),
+            }));
+          else setThought(from);
+        }}
+        voice={voice}
+        onVoice={speakIn}
+        busy={busy}
+        onSave={(words) => keepOwn(own, words)}
+        onArchive={
+          own
+            ? async () => {
+                const next = await working(async () => {
+                  await archiveOwn(own.id);
+                  return readBrain();
+                });
+                close();
+                onChange(next);
+              }
+            : null
+        }
       />
     );
   else if (at.kind === "say")
@@ -573,11 +631,22 @@ function Interview({
         onText={setThought}
         chosen={chosen}
         onChoose={setChosen}
-        onOther={() => open({ kind: "all", pick: true })}
+        onOther={() => open({ kind: "pick" })}
         voice={voice}
         onVoice={speakIn}
         busy={busy}
         onSave={keep}
+      />
+    );
+  else if (at.kind === "pick")
+    content = (
+      <Pick
+        brain={brain}
+        parts={parts}
+        onOpen={(id) => {
+          setChosen(id);
+          close();
+        }}
       />
     );
   else if (!question || resting)
@@ -589,11 +658,15 @@ function Interview({
         onMore={today ? () => setLimit(count + brain.per_sitting) : null}
       />
     );
-  else
+  else {
+    const was = isPrivate(brain, question.id);
     content = (
       <Question
         key={question.id}
         question={question}
+        starts={
+          at.kind === "today" && given + skips === 0 ? at.starts : undefined
+        }
         opens={
           !brain.questions.some(
             (item) => item.day === question.day && item.answer,
@@ -619,124 +692,82 @@ function Interview({
         voice={voice}
         onVoice={speakIn}
         busy={busy}
+        privacy={
+          modern
+            ? {
+                on: hides[question.id] ?? was,
+                was,
+                set: (on) => setHides((now) => ({ ...now, [question.id]: on })),
+              }
+            : null
+        }
         onSave={(answer) => keep(question, answer)}
         onSkip={
           question.answer
             ? null
             : async () => {
-                setBusy(true);
-                try {
-                  const next = await skipQuestion(question.id);
-                  setSkips((now) => now + 1);
-                  onChange(next);
-                  setTrail([{ kind: "today" }]);
-                } finally {
-                  setBusy(false);
-                }
+                await skip(question);
+                setTrail([{ kind: "home" }, { kind: "today" }]);
               }
         }
       />
     );
+  }
 
+  const picked = learned
+    ? learned.part
+    : at.kind === "part"
+      ? at.part
+      : question && !resting
+        ? (parts.find(({ day }) => day === question.day)?.at ?? null)
+        : null;
+  const openPart = (part: number) => {
+    // A part that says nothing to a reader has nothing to open.
+    if (!edits && !knownIn(part)) return;
+    if (at.kind === "part")
+      setTrail((now) => [...now.slice(0, -1), { kind: "part", part }]);
+    else open({ kind: "part", part });
+  };
   return (
-    <div className={styles.screen}>
+    <div className={styles.screen} ref={screen}>
       <div className={styles.top}>
-        <Breadcrumb onBack={deeper ? close : back} title="Founders Brain">
+        <Breadcrumb
+          onBack={deeper ? close : back}
+          title={learned ? "Founders Brain" : nameOf(at, parts)}
+        >
           {label}
         </Breadcrumb>
-        {at.kind !== "all" && !meet && !learned ? (
-          <button
-            type="button"
-            className={styles.allOpen}
-            onClick={() => open({ kind: "all" })}
-          >
-            <ListChecks size={18} aria-hidden="true" />
-            All questions
-          </button>
+      </div>
+      <div
+        className={styles.stage}
+        data-at={learned ? "learned" : at.kind}
+        data-busy={thinking || undefined}
+      >
+        <div className={styles.brain}>
+          <BrainGlass
+            lit={lit}
+            parts={learned || busy ? undefined : parts}
+            picked={picked}
+            grown={learned?.part}
+            working={thinking}
+            onOpen={
+              home || at.kind === "part" || at.kind === "find"
+                ? openPart
+                : undefined
+            }
+          />
+        </div>
+        {content}
+        {home ? (
+          <Themes
+            parts={parts}
+            edits={edits}
+            onOpen={openPart}
+            onAdd={() => open(adds)}
+          />
         ) : null}
       </div>
-      {at.kind === "all" && !learned ? (
-        <All
-          brain={brain}
-          parts={parts}
-          part={at.part}
-          pick={at.pick}
-          onOpen={(id) => {
-            if (at.pick) {
-              setChosen(id);
-              close();
-            } else open({ kind: "ask", id });
-          }}
-        />
-      ) : (
-        <div
-          className={styles.stage}
-          data-learned={learned ? "" : undefined}
-          data-busy={busy || undefined}
-        >
-          <div className={styles.brain}>
-            <BrainSign
-              key={learned ? learned.question.id : "brain"}
-              size={128}
-              lit={lit}
-              grown={learned?.part}
-              working={busy}
-            />
-          </div>
-          {content}
-          {!learned && !meet && !deeper ? (
-            <section className={styles.knows} aria-label="What it knows">
-              <h2>What it knows</h2>
-              <Parts
-                parts={parts}
-                onOpen={(part) => open({ kind: "all", part })}
-              >
-                {at.kind === "say" ? null : (
-                  <button
-                    type="button"
-                    className={styles.part}
-                    data-add=""
-                    aria-label="Add something new"
-                    onClick={() => open({ kind: "say" })}
-                  >
-                    <Plus size={20} aria-hidden="true" />
-                    <strong>Add</strong>
-                  </button>
-                )}
-              </Parts>
-            </section>
-          ) : null}
-        </div>
-      )}
     </div>
-  );
-}
-
-/** The first visit, before the first answer: what this is, in three lines. */
-function Meet({ onStart }: { onStart: () => void }) {
-  const titleId = useId();
-  return (
-    <section className={styles.words} aria-labelledby={titleId}>
-      <h1 id={titleId}>Teach your team once</h1>
-      <ul className={styles.meet}>
-        <li>
-          <Mic size={20} aria-hidden="true" />
-          Answer one question at a time, by voice or typing
-        </li>
-        <li>
-          <MessageCircleQuestion size={20} aria-hidden="true" />A seller asks,
-          and your answer comes first, in your words
-        </li>
-        <li>
-          <Lock size={20} aria-hidden="true" />
-          Shown only to people in your company
-        </li>
-      </ul>
-      <button type="button" className={styles.primary} onClick={onStart}>
-        Start
-        <ArrowRight size={18} aria-hidden="true" />
-      </button>
-    </section>
   );
 }
 
@@ -792,6 +823,21 @@ function Rest({
 /** How long the learned step stays before it goes on by itself. */
 export const LEARNED_MS = 3200;
 
+/** One figure that rolls up by one as its part lights up. */
+function Count({ from, to }: { from: number; to: number }) {
+  const [shown, setShown] = useState(from);
+  useEffect(() => {
+    if (shown === to) return;
+    const timer = window.setTimeout(() => setShown(to), lessMotion() ? 0 : 620);
+    return () => window.clearTimeout(timer);
+  }, [shown, to]);
+  return (
+    <b key={shown} className={shown === from ? undefined : styles.rolled}>
+      {shown}
+    </b>
+  );
+}
+
 /**
  * The step after Save: the founder's own lines, the part that grew and its
  * count, then on by itself; one tap goes on at once. With less motion asked
@@ -801,12 +847,15 @@ function LearnedStep({
   learned,
   parts,
   last,
+  goesOn,
   onNext,
   onTry,
 }: {
   learned: Learned;
   parts: readonly BrainPart[];
   last: boolean;
+  /** Another question follows. */
+  goesOn: boolean;
   onNext: () => void;
   onTry: () => void;
 }) {
@@ -819,8 +868,16 @@ function LearnedStep({
     return () => window.clearTimeout(timer);
   }, [still, onNext]);
   const part = parts[learned.part];
+  const known =
+    learned.key === "own"
+      ? (part?.answered ?? 0) + (part?.own.length ?? 0)
+      : (part?.answered ?? 0);
   return (
-    <section className={styles.words} aria-live="polite">
+    <section
+      className={styles.words}
+      aria-live="polite"
+      data-part={learned.part}
+    >
       <h1 ref={heading} tabIndex={-1}>
         {learned.edited ? "Updated" : "Learned"}
         <span className={styles.heard}>
@@ -828,19 +885,20 @@ function LearnedStep({
           · {part?.name}, {part?.answered} of {part?.questions.length} answered
         </span>
       </h1>
-      <ul className={styles.facts} data-part={learned.part}>
+      {part ? (
+        <p className={styles.grew} aria-hidden="true">
+          <part.Icon size={20} />
+          {part.name}
+          <Count from={learned.edited ? known : learned.before} to={known} />
+        </p>
+      ) : null}
+      <ul className={styles.facts}>
         {learned.lines.map((line, index) => (
           <li key={index} style={{ "--at": index } as React.CSSProperties}>
-            <Check size={16} strokeWidth={3} aria-hidden="true" />
-            <span>{line}</span>
+            {line}
           </li>
         ))}
       </ul>
-      <Parts
-        parts={parts}
-        grown={learned.part}
-        before={learned.edited ? undefined : learned.before}
-      />
       <div className={styles.dock} data-two="">
         <button type="button" className={styles.secondary} onClick={onTry}>
           Try it
@@ -852,9 +910,7 @@ function LearnedStep({
           style={{ "--fill": `${LEARNED_MS}ms` } as React.CSSProperties}
           onClick={onNext}
         >
-          <span>
-            {learned.edited ? "Done" : last ? "Finish" : "Next question"}
-          </span>
+          <span>{!goesOn ? "Done" : last ? "Finish" : "Next question"}</span>
           <ArrowRight size={18} aria-hidden="true" />
         </button>
       </div>
@@ -862,34 +918,25 @@ function LearnedStep({
   );
 }
 
-/** The seven parts, each folded to a line, with its questions. */
-function All({
+/** Where a thought belongs: the seven parts, each folded, with its questions. */
+function Pick({
   brain,
   parts,
-  part,
-  pick = false,
   onOpen,
 }: {
   brain: OpenBrain;
   parts: readonly BrainPart[];
-  part?: number;
-  /** Choosing where a thought belongs, not opening a question. */
-  pick?: boolean;
   onOpen: (id: string) => void;
 }) {
   const titleId = useId();
   return (
     <section className={styles.all} aria-labelledby={titleId}>
-      <h1 id={titleId}>{pick ? "Where does it belong?" : "All questions"}</h1>
+      <h1 id={titleId}>Where does it belong?</h1>
       <p className={styles.lead}>
         {brain.answered} of {brain.total} answered
       </p>
       {parts.map((item) => (
-        <details
-          key={item.day}
-          className={styles.fold}
-          open={item.at === part || undefined}
-        >
+        <details key={item.day} className={styles.fold}>
           <summary data-part={item.at}>
             <item.Icon size={20} aria-hidden="true" />
             <strong>{item.name}</strong>
@@ -927,185 +974,6 @@ function All({
   );
 }
 
-/** New words, or how they follow from the ones in the box now. */
-type Words = string | ((now: string) => string);
-
-/** The answer box, the big mic under it, and Save once there are words. */
-function Voicebox({
-  label,
-  text,
-  onText,
-  voice,
-  onVoice,
-  busy,
-  error,
-  save,
-  side,
-  between,
-  changed = true,
-}: {
-  label: string;
-  text: string;
-  onText: (next: Words) => void;
-  voice: Voice;
-  onVoice: (next: Voice) => void;
-  busy: boolean;
-  error: string;
-  /** What Save says. */
-  save: string;
-  /** Beside the mic while there is nothing to save. */
-  side?: ReactNode;
-  /** Under the box, above the controls. */
-  between?: ReactNode;
-  /** The words differ from what is kept already. */
-  changed?: boolean;
-}) {
-  const field = useRef<HTMLTextAreaElement>(null);
-  const fieldId = useId();
-  const hintId = useId();
-  const { supported, listening, opening, toggle } = useDictation({
-    language: voice,
-    onWords: (words) => {
-      if (words)
-        onText((now) =>
-          [now.trim(), words].filter(Boolean).join(" ").slice(0, MAX_ANSWER),
-        );
-    },
-    onFail: () =>
-      notify({
-        id: "founders-brain-mic",
-        tone: "info",
-        title: "Please type your answer",
-        message:
-          "The microphone isn’t available, or access was declined. Your words are kept.",
-      }),
-  });
-  // The box is as tall as its words, up to about ten lines.
-  useLayoutEffect(() => {
-    const box = field.current;
-    if (!box) return;
-    box.style.height = "auto";
-    if (box.scrollHeight)
-      box.style.height = `${Math.min(box.scrollHeight, 264)}px`;
-  }, [text]);
-  const words = Boolean(text.trim());
-  const ready = words && changed;
-  return (
-    <>
-      <div
-        className={styles.box}
-        data-words={words || undefined}
-        data-listening={listening || undefined}
-      >
-        <label className={styles.heard} htmlFor={fieldId}>
-          {label}
-        </label>
-        <textarea
-          ref={field}
-          id={fieldId}
-          className={styles.input}
-          rows={1}
-          maxLength={MAX_ANSWER}
-          value={text}
-          placeholder={supported ? label : "Type your answer"}
-          readOnly={busy}
-          onChange={(event) => onText(event.target.value)}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={hintId}
-        />
-      </div>
-      <p
-        id={hintId}
-        className={error ? styles.fieldError : styles.hint}
-        role="status"
-      >
-        {error ||
-          (listening
-            ? opening
-              ? "Opening the microphone…"
-              : "Listening… Pause or tap Stop, and your words appear here."
-            : "Your team gets this in your words. You can change it later.")}
-      </p>
-      {between}
-      <div
-        className={styles.dock}
-        data-ready={ready || undefined}
-        data-typed={supported ? undefined : ""}
-      >
-        {/* What is being said isn't in the box yet: nothing but Stop. */}
-        {ready && !listening ? null : (
-          <div className={styles.side}>{listening ? null : side}</div>
-        )}
-        {supported ? (
-          <button
-            type="button"
-            className={styles.mic}
-            aria-pressed={listening}
-            disabled={busy}
-            onClick={toggle}
-          >
-            <span className={styles.micDisc}>
-              {listening ? (
-                <Square size={22} fill="currentColor" aria-hidden="true" />
-              ) : (
-                <Mic size={ready ? 22 : 30} aria-hidden="true" />
-              )}
-            </span>
-            <span
-              className={ready && !listening ? styles.heard : styles.micWord}
-            >
-              {listening ? "Stop" : "Speak"}
-            </span>
-          </button>
-        ) : null}
-        {ready && !listening ? (
-          <button type="submit" className={styles.primary} disabled={busy}>
-            {busy ? (
-              <LoaderCircle
-                className={styles.spin}
-                size={18}
-                aria-hidden="true"
-              />
-            ) : null}
-            {save}
-          </button>
-        ) : listening ? (
-          <div className={styles.side} />
-        ) : supported ? (
-          <div className={styles.side}>
-            <label className={styles.language}>
-              <span aria-hidden="true">
-                {VOICES.find(([key]) => key === voice)?.[2]}
-              </span>
-              <select
-                aria-label="Language you speak in"
-                value={voice}
-                disabled={busy}
-                onChange={(event) => onVoice(event.target.value as Voice)}
-              >
-                {VOICES.map(([key, name]) => (
-                  <option key={key} value={key}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-        ) : (
-          <button
-            type="button"
-            className={styles.secondary}
-            onClick={() => field.current?.focus()}
-          >
-            <Keyboard size={18} aria-hidden="true" />
-            Type
-          </button>
-        )}
-      </div>
-    </>
-  );
-}
-
 /** One question; keyed by question, so each starts from its answer. */
 function Question({
   question,
@@ -1116,6 +984,8 @@ function Question({
   voice,
   onVoice,
   busy,
+  starts,
+  privacy,
   onSave,
   onSkip,
 }: {
@@ -1129,14 +999,21 @@ function Question({
   voice: Voice;
   onVoice: (next: Voice) => void;
   busy: boolean;
+  starts?: "speak" | "type";
+  /** Who may see it; null where the server keeps no private answers. */
+  privacy: Readonly<{
+    on: boolean;
+    set: (on: boolean) => void;
+    was: boolean;
+  }> | null;
   onSave: (answer: string) => Promise<void>;
   onSkip: (() => Promise<void>) | null;
 }) {
   const [error, setError] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    heading.current?.focus({ preventScroll: true });
-  }, []);
+    if (!starts) heading.current?.focus({ preventScroll: true });
+  }, [starts]);
   const send = (work: () => Promise<void>) =>
     work().catch((problem: unknown) =>
       setError(
@@ -1159,7 +1036,11 @@ function Question({
         {place ? <b>{place}</b> : null}
         <span>{question.part}</span>
       </p>
-      <h1 ref={heading} tabIndex={-1}>
+      <h1
+        ref={heading}
+        tabIndex={-1}
+        data-long={question.text.length > 64 || undefined}
+      >
         {question.text}
       </h1>
       {opens && question.intro ? (
@@ -1172,7 +1053,21 @@ function Question({
           setError("");
           onText(next);
         }}
-        changed={text.trim() !== (question.answer ?? "").trim()}
+        starts={starts}
+        between={
+          privacy ? (
+            <OnlyYou on={privacy.on} disabled={busy} onChange={privacy.set} />
+          ) : null
+        }
+        hint={
+          privacy?.on
+            ? "Owners and admins only. Your team never sees it."
+            : undefined
+        }
+        changed={
+          text.trim() !== (question.answer ?? "").trim() ||
+          (privacy !== null && privacy.on !== privacy.was)
+        }
         voice={voice}
         onVoice={onVoice}
         busy={busy}

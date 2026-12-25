@@ -6,6 +6,7 @@ import {
   Blocks,
   BookOpen,
   Bot,
+  BrainCircuit,
   Building2,
   CalendarClock,
   ChevronRight,
@@ -66,6 +67,7 @@ import styles from "./calm-shell.module.css";
 
 /** A row's icon, by its section and key. Sub rows have none. */
 const ICONS: Record<string, LucideIcon> = {
+  "home:brain": BrainCircuit,
   "home:team-day": Users,
   "home:follow-ups": CalendarClock,
   "home:never": PhoneCall,
@@ -96,6 +98,7 @@ const ICONS: Record<string, LucideIcon> = {
   "calls:phones": Mic,
   "calls:upload": UploadCloud,
   "ask:chat": MessageCircle,
+  "ask:brain": BrainCircuit,
   "ask:lessons": BookOpen,
   "ask:missions": Target,
   "ask:saved": Star,
