@@ -606,6 +606,8 @@ export const PAGE = {
   tabTeam: "Team",
   failed: "Coaching didn’t load",
   failedText: "Your calls and reports are fine. Open a call to see its report.",
+  notYet: "No coaching for this call yet",
+  notYetText: "Open the call to see its report.",
   openCall: "Open the call",
   openCalls: "Open calls",
   workspaceChanged: "Your workspace changed. Try again.",

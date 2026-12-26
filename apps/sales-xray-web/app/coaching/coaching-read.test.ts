@@ -210,7 +210,8 @@ describe("call-specific coaching read", () => {
     );
     const result = await readCoaching(callId);
     expect(result.data).toBeNull();
-    expect(result.error).toContain("Open the call");
+    expect(result).toMatchObject({ notYet: true });
+    expect(result.error).toContain("No coaching for this call yet");
     expect(result.error).not.toContain("private upstream");
   });
 });

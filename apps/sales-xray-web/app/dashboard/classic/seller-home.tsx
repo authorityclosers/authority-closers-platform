@@ -153,7 +153,8 @@ export function useSidesAccess(enabled = true): SidesAccess | null {
 /** A Leads list address, on the side picked (Leads opens on Inbound, To Call). */
 export function leadsHref(side: Side, query: Record<string, string>): string {
   const params = new URLSearchParams(query);
-  if (side === "cold") params.set("side", "cold");
+  // Said always: without one, Leads opens on the person's usual side.
+  params.set("side", side);
   const text = params.toString();
   return text ? `/leads?${text}` : "/leads";
 }

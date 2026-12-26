@@ -26,6 +26,18 @@ export type NewsEntry = Readonly<{
 
 export const NEWS: readonly NewsEntry[] = [
   {
+    id: "one-sign-in",
+    date: "2026-12-26",
+    title: "One sign-in page",
+    line: "Every way to sign in is on one page, and you land right where you were going.",
+  },
+  {
+    id: "whatsapp-way-on",
+    date: "2026-12-26",
+    title: "When WhatsApp says no",
+    line: "A chat now says why a message was held back, and shows one way to go on.",
+  },
+  {
     id: "money-coins",
     date: "2026-12-26",
     title: "Your money, in coins",

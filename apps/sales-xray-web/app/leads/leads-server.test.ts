@@ -2,8 +2,14 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 import { serverReads, serverApiOrigin } from "../server-reads";
 import { serverLeads } from "./leads-server";
+import type { WorkView } from "./leads-client";
 import { firstPageFor, type ServerLeads } from "./leads-seed";
+import { OPENING_COOKIE, withOpening, type ListSide } from "./opening-cookie";
 
+let cookie = "";
+vi.mock("next/headers", () => ({
+  headers: async () => new Headers(cookie ? { cookie } : {}),
+}));
 vi.mock("../server-reads", () => ({
   SERVER_READ_BUDGET_MS: 800,
   serverApiOrigin: vi.fn(() => "http://api.example.test"),
@@ -40,6 +46,7 @@ const reads = () => ({
 const load = (query: Record<string, string> = {}) =>
   serverLeads(Promise.resolve(query));
 beforeEach(() => {
+  cookie = "";
   vi.mocked(serverApiOrigin).mockReturnValue("http://api.example.test");
   vi.mocked(serverReads)
     .mockReset()
@@ -104,6 +111,62 @@ it("reads the sides' numbers beside the list, so the server can draw the rows", 
       firstPage: { scope: "team", page },
       sides: null,
     });
+  }
+});
+it("reads the side and view this person's Leads opens on, where the browser says them", async () => {
+  const said = (person: string, side: ListSide, view: WorkView) =>
+    (cookie = `other=1; ${OPENING_COOKIE}=${withOpening("", person, { side, view })}`);
+  const answered = (path: string) =>
+    vi
+      .mocked(serverReads)
+      .mockReset()
+      .mockResolvedValueOnce(reads())
+      .mockResolvedValueOnce({ [path]: { status: 200, body: page } });
+  const me = "fictional-person:fictional-workspace";
+  const cold = "/v1/lead-desk/leads?scope=team&side=cold&view=interested";
+  said(me, "cold", "interested");
+  answered(cold);
+  const seed = await load();
+  expect(seed).toMatchObject({
+    kept: { side: "cold", view: "interested" },
+    firstPage: { ask: { side: "cold", view: "interested" }, page },
+  });
+  const ask = { scope: "team", stage: "all", query: "" };
+  expect(
+    firstPageFor(seed, identity, {
+      ...ask,
+      more: { side: "cold", view: "interested" },
+    }),
+  ).toEqual(page);
+  // Never for the opening list, or any other.
+  expect(
+    firstPageFor(seed, identity, {
+      ...ask,
+      more: { side: "inbound", view: "to_call" },
+    }),
+  ).toBeNull();
+  // Both sides: asked without one, as the browser asks.
+  said(me, "all", "to_call");
+  answered("/v1/lead-desk/leads?scope=team&view=to_call");
+  expect(await load()).toMatchObject({
+    kept: { side: "all", view: "to_call" },
+    firstPage: { page },
+  });
+  // An address that names the list is that list, whatever is kept.
+  said(me, "cold", "interested");
+  answered("/v1/lead-desk/leads?scope=team&side=inbound&view=to_call");
+  expect(await load({ side: "inbound" })).toMatchObject({
+    kept: { side: "inbound", view: "to_call" },
+    firstPage: { page },
+  });
+  // Another person's or company's says nothing here: no guess is drawn.
+  for (const other of [
+    "other-person:fictional-workspace",
+    "fictional-person:other-workspace",
+  ]) {
+    said(other, "cold", "to_call");
+    answered("/v1/lead-desk/leads?scope=team&side=inbound&view=to_call");
+    expect(await load()).toMatchObject({ kept: null });
   }
 });
 it("leaves the list to the browser once the budget is spent", async () => {

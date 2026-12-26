@@ -1353,7 +1353,8 @@
 
   /*
    * Sort is one icon on a phone; the picker's button lies over it unseen, so
-   * a tap opens the list.
+   * a tap opens the list. Named inside its label, so it wins over the picker's
+   * own place whichever stylesheet loads last.
    */
   .sort {
     grid-area: sort;
@@ -1369,13 +1370,13 @@
     border-color: var(--lx-teal);
   }
 
-  .sortPicker {
+  .sort > .sortPicker {
     position: absolute;
     inset: 0;
     max-width: none;
   }
 
-  .sortPicker > button {
+  .sort > .sortPicker > button {
     min-height: 0;
     height: 100%;
     opacity: 0;

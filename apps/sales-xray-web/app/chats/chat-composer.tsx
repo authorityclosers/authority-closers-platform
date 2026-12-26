@@ -70,6 +70,7 @@ import { QuickChip, QuickReplies } from "./quick-replies";
 import { ReadyDraft } from "./ready-draft";
 import { askedWith, saidNow } from "./said";
 import { OptInBox, TemplateBar } from "./template-composer";
+import { WayOn } from "./way-on";
 import { ThingsChip, ThingsSheet, useShelf, type Along } from "./things-sheet";
 import {
   ready as readyThings,
@@ -277,6 +278,8 @@ export function Composer({
   const moving = going.some(
     (one) => one.state === "waiting" || one.state === "sending",
   );
+  // WhatsApp didn't take the last one: the way on, until another is on its way.
+  const wayOn = moving ? null : detail.way;
   // What is typed waits in its chat: a call, another chat or Back never loses
   // it. Sending empties the box, and the draft with it. AI's words there belong
   // to the message they answer (ai-words.ts).
@@ -833,13 +836,26 @@ export function Composer({
         <Held held={held} manages={manages} leadId={to.leadId} />
       ) : whatsapp && leadId && !state.canWrite ? (
         detail.optedIn ? (
-          <TemplateBar
-            detail={detail}
-            to={to}
-            leadName={leadName}
-            manages={manages}
-            going={templateGoing}
-          />
+          <>
+            {wayOn ? (
+              <WayOn
+                way={wayOn}
+                name={leadName}
+                manages={manages}
+                callLink={leadLink(leadId, true)}
+              />
+            ) : null}
+            {!wayOn ||
+            (wayOn.key === "write_first" && detail.templates.length) ? (
+              <TemplateBar
+                detail={detail}
+                to={to}
+                leadName={leadName}
+                manages={manages}
+                going={templateGoing}
+              />
+            ) : null}
+          </>
         ) : (
           <OptInBox stopped={false} onSave={agreed} />
         )

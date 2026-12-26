@@ -3,7 +3,7 @@
 import { ParentLogo } from "./brand/parent-brand";
 import styles from "./policy-pages.module.css";
 
-const POLICY_LINKS = [
+export const POLICY_LINKS = [
   ["Pricing", "/pricing"],
   ["Terms", "/terms"],
   ["Privacy", "/privacy"],

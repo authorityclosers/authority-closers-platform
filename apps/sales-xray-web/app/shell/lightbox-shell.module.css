@@ -1702,6 +1702,13 @@
   box-shadow: var(--lx-ring-focus);
 }
 
+/* A finger's size on a tablet. */
+@media (pointer: coarse) {
+  .recentsElsewhere .recentsAgain {
+    min-height: 44px;
+  }
+}
+
 /* Phone header: the lens, then the workspace you are in. */
 .mobileWorkspace {
   display: flex;

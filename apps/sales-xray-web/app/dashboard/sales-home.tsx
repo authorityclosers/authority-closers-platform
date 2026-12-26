@@ -78,18 +78,17 @@ const HeroHome = late(
 );
 
 /** The desk, read once (and again on Retry); the last good one if a read fails. */
-function useDesk(
-  calm: boolean,
-):
+function useDesk(calm: boolean):
   | { status: "loading" }
-  | { status: "ready"; desk: Desk }
+  /** `stale`: what it showed last; the new read failed. */
+  | { status: "ready"; desk: Desk; stale: boolean }
   | { status: "error" } {
   const { value, failed } = useHomeRead(
     calm ? "desk:fresh" : "desk",
     (signal) => (calm ? readDesk(signal, null, true) : readDesk(signal)),
   );
   return value
-    ? { status: "ready", desk: value }
+    ? { status: "ready", desk: value, stale: failed }
     : failed
       ? { status: "error" }
       : { status: "loading" };
@@ -376,6 +375,9 @@ function SellerHome({
         desk={
           access && state.status === "ready" ? (state.desk as HomeDesk) : null
         }
+        failed={
+          state.status === "error" || (state.status === "ready" && state.stale)
+        }
         side={side}
         onSide={setSide}
         access={access}
@@ -387,6 +389,7 @@ function SellerHome({
         access && state.status === "ready" ? (state.desk as HomeDesk) : null
       }
       state={status}
+      stale={state.status === "ready" && state.stale}
       side={side}
       onSide={setSide}
       access={access}

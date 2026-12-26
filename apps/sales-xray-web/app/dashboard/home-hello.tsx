@@ -8,6 +8,7 @@ import { profileDetails } from "../settings/profile-details-client";
 import { accountInitials } from "../shell/account-initials";
 import { useShellProfile } from "../shell/profile-store";
 import { AccountAvatarImage } from "../speaker-avatar";
+import { useLoadDeadline } from "../ui/didnt-load";
 import { useWorkspaceAccess } from "../workspace-access";
 import { greetingFor, useGreetingHour } from "./dashboard-greeting";
 import { helloLine } from "./hello-line";
@@ -32,6 +33,9 @@ export function HomeHello({
   const signedIn = access?.authenticated === true;
   const profile = useShellProfile(signedIn, signedIn, true);
   const hour = useGreetingHour();
+  // No name after a while: the greeting stands without it, never a grey bar
+  // for ever.
+  const nameless = useLoadDeadline(signedIn && !profile);
   const workspace = access?.workspaces?.find(
     (item) => item.tenant_id === access.context?.tenantId,
   );
@@ -52,10 +56,12 @@ export function HomeHello({
               <UserRound size={22} />
             )}
           </AccountAvatarImage>
+        ) : nameless ? (
+          <UserRound size={22} />
         ) : null}
       </span>
       <span className={styles.words}>
-        {profile ? (
+        {profile || nameless ? (
           <>
             <p className={styles.title}>
               {greetingFor(hour)}

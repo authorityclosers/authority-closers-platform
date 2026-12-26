@@ -11,6 +11,7 @@ import {
 } from "./coaching-client";
 import { parseTeamCoaching, type TeamCoaching } from "./team-contract";
 import { requestedCall } from "./call-request";
+import { PAGE } from "./coaching-copy";
 export { requestedCall } from "./call-request";
 
 export type CallCoaching = {
@@ -50,7 +51,8 @@ export type CallCoaching = {
 };
 export type CoachingResult =
   | { data: Coaching | CallCoaching | TeamCoaching; error: null }
-  | { data: null; error: string };
+  /** `notYet`: this call has no coaching yet, which is no fault. */
+  | { data: null; error: string; notYet?: true };
 
 /** null = My coaching, "team", a call id, or "person:<id>" (another rep). */
 export function coachingPath(callId: string | null): string {
@@ -328,6 +330,10 @@ export async function readCoaching(
         : AbortSignal.timeout(COACHING_WAIT_MS),
       headers: readHeaders,
     });
+    // Not made yet, or not made for this call: nothing went wrong.
+    if (callId && !person && callId !== "team")
+      if (response.status === 404 || response.status === 409)
+        return { data: null, error: PAGE.notYet, notYet: true };
     if (!response.ok)
       return {
         data: null,
@@ -338,9 +344,7 @@ export async function readCoaching(
               ? "Coaching is unavailable in this workspace."
               : person && response.status === 404
                 ? "This coaching is not shared with you."
-                : response.status === 404 || response.status === 409
-                  ? "This call’s coaching isn’t ready. Open the call to see its report."
-                  : "Coaching didn’t load. Try again.",
+                : "Coaching didn’t load. Try again.",
       };
     if (!response.headers.get("content-type")?.includes("application/json"))
       return { data: null, error: "Coaching didn’t load. Try again." };

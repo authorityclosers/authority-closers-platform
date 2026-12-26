@@ -51,6 +51,29 @@
   color: var(--sx-ink-2);
   font-size: var(--sx-text-sm);
 }
+/* The numbers' place when they didn't load: the card keeps its height. */
+.card .unread {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 4px;
+  min-height: 64px;
+  margin: 16px 0;
+}
+.unread button {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--sx-accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.unread button:focus-visible {
+  outline: 2px solid var(--sx-accent);
+  outline-offset: 2px;
+}
 .skeleton {
   display: block;
   width: 48px;

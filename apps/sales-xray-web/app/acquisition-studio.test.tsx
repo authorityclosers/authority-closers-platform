@@ -6,6 +6,7 @@ const { navigateToAccount, replaceToLogin } = vi.hoisted(() => ({
   navigateToAccount: vi.fn(),
   replaceToLogin: vi.fn(),
 }));
+const place = vi.hoisted(() => ({ path: "/" }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
     push: navigateToAccount,
@@ -13,7 +14,7 @@ vi.mock("next/navigation", () => ({
     prefetch: vi.fn(),
   }),
   useSearchParams: () => new URLSearchParams(),
-  usePathname: () => "/",
+  usePathname: () => place.path,
 }));
 import Page from "./page";
 import { AppSession } from "./app-session";
@@ -358,6 +359,7 @@ beforeEach(() => {
   calls = [];
   existing = false;
   workspaceUnauthorized = false;
+  place.path = "/";
   accepted = false;
   claimed = false;
   failedUpload = false;
@@ -717,16 +719,29 @@ it("shows real account recent calls on home and opens the selected saved report"
   expect(calls.some(({ init }) => init.method === "POST")).toBe(false);
 });
 
+it("is the one sign-in page for someone signed out: no file box, no upload, no app frame", async () => {
+  workspaceUnauthorized = true;
+  await mountWithAppSession();
+  await act(async () =>
+    vi.waitFor(() =>
+      expect(container.textContent).toContain("Sign in or create your account"),
+    ),
+  );
+  expect(container.querySelector('input[type="file"]')).toBeNull();
+  expect(container.querySelectorAll("main")).toHaveLength(1);
+  expect(container.querySelector('nav[aria-label="Main"]')).toBeNull();
+  expect(calls.some(({ init }) => init.method !== "GET")).toBe(false);
+});
+
 it("opens account access on guest file selection and keeps Analyze gated without a guest upload", async () => {
   workspaceUnauthorized = true;
+  place.path = "/analysis/new";
   await mountWithAppSession();
   await select();
   await act(async () =>
     vi.waitFor(() => expect(container.textContent).toContain("Sales call.wav")),
   );
-  expect(
-    container.querySelector('[aria-label="Back to your call"]'),
-  ).not.toBeNull();
+  expect(button("Back to your call")).toBeTruthy();
   expect(
     calls.some(
       ({ path, init }) => path.endsWith("/source") && init.method === "PUT",
@@ -738,20 +753,14 @@ it("opens account access on guest file selection and keeps Analyze gated without
     ),
   ).toBe(false);
 
-  await act(async () =>
-    container
-      .querySelector<HTMLButtonElement>('[aria-label="Back to your call"]')
-      ?.click(),
-  );
+  await click("Back to your call");
   await flush();
   expect(container.textContent).toContain("Sales call.wav");
   expect(container.textContent).not.toContain("Complete upload check");
   await consent();
   expect(button("Analyse my call").disabled).toBe(false);
   await click("Analyse my call");
-  expect(
-    container.querySelector('[aria-label="Back to your call"]'),
-  ).not.toBeNull();
+  expect(button("Back to your call")).toBeTruthy();
   expect(
     calls.some(
       ({ path, init }) => path.endsWith("/source") && init.method === "PUT",

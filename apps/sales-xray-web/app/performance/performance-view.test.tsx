@@ -205,10 +205,10 @@ it("keeps every number of the old tables, Inbound and Cold apart", async () => {
   );
   expect(open).toEqual(
     expect.arrayContaining([
-      "/leads?tab=all&view=all&moved=interested&moved_from=2026-10-30&moved_to=2026-10-30",
-      "/leads?tab=all&view=all&moved=won&moved_from=2026-10-30&moved_to=2026-10-30",
+      "/leads?tab=all&view=all&moved=interested&moved_from=2026-10-30&moved_to=2026-10-30&side=inbound",
+      "/leads?tab=all&view=all&moved=won&moved_from=2026-10-30&moved_to=2026-10-30&side=inbound",
       "/leads?tab=all&stage=new&side=cold",
-      "/leads?tab=all&due=late",
+      "/leads?tab=all&due=late&side=inbound",
       "/leads?tab=all&due=late&side=cold",
     ]),
   );
@@ -365,7 +365,7 @@ it("shows an owner Growth's pictures, every number, then each seller", async () 
     ),
   ).toEqual([
     [
-      "/leads?tab=all&due=late&seller=00000000-0000-4000-8000-000000000001",
+      "/leads?tab=all&due=late&seller=00000000-0000-4000-8000-000000000001&side=inbound",
       "2",
     ],
     [

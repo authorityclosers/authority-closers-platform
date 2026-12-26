@@ -27,6 +27,12 @@ export const JOURNEYS = {
       {
         name: "Open sign-in",
         goto: "/review-fixture/sign-in?chrome=0",
+        wait: '[data-sx-feature="signin_email_open"]',
+      },
+      // One page of ways in (26 Dec 2026): the email field opens where its button stood.
+      {
+        name: "Choose email",
+        click: '[data-sx-feature="signin_email_open"]',
         wait: 'input[type="email"]',
       },
       {
@@ -35,7 +41,7 @@ export const JOURNEYS = {
       },
       {
         name: "Accept the terms",
-        check: 'input[type="checkbox"][form="account-email-form"]',
+        check: 'input[data-sx-feature="signin_account_auth_consent"]',
       },
       {
         name: "Send the code",

@@ -57,6 +57,7 @@ import { PrePaintScript } from "./pre-paint-script";
 import { LaunchKeeper } from "./shell/launch-keeper";
 import { OfflineWatch } from "./shell/offline-watch";
 import { ShellWorker } from "./shell/shell-worker";
+import { doorInitScript } from "./door/door-mark";
 import { SlowNetwork } from "./shell/slow-network";
 import { slowNetworkScript } from "./shell/slow-network-script";
 import { WINDOW_COLOUR } from "./window-colour";
@@ -141,6 +142,9 @@ export default async function Layout({
         {/* Inside the phone app, website-only chrome is hidden from the
             first paint (html[data-sx-app], styles.css). */}
         <PrePaintScript id="sales-xray-app-init" code={inAppInitScript()} />
+        {/* Signed out here last time: the sign-in page from the first paint
+            (door/door-mark.ts). */}
+        <PrePaintScript id="sales-xray-door-init" code={doorInitScript()} />
         {/* "Slow network. Still loading…" after 5 s, even before the app's
             scripts arrive on a slow line (shell/slow-network.tsx). */}
         <PrePaintScript

@@ -1,11 +1,23 @@
 import type { Desk, LeadPage, SideNumbers } from "./leads-client";
+import type { Opening } from "./opening-cookie";
 import { OPENING_STAGE, OPENING_WORK } from "./opening";
 
 /** The normal API's first answers for this document, bound to its identity. */
 export type ServerLeads = {
   identity: string;
   desk: Desk;
-  firstPage: { scope: "team" | "mine"; page: LeadPage } | null;
+  /** `ask`: the side and view it answers; without it, the opening list's. */
+  firstPage: {
+    scope: "team" | "mine";
+    page: LeadPage;
+    ask?: Opening;
+  } | null;
+  /**
+   * The side and view this person's Leads opens on, as their browser said it
+   * (opening-cookie.ts). Without it the server draws the page's outline: a
+   * guess here was one list first and another a moment later.
+   */
+  kept?: Opening | null;
   /**
    * Inbound and Cold numbers for the same scope (GET /v1/lead-desk/sides).
    * The rows wait for them (side-numbers.ts), so without them the server
@@ -46,16 +58,19 @@ export function firstPageFor(
     !ask.query &&
     !ask.pipeline &&
     !ask.owner &&
-    opening(ask.more)
+    asks(ask.more, seed.firstPage.ask ?? OPENING_WORK)
     ? seed.firstPage.page
     : null;
 }
 
-/** Exactly the opening list's side and view, no other filter. */
-function opening(more: object | null | undefined): boolean {
+/** Exactly this side and view, no other filter. */
+function asks(
+  more: object | null | undefined,
+  list: Readonly<Record<string, string>>,
+): boolean {
   const on = Object.entries(more ?? {}).filter(([, value]) => !!value);
   return (
-    on.length === Object.keys(OPENING_WORK).length &&
-    on.every(([key, value]) => OPENING_WORK[key] === value)
+    on.length === Object.keys(list).length &&
+    on.every(([key, value]) => list[key] === value)
   );
 }

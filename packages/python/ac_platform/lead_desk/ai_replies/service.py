@@ -523,6 +523,9 @@ async def think(model: Model, ready: Prepared) -> Outcome:
         words = answer.reply
         if ready.talk is not None and not answer.handoff:
             words = _led_words(ready, ready.talk, answer, asked)
+        elif later(_unanswered(ready) or [ready.last_in_text or ""]):
+            # Who says later or goodbye is not asked one more thing.
+            words = closing.no_question(words) or words
         checked = rules.after(
             words,
             ready.settings,

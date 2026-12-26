@@ -70,6 +70,8 @@ it.each([
   ["/%0A/evil.example", "/dashboard"],
   ["/%0D/evil.example", "/dashboard"],
   ["//evil.example", "/dashboard"],
+  ["/x/..//evil.example", "/dashboard"],
+  ["/.//evil.example", "/dashboard"],
   ["/%5Cevil.example", "/dashboard"],
   ["https://evil.example", "/dashboard"],
   ["/login?next=/x", "/dashboard"],
@@ -132,9 +134,6 @@ it("opens the versioned code-first flow without initiating sign-in before consen
   await mount();
 
   expect(host.textContent).toContain("Sign in or create your account");
-  expect(
-    host.querySelector('a[aria-label="Sales XRay home"]')?.getAttribute("href"),
-  ).toBe("/");
   expect(host.querySelector<HTMLInputElement>("#account-email")).not.toBeNull();
   // Never greyed out (owner, 23 Oct 2026): before the box is ticked a press
   // points at the box and starts nothing.
@@ -152,17 +151,6 @@ it("opens the versioned code-first flow without initiating sign-in before consen
   expect(fetcher.mock.calls.map((call) => call[0])).toEqual([
     "/v1/auth/email-code/config?surface=sales_xray",
   ]);
-  await act(async () =>
-    host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(),
-  );
-  expect(
-    host.querySelector<HTMLButtonElement>("button[type=submit]")?.disabled,
-  ).toBe(false);
-  expect(
-    Array.from(host.querySelectorAll("button")).find((item) =>
-      item.textContent?.includes("Continue with Google"),
-    )?.disabled,
-  ).toBe(false);
   expect(assign).not.toHaveBeenCalled();
 });
 

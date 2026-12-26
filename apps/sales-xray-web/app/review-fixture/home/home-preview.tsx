@@ -17,7 +17,8 @@
  * Seller Home (Dipak's blocks, Home studio 4 Nov 2026): `&sides=inbound` or
  * `&sides=cold` for a seller with one side (both by default), `&side=cold` to
  * open on Cold, `&finish=1` a call still waiting for its answer, `&revenue=1`
- * the month's revenue against a target, `&fail=desk` the leads read failing.
+ * the month's revenue against a target, `&fail=desk` the leads read failing,
+ * `&quiet=1&fail=queue` nobody next while the Work queue doesn't load.
  */
 
 import type { CallActivity, CallSummary } from "../../dashboard/dashboard-data";
@@ -117,6 +118,8 @@ type Mode = {
   finish?: boolean;
   /** `&fail=desk`: the leads read fails. */
   fail?: boolean;
+  /** `&fail=queue`: the Work queue's read fails. */
+  failQueue?: boolean;
   /** `&sides=`: which sides the seller works. */
   sides?: "both" | "inbound" | "cold";
   /** `&revenue=1`: this month's revenue against a target. */
@@ -172,6 +175,26 @@ function homeSide(now: number, cold: boolean, prod = false) {
     open_key: "open_leads",
   };
 }
+
+/** A side with nobody to call and nothing done, as the server sends it. */
+const NONE = {
+  calls: 0,
+  connected: 0,
+  talk_seconds: 0,
+  follow_ups_done: 0,
+  new_assigned: 0,
+};
+const NOBODY = {
+  counts: { new: 0, open_leads: 0, follow_ups_today: 0 },
+  numbers: NONE,
+  numbers_week: NONE,
+  numbers_month: NONE,
+  to_call_today: { left: 0, called: 0 },
+  next_lead: null,
+  upcoming: [],
+  new_key: "new",
+  open_key: "open_leads",
+};
 
 /** This month's revenue: half of a ₹5 L target, a tenth of the month gone. */
 function revenue(path: string, on: boolean) {
@@ -635,6 +658,19 @@ function answers(now: number, path: string, mode: Mode): unknown {
   const empty = quiet || none || fresh;
   const team = teamAnswers(path);
   if (team !== null) return team;
+  // A quiet day's Work queue has nobody in it; the other pages have none.
+  if (path.startsWith("/v1/lead-desk/work-queue") && empty && !mode.failQueue)
+    return {
+      fresh: [],
+      stale: [],
+      hot: [],
+      due: [],
+      overdue: [],
+      upcoming: [],
+      visits: [],
+      counts: { overdue: 0 },
+      generated_at: new Date(now).toISOString(),
+    };
   if (path === "/v1/lead-desk/sides?scope=mine")
     return {
       inbound: { leads: mode.sides === "cold" ? 0 : 40 },
@@ -760,7 +796,7 @@ function answers(now: number, path: string, mode: Mode): unknown {
           },
       queue: empty ? [] : queue(now),
       sides: empty
-        ? null
+        ? { inbound: NOBODY, cold: NOBODY }
         : {
             inbound: homeSide(now, false, mode.prod),
             cold: homeSide(now, true, mode.prod),
@@ -1062,6 +1098,7 @@ function Preview() {
       fresh,
       finish: params.get("finish") === "1",
       fail: params.get("fail") === "desk",
+      failQueue: params.get("fail") === "queue",
       sides:
         params.get("sides") === "inbound" || params.get("sides") === "cold"
           ? (params.get("sides") as "inbound" | "cold")

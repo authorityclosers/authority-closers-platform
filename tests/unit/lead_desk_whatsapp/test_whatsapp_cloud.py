@@ -194,6 +194,9 @@ def test_a_delivery_says_what_arrived_what_was_delivered_and_template_reviews() 
         (132001, "isn't approved"),
         (130429, "limiting"),
         (1, "refused"),
+        (131000, "Send it again"),
+        (131030, "saved test phones"),
+        (131049, "how many offers one person gets"),
     ],
 )
 def test_refusals_are_plain_words(code: int, words: str) -> None:

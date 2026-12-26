@@ -20,6 +20,13 @@ import { AccountNavigation } from "./account-navigation";
 import { readAccountProfileEligibility } from "./account-profile-client";
 import { AcquisitionShell } from "./acquisition-shell";
 import { ConsentRenewal } from "./consent-renewal";
+import { DoorCover, DoorGround } from "./door/door-frame";
+import {
+  DOOR_ATTRIBUTE,
+  doorFirst,
+  openSignedOut,
+  rememberDoor,
+} from "./door/door-mark";
 import { CaptureSetupGate } from "./capture-setup/capture-setup-gate";
 import { PermissionsGate } from "./capture-setup/permissions-gate";
 import { PhoneOnboarding } from "./leads/phone-onboarding";
@@ -72,7 +79,7 @@ import {
   type LeftWorkspace,
 } from "./workspace-left";
 import { FirstCallGuide } from "./guide-host";
-import { settleFreshSignIn } from "./welcome/setup-state";
+import { mayOpenFirstRun, settleFreshSignIn } from "./welcome/setup-state";
 
 const loadingOptions = { loading: FeatureLoading };
 
@@ -82,7 +89,7 @@ const CallStudio = dynamic(
 );
 const AccountAuth = dynamic(
   () => import("./account-auth").then((module) => module.AccountAuth),
-  { ...loadingOptions },
+  { loading: DoorGround },
 );
 const AccountProfile = dynamic(
   () => import("./account-profile").then((module) => module.AccountProfile),
@@ -550,6 +557,13 @@ function StandaloneStudioView({
     onScreen.current = view.kind === "ready" ? view.choices : null;
   }, [view]);
   const [authRequested, setAuthRequested] = useState(false);
+  // This device's last answer was "signed out": the sign-in page shows while
+  // the server is asked again, not a signed-in page's outline.
+  const signedOutHere = useSyncExternalStore(
+    noChanges,
+    () => !embedded && review.readOnly === false && doorFirst(),
+    () => false,
+  );
   const [dismissedAuthIntentId, setDismissedAuthIntentId] = useState<
     string | null
   >(null);
@@ -593,10 +607,12 @@ function StandaloneStudioView({
           // starts again without it.
           if (opened) setFrameRound((round) => round + 1);
           observeAccount?.(null);
+          if (!embedded) rememberDoor("out");
           setView({ kind: "unauthenticated" });
           return;
         }
         const { left, ...choices } = read;
+        if (!embedded) rememberDoor("in");
         observeAccount?.({
           personId: choices.person_id,
           sessionId: choices.session_id,
@@ -807,6 +823,26 @@ function StandaloneStudioView({
     };
   });
   const selected = pending?.selection ?? null;
+  // Signed out, the app is the one sign-in page (the owner, 26 Dec 2026), and
+  // the address stays: signing in opens what they came for. Open as before: the
+  // sample report, and choosing a call first (openSignedOut).
+  // A person who went back to the call they chose keeps that call.
+  const signInHere =
+    review.readOnly === false && !review.fixtureRequested && !embedded;
+  const wentBack =
+    !!selected && !authRequested && dismissedAuthIntentId === selected.intentId;
+  const door =
+    signInHere &&
+    !authRequested &&
+    !selected &&
+    !openSignedOut(pathname) &&
+    (view.kind === "unauthenticated" ||
+      (signedOutHere &&
+        (view.kind === "loading" || view.kind === "unavailable")));
+  const started = door || view.kind !== "loading" || review.readOnly !== false;
+  useEffect(() => {
+    if (started) document.documentElement.removeAttribute(DOOR_ATTRIBUTE);
+  }, [started]);
   const accountChoices =
     view.kind === "ready" ||
     view.kind === "chooser" ||
@@ -989,14 +1025,27 @@ function StandaloneStudioView({
       </WorkspaceAccessProvider>
     );
   if (
-    review.readOnly === false &&
-    view.kind === "unauthenticated" &&
-    (authRequested || (selected && dismissedAuthIntentId !== selected.intentId))
-  )
+    door ||
+    (review.readOnly === false &&
+      view.kind === "unauthenticated" &&
+      (authRequested || (selected && !wentBack)))
+  ) {
+    const enter = () => {
+      setAuthRequested(false);
+      setView({ kind: "loading" });
+      // Nothing asked for while signed out may answer a page now.
+      dropEarlyReads();
+      setAttempt((value) => value + 1);
+    };
     return (
       <WorkspaceAccessProvider value={accessValue}>
         <AccountAuth
           selectedFile={selected?.file ?? null}
+          onBack={
+            authRequested && !selected && openSignedOut(pathname)
+              ? () => setAuthRequested(false)
+              : undefined
+          }
           onCancel={() => {
             setDismissedAuthIntentId(selected?.intentId ?? null);
             setAuthRequested(false);
@@ -1004,13 +1053,22 @@ function StandaloneStudioView({
           onAuthenticated={() => {
             if (selected) openProfileGate(selected.intentId);
             settleFreshSignIn(window.location.pathname);
-            setAuthRequested(false);
-            setView({ kind: "loading" });
-            setAttempt((value) => value + 1);
+            if (!mayOpenFirstRun()) return enter();
+            // A first run opens at once, as it does from /login, not after a
+            // moment of Home.
+            const here = window.location.pathname + window.location.search;
+            void import("./welcome/first-run")
+              .then((module) => module.pageAfterSignIn(here))
+              .catch(() => here)
+              .then((page) => {
+                if (page === here) enter();
+                else window.location.assign(page);
+              });
           }}
         />
       </WorkspaceAccessProvider>
     );
+  }
   if (
     review.readOnly === false &&
     selected &&
@@ -1084,6 +1142,7 @@ function StandaloneStudioView({
   )
     return (
       <WorkspaceAccessProvider value={accessValue}>
+        {embedded ? null : <DoorCover />}
         <AppFrame key={frameRound} embedded={embedded}>
           {routeOutline ? (
             <RouteLoading />

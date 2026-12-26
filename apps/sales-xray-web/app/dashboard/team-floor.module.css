@@ -4225,9 +4225,12 @@ button.chip {
 }
 
 /* Under the deck: each panel by its name; the one in front in a tinted pill
-   (22 Dec 2026: a dot said nothing about what was behind it). */
+   (22 Dec 2026: a dot said nothing about what was behind it). Above the
+   deck, whose room for the cards' shadow reaches over them and took their
+   taps. */
 .topDots {
   position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: center;

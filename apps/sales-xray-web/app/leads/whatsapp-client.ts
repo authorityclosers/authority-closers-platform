@@ -178,6 +178,17 @@ export type WaMessage = {
   /** The small line of the list's row they tapped. */
   line?: string | null;
 };
+/** What to do after WhatsApp didn't take the newest message (`messageId`):
+ *  "write_first" (they open `link` and send `text`), "call", "payment" or
+ *  "test_mode". */
+export type WaWay = {
+  key: string;
+  messageId: string;
+  link?: string | null;
+  text?: string | null;
+  /** From when it may be tried once more; it never goes by itself. */
+  againAt?: string | null;
+};
 export type WaConversation = {
   configured: boolean;
   connected: boolean;
@@ -201,6 +212,8 @@ export type WaConversation = {
   stoppedAt?: string | null;
   /** Why nothing can go from here right now, in plain words. */
   held?: { key: string; words: string } | null;
+  /** Missing on an older API. */
+  way?: WaWay | null;
   /** What fills a template: their first name, the business, the seller. */
   fill?: {
     name?: string | null;
@@ -333,6 +346,9 @@ export function sendWhatsApp(
     seenId?: string;
     /** The answer that stood ready, sent as it was. */
     ready?: boolean;
+    /** A template picked because nothing else could go: it stays here once they
+     *  have written. Only for a server that knows it (`way` in its answer). */
+    closed?: boolean;
     /** A thing of the shelf by its id, as it stood on the screen (`mark`), and
      *  answers to tap; `text` goes in place of the thing's own words. */
     thing?: string;

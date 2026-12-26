@@ -2,32 +2,28 @@
 
 import {
   ArrowLeft,
-  ArrowRight,
-  AudioLines,
   Check,
   Eye,
   EyeOff,
   FileAudio,
-  FileText,
   KeyRound,
   LoaderCircle,
   Mail,
-  ShieldCheck,
-  Sparkles,
-  UsersRound,
+  X,
 } from "lucide-react";
-import Link from "next/link";
 import { controlChoiceValue } from "./ui/kit";
 import {
+  Fragment,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
-  type CSSProperties,
   type FormEvent,
 } from "react";
-import { BrandMark } from "./shell/brand-lockup";
-import { ThemeToggle } from "./shell/theme-toggle";
+import { DOOR_TITLE, DoorFrame, DoorGhosts } from "./door/door-frame";
+import { rememberDoor } from "./door/door-mark";
+import styles from "./door/door.module.css";
 import { IN_APP_ATTRIBUTE, looksLikeApp } from "./in-app";
 import { useIPhoneApp } from "./in-app-client";
 import {
@@ -60,7 +56,6 @@ import {
   type EmailCodeConfig,
   type SignInProvider,
 } from "./account-auth-client";
-import styles from "./account-auth.module.css";
 import { noteSignIn } from "./telemetry";
 import { noteFreshSignIn } from "./welcome/setup-state";
 import {
@@ -69,7 +64,6 @@ import {
   signInOnPhone,
   type NativeSignInProvider,
 } from "./leads/native-phone";
-import { TRIAL_TERMS } from "./billing/trial-copy";
 
 export type AccountAuthPreviewState =
   | "auth.email"
@@ -94,91 +88,6 @@ const CODE_TRIES_MESSAGE =
   "Too many wrong codes. Choose another way to sign in, or try again in an hour.";
 const GOOGLE_SHEET_NOT_OPENED =
   "Google sign-in didn't open on this phone. Try again, or use an email code.";
-// Decorative "x-ray" of a conversation: a scan passes over a two-speaker
-// waveform and the kinds of moment Sales Xray looks for light up. It shows no
-// data; heights are a fixed pattern so server and client render the same.
-const XRAY_BAR_COUNT = 64;
-const XRAY_SWEEP_SECONDS = 7;
-const XRAY_BARS = Array.from({ length: XRAY_BAR_COUNT }, (_, index) => {
-  const envelope = Math.abs(Math.sin(index * 0.21) * Math.cos(index * 0.047));
-  const grain = ((index * 37) % 11) / 11;
-  return Math.round(16 + 74 * (0.3 + 0.7 * envelope) * (0.62 + 0.38 * grain));
-});
-const XRAY_SPEAKER_TURNS = [0, 12, 23, 37, 47] as const;
-const XRAY_MOMENTS = [
-  { kind: "strength", label: "Strong moment", from: 16, to: 19, row: 0 },
-  { kind: "objection", label: "Objection", from: 28, to: 31, row: 1 },
-  { kind: "missed", label: "Missed opportunity", from: 40, to: 43, row: 0 },
-  { kind: "next", label: "Next step", from: 55, to: 58, row: 1 },
-] as const;
-const XRAY_FEATURES = [
-  { Icon: UsersRound, label: "Speakers separated" },
-  { Icon: Sparkles, label: "Moments and objections" },
-  { Icon: FileText, label: "A clear summary" },
-] as const;
-
-function xrayDelay(position: number) {
-  return `${((position + 0.5) / XRAY_BAR_COUNT) * XRAY_SWEEP_SECONDS}s`;
-}
-
-function xraySpeaker(index: number) {
-  return XRAY_SPEAKER_TURNS.filter((turn) => turn <= index).length % 2 === 1
-    ? "rep"
-    : "buyer";
-}
-
-function xrayMoment(index: number) {
-  return XRAY_MOMENTS.find(
-    (moment) => index >= moment.from && index <= moment.to,
-  );
-}
-
-function XrayScene() {
-  return (
-    <div className={`${styles.xray} sx-web-only`} aria-hidden="true">
-      {XRAY_MOMENTS.map((moment) => (
-        <span
-          key={moment.kind}
-          className={styles.tag}
-          data-kind={moment.kind}
-          data-row={moment.row}
-          style={
-            {
-              "--x": `${(((moment.from + moment.to) / 2 + 0.5) / XRAY_BAR_COUNT) * 100}%`,
-              "--d": xrayDelay(moment.from),
-            } as CSSProperties
-          }
-        >
-          <i />
-          {moment.label}
-        </span>
-      ))}
-      <div className={styles.track}>
-        {XRAY_BARS.map((height, index) => {
-          const moment = xrayMoment(index);
-          return (
-            <span
-              key={index}
-              className={styles.bar}
-              data-speaker={xraySpeaker(index)}
-              data-kind={moment?.kind}
-              style={
-                {
-                  "--h": `${height}%`,
-                  "--d": xrayDelay(index),
-                } as CSSProperties
-              }
-            />
-          );
-        })}
-        <span className={styles.beamRail}>
-          <span className={styles.beam} />
-        </span>
-      </div>
-    </div>
-  );
-}
-
 // Google sign-in cannot finish on the dev site until dev has its own sign-in
 // server (AUT-157): Google returns to staging, which cannot see the dev start.
 const DEV_HOST = "salesxray-dev.authorityclosers.com";
@@ -189,12 +98,7 @@ const readGoogleBlocked = () => false && window.location.hostname === DEV_HOST;
 function GoogleMark() {
   // Google's own four-colour "G", as its sign-in branding requires.
   return (
-    <svg
-      className={styles.providerMark}
-      viewBox="0 0 48 48"
-      aria-hidden="true"
-      focusable="false"
-    >
+    <svg viewBox="0 0 48 48" aria-hidden="true" focusable="false">
       <path
         fill="#FFC107"
         d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"
@@ -217,12 +121,7 @@ function GoogleMark() {
 function AppleMark() {
   // Apple's logo, as Sign in with Apple's button guidelines require.
   return (
-    <svg
-      className={styles.providerMark}
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-      focusable="false"
-    >
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       <path
         fill="currentColor"
         d="M16.37 1.43c0 1.14-.49 2.27-1.18 3.08-.74.9-1.99 1.57-2.99 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.57-2.27 1.21-2.98.8-.94 2.14-1.64 3.25-1.68.03.13.05.28.05.43Zm4.56 15.71c-.03.07-.46 1.58-1.52 3.12-.94 1.34-1.94 2.71-3.43 2.71-1.52 0-1.9-.88-3.63-.88-1.7 0-2.3.91-3.67.91-1.38 0-2.33-1.26-3.43-2.8-1.29-1.82-2.32-4.63-2.32-7.28 0-4.28 2.8-6.55 5.55-6.55 1.45 0 2.68.95 3.6.95.87 0 2.22-1.01 3.9-1.01.61 0 2.89.06 4.37 2.19-.13.09-2.38 1.37-2.38 4.19 0 3.26 2.85 4.42 2.96 4.45Z"
@@ -234,12 +133,7 @@ function AppleMark() {
 function FacebookMark() {
   // Facebook's "f" mark in Facebook blue, as its brand rules require.
   return (
-    <svg
-      className={styles.providerMark}
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-      focusable="false"
-    >
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       <path
         fill="#1877F2"
         d="M9.1 23.69v-7.98H6.63v-3.67H9.1v-1.58c0-4.09 1.85-5.98 5.86-5.98.4 0 .96.04 1.47.1.41.05.81.11 1.14.2v3.32a8.6 8.6 0 0 0-.65-.03c-.24-.01-.48-.01-.73-.01-.71 0-1.26.1-1.68.31-.28.14-.52.36-.68.62-.26.42-.37 1-.37 1.75v1.3h3.92l-.39 2.1-.29 1.57h-3.24v8.24C19.4 23.24 24 18.18 24 12.04 24 5.42 18.63.04 12 .04S0 5.42 0 12.04c0 5.63 3.87 10.35 9.1 11.65Z"
@@ -251,12 +145,7 @@ function FacebookMark() {
 function PulseMark() {
   // Pulse's own app tile (Estate Autopilots), as on its home screen icon.
   return (
-    <svg
-      className={styles.providerMark}
-      viewBox="0 0 32 32"
-      aria-hidden="true"
-      focusable="false"
-    >
+    <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false">
       <defs>
         <linearGradient id="sx-pulse-tile" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="#7c5cff" />
@@ -370,6 +259,7 @@ export function AccountAuth({
   previewState,
   reviewProvider,
   startWith = "email",
+  onBack,
 }: {
   selectedFile?: { name: string; size: number } | null;
   onAuthenticated: () => void;
@@ -381,6 +271,8 @@ export function AccountAuth({
   /** "password": open on the password form (/login/password, the welcome's
    * "Use my existing password"). */
   startWith?: "email" | "password";
+  /** A way back where the page behind this one is open to everyone. */
+  onBack?: () => void;
 }) {
   const preview = process.env.NODE_ENV !== "production" && !!previewState;
   const reviewSignIn =
@@ -398,6 +290,12 @@ export function AccountAuth({
   // pressing one before the box is ticked points at the box instead.
   const [consentNudge, setConsentNudge] = useState(false);
   const consentRef = useRef<HTMLInputElement>(null);
+  // The way pressed before the box was ticked: the tick goes on with it.
+  const waiting = useRef<LastSignIn | null>(null);
+  // "Email me a code" opens its field where it stands.
+  const [emailOpen, setEmailOpen] = useState(false);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const focusEmail = useRef(false);
   const [showPassword, setShowPassword] = useState(false);
   const [step, setStep] = useState<"email" | "code" | "password" | "confirmed">(
     previewState === "auth.code"
@@ -427,7 +325,7 @@ export function AccountAuth({
   // Inside the phone app: providers it signs in with by itself (no browser).
   const nativeProviders = useRef<NativeSignInProvider[]>([]);
   const confirmingPopup = useRef(false);
-  const errorRef = useRef<HTMLParagraphElement>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
   const codeRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const verified = useRef(false);
@@ -562,17 +460,25 @@ export function AccountAuth({
   useEffect(() => {
     if (error) errorRef.current?.focus();
   }, [error]);
+  // In the same tap, or a phone would not bring up its keyboard.
+  useLayoutEffect(() => {
+    if (!emailOpen || !focusEmail.current) return;
+    focusEmail.current = false;
+    emailRef.current?.focus();
+  }, [emailOpen]);
 
   function complete() {
     if (preview || verified.current) return;
     verified.current = true;
+    rememberDoor("in");
     // Home offers first-run setup after this sign-in, never with a call waiting.
     if (!selectedFile) noteFreshSignIn();
     setStep("confirmed");
     onAuthenticated();
   }
 
-  function askConsent() {
+  function askConsent(way: LastSignIn) {
+    waiting.current = way;
     setConsentNudge(true);
     consentRef.current?.focus({ preventScroll: true });
     consentRef.current
@@ -580,17 +486,31 @@ export function AccountAuth({
       ?.scrollIntoView?.({ block: "center", behavior: "smooth" });
   }
 
-  async function sendCode(event?: FormEvent<HTMLFormElement>) {
+  /** The box ticked or cleared; a way already pressed goes on by itself. */
+  function agree(agreed: boolean) {
+    setConsent(agreed);
+    if (!agreed) return;
+    setConsentNudge(false);
+    const way = waiting.current;
+    waiting.current = null;
+    if (way === "email") void sendCode(undefined, true);
+    else if (way) startProvider(way, true);
+  }
+
+  async function sendCode(
+    event?: FormEvent<HTMLFormElement>,
+    agreed = consent,
+  ) {
     event?.preventDefault();
-    if (!preview && !consent) {
-      askConsent();
+    if (!preview && !agreed) {
+      askConsent("email");
       return;
     }
     if (
       preview ||
       !activeConfig?.enabled ||
       !activeConfig.consent_version ||
-      !consent ||
+      !agreed ||
       inFlight.current ||
       Date.now() < retryAt
     )
@@ -598,6 +518,7 @@ export function AccountAuth({
     const address = email.trim();
     if (!address || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return;
     rememberSignIn("email");
+    setEmailOpen(true);
     inFlight.current = true;
     const request = new AbortController();
     controller.current = request;
@@ -922,9 +843,9 @@ export function AccountAuth({
     );
   }
 
-  function startProvider(provider: SignInProvider) {
-    if (!preview && !consent) {
-      askConsent();
+  function startProvider(provider: SignInProvider, agreed = consent) {
+    if (!preview && !agreed) {
+      askConsent(provider);
       return;
     }
     if (reviewSignIn && !preview) {
@@ -936,7 +857,7 @@ export function AccountAuth({
       !activeConfig ||
       !providerEnabled(activeConfig, provider) ||
       configError ||
-      !consent ||
+      !agreed ||
       inFlight.current
     )
       return;
@@ -1176,8 +1097,9 @@ export function AccountAuth({
     configError ||
     (activeConfig != null && !activeConfig.enabled) ||
     (preview && previewState === "auth.error");
-  const available =
-    activeConfig?.enabled && !!activeConfig.consent_version && !unavailable;
+  const available = Boolean(
+    activeConfig?.enabled && !!activeConfig.consent_version && !unavailable,
+  );
   const googleBlocked = useSyncExternalStore(
     noHostSubscription,
     readGoogleBlocked,
@@ -1194,10 +1116,23 @@ export function AccountAuth({
     providerEnabled(activeConfig, provider) &&
     !configError &&
     !(preview && previewState === "auth.error");
-  const offeredProviders = PROVIDERS.filter(offered);
-  const googleAvailable = offeredProviders.length > 0;
-  // The film is dark in both themes: the parent's dark art (brand order, 19 Nov 2026).
-  const brandContent = <BrandMark onDark />;
+  // Every way this device offers, the one it used last first.
+  const usual: LastSignIn[] = [
+    ...PROVIDERS.filter(offered),
+    ...(available ? (["email"] as const) : []),
+  ];
+  const ways = [
+    ...usual.filter((way) => way === lastSignIn),
+    ...usual.filter((way) => way !== lastSignIn),
+  ];
+  const settling = !preview && !activeConfig && !configError;
+  // Email alone (the iPhone app while Apple is off) needs no tap to open.
+  const emailShown = emailOpen || (ways.length === 1 && ways[0] === "email");
+  const usePassword = () => {
+    setStep("password");
+    setError("");
+    waiting.current = null;
+  };
   const heading =
     displayedStep === "code"
       ? "Check your email."
@@ -1205,7 +1140,7 @@ export function AccountAuth({
         ? "Let’s get you ready."
         : displayedStep === "password"
           ? "Welcome back."
-          : "Sign in or create your account";
+          : DOOR_TITLE;
   const lead =
     displayedStep === "code" ? (
       <>
@@ -1213,658 +1148,520 @@ export function AccountAuth({
         <strong>{maskedEmail(displayedEmail)}</strong>. Owner and admin accounts
         never get codes: use Google or your password.
       </>
-    ) : displayedStep === "confirmed" ? (
-      "Opening your account securely…"
-    ) : displayedStep === "password" ? (
-      "Sign in with your existing Authority Closers password."
-    ) : unavailable && !googleAvailable ? (
-      "Sign in with your existing Authority Closers account."
-    ) : (
-      // Owner, 25 Nov 2026: "fifteen days or three hours, no card, whichever ends".
-      `New here? The same steps create your account. Start free: ${TRIAL_TERMS}, whichever ends first. No card needed.`
-    );
-  return (
-    <section
-      className={`xray-app ${styles.auth}`}
-      aria-labelledby="account-auth-heading"
-      aria-busy={pending}
-      data-review-preview={preview ? "true" : undefined}
-    >
-      <div className={styles.stage}>
-        {selectedFile ? (
-          onCancel ? (
+    ) : undefined;
+  const notice =
+    error && displayedStep !== "confirmed" ? (
+      <div ref={errorRef} tabIndex={-1} role="alert" className={styles.error}>
+        <span>
+          {error}
+          {error === GOOGLE_SHEET_NOT_OPENED ? (
             <button
-              data-sx-feature="signin_account_auth_back_to_your_call"
+              data-sx-feature="signin_account_auth_try_again"
               type="button"
-              className={styles.brand}
-              aria-label="Back to your call"
-              onClick={() => onCancel(selectedFile)}
+              className={styles.errorRetry}
+              disabled={pending}
+              onClick={() => startProvider("google")}
             >
-              {brandContent}
-            </button>
-          ) : (
-            <div className={styles.brand} aria-label="Sales XRay">
-              {brandContent}
-            </div>
-          )
-        ) : (
-          <Link
-            data-sx-feature="signin_account_auth_sales_xray_home"
-            className={styles.brand}
-            href="/"
-            aria-label="Sales XRay home"
-          >
-            {brandContent}
-          </Link>
-        )}
-        {/* The marketing story is website chrome: the phone app shows
-            only the brand above the form (in-app.ts). */}
-        <div className={`${styles.storyCopy} sx-web-only`}>
-          <h2>
-            Hear the <span className={styles.accent}>opportunity</span>
-            <br />
-            in every call.
-          </h2>
-          <p>Bring your conversation. Leave with a clearer next step.</p>
-        </div>
-        <XrayScene />
-        <ul className={`${styles.features} sx-web-only`}>
-          {XRAY_FEATURES.map(({ Icon, label }) => (
-            <li key={label}>
-              <Icon size={16} aria-hidden="true" />
-              {label}
-            </li>
-          ))}
-        </ul>
-        <p className={`${styles.shared} sx-web-only`}>
-          <ShieldCheck size={15} aria-hidden="true" />
-          One AC account. Your learning, calls and reports.
-        </p>
-      </div>
-      <div className={styles.formColumn}>
-        <div className={styles.formBar}>
-          {selectedFile && onCancel ? (
-            <button
-              data-sx-feature="signin_account_auth_back_to_your_call"
-              type="button"
-              className={styles.returnLink}
-              onClick={() => onCancel(selectedFile)}
-            >
-              <ArrowLeft size={16} aria-hidden="true" /> Back to your call
-            </button>
-          ) : !selectedFile ? (
-            <>
-              <Link
-                data-sx-feature="signin_account_auth_back_to_home"
-                className={`${styles.returnLink} sx-web-only`}
-                href="/"
-              >
-                <ArrowLeft size={16} aria-hidden="true" /> Back to Home
-              </Link>
-              {/* The phone app has no browser back and no tab bar here: without
-                  this, Sign in was a dead end and "Analyse a call without an
-                  account" on Home could not be reached (device test, iPhone
-                  app, 25 Nov 2026). */}
-              <Link
-                data-sx-feature="signin_account_auth_back"
-                className={`${styles.returnLink} sx-app-only`}
-                href="/"
-              >
-                <ArrowLeft size={16} aria-hidden="true" /> Back
-              </Link>
-            </>
-          ) : (
-            <span />
-          )}
-          <span className={styles.themeSlot}>
-            <ThemeToggle />
-          </span>
-        </div>
-        <div className={styles.card}>
-          <p className={styles.eyebrow}>
-            {displayedStep === "code"
-              ? "One quick check"
-              : displayedStep === "confirmed"
-                ? "You’re signed in"
-                : displayedStep === "password"
-                  ? "Existing AC account"
-                  : "Welcome to Sales XRay"}
-          </p>
-          <h1 id="account-auth-heading">{heading}</h1>
-          <p className={styles.lead}>{lead}</p>
-          {/* An existing account's way in, seen on arrival (Play review, 21 Dec
-              2026: it sat below the fold, under the providers and the code form). */}
-          {displayedStep === "email" && !unavailable ? (
-            <button
-              data-sx-feature="signin_account_auth_use_my_existing_password"
-              type="button"
-              className={styles.passwordWay}
-              disabled={pending || preview || !interactive}
-              onClick={() => {
-                setStep("password");
-                setError("");
-              }}
-            >
-              <KeyRound size={18} aria-hidden="true" />
-              <span>Use my existing password</span>
-              <ArrowRight size={16} aria-hidden="true" />
+              Try again
             </button>
           ) : null}
-          {displayedStep === "confirmed" ? (
-            <div className={styles.confirmed}>
-              <span className={styles.confirmedMark}>
-                <Check aria-hidden="true" />
-              </span>
-              Account confirmed
-            </div>
-          ) : (
+        </span>
+        <button
+          data-sx-feature="signin_account_auth_dismiss"
+          type="button"
+          className={styles.errorClose}
+          aria-label="Dismiss"
+          onClick={() => setError("")}
+        >
+          <X size={18} aria-hidden="true" />
+        </button>
+      </div>
+    ) : null;
+  const back =
+    selectedFile && onCancel ? (
+      <button
+        data-sx-feature="signin_account_auth_back_to_your_call"
+        type="button"
+        className={styles.quiet}
+        onClick={() => onCancel(selectedFile)}
+      >
+        <ArrowLeft size={16} aria-hidden="true" /> Back to your call
+      </button>
+    ) : onBack ? (
+      <button
+        data-sx-feature="signin_account_auth_back"
+        type="button"
+        className={styles.quiet}
+        onClick={onBack}
+      >
+        <ArrowLeft size={16} aria-hidden="true" /> Back
+      </button>
+    ) : null;
+
+  const lastUsed = (way: LastSignIn) =>
+    lastSignIn === way ? (
+      <span className={styles.lastUsed}>Last used</span>
+    ) : null;
+  const providerWay = (provider: SignInProvider, first: boolean) => {
+    const Mark = PROVIDER_MARKS[provider];
+    return (
+      <button
+        data-sx-feature="signin_provider_continue"
+        data-sx-value={controlChoiceValue(
+          ["google", "apple", "facebook", "pulse"],
+          provider,
+        )}
+        key={provider}
+        type="button"
+        className={styles.way}
+        data-first={first ? "" : undefined}
+        data-provider={provider}
+        onClick={() => startProvider(provider)}
+        disabled={preview || pending}
+      >
+        <Mark />
+        <span>Continue with {providerLabel(provider)}</span>
+        {lastUsed(provider)}
+      </button>
+    );
+  };
+  // Opens where it stands: the field takes the place of the button.
+  const emailWay = (first: boolean) => (
+    <Fragment key="email">
+      {emailShown ? null : (
+        <button
+          data-sx-feature="signin_email_open"
+          type="button"
+          className={styles.way}
+          data-first={first ? "" : undefined}
+          onClick={() => {
+            // Another way than the one that waits for the tick.
+            waiting.current = null;
+            focusEmail.current = true;
+            setEmailOpen(true);
+          }}
+          disabled={preview || pending}
+        >
+          <Mail size={22} aria-hidden="true" />
+          <span>Email me a code</span>
+          {lastUsed("email")}
+        </button>
+      )}
+      <form
+        id="account-email-form"
+        hidden={!emailShown}
+        onSubmit={(event) => void sendCode(event)}
+        className={styles.form}
+      >
+        <div className={styles.field}>
+          <Mail size={20} aria-hidden="true" />
+          <input
+            data-sx-feature="signin_email_address"
+            ref={emailRef}
+            id="account-email"
+            name="email"
+            type="email"
+            aria-label="Email address"
+            autoComplete="email"
+            maxLength={320}
+            value={email}
+            onChange={(event) => {
+              waiting.current = null;
+              setEmail(event.target.value);
+            }}
+            placeholder="you@company.com"
+            required
+            disabled={preview || pending}
+          />
+          {lastUsed("email")}
+        </div>
+        <button
+          data-sx-feature="signin_email_send_code"
+          data-sx-kind="submit"
+          type="submit"
+          className={styles.primary}
+          disabled={preview || pending}
+        >
+          {pending && !popupActive && !redirecting ? (
             <>
-              {displayedStep !== "password" && unavailable ? (
-                <div role="status" className={styles.notice}>
-                  <span>Email code sign-in isn’t available right now.</span>
-                  <div className={styles.noticeActions}>
-                    <button
-                      data-sx-feature="signin_account_auth_use_my_existing_password"
-                      type="button"
-                      className={styles.noticePrimary}
-                      disabled={preview || !interactive}
-                      onClick={() => {
-                        setStep("password");
-                        setError("");
-                      }}
-                    >
-                      Use my existing password{" "}
-                      <ArrowRight size={16} aria-hidden="true" />
-                    </button>
-                    <button
-                      data-sx-feature="signin_account_auth_check_code_sign_in"
-                      type="button"
-                      className={styles.textButton}
-                      disabled={preview}
-                      onClick={() => setLoadAttempt((value) => value + 1)}
-                    >
-                      Check code sign-in again
-                    </button>
-                  </div>
-                </div>
-              ) : displayedStep !== "password" && !activeConfig ? (
-                <p role="status" className={styles.notice}>
-                  <LoaderCircle className={styles.spin} size={18} />
-                  Preparing secure sign-in…
-                </p>
-              ) : null}
-              {displayedStep === "email" &&
-              unavailable &&
-              !googleAvailable ? null : displayedStep === "email" ? (
-                <>
-                  <label
-                    className={styles.consent}
-                    data-checked={consent ? "true" : undefined}
-                    data-nudge={consentNudge && !consent ? "true" : undefined}
-                  >
-                    <input
-                      data-sx-feature="signin_account_auth_consent"
-                      ref={consentRef}
-                      type="checkbox"
-                      form="account-email-form"
-                      checked={consent}
-                      onChange={(event) => {
-                        setConsent(event.target.checked);
-                        if (event.target.checked) setConsentNudge(false);
-                      }}
-                      disabled={preview || pending}
-                      aria-describedby={
-                        consentNudge && !consent
-                          ? "account-consent-nudge"
-                          : undefined
-                      }
-                    />
-                    <span className={styles.check} aria-hidden="true">
-                      <svg viewBox="0 0 16 16">
-                        <path d="M3.5 8.4 6.6 11.3 12.5 5" />
-                      </svg>
-                    </span>
-                    <span>
-                      I confirm that I am 18 or older and accept the current
-                      Authority Closers{" "}
-                      <a
-                        data-sx-feature="signin_account_auth_terms"
-                        href="https://app.authorityclosers.com/terms"
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        Terms
-                      </a>{" "}
-                      and{" "}
-                      <a
-                        data-sx-feature="signin_account_auth_privacy_notice"
-                        href="https://app.authorityclosers.com/privacy"
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        Privacy notice
-                      </a>{" "}
-                      for my Authority Closers account.
-                    </span>
-                  </label>
-                  {consentNudge && !consent ? (
-                    <p
-                      id="account-consent-nudge"
-                      className={styles.consentNudge}
-                      role="alert"
-                    >
-                      Tick this box to continue.
-                    </p>
-                  ) : null}
-                  {googleBlocked ? (
-                    <p className={styles.consentHint}>
-                      Google sign-in is not available on the dev site yet. Use
-                      an email code, or your password.
-                    </p>
-                  ) : null}
-                  {googleAvailable && (
-                    <div className={styles.providers}>
-                      {offeredProviders.map((provider) => {
-                        const Mark = PROVIDER_MARKS[provider];
-                        return (
-                          <button
-                            data-sx-feature="signin_provider_continue"
-                            data-sx-value={controlChoiceValue(
-                              ["google", "apple", "facebook", "pulse"],
-                              provider,
-                            )}
-                            key={provider}
-                            type="button"
-                            className={styles.google}
-                            data-provider={provider}
-                            onClick={() => startProvider(provider)}
-                            disabled={preview || pending}
-                          >
-                            <Mark />
-                            Continue with {providerLabel(provider)}
-                            {lastSignIn === provider ? (
-                              <span className={styles.lastUsed}>Last used</span>
-                            ) : null}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                  {googleAvailable && available && (
-                    <div className={styles.divider}>
-                      <span>or use email</span>
-                    </div>
-                  )}
-                  <form
-                    id="account-email-form"
-                    onSubmit={sendCode}
-                    className={styles.form}
-                  >
-                    {available && (
-                      <>
-                        <label
-                          htmlFor="account-email"
-                          className={styles.visuallyHidden}
-                        >
-                          Email address
-                        </label>
-                        <div className={styles.inputWrap}>
-                          <Mail size={18} aria-hidden="true" />
-                          <input
-                            data-sx-feature="signin_email_address"
-                            id="account-email"
-                            name="email"
-                            type="email"
-                            autoComplete="email"
-                            maxLength={320}
-                            value={email}
-                            onChange={(event) => setEmail(event.target.value)}
-                            placeholder="you@company.com"
-                            required
-                            disabled={preview || pending}
-                          />
-                        </div>
-                        <p className={styles.emailHint}>
-                          {lastSignIn === "email" ? (
-                            <span className={styles.lastUsed}>Last used</span>
-                          ) : null}
-                          We’ll email you a 6-digit code. Any email on your
-                          account works.
-                        </p>
-                        <button
-                          data-sx-feature="signin_email_send_code"
-                          data-sx-kind="submit"
-                          type="submit"
-                          className={styles.primary}
-                          disabled={preview || !available || pending}
-                        >
-                          {pending ? (
-                            <>
-                              <LoaderCircle className={styles.spin} size={18} />
-                              Sending…
-                            </>
-                          ) : (
-                            <>
-                              Send sign-in code
-                              <ArrowRight size={18} className={styles.arrow} />
-                            </>
-                          )}
-                        </button>
-                      </>
-                    )}
-                  </form>
-                  {redirecting && pending && (
-                    <div className={styles.popupActions} role="status">
-                      <p>Opening {providerLabel(redirecting)} sign-in…</p>
-                    </div>
-                  )}
-                  {popupActive && pending && (
-                    <div className={styles.popupActions} role="status">
-                      <p>
-                        Finish sign-in in the{" "}
-                        {providerLabel(popupProvider.current)} window.
-                      </p>
-                      <button
-                        data-sx-feature="signin_account_auth_i_finished_sign_in"
-                        type="button"
-                        onClick={checkGoogleWindow}
-                      >
-                        I finished {providerLabel(popupProvider.current)}{" "}
-                        sign-in
-                      </button>
-                      <button
-                        data-sx-feature="signin_account_auth_cancel"
-                        type="button"
-                        onClick={cancelGoogle}
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  )}
-                </>
-              ) : displayedStep === "password" ? (
-                <>
-                  <form className={styles.form} onSubmit={submitPassword}>
-                    <button
-                      data-sx-feature="signin_account_auth_other_sign_in_options"
-                      type="button"
-                      className={styles.textButton}
-                      disabled={pending}
-                      onClick={() => {
-                        setStep("email");
-                        setShowPassword(false);
-                        setError("");
-                      }}
-                    >
-                      <ArrowLeft size={15} /> Other sign-in options
-                    </button>
-                    <label htmlFor="account-password-email">
-                      Email address
-                    </label>
-                    <div className={styles.inputWrap}>
-                      <Mail size={18} aria-hidden="true" />
-                      <input
-                        data-sx-feature="signin_account_auth_account_password_email"
-                        id="account-password-email"
-                        type="email"
-                        autoComplete="username"
-                        value={email}
-                        onChange={(event) => setEmail(event.target.value)}
-                        maxLength={320}
-                        required
-                        disabled={pending}
-                      />
-                    </div>
-                    <label htmlFor="account-password">Password</label>
-                    <div className={styles.inputWrap}>
-                      <input
-                        data-sx-feature="signin_account_auth_account_password"
-                        id="account-password"
-                        ref={passwordRef}
-                        type={showPassword ? "text" : "password"}
-                        autoComplete="current-password"
-                        required
-                        disabled={pending}
-                      />
-                      <button
-                        data-sx-feature="signin_account_auth_show_password"
-                        type="button"
-                        className={styles.reveal}
-                        aria-label={
-                          showPassword ? "Hide password" : "Show password"
-                        }
-                        aria-pressed={showPassword}
-                        onClick={() => setShowPassword((visible) => !visible)}
-                        disabled={pending}
-                      >
-                        {showPassword ? (
-                          <EyeOff size={18} aria-hidden="true" />
-                        ) : (
-                          <Eye size={18} aria-hidden="true" />
-                        )}
-                      </button>
-                    </div>
-                    <button
-                      data-sx-feature="signin_account_auth_sign_in"
-                      data-sx-kind="submit"
-                      type="submit"
-                      className={styles.primary}
-                      disabled={pending || preview}
-                    >
-                      {pending ? "Signing in…" : "Sign in"}
-                      <ArrowRight
-                        size={18}
-                        aria-hidden="true"
-                        className={styles.arrow}
-                      />
-                    </button>
-                  </form>
-                  {!selectedFile && (
-                    <div className={styles.passwordLinks}>
-                      {learnerLinks.forgotPasswordHref ? (
-                        <a
-                          data-sx-feature="signin_account_auth_forgot_your_password"
-                          href={learnerLinks.forgotPasswordHref}
-                        >
-                          Forgot your password?
-                        </a>
-                      ) : (
-                        <p>
-                          Reset your password in the Authority Closers learning
-                          app.
-                        </p>
-                      )}
-                      {learnerLinks.registerHref ? (
-                        <a
-                          data-sx-feature="signin_account_auth_create_a_learner_account"
-                          href={learnerLinks.registerHref}
-                        >
-                          Create a learner account
-                        </a>
-                      ) : (
-                        <p>
-                          Create your learner account in the Authority Closers
-                          learning app.
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </>
-              ) : (
-                <form className={styles.form} onSubmit={verify}>
-                  <button
-                    data-sx-feature="signin_account_auth_change_email"
-                    type="button"
-                    className={styles.textButton}
-                    disabled={pending || preview}
-                    onClick={() => {
-                      setStep("email");
-                      setError("");
-                      setSessionCheckNeeded(false);
-                    }}
-                  >
-                    <ArrowLeft size={15} />
-                    Change email
-                  </button>
-                  <label htmlFor="account-code">Sign-in code</label>
-                  <input
-                    data-sx-feature="signin_account_auth_code"
-                    ref={codeRef}
-                    id="account-code"
-                    className={styles.code}
-                    name="code"
-                    type="text"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    pattern="[0-9]{6}"
-                    onInput={(event) => {
-                      const field = event.currentTarget;
-                      field.value = field.value.replace(/\D/g, "").slice(0, 6);
-                      if (field.value.length === 6 && !pending && !expired)
-                        field.form?.requestSubmit?.();
-                    }}
-                    required
-                    disabled={pending || preview}
-                    aria-describedby="code-help"
-                  />
-                  <p id="code-help" className={styles.codeHelp}>
-                    {expired
-                      ? "This code has expired. Request a new one below."
-                      : "You can paste the complete code from your email."}
-                  </p>
-                  <button
-                    data-sx-feature="signin_code_verify"
-                    data-sx-kind="submit"
-                    type="submit"
-                    className={styles.primary}
-                    disabled={pending || expired || preview}
-                  >
-                    {pending ? (
-                      <>
-                        <LoaderCircle className={styles.spin} size={18} />
-                        Verifying…
-                      </>
-                    ) : (
-                      <>
-                        Verify and continue
-                        <ArrowRight size={18} className={styles.arrow} />
-                      </>
-                    )}
-                  </button>
-                  {sessionCheckNeeded && (
-                    <button
-                      data-sx-feature="signin_account_auth_check_sign_in_status"
-                      type="button"
-                      className={styles.resend}
-                      disabled={pending || preview}
-                      onClick={() => void checkVerifiedSession()}
-                    >
-                      Check sign-in status
-                    </button>
-                  )}
-                  <button
-                    data-sx-feature="signin_account_auth_send_code"
-                    type="button"
-                    className={styles.resend}
-                    disabled={pending || seconds > 0 || preview}
-                    onClick={() => void sendCode()}
-                  >
-                    {seconds > 0 ? `Resend code in ${seconds}s` : "Resend code"}
-                  </button>
-                </form>
-              )}
-              <p
-                ref={errorRef}
-                tabIndex={-1}
-                role={error ? "alert" : undefined}
-                className={styles.error}
-              >
-                {error === GOOGLE_SHEET_NOT_OPENED ? (
-                  <span>
-                    {error}
-                    <button
-                      data-sx-feature="signin_account_auth_try_again"
-                      type="button"
-                      className={`${styles.resend} ${styles.nativeRetry}`}
-                      disabled={pending}
-                      onClick={() => startProvider("google")}
-                    >
-                      Try again
-                    </button>
-                  </span>
-                ) : (
-                  error
-                )}
-                {error ? (
-                  <button
-                    data-sx-feature="signin_account_auth_dismiss"
-                    type="button"
-                    className={styles.errorClose}
-                    aria-label="Dismiss"
-                    onClick={() => setError("")}
-                  >
-                    ×
-                  </button>
-                ) : null}
-              </p>
+              <LoaderCircle className={styles.spin} size={18} />
+              Sending…
             </>
+          ) : (
+            "Send sign-in code"
           )}
-          {selectedFile && (
-            <div className={styles.file}>
-              <FileAudio
-                className={styles.fileIcon}
-                size={22}
-                aria-hidden="true"
-              />
-              <span className={styles.fileDetails}>
-                <strong title={selectedFile.name}>{selectedFile.name}</strong>
-                <small className={styles.fileStatus}>
-                  Ready on this device · not uploaded yet
-                </small>
-              </span>
-              <AudioLines
-                className={styles.fileWave}
-                size={21}
-                aria-hidden="true"
-              />
-            </div>
-          )}
-          <div className={styles.cardFoot}>
-            <p className={styles.footnote}>
-              <svg
-                className={styles.footnoteIcon}
-                viewBox="0 0 16 16"
-                aria-hidden="true"
-              >
-                <path
-                  d="M8 1.5 2.5 4v3.6c0 3.2 2.3 5.9 5.5 6.9 3.2-1 5.5-3.7 5.5-6.9V4L8 1.5Z"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.3"
-                  strokeLinejoin="round"
-                />
-                <path
-                  d="m5.6 8 1.7 1.7 3.2-3.4"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.3"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-              <span>
-                {selectedFile ? (
-                  "Your recording stays here while you sign in."
-                ) : (
-                  <>
-                    One account for <strong>every Authority Closers app</strong>
-                  </>
-                )}
-              </span>
-            </p>
-          </div>
+        </button>
+        <p className={styles.hint}>
+          We’ll email you a 6-digit code. Any email on your account works.
+        </p>
+      </form>
+    </Fragment>
+  );
+
+  const consentBox = (
+    <>
+      {consentNudge && !consent ? (
+        <p id="account-consent-nudge" className={styles.nudge} role="alert">
+          Tick this box to continue.
+        </p>
+      ) : null}
+      <label
+        className={styles.consent}
+        data-checked={consent ? "true" : undefined}
+        data-nudge={consentNudge && !consent ? "true" : undefined}
+      >
+        <input
+          data-sx-feature="signin_account_auth_consent"
+          ref={consentRef}
+          type="checkbox"
+          checked={consent}
+          onChange={(event) => agree(event.target.checked)}
+          disabled={preview || pending}
+          aria-describedby={
+            consentNudge && !consent ? "account-consent-nudge" : undefined
+          }
+        />
+        <span className={styles.check} aria-hidden="true">
+          <svg viewBox="0 0 16 16">
+            <path d="M3.5 8.4 6.6 11.3 12.5 5" />
+          </svg>
+        </span>
+        <span>
+          I confirm that I am 18 or older and accept the current Authority
+          Closers{" "}
+          <a
+            data-sx-feature="signin_account_auth_terms"
+            href="https://app.authorityclosers.com/terms"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Terms
+          </a>{" "}
+          and{" "}
+          <a
+            data-sx-feature="signin_account_auth_privacy_notice"
+            href="https://app.authorityclosers.com/privacy"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Privacy notice
+          </a>{" "}
+          for my Authority Closers account.
+        </span>
+      </label>
+    </>
+  );
+  // While a provider's own page is open, what to do next stands where the
+  // consent box was.
+  const underWay =
+    redirecting && pending ? (
+      <div className={styles.said} role="status">
+        <p>Opening {providerLabel(redirecting)} sign-in…</p>
+      </div>
+    ) : popupActive && pending ? (
+      <div className={styles.said} role="status">
+        <p>
+          Finish sign-in in the {providerLabel(popupProvider.current)} window.
+        </p>
+        <div className={styles.asides}>
+          <button
+            data-sx-feature="signin_account_auth_i_finished_sign_in"
+            type="button"
+            className={styles.quiet}
+            onClick={checkGoogleWindow}
+          >
+            I finished {providerLabel(popupProvider.current)} sign-in
+          </button>
+          <button
+            data-sx-feature="signin_account_auth_cancel"
+            type="button"
+            className={styles.quiet}
+            onClick={cancelGoogle}
+          >
+            Cancel
+          </button>
         </div>
       </div>
-    </section>
+    ) : null;
+
+  const start = (
+    <>
+      {settling ? (
+        <>
+          <DoorGhosts />
+          <span role="status" className={styles.visuallyHidden}>
+            Preparing secure sign-in…
+          </span>
+        </>
+      ) : (
+        <div className={styles.real}>
+          {ways.map((way, index) =>
+            way === "email"
+              ? emailWay(index === 0)
+              : providerWay(way, index === 0),
+          )}
+        </div>
+      )}
+      {/* An existing account's way in, seen on arrival (Play review, 21 Dec
+          2026). It needs no answer from the server and no tick. */}
+      <button
+        data-sx-feature="signin_account_auth_use_my_existing_password"
+        type="button"
+        className={!settling && ways.length === 0 ? styles.way : styles.quiet}
+        data-first={!settling && ways.length === 0 ? "" : undefined}
+        disabled={pending || preview || !interactive}
+        onClick={usePassword}
+      >
+        <KeyRound size={18} aria-hidden="true" />
+        <span>Use my existing password</span>
+      </button>
+      {unavailable ? (
+        <div role="status" className={styles.said}>
+          <p>Email code sign-in isn’t available right now.</p>
+          <button
+            data-sx-feature="signin_account_auth_check_code_sign_in"
+            type="button"
+            className={styles.quiet}
+            disabled={preview}
+            onClick={() => setLoadAttempt((value) => value + 1)}
+          >
+            Check code sign-in again
+          </button>
+        </div>
+      ) : null}
+      {googleBlocked ? (
+        <p className={styles.hint}>
+          Google sign-in is not available on the dev site yet. Use an email
+          code, or your password.
+        </p>
+      ) : null}
+      {settling || ways.length ? (underWay ?? consentBox) : null}
+    </>
+  );
+
+  const password = (
+    <>
+      <form className={styles.form} onSubmit={submitPassword}>
+        <label htmlFor="account-password-email">Email address</label>
+        <div className={styles.field}>
+          <Mail size={20} aria-hidden="true" />
+          <input
+            data-sx-feature="signin_account_auth_account_password_email"
+            id="account-password-email"
+            type="email"
+            autoComplete="username"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            maxLength={320}
+            required
+            disabled={pending}
+          />
+        </div>
+        <label htmlFor="account-password">Password</label>
+        <div className={styles.field}>
+          <KeyRound size={20} aria-hidden="true" />
+          <input
+            data-sx-feature="signin_account_auth_account_password"
+            id="account-password"
+            ref={passwordRef}
+            type={showPassword ? "text" : "password"}
+            autoComplete="current-password"
+            required
+            disabled={pending}
+          />
+          <button
+            data-sx-feature="signin_account_auth_show_password"
+            type="button"
+            className={styles.reveal}
+            aria-label={showPassword ? "Hide password" : "Show password"}
+            aria-pressed={showPassword}
+            onClick={() => setShowPassword((visible) => !visible)}
+            disabled={pending}
+          >
+            {showPassword ? (
+              <EyeOff size={20} aria-hidden="true" />
+            ) : (
+              <Eye size={20} aria-hidden="true" />
+            )}
+          </button>
+        </div>
+        <button
+          data-sx-feature="signin_account_auth_sign_in"
+          data-sx-kind="submit"
+          type="submit"
+          className={styles.primary}
+          disabled={pending || preview}
+        >
+          {pending ? "Signing in…" : "Sign in"}
+        </button>
+      </form>
+      <button
+        data-sx-feature="signin_account_auth_other_sign_in_options"
+        type="button"
+        className={styles.quiet}
+        disabled={pending}
+        onClick={() => {
+          setStep("email");
+          setShowPassword(false);
+          setError("");
+        }}
+      >
+        <ArrowLeft size={16} aria-hidden="true" /> Other sign-in options
+      </button>
+      {!selectedFile && (
+        <div className={styles.asides}>
+          {learnerLinks.forgotPasswordHref ? (
+            <a
+              data-sx-feature="signin_account_auth_forgot_your_password"
+              className={styles.quiet}
+              href={learnerLinks.forgotPasswordHref}
+            >
+              Forgot your password?
+            </a>
+          ) : (
+            <p>Reset your password in the Authority Closers learning app.</p>
+          )}
+          {learnerLinks.registerHref ? (
+            <a
+              data-sx-feature="signin_account_auth_create_a_learner_account"
+              className={styles.quiet}
+              href={learnerLinks.registerHref}
+            >
+              Create a learner account
+            </a>
+          ) : (
+            <p>
+              Create your learner account in the Authority Closers learning app.
+            </p>
+          )}
+        </div>
+      )}
+    </>
+  );
+
+  const code = (
+    <>
+      <form className={styles.form} onSubmit={verify}>
+        <label htmlFor="account-code">Sign-in code</label>
+        <input
+          data-sx-feature="signin_account_auth_code"
+          ref={codeRef}
+          id="account-code"
+          className={styles.code}
+          name="code"
+          type="text"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          pattern="[0-9]{6}"
+          onInput={(event) => {
+            const field = event.currentTarget;
+            field.value = field.value.replace(/\D/g, "").slice(0, 6);
+            if (field.value.length === 6 && !pending && !expired)
+              field.form?.requestSubmit?.();
+          }}
+          required
+          disabled={pending || preview}
+          aria-describedby="code-help"
+        />
+        <p id="code-help" className={styles.hint}>
+          {expired
+            ? "This code has expired. Request a new one below."
+            : "You can paste the complete code from your email."}
+        </p>
+        <button
+          data-sx-feature="signin_code_verify"
+          data-sx-kind="submit"
+          type="submit"
+          className={styles.primary}
+          disabled={pending || expired || preview}
+        >
+          {pending ? (
+            <>
+              <LoaderCircle className={styles.spin} size={18} />
+              Verifying…
+            </>
+          ) : (
+            "Verify and continue"
+          )}
+        </button>
+      </form>
+      {sessionCheckNeeded && (
+        <button
+          data-sx-feature="signin_account_auth_check_sign_in_status"
+          type="button"
+          className={styles.quiet}
+          disabled={pending || preview}
+          onClick={() => void checkVerifiedSession()}
+        >
+          Check sign-in status
+        </button>
+      )}
+      <div className={styles.asides}>
+        <button
+          data-sx-feature="signin_account_auth_change_email"
+          type="button"
+          className={styles.quiet}
+          disabled={pending || preview}
+          onClick={() => {
+            setStep("email");
+            setError("");
+            setSessionCheckNeeded(false);
+          }}
+        >
+          <ArrowLeft size={16} aria-hidden="true" /> Change email
+        </button>
+        <button
+          data-sx-feature="signin_account_auth_send_code"
+          type="button"
+          className={styles.quiet}
+          data-busy={seconds > 0 ? "" : undefined}
+          disabled={pending || seconds > 0 || preview}
+          onClick={() => void sendCode()}
+        >
+          {seconds > 0 ? `Resend code in ${seconds}s` : "Resend code"}
+        </button>
+      </div>
+    </>
+  );
+
+  return (
+    <DoorFrame
+      headingId="account-auth-heading"
+      title={heading}
+      lead={lead}
+      notice={notice}
+      back={back}
+      busy={pending}
+      preview={preview}
+    >
+      {displayedStep === "confirmed" ? (
+        <div className={styles.confirmed} role="status">
+          <span>
+            <Check size={30} aria-hidden="true" />
+          </span>
+          Opening your account securely…
+        </div>
+      ) : displayedStep === "password" ? (
+        password
+      ) : displayedStep === "code" ? (
+        code
+      ) : (
+        start
+      )}
+      {selectedFile && (
+        <>
+          <div className={styles.file}>
+            <FileAudio size={22} aria-hidden="true" />
+            <span>
+              <strong>{selectedFile.name}</strong>
+              <small>Ready on this device · not uploaded yet</small>
+            </span>
+          </div>
+          <p className={styles.hint}>
+            Your recording stays here while you sign in.
+          </p>
+        </>
+      )}
+    </DoorFrame>
   );
 }

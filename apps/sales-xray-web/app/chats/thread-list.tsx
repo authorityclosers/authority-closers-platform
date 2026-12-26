@@ -32,6 +32,7 @@ import {
   type Sla,
 } from "./chats-client";
 import styles from "./chats.module.css";
+import type { Older } from "./chats-store";
 import { Ticks } from "./ticks";
 
 // The list's skeleton lives in the light chats-skeleton.tsx (root loading).
@@ -211,6 +212,47 @@ function useRowsShown(total: number) {
   return { limit: watching ? rows : total, more };
 }
 
+/** The way to the chats before this month; it says when there are none. */
+function OlderChats({
+  onOlder,
+  older,
+}: {
+  onOlder?: () => void;
+  older: "asking" | Older | null;
+}) {
+  if (older === "none")
+    return (
+      <p className={styles.emptyText} role="status">
+        No older chats in the last year
+      </p>
+    );
+  if (!onOlder) return null;
+  return (
+    <>
+      {older === "failed" ? (
+        <p className={styles.emptyText} role="alert">
+          Older chats didn&apos;t load
+        </p>
+      ) : null}
+      <button
+        data-sx-feature="chats_list_older"
+        type="button"
+        className={styles.linkButton}
+        aria-busy={older === "asking" || undefined}
+        disabled={older === "asking"}
+        onClick={onOlder}
+      >
+        <History size={16} aria-hidden="true" />
+        {older === "asking"
+          ? "Loading…"
+          : older === "failed"
+            ? "Try again"
+            : "Older chats"}
+      </button>
+    </>
+  );
+}
+
 export function ThreadList({
   threads,
   shown,
@@ -222,6 +264,7 @@ export function ThreadList({
   onClear,
   onAgain,
   onOlder,
+  older = null,
   canConnect = false,
 }: {
   threads: ChatThread[];
@@ -236,6 +279,8 @@ export function ThreadList({
   onAgain?: (thread: ChatThread) => void;
   /** Look further back than the last month; none once it is all here. */
   onOlder?: () => void;
+  /** How the look further back goes, or ended. */
+  older?: "asking" | Older | null;
   /** Owners and admins connect WhatsApp, Messenger and Instagram. */
   canConnect?: boolean;
 }) {
@@ -290,17 +335,7 @@ export function ThreadList({
         >
           Show all chats
         </button>
-        {onOlder ? (
-          <button
-            data-sx-feature="chats_list_older"
-            type="button"
-            className={styles.linkButton}
-            onClick={onOlder}
-          >
-            <History size={16} aria-hidden="true" />
-            Older chats
-          </button>
-        ) : null}
+        <OlderChats onOlder={onOlder} older={older} />
       </div>
     );
   return (
@@ -321,17 +356,9 @@ export function ThreadList({
       ))}
       {limit < shown.length ? (
         <li ref={more} className={styles.moreRows} aria-hidden="true" />
-      ) : onOlder ? (
+      ) : onOlder || older === "none" ? (
         <li className={styles.olderRow}>
-          <button
-            data-sx-feature="chats_list_older"
-            type="button"
-            className={styles.linkButton}
-            onClick={onOlder}
-          >
-            <History size={16} aria-hidden="true" />
-            Older chats
-          </button>
+          <OlderChats onOlder={onOlder} older={older} />
         </li>
       ) : null}
     </ul>

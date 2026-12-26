@@ -19,7 +19,7 @@ import type { ListedTask, LeadRow } from "../leads/leads-client";
 import { initials } from "../ui/kit";
 import type { Side } from "../ui/side-selector";
 import { HomeLeadHost } from "./home-lead";
-import { retryHome } from "./home-load";
+import { retryHome, useHomeReading } from "./home-load";
 import { SIDE_WORD } from "./home-side";
 import type { HomeDesk, HomeSide } from "./my-day-client";
 import { QUEUE_FULL, useFollowUpCount, useLateLeads } from "./overdue";
@@ -321,6 +321,7 @@ function WorkInbox({
   own,
   tasks,
   loading,
+  failed,
   me,
   lateLeft = 0,
   onOther = null,
@@ -332,12 +333,15 @@ function WorkInbox({
   own: HomeSide | null;
   tasks: ListedTask[] | null;
   loading: boolean;
+  /** The leads didn't load: an empty list is no answer. */
+  failed: boolean;
   me: string | null;
   /** Opens the other lead type, while someone waits for a call there. */
   onOther?: (() => void) | null;
 }) {
   const [tab, setTab] = useState<Tab>("priority");
   const planned = useFollowUpCount(side);
+  const reading = useHomeReading("desk");
   const { firsts, follows, taskRows } = buildRows(
     side,
     queue,
@@ -461,7 +465,20 @@ function WorkInbox({
             <ArrowRight size={14} aria-hidden="true" />
           </Link>
         </header>
-        {waiting ? (
+        {failed && rows.length === 0 && tab !== "tasks" ? (
+          <p className={styles.quiet} role="alert">
+            Your leads didn&apos;t load.{" "}
+            <button
+              data-sx-feature="home_next_call_retry"
+              type="button"
+              className={styles.fullList}
+              disabled={reading}
+              onClick={retryHome}
+            >
+              {reading ? "Trying…" : "Try again"}
+            </button>
+          </p>
+        ) : waiting ? (
           <p className={styles.quiet} role="status">
             {!loading && tab === "tasks"
               ? "Loading tasks…"
@@ -602,11 +619,14 @@ function TodaysPlan({
 
 export function MeDesk({
   desk,
+  failed = false,
   side,
   onSide: chooseSide,
   access,
 }: {
   desk: HomeDesk | null;
+  /** The desk's new read failed: `desk` is what it showed last, or nothing. */
+  failed?: boolean;
   side: Side;
   onSide: (side: Side) => void;
   access: Access | null;
@@ -681,6 +701,7 @@ export function MeDesk({
           own={own}
           tasks={all}
           loading={desk === null}
+          failed={failed || (desk !== null && own === null)}
           me={desk?.me?.person_id ?? null}
           onOther={more ? () => chooseSide(beside) : null}
         />
@@ -707,6 +728,7 @@ export function MeDesk({
             <TodayPerformance
               side={shown}
               own={own}
+              failed={own === null}
               other={
                 desk.sides?.[shown === "cold" ? "inbound" : "cold"] ?? null
               }

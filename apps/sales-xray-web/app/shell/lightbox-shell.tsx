@@ -199,6 +199,7 @@ import { pagePlaceOf } from "./page-place";
 import { DeskBack, DeskName, PhoneLead } from "./phone-lead";
 import { plainTap } from "./step-back";
 import { haptic, tick } from "../ui/haptics";
+import { useLoadDeadline } from "../ui/didnt-load";
 import { late } from "../ui/late";
 import { inNextFrame, watchSizes } from "../ui/on-resize";
 import { DueSoonWatch } from "../leads/due-soon";
@@ -811,6 +812,9 @@ function LightboxShellFrame({
   // Recents refetch when a call is created or finishes, and when the tab
   // comes back into view.
   const [recentsNudge, setRecentsNudge] = useState(0);
+  // Whose list didn't load: that is not "No calls here yet".
+  const [recentsFailed, setRecentsFailed] = useState<string | null>(null);
+  const [recentsAttempt, setRecentsAttempt] = useState(0);
   useEffect(() => {
     const nudge = () => setRecentsNudge((count) => count + 1);
     const onVisible = () => {
@@ -872,6 +876,7 @@ function LightboxShellFrame({
           }));
           setRecentCalls(mapped);
           setRecentCallsContextKey(recentContextKey);
+          setRecentsFailed(null);
           updateShellState({
             recentCalls: mapped,
             recentCallsContextKey: recentContextKey,
@@ -880,13 +885,8 @@ function LightboxShellFrame({
         })
         .catch(() => {
           if (controller.signal.aborted) return;
-          setRecentCalls([]);
-          setRecentCallsContextKey(recentContextKey);
-          updateShellState({
-            recentCalls: [],
-            recentCallsContextKey: recentContextKey,
-            recentFetchedAt: null,
-          });
+          // What the list showed before stays.
+          setRecentsFailed(recentContextKey);
         }),
     );
     return () => {
@@ -1234,6 +1234,9 @@ function LightboxShellFrame({
   const branding = useBranding(inOrganisation, true);
   // Confirmed signed out (not merely unknown yet): nothing personal to show.
   const guest = !authenticated && !sessionPending && !loading;
+  // The sample report frames itself as signed in: with nobody here there are
+  // no recent calls to wait for.
+  const nobody = guest || access?.authenticated === false;
   // Like the updates and allowance reads, off under test (pages count reads).
   const invites = useInvites(
     authenticated && !loading && process.env.NODE_ENV !== "test",
@@ -1271,6 +1274,11 @@ function LightboxShellFrame({
   const recentsPending =
     process.env.NODE_ENV !== "test" &&
     (sessionPending || (authenticated && !recentsReady));
+  const recentsLate = useLoadDeadline(
+    recentsPending,
+    undefined,
+    recentsAttempt,
+  );
   const shownAllowance =
     allowance ??
     (shellAllowance && shellAllowance.key === recentContextKey
@@ -1790,7 +1798,13 @@ function LightboxShellFrame({
       ? personalWorkspace
       : null;
   // Recents waits as tall as it last stood (kept-rooms.ts).
-  const recentsWaits = recentsPending && visibleRecentCalls.length === 0;
+  const recentsUnread =
+    recentsPending &&
+    visibleRecentCalls.length === 0 &&
+    (recentsLate ||
+      (recentContextKey !== null && recentsFailed === recentContextKey));
+  const recentsWaits =
+    recentsPending && visibleRecentCalls.length === 0 && !recentsUnread;
   const recentsRef = useRef<HTMLDivElement>(null);
   const recentsStand =
     recentsReady && !guest && workspacesSettled && recentsOpen
@@ -2223,7 +2237,7 @@ function LightboxShellFrame({
 
               {/* Recent calls where calls belong; the organisation's own pages
               (Team) keep a calm panel (owner bug #26). */}
-              {salesXrayEnabled && !guest && shownArea.key !== "team" && (
+              {salesXrayEnabled && !nobody && shownArea.key !== "team" && (
                 <div
                   ref={recentsRef}
                   className={styles.recentsSection}
@@ -2289,6 +2303,24 @@ function LightboxShellFrame({
                         visibleRecentCalls.length === 0 ? (
                           <p className={styles.recentsEmpty}>
                             No calls here yet
+                          </p>
+                        ) : null}
+                        {recentsUnread ? (
+                          <p className={styles.recentsElsewhere} role="status">
+                            Recents didn&apos;t load.{" "}
+                            <button
+                              data-sx-feature="ui_didnt_load_try_again"
+                              type="button"
+                              className={styles.recentsAgain}
+                              onClick={() => {
+                                setRecentsFailed(null);
+                                setRecentsAttempt((count) => count + 1);
+                                if (recentContextKey === null) access?.retry();
+                                else setRecentsNudge((count) => count + 1);
+                              }}
+                            >
+                              Try again
+                            </button>
                           </p>
                         ) : null}
                         {visibleRecentCalls.map((call, index) => (

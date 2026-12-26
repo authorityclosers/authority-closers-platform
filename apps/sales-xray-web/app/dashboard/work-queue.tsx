@@ -25,7 +25,7 @@ import { AppCard, AppCardSkeleton, AppLogo } from "../leads/app-card";
 import { notify } from "../notice-center";
 import { indiaToday } from "./home-day";
 import { homeFailed, keepHome, useHomeKept } from "./home-load";
-import { tellQueueOverdue } from "./queue-overdue";
+import { onRetryQueue, tellQueueOverdue } from "./queue-overdue";
 import { Fold, look, one, PlateRow } from "../ui/one/one";
 import styles from "./work-queue.module.css";
 import { useWideHome } from "./wide-home";
@@ -163,14 +163,21 @@ export function WorkQueue() {
   const wide = useWideHome();
   const sequence = useRef(0);
   const tabStrip = useRef<HTMLDivElement>(null);
-  // Today's list above reads the same number, before the page is painted.
-  const overdue = queue
-    ? (queue.counts.overdue ?? 0)
-    : busy && !failed
-      ? "wait"
-      : null;
+  // Today's list above reads the same number, before the page is painted. An
+  // older answer's nought is no answer once the new read has failed.
+  const late = queue?.counts.overdue ?? 0;
+  const overdue =
+    failed && !late ? "failed" : queue ? late : busy ? "wait" : null;
   useLayoutEffect(() => tellQueueOverdue(overdue), [overdue]);
   useLayoutEffect(() => () => tellQueueOverdue(null), []);
+  useEffect(
+    () =>
+      onRetryQueue(() => {
+        setBusy(true);
+        setAttempt((n) => n + 1);
+      }),
+    [],
+  );
   useEffect(() => {
     const controller = new AbortController();
     let fetched = 0;

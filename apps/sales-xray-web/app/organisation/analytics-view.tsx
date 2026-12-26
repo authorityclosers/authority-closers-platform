@@ -13,6 +13,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { displayName } from "../display-name";
 import type { ActivityItem } from "../leads/leads-client";
 import { notify } from "../notice-center";
+import { DidntLoad, useLoadDeadline } from "../ui/didnt-load";
 import { Sheet } from "../ui/sheet";
 import { Button, Skeleton } from "../ui/kit";
 import {
@@ -175,6 +176,14 @@ export function AnalyticsView({
   const [all, setAll] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
+  const retry = useCallback(() => {
+    setFailed(false);
+    setAttempt((n) => n + 1);
+  }, []);
+  // Nothing to show yet and none coming: said in the page, not grey for ever.
+  const shown = useRef(false);
+  const late = useLoadDeadline(!data && !failed, undefined, attempt);
+  const unread = failed || late;
   // The list behind a number (competitor teardown 15, 1 Nov 2026).
   const [list, setList] = useState<Metric | null>(null);
   useEffect(() => {
@@ -184,27 +193,27 @@ export function AnalyticsView({
       .then((value) => {
         if (!control.signal.aborted) {
           setData(value);
+          shown.current = true;
           setFailed(false);
         }
       })
       .catch(() => {
         if (control.signal.aborted) return;
         setFailed(true);
-        notify({
-          id: "analytics-read",
-          tone: "error",
-          title: "Activity didn't load",
-          action: {
-            label: "Try again",
-            run: () => {
-              setFailed(false);
-              setAttempt((n) => n + 1);
+        // With nothing on the page yet, the page itself says it.
+        if (shown.current)
+          notify({
+            id: "analytics-read",
+            tone: "error",
+            title: "Activity didn't load",
+            action: {
+              label: "Try again",
+              run: retry,
             },
-          },
-        });
+          });
       });
     return () => control.abort();
-  }, [team, personId, initial, attempt, days]);
+  }, [team, personId, initial, attempt, days, retry]);
   const chips = initial ? null : (
     <Pills<PeriodKey>
       label="Period"
@@ -218,19 +227,29 @@ export function AnalyticsView({
       <section
         className={styles.page}
         aria-label="Loading activity"
-        aria-busy={!failed}
+        aria-busy={!unread}
       >
         <header className={styles.header}>
           <h2>{team ? "Team activity" : "Your activity"}</h2>
           {chips}
         </header>
-        <Skeleton height={168} />
-        <div className={styles.stats}>
-          {[0, 1, 2].map((index) => (
-            <Skeleton key={index} height={104} />
-          ))}
-        </div>
-        <Skeleton height={420} />
+        {unread ? (
+          <DidntLoad
+            what={team ? "Team activity" : "Your activity"}
+            note="Nothing is lost."
+            onRetry={retry}
+          />
+        ) : (
+          <>
+            <Skeleton height={168} />
+            <div className={styles.stats}>
+              {[0, 1, 2].map((index) => (
+                <Skeleton key={index} height={104} />
+              ))}
+            </div>
+            <Skeleton height={420} />
+          </>
+        )}
       </section>
     );
   const sorted = [...data.people].sort(

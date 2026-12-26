@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { deskRequest } from "../leads/leads-client";
-import { useHomeRead } from "./home-load";
+import { retryHome, useHomeRead, useHomeReading } from "./home-load";
 import styles from "./visit-metrics.module.css";
 
 export type VisitMetrics = {
@@ -37,13 +37,14 @@ export function VisitNumbers({ value }: { value: VisitMetrics | null }) {
 }
 export function VisitMetricsCard({ scope }: { scope: "mine" | "team" }) {
   const [period, setPeriod] = useState("this_month");
-  const { value } = useHomeRead<VisitMetrics>(
+  const { value, failed } = useHomeRead<VisitMetrics>(
     `visits:${scope}:${period}`,
     (signal) =>
       deskRequest(`/reports/visits?period=${period}&scope=${scope}`, {
         signal,
       }),
   );
+  const reading = useHomeReading(`visits:${scope}`);
   return (
     <section className={styles.card} aria-label="Visits and bookings">
       <div className={styles.head}>
@@ -68,7 +69,21 @@ export function VisitMetricsCard({ scope }: { scope: "mine" | "team" }) {
           </option>
         </select>
       </div>
-      <VisitNumbers value={value} />
+      {failed && !value ? (
+        <p className={styles.unread} role="alert">
+          These numbers didn&apos;t load.{" "}
+          <button
+            data-sx-feature="ui_didnt_load_try_again"
+            type="button"
+            disabled={reading}
+            onClick={retryHome}
+          >
+            {reading ? "Trying…" : "Try again"}
+          </button>
+        </p>
+      ) : (
+        <VisitNumbers value={value} />
+      )}
       <p>
         Bookings count leads marked Won. Site visits count completed in-person
         meetings.

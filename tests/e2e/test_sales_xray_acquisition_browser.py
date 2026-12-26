@@ -426,14 +426,12 @@ def test_compiled_account_required_upload_profile_otp_report_relogin_and_deletio
                     await page.goto(ORIGIN, wait_until="domcontentloaded")
                     await expect(
                         page.get_by_role(
-                            "heading", name="Sign in to see your dashboard", exact=True
+                            "heading", name="Sign in or create your account", exact=True
                         )
                     ).to_be_visible()
-                    await (
-                        page.get_by_role("complementary", name="Sales XRay navigation", exact=True)
-                        .get_by_role("link", name="Upload calls", exact=True)
-                        .click()
-                    )
+                    # Signed out, the app is one sign-in page (26 Dec 2026). A
+                    # call may still be chosen first, at its own address.
+                    await page.goto(ORIGIN + "/analysis/new", wait_until="domcontentloaded")
                     await expect(
                         page.get_by_role("heading", name="Add a call to review", exact=True)
                     ).to_be_visible()
@@ -1070,7 +1068,7 @@ def test_compiled_account_required_upload_profile_otp_report_relogin_and_deletio
                     assert (await logout.value).status == 204
                     await expect(
                         library_page.get_by_role(
-                            "heading", name="Sign in to see your dashboard", exact=True
+                            "heading", name="Sign in or create your account", exact=True
                         )
                     ).to_be_visible()
                     assert (

@@ -162,6 +162,26 @@ describe("after a full-page sign-in (no sign-in window)", () => {
     ).toMatchObject({ result: "success" });
   });
 
+  it("a sign-in begun on an app page opens that page signed in, with nothing left behind", async () => {
+    started("/dashboard");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === "/v1/auth/google/completion"
+          ? Response.json({ matched: true })
+          : Response.json(session),
+      ),
+    );
+    await act(async () =>
+      root.render(<AuthCompleteClient flow={flow} result="success" />),
+    );
+    await settle();
+    expect(replace).toHaveBeenCalledWith("/dashboard");
+    expect(window.sessionStorage.getItem("sx.signIn.result")).toBeNull();
+    expect(window.sessionStorage.getItem("sx-fresh-sign-in")).not.toBeNull();
+    expect(window.localStorage.getItem("sx.door")).toBe("in");
+  });
+
   it("an unmatched receipt goes back as a failure, never as signed in", async () => {
     started("/");
     vi.stubGlobal(

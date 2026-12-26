@@ -82,7 +82,7 @@ function moreFrom(href: string): ListMore | "tasks" {
   if (url.searchParams.get("tab") === "tasks") return "tasks";
   const get = (key: string) => url.searchParams.get(key);
   return {
-    // No side in a Home address means Inbound (leadsHref adds only cold).
+    // No side in a Home address means Inbound (leadsHref names every side).
     side: (get("side") ?? "inbound") as ListMore["side"],
     view: get("view") as ListMore["view"],
     step: get("step"),

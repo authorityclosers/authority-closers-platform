@@ -400,3 +400,17 @@ it("creates the detected fallback once per load and confirms only after one expl
     fetcher.mock.calls.filter(([url]) => url.endsWith(`/${prospect}/confirm`)),
   ).toHaveLength(1);
 });
+
+it("nothing kept for the call yet is no alert; a failed name still is", async () => {
+  respond({}, 404);
+  await render(access, { autoDetect: true });
+  expect(host.textContent).toContain("Nothing is saved for this call yet.");
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  respond({}, 503);
+  await render();
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+    "Reload to try again",
+  );
+});

@@ -186,20 +186,17 @@ it("offers a corner-card retry after failure, then renders the complete summary"
     .mockResolvedValueOnce(new Response(JSON.stringify(body)));
   vi.stubGlobal("fetch", fetch);
   await act(async () => root.render(<AnalyticsView team />));
-  expect(notify).toHaveBeenCalledWith(
-    expect.objectContaining({
-      title: "Activity didn't load",
-      tone: "error",
-      action: expect.objectContaining({ label: "Try again" }),
-    }),
-  );
+  // Said once, in the page, not grey boxes for ever (26 Dec 2026).
+  const card = host.querySelector("[data-didnt-load]");
+  expect(card?.textContent).toContain("Team activity didn't load");
+  expect(host.querySelector('[class*="skeleton" i]')).toBeNull();
+  expect(notify).not.toHaveBeenCalled();
   expect(
     host
       .querySelector('[aria-label="Loading activity"]')
       ?.getAttribute("aria-busy"),
   ).toBe("false");
-  const retry = vi.mocked(notify).mock.calls[0][0].action!;
-  await act(async () => retry.run());
+  await act(async () => card!.querySelector("button")!.click());
   expect(fetch).toHaveBeenCalledTimes(2);
   expect(host.querySelector('[aria-label="Loading activity"]')).toBeNull();
   expect(host.textContent).toContain("Kiva Fictional");
@@ -429,4 +426,28 @@ it("shows no export to someone who sees only their own work", async () => {
   );
   await act(async () => root.render(<AnalyticsView team={false} />));
   expect(host.textContent).not.toContain("Export");
+});
+
+it("shows that Try again was pressed when the read before it never answered", async () => {
+  vi.useFakeTimers();
+  try {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise<Response>(() => {})),
+    );
+    await act(async () => root.render(<AnalyticsView team />));
+    await act(async () => vi.advanceTimersByTime(8_000));
+    const again = host.querySelector<HTMLButtonElement>(
+      "[data-didnt-load] button",
+    )!;
+    await act(async () => again.click());
+    expect(host.querySelector("[data-didnt-load]")).toBeNull();
+    expect(
+      host
+        .querySelector('[aria-label="Loading activity"]')
+        ?.getAttribute("aria-busy"),
+    ).toBe("true");
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -2199,7 +2199,6 @@ The screen headings describe where the control is defined. Shared controls repor
 | `signin_account_auth_account_password`         | `tap`    | —                                      |
 | `signin_account_auth_account_password_email`   | `tap`    | —                                      |
 | `signin_account_auth_back`                     | `tap`    | —                                      |
-| `signin_account_auth_back_to_home`             | `tap`    | —                                      |
 | `signin_account_auth_back_to_your_call`        | `tap`    | —                                      |
 | `signin_account_auth_cancel`                   | `tap`    | —                                      |
 | `signin_account_auth_change_email`             | `tap`    | —                                      |
@@ -2213,7 +2212,6 @@ The screen headings describe where the control is defined. Shared controls repor
 | `signin_account_auth_i_finished_sign_in`       | `tap`    | —                                      |
 | `signin_account_auth_other_sign_in_options`    | `tap`    | —                                      |
 | `signin_account_auth_privacy_notice`           | `tap`    | —                                      |
-| `signin_account_auth_sales_xray_home`          | `tap`    | —                                      |
 | `signin_account_auth_send_code`                | `tap`    | —                                      |
 | `signin_account_auth_show_password`            | `toggle` | `off`, `on`                            |
 | `signin_account_auth_sign_in`                  | `submit` | —                                      |
@@ -2223,6 +2221,7 @@ The screen headings describe where the control is defined. Shared controls repor
 | `signin_code_verify`                           | `submit` | —                                      |
 | `signin_complete_auth_close_this_window`       | `tap`    | —                                      |
 | `signin_email_address`                         | `tap`    | —                                      |
+| `signin_email_open`                            | `tap`    | —                                      |
 | `signin_email_send_code`                       | `submit` | —                                      |
 | `signin_provider_continue`                     | `tap`    | `apple`, `facebook`, `google`, `pulse` |
 

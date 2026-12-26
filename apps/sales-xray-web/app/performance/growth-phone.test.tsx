@@ -505,12 +505,12 @@ it("says the length of the list Overdue opens under every number", async () => {
   await act(async () => root.render(<SideGlass effort={own} open />));
   await settle();
   // Elsewhere one person's own number is that length already.
-  expect(overdue()).toEqual(["2", "/leads?tab=all&due=late"]);
+  expect(overdue()).toEqual(["2", "/leads?tab=all&due=late&side=inbound"]);
   expect(lists.filter((path) => path.includes("due=late"))).toEqual([]);
   desktopUi.calm = true;
   await act(async () => root.render(<SideGlass effort={{ ...own }} open />));
   await settle();
-  expect(overdue()).toEqual(["1", "/leads?tab=all&due=late"]);
+  expect(overdue()).toEqual(["1", "/leads?tab=all&due=late&side=inbound"]);
   const late = () => lists.filter((path) => path.includes("due=late"));
   expect(late()).toEqual([
     "/v1/lead-desk/leads?scope=mine&side=inbound&due=late&view=to_call&fresh=1&offset=100000",
@@ -523,7 +523,7 @@ it("says the length of the list Overdue opens under every number", async () => {
   await settle();
   expect(late()).toHaveLength(2);
   expect(late()[1]).toContain("?scope=team&side=inbound&due=late");
-  expect(overdue()).toEqual(["1", "/leads?tab=all&due=late"]);
+  expect(overdue()).toEqual(["1", "/leads?tab=all&due=late&side=inbound"]);
 });
 
 /** The team before anyone has called; one chosen day keeps the calls it had. */

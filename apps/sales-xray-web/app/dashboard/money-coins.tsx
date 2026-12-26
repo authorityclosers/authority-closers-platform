@@ -16,6 +16,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import { playsFor } from "../sounds/prefs";
+import { openDrawing } from "../ui/drawings";
 import styles from "./money-coins.module.css";
 import type { CoinsScene, CoinsTheme } from "./money-coins-scene";
 import {
@@ -168,6 +169,7 @@ export function MoneyCoins({
     let wait = 0;
     let leaving = 0;
     let away: () => void = () => undefined;
+    let left: () => void = () => undefined;
 
     const stop = () => {
       cancelAnimationFrame(frame);
@@ -189,6 +191,7 @@ export function MoneyCoins({
         clearTimeout(leaving);
         canvas.remove();
         last?.end();
+        left();
         away = () => undefined;
       };
       if (soft && last) leaving = window.setTimeout(away, 360);
@@ -276,6 +279,7 @@ export function MoneyCoins({
           { ledges, through, pile, go },
           themeNow(),
         );
+        left = openDrawing(() => end());
         if (!measure()) return end();
         await scene.ready();
         if (gone || !scene) return;
@@ -348,6 +352,13 @@ export function MoneyCoins({
       end();
     };
     canvas.addEventListener("webglcontextlost", lost);
+    // Back from another app or page: drawn once more, or the still where the
+    // browser took it without a word.
+    const back = () => {
+      if (!document.hidden) again();
+    };
+    document.addEventListener("visibilitychange", back);
+    window.addEventListener("pageshow", back);
     const tap = (event: Event) => {
       const half =
         event.target instanceof Element
@@ -379,6 +390,8 @@ export function MoneyCoins({
       seen.disconnect();
       sizes.disconnect();
       theme.disconnect();
+      document.removeEventListener("visibilitychange", back);
+      window.removeEventListener("pageshow", back);
       card.removeEventListener("click", tap);
       canvas.removeEventListener("webglcontextlost", lost);
       end();

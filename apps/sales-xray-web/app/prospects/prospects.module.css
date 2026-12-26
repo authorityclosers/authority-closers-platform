@@ -230,6 +230,16 @@
   cursor: pointer;
 }
 
+/* A long second line takes more lines, never the next column. */
+.companyOpen > * {
+  max-width: 100%;
+}
+
+.companyOpen .prospectSub {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 .companyOpen:focus-visible {
   outline: 2px solid var(--lx-teal);
   outline-offset: 4px;

@@ -130,3 +130,18 @@ it("never shows on a phone", () => {
     /@media \(min-width: 900px\) \{\s*\.hello \{\s*display: flex;/,
   );
 });
+
+it("greets without the name when the profile doesn't come, not grey for ever", async () => {
+  vi.useFakeTimers();
+  try {
+    await mount();
+    expect(host.querySelector('[class*="placeholder"]')).not.toBeNull();
+    await act(async () => vi.advanceTimersByTime(8_000));
+    expect(host.querySelector('[class*="placeholder"]')).toBeNull();
+    expect(host.querySelector("p")?.textContent).toMatch(
+      /^Good (morning|afternoon|evening)$/,
+    );
+  } finally {
+    vi.useRealTimers();
+  }
+});

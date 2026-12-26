@@ -17,6 +17,7 @@ import { EarlierWords } from "../chats/earlier-words";
 import { OtherDraft } from "../chats/other-draft";
 import { saidNow } from "../chats/said";
 import { OptInBox, TemplateBox } from "../chats/template-composer";
+import { WayOn } from "../chats/way-on";
 import { Badge, Button } from "../ui/kit";
 import { AiHelp, useLeadAi } from "./ai-replies";
 import { ago, heldByLimits, LeadsError } from "./leads-client";
@@ -165,7 +166,9 @@ export function WhatsAppThread({
       setChat(next);
       const last = next.messages[next.messages.length - 1];
       const refused = last?.direction === "out" && last.status === "failed";
-      if (refused) setNote(last.error ?? "WhatsApp didn't take it.");
+      // Why, and what to do about it, stand in the way on where there is one.
+      if (refused && !next.way)
+        setNote(last.error ?? "WhatsApp didn't take it.");
       onChanged?.();
       return !refused;
     } catch (reason) {
@@ -294,24 +297,36 @@ export function WhatsAppThread({
               </Button>
             </div>
           ) : chat.optedIn ? (
-            <SendGuard
-              leadId={leadId}
-              name={name}
-              guard={guard}
-              manager={manager}
-              onPassed={reload}
-            >
-              <TemplateBox
-                detail={fromWhatsApp(chat)}
-                to={{ channel: "whatsapp", leadId, accountId: null }}
-                leadName={name === "this lead" ? null : name}
-                manages={manager}
-                busy={busy}
-                onSend={({ name: template, ...rest }) =>
-                  run(() => sendOnce({ template, ...rest }))
-                }
-              />
-            </SendGuard>
+            <>
+              {chat.way ? (
+                <WayOn
+                  way={chat.way}
+                  name={name === "this lead" ? null : name}
+                  manages={manager}
+                />
+              ) : null}
+              {!chat.way ||
+              (chat.way.key === "write_first" && chat.templates.length) ? (
+                <SendGuard
+                  leadId={leadId}
+                  name={name}
+                  guard={guard}
+                  manager={manager}
+                  onPassed={reload}
+                >
+                  <TemplateBox
+                    detail={fromWhatsApp(chat)}
+                    to={{ channel: "whatsapp", leadId, accountId: null }}
+                    leadName={name === "this lead" ? null : name}
+                    manages={manager}
+                    busy={busy}
+                    onSend={({ name: template, ...rest }) =>
+                      run(() => sendOnce({ template, ...rest }))
+                    }
+                  />
+                </SendGuard>
+              ) : null}
+            </>
           ) : (
             <OptInBox stopped={false} onSave={agreed} />
           )}

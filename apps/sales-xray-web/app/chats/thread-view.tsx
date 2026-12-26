@@ -673,6 +673,8 @@ export function ThreadView({
           }
         : {};
     if (message.direction !== "out") return {};
+    // The way on stands where the box was: not a second time under it.
+    if (detail?.way?.messageId === message.id && !message.again) return {};
     const free = !thread.binned && !detail?.held && !detail?.stopped;
     const unreachable = noWhatsApp(message.error);
     const callLink =

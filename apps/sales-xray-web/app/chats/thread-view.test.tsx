@@ -455,6 +455,35 @@ it("says why a message didn't go and sends the same words again", async () => {
   ).toMatchObject({ text: "See you on Saturday at 11", accountId: ACCOUNT });
 });
 
+it("puts no second button under a message its way on is about", async () => {
+  const failed = (again: boolean) => ({
+    ...whatsapp,
+    messages: [
+      {
+        id: "w9",
+        direction: "out",
+        kind: "template",
+        template: "welcome",
+        text: "Hi Asha",
+        status: "failed",
+        error: "This number isn't on WhatsApp.",
+        again,
+        at: ago(1),
+      },
+    ],
+    way: { key: "call", messageId: "w9" },
+  });
+  whatsapp = failed(false);
+  await act(async () => root.render(view("whatsapp")));
+  await settle();
+  expect(host.textContent).toContain("This number isn’t on WhatsApp");
+  expect(
+    [...host.querySelectorAll("button, a")].filter((node) =>
+      /^(Call|Send again)$/.test(node.textContent ?? ""),
+    ),
+  ).toHaveLength(1);
+});
+
 it("reports the newest message on screen as read", async () => {
   const seen = vi.fn();
   await act(async () => root.render(view("messenger", seen)));

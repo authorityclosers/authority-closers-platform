@@ -7,9 +7,9 @@
  */
 import { useSyncExternalStore, type MouseEvent } from "react";
 
-/** "wait" until the Work queue is read; null where there is none, or it didn't
- *  load. */
-export type QueueOverdue = number | "wait" | null;
+/** "wait" until the Work queue is read; "failed" when it didn't load, so
+ *  nothing above it may say that all is done; null where there is none. */
+export type QueueOverdue = number | "wait" | "failed" | null;
 
 let count: QueueOverdue = null;
 const listeners = new Set<() => void>();
@@ -20,6 +20,19 @@ export function tellQueueOverdue(next: QueueOverdue) {
   count = next;
   listeners.forEach((listener) => listener());
 }
+
+let readAgain: (() => void) | null = null;
+
+/** How the Work queue is read again; for as long as it is on the page. */
+export function onRetryQueue(read: () => void) {
+  readAgain = read;
+  return () => {
+    if (readAgain === read) readAgain = null;
+  };
+}
+
+/** Try again, asked by a part above it. */
+export const retryQueue = () => readAgain?.();
 
 const subscribe = (listener: () => void) => {
   listeners.add(listener);

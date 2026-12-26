@@ -5,7 +5,9 @@
   study, day 5 "shall we talk?"), each an approved template, with a file when the template
   has a file header. A lead joins when they arrive (``trigger`` "new_lead": leads arriving
   one by one, never a file or sheet import) or when they move into a stage ("stage").
-  It stops for that lead when they reply, move stage, say STOP or leave Lead Desk.
+  It stops for that lead when they reply, move stage, say STOP or leave Lead Desk. Whoever
+  wrote first needs no hello: a new-lead sequence doesn't start for them, and a stage's step
+  goes as plain words while their 24 hours are open, never as a template.
 - A **broadcast** is one approved template to a chosen list (stages, sources, owners or
   named leads), at a set time and pace. Only people with a recorded yes to WhatsApp get it
   (a lead form's yes, a message from them, or the seller's record), never a recorded no; the
@@ -48,6 +50,7 @@ from ac_platform.lead_desk.models import (
     LeadWhatsAppMedia,
     LeadWhatsAppMessage,
     LeadWhatsAppNumber,
+    LeadWhatsAppTemplate,
 )
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer
 from ac_platform.lead_desk.whatsapp import budget, cloud, counts, inbox
@@ -523,6 +526,27 @@ async def enrol(db: AsyncSession, *, now: datetime) -> int:
     return joined
 
 
+def _trigger(campaign: LeadWhatsAppCampaign) -> str:
+    return str(((campaign.audience or {}).get("trigger") or {}).get("on") or "new_lead")
+
+
+async def _open(
+    db: AsyncSession, lead: Lead, now: datetime, number: LeadWhatsAppNumber | None = None
+) -> bool:
+    """They wrote in the last 24 hours (to this number): no template goes to them."""
+    return cloud.window_open(await inbox._last_inbound(db, lead, number), now)
+
+
+def _plain(template: LeadWhatsAppTemplate | None, values: list[str]) -> str | None:
+    """A step's template as plain words; None for one with a file or answers to tap."""
+    if template is None:
+        return None
+    kinds = {str(part.get("type")).upper() for part in template.components}
+    if "BUTTONS" in kinds or cloud.media_header(template.components) is not None:
+        return None
+    return cloud.fill(cloud.template_text(template.components), values)
+
+
 async def _replied_since(db: AsyncSession, lead: Lead, since: datetime) -> bool:
     wa = cloud.wa_id(lead.phone)
     found = await db.scalar(
@@ -717,6 +741,30 @@ async def _send_one(
             row.status, row.reason, row.next_at = "skipped", OUTREACH_LIMIT, None
         return "stopped"
 
+    values = fill_values(step.get("values") or [], lead, business)
+    words: str | None = None
+    if campaign.kind == "sequence":
+        template = next(
+            (
+                each
+                for each in await inbox.approved_templates(db, number)
+                if (each.name, each.language) == (step["template"], step["language"])
+            ),
+            None,
+        )
+        wait = None
+        if await _open(db, lead, now):
+            if await _open(db, lead, now, number):
+                words = _plain(template, values)
+            if words is None:
+                wait = cloud.window_closes(await inbox._last_inbound(db, lead))
+        elif template is not None and template.category == "MARKETING":
+            # WhatsApp asks to wait before another offer to somebody it kept one from.
+            wait = await inbox.offers_wait(db, lead)
+        if words is None and wait is not None and wait > now:
+            row.next_at = wait
+            return "stopped"
+
     async def on_its_way(message: LeadWhatsAppMessage) -> None:
         row.reason, row.next_at, row.last_message_id = SENDING, now + inbox.IN_FLIGHT, message.id
         await db.commit()
@@ -729,12 +777,12 @@ async def _send_one(
             lead.id,
             command_id=uuid5(row.id, f"step-{row.step}"),
             number_id=number.id,
-            body=None,
-            template=step["template"],
-            language=step["language"],
-            values=fill_values(step.get("values") or [], lead, business),
+            body=words,
+            template=step["template"] if words is None else None,
+            language=step["language"] if words is None else None,
+            values=values if words is None else [],
             auto="drip" if campaign.kind == "sequence" else "broadcast",
-            media_id=UUID(step["media_id"]) if step.get("media_id") else None,
+            media_id=UUID(step["media_id"]) if step.get("media_id") and words is None else None,
             store=store,
             campaign_id=campaign.id,
             campaign_step=row.step,
@@ -742,6 +790,12 @@ async def _send_one(
         )
     except budget.LimitReached:
         await _pause_for_limit(db, campaign_id, now)
+        return None
+    except inbox.WroteFirst:
+        # They wrote in that very moment: the next look decides anew.
+        await db.refresh(row, with_for_update=True)
+        if row.status == "waiting":
+            row.reason, row.next_at, row.last_message_id = None, now, None
         return None
     except DeskError as error:
         row.status, row.reason, row.next_at = "failed", "refused", None
@@ -780,6 +834,8 @@ async def _stop_reason(
         if lead.stage != row.stage_at_start:
             return "stage"
         if await _replied_since(db, lead, row.created_at):
+            return "replied"
+        if _trigger(campaign) != "stage" and await _open(db, lead, now):
             return "replied"
         if not (campaign.audience or {}).get("agreed_at"):
             agreed, _ = await inbox.opt_in_state(db, lead, rules)

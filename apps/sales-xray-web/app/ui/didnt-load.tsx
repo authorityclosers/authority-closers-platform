@@ -15,19 +15,22 @@ import styles from "./didnt-load.module.css";
 
 export const LOAD_DEADLINE_MS = 8_000;
 
-/** True once `loading` has stayed true for 8 s; false again as soon as it stops. */
+/** True once `loading` has stayed true for 8 s; false again as soon as it stops,
+ *  or as another `attempt` starts (Try again pressed while the first still
+ *  hangs: without it the press showed nothing). */
 export function useLoadDeadline(
   loading: boolean,
   ms: number = LOAD_DEADLINE_MS,
+  attempt = 0,
 ): boolean {
-  const [late, setLate] = useState(false);
-  if (!loading && late) setLate(false);
+  const [late, setLate] = useState<number | null>(null);
+  if (!loading && late !== null) setLate(null);
   useEffect(() => {
     if (!loading) return;
-    const timer = window.setTimeout(() => setLate(true), ms);
+    const timer = window.setTimeout(() => setLate(attempt), ms);
     return () => window.clearTimeout(timer);
-  }, [loading, ms]);
-  return loading && late;
+  }, [loading, ms, attempt]);
+  return loading && late === attempt;
 }
 
 export function DidntLoad({

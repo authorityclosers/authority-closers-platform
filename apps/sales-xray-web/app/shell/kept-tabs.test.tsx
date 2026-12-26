@@ -156,6 +156,24 @@ it("returns to the filter a tab was left on, and opens a link's own list anew", 
   await app.unmount();
 });
 
+it("opens the person's own list, not the one a tile opened, from the tab; Back returns to the tile's", async () => {
+  const app = await mount("/dashboard");
+  await app.go("/leads?due=late");
+  await app.tap();
+  const visit = document.createElement("i");
+  visit.setAttribute("data-tab-visit", "");
+  app.slot().querySelector("[data-kept-tab]")?.append(visit);
+  await app.go("/analysis/calls/22222222-2222-4222-8222-222222222222");
+  // Back, to the list as it was left.
+  await app.go("/leads?due=late");
+  expect(app.text()).toBe("/leads?due=late 1");
+  await app.go("/growth");
+  expect(placeReady("/leads")).toBe(false);
+  await app.go("/leads");
+  expect(app.text()).toBe("/leads? 0");
+  await app.unmount();
+});
+
 it("gives the phone apps' addresses back with their closing slash", async () => {
   const app = await mount("/dashboard/");
   await app.go("/leads/");

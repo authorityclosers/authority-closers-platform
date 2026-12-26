@@ -1,6 +1,6 @@
 import { act, type AnchorHTMLAttributes, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/link", () => ({
   default: ({
@@ -17,7 +17,8 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { resetHomeReads } from "./home-load";
+import { resetHomeReads, retryHome } from "./home-load";
+import { MeDesk } from "./me-desk";
 import type { HomeDesk, HomeSide } from "./my-day-client";
 import { SalesHome } from "./sales-home";
 import {
@@ -177,6 +178,7 @@ let root: Root;
 let host: HTMLDivElement;
 let calls: { path: string; method: string; body?: string }[];
 let doneFails = false;
+let deskFails = false;
 let noNextLead = false;
 let emptyToday = false;
 let lateBrochure = false;
@@ -187,6 +189,7 @@ let stillDue = 0;
 let lateQueue = false;
 /** What the Work queue's own read says is overdue; null: it doesn't load. */
 let queueOverdue: number | null = null;
+let queueHangs = false;
 let lateOwn = false;
 
 function answer(sides: {
@@ -203,6 +206,8 @@ function answer(sides: {
         method: init?.method ?? "GET",
         body: typeof init?.body === "string" ? init.body : undefined,
       });
+      if (path === "/v1/lead-desk" && deskFails)
+        return new Response("{}", { status: 503 });
       if (path === "/v1/lead-desk")
         return Response.json(
           noFollowUps
@@ -232,6 +237,8 @@ function answer(sides: {
               }
             : desk,
         );
+      if (path === "/v1/lead-desk/work-queue" && queueHangs)
+        return new Promise<Response>(() => {});
       if (path === "/v1/lead-desk/work-queue" && queueOverdue !== null)
         return Response.json({
           fresh: [],
@@ -352,12 +359,15 @@ beforeEach(() => {
   window.localStorage.clear();
   resetHomeReads();
   doneFails = false;
+  deskFails = false;
+  noNextLead = false;
   emptyToday = false;
   lateBrochure = false;
   noFollowUps = false;
   stillDue = 0;
   lateQueue = false;
   queueOverdue = null;
+  queueHangs = false;
   lateOwn = false;
 });
 afterEach(async () => {
@@ -381,7 +391,7 @@ it("is the owner's Smart lists Home: the work in five blocks, each opening its e
   ]);
   // The four cards, Inbound: the side's own three and the shared tasks.
   expect(card("new")?.getAttribute("href")).toBe(
-    "/leads?view=to_call&step=new",
+    "/leads?view=to_call&step=new&side=inbound",
   );
   // One caption under the number (Dipak's picture, 2 Nov 2026); the number as
   // H5 writes it, beside a coloured icon (owner's pick, 10 Nov 2026).
@@ -389,12 +399,12 @@ it("is the owner's Smart lists Home: the work in five blocks, each opening its e
   expect(card("new")?.querySelector("[data-icon] svg")).not.toBeNull();
   expect(card("new")?.getAttribute("data-tone")).toBe("teal");
   expect(card("open")?.getAttribute("href")).toBe(
-    "/leads?view=all&step=open_leads",
+    "/leads?view=all&step=open_leads&side=inbound",
   );
   // A caption short enough to fit whole on one line at 360 (ux-audit).
   expect(card("open")?.textContent).toMatch(/^Open leads\d*Needs discussion$/);
   expect(card("follow_ups")?.getAttribute("href")).toBe(
-    "/leads?view=follow_ups&when=today",
+    "/leads?view=follow_ups&when=today&side=inbound",
   );
   expect(card("follow_ups")?.textContent).toBe("Follow-ups7Due today");
   // Tasks: the Tasks page's Today, the non-calling work (Dipak's handoff;
@@ -423,7 +433,7 @@ it("is the owner's Smart lists Home: the work in five blocks, each opening its e
     (link) => link.textContent === "Call now",
   );
   // To Call by name: a bare /leads opens the person's last view (31 Oct).
-  expect(call?.getAttribute("href")).toBe("/leads?view=to_call");
+  expect(call?.getAttribute("href")).toBe("/leads?view=to_call&side=inbound");
   // Today's list: today's tasks and today's follow-ups in one list by time,
   // five at most (H5); each says its kind (H4); a past follow-up is Late, its
   // time in red (H1), and its phone opens the list it sits in (bug report #92).
@@ -453,7 +463,7 @@ it("is the owner's Smart lists Home: the work in five blocks, each opening its e
     followRow
       ?.querySelector('a[aria-label="Call Neha Example"]')
       ?.getAttribute("href"),
-  ).toBe("/leads?view=follow_ups&when=today");
+  ).toBe("/leads?view=follow_ups&when=today&side=inbound");
   // Upcoming follow-ups and Recent calls left Me with the pick.
   expect(host.querySelector('[aria-labelledby="follow-ups-title"]')).toBeNull();
   expect(host.querySelector('[aria-labelledby="recent-title"]')).toBeNull();
@@ -513,7 +523,9 @@ it("switches to Cold at once, with no second read", async () => {
   const alert = Array.from(host.querySelectorAll("a")).find((link) =>
     link.getAttribute("aria-label")?.startsWith("8 new inbound leads waiting"),
   );
-  expect(alert?.getAttribute("href")).toBe("/leads?view=to_call&step=new");
+  expect(alert?.getAttribute("href")).toBe(
+    "/leads?view=to_call&step=new&side=inbound",
+  );
 });
 
 it("hides the selector from someone with one lead type", async () => {
@@ -617,6 +629,7 @@ it("brings a task from Tasks' Overdue into Today's list, Late, and ticks it done
 it("offers a next call only when a lead is waiting for one", async () => {
   emptyToday = true;
   noFollowUps = true;
+  queueOverdue = 0;
   noNextLead = true;
   answer({ inbound: { leads: 40 }, cold: { imported: 0 } });
   await mount();
@@ -628,6 +641,7 @@ it("offers a next call only when a lead is waiting for one", async () => {
 it("says All clear with the next call when nothing is left, and no helper lines", async () => {
   emptyToday = true;
   noFollowUps = true;
+  queueOverdue = 0;
   answer({ inbound: { leads: 40 }, cold: { imported: 0 } });
   await mount();
   const block = tasksBlock();
@@ -666,7 +680,7 @@ it("never says All clear while a follow-up of an earlier day is open", async () 
     "a[href*='when=overdue']",
   );
   expect(open?.getAttribute("href")).toBe(
-    "/leads?view=follow_ups&when=overdue",
+    "/leads?view=follow_ups&when=overdue&side=inbound",
   );
   expect(open?.getAttribute("aria-label")).toBe("Open overdue follow-ups");
 });
@@ -1049,7 +1063,7 @@ it("leads on to the other lead type when one is done, and says all caught up onl
     ),
   );
   expect(host.textContent).toContain("You're all caught up");
-  expect(host.querySelector('a[href="/leads"]')).not.toBeNull();
+  expect(host.querySelector('a[href="/leads?side=inbound"]')).not.toBeNull();
 });
 
 // 22 Dec 2026, a slow line: Add task is there before the day's tasks are.
@@ -1095,4 +1109,102 @@ it("says a lead's name once in a follow-up", () => {
   expect(followWhy("Meeting with Asha Rao", "Asha Rao")).toBe(
     "Meeting with Asha Rao",
   );
+});
+
+// 26 Dec 2026: on a bad network a seller read "You're all caught up" and
+// "All clear" though his leads had not loaded, and stopped calling.
+describe("leads that didn't load are never all done", () => {
+  const nextCard = () =>
+    host.querySelector("#next-title")?.closest("section")?.textContent;
+  const settle = async () => {
+    for (let step = 0; step < 4; step += 1)
+      await act(async () => Promise.resolve());
+  };
+  beforeEach(() => {
+    emptyToday = true;
+    noFollowUps = true;
+    noNextLead = true;
+    answer({ inbound: { leads: 40 }, cold: { imported: 0 } });
+  });
+
+  it("says so while the Work queue doesn't load, and Try again reads it", async () => {
+    await mount();
+    expect(nextCard()).toContain("Leads didn't load");
+    expect(tasksBlock()?.textContent).toContain("Follow-ups didn't load.");
+    expect(host.textContent).not.toContain("caught up");
+    expect(host.textContent).not.toContain("All clear");
+
+    queueOverdue = 0;
+    await act(async () =>
+      host
+        .querySelector<HTMLButtonElement>(
+          '[data-sx-feature="home_next_call_retry"]',
+        )!
+        .click(),
+    );
+    await settle();
+    expect(nextCard()).toContain("You're all caught up");
+    expect(tasksBlock()?.textContent).toContain("All clear");
+  });
+
+  it("says nothing is done while the Work queue is on its way", async () => {
+    queueHangs = true;
+    await mount();
+    expect(nextCard()).toBe("Next action");
+    expect(host.textContent).not.toContain("caught up");
+    expect(host.textContent).not.toContain("All clear");
+  });
+
+  it("keeps the way to the other lead type, where someone waits", async () => {
+    answer({ inbound: { leads: 40 }, cold: { imported: 30 } });
+    await mount();
+    expect(nextCard()).toContain("Leads didn't load");
+    const other = [
+      ...host.querySelectorAll<HTMLButtonElement>(
+        '[data-sx-feature="home_seller_next_side"]',
+      ),
+    ];
+    expect(other.map((button) => button.textContent)).toEqual(["Go to Cold"]);
+    await act(async () => other[0].click());
+    expect(nextCard()).not.toContain("didn't load");
+  });
+
+  it("says so when only what Home showed before is left", async () => {
+    queueOverdue = 0;
+    await mount();
+    expect(nextCard()).toContain("You're all caught up");
+    deskFails = true;
+    await act(async () => retryHome());
+    await settle();
+    expect(nextCard()).toContain("Leads didn't load");
+    expect(tasksBlock()?.textContent).toContain("Follow-ups didn't load.");
+    expect(host.textContent).not.toContain("caught up");
+  });
+
+  it("says so on a computer, not Loading for ever and not Nothing here", async () => {
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    const inbox = (desk: HomeDesk | null) => (
+      <MeDesk
+        desk={desk}
+        failed
+        side="inbound"
+        onSide={() => {}}
+        access={{ inbound: true, cold: false }}
+      />
+    );
+    const words = () =>
+      host.querySelector("#me-inbox-panel")?.textContent ?? "";
+    await act(async () => root.render(inbox(null)));
+    expect(words()).toContain("Your leads didn't load.");
+    expect(words()).not.toContain("Loading");
+    await act(async () =>
+      root.render(
+        inbox({ ...desk, queue: [], sides: null } as unknown as HomeDesk),
+      ),
+    );
+    expect(words()).toContain("Your leads didn't load.");
+    expect(words()).not.toContain("Nothing here");
+  });
 });

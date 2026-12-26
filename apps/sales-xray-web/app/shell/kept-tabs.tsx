@@ -14,7 +14,9 @@
  * - The same address, or the tab's own link: the tab as it was left. Any
  *   other address (a tile that opens a filtered list, a link with a lead)
  *   opens the page anew, so what the link asked for is what you see.
- * - The address the tab was left on returns with it.
+ * - The address the tab was left on returns with it. Not a list that a link or
+ *   a tile opened there (data-tab-visit): Back returns to it, and the tab's own
+ *   link opens the person's own list.
  * - A tab left with a sheet open, with a part that failed, or with a lead
  *   open over it for another tab, starts afresh: none is a place to come back
  *   to.
@@ -58,6 +60,8 @@ export type KeptSlot = {
   url: string;
   /** The page the app was opened on. */
   first?: boolean;
+  /** Left on what a link opened, not on the person's own list. */
+  visit?: boolean;
 };
 
 export type KeptState = {
@@ -91,7 +95,10 @@ export function nextKept(
   to: { pathname: string | null; url: string; owner: string | null },
   /** The shown tab as it is being left: its own address, where the page
    *  changed it by itself, and whether it can come back as it is. */
-  left: { url: string | null; whole: boolean } = { url: null, whole: true },
+  left: { url: string | null; whole: boolean; visit?: boolean } = {
+    url: null,
+    whole: true,
+  },
 ): KeptState {
   const moved = to.pathname !== state.pathname;
   const mine =
@@ -103,7 +110,10 @@ export function nextKept(
     : mine.flatMap((slot) => {
         if (slot.id !== state.showing) return [slot];
         if (!left.whole) return [];
-        return [left.url === null ? slot : { ...slot, url: left.url }];
+        const now = left.url === null ? slot : { ...slot, url: left.url };
+        return [
+          !!now.visit === !!left.visit ? now : { ...now, visit: left.visit },
+        ];
       });
   const at = { pathname: to.pathname, url: to.url, owner: to.owner };
   // The page changed its own address (a filter, a lead opened over it).
@@ -127,7 +137,8 @@ export function nextKept(
   const known = others.find((slot) => slot.place === place);
   if (
     known &&
-    (known.url === to.url || (to.url === place && keepsAddress(known.url)))
+    (known.url === to.url ||
+      (to.url === place && keepsAddress(known.url) && !known.visit))
   )
     return { ...state, ...at, slots: others, showing: known.id };
   const id = state.count + 1;
@@ -157,6 +168,7 @@ const leaving = (id: number | null) => {
   return {
     url: id === null ? null : (addresses.get(id) ?? null),
     whole: box === null || (!!box && !box.querySelector(AFRESH)),
+    visit: !!box?.querySelector("[data-tab-visit]"),
   };
 };
 
@@ -230,7 +242,9 @@ export function KeptTabs({
   const { slots, showing } = now;
   useEffect(() => {
     setKeptTabs(
-      slots.filter((kept) => keepsAddress(kept.url)).map((kept) => kept.place),
+      slots
+        .filter((kept) => keepsAddress(kept.url) && !kept.visit)
+        .map((kept) => kept.place),
     );
   }, [slots]);
   useEffect(() => () => setKeptTabs([]), []);

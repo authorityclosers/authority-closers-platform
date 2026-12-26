@@ -12,6 +12,7 @@ export function safeNextPath(search: string): string {
     if (
       next?.startsWith("/") &&
       url.origin === window.location.origin &&
+      !url.pathname.startsWith("//") &&
       !url.pathname.startsWith("/login")
     )
       return `${url.pathname}${url.search}${url.hash}`;

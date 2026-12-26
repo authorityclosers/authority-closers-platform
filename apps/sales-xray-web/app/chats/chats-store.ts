@@ -19,7 +19,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { LeadsError } from "../leads/leads-client";
 import { afterFirstPaint } from "../shell/after-first-paint";
 import { onWorkspaceChange, workspaceGeneration } from "../workspace-change";
-import { readChats, type ChatList } from "./chats-client";
+import { readChats, type ChatList, type ChatThread } from "./chats-client";
 import { watchList } from "./live";
 
 export const PAGE_EVERY_MS = 15 * 1000;
@@ -100,10 +100,32 @@ const FURTHER = [90, 365];
 /** Whether the list can look further back than it does. */
 export const canLookBack = () => days !== FURTHER.at(-1);
 
-/** Chats from before the last month too. */
-export function lookBack(): Promise<void> {
-  days = FURTHER.find((step) => step > (days ?? 30)) ?? days;
-  return refreshChats({ force: true });
+/** What a look further back came to. */
+export type Older = "more" | "none" | "failed";
+
+/** Chats from before the last month too: further back until some show, or
+ *  there are none. `shows`: how many of a list are on screen, so ones the
+ *  filter hides are not taken for an answer. */
+export async function lookBack(
+  shows = (threads: ChatThread[]) => threads.length,
+): Promise<Older> {
+  const asked = workspaceGeneration();
+  const count = () => shows(state.list?.threads ?? []);
+  const had = count();
+  while (canLookBack()) {
+    const from = days;
+    days = FURTHER.find((step) => step > (days ?? 30));
+    // A read on its way asked for the shorter list.
+    if (inflight) await inflight;
+    await refreshChats({ force: true });
+    if (asked !== workspaceGeneration()) return "more";
+    if (state.error) {
+      days = from;
+      return "failed";
+    }
+    if (count() > had) return "more";
+  }
+  return "none";
 }
 
 // The workspace changed in place: the list was the old workspace's.
