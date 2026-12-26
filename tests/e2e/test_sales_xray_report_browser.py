@@ -393,6 +393,12 @@ def _exercise_browser(backend: BrowserBackend, evidence: Path) -> None:
         page.on("response", record)
         try:
             page.goto(backend.origin, wait_until="networkidle")
+            # Signed out, the app is one sign-in page (26 Dec 2026). A call may
+            # still be chosen first, at its own address.
+            expect(
+                page.get_by_role("heading", name="Sign in or create your account", exact=True)
+            ).to_be_visible()
+            page.goto(f"{backend.origin}/analysis/new/", wait_until="networkidle")
             proof["initial_headings"] = page.get_by_role("heading").all_text_contents()
             expect(page.get_by_role("link", name="Sign in with AC")).to_be_visible()
             expect(page.locator(".recording-history-item")).to_have_count(0)
@@ -410,7 +416,7 @@ def _exercise_browser(backend: BrowserBackend, evidence: Path) -> None:
                     }
                 ]
             )
-            page.reload(wait_until="networkidle")
+            page.goto(backend.origin, wait_until="networkidle")
             expect(page.get_by_role("heading", name="Saved calls")).to_be_visible()
             page.locator(".recording-history-item").filter(has_text="Open report").click()
             report = page.get_by_role("region", name="Sales call report")

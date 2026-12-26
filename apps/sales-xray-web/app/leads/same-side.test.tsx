@@ -32,6 +32,9 @@ import { forgetSideNumbers } from "./side-numbers";
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
+// The tests wait in real time, some of them several visits in a row.
+vi.setConfig({ testTimeout: 30_000 });
+
 const PERSON = "fictional-person";
 const SESSION = "fictional-session";
 const HOMES = "fictional-homes";
