@@ -17,6 +17,7 @@ from ac_platform.lead_desk.models import (
     LeadWhatsAppCampaignLead,
     LeadWhatsAppCampaignMessage,
     LeadWhatsAppMessage,
+    LeadWhatsAppTemplate,
 )
 from ac_platform.lead_desk.whatsapp import inbox
 from ac_platform.lead_desk.whatsapp.runner import whatsapp_pass
@@ -189,6 +190,28 @@ def test_the_first_message_goes_as_plain_words_to_who_wrote_before_it(
         assert sent["to"] == "919811100044" and "template" not in sent and "Asha" in sent["text"]
         assert await desk.greet() == 0
 
+        # What the template's buttons open goes with the words.
+        async with desk.setup.sessions() as db, db.begin():
+            for kept in await db.scalars(select(LeadWhatsAppTemplate)):
+                if kept.name == "welcome_lead":
+                    kept.components = [
+                        *kept.components,
+                        {
+                            "type": "BUTTONS",
+                            "buttons": [
+                                {
+                                    "type": "URL",
+                                    "text": "View brochure",
+                                    "url": "https://example.test/brochure",
+                                }
+                            ],
+                        },
+                    ]
+        await desk.lead("Meera Example", "+919811100046", record={QUESTION: "Yes"})
+        await _wrote(desk, "919811100046")
+        assert await desk.greet() == 1
+        assert FakeCloud.sent[-1]["text"].endswith("View brochure: https://example.test/brochure")
+
         # Where the AI answers by itself, its answer is the hello.
         async def on(*_: Any) -> bool:
             return True
@@ -196,7 +219,7 @@ def test_the_first_message_goes_as_plain_words_to_who_wrote_before_it(
         monkeypatch.setattr(inbox, "_ai_answers", on)
         await desk.lead("Ravi Example", "+919811100045", record={QUESTION: "Yes"})
         await _wrote(desk, "919811100045")
-        assert await desk.greet() == 0 and len(FakeCloud.sent) == 1
+        assert await desk.greet() == 0 and len(FakeCloud.sent) == 2
 
     _with_desk(postgres_harness, tmp_path, cfg, work)
 

@@ -435,6 +435,26 @@ it("the server draws the remembered side's rows, and the browser keeps them", as
   expect(host.querySelector("[data-lead-row]")).toBe(shown);
 });
 
+it("a first visit by an Inbound link, drawn by the server, is not remembered", async () => {
+  const linked = seed({
+    kept: { side: "inbound", view: "to_call" },
+    linked: true,
+  });
+  query = "side=inbound";
+  window.history.replaceState(null, "", "/leads?side=inbound");
+  const html = renderToString(page(linked));
+  expect(html).toContain("Fictional inbound");
+  host.innerHTML = html;
+  await act(async () => {
+    root = hydrateRoot(host, page(linked));
+  });
+  await wait();
+  expect(names()).toEqual(INBOUND);
+  // The numbers still decide what their own Leads opens on.
+  await visit();
+  expect(names()).toEqual(COLD);
+});
+
 it("says how many leads each side has, short on screen and exact aloud", async () => {
   sides = sidesOf(24, 7512);
   await visit();

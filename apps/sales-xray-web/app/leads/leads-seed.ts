@@ -19,6 +19,11 @@ export type ServerLeads = {
    */
   kept?: Opening | null;
   /**
+   * `kept` is the address's own list (a Home tile, a link), not what this
+   * person's Leads opens on: drawn the same, never remembered.
+   */
+  linked?: boolean;
+  /**
    * Inbound and Cold numbers for the same scope (GET /v1/lead-desk/sides).
    * The rows wait for them (side-numbers.ts), so without them the server
    * could only draw the page's outline. Only an answer without bell lines:

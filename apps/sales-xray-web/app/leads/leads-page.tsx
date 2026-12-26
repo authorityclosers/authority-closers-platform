@@ -1305,7 +1305,9 @@ export function LeadsRoute({
     kept: false,
   }));
   if (authenticated && hydrated && usual.person !== contextKey) {
-    const side = usualSide(contextKey) ?? serverSeed?.kept?.side ?? null;
+    // A link's side is shown (more.side) and never becomes the usual one.
+    const told = serverSeed?.linked ? null : serverSeed?.kept?.side;
+    const side = usualSide(contextKey) ?? told ?? null;
     setUsual({ person: contextKey, side, kept: !!side });
   }
   // Kept on this device: the page draws at once. Otherwise it waits a short

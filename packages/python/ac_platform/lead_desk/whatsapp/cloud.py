@@ -291,6 +291,29 @@ def fill(text: str, values: list[str]) -> str:
     return BLANK.sub(value, text)
 
 
+def template_words(components: list[Any], values: list[str]) -> str:
+    """A template as one plain message: its body, then what its buttons open or offer. Text
+    has no buttons, so a link and a number stand behind their words, and the answers to tap
+    stand in a line of their own, to be typed."""
+    lines = [fill(template_text(components), values)]
+    answers: list[str] = []
+    for component in components:
+        if not isinstance(component, Mapping) or str(component.get("type")).upper() != "BUTTONS":
+            continue
+        for button in component.get("buttons") or []:
+            if not isinstance(button, Mapping):
+                continue
+            words = str(button.get("text") or "").strip()
+            opens = str(button.get("url") or button.get("phone_number") or "").strip()
+            if opens:
+                lines.append(f"{words}: {opens}" if words else opens)
+            elif words:
+                answers.append(words)
+    if answers:
+        lines.append(" / ".join(answers))
+    return "\n\n".join(line for line in lines if line)
+
+
 def template_send(components: list[Any], values: list[str]) -> dict[str, Any]:
     """``send_template``'s values for this template, and what only some need besides: the
     names of named parts, and the title's own value."""

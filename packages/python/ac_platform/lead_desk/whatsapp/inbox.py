@@ -3381,7 +3381,7 @@ async def first_replies(
                     or not cloud.window_open(await _last_inbound(db, lead, row), now)
                 ):
                     continue
-                words = cloud.fill(cloud.template_text(chosen.components), values)
+                words = cloud.template_words(chosen.components, values)
             desk = LeadDesk(
                 db,
                 Viewer(
@@ -3393,6 +3393,8 @@ async def first_replies(
                 now=now,
             )
             file_id = files.pick(rule.get("media_rules"), lead, rule.get("media_id"))
+            if words and file_id and chosen is not None and len(words) > CAPTION_LIMIT:
+                words = cloud.fill(cloud.template_text(chosen.components), values)
             tried += 1
             try:
                 message = await send(

@@ -129,6 +129,7 @@ it("reads the side and view this person's Leads opens on, where the browser says
   const seed = await load();
   expect(seed).toMatchObject({
     kept: { side: "cold", view: "interested" },
+    linked: false,
     firstPage: { ask: { side: "cold", view: "interested" }, page },
   });
   const ask = { scope: "team", stage: "all", query: "" };
@@ -157,6 +158,7 @@ it("reads the side and view this person's Leads opens on, where the browser says
   answered("/v1/lead-desk/leads?scope=team&side=inbound&view=to_call");
   expect(await load({ side: "inbound" })).toMatchObject({
     kept: { side: "inbound", view: "to_call" },
+    linked: true,
     firstPage: { page },
   });
   // Another person's or company's says nothing here: no guess is drawn.

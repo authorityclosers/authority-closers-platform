@@ -591,3 +591,23 @@ def test_a_recording_goes_as_a_voice_note_and_a_sound_file_does_not() -> None:
 
     asyncio.run(go())
     assert [one["audio"] for one in seen] == [{"id": "77", "voice": True}, {"id": "77"}]
+
+
+def test_a_template_as_plain_words_keeps_what_its_buttons_open_and_offer() -> None:
+    body = {"type": "BODY", "text": "Hi {{1}}, here is our brochure."}
+    buttons = {
+        "type": "BUTTONS",
+        "buttons": [
+            {"type": "URL", "text": "View brochure", "url": "https://example.test/brochure"},
+            {"type": "PHONE_NUMBER", "text": "Call us", "phone_number": "+910000000000"},
+            {"type": "QUICK_REPLY", "text": "Yes"},
+            {"type": "QUICK_REPLY", "text": "Not now"},
+        ],
+    }
+    assert cloud.template_words([body], ["Asha"]) == "Hi Asha, here is our brochure."
+    assert cloud.template_words([body, buttons], ["Asha"]) == (
+        "Hi Asha, here is our brochure.\n\n"
+        "View brochure: https://example.test/brochure\n\n"
+        "Call us: +910000000000\n\n"
+        "Yes / Not now"
+    )

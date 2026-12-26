@@ -101,6 +101,7 @@ export async function serverLeads(
         ? { scope, page: withDisplayNames(page, NAMES), ask }
         : null,
     kept,
+    linked: params.side !== undefined,
     sides: numbers ? { scope, numbers } : null,
   };
 }
