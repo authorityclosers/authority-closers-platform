@@ -45,6 +45,7 @@ import {
 import {
   heroAct,
   type HeroData,
+  type HeroKey,
   type HeroPicture,
   type HeroPictureProps,
 } from "./hero-types";
@@ -57,9 +58,23 @@ const TURNS_PX = 7;
 
 export type ClosestWords = { head: string; more: string | null };
 
+/** Whose cards an arc has, and what it says over them. */
+export type People = {
+  key: HeroKey;
+  title: string;
+  /** For a screen reader: the arc's own name. */
+  label: string;
+  rows: (data: HeroData, most?: number) => readonly LeadRow[];
+  person: (row: LeadRow, now: Date) => ClosePerson;
+  words: (data: HeroData, people: number) => ClosestWords;
+  scene: HeroPicture["scene"];
+};
+
 /** The month's own two figures, said as sales; without them, who is here. */
 export function closestWords(data: HeroData, people: number): ClosestWords {
-  const { month, money } = data;
+  const { month, money, company } = data;
+  if (company?.leads === 1)
+    return { head: "Your first lead", more: "Close to buying" };
   const short = month?.target ? month.target - month.won : 0;
   if (month && short > 0 && month.salesToGo)
     return {
@@ -67,7 +82,7 @@ export function closestWords(data: HeroData, people: number): ClosestWords {
       more: `${inr(short)} to go in ${month.left} ${month.left === 1 ? "day" : "days"}`,
     };
   return {
-    head: `${people} close to buying`,
+    head: people === 1 ? "One is close to buying" : `${people} close to buying`,
     more: money?.coming.leads
       ? `About ${amount(money.coming.worth)} can still come`
       : null,
@@ -89,14 +104,19 @@ const spoken = (person: ClosePerson) =>
     .filter(Boolean)
     .join(", ");
 
-function Picture({ data, active, onAct, stage, live, tell }: HeroPictureProps) {
-  const rows = useMemo(
-    () => closestOf(data.near, new Date(data.now)),
-    [data.near, data.now],
-  );
+function PeopleArc({
+  of,
+  data,
+  active,
+  onAct,
+  stage,
+  live,
+  tell,
+}: HeroPictureProps & { of: People }) {
+  const rows = useMemo(() => of.rows(data), [of, data]);
   const people = useMemo(
-    () => rows.map((row) => personOf(row, new Date(data.now))),
-    [rows, data.now],
+    () => rows.map((row) => of.person(row, new Date(data.now))),
+    [of, rows, data.now],
   );
   const count = people.length;
   const [front, setFront] = useState(0);
@@ -313,7 +333,7 @@ function Picture({ data, active, onAct, stage, live, tell }: HeroPictureProps) {
   const person = people[Math.min(front, count - 1)];
   if (!person) return null;
   const lead: LeadRow = rows[Math.min(front, count - 1)];
-  const words = closestWords(data, count);
+  const words = of.words(data, count);
   const name = firstName(person.name);
   return (
     <div className={styles.closest} data-live={live ? "" : undefined}>
@@ -325,7 +345,7 @@ function Picture({ data, active, onAct, stage, live, tell }: HeroPictureProps) {
         ref={arc}
         className={styles.arc}
         role="group"
-        aria-label="People close to buying"
+        aria-label={of.label}
         data-hero-own={turns ? "" : undefined}
         data-turns={turns ? "" : undefined}
         onPointerDown={onDown}
@@ -347,7 +367,7 @@ function Picture({ data, active, onAct, stage, live, tell }: HeroPictureProps) {
               tabIndex={active && index === front ? 0 : -1}
               aria-label={spoken(one)}
               aria-current={index === front ? "true" : undefined}
-              {...heroAct("closest", index === front ? "open" : "turn")}
+              {...heroAct(of.key, index === front ? "open" : "turn")}
               onClick={() => {
                 if (!active) return;
                 if (index === front) onAct({ kind: "lead", lead: rows[index] });
@@ -365,7 +385,7 @@ function Picture({ data, active, onAct, stage, live, tell }: HeroPictureProps) {
         {person.reach ? (
           <>
             <HeroCall
-              {...heroAct("closest", "call")}
+              {...heroAct(of.key, "call")}
               tabIndex={active ? undefined : -1}
               aria-label={`Call ${person.name}`}
               onClick={() => onAct({ kind: "call", lead })}
@@ -373,7 +393,7 @@ function Picture({ data, active, onAct, stage, live, tell }: HeroPictureProps) {
               {name ? `Call ${name}` : "Call"}
             </HeroCall>
             <HeroWhatsApp
-              {...heroAct("closest", "whatsapp")}
+              {...heroAct(of.key, "whatsapp")}
               tabIndex={active ? undefined : -1}
               aria-label={`WhatsApp ${person.name}`}
               title="WhatsApp"
@@ -382,7 +402,7 @@ function Picture({ data, active, onAct, stage, live, tell }: HeroPictureProps) {
           </>
         ) : (
           <HeroCall
-            {...heroAct("closest", "open")}
+            {...heroAct(of.key, "open")}
             phone={false}
             tabIndex={active ? undefined : -1}
             onClick={() => onAct({ kind: "lead", lead })}
@@ -395,12 +415,22 @@ function Picture({ data, active, onAct, stage, live, tell }: HeroPictureProps) {
   );
 }
 
-export const closestPicture: HeroPicture = {
+export const peoplePicture = (of: People): HeroPicture => ({
+  key: of.key,
+  title: of.title,
+  has: (data) => of.rows(data, 1).length > 0,
+  Picture: (props) => <PeopleArc of={of} {...props} />,
+  scene: of.scene,
+});
+
+export const closestPicture = peoplePicture({
   key: "closest",
   title: "Closest to buying",
-  has: (data) => closestOf(data.near, new Date(data.now), 1).length > 0,
-  Picture,
+  label: "People close to buying",
+  rows: (data, most) => closestOf(data.near, new Date(data.now), most),
+  person: personOf,
+  words: closestWords,
   scene: () => import("./hero-closest-scene"),
-};
+});
 
 export default closestPicture;

@@ -1,0 +1,409 @@
+/* What the AI knows: rows on the lead's page, one line to put right, and in
+   Settings what it may use. */
+
+.known {
+  display: grid;
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.facts,
+.said ul,
+.said,
+.sources {
+  display: grid;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.facts button,
+.rest > div {
+  display: grid;
+  width: 100%;
+  grid-template-columns: clamp(88px, 6.4em, 104px) minmax(0, 1fr) 18px;
+  gap: 12px;
+  font-size: var(--sx-text-sm);
+  text-align: left;
+}
+
+.facts button {
+  min-height: 56px;
+  align-items: center;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: var(--sx-ink);
+  font-family: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.facts button:active {
+  opacity: 0.7;
+}
+
+.facts button:focus-visible {
+  border-radius: 8px;
+  outline: 2px solid var(--sx-accent);
+  outline-offset: 2px;
+}
+
+.facts li + li,
+.facts + .rest > :first-child {
+  border-top: 0.5px solid var(--sx-hairline);
+}
+
+.facts svg {
+  color: var(--sx-muted);
+  justify-self: end;
+}
+
+.label,
+.rest dt {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.value {
+  display: grid;
+  min-width: 0;
+}
+
+.value strong,
+.rest dd {
+  min-width: 0;
+  margin: 0;
+  font-size: var(--sx-text-sm);
+  font-weight: 500;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.value small,
+.rest small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  font-weight: 400;
+  line-height: var(--sx-leading-16);
+  overflow-wrap: anywhere;
+}
+
+.value small[data-open] {
+  color: var(--sx-ink);
+  font-weight: 500;
+}
+
+.rest {
+  display: grid;
+  margin: 0;
+}
+
+.rest > div {
+  align-items: baseline;
+  padding: 8px 0;
+}
+
+.rest dd {
+  grid-column: 2 / -1;
+}
+
+.rest dd > span,
+.rest small {
+  display: block;
+}
+
+/* Large text on a small phone: the value has the whole line under its name. */
+@container (max-width: 17rem) {
+  .facts button {
+    grid-template-columns: minmax(0, 1fr) 18px;
+    row-gap: 0;
+  }
+
+  .value {
+    grid-row: 2;
+  }
+
+  .facts svg {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+
+  .rest > div {
+    display: block;
+  }
+}
+
+/* ---------- One line, put right or deleted ---------- */
+.change {
+  display: grid;
+  gap: 12px;
+}
+
+.change blockquote {
+  padding: 14px 16px;
+  margin: 0 0 4px;
+  border-radius: 18px;
+  background: var(--sx-fill-soft, var(--sx-sunken));
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  line-height: var(--sx-leading-24);
+  overflow-wrap: anywhere;
+}
+
+.change footer {
+  margin-top: 4px;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+}
+
+.picks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+
+.picks legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-size: var(--sx-text-sm);
+  font-weight: 500;
+  line-height: var(--sx-leading-20);
+}
+
+.picks button {
+  min-height: 48px;
+  padding: 8px 14px;
+  border: 1px solid var(--sx-line);
+  border-radius: 16px;
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font-family: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 500;
+  line-height: var(--sx-leading-24);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.picks button[aria-pressed="true"] {
+  border-color: var(--sx-accent);
+  box-shadow: inset 0 0 0 1px var(--sx-accent);
+}
+
+.picks button:focus-visible {
+  outline: 2px solid var(--sx-accent);
+  outline-offset: 2px;
+}
+
+.change label {
+  display: grid;
+  gap: 8px;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.change input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  min-height: 52px;
+  padding: 0 16px;
+  border: 1px solid var(--sx-line);
+  border-radius: 16px;
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: max(16px, var(--sx-text-md));
+}
+
+.change input:focus-visible {
+  border-color: var(--sx-accent);
+  outline: 2px solid var(--sx-accent);
+  outline-offset: -1px;
+}
+
+.why {
+  margin: -4px 4px 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 500;
+  line-height: var(--sx-leading-20);
+}
+
+.acts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.acts button {
+  min-height: 52px;
+  border-radius: 26px;
+}
+
+/* ---------- In Settings: what it may use ---------- */
+.uses {
+  display: grid;
+  gap: 14px;
+}
+
+.sources,
+.said {
+  overflow: hidden;
+  padding: 4px 0;
+  border-radius: 24px;
+  background: var(--plate);
+  box-shadow: var(--edge);
+}
+
+.sources label,
+.said li {
+  display: flex;
+  min-height: 72px;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px 12px 18px;
+  color: var(--sx-ink);
+  cursor: pointer;
+}
+
+.sources[data-still] label,
+.said li {
+  cursor: default;
+}
+
+.sources li + li,
+.said li + li,
+.said > .more + ul {
+  border-top: 0.5px solid var(--sx-hairline);
+}
+
+.sources svg {
+  flex: none;
+  color: var(--lx-home-orange);
+}
+
+.words {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 2px;
+}
+
+.words strong {
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  letter-spacing: -0.012em;
+  line-height: var(--sx-leading-24);
+  overflow-wrap: anywhere;
+}
+
+.said .words strong {
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.words small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.said button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.said button:focus-visible {
+  border-radius: 8px;
+  outline: 2px solid var(--sx-accent);
+  outline-offset: 2px;
+}
+
+/* Three lines at rest; a tap shows every word. */
+.said .words[aria-expanded="false"] small {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.said .more {
+  display: flex;
+  min-height: 56px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px 0 18px;
+}
+
+.more strong {
+  flex: 1;
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  letter-spacing: -0.012em;
+  line-height: var(--sx-leading-24);
+}
+
+.more span {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+}
+
+.more svg {
+  flex: none;
+  color: var(--sx-muted);
+  transition: transform 200ms ease;
+}
+
+.more[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .more svg {
+    transition: none;
+  }
+}
+
+.uses h2 {
+  margin: 10px 4px -4px;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: var(--sx-leading-24);
+}
+
+.quiet {
+  margin: 0 4px;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+@media (min-width: 900px) {
+  .facts button,
+  .rest > div {
+    grid-template-columns: 140px minmax(0, 1fr) 18px;
+  }
+}

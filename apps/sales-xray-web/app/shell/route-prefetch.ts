@@ -48,7 +48,7 @@ const WHOLE = { kind: "full" as PrefetchKind.FULL };
 const FRESH_MS = 30_000;
 const asked = new Map<string, number>();
 
-type Router = {
+export type PrefetchRouter = {
   prefetch: (href: string, options?: { kind: PrefetchKind }) => void;
 };
 
@@ -59,10 +59,26 @@ function samePage(href: string) {
   );
 }
 
-const WHOLE_PLACES: ReadonlySet<string> = new Set(PREFETCH_PLACES);
+/** Opened from one of those: brought after their first reads (ahead.ts), in the
+ *  same way. */
+export const LATER_PLACES = [
+  "/reports",
+  "/settings",
+  "/leads/alerts",
+  "/leads/notes",
+] as const;
+
+const WHOLE_PLACES: ReadonlySet<string> = new Set([
+  ...PREFETCH_PLACES,
+  ...LATER_PLACES,
+]);
 
 /** Prefetch an app address once per FRESH_MS; with `warm`, start its reads. */
-export function prefetchPlace(router: Router, href: string, warm = false) {
+export function prefetchPlace(
+  router: PrefetchRouter,
+  href: string,
+  warm = false,
+) {
   if (!href.startsWith("/") || href.startsWith("//") || samePage(href)) return;
   const now = Date.now();
   if (now - (asked.get(href) ?? 0) > FRESH_MS) {

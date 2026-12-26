@@ -40,10 +40,7 @@ export function LeadStagesScreen() {
           >
             <ChevronLeft size={24} aria-hidden="true" />
           </button>
-          <div>
-            <h1>Lead stages</h1>
-            <p>What your sellers see</p>
-          </div>
+          <h1>Lead stages</h1>
         </header>
         <OrganisationStages bare />
       </div>

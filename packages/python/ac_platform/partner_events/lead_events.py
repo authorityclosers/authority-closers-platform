@@ -527,7 +527,8 @@ async def read_context(
     answers: dict[str, Answer] = {
         key: Answer(value, lead.created_at)
         for key, value in (lead.payload if isinstance(lead.payload, dict) else {}).items()
-        if isinstance(key, str)
+        # What the app itself keeps with a lead is no answer of theirs.
+        if isinstance(key, str) and not key.startswith("_")
     }
     reopened_from: str | None = None
     stages: list[tuple[str, datetime]] = []

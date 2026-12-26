@@ -28,6 +28,38 @@ export type SiteTags = {
   google_analytics: string | null;
   google_ads: string | null;
   google_ads_label: string | null;
+  /** Absent from a server that doesn't keep them yet. */
+  google_tag_manager?: string | null;
+  clarity?: string | null;
+  linkedin?: string | null;
+  linkedin_conversion?: string | null;
+};
+
+export type TagKind = "gtm" | "meta" | "ga4" | "ads" | "clarity" | "linkedin";
+
+/** What this site's own visits last said of one tag (lead_desk/website_tags.py). */
+export type TagNews = {
+  /** Runs from our line, runs from the page itself, waits for a yes, or never loaded. */
+  state: "ours" | "own" | "waits" | "blocked";
+  at: string | null;
+  tag_id: string | null;
+  loaded_at: string | null;
+  lead_at: string | null;
+  twice: boolean;
+};
+
+/** One look at the site's page: each tag written there or in its Tag Manager. */
+export type TagLook = {
+  host: string;
+  /** The page that was read. */
+  page?: string | null;
+  state: "found" | "no_line" | "other_key" | "blocked" | "unreachable";
+  tag_manager: boolean;
+  platform: string | null;
+  found: { kind: TagKind; tag_id: string; place: "page" | "manager" }[];
+  blocked: TagKind[];
+  unknown: TagKind[];
+  looked_at: string;
 };
 
 export type Website = {
@@ -52,6 +84,7 @@ export type Website = {
   pages: WebsitePage[];
   /** Absent from a server that doesn't keep them yet. */
   tags?: SiteTags;
+  tag_news?: Partial<Record<TagKind, TagNews>>;
 };
 
 /** What one look at the site's own page found (lead_desk/website_check.py). */
@@ -74,6 +107,8 @@ export type Websites = {
   leads: number;
   rate: number | null;
   now: string;
+  /** The Pixel a site without one of its own takes (Is tracking working?). */
+  company_pixel?: string | null;
 };
 
 async function call<T>(path = "", init: RequestInit = {}): Promise<T> {
@@ -143,11 +178,14 @@ export const setWebsiteStatus = (siteId: string, status: WebsiteStatus) =>
   });
 export const removeWebsite = (siteId: string) =>
   websitesCall(`/${encodeURIComponent(siteId)}`, { method: "DELETE" });
-export const saveWebsiteTags = (siteId: string, tags: SiteTags) =>
+/** Only the tags named change; the others stay as they are kept. */
+export const saveWebsiteTags = (siteId: string, tags: Partial<SiteTags>) =>
   websitesCall(`/${encodeURIComponent(siteId)}/tags`, {
     method: "PUT",
     body: JSON.stringify(tags),
   });
+export const lookAtTags = (siteId: string) =>
+  call<TagLook>(`/${encodeURIComponent(siteId)}/tags/look`, { method: "POST" });
 export const checkWebsite = (address: string) =>
   call<SiteCheck>("/check", {
     method: "POST",

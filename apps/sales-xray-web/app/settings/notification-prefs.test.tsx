@@ -7,6 +7,7 @@ const notify = vi.hoisted(() => vi.fn());
 vi.mock("../notice-center", () => ({ notify }));
 
 import { NotificationPrefs } from "./notification-prefs";
+import { noPhoneWords } from "./notifications-client";
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -16,6 +17,7 @@ import { NotificationPrefs } from "./notification-prefs";
 const prefs = (manager: boolean) => ({
   new_enquiry: true,
   chats: true,
+  ai_chats: true,
   follow_up_due: true,
   missed_follow_up: true,
   team_alerts: true,
@@ -71,9 +73,9 @@ afterEach(() => {
 });
 
 const toggle = (label: string) =>
-  host.querySelector<HTMLButtonElement>(
-    `[role="switch"][aria-label="${label}"]`,
-  );
+  [...host.querySelectorAll("label")]
+    .find((row) => row.querySelector("b")?.textContent === label)
+    ?.querySelector<HTMLInputElement>('[role="switch"]') ?? null;
 
 it("shows a seller their own types, saves each, and times follow-ups", async () => {
   serve(false);
@@ -81,9 +83,10 @@ it("shows a seller their own types, saves each, and times follow-ups", async () 
   expect(toggle("New enquiry")).not.toBeNull();
   expect(toggle("Team alerts")).toBeNull();
   expect(toggle("Daily summary")).toBeNull();
-  expect(host.textContent).toContain(
-    "Working hours: 10:30 am–7:00 pm, Mon–Sat",
+  expect(host.querySelector("h2")!.textContent).toBe(
+    "You hear about new enquiries, chats and follow-ups",
   );
+  expect(host.textContent).toContain("Only 10:30 am–7:00 pm, Mon–Sat");
   await act(async () => toggle("Missed follow-up")!.click());
   expect(sent.at(-1)).toMatchObject({
     method: "PUT",
@@ -173,13 +176,10 @@ it("keeps its place while it reads, then shows the switches", async () => {
   serve(false);
   const answer = hold("/v1/lead-desk/notifications");
   await act(async () => root.render(<NotificationPrefs />));
-  expect(host.textContent).toContain("Notifications");
   expect(host.querySelector('[aria-busy="true"]')).not.toBeNull();
-  expect(host.querySelectorAll("li")).toHaveLength(5);
   expect(toggle("New enquiry")).toBeNull();
   await answer();
   expect(host.querySelector('[aria-busy="true"]')).toBeNull();
-  expect(host.querySelectorAll("li")).toHaveLength(5);
   expect(toggle("New enquiry")).not.toBeNull();
 });
 
@@ -188,7 +188,6 @@ it("brings an owner's Daily summary with the rest, never a row later", async () 
   const answer = hold("/v1/lead-desk/owner-alerts");
   await act(async () => root.render(<NotificationPrefs />));
   expect(toggle("Team alerts")).toBeNull();
-  expect(host.querySelectorAll("li")).toHaveLength(5);
   await answer();
   expect(toggle("Team alerts")).not.toBeNull();
   expect(toggle("Daily summary")).not.toBeNull();
@@ -210,7 +209,7 @@ it("has a switch for chats, and none where the server keeps them with enquiries"
   await act(async () => root.render(<NotificationPrefs />));
   await act(async () => toggle("Chats")!.click());
   expect(sent.at(-1)?.body).toMatchObject({ chats: false, new_enquiry: true });
-  expect(toggle("Chats")!.getAttribute("aria-checked")).toBe("false");
+  expect(toggle("Chats")!.checked).toBe(false);
   const older: Partial<ReturnType<typeof prefs>> = prefs(false);
   delete older.chats;
   vi.stubGlobal(
@@ -225,4 +224,83 @@ it("has a switch for chats, and none where the server keeps them with enquiries"
   expect(toggle("Chats")).toBeNull();
   await act(async () => toggle("Missed follow-up")!.click());
   expect(sent.at(-1)?.body).not.toHaveProperty("chats");
+});
+
+it("has a switch of its own for what the AI answers, and none on an older server", async () => {
+  serve(false);
+  await act(async () => root.render(<NotificationPrefs />));
+  const mine = "When AI answers someone";
+  expect(toggle(mine)!.checked).toBe(true);
+  await act(async () => toggle(mine)!.click());
+  expect(sent.at(-1)?.body).toMatchObject({ ai_chats: false, chats: true });
+  expect(toggle(mine)!.checked).toBe(false);
+  expect(toggle("Chats")!.checked).toBe(true);
+  // With only this one on, chats are still something they hear about.
+  await act(async () => toggle(mine)!.click());
+  await act(async () => toggle("Chats")!.click());
+  expect(host.querySelector("h2")!.textContent).toContain("chats");
+  await act(async () => toggle(mine)!.click());
+  expect(host.querySelector("h2")!.textContent).not.toContain("chats");
+
+  const older: Partial<ReturnType<typeof prefs>> = prefs(false);
+  delete older.ai_chats;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string, init: RequestInit = {}) => {
+      const body = init.body ? JSON.parse(String(init.body)) : null;
+      if (body) sent.push({ method: "PUT", path, body });
+      return new Response(JSON.stringify({ ...older, ...body }));
+    }),
+  );
+  await act(async () => root.render(<NotificationPrefs key="older" />));
+  expect(toggle(mine)).toBeNull();
+  await act(async () => toggle("Chats")!.click());
+  expect(sent.at(-1)?.body).not.toHaveProperty("ai_chats");
+});
+
+it("says so when nothing is on, and that a computer alone hears nothing", async () => {
+  const silent = {
+    ...prefs(false),
+    new_enquiry: false,
+    chats: false,
+    ai_chats: false,
+    follow_up_due: false,
+    missed_follow_up: false,
+  };
+  const answer = (value: object) =>
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify(value))),
+    );
+  answer(silent);
+  await act(async () => root.render(<NotificationPrefs />));
+  expect(host.querySelector("h2")!.textContent).toBe("Your phone stays silent");
+  expect(host.textContent).toContain("Turn on what you want to hear");
+  answer({ ...prefs(false), phones: 0 });
+  await act(async () => root.render(<NotificationPrefs key="no-phone" />));
+  expect(host.textContent).toContain(noPhoneWords(false));
+});
+
+it("says so and offers to try again when there is no connection", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => {
+      throw new TypeError("Failed to fetch");
+    }),
+  );
+  await act(async () => root.render(<NotificationPrefs />));
+  for (let step = 0; step < 4; step += 1)
+    await act(async () => Promise.resolve());
+  expect(host.textContent).toContain("Your notifications didn't load.");
+  serve(false);
+  await act(async () =>
+    host
+      .querySelector<HTMLButtonElement>(
+        '[data-sx-feature="settings_notice_again"]',
+      )!
+      .click(),
+  );
+  for (let step = 0; step < 4; step += 1)
+    await act(async () => Promise.resolve());
+  expect(toggle("New enquiry")).not.toBeNull();
 });

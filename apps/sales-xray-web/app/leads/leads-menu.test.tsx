@@ -55,7 +55,7 @@ it("groups every existing destination in job order with an icon and its original
   );
   expect(
     Array.from(host.querySelectorAll("h3"), (el) => el.textContent),
-  ).toEqual(["Set up leads", "Manage leads"]);
+  ).toEqual(["Your work", "Set up leads", "Manage leads"]);
   const buttons = Array.from(
     host.querySelectorAll<HTMLButtonElement>("li > button"),
   );
@@ -92,9 +92,9 @@ it("keeps permission-filtered rows absent and omits empty groups", async () => {
   );
   expect(
     Array.from(host.querySelectorAll("h3"), (el) => el.textContent),
-  ).toEqual(["Set up leads", "Manage leads"]);
-  // The three rows, and Outreach (v1.95), a link for everyone with leads.
-  expect(host.querySelectorAll("li")).toHaveLength(4);
+  ).toEqual(["Your work", "Set up leads", "Manage leads"]);
+  // The three rows, and Money to collect and Outreach, links for everyone with leads.
+  expect(host.querySelectorAll("li")).toHaveLength(5);
   for (const label of [
     "Share out leads",
     "Lead rules",
@@ -142,5 +142,7 @@ it("links Outreach under Manage leads: every call and message, by whom (v1.95)",
   expect(link?.textContent).toContain("Every call and message, by whom");
   expect(
     Array.from(host.querySelectorAll("h3"), (el) => el.textContent),
-  ).toEqual(["Manage leads"]);
+  ).toEqual(["Your work", "Manage leads"]);
+  const money = host.querySelector<HTMLAnchorElement>('a[href="/leads/money"]');
+  expect(money?.textContent).toContain("Money to collect");
 });

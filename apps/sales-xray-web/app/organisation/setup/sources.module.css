@@ -1,0 +1,121 @@
+/* Lead sources (sources.tsx): the family's plates around the cards that connect
+   each place. Inside a sheet the card gives up its box, its logo and its name:
+   the sheet has them. Tokens only. */
+
+.ghost {
+  display: grid;
+  gap: 8px;
+}
+
+.ghost i {
+  width: 74%;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--sx-fill);
+}
+
+.ghost i + i {
+  width: 48%;
+  height: 18px;
+}
+
+.ghostLine {
+  display: block;
+  width: 118px;
+  height: 14px;
+  margin-top: 3px;
+  border-radius: 7px;
+  background: var(--sx-fill);
+}
+
+.sheet {
+  gap: 18px;
+  padding-bottom: 12px;
+}
+
+.sheet.sheet :global([data-card]) {
+  gap: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+/* A finger's height for the small actions of a line. */
+.sheet.sheet :global([data-card]) > div button:not([role]) {
+  min-height: 44px;
+}
+
+.sheet.sheet :global([data-card]) > header {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.sheet.sheet :global([data-card]) > header > :first-child,
+.sheet.sheet :global([data-card]) > header h3 {
+  display: none;
+}
+
+.sheet.sheet :global([data-card]) > header > :nth-child(3) {
+  justify-content: stretch;
+}
+
+.sheet.sheet :global([data-card]) > header > :nth-child(3) > :is(a, button) {
+  flex: 1 1 auto;
+  justify-content: center;
+  min-height: 48px;
+  border-radius: 999px;
+}
+
+/* ---------- Facebook, by the account that shared each Page ---------- */
+.top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.top p {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-md);
+  font-weight: 600;
+  line-height: var(--sx-leading-24);
+  overflow-wrap: anywhere;
+}
+
+.top button {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--sx-fill);
+  color: var(--sx-ink-2);
+  cursor: pointer;
+}
+
+.top button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.top button:focus-visible {
+  outline: 2px solid var(--sx-tone-good);
+  outline-offset: 2px;
+}
+
+.testOnly {
+  color: var(--sx-tone-action);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+}
+
+.pagesGhost {
+  height: 148px;
+  border-radius: 24px;
+  background: var(--sx-fill);
+}

@@ -8,6 +8,7 @@ vi.mock("../notice-center", () => notices);
 
 import { AiWritesPanel, AppChangesPanel } from "./ai-changes";
 import { accessWords, changeWords, parseAppChanges } from "./ai-apps-client";
+import { RowsOnDesk } from "./phone-rows";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -83,10 +84,15 @@ it("lists changes from AI apps with Undo, and undoes one", async () => {
       });
     }),
   );
-  await act(async () => root.render(<AppChangesPanel />));
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <AppChangesPanel />
+      </RowsOnDesk>,
+    ),
+  );
   await settle();
-  expect(host.textContent).toContain("Added a note · Fictional Lead");
-  expect(host.textContent).toContain("via ChatGPT");
+  expect(host.textContent).toContain("Fictional LeadAdded a note · ChatGPT");
   const button = [...host.querySelectorAll("button")].find(
     (item) => item.textContent === "Undo",
   )!;
@@ -107,7 +113,13 @@ it("shows nothing where there is no lead desk", async () => {
     "fetch",
     vi.fn(async () => new Response("{}", { status: 403 })),
   );
-  await act(async () => root.render(<AppChangesPanel />));
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <AppChangesPanel />
+      </RowsOnDesk>,
+    ),
+  );
   await settle();
   expect(host.textContent).toBe("");
 });
@@ -122,7 +134,13 @@ it("says the changes didn't load, with Try again, not grey rows for ever", async
         : new Response("{}", { status: 503 }),
     ),
   );
-  await act(async () => root.render(<AppChangesPanel />));
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <AppChangesPanel />
+      </RowsOnDesk>,
+    ),
+  );
   await settle();
   expect(host.querySelector('[aria-busy="true"]')).toBeNull();
   const card = host.querySelector("[data-didnt-load]");
@@ -131,7 +149,7 @@ it("says the changes didn't load, with Try again, not grey rows for ever", async
   await act(async () => card!.querySelector("button")!.click());
   await settle();
   expect(host.querySelector("[data-didnt-load]")).toBeNull();
-  expect(host.textContent).toContain("Added a note · Fictional Lead");
+  expect(host.textContent).toContain("Fictional LeadAdded a note · ChatGPT");
 });
 
 it("lets an owner pause changes from apps, and hides the switch from others", async () => {
@@ -154,7 +172,13 @@ it("lets an owner pause changes from apps, and hides the switch from others", as
       });
     }),
   );
-  await act(async () => root.render(<AiWritesPanel />));
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <AiWritesPanel />
+      </RowsOnDesk>,
+    ),
+  );
   await settle();
   // One list: the switch for all of it, then what it lets in.
   expect(
@@ -183,7 +207,11 @@ it("lets an owner pause changes from apps, and hides the switch from others", as
     },
   ]);
   // Paused: nothing is let in, so there is nothing to choose.
-  expect(host.querySelectorAll('[role="switch"]')).toHaveLength(1);
+  expect(
+    [...host.querySelectorAll('[role="switch"]')].filter(
+      (item) => !item.closest("[inert]"),
+    ),
+  ).toHaveLength(1);
 
   await act(async () => root.unmount());
   root = createRoot(host);
@@ -200,7 +228,13 @@ it("lets an owner pause changes from apps, and hides the switch from others", as
       }),
     ),
   );
-  await act(async () => root.render(<AiWritesPanel />));
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <AiWritesPanel />
+      </RowsOnDesk>,
+    ),
+  );
   await settle();
   expect(host.textContent).toBe("");
 });

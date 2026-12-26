@@ -58,10 +58,23 @@
   grid-template-columns: minmax(0, 1fr) 44px 44px 44px;
   align-items: center;
   min-height: 54px;
+  padding: 4px 0;
   border-bottom: 1px solid var(--sx-line);
   font-size: var(--sx-text-md);
   font-weight: 700;
   line-height: var(--sx-leading-24);
+}
+
+.group li[data-pins] {
+  grid-template-columns: minmax(0, 1fr) 44px 44px;
+}
+
+.group small {
+  display: block;
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-sm);
+  font-weight: 500;
+  line-height: var(--sx-leading-20);
 }
 
 .group li:last-child {

@@ -254,6 +254,14 @@ DEFAULT_RATE_LIMIT_RULES = (
         capacity=60,
         refill_seconds=60,
     ),
+    # Which tags run on its page: a few times a day per browser, and once with a lead.
+    RateLimitRule(
+        name="website-tags",
+        method="POST",
+        path=re.compile(r"^/v1/lead-desk/site/tags$"),
+        capacity=30,
+        refill_seconds=60,
+    ),
     RateLimitRule(
         name="website-lead",
         method="POST",
@@ -266,6 +274,14 @@ DEFAULT_RATE_LIMIT_RULES = (
         name="website-check",
         method="POST",
         path=re.compile(r"^/v1/lead-desk/websites/check$"),
+        capacity=12,
+        refill_seconds=300,
+    ),
+    # Test my tags opens the same page, and its Tag Manager's public file.
+    RateLimitRule(
+        name="website-tags-look",
+        method="POST",
+        path=re.compile(r"^/v1/lead-desk/websites/[0-9a-fA-F-]{36}/tags/look$"),
         capacity=12,
         refill_seconds=300,
     ),

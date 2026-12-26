@@ -127,6 +127,22 @@ export type CallPlace = Readonly<{
 }>;
 
 /**
+ * The list at this address, in its own order, as a report beside it shows it.
+ * A call without a report is passed over: there is nothing to read there yet.
+ */
+export function callsAt(
+  rows: readonly ReportRow[],
+  id: string,
+  address: string,
+): ReportRow[] {
+  const params = new URLSearchParams(address.split("?")[1] ?? "");
+  return visibleReports(
+    rowsForTab(newestFirst(rows), tabFromAddress(params)),
+    filtersFromAddress(params),
+  ).filter((row) => row.ready || row.id === id);
+}
+
+/**
  * The call's place in the list at this address, in the list's own order. A
  * call without a report is passed over: there is nothing to read there yet.
  * Null when the list does not hold the call.
@@ -136,11 +152,7 @@ export function placeInList(
   id: string,
   address: string,
 ): CallPlace | null {
-  const params = new URLSearchParams(address.split("?")[1] ?? "");
-  const listed = visibleReports(
-    rowsForTab(newestFirst(rows), tabFromAddress(params)),
-    filtersFromAddress(params),
-  ).filter((row) => row.ready || row.id === id);
+  const listed = callsAt(rows, id, address);
   const index = listed.findIndex((row) => row.id === id);
   if (index < 0) return null;
   return {

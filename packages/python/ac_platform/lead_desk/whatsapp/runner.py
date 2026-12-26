@@ -4,6 +4,7 @@
   a reply to messages after work hours), while AC's WhatsApp app is set up.
 - Campaigns (0162): leads join live sequences; due sequence steps and broadcasts go out
   at each campaign's pace (campaigns.py).
+- Reminders of money that is due, for the companies that switched them on (money/remind.py).
 - Templates: each connected number's templates are read from Meta once a day, and every 15
   minutes while one waits for its review (whose result also arrives by webhook).
 - First-response SLA: new breaches are kept and the seller (and managers, if wanted)
@@ -30,6 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ac_platform.lead_desk import outbound, push, sla
 from ac_platform.lead_desk.models import LeadWhatsAppNumber, LeadWhatsAppTemplate
+from ac_platform.lead_desk.money import remind
 from ac_platform.lead_desk.whatsapp import campaigns, cloud, inbox, template_rules
 from ac_platform.lead_desk.whatsapp.media import MediaStore
 
@@ -62,6 +64,7 @@ async def whatsapp_pass(
     stop: asyncio.Event | None = None,
 ) -> dict[str, int]:
     out = {"first": 0, "late": 0, "synced": 0, "erased": 0, "joined": 0, "campaign": 0}
+    out["money"] = 0
     # Each message is saved on its own, before it leaves and after, so the pass's lock is held
     # by a session of its own.
     async with sessions() as pass_lock, pass_lock.begin():
@@ -79,6 +82,7 @@ async def whatsapp_pass(
             out["joined"] = await campaigns.enrol(db, now=now)
         sent = await campaigns.send_due(sessions, cfg, api, now=now, store=store, stop=stop)
         out["campaign"] = sent["sent"]
+        out["money"] = await remind.ladder_pass(sessions, cfg, api, now=now, stop=stop)
     async with sessions() as db:
         rows = (
             await db.scalars(

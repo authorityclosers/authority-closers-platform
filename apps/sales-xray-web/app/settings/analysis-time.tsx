@@ -8,8 +8,7 @@
  * what each member used of the shared time. Time only, never a price.
  */
 
-import { Hourglass, Plus } from "lucide-react";
-import Link from "next/link";
+import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import type { Allowance } from "../acquisition-client";
@@ -17,8 +16,8 @@ import { analysisTimeLeft, formatAnalysisTime } from "../analysis-time";
 import { readAllowance } from "../dashboard/dashboard-data";
 import { displayName } from "../display-name";
 import { MemberFace } from "../people/member-photos";
-import { useDesk } from "../ui/desk";
 import { useCanHere } from "../workspace-role";
+import { Say } from "./family";
 import { PhoneLink, PhoneRows, PhoneRowsGhost } from "./phone-rows";
 import styles from "./analysis-time.module.css";
 
@@ -98,120 +97,59 @@ export function AnalysisTimeSection() {
     return () => controller.abort();
   }, [pays]);
   const shared = team !== null && team.length > 0;
-  const desk = useDesk();
 
-  // A phone: what is left with the way to add more, then each person.
-  if (!desk)
-    return (
-      <div className={styles.stack}>
-        {read.status === "loading" ? (
-          <PhoneRowsGhost rows={[2]} label="Checking analysis time" />
-        ) : (
-          <PhoneRows name="Analysis time">
-            <PhoneLink
-              icon={Hourglass}
-              tone="calls"
-              title={
-                read.status === "error"
-                  ? "Couldn't check right now"
-                  : analysisTimeHeadline(read.allowance)
-              }
-              sub={pays === false ? "Your owner or admin adds more" : undefined}
-            />
-            {pays ? (
+  // What is left with the way to add more, then each person.
+  return (
+    <div className={styles.stack}>
+      {read.status === "loading" ? (
+        <PhoneRowsGhost rows={[2]} label="Checking analysis time" />
+      ) : (
+        <>
+          <Say
+            sub={
+              pays === false
+                ? "Your owner or admin can add more"
+                : shared
+                  ? "Shared by everyone in your company"
+                  : undefined
+            }
+          >
+            {read.status === "error"
+              ? "Couldn't check right now"
+              : analysisTimeHeadline(read.allowance)}
+          </Say>
+          {pays ? (
+            <PhoneRows name="Analysis time">
               <PhoneLink
                 icon={Plus}
                 tone="leads"
                 title="Add minutes"
                 href="/settings/plan"
               />
-            ) : null}
-          </PhoneRows>
-        )}
-        {shared ? (
-          <PhoneRows label="Used by each person">
-            {team.map((person) => (
-              <PhoneLink
-                key={person.person_id}
-                face={
-                  <MemberFace
-                    id={person.person_id}
-                    name={displayName(person.name)}
-                  />
-                }
-                title={displayName(person.name)}
-                value={
-                  person.used_seconds > 0
-                    ? formatAnalysisTime(person.used_seconds)
-                    : "None"
-                }
-              />
-            ))}
-          </PhoneRows>
-        ) : null}
-      </div>
-    );
-
-  return (
-    <div className={styles.stack}>
-      <section
-        className={styles.card}
-        aria-label="Analysis time"
-        aria-busy={read.status === "loading"}
-      >
-        {shared ? <p className={styles.who}>Your workspace</p> : null}
-        <p className={styles.left} role="status">
-          {read.status === "loading"
-            ? "Checking…"
-            : read.status === "error"
-              ? "Couldn't check right now"
-              : analysisTimeHeadline(read.allowance)}
-        </p>
-        <p className={styles.who}>
-          {pays === null ? null : pays ? (
-            <>
-              Add more in{" "}
-              <Link
-                data-sx-feature="settings_analysis_time_plan_open"
-                href="/settings/plan"
-                className={styles.link}
-              >
-                Plan &amp; billing
-              </Link>
-              .
-            </>
-          ) : (
-            "Your owner or admin can add more."
-          )}
-        </p>
-      </section>
+            </PhoneRows>
+          ) : null}
+        </>
+      )}
       {shared ? (
-        <section
-          className={styles.card}
-          aria-label="Each seller's analysis time"
-        >
-          <p className={styles.title}>Each seller</p>
-          <p className={styles.who}>What each one used of the shared time</p>
-          <ul className={styles.people}>
-            {team.map((person) => (
-              <li key={person.person_id}>
-                <span className={styles.name}>
-                  <MemberFace
-                    id={person.person_id}
-                    name={displayName(person.name)}
-                    size={28}
-                  />
-                  {displayName(person.name)}
-                </span>
-                <span className={styles.used}>
-                  {person.used_seconds > 0
-                    ? `${formatAnalysisTime(person.used_seconds)} used`
-                    : "None used"}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
+        <PhoneRows label="Used by each person">
+          {team.map((person) => (
+            <PhoneLink
+              key={person.person_id}
+              face={
+                <MemberFace
+                  id={person.person_id}
+                  name={displayName(person.name)}
+                />
+              }
+              title={displayName(person.name)}
+              value={
+                person.used_seconds > 0
+                  ? formatAnalysisTime(person.used_seconds)
+                  : "None"
+              }
+            />
+          ))}
+        </PhoneRows>
       ) : null}
     </div>
   );

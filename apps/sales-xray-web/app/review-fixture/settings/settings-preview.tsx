@@ -14,6 +14,9 @@
  * `?section=selling&number=<step>` has the company number's set-up at that step
  * (choose, paper, have, ready, working, refused, live, legal, help, member);
  * `&screen=number` opens it.
+ * `?section=stages&road=…` is the road with people on it (stages-fixture.ts);
+ * `?section=sources&places=…` the places leads come from (sources-fixture.ts).
+ * The pages about one person read own-pages-fixture.ts.
  */
 
 import { useSearchParams } from "next/navigation";
@@ -28,6 +31,9 @@ import { isSettingsSection } from "../../settings/settings-sections";
 import { FixtureWorkspace } from "../leads/leads-preview";
 import { fixtureBilling } from "../plans/fixture-billing";
 import { OrganisationFixture } from "../_fixtures/organisation-fixture";
+import { ownPagesFixture } from "./own-pages-fixture";
+import { sourcesFixture } from "./sources-fixture";
+import { stagesFixture } from "./stages-fixture";
 
 // This preview is an organisation, which has no free trial (only a personal
 // account has one): its Plan & usage reads the plans fixture without it.
@@ -97,6 +103,9 @@ function companyNumberFixture(): boolean {
 
 function Section() {
   useState(companyNumberFixture);
+  useState(stagesFixture);
+  useState(sourcesFixture);
+  useState(ownPagesFixture);
   const query = useSearchParams();
   const id = query.get("section");
   // Plan & usage reads the plans fixture's billing; ?billing=fail leaves

@@ -6,7 +6,7 @@
  * leads too, whose own stage dates nobody knows. Every row opens its leads.
  */
 import Link from "next/link";
-import { useEffect, useState, type CSSProperties } from "react";
+import type { CSSProperties } from "react";
 
 import { indiaToday } from "../dashboard/home-day";
 import { leadsHref } from "../dashboard/seller-home";
@@ -18,20 +18,16 @@ import { tick } from "../ui/haptics";
 import { look } from "../ui/one/one";
 import styles from "./growth-month-leads.module.css";
 import { isPastMonth, lastDay, monthName } from "./growth-months";
+import { PartBefore, useKeptRead } from "./kept-read";
 
 type Read = {
-  key: string;
   total: number;
   counts: Record<string, number>;
   stages: StageView[];
   old: number;
 };
 
-async function readMonth(
-  key: string,
-  asked: string,
-  signal: AbortSignal,
-): Promise<Read> {
+async function readMonth(asked: string, signal: AbortSignal): Promise<Read> {
   const read = (more: string) =>
     deskRequest<LeadPage>(`/leads?${asked}${more}`, { signal });
   const [page, old, journey] = await Promise.all([
@@ -41,7 +37,6 @@ async function readMonth(
     readJourney(),
   ]);
   return {
-    key,
     total: page.total,
     counts: page.step_counts ?? {},
     stages: journey.stages,
@@ -57,19 +52,17 @@ export function MonthLeads({
   month: string;
   team: boolean;
 }) {
-  const [last, setRead] = useState<Read | "failed" | null>(null);
   const from = `${month}-01`;
   const until = isPastMonth(month) ? lastDay(month) : indiaToday();
   const asked = `scope=${team ? "team" : "mine"}&since=${from}&until=${until}`;
-  useEffect(() => {
-    const controller = new AbortController();
-    readMonth(asked, asked, controller.signal).then(setRead, () => {
-      if (!controller.signal.aborted) setRead("failed");
-    });
-    return () => controller.abort();
-  }, [asked]);
-  if (last === "failed") return null;
-  const read = last?.key === asked ? last : null;
+  const came = useKeptRead<Read>(
+    `growth:came:${asked}`,
+    (value) =>
+      Array.isArray((value as Read).stages) && !!(value as Read).counts,
+    (signal) => readMonth(asked, signal),
+  );
+  const read = came.value;
+  if (came.failed && !read) return null;
   if (read && !read.total && !read.old) return null;
   const range = { since: from, until };
   const rows = read
@@ -134,6 +127,7 @@ export function MonthLeads({
       ) : (
         <div className={styles.room} aria-hidden="true" />
       )}
+      <PartBefore read={came} />
     </section>
   );
 }

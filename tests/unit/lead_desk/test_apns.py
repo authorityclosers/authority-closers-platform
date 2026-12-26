@@ -270,3 +270,19 @@ def test_a_chat_on_any_channel_opens_as_that_chat() -> None:
         assert "badge" not in told["aps"]
     odd = {"kind": "chat", "lead": LEAD, "channel": "&x=1"}
     assert apns.place(odd) == chat_push.url(LEAD)
+
+
+@pytest.mark.parametrize(
+    ("did", "title"),
+    [("start", "AI is answering a lead"), ("set", "AI set a time with a lead")],
+)
+def test_what_the_ai_did_is_said_plainly_and_opens_the_chat(did: Any, title: str) -> None:
+    alert = chat_push.ChatAlert(
+        UUID(int=7), UUID(int=8), UUID(LEAD), [IPHONE], "instagram", did=did
+    )
+    told = apns.payload(alert.data())
+    assert told["aps"]["alert"]["title"] == title
+    assert told["open"] == chat_push.url(LEAD, "instagram") and "badge" not in told["aps"]
+    # Once the chat needs a person, that alert takes this one's place.
+    needs = chat_push.ChatAlert(UUID(int=7), UUID(int=8), UUID(LEAD), [IPHONE], "instagram")
+    assert apns._same(alert.data()) == apns._same(needs.data())

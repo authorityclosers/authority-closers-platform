@@ -206,6 +206,7 @@ export function calmPanel(
           href: ALL_LEADS_HREF,
           also: ["/leads?view=all", "/leads?tab=all"],
         },
+        { key: "money", label: "Money to collect", href: "/leads/money" },
         { key: "board", label: "Board", href: "/leads?tab=board" },
         // Was Prospects; /prospects becomes /leads?from=calls (IA §2.1).
         {
@@ -315,6 +316,24 @@ export function calmPanel(
               label: "Pinned skills",
               href: "/ask-dipak?view=missions",
             },
+            ...(!org || viewer.role === "member" || viewer.role === "manager"
+              ? [
+                  {
+                    key: "practice",
+                    label: "Practice",
+                    href: "/ask-dipak?practice=today",
+                  },
+                ]
+              : []),
+            ...(seesTeam(viewer)
+              ? [
+                  {
+                    key: "training",
+                    label: "Team training",
+                    href: "/ask-dipak?practice=team",
+                  },
+                ]
+              : []),
             {
               key: "saved",
               label: "My learning",
@@ -410,6 +429,12 @@ function resultsPages(viewer: CalmViewer): CalmItem[] {
       label: "Revenue leakage",
       href: "/reports/leakage",
     });
+  if (org && can(role, "leads.manage"))
+    items.push({
+      key: "campaigns",
+      label: "Campaigns",
+      href: "/reports/campaigns",
+    });
   if (org && !finance)
     items.push({
       key: "growth",
@@ -490,6 +515,7 @@ const FIXTURES: Record<string, string> = {
   "ask-dipak": "/ask-dipak",
   reports: "/reports",
   leakage: "/reports/leakage",
+  campaigns: "/reports/campaigns",
   growth: "/growth",
   coaching: "/coaching",
   insights: "/organisation/insights",

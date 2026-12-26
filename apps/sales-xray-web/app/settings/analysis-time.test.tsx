@@ -20,6 +20,7 @@ vi.mock("../workspace-role", () => ({
 }));
 
 import { AnalysisTimeSection, analysisTimeHeadline } from "./analysis-time";
+import { RowsOnDesk } from "./phone-rows";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -43,9 +44,15 @@ afterEach(async () => {
 // Orchestrator, 13 Nov 2026: what is left and who adds more, for everyone.
 it("tells a member what is left and that their owner or admin adds more", async () => {
   mocks.pays = false;
-  await act(async () => root.render(<AnalysisTimeSection />));
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <AnalysisTimeSection />
+      </RowsOnDesk>,
+    ),
+  );
   expect(host.textContent).toContain("2 h 41 min of analysis left");
-  expect(host.textContent).toContain("Your owner or admin can add more.");
+  expect(host.textContent).toContain("Your owner or admin can add more");
   expect(host.textContent).not.toMatch(/₹|\bRs\b|price/);
   // A member never asks for the team's numbers.
   expect(team).not.toHaveBeenCalled();
@@ -53,10 +60,18 @@ it("tells a member what is left and that their owner or admin adds more", async 
 
 it("sends whoever pays to Plan & usage for more", async () => {
   mocks.pays = true;
-  await act(async () => root.render(<AnalysisTimeSection />));
-  expect(host.querySelector("a")?.getAttribute("href")).toBe("/settings/plan");
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <AnalysisTimeSection />
+      </RowsOnDesk>,
+    ),
+  );
+  const more = host.querySelector("a");
+  expect(more?.textContent).toBe("Add minutes");
+  expect(more?.getAttribute("href")).toBe("/settings/plan");
   // A personal workspace has no team: nothing more shows.
-  expect(host.textContent).not.toContain("Each seller");
+  expect(host.textContent).not.toContain("Used by each person");
 });
 
 it("shows an owner the workspace's time and what each seller used", async () => {
@@ -73,23 +88,26 @@ it("shows an owner the workspace's time and what each seller used", async () => 
       { status: 200, headers: { "content-type": "application/json" } },
     ),
   );
-  await act(async () => root.render(<AnalysisTimeSection />));
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <AnalysisTimeSection />
+      </RowsOnDesk>,
+    ),
+  );
   expect(team).toHaveBeenCalledWith(
     "/v1/me/analysis-time/team",
     expect.objectContaining({ credentials: "same-origin" }),
   );
-  expect(host.textContent).toContain("Your workspace");
+  expect(host.textContent).toContain("Shared by everyone in your company");
   const rows = [
-    ...host.querySelectorAll('[aria-label="Each seller\'s analysis time"] li'),
+    ...host.querySelectorAll('[aria-label="Used by each person"] li'),
   ].map((row) => {
     // The face beside the name is a picture.
     row.querySelector('[aria-hidden="true"]')?.remove();
     return row.textContent;
   });
-  expect(rows).toEqual([
-    "Fictional Asha1 h 12 min used",
-    "Fictional RohanNone used",
-  ]);
+  expect(rows).toEqual(["Fictional Asha1 h 12 min", "Fictional RohanNone"]);
 });
 
 it("names the cases with nothing to count", () => {

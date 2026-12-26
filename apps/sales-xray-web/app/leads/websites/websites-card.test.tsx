@@ -16,8 +16,8 @@ import {
   messageFor,
   promptFor,
 } from "./install-guide";
-import { codeProblem } from "./tracking-codes";
-import { WebsitesCard } from "./websites-card";
+import { codeProblem } from "./tag-kinds";
+import { siteStands, WebsitesCard } from "./websites-card";
 import {
   percent,
   seenAt,
@@ -96,7 +96,12 @@ const json = (body: unknown, status = 200) =>
     headers: { "content-type": "application/json" },
   });
 
+/** What one look at the site's page finds (Test my tags). */
+let lookState = "found";
+let lookFound: { kind: string; tag_id: string; place: string }[] = [];
 beforeEach(() => {
+  lookState = "found";
+  lookFound = [{ kind: "ga4", tag_id: "G-OTHER12345", place: "page" }];
   calls = [];
   answers = [card({ key: null, snippet: null })];
   vi.stubGlobal(
@@ -114,6 +119,21 @@ beforeEach(() => {
         answers = [
           card({ sites: [site({ status: "paused" })], now: answers[0].now }),
         ];
+      if (url.endsWith("/tags/look"))
+        return json({
+          host: "fictionalclinic.example.com",
+          state: lookState,
+          tag_manager: false,
+          platform: null,
+          page:
+            lookState === "unreachable"
+              ? null
+              : "https://fictionalclinic.example.com/book",
+          found: lookState === "found" ? lookFound : [],
+          blocked: [],
+          unknown: [],
+          looked_at: NOW,
+        });
       if (url.endsWith("/check"))
         return json({
           host: "fictionalclinic.example.com",
@@ -212,9 +232,9 @@ it("starts with one action, and the sheet waits for the site to say hello", asyn
     body: null,
   });
   expect(sheet.textContent).toContain("Sent, under Test leads");
-  await press("Meta pixel, Google tag");
+  await press("Add your tags");
   expect(
-    document.querySelector('input[aria-label="Meta pixel ID"]'),
+    document.querySelector('button[aria-label="Add Google Tag Manager"]'),
   ).toBeTruthy();
 });
 
@@ -315,7 +335,69 @@ it("one thing to copy: the line, a prompt, a command for code, or a message", as
   expect(document.querySelector("dialog pre")?.textContent).toBe(SNIPPET);
 });
 
-it("tracking codes: IDs only, one save, and the same as another site in a tap", async () => {
+const openFirst = async () => {
+  await act(async () => root.render(<WebsitesCard />));
+  await settle();
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>("ul button")!.click(),
+  );
+  await settle();
+};
+const button = (name: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>("dialog button")].find(
+    (item) =>
+      (item.getAttribute("aria-label") ?? item.textContent)?.trim() === name,
+  )!;
+
+it("tags: a tile, the ID only, one save, and it keeps the others", async () => {
+  const tags = {
+    meta_pixel: "123456789012345",
+    google_analytics: null,
+    google_ads: null,
+    google_ads_label: null,
+  };
+  answers = [card({ sites: [site({ tags })] })];
+  await openFirst();
+  expect(button("Add Meta Pixel")).toBeUndefined();
+  await act(async () => button("Add Google Tag Manager").click());
+  expect(button("Save").disabled).toBe(true);
+  await type("Google Tag Manager ID", "<script>alert(1)</script>");
+  expect(button("Save").disabled).toBe(true);
+  await type("Google Tag Manager ID", "GTM-FICT123");
+  await act(async () => button("Save").click());
+  await settle();
+  expect(calls).toContainEqual({
+    url: "/v1/lead-desk/websites/s1/tags",
+    method: "PUT",
+    // A server from before the tests takes all of them at once.
+    body: { ...tags, google_tag_manager: "GTM-FICT123" },
+  });
+  expect(button("Add Google Tag Manager")).toBeUndefined();
+  expect(document.body.textContent).toContain("GTM-FICT123");
+});
+
+it("tags: a site without a Pixel says it runs the company's, and can take its own", async () => {
+  const sites = [site({ tag_news: {} })];
+  answers = [card({ sites, company_pixel: "555555555555555" })];
+  await openFirst();
+  expect(document.body.textContent).toContain(
+    "555555555555555 · your company's",
+  );
+  expect(button("Add Meta Pixel")).toBeUndefined();
+  await act(async () => button("Change Meta Pixel").click());
+  // The company's is not this site's to take off here.
+  expect(button("Take it off")).toBeUndefined();
+  await type("Meta Pixel ID", "123456789012345");
+  await act(async () => button("Save").click());
+  await settle();
+  expect(calls.at(-1)).toMatchObject({
+    url: "/v1/lead-desk/websites/s1/tags",
+    method: "PUT",
+    body: { meta_pixel: "123456789012345" },
+  });
+});
+
+it("tags: the same as another site in one tap", async () => {
   const tags = {
     meta_pixel: "123456789012345",
     google_analytics: null,
@@ -330,33 +412,143 @@ it("tracking codes: IDs only, one save, and the same as another site in a tap", 
       ],
     }),
   ];
-  await act(async () => root.render(<WebsitesCard />));
-  await settle();
-  await act(async () =>
-    host.querySelector<HTMLButtonElement>("ul button")!.click(),
-  );
-  await settle();
-  const names = () =>
-    [...document.querySelectorAll<HTMLButtonElement>("dialog button")].map(
-      (item) => item.textContent?.trim(),
-    );
-  expect(names()).not.toContain("Save codes");
-  await type("Meta pixel ID", "<script>alert(1)</script>");
-  const save = () =>
-    [...document.querySelectorAll<HTMLButtonElement>("dialog button")].find(
-      (item) => item.textContent?.trim() === "Save codes",
-    )!;
-  expect(save().disabled).toBe(true);
-  expect(document.body.textContent).toContain("Only the ID: 15 or 16 digits");
-  await type("Meta pixel ID", "");
+  await openFirst();
   await press("Same as second.example.com");
-  await press("Save codes");
-  expect(calls).toContainEqual({
-    url: "/v1/lead-desk/websites/s1/tags",
+  expect(calls.at(-1)).toMatchObject({
     method: "PUT",
-    body: tags,
+    body: {
+      meta_pixel: "123456789012345",
+      google_ads: "AW-123456789",
+      google_ads_label: "FictLabel_01",
+    },
   });
-  expect(names()).not.toContain("Save codes");
+});
+
+it("Test my tags: what is on the page, what ran in a visit, and one repair", async () => {
+  answers = [
+    card({
+      sites: [
+        site({
+          tags: {
+            meta_pixel: null,
+            google_analytics: "G-FICT123456",
+            google_ads: null,
+            google_ads_label: null,
+            google_tag_manager: "GTM-FICT123",
+          },
+          tag_news: {
+            gtm: {
+              state: "ours",
+              at: NOW,
+              tag_id: "GTM-FICT123",
+              loaded_at: NOW,
+              lead_at: NOW,
+              twice: false,
+            },
+          },
+        }),
+      ],
+    }),
+  ];
+  await openFirst();
+  await press("Test my tags");
+  await settle();
+  expect(calls).toContainEqual({
+    url: "/v1/lead-desk/websites/s1/tags/look",
+    method: "POST",
+    body: null,
+  });
+  const words = document.body.textContent!;
+  expect(words).toContain("1 tag needs you");
+  expect(words).toContain("The page already has G-OTHER12345");
+  await press("Use G-OTHER12345");
+  await settle();
+  expect(calls.at(-1)).toMatchObject({
+    method: "PUT",
+    // Only the one that changed: another person's tag of a moment ago stays.
+    body: { google_analytics: "G-OTHER12345" },
+  });
+  expect(calls.at(-1)!.body).not.toHaveProperty("google_tag_manager");
+});
+
+it("Test my tags: another Ads ID never keeps the label of the one before", async () => {
+  lookFound = [{ kind: "ads", tag_id: "AW-999999999", place: "page" }];
+  const tags = {
+    meta_pixel: null,
+    google_analytics: null,
+    google_ads: "AW-123456789",
+    google_ads_label: "FictLabel_01",
+  };
+  answers = [card({ sites: [site({ tags, tag_news: {} })] })];
+  await openFirst();
+  await press("Test my tags");
+  await settle();
+  await press("Use AW-999999999");
+  await settle();
+  expect(calls.at(-1)!.body).toEqual({
+    google_ads: "AW-999999999",
+    google_ads_label: null,
+  });
+});
+
+it("Test my tags: opens the page it read, and stops saying it waits", async () => {
+  answers = [card({ sites: [site({ tag_news: {} })] })];
+  await openFirst();
+  await press("Test my tags");
+  await settle();
+  expect(document.body.textContent).toContain("We read your page /book just");
+  const link = [...document.querySelectorAll("a")].find(
+    (item) => item.textContent === "Open my site",
+  )!;
+  expect(link.getAttribute("href")).toBe(
+    "https://fictionalclinic.example.com/book?sx_check=1",
+  );
+  link.addEventListener("click", (event) => event.preventDefault());
+  vi.useFakeTimers();
+  try {
+    await act(async () => link.click());
+    expect(document.body.textContent).toContain("Waiting for your visit");
+    await act(async () => vi.advanceTimersByTimeAsync(4 * 60_000));
+    expect(document.body.textContent).not.toContain("Waiting for your visit");
+    expect(document.body.textContent).toContain("No visit reached us");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("before a test no card is marked, for it would not say why", async () => {
+  const tags = {
+    meta_pixel: null,
+    google_analytics: null,
+    google_ads: "AW-123456789",
+    google_ads_label: null,
+  };
+  answers = [card({ sites: [site({ tags, tag_news: {} })] })];
+  lookFound = [];
+  await openFirst();
+  expect(document.querySelector('li[data-tone="fault"]')).toBeNull();
+  await press("Test my tags");
+  await settle();
+  const marked = document.querySelector('li[data-tone="fault"]')!;
+  expect(marked.textContent).toContain("without the conversion label");
+});
+
+it("a paused site starts no tag, so there is no test to run", async () => {
+  answers = [card({ sites: [site({ status: "paused", tag_news: {} })] })];
+  await openFirst();
+  expect(button("Test my tags")).toBeUndefined();
+  expect(document.body.textContent).toContain("This site is paused");
+});
+
+it("Test my tags: a page that doesn't open is never said to be read", async () => {
+  lookState = "unreachable";
+  answers = [card({ sites: [site({ tag_news: {} })] })];
+  await openFirst();
+  await press("Test my tags");
+  await settle();
+  const words = document.body.textContent!;
+  expect(words).not.toContain("We read your page");
+  expect(words).not.toContain("The page already has");
 });
 
 it("each builder's line, prompt and message carry this organisation's key", () => {
@@ -523,4 +715,17 @@ it("words, numbers and addresses", () => {
   );
   expect(mail).toContain(SNIPPET);
   expect(mail).toContain("just before </head>");
+});
+
+it("never calls a site live that nobody has visited for a week", () => {
+  const now = new Date("2026-11-20T05:00:00.000Z");
+  expect(
+    siteStands(site({ last_seen_at: "2026-11-02T05:00:00.000Z" }), now),
+  ).toEqual({ said: "No visit since 2 Nov", tone: "action" });
+  expect(
+    siteStands(
+      site({ last_seen_at: "2026-11-19T05:00:00.000Z", leads: 2, views: 9 }),
+      now,
+    ),
+  ).toEqual({ said: "2 leads from 9 visits", tone: "good" });
 });

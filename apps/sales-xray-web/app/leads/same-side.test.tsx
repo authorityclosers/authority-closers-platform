@@ -27,6 +27,7 @@ import { WorkspaceAccessContext } from "../workspace-access";
 import { LeadsRoute } from "./leads-page";
 import type { ServerLeads } from "./leads-seed";
 import { forgetSideNumbers } from "./side-numbers";
+import { announceWorkspaceChange } from "../workspace-change";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -384,6 +385,52 @@ it("a company switched in place opens its own list, not the last company's", asy
   );
 });
 
+it("a tab picked in a link's list keeps the view, never the link's side", async () => {
+  await visit();
+  await visit(HOMES, "side=inbound&due=late");
+  const tab = [...host.querySelectorAll<HTMLElement>('[role="tab"]')].find(
+    (item) => /^Interested/.test(item.textContent?.trim() ?? ""),
+  );
+  await act(async () => tab!.click());
+  await follow();
+  expect(names()).toEqual(INBOUND);
+  // The Leads tab opens their own again, now and at the next start.
+  expect(host.querySelector("[data-tab-visit]")).not.toBeNull();
+  await visit();
+  await follow();
+  expect(names()).toEqual(COLD);
+  expect(window.location.search).toBe("?view=interested");
+  // Their own pick of that side, in a link's list, is kept.
+  await visit(HOMES, "side=all&due=late");
+  await pick("inbound");
+  await visit();
+  expect(names()).toEqual(INBOUND);
+});
+
+it("decides nothing by a link while the numbers are slow", async () => {
+  const answer = slowly();
+  await visit(HOMES, "side=inbound&due=late");
+  await wait(1000);
+  await answer();
+  query = "";
+  window.history.replaceState(null, "", "/leads");
+  await follow();
+  expect(names()).toEqual(COLD);
+});
+
+it("opened anew by a switch, reads nothing from the last company's address", async () => {
+  sides = sidesOf(40, 300);
+  await visit(HOMES, "side=cold&view=interested");
+  await act(async () => announceWorkspaceChange("arrived"));
+  await visit(CLINIC, "side=cold&view=interested");
+  await follow(CLINIC);
+  expect(names()).toEqual(INBOUND);
+  expect(window.location.search).toBe("");
+  // The same words from a link later on are that link's list.
+  await visit(CLINIC, "side=cold&view=interested");
+  expect(names()).toEqual(COLD);
+});
+
 const seed = (extra: Partial<ServerLeads> = {}): ServerLeads =>
   ({
     identity: JSON.stringify([PERSON, SESSION, HOMES]),
@@ -437,8 +484,7 @@ it("the server draws the remembered side's rows, and the browser keeps them", as
 
 it("a first visit by an Inbound link, drawn by the server, is not remembered", async () => {
   const linked = seed({
-    kept: { side: "inbound", view: "to_call" },
-    linked: true,
+    kept: null,
   });
   query = "side=inbound";
   window.history.replaceState(null, "", "/leads?side=inbound");

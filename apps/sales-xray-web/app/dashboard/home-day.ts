@@ -25,7 +25,7 @@ const SHORT = new Intl.DateTimeFormat("en-GB", {
 });
 
 /** Today in India ("2026-11-15"). */
-export const indiaToday = (): string => IST_DAY.format(new Date());
+export const indiaToday = (at = new Date()): string => IST_DAY.format(at);
 
 /** A day's noon in India, so no time zone moves it to another date. */
 export const noonOf = (day: string): Date => new Date(`${day}T12:00:00+05:30`);

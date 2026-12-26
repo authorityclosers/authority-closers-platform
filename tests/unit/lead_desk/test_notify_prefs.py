@@ -58,3 +58,19 @@ def test_a_person_turns_a_type_off_and_hears_follow_ups_early() -> None:
 def test_working_hours_in_words() -> None:
     assert notify_prefs.hours_words({"work_hours": HOURS}) == "10:30 am–7:00 pm, Mon–Sat"
     assert notify_prefs.hours_words({}) is None
+
+
+def test_what_the_ai_does_is_on_and_follows_chats_until_the_person_chooses() -> None:
+    person = uuid4()
+
+    def on(**mine: bool) -> bool:
+        config = {"notify": {str(person): mine}}
+        return notify_prefs.allows(config, person, "ai_chats", MONDAY_NOON)
+
+    assert on() and on(chats=True)
+    # Who wants to hear of no chat hears of none the AI has either, until they ask for it.
+    assert not on(chats=False) and not on(new_enquiry=False)
+    assert on(chats=False, ai_chats=True)
+    assert not on(chats=True, ai_chats=False)
+    quiet = {"work_hours": HOURS, "notify": {str(person): {"quiet": True}}}
+    assert not notify_prefs.allows(quiet, person, "ai_chats", MONDAY_NIGHT)

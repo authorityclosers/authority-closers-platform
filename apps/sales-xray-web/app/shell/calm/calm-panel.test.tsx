@@ -126,6 +126,27 @@ describe("the calm side panel", () => {
     expect(never?.querySelector("svg")).toBeNull();
   });
 
+  it("gives every row its icon, but for those under another", () => {
+    for (const viewer of [OWNER, SELLER, VIEWER])
+      for (const area of [
+        "home",
+        "tasks",
+        "leads",
+        "calls",
+        "ask",
+        "results",
+        "manage",
+      ] as const) {
+        render({ sections: calmPanel(area, viewer, { brain: true }) });
+        const bare = Array.from(
+          host.querySelectorAll<HTMLElement>("[data-calm-row]"),
+        ).filter(
+          (row) => !row.hasAttribute("data-sub") && !row.querySelector("svg"),
+        );
+        expect(bare.map((row) => row.dataset.calmRow)).toEqual([]);
+      }
+  });
+
   it("lists Home's own pages, then what was opened last, if anything was", () => {
     render({
       sections: homePages(SELLER),

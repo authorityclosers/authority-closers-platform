@@ -147,11 +147,15 @@ function GoogleG() {
 
 /** Meta's own logo, its blue loop (owner, 15 Dec 2026: "use the authentic
  *  Meta icon"), in place of a plain infinity sign. */
-function MetaLogo() {
+export function MetaLogo({
+  className = styles.sourceMark,
+}: {
+  className?: string;
+}) {
   const id = useId();
   return (
     <svg
-      className={styles.sourceMark}
+      className={className}
       data-kind="meta"
       viewBox="0 0 36 24"
       aria-hidden="true"

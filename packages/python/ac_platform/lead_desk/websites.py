@@ -34,7 +34,8 @@ where the visit came from: the page, the referrer, the UTM tags and the ad click
   ``SEEN_SITES_LEADS_PER_WINDOW``.
 - **Tracking codes are IDs, never script.** A manager may give a site its own Meta pixel ID,
   GA4 measurement ID and Google Ads conversion (``clean_tags``, each checked for its exact
-  shape, kept in the website source's config under the site's host). The script gets them
+  shape, kept in the website source's config under the site's host), and a Google Tag
+  Manager container, a Clarity project and a LinkedIn partner ID. The script gets them
   with the answer to its hello and starts them only when the page has none of its own. The
   browser's lead event and the server's event for the same lead share one id (``event_id``).
 """
@@ -59,6 +60,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from ac_platform.lead_desk.capture import CaptureError, clean, first_email, normalise_phone
 from ac_platform.lead_desk.capture import key as field_key
+from ac_platform.lead_desk.journey.providers import refused
 from ac_platform.lead_desk.models import LeadSite, LeadSitePage, LeadSource
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer, utcnow
 
@@ -125,8 +127,18 @@ CLICK_KEYS: Final[tuple[str, ...]] = (
     "li_fat_id",
 )
 COOKIE_KEYS: Final[tuple[str, ...]] = ("fbc", "fbp")
+# The campaign's own number, which Google puts on every ad link beside its click id.
+GOOGLE_CAMPAIGN: Final[str] = "gad_campaignid"
 PLACE_KEYS: Final[tuple[str, ...]] = ("landing_url", "referrer")
-TOUCH_KEYS: Final[tuple[str, ...]] = (*UTM_KEYS, *CLICK_KEYS, *COOKIE_KEYS, *PLACE_KEYS, "at")
+TOUCH_KEYS: Final[tuple[str, ...]] = (
+    *UTM_KEYS,
+    *CLICK_KEYS,
+    GOOGLE_CAMPAIGN,
+    *COOKIE_KEYS,
+    *PLACE_KEYS,
+    "at",
+)
+_CAMPAIGN_ID = re.compile(r"^[1-9][0-9]{3,19}$")
 _CLICK_VALUE = re.compile(r"^[A-Za-z0-9_\-.~]{6,512}$")
 _FBC = re.compile(r"^fb\.[0-9]\.[0-9]{10,13}\.[A-Za-z0-9_\-.~]{6,512}$")
 _FBP = re.compile(r"^fb\.[0-9]\.[0-9]{10,13}\.[0-9]{5,20}$")
@@ -179,6 +191,22 @@ TAG_SHAPES: Final[dict[str, tuple[re.Pattern[str], str]]] = {
         re.compile(r"^[A-Za-z0-9_-]{8,40}$"),
         "The conversion label is the part after the / in Google Ads, like AbC-D_efG12.",
     ),
+    "google_tag_manager": (
+        re.compile(r"^GTM-[A-Z0-9]{4,12}$"),
+        "A Tag Manager container ID looks like GTM-AB12CD3.",
+    ),
+    "clarity": (
+        re.compile(r"^[a-z0-9]{6,32}$"),
+        "A Clarity project ID is about 10 small letters and digits, like ab12cd34ef.",
+    ),
+    "linkedin": (
+        re.compile(r"^[1-9][0-9]{3,9}$"),
+        "A LinkedIn partner ID is only digits, like 1234567.",
+    ),
+    "linkedin_conversion": (
+        re.compile(r"^[1-9][0-9]{3,11}$"),
+        "A LinkedIn conversion ID is only digits, like 12345678.",
+    ),
 }
 # What the script calls each one in the answer to its hello.
 TAG_NAMES: Final[dict[str, str]] = {
@@ -186,7 +214,22 @@ TAG_NAMES: Final[dict[str, str]] = {
     "google_analytics": "ga4",
     "google_ads": "ads",
     "google_ads_label": "label",
+    "google_tag_manager": "gtm",
+    "clarity": "clarity",
+    "linkedin": "linkedin",
+    "linkedin_conversion": "liconv",
 }
+# What a lead is counted under belongs to one ID: another ID never takes it over.
+TAG_PARTS: Final[dict[str, str]] = {
+    "google_ads": "google_ads_label",
+    "linkedin": "linkedin_conversion",
+}
+# The tags added on 26 Dec 2026 are kept under a key of their own: the version before knows
+# four fields and writes a site's whole "tags" entry anew, so there they would be lost.
+MORE_TAGS: Final[str] = "more_tags"
+LATER_TAGS: Final[frozenset[str]] = frozenset(
+    {"google_tag_manager", "clarity", "linkedin", "linkedin_conversion"}
+)
 _EVENT_ID = re.compile(r"^[A-Za-z0-9-]{16,40}$")
 
 
@@ -295,6 +338,9 @@ def clean_touch(raw: object) -> dict[str, str]:
         value = _text(raw.get(name), 512)
         if value and _CLICK_VALUE.fullmatch(value):
             found[name] = value
+    campaign = _text(raw.get(GOOGLE_CAMPAIGN), 40)
+    if campaign and _CAMPAIGN_ID.fullmatch(campaign):
+        found[GOOGLE_CAMPAIGN] = campaign
     fbc, fbp = _text(raw.get("fbc"), 600), _text(raw.get("fbp"), 64)
     if fbc and _FBC.fullmatch(fbc):
         found["fbc"] = fbc
@@ -334,7 +380,7 @@ def came_from(attribution: Mapping[str, Any], host: str) -> str:
     source = str(attribution.get("utm_source") or "").strip()
     medium = str(attribution.get("utm_medium") or "").strip().lower()
     campaign = str(attribution.get("utm_campaign") or "").strip()
-    if any(attribution.get(k) for k in ("gclid", "gbraid", "wbraid")):
+    if any(attribution.get(k) for k in ("gclid", "gbraid", "wbraid", GOOGLE_CAMPAIGN)):
         where = "Google Ads"
     elif attribution.get("fbclid") or source.lower() in {"facebook", "fb", "instagram", "ig"}:
         name = (
@@ -610,6 +656,21 @@ class SiteTags(BaseModel):
     google_analytics: str | None = Field(default=None, max_length=80)
     google_ads: str | None = Field(default=None, max_length=80)
     google_ads_label: str | None = Field(default=None, max_length=80)
+    google_tag_manager: str | None = Field(default=None, max_length=80)
+    clarity: str | None = Field(default=None, max_length=80)
+    linkedin: str | None = Field(default=None, max_length=80)
+    linkedin_conversion: str | None = Field(default=None, max_length=80)
+
+
+class TagNews(BaseModel):
+    """What this site's visits last said of one tag (website_tags.py)."""
+
+    state: Literal["ours", "own", "waits", "blocked"]
+    at: datetime | None
+    tag_id: str | None
+    loaded_at: datetime | None
+    lead_at: datetime | None
+    twice: bool
 
 
 class SiteView(BaseModel):
@@ -632,6 +693,7 @@ class SiteView(BaseModel):
     rate: float | None
     pages: tuple[PageView, ...]
     tags: SiteTags = SiteTags()
+    tag_news: dict[str, TagNews] = {}
 
 
 class Websites(BaseModel):
@@ -646,6 +708,9 @@ class Websites(BaseModel):
     leads: int
     rate: float | None
     now: datetime
+    # The company's one Meta pixel (set on "Is tracking working?"), used by every site
+    # that has none of its own.
+    company_pixel: str | None = None
 
 
 class NewSite(BaseModel):
@@ -666,8 +731,9 @@ def clean_tags(given: SiteTags) -> dict[str, str]:
         raw["google_ads"], label = raw["google_ads"].split("/", 1)
         # The label pasted with its ID belongs to it; one kept from before does not.
         raw["google_ads_label"] = label or raw["google_ads_label"]
-    for name in ("google_analytics", "google_ads"):
+    for name in ("google_analytics", "google_ads", "google_tag_manager"):
         raw[name] = raw[name].upper()
+    raw["clarity"] = raw["clarity"].lower()
     found: dict[str, str] = {}
     for name, (shape, words) in TAG_SHAPES.items():
         if not raw[name]:
@@ -677,16 +743,127 @@ def clean_tags(given: SiteTags) -> dict[str, str]:
         found[name] = raw[name]
     if "google_ads_label" in found and "google_ads" not in found:
         raise DeskError(422, "Add the Google Ads ID (AW-…) the label belongs to.")
+    if "linkedin_conversion" in found and "linkedin" not in found:
+        raise DeskError(422, "Add the LinkedIn partner ID the conversion belongs to.")
     return found
 
 
-def tags_of(config: Mapping[str, Any] | None, host: str) -> dict[str, str]:
-    """A site's kept IDs, checked again on the way out."""
+def company_pixel(config: Mapping[str, Any] | None) -> str | None:
+    """The company's one Meta pixel: every site without a pixel of its own uses it."""
     website = (config or {}).get("website")
-    kept = website.get("tags") if isinstance(website, Mapping) else None
+    value = website.get("pixel") if isinstance(website, Mapping) else None
+    shape = TAG_SHAPES["meta_pixel"][0]
+    return value if isinstance(value, str) and shape.fullmatch(value) else None
+
+
+def live_tags(config: Mapping[str, Any] | None, host: str) -> dict[str, str]:
+    """What the script starts on a site: the site's own IDs over the company's pixel."""
+    pixel = company_pixel(config)
+    return {**({"meta_pixel": pixel} if pixel else {}), **tags_of(config, host)}
+
+
+def _forget_changed(before: Mapping[str, Any] | None, website: dict[str, Any]) -> None:
+    """Another ID runs on a site now, its own or the company's pixel: what visits said of the
+    old one says nothing about the new one."""
+    seen = website.get("seen")
+    if not isinstance(seen, Mapping):
+        return
+    kept: dict[str, Any] = {}
+    for host, news in seen.items():
+        old, new = live_tags(before, host), live_tags({"website": website}, host)
+        changed = {kind for name, kind in TAG_NAMES.items() if old.get(name) != new.get(name)}
+        kept[host] = {kind: said for kind, said in dict(news).items() if kind not in changed}
+    website["seen"] = kept
+
+
+# What the script says became of the Meta pixel on a page (sx.js): it runs, started by us
+# or by the page itself; it waits for the visitor's yes; the address held a phone or email;
+# or the browser never got Meta's file.
+PIXEL_STATES: Final[frozenset[str]] = frozenset({"ours", "own", "waits", "hides", "blocked"})
+# The same news from the same site is written again only after this long.
+PIXEL_EVERY: Final[timedelta] = timedelta(minutes=10)
+# A page's own pixel was seen telling Meta of a lead this recently: it still does.
+OWN_LEADS: Final[timedelta] = timedelta(days=30)
+
+
+@dataclass(frozen=True, slots=True)
+class PixelNews:
+    state: str
+    pixel_id: str | None  # the page's own pixel, when the page runs one
+    leads: bool = False  # it tells Meta of leads too, not only of visits
+
+
+def pixel_news(raw: object) -> PixelNews | None:
+    state = raw.get("s") if isinstance(raw, Mapping) else None
+    if not isinstance(raw, Mapping) or not isinstance(state, str) or state not in PIXEL_STATES:
+        return None
+    given = raw.get("id")
+    known = isinstance(given, str) and TAG_SHAPES["meta_pixel"][0].fullmatch(given)
+    return PixelNews(
+        state, str(given) if known else None, leads=state == "own" and raw.get("l") == 1
+    )
+
+
+def own_pixel_counts(config: Mapping[str, Any] | None, host: str) -> bool:
+    """Whether the site's own pixel was seen telling Meta of leads. Most pixels only tell
+    of visits: then the lead is ours to tell."""
+    website = (config or {}).get("website")
+    kept = website.get("pixels") if isinstance(website, Mapping) else None
     mine = kept.get(host) if isinstance(kept, Mapping) else None
-    if not isinstance(mine, Mapping):
-        return {}
+    at = mine.get("leads") if isinstance(mine, Mapping) else None
+    return isinstance(at, int) and utcnow().timestamp() - at < OWN_LEADS.total_seconds()
+
+
+async def _note_pixel(db: Any, source: LeadSource, host: str, news: PixelNews) -> None:
+    """Keep when each state was last seen on this site, for "Is tracking working?"."""
+
+    def kept(config: Mapping[str, Any] | None) -> dict[str, Any]:
+        found = ((config or {}).get("website") or {}).get("pixels") or {}
+        return dict(found) if isinstance(found, Mapping) else {}
+
+    def fresh(config: Mapping[str, Any] | None) -> bool:
+        mine = kept(config).get(host) or {}
+        at = mine.get(news.state)
+        return (
+            isinstance(at, int)
+            and now - at < PIXEL_EVERY.total_seconds()
+            and (news.pixel_id is None or mine.get("id") == news.pixel_id)
+            and (not news.leads or now - int(mine.get("leads") or 0) < PIXEL_EVERY.total_seconds())
+        )
+
+    now = int(utcnow().timestamp())
+    if fresh(source.config):
+        return
+    # Many visitors at once: one writes, the others go on their way.
+    held: LeadSource | None = await db.scalar(
+        select(LeadSource)
+        .where(LeadSource.id == source.id)
+        .with_for_update(skip_locked=True)
+        .execution_options(populate_existing=True)
+    )
+    if held is None or fresh(held.config):
+        return
+    sites = kept(held.config)
+    if host not in sites and len(sites) >= 2 * MAX_SITES:
+        return
+    mine = {**dict(sites.get(host) or {}), news.state: now}
+    if news.pixel_id:
+        mine["id"] = news.pixel_id
+    if news.leads:
+        mine["leads"] = now
+    website = {**dict((held.config or {})["website"]), "pixels": {**sites, host: mine}}
+    held.config = {**(held.config or {}), "website": website}
+    await db.flush()
+
+
+def tags_of(config: Mapping[str, Any] | None, host: str) -> dict[str, str]:
+    """A site's own kept IDs, checked again on the way out."""
+    website = (config or {}).get("website")
+    mine: dict[str, Any] = {}
+    for key in ("tags", MORE_TAGS):
+        kept = website.get(key) if isinstance(website, Mapping) else None
+        part = kept.get(host) if isinstance(kept, Mapping) else None
+        mine |= dict(part) if isinstance(part, Mapping) else {}
     return {
         name: mine[name]
         for name, (shape, _) in TAG_SHAPES.items()
@@ -758,7 +935,24 @@ class SiteBook:
         source = await self.source(create=False)
         return str((source.config or {})["website"]["key"]) if source is not None else None
 
+    async def tags_to_test(self, site_id: UUID) -> tuple[str, str | None, dict[str, str]]:
+        """For "Test my tags": the page to open, the key to look for, the IDs that start there."""
+        self.desk._require_manager()
+        site = await self.db.scalar(
+            select(LeadSite).where(LeadSite.id == site_id, LeadSite.tenant_id == self.tenant_id)
+        )
+        if site is None or site.status == "removed":
+            raise DeskError(404, "That website isn't connected any more.")
+        source = await self.source(create=False)
+        config = source.config if source is not None else None
+        key = str((config or {})["website"]["key"]) if source is not None else None
+        page = site.last_page or ""
+        address = page if page.startswith("https://") else f"https://{site.host}/"
+        return address, key, live_tags(config, site.host)
+
     async def read(self) -> Websites:
+        from ac_platform.lead_desk.website_tags import news_of  # it reads this module
+
         self.desk._require_manager()
         source = await self.source(create=False)
         key = str((source.config or {})["website"]["key"]) if source is not None else None
@@ -890,6 +1084,7 @@ class SiteBook:
                     rate=_rate(fills, views),
                     pages=tuple(pages.get(site.id, [])),
                     tags=SiteTags(**tags_of(source.config if source else None, site.host)),
+                    tag_news=news_of(source.config if source else None, site.host),
                 )
             )
         all_views = sum(site.views for site in shown if not site.test)
@@ -905,7 +1100,30 @@ class SiteBook:
             leads=sum(site.leads for site in shown if not site.test),
             rate=_rate(all_fills, all_views),
             now=self.desk.now,
+            company_pixel=company_pixel(source.config if source else None),
         )
+
+    async def set_company_pixel(self, pixel: str | None, *, everywhere: bool = False) -> None:
+        """One Meta pixel for every site of the company; None takes it off them. A site's
+        own pixel stays its own, unless the manager asked for one ``everywhere``."""
+        self.desk._require_manager()
+        given = (pixel or "").strip()
+        shape, words = TAG_SHAPES["meta_pixel"]
+        if given and not shape.fullmatch(given):
+            raise DeskError(422, words)
+        source = await self._locked_source()
+        website = {k: v for k, v in dict((source.config or {})["website"]).items() if k != "pixel"}
+        if given:
+            website["pixel"] = given
+        if given and everywhere:
+            website["tags"] = {
+                host: {k: v for k, v in dict(tags).items() if k != "meta_pixel"}
+                for host, tags in dict(website.get("tags") or {}).items()
+            }
+        _forget_changed(source.config, website)
+        source.config = {**(source.config or {}), "website": website}
+        source.updated_at = self.desk.now
+        await self.db.flush()
 
     async def _site(self, site_id: UUID) -> LeadSite:
         self.desk._require_manager()
@@ -971,15 +1189,25 @@ class SiteBook:
         return held
 
     async def set_tags(self, site_id: UUID, given: SiteTags) -> None:
-        """This site's tracking codes, all at once; an empty box takes its code off."""
+        """This site's tracking codes: the ones named change, an empty one is taken off. The
+        rest stay, so two people who each change another tag keep both."""
         site = await self._site(site_id)
-        tags = clean_tags(given)
         source = await self._locked_source()
         website = dict((source.config or {})["website"])
-        kept = {k: v for k, v in dict(website.get("tags") or {}).items() if k != site.host}
-        if tags:
-            kept[site.host] = tags
-        website["tags"] = kept
+        before = tags_of(source.config, site.host)
+        said = given.model_dump(exclude_unset=True)
+        rest = {name: value for name, value in before.items() if name not in said}
+        for name, part in TAG_PARTS.items():
+            if name in said and (said[name] or "").strip().upper() != before.get(name):
+                rest.pop(part, None)
+        tags = clean_tags(SiteTags(**{**rest, **said}))
+        for key in ("tags", MORE_TAGS):
+            kept = {k: v for k, v in dict(website.get(key) or {}).items() if k != site.host}
+            mine = {k: v for k, v in tags.items() if (k in LATER_TAGS) == (key == MORE_TAGS)}
+            if mine:
+                kept[site.host] = mine
+            website[key] = kept
+        _forget_changed(source.config, website)
         source.config = {**(source.config or {}), "website": website}
         source.updated_at = self.desk.now
         await self.db.flush()
@@ -1227,6 +1455,12 @@ async def hello(db: Any, body: Mapping[str, Any], origin: str | None) -> Greetin
         return Greeting("full", {})
     if site.status == "removed":
         return Greeting("removed", {})
+    news = pixel_news(body.get("px"))
+    if news is not None:
+        # The page says what became of the pixel; it was counted when it said hello.
+        if site.status == "active":
+            await _note_pixel(db, source, site.host, news)
+        return Greeting(site.status, {})
     forms = body.get("f")
     forms = min(forms, 50) if isinstance(forms, int) and forms >= 0 else 0
     platform = platform_of(body.get("p"))
@@ -1251,7 +1485,7 @@ async def hello(db: Any, body: Mapping[str, Any], origin: str | None) -> Greetin
         db, site, visit.path, day=now.date(), now=now, title=visit.title, views=1, forms=forms
     )
     await db.flush()
-    tags = tags_of(source.config, site.host) if site.status == "active" else {}
+    tags = live_tags(source.config, site.host) if site.status == "active" else {}
     return Greeting(site.status, {TAG_NAMES[name]: value for name, value in tags.items()})
 
 
@@ -1315,6 +1549,20 @@ async def file_lead(
     shared = event_id(body.get("eid"))
     if shared is not None:
         website["event_id"] = shared
+    # Does a pixel of the page's own tell Meta of its leads (then Meta must not hear this
+    # one's first event twice), and did the visitor say no to ads on this site (then
+    # nobody hears it)?
+    news = pixel_news(body.get("px"))
+    if (
+        news is not None
+        and news.state == "own"
+        and (news.leads or own_pixel_counts(source.config, visit.host))
+    ):
+        website["pixel"] = "own"
+        if news.pixel_id:
+            website["pixel_id"] = news.pixel_id
+    if body.get("cs") == "no":
+        website["ads_consent"] = "denied"
     record, mapping = record_of(fields, attribution=attribution, website=website, host=visit.host)
     # The lead takes the phone and email the contact check chose, not just the first marked.
     for name, label in (("phone", contact.phone_label), ("email", contact.email_label)):
@@ -1338,6 +1586,18 @@ async def file_lead(
         )
     except CaptureError as error:
         raise WebsiteError(422, str(error)) from None
+    if lead is not None and body.get("cs") == "no" and not refused(lead.payload):
+        # Somebody we know says no now: the no holds for all of their lead's stages.
+        await db.flush()
+        await db.refresh(lead, with_for_update=True)
+        said = lead.payload.get("website") if isinstance(lead.payload, Mapping) else None
+        lead.payload = {
+            **dict(lead.payload or {}),
+            "website": {
+                **(dict(said) if isinstance(said, Mapping) else {}),
+                "ads_consent": "denied",
+            },
+        }
     created = outcome == "created"
     if outcome in ("created", "repeat"):
         # Single statements, so two leads at once both count.

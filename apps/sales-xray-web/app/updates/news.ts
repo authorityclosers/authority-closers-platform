@@ -26,6 +26,79 @@ export type NewsEntry = Readonly<{
 
 export const NEWS: readonly NewsEntry[] = [
   {
+    id: "computer-screens",
+    date: "2026-12-26",
+    title: "Made for computers",
+    line: "Leads, chats and calls use the whole screen, with the next person beside the list.",
+    website: true,
+  },
+  {
+    id: "what-ai-may-use",
+    date: "2026-12-26",
+    title: "What the AI remembers",
+    line: "Choose what it may use: the chat, your Founders Brain or facts from phone calls.",
+    needs: "leads.manage",
+  },
+  {
+    id: "home-fits",
+    date: "2026-12-26",
+    title: "Home fits your company",
+    line: "It opens on what matters now: first steps, new people, your week or the month.",
+    needs: "leads.manage",
+  },
+  {
+    id: "campaigns",
+    date: "2026-12-26",
+    title: "Which ads bring customers",
+    line: "Results, Campaigns, shows what each ad cost and the leads and sales it brought.",
+    needs: "leads.manage",
+  },
+  {
+    id: "website-tags",
+    date: "2026-12-26",
+    title: "Test your website tags",
+    line: "Paste an ID from Google, Meta, Clarity or LinkedIn, and one tap says if it runs.",
+    needs: "leads.manage",
+  },
+  {
+    id: "lead-stages-road",
+    date: "2026-12-26",
+    title: "Lead stages, one road",
+    line: "See how many people stand at each stage and what your team must add there.",
+    needs: "leads.manage",
+  },
+  {
+    id: "settings-one-look",
+    date: "2026-12-26",
+    title: "Settings in one look",
+    line: "Pages say first how things stand, and every switch works and looks the same.",
+  },
+  {
+    id: "money-to-collect",
+    date: "2026-12-26",
+    title: "Money to collect",
+    line: "See who still owes you, remind them on WhatsApp and mark what came in.",
+  },
+  {
+    id: "pages-ready",
+    date: "2026-12-26",
+    title: "Pages open ready",
+    line: "Chats, reports and growth open with what you saw last and say when it is from.",
+  },
+  {
+    id: "practice",
+    date: "2026-12-26",
+    title: "Practise, then hear it",
+    line: "Take a short test each week and see if a pinned skill is heard in your real calls.",
+  },
+  {
+    id: "team-training",
+    date: "2026-12-26",
+    title: "Training for your team",
+    line: "See who practises what and give one lesson to one person with a day.",
+    needs: "leads.manage",
+  },
+  {
     id: "one-sign-in",
     date: "2026-12-26",
     title: "One sign-in page",
@@ -41,7 +114,7 @@ export const NEWS: readonly NewsEntry[] = [
     id: "money-coins",
     date: "2026-12-26",
     title: "Your money, in coins",
-    line: "Home shows what is slipping away and what can still come as two piles of coins.",
+    line: "On Home, tap Slipping away or Can still come to see the two piles of coins.",
     needs: "leads.manage",
   },
   {

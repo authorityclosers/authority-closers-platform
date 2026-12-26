@@ -14,10 +14,14 @@
  * - at once after a send (`refreshChats({ force: true })`).
  */
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 
+import { identityOf } from "../calls-cache";
 import { LeadsError } from "../leads/leads-client";
 import { afterFirstPaint } from "../shell/after-first-paint";
+import { forgetName, keepAnswer, refusedKept } from "../shell/kept-data";
+import { useLastAnswer } from "../shell/last-answer";
+import { useWorkspaceAccess } from "../workspace-access";
 import { onWorkspaceChange, workspaceGeneration } from "../workspace-change";
 import { readChats, type ChatList, type ChatThread } from "./chats-client";
 import { watchList } from "./live";
@@ -34,6 +38,21 @@ export type ChatsState = {
 };
 
 let state: ChatsState = { list: null, error: null, version: 0 };
+/** Whose the list is, for the copy the next start of the app opens with. */
+let owner: string | null = null;
+export const KEPT_CHATS = "chats:list";
+/** A chat with somebody who is no lead has their whole number for an address:
+ *  it stays off the device. Only such chats: nothing is kept, so the next start
+ *  never opens on "No chats yet". */
+function keepList(list: ChatList) {
+  const threads = list.threads.filter((thread) => !thread.waId);
+  if (threads.length || !list.threads.length)
+    keepAnswer(owner, KEPT_CHATS, { ...list, threads });
+  else forgetName(owner, KEPT_CHATS);
+}
+const isList = (value: unknown) =>
+  Array.isArray((value as ChatList).threads) &&
+  (value as ChatList).threads.every((thread) => !!thread.key);
 let inflight: Promise<void> | null = null;
 let readAt = 0;
 let timer: number | null = null;
@@ -63,11 +82,14 @@ export function refreshChats({ force = false } = {}): Promise<void> {
     .then((list) => {
       if (asked !== workspaceGeneration()) return;
       state = { list, error: null, version: state.version + 1 };
+      // The list every start opens with: not the longer look back.
+      if (days === undefined) keepList(list);
     })
     .catch((reason: unknown) => {
       if (asked !== workspaceGeneration()) return;
       if (reason instanceof LeadsError && reason.status === 403)
         forbidden = true;
+      refusedKept(owner, KEPT_CHATS, reason);
       state = {
         ...state,
         error:
@@ -217,7 +239,28 @@ export function useChats({
       schedule();
     };
   }, [live, screen]);
-  return useSyncExternalStore(live ? subscribe : idle, snapshot, () => SERVER);
+  const who = identityOf(useWorkspaceAccess()?.context);
+  useEffect(() => {
+    if (live) owner = who;
+  }, [live, who]);
+  const now = useSyncExternalStore(
+    live ? subscribe : idle,
+    snapshot,
+    () => SERVER,
+  );
+  // A Chats screen opens with the list as it stood last; a badge waits for the
+  // real count.
+  const { last } = useLastAnswer<ChatList>(
+    live && screen ? KEPT_CHATS : null,
+    isList,
+  );
+  return useMemo(
+    () =>
+      now.list || !last || [403, 404].includes(now.error?.status ?? 0)
+        ? now
+        : { ...now, list: last },
+    [now, last],
+  );
 }
 
 /** For tests: forget everything read so far. */
@@ -230,4 +273,5 @@ export function resetChatsStore(): void {
   screens = 0;
   forbidden = false;
   days = undefined;
+  owner = null;
 }

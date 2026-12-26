@@ -10,7 +10,13 @@
  *   /review-fixture/websites?state=waiting   Add website open, waiting for the first visit
  *   /review-fixture/websites?state=why       the same, saying why it isn't connected
  *   /review-fixture/websites?state=seen      Add website open, "We saw your site"
- *   /review-fixture/websites?state=site      one site's sheet with its pages
+ *   /review-fixture/websites?state=site      one site's sheet with its tags and pages
+ *   /review-fixture/websites?state=good      the same, where every tag works
+ *   /review-fixture/websites?state=noline    the same, where the line is gone
+ *   /review-fixture/websites?state=bare      a site with no tag yet
+ *   /review-fixture/websites?state=own       a site that brought its own tags
+ *   /review-fixture/websites?state=long      the same as good, with a long address
+ *   /review-fixture/websites?state=paused    the same as site, paused
  */
 
 import { useSearchParams } from "next/navigation";
@@ -78,6 +84,34 @@ function site(extra: Partial<Website>): Website {
   };
 }
 
+const news = (
+  tag_id: string,
+  loaded: number,
+  lead: number | null,
+  state: "ours" | "own" = "ours",
+) =>
+  ({
+    state,
+    at: at(loaded),
+    tag_id,
+    loaded_at: at(loaded),
+    lead_at: lead === null ? null : at(lead),
+    twice: false,
+  }) as const;
+
+/** One look at the first site's page, made up. */
+const look = (state: string) => ({
+  host: "fictional-homes.example.com",
+  page: "https://fictional-homes.example.com/site-visit",
+  state: state === "noline" ? "no_line" : "found",
+  tag_manager: false,
+  platform: "wordpress",
+  found: [],
+  blocked: [],
+  unknown: [],
+  looked_at: at(0),
+});
+
 const SITES: Website[] = [
   site({
     site_id: "s1",
@@ -87,6 +121,13 @@ const SITES: Website[] = [
       google_analytics: null,
       google_ads: "AW-123456789",
       google_ads_label: null,
+      google_tag_manager: "GTM-FICT123",
+      clarity: "ab12cd34ef",
+    },
+    tag_news: {
+      gtm: news("GTM-FICT123", -2, -35),
+      meta: news("123456789012345", -2, -35),
+      ads: news("AW-123456789", -2, null),
     },
     pages: [
       page("/site-visit", "Book a site visit", 812, 1, 31, 27),
@@ -153,11 +194,49 @@ function answer(state: string): Websites {
         }),
       ],
     };
+  const [first, ...others] = SITES;
+  const good: Website = {
+    ...first,
+    tags: {
+      ...first.tags!,
+      google_analytics: "G-FICT123456",
+      google_ads_label: "FictLabel_01",
+    },
+    tag_news: {
+      gtm: news("GTM-FICT123", -2, -35),
+      meta: news("123456789012345", -2, -35),
+      ga4: news("G-FICT123456", -2, -35),
+      ads: news("AW-123456789", -2, -35),
+      clarity: news("ab12cd34ef", -2, null),
+    },
+  };
+  const shown: Website =
+    state === "good"
+      ? good
+      : state === "bare"
+        ? { ...first, tags: undefined, tag_news: {} }
+        : state === "noline"
+          ? { ...first, last_seen_at: at(-5 * 24 * 60), tag_news: {} }
+          : state === "own"
+            ? {
+                ...first,
+                tags: undefined,
+                tag_news: {
+                  gtm: news("GTM-FICT123", -2, null, "own"),
+                  meta: news("123456789012345", -2, null, "own"),
+                },
+              }
+            : state === "long"
+              ? { ...good, host: "festival-offer.fictionalhomes.example.com" }
+              : state === "paused"
+                ? { ...first, status: "paused" }
+                : first;
+  const sites = [shown, ...others];
   const views = SITES.reduce((sum, item) => sum + item.views, 0);
   const fills = SITES.reduce((sum, item) => sum + item.fills, 0);
   return {
     ...base,
-    sites: SITES,
+    sites,
     views,
     leads: SITES.reduce((sum, item) => sum + item.leads, 0),
     rate: fills / views,
@@ -180,6 +259,11 @@ function install(state: string) {
         }),
         { status: 200, headers: { "content-type": "application/json" } },
       );
+    if (path.endsWith("/tags/look"))
+      return new Response(JSON.stringify(look(state)), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
     if (path.startsWith("/v1/lead-desk/websites")) {
       const body = path.endsWith("/test")
         ? { lead_id: null }
@@ -227,7 +311,19 @@ function Preview() {
       <AcquisitionShell authenticated active="account" pageName="Lead sources">
         <WebsitesCard
           openAdd={opened}
-          openSite={state === "site" ? "s1" : null}
+          openSite={
+            [
+              "site",
+              "good",
+              "noline",
+              "bare",
+              "own",
+              "long",
+              "paused",
+            ].includes(state)
+              ? "s1"
+              : null
+          }
         />
       </AcquisitionShell>
     </WorkspaceAccessContext.Provider>

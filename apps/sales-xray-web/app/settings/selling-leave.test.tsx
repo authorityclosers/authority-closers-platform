@@ -8,6 +8,7 @@ import {
   type Availability,
 } from "../leads/leave-client";
 import { SellingSettings } from "./selling";
+import { RowsOnDesk } from "./phone-rows";
 
 vi.mock("../leads/leads-client", async (original) => ({
   ...(await original<typeof import("../leads/leads-client")>()),
@@ -61,6 +62,11 @@ const button = (name: string) =>
     (v) => v.textContent === name,
   )!;
 
+const manage = () =>
+  document.querySelector<HTMLButtonElement>(
+    'button[aria-label^="Manage leave for yourself"]',
+  )!;
+
 it.each([
   ["en", "On leave: new leads go to teammates until you return."],
   ["hi", "छुट्टी पर हैं: आपके लौटने तक नए लीड साथियों को मिलेंगे।"],
@@ -87,14 +93,20 @@ it.each([
       vi.mocked(readMyAvailability).mockResolvedValue(returned);
       return returned;
     });
-    await act(async () => root.render(<SellingSettings />));
+    await act(async () =>
+      root.render(
+        <RowsOnDesk>
+          <SellingSettings />
+        </RowsOnDesk>,
+      ),
+    );
     expect(host.textContent).toContain(text);
     expect(host.textContent).not.toContain("You're receiving new leads");
     expect(
       host.querySelector('[role="switch"]')?.getAttribute("aria-checked"),
     ).toBe("true");
     expect(setTaking).not.toHaveBeenCalled();
-    await act(async () => button("Manage leave").click());
+    await act(async () => manage().click());
     await act(async () => button("I'm back (available)").click());
     expect(saveAvailability).toHaveBeenCalledWith(
       leave,
@@ -125,14 +137,20 @@ it("keeps Taking OFF after Return", async () => {
     status: "available",
     state: "available",
   });
-  await act(async () => root.render(<SellingSettings />));
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <SellingSettings />
+      </RowsOnDesk>,
+    ),
+  );
   expect(host.textContent).toContain(
     "On leave: new leads go to teammates until you return.",
   );
   expect(
     host.querySelector('[role="switch"]')?.getAttribute("aria-checked"),
   ).toBe("false");
-  await act(async () => button("Manage leave").click());
+  await act(async () => manage().click());
   await act(async () => button("I'm back (available)").click());
   expect(host.textContent).toContain("Paused: new leads go to others");
   expect(
@@ -154,7 +172,13 @@ it("keeps the normal status for future leave", async () => {
     state: "scheduled",
     starts_on: "2026-12-05",
   });
-  await act(async () => root.render(<SellingSettings />));
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <SellingSettings />
+      </RowsOnDesk>,
+    ),
+  );
   expect(host.textContent).toContain("You're receiving new leads");
   expect(host.textContent).not.toContain(
     "On leave: new leads go to teammates until you return.",

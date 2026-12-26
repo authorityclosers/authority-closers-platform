@@ -1,0 +1,70 @@
+.scene {
+  position: relative;
+  min-width: 0;
+  height: 100%;
+}
+
+.flat,
+.stage {
+  position: absolute;
+  inset: 0;
+}
+
+.stage {
+  pointer-events: none;
+}
+
+.stage canvas {
+  display: block;
+}
+
+.flat {
+  transition: opacity 180ms linear;
+}
+
+.scene[data-live] .flat {
+  opacity: 0;
+}
+
+.scene:not([data-live]) .stage {
+  visibility: hidden;
+}
+
+.block {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform-style: preserve-3d;
+}
+
+.block svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+  overflow: visible;
+}
+
+.block [data-part="outside"] {
+  fill: oklch(0.47 0.13 43deg);
+}
+
+.block [data-part="came"] {
+  fill: oklch(0.42 0.1 163deg);
+}
+
+:global(:root[data-theme="dark"]) .block [data-part="outside"] {
+  fill: oklch(0.36 0.11 43deg);
+}
+
+:global(:root[data-theme="dark"]) .block [data-part="came"] {
+  fill: oklch(0.32 0.08 163deg);
+}
+
+:global(:root) .block svg[data-front] [data-part="outside"] {
+  fill: oklch(0.66 0.185 47deg);
+}
+
+:global(:root) .block svg[data-front] [data-part="came"] {
+  fill: oklch(0.62 0.15 160deg);
+}

@@ -8,7 +8,7 @@
  */
 
 import { Inbox, Snowflake } from "lucide-react";
-import { useEffect, useState, type CSSProperties } from "react";
+import type { CSSProperties } from "react";
 
 import {
   inr,
@@ -18,6 +18,7 @@ import {
 import { displayName } from "../display-name";
 import { PersonAvatar } from "../people/person-avatar";
 import { SlideText } from "../report-library/call-parts";
+import { PartBefore, useKeptRead } from "./kept-read";
 import styles from "./revenue-split.module.css";
 
 const deals = (count: number) => `${count} deal${count === 1 ? "" : "s"}`;
@@ -30,19 +31,15 @@ export function RevenueSplit({
   /** The team as Growth has it, for their photos. */
   sellers?: readonly { person_id: string; photo_url?: string | null }[];
 }) {
-  const [split, setSplit] = useState<RevenueBreakdown | null>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    void (async () => {
-      try {
-        const read = await readRevenueBreakdown(days, controller.signal);
-        if (!controller.signal.aborted) setSplit(read);
-      } catch {
-        // Growth stands without it.
-      }
-    })();
-    return () => controller.abort();
-  }, [days]);
+  // Growth stands without it.
+  const read = useKeptRead<RevenueBreakdown>(
+    `growth:won:${days}`,
+    (value) =>
+      Array.isArray((value as RevenueBreakdown).by_side) &&
+      Array.isArray((value as RevenueBreakdown).by_seller),
+    (signal) => readRevenueBreakdown(days, signal),
+  );
+  const split = read.value;
   if (!split || (split.deals === 0 && split.amount_not_set === 0)) return null;
   // A side that sold nothing has no glass of its own.
   const sides = split.by_side.filter((line) => line.deals > 0);
@@ -136,6 +133,7 @@ export function RevenueSplit({
           })}
         </ul>
       ) : null}
+      <PartBefore read={read} />
     </section>
   );
 }

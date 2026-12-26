@@ -8,7 +8,6 @@
  */
 import {
   CheckCircle2,
-  Circle,
   CircleAlert,
   Music2,
   Smartphone,
@@ -35,12 +34,9 @@ import { openSetupStep } from "../capture-setup/permissions-gate";
 import type { AskStep } from "../capture-setup/setup-walk-steps";
 import { PhoneSetupFlow, type FlowStep } from "../leads/phone-setup-flow";
 import { checkLabel } from "../leads/phone-setup-words";
-import { useDesk } from "../ui/desk";
 import { hapticsOn, setHaptics } from "../ui/haptics";
-import { Button, Panel } from "../ui/kit";
 import { StateSwitch } from "../ui/state-switch";
 import { PhoneAction, PhoneLink, PhoneRows, PhoneSlot } from "./phone-rows";
-import styles from "./sections.module.css";
 
 /** The one setup panel's screen for a checklist line (owner, 12 Dec 2026). */
 const WALK_STEP: Readonly<Record<string, AskStep>> = {
@@ -61,7 +57,6 @@ export function PhoneSetupPanel() {
   const [status, setStatus] = useState<SetupStatus | null>(null);
   // null: closed; "all": everything still to do; a line: just that one.
   const [flow, setFlow] = useState<FlowStep | "all" | null>(null);
-  const desk = useDesk();
 
   const take = useCallback((next: SetupStatus | null) => {
     if (!next) return;
@@ -110,99 +105,51 @@ export function PhoneSetupPanel() {
   const fix = (key: string) =>
     WALK_STEP[key] ? openSetupStep(WALK_STEP[key]) : setFlow(key as FlowStep);
 
-  if (!desk)
-    return (
-      <>
-        <PhoneRows label={`Phone setup · ${done} of ${total} done`}>
-          {missing.length ? (
-            <PhoneAction
-              feature="settings_phone_set_up"
-              icon={Smartphone}
-              tone="leads"
-              title="Set up this phone"
-              onTap={() => openSetupStep()}
-            />
-          ) : null}
-          {missing.map((key) =>
-            FIXABLE.has(key) ? (
-              <PhoneAction
-                feature="settings_phone_fix"
-                key={key}
-                icon={CircleAlert}
-                tone="problem"
-                title={checkLabel(key, status.store)}
-                sub={lineTodo(key, status)}
-                value="Fix"
-                onTap={() => fix(key)}
-              />
-            ) : (
-              <PhoneLink
-                key={key}
-                icon={CircleAlert}
-                tone="problem"
-                title={checkLabel(key, status.store)}
-                sub={lineTodo(key, status)}
-              />
-            ),
-          )}
-          {finished.length ? (
-            <PhoneLink
-              icon={CheckCircle2}
-              tone="leads"
-              title={missing.length ? "Done" : "This phone is ready"}
-              sub={finished.join(", ")}
-            />
-          ) : null}
-        </PhoneRows>
-        {walk}
-      </>
-    );
-
   return (
-    <Panel title="Phone setup">
-      <div className={styles.setupHead}>
-        <strong>
-          {done} of {total} done
-        </strong>
+    <>
+      <PhoneRows label={`Phone setup · ${done} of ${total} done`}>
         {missing.length ? (
-          <Button
-            data-sx-feature="settings_phone_set_up_this_phone"
-            variant="primary"
-            onClick={() => openSetupStep()}
-          >
-            Set up this phone
-          </Button>
+          <PhoneAction
+            feature="settings_phone_set_up"
+            icon={Smartphone}
+            tone="leads"
+            title="Set up this phone"
+            onTap={() => openSetupStep()}
+          />
         ) : null}
-      </div>
-      {missing.length ? (
-        <ul className={styles.setupLines} aria-label="Still to do">
-          {missing.map((key) => (
-            <li key={key}>
-              <Circle size={18} aria-hidden="true" />
-              <span>
-                <strong>{checkLabel(key, status.store)}</strong>
-                <small>{lineTodo(key, status)}</small>
-              </span>
-              {FIXABLE.has(key) ? (
-                <Button
-                  data-sx-feature="settings_phone_fix"
-                  onClick={() => fix(key)}
-                >
-                  Fix
-                </Button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {finished.length ? (
-        <p className={styles.setupDone}>
-          <CheckCircle2 size={16} aria-hidden="true" />
-          Done: {finished.join(", ")}
-        </p>
-      ) : null}
+        {missing.map((key) =>
+          FIXABLE.has(key) ? (
+            <PhoneAction
+              feature="settings_phone_fix"
+              key={key}
+              icon={CircleAlert}
+              tone="problem"
+              title={checkLabel(key, status.store)}
+              sub={lineTodo(key, status)}
+              value="Fix"
+              onTap={() => fix(key)}
+            />
+          ) : (
+            <PhoneLink
+              key={key}
+              icon={CircleAlert}
+              tone="problem"
+              title={checkLabel(key, status.store)}
+              sub={lineTodo(key, status)}
+            />
+          ),
+        )}
+        {finished.length ? (
+          <PhoneLink
+            icon={CheckCircle2}
+            tone="leads"
+            title={missing.length ? "Done" : "This phone is ready"}
+            sub={finished.join(", ")}
+          />
+        ) : null}
+      </PhoneRows>
       {walk}
-    </Panel>
+    </>
   );
 }
 
@@ -217,7 +164,6 @@ const canBuzz = () =>
 export function VibrationPanel() {
   const shown = useSyncExternalStore(never, canBuzz, () => false);
   const [chosen, setChosen] = useState<boolean | null>(null);
-  const desk = useDesk();
   if (!shown) return null;
   const vibration = (
     <StateSwitch
@@ -227,12 +173,6 @@ export function VibrationPanel() {
       meaning="A short buzz when you swipe a lead, pull to refresh or finish a step."
       onText="On"
       offText="Off"
-      // The sounds have their own page now (round-2 board 4, 20 Nov 2026).
-      note={
-        desk
-          ? "Pick a sound for each alert in Settings › Sounds & alerts."
-          : undefined
-      }
       chipOn="Vibration on"
       chipOff="Vibration off"
       // Turning vibration off is never felt; turning it on is, once saved.
@@ -244,17 +184,15 @@ export function VibrationPanel() {
       }}
     />
   );
-  if (!desk)
-    return (
-      <PhoneRows name="Sounds and vibration">
-        <PhoneSlot>{vibration}</PhoneSlot>
-        <PhoneLink
-          icon={Music2}
-          tone="me"
-          title="Sounds"
-          href="/settings/sounds"
-        />
-      </PhoneRows>
-    );
-  return <Panel title="Sounds & vibration">{vibration}</Panel>;
+  return (
+    <PhoneRows name="Sounds and vibration">
+      <PhoneSlot>{vibration}</PhoneSlot>
+      <PhoneLink
+        icon={Music2}
+        tone="me"
+        title="Sounds"
+        href="/settings/sounds"
+      />
+    </PhoneRows>
+  );
 }

@@ -4,7 +4,6 @@
   display: grid;
   min-width: 0;
   gap: 12px;
-  padding: 0 16px 16px;
 }
 
 .rows {

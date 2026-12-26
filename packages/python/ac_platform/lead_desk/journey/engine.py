@@ -41,7 +41,7 @@ from ac_platform.lead_desk.history import HISTORY
 from ac_platform.lead_desk.journey import mapping
 from ac_platform.lead_desk.journey import model as journeys
 from ac_platform.lead_desk.journey.model import Journey
-from ac_platform.lead_desk.journey.providers import Answer, digest
+from ac_platform.lead_desk.journey.providers import Answer, digest, refused
 from ac_platform.lead_desk.journey.transitions import UNDONE_RESULT, stages_changed
 from ac_platform.lead_desk.models import (
     Lead,
@@ -63,6 +63,14 @@ WAIT_FOR_CUSTOMER: Final[timedelta] = timedelta(hours=1)
 COLLECT_LIMIT: Final[int] = 500
 SEND_LIMIT: Final[int] = 25
 TIMEOUT: Final[float] = 10.0
+# A platform that answers "accepted" and works afterwards (Google) is asked what it did
+# with each event: from half an hour on, for two days. The answer is kept in the row: an
+# event it counted is marked in its trace, one it refused goes back to rejected or due.
+RECEIPT_AFTER: Final[timedelta] = timedelta(minutes=30)
+RECEIPT_FOR: Final[timedelta] = timedelta(days=2)
+RECEIPT_RETRY: Final[timedelta] = timedelta(hours=6)
+RECEIPT_LIMIT: Final[int] = 10
+COUNTED: Final[str] = "ok:"
 _TICK = 60
 # One sender across API processes and slots. The Meta-only sender's lock (1265): this
 # engine replaces it, so the two never run side by side.
@@ -224,7 +232,7 @@ async def _collect_one(
         for provider, settings, adapter in targets:
             if event.created_at < datetime.fromtimestamp(settings.since, UTC):
                 continue
-            who = adapter.identity(lead)
+            who = None if refused(lead.payload) else adapter.identity(lead)
             if who is None:
                 continue
             for stage_key in journey.with_earlier(key):
@@ -232,6 +240,8 @@ async def _collect_one(
                 if not name:
                     continue
                 payload = adapter.body(who, event_name=name, at=event.created_at, settings=settings)
+                if payload is None:  # the platform heard this one from the page itself
+                    continue
                 inserted = await db.execute(
                     insert(LeadConversion)
                     .values(
@@ -375,6 +385,10 @@ async def deliver(
             _drop(row, "lead_gone", now)
             line["dropped"] = "lead_gone"
             continue
+        if refused(lead.payload):  # said after the stage was put here
+            _drop(row, "refused", now)
+            line["dropped"] = "refused"
+            continue
         if digest(row.payload) != row.payload_sha256:
             await _record(db, row, Answer(None, "payload_integrity", 0, wait="never"), now, now)
             line.update(status=row.status, error="payload_integrity")
@@ -394,6 +408,61 @@ async def deliver(
         if answer.error_code:
             line["error"] = answer.error_code
     return lines
+
+
+async def receipts(
+    db: AsyncSession, client: httpx.AsyncClient, *, now: datetime, limit: int = RECEIPT_LIMIT
+) -> int:
+    """Ask what became of accepted events, in the caller's transaction. Returns how many
+    were answered."""
+    asks = {
+        name: adapter.receipt
+        for name, adapter in mapping.MODULES.items()
+        if hasattr(adapter, "receipt")
+    }
+    rows = (
+        await db.scalars(
+            select(LeadConversion)
+            .where(
+                LeadConversion.provider.in_(asks),
+                LeadConversion.status == "delivered",
+                LeadConversion.test.is_(False),
+                LeadConversion.delivered_at <= now - RECEIPT_AFTER,
+                LeadConversion.delivered_at >= now - RECEIPT_FOR,
+                LeadConversion.trace_id.is_not(None),
+                LeadConversion.trace_id.not_like(f"{COUNTED}%"),
+                # Asked again half an hour after a "still working".
+                LeadConversion.next_attempt_at <= now,
+            )
+            .order_by(LeadConversion.next_attempt_at)
+            .limit(limit)
+            .with_for_update(skip_locked=True)
+        )
+    ).all()
+    answered = 0
+    for row in rows:
+        answer = await asks[row.provider](
+            client,
+            db=db,
+            tenant_id=row.tenant_id,
+            destination=row.destination,
+            trace=str(row.trace_id),
+        )
+        if answer is None:
+            row.next_attempt_at = now + RECEIPT_AFTER
+            continue
+        answered += 1
+        if answer.delivered:
+            row.trace_id = f"{COUNTED}{row.trace_id}"[:64]
+            continue
+        row.last_error_code = answer.error_code
+        row.delivered_at = None
+        if answer.wait == "never" or row.payload is None:
+            row.status = "rejected"
+        else:
+            row.status = "pending"
+            row.next_attempt_at = now + RECEIPT_RETRY
+    return answered
 
 
 def _drop(row: LeadConversion, reason: str, now: datetime) -> None:
@@ -523,6 +592,7 @@ async def tick(
         ):
             return {"made": made, "sent": 0}
         lines = await deliver(db, client, now=now)
+        await receipts(db, client, now=now)
         swept = await erasure_sweep(db, now)
     delivered = sum(1 for line in lines if line.get("status") == "delivered")
     if lines or made:
@@ -685,7 +755,7 @@ async def settling(
         key = reached(journey, kind, data if isinstance(data, dict) else {})
         if key is None:
             continue
-        if any(
+        if not refused(lead.payload) and any(
             adapter.identity(lead) is not None
             and any(settings.events.get(k) for k in journey.with_earlier(key))
             for settings, adapter in targets

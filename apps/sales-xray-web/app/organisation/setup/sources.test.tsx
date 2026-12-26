@@ -3,9 +3,13 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { leadsLine, problemFix, runLine } from "./meta-accounts";
 import { OrganisationSources } from "./sources";
+const { address, push } = vi.hoisted(() => ({
+  address: { search: "" },
+  push: vi.fn(),
+}));
 vi.mock("next/navigation", () => ({
-  useSearchParams: () => new URLSearchParams(),
-  useRouter: () => ({ push: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(address.search),
+  useRouter: () => ({ push }),
 }));
 vi.mock("../../leads/app-connect", () => ({ useAppConnect: () => () => {} }));
 vi.mock("./microphone", () => ({ MicrophoneAccess: () => null }));
@@ -27,6 +31,9 @@ beforeEach(() => {
   root = createRoot(host);
   calls.length = 0;
   real = false;
+  // Most of these are about one place: Facebook, opened by its address.
+  address.search = "from=facebook";
+  push.mockClear();
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: string, init?: RequestInit) => {
@@ -395,24 +402,179 @@ it("says who gets a Page's new leads, and changes it to one seller", async () =>
   ).toEqual({ mode: "one", personId: "s1" });
 });
 
-// /settings/sources redirects to this hub: linking to it here would send people in a loop.
-it("keeps the other source controls on the screen, without a second Facebook card", async () => {
+const door = (name: string) =>
+  [...host.querySelectorAll("button")].find(
+    (item) => item.querySelector("b")?.textContent === name,
+  )!;
+const website = (over: object) => ({
+  site_id: "w1",
+  host: "fictional-homes.example.com",
+  label: "",
+  status: "active",
+  platform: null,
+  added: "seen",
+  first_seen_at: hourAgo,
+  last_seen_at: hourAgo,
+  last_page: null,
+  last_lead_at: null,
+  test: false,
+  views: 4,
+  forms: 1,
+  fills: 0,
+  leads: 0,
+  blocked: 0,
+  rate: null,
+  pages: [],
+  ...over,
+});
+/** Every place answers; ``over`` changes one path's answer. */
+const answers = (over: Record<string, unknown> = {}) =>
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string, init?: RequestInit) => {
+      const path = String(input);
+      calls.push({
+        path,
+        body: init?.body ? JSON.parse(String(init.body)) : null,
+      });
+      const found: Record<string, unknown> = {
+        "/v1/lead-desk/meta/status": {
+          configured: true,
+          pages: [
+            {
+              pageId: "p1",
+              name: "Sample One",
+              active: true,
+              received: 3,
+              lastReceivedAt: hourAgo,
+            },
+          ],
+        },
+        "/v1/lead-desk/google/status": { configured: true, accounts: [] },
+        "/v1/lead-desk/sources": { sources: [], meta: "ready" },
+        "/v1/lead-desk/websites": {
+          on: true,
+          key: "sxw_FictionalFixtureKey",
+          script_url: "https://example.com/sx.js",
+          snippet: null,
+          period_days: 30,
+          sites: [],
+          views: 0,
+          leads: 0,
+          rate: null,
+          now: new Date().toISOString(),
+        },
+        ...over,
+      };
+      return path in found
+        ? Response.json(found[path])
+        : Response.json({}, { status: 404 });
+    }),
+  );
+
+it("says how many places bring leads, and where the last one came from", async () => {
+  address.search = "";
+  const now = new Date();
+  const recent = new Date(now.getTime() - 5 * 60_000).toISOString();
+  answers({
+    "/v1/lead-desk/websites": {
+      on: true,
+      key: "sxw_FictionalFixtureKey",
+      script_url: "https://example.com/sx.js",
+      snippet: null,
+      period_days: 30,
+      sites: [website({ last_lead_at: recent, leads: 2 })],
+      views: 4,
+      leads: 2,
+      rate: null,
+      now: now.toISOString(),
+    },
+    "/v1/lead-desk/sources": {
+      meta: "ready",
+      sources: [
+        {
+          source_id: "s1",
+          kind: "sheet",
+          label: "Google Sheet",
+          active: true,
+          received: 0,
+          last_received_at: null,
+          endpoint: null,
+          sheet_url: null,
+          token: null,
+        },
+      ],
+    },
+  });
+  await render();
+  expect(host.querySelector("h2")!.textContent).toBe(
+    "Leads come in from 3 places",
+  );
+  expect(host.textContent).toContain(
+    "The last one 5 min ago, from your website",
+  );
+  expect(door("Facebook & Instagram").textContent).toContain(
+    "Last lead 2 h ago",
+  );
+  expect(door("Google Ads").textContent).toContain("Not connected");
+  expect(door("Google Sheet").textContent).toContain("No new row yet");
+  expect(host.textContent).toContain("fictional-homes.example.com");
+});
+
+it("asks where leads come from while nothing is connected", async () => {
+  address.search = "";
+  answers({
+    "/v1/lead-desk/meta/status": { configured: true, pages: [] },
+  });
+  await render();
+  expect(host.querySelector("h2")!.textContent).toBe(
+    "Where do your leads come from?",
+  );
+});
+
+it("says a stopped Page first, with the one step that brings it back", async () => {
+  address.search = "";
+  answers({
+    "/v1/lead-desk/meta/status": {
+      configured: true,
+      pages: [
+        {
+          pageId: "p1",
+          name: "Sample One",
+          active: true,
+          received: 3,
+          problem: { kind: "token", text: "Signed out" },
+        },
+      ],
+    },
+  });
+  await render();
+  expect(host.textContent).toContain("New leads from Sample One have stopped.");
+  const repair = host.querySelector<HTMLAnchorElement>(
+    '[data-sx-feature="org_setup_sources_fix"]',
+  )!;
+  expect(repair.getAttribute("href")).toBe(
+    "/v1/lead-desk/meta/connect-sources",
+  );
+});
+
+// /settings/sources is this page: linking to it here would go nowhere.
+it("opens each place's own controls with one tap, and asks Facebook once", async () => {
+  address.search = "";
+  answers();
   await render();
   expect(host.querySelector('a[href="/settings/sources"]')).toBeNull();
-  const details = [...host.querySelectorAll("details")].find(
-    (item) =>
-      item.querySelector("summary strong")?.textContent ===
-      "Other lead sources",
-  )!;
-  await act(async () => {
-    details.open = true;
-    details.dispatchEvent(new Event("toggle"));
-  });
+  await act(async () => door("Google Ads").click());
+  await settle();
   expect(host.querySelector('[data-brand="google"]')).not.toBeNull();
-  expect(host.textContent).toContain("Your own app or CRM");
+  await act(async () => door("Your own app or CRM").click());
+  await settle();
+  expect(host.textContent).toContain("One address and one key.");
   expect(
     calls.filter((call) => call.path.endsWith("/meta/status")),
   ).toHaveLength(1);
+  await act(async () => door("Upload a file").click());
+  expect(push).toHaveBeenCalledWith("/leads?import=file");
 });
 
 it("does not send people to an unavailable Facebook connector", async () => {
@@ -482,4 +644,27 @@ it("says what stopped a Page and the one step that brings it back", () => {
   expect(
     problemFix({ ...page, problem: { kind: "other", text: "x" } } as never),
   ).toBeNull();
+});
+
+it("offers to try again, and counts nothing, when a place could not be read", async () => {
+  address.search = "";
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => {
+      throw new TypeError("Failed to fetch");
+    }),
+  );
+  await render();
+  expect(host.textContent).toContain("Some places didn't load");
+  expect(host.textContent).not.toContain("Where do your leads come from?");
+  answers({});
+  await act(async () =>
+    host
+      .querySelector<HTMLButtonElement>(
+        '[data-sx-feature="org_setup_sources_read_again"]',
+      )!
+      .click(),
+  );
+  await settle();
+  expect(host.textContent).not.toContain("Some places didn't load");
 });

@@ -19,6 +19,7 @@ export function MentorComposer({
   voiceLanguage,
   compact = false,
   start = false,
+  toBuyer = false,
 }: {
   onSend: (text: string) => void;
   busy?: boolean;
@@ -28,6 +29,8 @@ export function MentorComposer({
   compact?: boolean;
   /** Chat's own start: the box stands on the page with one big button. */
   start?: boolean;
+  /** A made-up buyer waits for the seller's answer. */
+  toBuyer?: boolean;
 }) {
   const [localDraft, setLocalDraft] = useState("");
   const draft = value ?? localDraft;
@@ -184,7 +187,11 @@ export function MentorComposer({
             value={draft}
             maxLength={2000}
             placeholder={
-              compact ? "Ask Dipak anything" : "What do you want to practise?"
+              toBuyer
+                ? "Answer the buyer"
+                : compact
+                  ? "Ask Dipak anything"
+                  : "What do you want to practise?"
             }
             onChange={(event) => setDraft(event.target.value)}
           />

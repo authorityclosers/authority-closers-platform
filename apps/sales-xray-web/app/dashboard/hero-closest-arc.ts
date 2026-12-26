@@ -20,22 +20,38 @@ export type ArcLook = {
   step: number;
   turn: number;
   wide: boolean;
+  /** How many places right of the front stand whole; the next one waits unseen. */
+  room: number;
 };
 
 const SHAPE = 0.766;
-/** A card's height in the drawing's units, and how far the third one reaches. */
+/** A card's height in the drawing's units, how far the third one reaches, and
+ *  the second. */
 const TALL = 2.35;
 const THREE_WIDE = 5;
+const TWO_WIDE = 3.8;
+/** The smallest card whose words are still read across a desk, of three, and
+ *  of two. */
+const READ = 300;
+const READ_TWO = 250;
 
 export function arcLook(width: number, height: number, wide: boolean): ArcLook {
-  // On a computer three people stand whole; on a narrow one the words on the
-  // cards stay large and the third is cut by the page's edge.
+  // On a computer three people stand whole. Where they would be too small to
+  // read, two take the width, or one; the next comes when it is turned to:
+  // nobody is cut by the page's edge.
+  const fits = (reach: number) => ((width - 44) / reach) * TALL;
+  const room =
+    !wide || fits(THREE_WIDE) >= READ
+      ? Infinity
+      : fits(TWO_WIDE) >= READ_TWO
+        ? 1
+        : 0;
   const h = wide
     ? Math.min(
         height * 0.8,
         400,
-        (width * 0.44) / SHAPE,
-        Math.max(300, ((width - 44) / THREE_WIDE) * TALL),
+        room ? (width * 0.44) / SHAPE : (width - 60) / SHAPE,
+        room ? fits(room === 1 ? TWO_WIDE : THREE_WIDE) : READ,
       )
     : Math.min(height * 0.9, (width * 0.6) / SHAPE);
   const w = h * SHAPE;
@@ -54,6 +70,7 @@ export function arcLook(width: number, height: number, wide: boolean): ArcLook {
     step: wide ? 0.325 : 0.62,
     turn: 0.8,
     wide,
+    room,
   };
 }
 
@@ -109,11 +126,12 @@ const part = (value: number) => Math.min(1, Math.max(0, value));
 export function spotOf(
   place: number,
   people: number,
-  { radius, step, turn, wide }: ArcLook,
+  { radius, step, turn, wide, room }: ArcLook,
 ): ArcSpot {
   const angle = place * step;
   const seen = wide
     ? part((place + LEFT) / 0.6) *
+      part((room + 0.4 - place) / 0.4) *
       (people < ROUND ? 1 : part((people - LEFT - place) / 0.6))
     : people < ROUND
       ? 1

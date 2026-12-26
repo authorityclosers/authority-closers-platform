@@ -75,6 +75,12 @@ export const EARLY_READS: Readonly<Record<string, readonly string[]>> = {
     "/v1/organisation/members",
     "/v1/organisation/activity?days=30",
   ],
+  // These show nothing kept on the device until the session is confirmed
+  // (shell/last-answer.ts), so that check starts before the app has.
+  "/chats": [...SESSION],
+  "/leads/notes": [...SESSION],
+  "/settings/team": [...SESSION],
+  "/settings/organisation": [...SESSION],
   "/account": [...SESSION],
   "/prospects": [...SESSION],
   // To call's desk (leads-client.ts readDesk, all pipelines).

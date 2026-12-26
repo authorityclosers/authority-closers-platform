@@ -290,3 +290,31 @@ Dipak. `provider_hub/mentor_claude.py` holds the rules:
 - **Comparing.** `scripts/ask-dipak/compare_claude.py` asks 60 made-up questions
   (`claude_questions.json`) with a key from the environment and stops at its own limit.
   Without `--run` it only says what a run would cost.
+
+## Practice (26 Dec 2026)
+
+Does a seller really use the skill? Four parts, no new table.
+
+| Part                | Where                                                         | Kept in                                                        |
+| ------------------- | ------------------------------------------------------------- | -------------------------------------------------------------- |
+| Heard in calls      | `GET /v1/me/coaching/heard`, `/heard/{person}` (owner, admin) | nothing: read from finished reports                            |
+| Weekly test         | `/v1/sales-xray/ask-dipak/practice/test`, `/test/answers`     | `practice_*` tables                                            |
+| Role play score     | `POST /v1/sales-xray/ask-dipak/practice/role-play/{chat}`     | the lines in the person's own chat, five marks in `practice_*` |
+| Training for a team | `/practice/team`, `/practice/team/{person}`, `/practice/give` | a task on no lead (`lead_desk_tasks`)                          |
+
+- **Heard** reads `how_to_improve.py` backwards: the part of a report, or the kind of objection, that
+  can hear a pinned lesson (`heard.py`). The report listens to a part of the call, not to one
+  sentence, and the screen names that part. Four weeks, 40 calls at most. No AI is asked.
+- **The key of the weekly test** is `practice_key.json`: which of the three answers fits, read from
+  Dipak's word on each, with a digest of the text. A lesson whose text changes with an import is
+  not asked until its key is read again; the unit test names it.
+- **A role play is marked** only after four real turns, by the AI route of Ask Dipak (its switch,
+  limits and money cap), never by Claude. Every mark above zero must stand on the seller's own
+  words, found by the server in the talk. Otherwise there is no score, and one talk is asked about three times at most.
+- **Rights.** A seller reads their own. `team.view` reads results, never a talk or an answer.
+  `leads.manage` gives a lesson, three waiting at a time.
+- These are practice results, never an official score of a person.
+- **The screens** (`app/ask-dipak/practice/`) lie over the app at `/ask-dipak?practice=<screen>`:
+  `today`, `mine` (an owner's own practice, from the team's page), `test`, `buyers`, `score`, `heard`, `team`, `person`, `give`. Where buyers can't be
+  used, the screen says so and offers a lesson. Try them with made-up people at
+  `/review-fixture/ask-dipak?practice=today` (`&role=owner` for the team, `&talk=1` for a talk).

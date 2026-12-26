@@ -2,6 +2,7 @@
 
 import {
   AudioLines,
+  Banknote,
   BellRing,
   Blocks,
   BookOpen,
@@ -15,10 +16,12 @@ import {
   Code,
   Copy,
   CreditCard,
+  Dumbbell,
   FileText,
   Filter,
   Flag,
   FlaskConical,
+  GraduationCap,
   History,
   Inbox,
   Kanban,
@@ -26,6 +29,7 @@ import {
   Link2,
   ListChecks,
   Mail,
+  Megaphone,
   MessageCircle,
   MessagesSquare,
   Mic,
@@ -83,6 +87,7 @@ const ICONS: Record<string, LucideIcon> = {
   "leads:to-call": PhoneCall,
   "leads:interested": ThumbsUp,
   "leads:all": LayoutList,
+  "leads:money": Banknote,
   "leads:board": Kanban,
   "leads:found": AudioLines,
   "leads:notes": NotebookPen,
@@ -101,12 +106,15 @@ const ICONS: Record<string, LucideIcon> = {
   "ask:brain": BrainCircuit,
   "ask:lessons": BookOpen,
   "ask:missions": Target,
+  "ask:practice": Dumbbell,
+  "ask:training": GraduationCap,
   "ask:saved": Star,
   "results:overview": LayoutList,
   "results:growth": TrendingUp,
   "results:coaching": Sparkles,
   "results:insights": Search,
   "results:leakage": LeakyPipe,
+  "results:campaigns": Megaphone,
   "results:numbers": ClipboardList,
   "results:messages": SendHorizontal,
   "company:team": Users,
@@ -147,6 +155,9 @@ export type CalmPanelProps = {
   duplicates?: number;
   /** Home's panel: the leads, calls and pages opened last (recents.ts). */
   recents?: readonly Recent[] | null;
+  /** In place of the pages: the list the open call came from; it is given the
+   *  pages for as long as it has nothing to show. */
+  list?: ((pages: ReactNode) => ReactNode) | null;
   /** The panel shows an area the pointer opened from the rail. */
   peek?: string | null;
   onPointerEnter?: (event: PointerEvent<HTMLDivElement>) => void;
@@ -281,6 +292,7 @@ export function CalmPanel({
   older,
   duplicates,
   recents = null,
+  list = null,
   peek = null,
   onPointerEnter,
   onPointerLeave,
@@ -301,6 +313,38 @@ export function CalmPanel({
       )
       ?.focus();
   }, [collapsed]);
+  const pages = sections.map((section, index) => (
+    <div
+      key={`${peek ?? ""}:${section.key}`}
+      className={styles.section}
+      role="group"
+      aria-label={section.title}
+      data-calm-section={section.key}
+      data-lead={index === 0 ? "" : undefined}
+    >
+      <p className={styles.sectionTitle} aria-hidden="true">
+        {section.title}
+      </p>
+      {section.note ? <p className={styles.note}>{section.note}</p> : null}
+      {section.items.map((item) => (
+        <Fragment key={item.key}>
+          {item.group ? (
+            <p className={styles.groupTitle} aria-hidden="true">
+              {item.group}
+            </p>
+          ) : null}
+          <Row
+            section={section.key}
+            item={item}
+            here={lit === `${section.key}:${item.key}`}
+            onAddLead={onAddLead}
+            waiting={waits[`${section.key}:${item.key}`]}
+          />
+        </Fragment>
+      ))}
+      {section.key === "results" ? extra : null}
+    </div>
+  ));
   return (
     <div
       ref={panel}
@@ -314,38 +358,7 @@ export function CalmPanel({
       onPointerLeave={onPointerLeave}
     >
       {head ? <div className={styles.panelHead}>{head}</div> : null}
-      {sections.map((section, index) => (
-        <div
-          key={`${peek ?? ""}:${section.key}`}
-          className={styles.section}
-          role="group"
-          aria-label={section.title}
-          data-calm-section={section.key}
-          data-lead={index === 0 ? "" : undefined}
-        >
-          <p className={styles.sectionTitle} aria-hidden="true">
-            {section.title}
-          </p>
-          {section.note ? <p className={styles.note}>{section.note}</p> : null}
-          {section.items.map((item) => (
-            <Fragment key={item.key}>
-              {item.group ? (
-                <p className={styles.groupTitle} aria-hidden="true">
-                  {item.group}
-                </p>
-              ) : null}
-              <Row
-                section={section.key}
-                item={item}
-                here={lit === `${section.key}:${item.key}`}
-                onAddLead={onAddLead}
-                waiting={waits[`${section.key}:${item.key}`]}
-              />
-            </Fragment>
-          ))}
-          {section.key === "results" ? extra : null}
-        </div>
-      ))}
+      {list ? list(pages) : pages}
       {recents ? (
         <Recents
           key={`recents:${peek ?? ""}`}

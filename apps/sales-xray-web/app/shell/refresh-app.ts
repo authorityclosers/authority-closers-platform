@@ -9,8 +9,7 @@
  * changes not sent yet (sync/write-queue.ts).
  */
 import { EARLY_CONVERSATION_KEY } from "../early-reads";
-import { forgetLeadData } from "../leads/list-cache-slot";
-import { forgetKept } from "./kept-data";
+import { forgetDevice } from "./forget-device";
 
 export async function refreshAppData(): Promise<void> {
   try {
@@ -18,8 +17,7 @@ export async function refreshAppData(): Promise<void> {
   } catch {
     // Storage blocked: nothing kept there.
   }
-  forgetLeadData();
-  await forgetKept();
+  await forgetDevice();
   try {
     if ("caches" in window) {
       const keys = await window.caches.keys();

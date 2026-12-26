@@ -8,7 +8,9 @@
 
 import { AcquisitionShell } from "../acquisition-shell";
 import { useHomeOutline, useSalesRole } from "../dashboard/dashboard-body";
-import { useOverdue } from "../dashboard/overdue";
+import { retryHome } from "../dashboard/home-load";
+import { useOverdueRead } from "../dashboard/overdue";
+import { useCampaignsDoor } from "../campaigns/campaigns-door";
 import { useLeakageDoor } from "../leakage/leakage-door";
 import { SignedOutWelcome } from "../shell/signed-out-welcome";
 import { PageHeader } from "../ui/kit";
@@ -52,13 +54,27 @@ export function ReportsSkeleton() {
 function Hub() {
   const manager = useSalesRole() === "manager";
   const data = useReportsData(manager);
-  const overdue = useOverdue(true, manager ? undefined : MY_OVERDUE);
+  const overdue = useOverdueRead(true, manager ? undefined : MY_OVERDUE);
   const leakage = useLeakageDoor();
+  const campaigns = useCampaignsDoor();
   return (
     <ReportsHub
       manager={manager}
-      data={{ ...data, overdue }}
+      data={{
+        ...data,
+        overdue: overdue.count,
+        ...(overdue.before === null
+          ? {}
+          : {
+              before: { ...data.before, overdue: overdue.before },
+              again: () => {
+                data.again?.();
+                retryHome();
+              },
+            }),
+      }}
       leakage={leakage}
+      campaigns={campaigns}
     />
   );
 }

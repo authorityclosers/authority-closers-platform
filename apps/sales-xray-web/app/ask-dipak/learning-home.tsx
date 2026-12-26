@@ -18,6 +18,8 @@ import {
   X,
   Zap,
   Pin,
+  Target,
+  UsersRound,
 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -27,6 +29,7 @@ import { look, PlateRow } from "../ui/one/one";
 import type { Mission } from "./coaching-client";
 import { yesLine } from "./copy";
 import { go } from "./nav";
+import { useTrainingRights } from "./practice/practice";
 import { TopicIcon } from "./topic-icons";
 import { CATEGORIES, CATEGORY_LABELS, QUESTIONS } from "./library";
 import { toneOfCategory } from "./tones";
@@ -109,6 +112,7 @@ export function LearningHome({
 }) {
   const [formats, setFormats] = useState(false);
   const phone = useOnPhone();
+  const rights = useTrainingRights();
   return (
     <div className={`${css.welcome} ${styles.lessons}`}>
       {/* A library opens with its search. */}
@@ -123,7 +127,7 @@ export function LearningHome({
       </button>
       {/* One clear next step: where the seller left off, then today's two
           minutes; everything else waits below. */}
-      {recent || challenge ? (
+      {recent || challenge || rights.sells || rights.team ? (
         <section className={css.mentorNext} aria-label="Next step">
           {recent ? (
             <button
@@ -139,6 +143,42 @@ export function LearningHome({
               <span className={css.mentorTopicWords}>
                 <strong>Continue learning</strong>
                 <span>{recent.title}</span>
+              </span>
+              <ChevronRight size={20} aria-hidden="true" />
+            </button>
+          ) : null}
+          {/* Does the skill reach the calls: this week's practice, and for who
+              sees the team, whom to help first (practice/). */}
+          {rights.sells ? (
+            <button
+              data-sx-feature="askdipak_learning_home_practice"
+              type="button"
+              className={css.mentorContinue}
+              onClick={() => go({ kind: "practice", screen: "today" })}
+            >
+              <span className={css.mentorContinueMark} aria-hidden="true">
+                <Target size={20} />
+              </span>
+              <span className={css.mentorTopicWords}>
+                <strong>This week’s practice</strong>
+                <span>A short test, then your real calls</span>
+              </span>
+              <ChevronRight size={20} aria-hidden="true" />
+            </button>
+          ) : null}
+          {rights.team ? (
+            <button
+              data-sx-feature="askdipak_learning_home_team_training"
+              type="button"
+              className={css.mentorContinue}
+              onClick={() => go({ kind: "practice", screen: "team" })}
+            >
+              <span className={css.mentorContinueMark} aria-hidden="true">
+                <UsersRound size={20} />
+              </span>
+              <span className={css.mentorTopicWords}>
+                <strong>Team training</strong>
+                <span>Who to help first</span>
               </span>
               <ChevronRight size={20} aria-hidden="true" />
             </button>
@@ -292,7 +332,11 @@ export function LearningHome({
             type="button"
             disabled={busy}
             onClick={() =>
-              onAsk("Practise a price objection with me as a fictional buyer")
+              rights.sells
+                ? go({ kind: "practice", screen: "buyers" })
+                : onAsk(
+                    "Practise a price objection with me as a fictional buyer",
+                  )
             }
           >
             <MessageCircle size={20} aria-hidden="true" />

@@ -64,6 +64,11 @@
   cursor: pointer;
 }
 
+.retry:disabled {
+  color: var(--lx-muted);
+  cursor: default;
+}
+
 .retry:focus-visible {
   outline: none;
   box-shadow: var(--sx-focus-ring);

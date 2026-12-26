@@ -50,6 +50,21 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+it("asks who is here before the app has started, on every page that waits for it", () => {
+  for (const page of [
+    "/chats",
+    "/leads/notes",
+    "/settings/team",
+    "/settings/organisation",
+    "/organisation",
+    "/analysis/calls/11111111-1111-4111-8111-111111111111",
+  ])
+    expect(earlyReadsFor(page).slice(0, 2), page).toEqual([
+      "/v1/me/workspaces",
+      "/v1/me/sales-xray-workspaces",
+    ]);
+});
+
 it("names each page's first reads, exactly as the page asks for them", () => {
   expect(earlyReadsFor("/dashboard")).toEqual([
     "/v1/me/workspaces",

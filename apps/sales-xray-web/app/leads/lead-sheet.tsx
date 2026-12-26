@@ -8,6 +8,7 @@
  */
 
 import { appOrigin } from "../app-origin";
+import { identityOf } from "../calls-cache";
 import { WhatsAppLogo } from "./brand-glyphs";
 import { StageGlyph } from "./journey/stage-glyph";
 import { Fold } from "./lead-fold";
@@ -97,6 +98,8 @@ import { unsentWrites, useWrites } from "../sync/write-queue";
 import { rememberOpened } from "../pick-up";
 import { useDesktopUi } from "../shell/calm/desktop-ui";
 import { OlderDetailLine } from "../shell/calm/older/bring-back";
+import { refusedKept } from "../shell/kept-data";
+import { keepLead, keptLead, keptLeadName, sameLead } from "./lead-kept";
 import { plainTap } from "../shell/step-back";
 import { useCanHere } from "../workspace-role";
 import { useWorkspaceAccess } from "../workspace-access";
@@ -132,6 +135,8 @@ function cheer() {
   playSound(playsFor("sx.report_ready"));
 }
 import { useFlow } from "../telemetry-flows";
+import { KnownCard } from "../ai-memory/known-card";
+import { shortName } from "../ai-memory/words";
 import { CallFacts } from "../call-engine/call-facts";
 import { Avatar, Badge, Button, Empty, Field } from "../ui/kit";
 import { look, one } from "../ui/one/one";
@@ -6940,6 +6945,11 @@ export function LeadCard({
           />
         ) : null}
 
+        <KnownCard
+          leadId={lead.lead_id}
+          name={shortName(lead.name)}
+          news={`${detail.events.length}:${conversations.wa?.messages?.length ?? 0}:${detail.lead.calls}`}
+        />
         <WhatsAppThread
           leadId={lead.lead_id}
           name={lead.name}
@@ -7461,6 +7471,40 @@ export function LeadSheet({
   } | null>(null);
   // "Try again" on a lead that didn't open reads it once more.
   const [attempt, setAttempt] = useState(0);
+  // A lead opened before in this visit stands at once and is read again behind
+  // it; one opened to call or write waits for the read, so it never acts on
+  // what may have changed.
+  const keptFor = identityOf(useWorkspaceAccess()?.context);
+  const [opened, setOpened] = useState<{
+    leadId: string | null;
+    stood: LeadDetail | null;
+  }>({ leadId: null, stood: null });
+  if (opened.leadId !== leadId) {
+    const stood = intent ? null : keptLead(keptFor, leadId);
+    setOpened({ leadId, stood });
+    if (stood) setLoaded(stood);
+  }
+  const { stood } = opened;
+  useEffect(() => {
+    if (loaded) keepLead(keptFor, loaded);
+  }, [loaded, keptFor]);
+  // Touched since it opened: what they are writing is never started afresh.
+  const touched = useRef(false);
+  useEffect(() => {
+    touched.current = false;
+    const touch = () => {
+      touched.current = true;
+    };
+    window.addEventListener("pointerdown", touch, true);
+    window.addEventListener("keydown", touch, true);
+    return () => {
+      window.removeEventListener("pointerdown", touch, true);
+      window.removeEventListener("keydown", touch, true);
+    };
+  }, [leadId]);
+  // The last copy stands, but reading it again didn't work: once per try.
+  const [behindFor, setBehind] = useState<{ leadId: string } | null>(null);
+  const behind = behindFor?.leadId === leadId ? behindFor : null;
   const [formKey, setFormKey] = useState(0);
   const [backFrom, setBackFrom] = useState<string | null>(null);
   const [heard, setHeard] = useState<NativeCall | null>(null);
@@ -7628,11 +7672,23 @@ export function LeadSheet({
     )
       .then((next) => {
         setFailed(null);
-        setLoaded(next);
-        setFormKey((value) => value + 1);
+        setBehind(null);
+        if (stood && sameLead(stood, next)) return;
+        // What was changed here meanwhile is newer than this read.
+        setLoaded((now) =>
+          now?.lead.lead_id === next.lead.lead_id &&
+          now.lead.revision > next.lead.revision
+            ? now
+            : next,
+        );
+        if (!stood || !touched.current) setFormKey((value) => value + 1);
       })
       .catch((reason: unknown) => {
         if (controller.signal.aborted) return;
+        if (stood && !refusedKept(keptFor, keptLeadName(leadId), reason)) {
+          setBehind({ leadId });
+          return;
+        }
         setFailed({
           leadId,
           message:
@@ -7643,19 +7699,31 @@ export function LeadSheet({
         });
       });
     return () => controller.abort();
-  }, [leadId, attempt, calm]);
+  }, [leadId, attempt, calm, stood, keptFor]);
 
   const readAgain = useCallback(() => {
     setFailed(null);
     setAttempt((value) => value + 1);
   }, []);
   // Back online, a lead that didn't open is read again by itself, as Leads is.
-  const didntOpen = !!failure && !failure.gone;
+  const didntOpen = (!!failure && !failure.gone) || !!behind;
   useEffect(() => {
     if (!didntOpen) return;
     window.addEventListener("online", readAgain);
     return () => window.removeEventListener("online", readAgain);
   }, [didntOpen, readAgain]);
+  // It stands as it was: said, until it is read again or left.
+  useEffect(() => {
+    if (!behind) return;
+    notify({
+      id: "lead-behind",
+      tone: "error",
+      title: "This lead didn't refresh",
+      message: "What you see is from before.",
+      action: { label: "Try again", run: readAgain },
+    });
+    return () => dismissNotice("lead-behind");
+  }, [behind, readAgain]);
 
   const leaveThings = (moved: boolean) => {
     if (linkedThings) setThingsSeen(linkedCall);

@@ -153,6 +153,11 @@ _ONE: Final[Mapping[str, tuple[str, str]]] = {
     "brain": ("Founders Brain updated", "Tap to see what is new."),
     "test": ("Alerts work on this phone", "You will hear about new leads and follow-ups here."),
 }
+# A chat the AI answers by itself (``chat_push``).
+_AI: Final[Mapping[str, tuple[str, str]]] = {
+    "start": ("AI is answering a lead", "Tap to see the chat."),
+    "set": ("AI set a time with a lead", "Tap to see when."),
+}
 _REASONS: Final[Mapping[str, tuple[str, str]]] = {
     "handoff": ("A lead is waiting for you", "Tap to read and reply."),
     "sla": ("A lead is still waiting", "Nobody has answered yet. Tap to open the lead."),
@@ -172,6 +177,8 @@ def words(data: Mapping[str, str]) -> tuple[str, str]:
         return "Your call is analysed", "Open the report and coaching in Sales XRay."
     if data.get("reason") in _REASONS:
         return _REASONS[data["reason"]]
+    if kind == "chat" and data.get("ai") in _AI:
+        return _AI[data["ai"]]
     if kind == "many":
         count = _number(data.get("count"))
         return (f"{count} leads to call now" if count > 1 else "Leads to call now"), (

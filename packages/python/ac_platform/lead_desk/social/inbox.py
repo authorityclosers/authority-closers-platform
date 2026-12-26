@@ -480,8 +480,15 @@ async def receive(
                 LeadSocialMessage.erased_at.is_(None),
             )
             .values(body=None, erased_at=now)
+            .returning(LeadSocialMessage.lead_id)
         )
-        out.unsent += int(getattr(result, "rowcount", 0) or 0)
+        whose = result.scalars().all()
+        out.unsent += len(whose)
+        for lead_id in sorted({one for one in whose if one is not None}):
+            if (lead := await db.get(Lead, lead_id)) is not None:
+                from ac_platform.lead_desk.ai_replies import memory_store
+
+                await memory_store.tidy(db, lead)
     return out
 
 

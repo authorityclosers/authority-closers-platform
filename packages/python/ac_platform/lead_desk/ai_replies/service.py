@@ -42,9 +42,14 @@ from ac_platform.lead_desk.ai_replies import (
     brain,
     closing,
     fits,
+    founder_says,
+    from_calls,
     gate,
     holding,
     intent,
+    knows,
+    memory,
+    memory_store,
     offers,
     prompt,
     rules,
@@ -125,6 +130,20 @@ class Prepared:
     ours: list[str | None] | None = None
     # Only where the company lets the AI lead to the next step.
     talk: closing.Talk | None = None
+    # What this lead said before, where the company lets the AI remember it.
+    card: memory.Card | None = None
+    # The part that is made from phone calls: for the companies that may read calls alone.
+    private: from_calls.Private = from_calls.NOTHING
+    # The founder's own answers that go along with this question.
+    said: tuple[founder_says.Said, ...] = ()
+
+    @property
+    def known(self) -> list[str]:
+        """What stands beside the business facts in every prompt. Never what calls hold."""
+        return [
+            *founder_says.lines(self.said),
+            *(memory.lines(self.card) if self.card is not None else []),
+        ]
 
     @property
     def wanted(self) -> things.Thing | None:
@@ -209,7 +228,17 @@ async def prepare(
             if out.shelf is not None and row.direction == "out":
                 thing = out.shelf.get(str((row.media or {}).get("thing") or ""))
                 sent = thing.name if thing is not None else ""
-            out.turns.append(prompt.Turn(row.direction, row.body, person=by_hand, sent=sent))
+            out.turns.append(
+                prompt.Turn(
+                    row.direction,
+                    row.body,
+                    person=by_hand,
+                    sent=sent,
+                    id=row.id,
+                    at=row.meta_time or row.created_at,
+                    channel=channel,
+                )
+            )
     last_in = next((row for row in reversed(ordered) if row.direction == "in"), None)
     out.answered = _answered(ordered)
     out.ours = _before_theirs(ordered)
@@ -233,7 +262,36 @@ async def prepare(
         )
         talk = await booking.talk(db, lead, channel, config, choice=choice, now=now)
         out.talk = replace(talk, asked=_questions_asked(out.turns))
+    if knows.uses(config, "chats"):
+        out.card = await remembered(db, lead, out.turns, now=now)
+    out.private = await from_calls.part(db, lead, on=knows.uses(config, "calls"))
+    await _founder(db, out, config)
     return out
+
+
+async def remembered(
+    db: AsyncSession, lead: Lead, turns: Sequence[prompt.Turn], *, now: datetime
+) -> memory.Card:
+    """What stands about this lead now: what was kept, what went to them and how they write."""
+    card = await memory_store.load(db, lead)
+    sent = memory.went(turns)
+    return replace(
+        card,
+        facts=tuple(one for one in card.facts if memory.stands(one, sent, now)),
+        sent=sent,
+        writes=memory.writes(turns, fits.read(turns).how if turns else None),
+    )
+
+
+async def _founder(db: AsyncSession, ready: Prepared, config: Mapping[str, Any]) -> None:
+    """The founder's own answers to what they ask now, where the owner lets the AI tell them."""
+    asked = _unanswered(ready) or [ready.last_in_text or ""]
+    if not founder_says.on(config) or not any(map(str.strip, asked)):
+        return
+    known = await founder_says.answers(db, ready.tenant_id, config)
+    ready.said = founder_says.choose(asked, known)
+    if ready.said:
+        ready.settings = replace(ready.settings, says="\n\n".join(one.words for one in ready.said))
 
 
 def _questions_asked(turns: Sequence[prompt.Turn]) -> int:
@@ -327,6 +385,7 @@ class Outcome:
     notes: list[str] = field(default_factory=list)
     offer: offers.Offer | None = None
     step: closing.Step | None = None  # what the program does with it (``closing``)
+    heard: tuple[str, ...] = ()  # what the model says this chat told (``memory.hear``)
 
 
 def decide(ready: Prepared) -> Outcome | None:
@@ -470,7 +529,14 @@ def _repeated(ready: Prepared) -> bool:
 
 
 async def think(model: Model, ready: Prepared) -> Outcome:
-    """The rules, then (only if they allow) the model, then the rules on its draft."""
+    """The rules, then (only if they allow) the model, then the rules on its draft. What the
+    model heard in the chat comes along also where a person answers."""
+    heard: list[tuple[str, ...]] = [()]
+    result = await _thought(model, ready, heard)
+    return replace(result, heard=heard[0]) if heard[0] else result
+
+
+async def _thought(model: Model, ready: Prepared, heard: list[tuple[str, ...]]) -> Outcome:
     settled = decide(ready)
     if settled is not None:
         return settled
@@ -492,13 +558,15 @@ async def think(model: Model, ready: Prepared) -> Outcome:
         by_person=not ready.auto,
         talk=ready.talk,
         asked=asked,
+        known=ready.known,
+        remember=ready.card is not None,
     )
     steps: list[closing.Step | None] = [None]
     links = [one.url for one in shelf.offered if one.url] if shelf is not None else []
 
     def check(said: str) -> rules.After:
         answer = prompt.read_answer(said)
-        steps[0] = None
+        steps[0], heard[0] = None, answer.heard if ready.card is not None else ()
         offer = offers.Offer()
         if not answer.handoff:
             chosen = offers.chosen(answer.send, answer.buttons, shelf)
@@ -535,7 +603,7 @@ async def think(model: Model, ready: Prepared) -> Outcome:
             links=links,
         )
         if checked.ok and ready.talk is not None:
-            over = closing.overstates(checked.reply, ready.settings.knowledge())
+            over = closing.overstates(checked.reply, ready.settings.known())
             if over is not None:
                 return rules.After(False, reason="blocked_reply", notes=[over])
             checked, steps[0] = _with_offer(ready, ready.talk, answer, checked, asked)
@@ -690,7 +758,7 @@ def _led_words(
     ready: Prepared, talk: closing.Talk, answer: prompt.Answer, asked: fits.Asked
 ) -> str:
     """The model's words with one goal: one question at most, none beside an offer."""
-    goal, known = _goal(ready, talk, answer, asked), ready.settings.knowledge()
+    goal, known = _goal(ready, talk, answer, asked), ready.settings.known()
     if goal == "agree":
         return closing.read_back(answer.agreed, ready.last_in_text)
     if goal == "offer" and talk.may_offer:
@@ -841,7 +909,7 @@ async def prepare_try(
 ) -> Prepared:
     """ "Try it": the business's own sample message, as if a person had just sent it."""
     settings, config = await _read(db, tenant_id)
-    return Prepared(
+    ready = Prepared(
         tenant_id=tenant_id,
         lead_id=None,
         lead_name="",
@@ -854,6 +922,8 @@ async def prepare_try(
         window_open=True,
         talk=booking.company(config, now or datetime.now(UTC)) if settings.leads else None,
     )
+    await _founder(db, ready, config)
+    return ready
 
 
 async def prepare_row(db: AsyncSession, row: LeadAiReply, *, now: datetime) -> Prepared | None:

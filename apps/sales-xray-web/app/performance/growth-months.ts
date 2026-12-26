@@ -10,6 +10,7 @@ import { indiaToday, noonOf, shiftDay } from "../dashboard/home-day";
 import type { FloorSide } from "../dashboard/home-side";
 import { leadsHref } from "../dashboard/seller-home";
 import { deskRequest, type ListMoved } from "../leads/leads-client";
+import { useLastAnswer } from "../shell/last-answer";
 import type { Effort } from "./performance-client";
 
 export type MonthKey = `${number}-${number}`;
@@ -46,22 +47,34 @@ export const monthName = (month: string) => {
   }`;
 };
 
+/** Read ahead under the same name (shell/ahead.ts). */
+export const KEPT_MONTHS = "growth:months";
+const NONE: readonly MonthSeen[] = [];
+
 /** The months with anything in them, newest first; empty until read, or when
  *  the server doesn't say. */
 export function useMonths(): readonly MonthSeen[] {
-  const [months, setMonths] = useState<readonly MonthSeen[]>([]);
+  const [months, setMonths] = useState<readonly MonthSeen[] | null>(null);
+  const { last, keep, refused } = useLastAnswer<readonly MonthSeen[]>(
+    KEPT_MONTHS,
+    Array.isArray,
+  );
   useEffect(() => {
     const controller = new AbortController();
     deskRequest<{ months?: MonthSeen[] }>("/performance/months", {
       signal: controller.signal,
     }).then(
-      (answer) => setMonths(Array.isArray(answer?.months) ? answer.months : []),
+      (answer) => {
+        const read = Array.isArray(answer?.months) ? answer.months : [];
+        keep(read);
+        setMonths(read);
+      },
       // Without them the periods stay as they were.
-      () => {},
+      refused,
     );
     return () => controller.abort();
-  }, []);
-  return months;
+  }, [keep, refused]);
+  return months ?? last ?? NONE;
 }
 
 /** The days an answer counts, both in; null when it doesn't say. */

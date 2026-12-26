@@ -2,6 +2,8 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { setKeptStoreForTests } from "../shell/kept-data";
+import { WorkspaceAccessContext } from "../workspace-access";
 import { resetHere } from "./here";
 import { resetLive, watchList } from "./live";
 import { resetOutbox } from "./outbox";
@@ -306,4 +308,73 @@ it("the list hears of a new message within three seconds, and only then", async 
   end();
   await pass(30_000);
   expect(asks).toHaveLength(4);
+});
+
+it("opens on the kept chat at once, and live news still replaces it", async () => {
+  setKeptStoreForTests({
+    all: async () => [],
+    put: async () => undefined,
+    drop: async () => undefined,
+    clear: async () => undefined,
+  });
+  let confirmed = true;
+  const show = () =>
+    act(async () =>
+      root.render(
+        <WorkspaceAccessContext.Provider
+          value={{
+            status: "ready",
+            authenticated: true,
+            confirmed,
+            context: {
+              personId: "ravi",
+              sessionId: "s1",
+              tenantId: "demo-homes",
+            },
+            retry: () => undefined,
+          }}
+        >
+          <ThreadView
+            thread={{
+              key: "k",
+              channel: "whatsapp",
+              leadId: LEAD,
+              accountId: ACCOUNT,
+              waId: null,
+              leadName: "Asha",
+              unread: 0,
+            }}
+            onBack={() => {}}
+            onChanged={() => {}}
+          />
+        </WorkspaceAccessContext.Provider>,
+      ),
+    );
+  try {
+    await show();
+    await pass(0);
+    expect(talk()).toContain("Is the Sunday visit on?");
+    await act(async () => root.render(null));
+    // The next start: nothing of it until the server has said who is here.
+    confirmed = false;
+    broken = 1;
+    messages = [...messages, theirs("w2", "And is there parking?")];
+    news = { mark: "b", chat: "2", last: "w2", ai: false };
+    await show();
+    expect(host.textContent).not.toContain("Is the Sunday visit on?");
+    confirmed = true;
+    await show();
+    expect(talk()).toContain("Is the Sunday visit on?");
+    expect(talk()).not.toContain("And is there parking?");
+    // Its own read failed, so the news still has it read: the copy was never
+    // taken for the answer.
+    await seconds(7);
+    expect(talk()).toContain("And is there parking?");
+    // And the bubble works over it.
+    news = { mark: "c", chat: "2", last: "w2", ai: true };
+    await pass(1_050);
+    expect(host.textContent).toContain("AI is typing");
+  } finally {
+    setKeptStoreForTests(null);
+  }
 });

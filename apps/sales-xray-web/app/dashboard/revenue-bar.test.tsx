@@ -194,6 +194,12 @@ it("reads the tone and the line under the bar", () => {
     "₹12.5 L",
     "₹1.2 Cr",
   ]);
+  // A hundred lakh is a crore.
+  expect([inr(9_994_999), inr(9_999_000), inr(9_999_999)]).toEqual([
+    "₹99.9 L",
+    "₹1 Cr",
+    "₹1 Cr",
+  ]);
 });
 
 // Competitor teardown #27 (1 Nov 2026): a Monday line with the week's pace.

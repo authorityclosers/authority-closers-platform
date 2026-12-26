@@ -16,12 +16,13 @@ from datetime import datetime, timedelta
 from typing import Any, Final
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.ask_dipak.founders_brain_match import fit
 from ac_platform.identity.models import Person
 from ac_platform.lead_desk.ai_replies import intent, prompt, rules
+from ac_platform.lead_desk.ai_replies.from_calls import MARK as CALLS
 from ac_platform.lead_desk.models import (
     Lead,
     LeadAiReply,
@@ -292,6 +293,13 @@ async def teammate(db: AsyncSession, group: Group) -> tuple[str, str] | None:
             table.erased_at.is_(None),
             table.created_at > one.at,
             table.created_at <= one.at + ANSWERED_IN,
+            # An answer that may be made from a phone call is no fact for every customer
+            # (``from_calls``): what the company is taught goes to every AI company.
+            ~exists().where(
+                LeadAiReply.tenant_id == table.tenant_id,
+                LeadAiReply.lead_id == one.lead_id,
+                LeadAiReply.usage_ref.contains(CALLS),
+            ),
         )
         if one.channel != "whatsapp":
             query = query.where(table.channel == one.channel)

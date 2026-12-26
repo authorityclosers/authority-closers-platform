@@ -7,7 +7,7 @@ import { useEffect } from "react";
 import "./styles.css";
 import styles from "./error-page.module.css";
 import { webFailed } from "./leads/native-phone";
-import { tryScreenAgain } from "./try-screen-again";
+import { filesReplaced, tryScreenAgain } from "./try-screen-again";
 
 /**
  * When the app can't render at all (the connection lost mid-move, a crash in
@@ -30,6 +30,14 @@ export default function GlobalError({
 }) {
   // The phone app goes back to the copy before an update that fails like this.
   useEffect(() => webFailed(), []);
+  // As on a screen's own error (error.tsx): what this device keeps is let go.
+  useEffect(() => {
+    if (!filesReplaced(error))
+      void import("./shell/forget-device").then(
+        ({ forgetDevice }) => forgetDevice(),
+        () => undefined,
+      );
+  }, [error]);
   return (
     <html lang="en" data-lx-root="" data-theme="light">
       <body className={styles.globalBody}>

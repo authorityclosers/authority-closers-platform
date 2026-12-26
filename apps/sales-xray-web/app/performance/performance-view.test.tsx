@@ -598,7 +598,11 @@ it("keeps the numbers on screen when reading them again fails", async () => {
   expect(
     host.querySelector('[aria-label="From calls to meetings"]'),
   ).not.toBeNull();
-  expect(host.textContent).not.toContain("didn't load");
+  // They are from before now, so the screen says from when.
+  expect(host.textContent).toMatch(
+    /The new numbers didn't loadWhat you see is from today, \d+:\d\d\u00a0[ap]m\./,
+  );
+  expect(host.querySelector("[data-from-before]")).toBeNull();
 });
 
 it("keeps the period shown when it is tapped again, never a skeleton", async () => {

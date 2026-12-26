@@ -1,5 +1,6 @@
 "use client";
 
+import { forgetDevice } from "../shell/forget-device";
 import { track } from "../telemetry";
 import { RefreshCw } from "lucide-react";
 import { Component, type ErrorInfo, type ReactNode } from "react";
@@ -62,7 +63,11 @@ export class SectionBoundary extends Component<Props, State> {
           data-sx-feature="ui_section_boundary_try_again"
           type="button"
           className={styles.retry}
-          onClick={() => this.setState({ error: null })}
+          onClick={() => {
+            // It may have broken on what this device kept: read afresh.
+            void forgetDevice();
+            this.setState({ error: null });
+          }}
         >
           <RefreshCw size={13} aria-hidden="true" />
           Try again

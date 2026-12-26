@@ -291,12 +291,28 @@ async def newer_lead(desk: LeadDesk, sent_at: datetime) -> bool:
     return bool(found)
 
 
+def reminder(task: LeadTask) -> AlertText:
+    """What a personal task says when it is due. One of Dipak's lessons, given with a day,
+    opens as that lesson, and its note, which only names it for the app, is not said."""
+    from ac_platform.ask_dipak.training import lesson_url  # it reaches the tasks
+    from ac_platform.lead_desk.store import clock_text
+
+    lesson = lesson_url(task.note)
+    given = task.created_by_person_id not in (None, task.owner_person_id)
+    whose = "From your manager" if given else "Your own task"
+    note = None if lesson else task.note
+    return AlertText(
+        title=f"{task.title} at {clock_text(task.starts_at)}"[:120],
+        body=" · ".join(part for part in (note, task.location, whose) if part)[:240],
+        lead_id=None,
+        url=lesson or TASKS_URL,
+    )
+
+
 async def words(desk: LeadDesk) -> tuple[AlertText, datetime] | None:
     """The words of the personal task just reminded to this person ("Pay the office rent
     at 5:30 PM", its note and place) and when that reminder went. None when none is that
     fresh, so the usual words answer."""
-    from ac_platform.lead_desk.store import clock_text
-
     found = (
         await desk.db.execute(
             select(LeadTask, LeadTaskReminder.sent_at, LeadTaskReminder.for_due_at)
@@ -323,14 +339,4 @@ async def words(desk: LeadDesk) -> tuple[AlertText, datetime] | None:
 
         # Just given to them, not due yet (task_given.collect).
         return await task_given.words(desk, task), sent_at
-    given = task.created_by_person_id not in (None, task.owner_person_id)
-    whose = "From your manager" if given else "Your own task"
-    return (
-        AlertText(
-            title=f"{task.title} at {clock_text(task.starts_at)}"[:120],
-            body=" · ".join(part for part in (task.note, task.location, whose) if part)[:240],
-            lead_id=None,
-            url=TASKS_URL,
-        ),
-        sent_at,
-    )
+    return reminder(task), sent_at

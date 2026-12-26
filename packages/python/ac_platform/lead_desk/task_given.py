@@ -51,8 +51,17 @@ LATEST: Final = timedelta(days=4)
 BATCH: Final = 200
 
 
-def _title(giver: str) -> str:
-    return f"{giver} gave you a task"[:120]
+def _title(giver: str, task: LeadTask) -> str:
+    from ac_platform.ask_dipak.training import lesson_of  # it reaches the tasks
+
+    return f"{giver} gave you a {'lesson' if lesson_of(task.note) else 'task'}"[:120]
+
+
+def _where(task: LeadTask) -> str:
+    """One of Dipak's lessons, given with a day, opens as that lesson; a task, the list."""
+    from ac_platform.ask_dipak.training import lesson_url  # it reaches the tasks
+
+    return lesson_url(task.note) or task_push.TASKS_URL
 
 
 async def tell(desk: LeadDesk, task: LeadTask) -> None:
@@ -68,10 +77,10 @@ async def tell(desk: LeadDesk, task: LeadTask) -> None:
             tenant_id=task.tenant_id,
             kind=STORED_KIND,
             dedupe_key=f"{DEDUPE}{task.id}",
-            title=_title(desk.viewer.name),
+            title=_title(desk.viewer.name, task),
             # A line stays in the bell: its day is a date, never "tomorrow".
             body=f"{task.title}\n{when_text(task.starts_at)}"[:1000],
-            href=task_push.TASKS_URL,
+            href=_where(task),
             urgent=True,
             created_at=desk.now,
         )
@@ -194,8 +203,8 @@ async def words(desk: LeadDesk, task: LeadTask) -> AlertText:
     from ac_platform.call_data.commitments import day_text  # it reaches the store
 
     return AlertText(
-        title=_title(await desk._name(task.created_by_person_id)),
+        title=_title(await desk._name(task.created_by_person_id), task),
         body=f"{task.title} · {day_text(task.starts_at, desk.now)}"[:240],
         lead_id=None,
-        url=task_push.TASKS_URL,
+        url=_where(task),
     )

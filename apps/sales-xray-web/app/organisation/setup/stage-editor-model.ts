@@ -189,6 +189,49 @@ export function moveTo(list: Draft[], id: string, to: number): Draft[] {
   return arrange(list, order);
 }
 
+/** The stages beside the road: nobody walks through them to become a customer. */
+const BESIDE = new Set<Kind | undefined>(["not_connected", "lost", "junk"]);
+export const onRoad = (stage: { kind?: Kind }) => !BESIDE.has(stage.kind);
+
+/** The road from a new lead to a customer, first to last. */
+export const road = (list: Draft[]) => live(list).filter(onRoad);
+export const beside = (list: Draft[]) =>
+  live(list).filter((stage) => !onRoad(stage));
+
+/** Moves a stage of the road to a new place on it. The stages beside the road
+ *  keep their places in the list; the New stage stays first. */
+export function roadTo(list: Draft[], id: string, to: number): Draft[] {
+  const steps = road(list);
+  const from = steps.findIndex((stage) => stage.id === id);
+  const place = Math.max(1, Math.min(to, steps.length - 1));
+  if (from < 1 || place === from) return list;
+  const [stage] = steps.splice(from, 1);
+  steps.splice(place, 0, stage);
+  return arrange(
+    list,
+    live(list).map((item) => (onRoad(item) ? steps.shift()! : item)),
+  );
+}
+
+/** The stages a stage stands among: the road, or for one beside it the whole list. */
+const among = (list: Draft[], stage: Draft) =>
+  onRoad(stage) ? road(list) : live(list);
+
+/** One place earlier or later; the list itself when it can't go there. */
+export function stepped(list: Draft[], stage: Draft, by: -1 | 1): Draft[] {
+  const at = among(list, stage).findIndex((item) => item.id === stage.id);
+  return onRoad(stage)
+    ? roadTo(list, stage.id, at + by)
+    : moveTo(list, stage.id, at + by);
+}
+
+/** Its neighbours by name. */
+export function neighbours(list: Draft[], stage: Draft) {
+  const line = among(list, stage);
+  const at = line.findIndex((item) => item.id === stage.id);
+  return { before: line[at - 1] ?? null, after: line[at + 1] ?? null };
+}
+
 /** Why this stage can't be removed, in one line, or null. */
 export function removeBlock(list: Draft[], stage: Draft): string | null {
   if (stage.kind === "new") return "The first stage stays. Rename it instead.";

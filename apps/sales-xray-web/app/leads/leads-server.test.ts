@@ -129,7 +129,6 @@ it("reads the side and view this person's Leads opens on, where the browser says
   const seed = await load();
   expect(seed).toMatchObject({
     kept: { side: "cold", view: "interested" },
-    linked: false,
     firstPage: { ask: { side: "cold", view: "interested" }, page },
   });
   const ask = { scope: "team", stage: "all", query: "" };
@@ -153,12 +152,18 @@ it("reads the side and view this person's Leads opens on, where the browser says
     kept: { side: "all", view: "to_call" },
     firstPage: { page },
   });
-  // An address that names the list is that list, whatever is kept.
+  // An address that names the list is that list, whatever is kept, and says
+  // nothing of where their own Leads opens.
   said(me, "cold", "interested");
   answered("/v1/lead-desk/leads?scope=team&side=inbound&view=to_call");
   expect(await load({ side: "inbound" })).toMatchObject({
-    kept: { side: "inbound", view: "to_call" },
-    linked: true,
+    kept: { side: "cold", view: "to_call" },
+    firstPage: { ask: { side: "inbound", view: "to_call" }, page },
+  });
+  cookie = "other=1";
+  answered("/v1/lead-desk/leads?scope=team&side=inbound&view=to_call");
+  expect(await load({ side: "inbound" })).toMatchObject({
+    kept: null,
     firstPage: { page },
   });
   // Another person's or company's says nothing here: no guess is drawn.

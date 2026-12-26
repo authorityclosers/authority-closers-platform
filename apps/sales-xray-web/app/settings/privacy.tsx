@@ -14,8 +14,7 @@ import { useEffect, useState } from "react";
 
 import { tellPhoneTelemetry } from "../leads/native-phone";
 import { telemetry } from "../telemetry";
-import { useDesk } from "../ui/desk";
-import { Panel, Skeleton } from "../ui/kit";
+import { Fault, Soft } from "./family";
 import { StateSwitch } from "../ui/state-switch";
 import { AutoAnalysisPanel } from "./auto-analysis-panel";
 import {
@@ -106,50 +105,46 @@ export async function savePreference(
 type Read =
   | { status: "loading" }
   | { status: "ready"; value: AnalyticsPreferences }
-  | { status: "failed"; message: string };
+  | { status: "failed" };
 
 export function PrivacySettings() {
-  const desk = useDesk();
   const [read, setRead] = useState<Read>({ status: "loading" });
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
     readPreferences(controller.signal)
       .then((value) => setRead({ status: "ready", value }))
-      .catch((reason: unknown) => {
-        if (!controller.signal.aborted)
-          setRead({
-            status: "failed",
-            message:
-              reason instanceof Error ? reason.message : "Couldn't load this.",
-          });
+      .catch(() => {
+        if (!controller.signal.aborted) setRead({ status: "failed" });
       });
     return () => controller.abort();
-  }, []);
+  }, [attempt]);
 
   const change = (scope: "you" | "workspace") => async (next: boolean) => {
     const value = await savePreference(scope, next);
     setRead({ status: "ready", value });
   };
 
-  if (!desk && read.status === "loading")
-    return <PhoneRowsGhost rows={[3]} label="Loading" />;
   if (read.status === "loading")
-    return (
-      <div className={styles.stack}>
-        <Panel title="Usage analytics">
-          <Skeleton height={56} />
-          <Skeleton height={56} />
-        </Panel>
-      </div>
-    );
+    return <PhoneRowsGhost rows={[3]} label="Loading" />;
   if (read.status === "failed")
     return (
-      <div className={styles.stack}>
-        <Panel title="Usage analytics">
-          <p className={styles.hint}>{read.message}</p>
-        </Panel>
-      </div>
+      <Fault
+        act={
+          <Soft
+            feature="settings_privacy_again"
+            onClick={() => {
+              setRead({ status: "loading" });
+              setAttempt((times) => times + 1);
+            }}
+          >
+            Try again
+          </Soft>
+        }
+      >
+        Your privacy settings didn&apos;t load.
+      </Fault>
     );
 
   const { value } = read;
@@ -215,76 +210,35 @@ export function PrivacySettings() {
     </>
   );
 
-  if (!desk)
-    return (
-      <div className={styles.stack}>
-        <PhoneRows name="Usage analytics">
-          {value.sandbox ? (
-            <PhoneLink
-              icon={FlaskConical}
-              tone="me"
-              title="Nothing is recorded here"
-              sub="This is a sandbox workspace"
-            />
-          ) : (
-            <>
-              <PhoneSlot>{mine}</PhoneSlot>
-              {value.workspace.can_change ? (
-                <PhoneSlot>{everyone}</PhoneSlot>
-              ) : !value.workspace.enabled ? (
-                <PhoneLink
-                  icon={Building2}
-                  tone="me"
-                  title="Off for this workspace"
-                  sub="Set by your owner or admin"
-                />
-              ) : null}
-            </>
-          )}
-          <PhoneFold icon={FileText} tone="me" title="What is recorded">
-            <div className={styles.notice}>{words}</div>
-          </PhoneFold>
-        </PhoneRows>
-        <AutoAnalysisPanel />
-      </div>
-    );
-
   return (
     <div className={styles.stack}>
-      <Panel title="Usage analytics">
+      <PhoneRows name="Usage analytics">
         {value.sandbox ? (
-          <div className={styles.note}>
-            <span className={styles.noteIcon} aria-hidden="true">
-              <FlaskConical size={18} />
-            </span>
-            <span className={styles.noteText}>
-              <strong>Nothing is recorded here</strong>
-              <span>This is a sandbox workspace.</span>
-            </span>
-          </div>
+          <PhoneLink
+            icon={FlaskConical}
+            tone="me"
+            title="Nothing is recorded here"
+            sub="This is a sandbox workspace"
+          />
         ) : (
           <>
-            {mine}
+            <PhoneSlot>{mine}</PhoneSlot>
             {value.workspace.can_change ? (
-              everyone
+              <PhoneSlot>{everyone}</PhoneSlot>
             ) : !value.workspace.enabled ? (
-              <p className={styles.hint}>
-                An owner or admin has turned usage analytics off for this
-                workspace, so nothing is recorded here.
-              </p>
+              <PhoneLink
+                icon={Building2}
+                tone="me"
+                title="Off for this workspace"
+                sub="Set by your owner or admin"
+              />
             ) : null}
           </>
         )}
-        {/* The notice's own words, one tap away instead of a wall (owner,
-            production reports 148 and 132, 3 Nov 2026). */}
-        <details className={styles.hint}>
-          <summary data-sx-feature="settings_privacy_what_is_recorded_and">
-            What is recorded and how long it is kept
-          </summary>
-          {words}
-        </details>
-      </Panel>
-      {/* Calls analysed as they arrive, with the seller's own consent. */}
+        <PhoneFold icon={FileText} tone="me" title="What is recorded">
+          <div className={styles.notice}>{words}</div>
+        </PhoneFold>
+      </PhoneRows>
       <AutoAnalysisPanel />
     </div>
   );

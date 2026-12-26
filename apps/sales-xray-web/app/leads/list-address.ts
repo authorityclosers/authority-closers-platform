@@ -8,6 +8,7 @@
 import { useEffect } from "react";
 
 import { OVERLAY_DEPTH_KEY } from "../ui/back-close";
+import { onWorkspaceChange } from "../workspace-change";
 
 /**
  * The words that say which list shows. Everything else an address may carry
@@ -179,6 +180,24 @@ export function writeListAddress(href: string) {
   waiting.delete(entryName());
   window.history.replaceState(null, "", href);
 }
+
+// The words another company's list left in the address: the switch happened on
+// Leads, which then opens anew for this one.
+let lastCompanys: string | null = null;
+onWorkspaceChange((_reread, stage) => {
+  if (stage !== "arrived") return;
+  const { pathname, search } = window.location;
+  lastCompanys = /^\/leads\/?$/.test(pathname) ? listWords(search) : null;
+});
+
+/** Whether `address` is still the last company's, not a link to a list here. */
+export const isLastCompanys = (address: string) =>
+  !!lastCompanys && lastCompanys === listWords(address);
+
+/** This company's Leads is on screen: from here on an address is its own. */
+export const addressIsOurs = () => {
+  lastCompanys = null;
+};
 
 /** A pick is on screen, and the entry it was made on has yet to say it. */
 export const listAddressWaits = () => waiting.has(entryName());

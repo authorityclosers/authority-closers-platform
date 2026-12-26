@@ -7,6 +7,7 @@
  */
 import {
   BookOpen,
+  Brain,
   ChevronRight,
   Paperclip,
   SlidersHorizontal,
@@ -80,6 +81,7 @@ export function hubSays(view: TrainingView): {
 const ROWS = [
   { word: "Things to send", href: `${HUB}/things`, Icon: Paperclip },
   { word: "What it knows", href: `${TRAIN}?card=knows`, Icon: BookOpen },
+  { word: "What it may use", href: `${HUB}/uses`, Icon: Brain },
   { word: "All details", href: `${HUB}/details`, Icon: SlidersHorizontal },
 ] as const;
 
@@ -246,7 +248,9 @@ export function TrainingHub() {
                 <Link
                   data-sx-feature="ai_training_hub_row"
                   href={href}
-                  onClick={href.endsWith("/details") ? undefined : comesFromHub}
+                  onClick={
+                    /\/(details|uses)$/.test(href) ? undefined : comesFromHub
+                  }
                 >
                   <Icon size={21} strokeWidth={2} aria-hidden="true" />
                   <strong>{word}</strong>

@@ -47,6 +47,8 @@ export const PROTECTED = [
   "/account",
   "/prospects",
   "/reports/leakage",
+  "/reports/campaigns",
+  "/reports/campaigns/tracking",
 ];
 
 /** A person in the fixture organisation (Neha Kulkarni, a member). */

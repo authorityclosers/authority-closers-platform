@@ -1,0 +1,17 @@
+/* The same tile as ui/brand-tile.module.css, round Meta's wide loop. */
+.tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--tile);
+  height: var(--tile);
+  box-sizing: border-box;
+  border: 1px solid var(--sx-line);
+  border-radius: calc(var(--tile) * 0.3);
+  background: var(--sx-surface);
+}
+
+.meta {
+  width: calc(var(--tile) * 0.66);
+  height: auto;
+}

@@ -30,6 +30,17 @@ import {
   when,
 } from "./leads-client";
 import { forgetLeadData } from "./list-cache-slot";
+
+/** What this device keeps of screens a lead can stand on (kept-data.ts). */
+const HOLDS_LEADS = [
+  "home:",
+  "lead:",
+  "chat",
+  "notes",
+  "tasks:",
+  "alerts:",
+  "leakage:",
+] as const;
 import { arrivedAt } from "./arrival";
 import { cameWords } from "./desk-view";
 import styles from "./delete-leads.module.css";
@@ -120,7 +131,7 @@ export function DeleteLeadsSheet({
         not_found: moved.not_found,
       };
       // The next start reads Home and the Leads list afresh, without these.
-      void dropKept("home:");
+      for (const kind of HOLDS_LEADS) void dropKept(kind);
       forgetLeadData();
       notify({
         id: "lead-delete",

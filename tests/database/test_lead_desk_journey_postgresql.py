@@ -252,3 +252,158 @@ def test_a_business_own_stages_through_the_desk(postgres_harness: Any, tmp_path:
             await setup.engine.dispose()
 
     run(exercise())
+
+
+def test_the_stage_page_saves_safely_with_leads_two_people_and_two_companies(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    """Settings, Lead stages: a new look and place for each stage, the second of two people
+    who save is told, a removed stage's lead moves on, and another company sees nothing."""
+
+    async def exercise() -> None:
+        setup = await _setup(postgres_harness, tmp_path)
+        try:
+            await _organisation(setup)
+            seller = await seed(setup.engine, tenant_id=setup.state.tenant_id, role="member")
+            seller_token = await _session(setup, seller)
+            other = await seed(setup.engine, role="admin")
+            other_token = await _session(setup, other)
+            async with setup.sessions() as db, db.begin():
+                db.add(
+                    Organisation(
+                        tenant_id=other.tenant_id,
+                        created_by_person_id=other.person_id,
+                        creation_command_id=uuid4(),
+                        domain_verification_token=uuid4().hex + uuid4().hex,
+                    )
+                )
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=setup.app), base_url=ORIGIN
+            ) as client:
+
+                def as_(token: str) -> None:
+                    client.cookies.set(setup.settings.session_cookie_name, token)
+
+                async def save(
+                    version: int, stages: list[dict[str, Any]], places: dict[str, str] | None = None
+                ) -> httpx.Response:
+                    fields = (
+                        "key",
+                        "label",
+                        "kind",
+                        "milestone",
+                        "archived",
+                        "visible",
+                        "color",
+                        "coldLabel",
+                    )
+                    return await client.put(
+                        f"{BASE}/journey",
+                        json={
+                            "expectedVersion": version,
+                            "stages": [
+                                {name: item[name] for name in fields if item.get(name) is not None}
+                                for item in stages
+                            ],
+                            "map": places or {},
+                        },
+                        headers=WRITE,
+                    )
+
+                as_(setup.token)
+                first = (await client.get(f"{BASE}/journey")).json()
+                stages = first["stages"]
+                # Each stage says what the team fills in on the way.
+                assert all(isinstance(item["mustGive"], list) for item in stages)
+                won = next(item for item in stages if item["kind"] == "won")
+                assert "amount" in won["mustGive"]
+                extra = {
+                    "label": "Papers in",
+                    "kind": "interested",
+                    "milestone": "application",
+                    "color": "amber",
+                    "visible": False,
+                }
+                at = next(i for i, item in enumerate(stages) if item["kind"] == "won")
+                stages[0] = {**stages[0], "coldLabel": "Fresh list"}
+                made = await save(0, [*stages[:at], extra, *stages[at:]])
+                assert made.status_code == 200, made.text
+                saved = made.json()
+                papers = next(item for item in saved["stages"] if item["label"] == "Papers in")
+                assert (papers["color"], papers["visible"], papers["leads"]) == ("amber", False, 0)
+                assert saved["stages"][0]["coldLabel"] == "Fresh list"
+
+                # The second of two people had the list from before: told, nothing written over.
+                late = await save(first["version"], stages)
+                assert late.status_code == 422
+                assert "Someone changed the stages" in late.json()["detail"]
+
+                # Odd and huge input is refused in words, and saves nothing.
+                for wrong in (
+                    [*saved["stages"], {"label": "won", "kind": "interested"}],
+                    [*saved["stages"], {"label": "x" * 61, "kind": "interested"}],
+                    [
+                        *saved["stages"],
+                        *({"label": f"Step {n}", "kind": "interested"} for n in range(17)),
+                    ],
+                    [item for item in saved["stages"] if item["kind"] != "new"],
+                ):
+                    assert (await save(saved["version"], wrong)).status_code == 422
+                now = (await client.get(f"{BASE}/journey")).json()
+                assert now["version"] == saved["version"]
+
+                # A lead stands in the stage that goes: it moves to the one picked.
+                added = await client.post(
+                    f"{BASE}/leads",
+                    json={
+                        "command_id": str(uuid4()),
+                        "name": "Fictional Buyer",
+                        "phone": "98765 43210",
+                    },
+                    headers=WRITE,
+                )
+                assert added.status_code == 201, added.text
+                lead = added.json()["lead"]
+                moved = await client.post(
+                    f"{BASE}/leads/{lead['lead_id']}/stage",
+                    json={
+                        "commandId": str(uuid4()),
+                        "expectedRevision": lead["revision"],
+                        "step": papers["key"],
+                        "nextActionAt": (datetime.now(UTC) + timedelta(days=1)).isoformat(),
+                    },
+                    headers=WRITE,
+                )
+                assert moved.status_code == 200, moved.text
+                now = (await client.get(f"{BASE}/journey")).json()
+                counted = {item["key"]: item["leads"] for item in now["stages"]}
+                assert counted[papers["key"]] == 1
+                target = next(item for item in now["stages"] if item["milestone"] == "qualified")
+                gone = await save(
+                    now["version"],
+                    [
+                        {**item, "archived": True} if item["key"] == papers["key"] else item
+                        for item in now["stages"]
+                    ],
+                    {papers["key"]: target["key"]},
+                )
+                assert gone.status_code == 200, gone.text
+                counted = {item["key"]: item["leads"] for item in gone.json()["stages"]}
+                assert (counted[papers["key"]], counted[target["key"]]) == (0, 1)
+
+                # A seller reads the names, and changes nothing nor sees the ad platforms.
+                as_(seller_token)
+                read = (await client.get(f"{BASE}/journey")).json()
+                assert read["canEdit"] is False
+                assert (await save(read["version"], read["stages"])).status_code == 403
+                assert (await client.get(f"{BASE}/journey/ads")).status_code == 403
+
+                # Another company has its own list, untouched.
+                as_(other_token)
+                theirs = (await client.get(f"{BASE}/journey")).json()
+                assert theirs["version"] == 0
+                assert "Papers in" not in [item["label"] for item in theirs["stages"]]
+        finally:
+            await setup.engine.dispose()
+
+    run(exercise())

@@ -7,6 +7,7 @@ import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { leaveIPhone, useSalesXraySignOut } from "./account-navigation";
 import { notify } from "./notice-center";
 import { PhoneFold } from "./settings/phone-rows";
+import { forgetPerson } from "./shell/forget-device";
 import { BrandTile } from "./ui/brand-tile";
 import { useDesk } from "./ui/desk";
 import styles from "./account-view.module.css";
@@ -201,6 +202,8 @@ function DeleteAccountFlow({
       if (response.ok) {
         // The server signed this account out everywhere; drop this document too.
         leaveIPhone();
+        // Nothing of theirs stays on this device either.
+        await forgetPerson();
         // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- the closed account must leave the signed-in document and route cache.
         window.location.assign(ACCOUNT_CLOSED_PATH);
         return;

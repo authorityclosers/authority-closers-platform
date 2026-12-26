@@ -21,7 +21,7 @@ import {
   type SubmissionLibraryPage,
 } from "./acquisition-client";
 import type { KeptReports } from "./report-library/report-rows";
-import { changeKept } from "./shell/kept-data";
+import { changeKept, dropKept } from "./shell/kept-data";
 
 /** The Calls list's first read (and Home's, with owners). */
 export const CALLS_LIST_READ =
@@ -36,15 +36,39 @@ type Shelf = {
 };
 const shelves = new Map<string, Shelf>();
 
-/** The cache key for a signed-in context, or null without one. */
-export function identityOf(
+/** The person, session and company alone, as a server's own read of a page
+ *  names whose it is (leads/leads-server.ts). */
+export const sessionOf = (
   context:
     | { personId: string; sessionId: string; tenantId: string }
     | null
     | undefined,
+): string | null =>
+  context
+    ? JSON.stringify([context.personId, context.sessionId, context.tenantId])
+    : null;
+
+/** The cache key for a signed-in context, or null without one. Their role in
+ *  the company is part of it where it is known: what an owner read is never
+ *  drawn for the same person as a seller. */
+export function identityOf(
+  context:
+    | {
+        personId: string;
+        sessionId: string;
+        tenantId: string;
+        role?: string;
+      }
+    | null
+    | undefined,
 ): string | null {
   return context
-    ? JSON.stringify([context.personId, context.sessionId, context.tenantId])
+    ? JSON.stringify([
+        context.personId,
+        context.sessionId,
+        context.tenantId,
+        ...(context.role ? [context.role] : []),
+      ])
     : null;
 }
 
@@ -143,6 +167,7 @@ export async function forgetCall(id: string): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([
     Promise.all([
+      dropKept(`report:${id}`),
       changeKept<KeptReports>(KEPT_REPORTS, (kept) => {
         const gone = kept.rows.find((row) => row.id === id);
         if (!gone) return kept;

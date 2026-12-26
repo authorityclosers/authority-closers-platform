@@ -248,9 +248,10 @@ export function RevenueBar({
   end?: ReactNode;
 }) {
   // The last answer draws the bar at once on a return to Home and on a new
-  // start of the app, so it never pushes the page down a second time.
+  // start of the app (another day's only on the team's Home, which says from
+  // when it is), so it never pushes the page down a second time.
   const kept = `revenue:${scope}`;
-  const last = useHomeKept<Revenue>(kept);
+  const last = useHomeKept<Revenue>(kept, scope === "team");
   const [fresh, setRevenue] = useState<Revenue | null>(null);
   const revenue = fresh ?? last;
   const [open, setOpen] = useState(false);

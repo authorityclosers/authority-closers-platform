@@ -1,0 +1,319 @@
+/* One look for the settings pages: Team's ground, plates and green
+   (organisation/steps/steps.module.css), without its full-screen page. The
+   --team-* names are the ones its pieces read. */
+.family,
+.look {
+  --team-ground: var(--lx-paper);
+  --team-plate: linear-gradient(
+    180deg,
+    var(--lx-elevated),
+    color-mix(in oklab, var(--lx-paper-2) 40%, var(--lx-elevated))
+  );
+  --team-depth:
+    0 0 0 0.5px color-mix(in oklab, var(--sx-ink) 11%, transparent),
+    0 1px 2px color-mix(in oklab, var(--sx-ink) 6%, transparent),
+    0 18px 34px -20px color-mix(in oklab, var(--sx-ink) 34%, transparent);
+  --team-chosen: oklch(from var(--sx-tone-good) 0.96 0.035 h);
+  --team-tint: oklch(from var(--sx-tone-good) 0.92 0.05 h);
+}
+
+.family {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px;
+  min-width: 0;
+  color: var(--sx-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+:global(:root[data-theme="dark"]) .family,
+:global(:root[data-theme="dark"]) .look {
+  --team-plate: linear-gradient(
+    168deg,
+    color-mix(
+      in oklab,
+      var(--sx-tone-good) 5%,
+      color-mix(in srgb, white 9%, black)
+    ),
+    color-mix(
+        in oklab,
+        var(--sx-tone-good) 3%,
+        color-mix(in srgb, white 4%, black)
+      )
+      70%
+  );
+  --team-depth:
+    0 0 0 0.5px color-mix(in srgb, white 15%, transparent),
+    inset 0 1px 0 color-mix(in srgb, white 13%, transparent),
+    0 20px 34px -22px black;
+  --team-chosen: color-mix(
+    in oklab,
+    var(--sx-tone-good) 20%,
+    color-mix(in srgb, white 4%, black)
+  );
+  --team-tint: oklch(from var(--sx-tone-good) 0.32 0.05 h);
+}
+
+.family :is(h2, h3, p, ol, ul),
+.say :is(h2, p) {
+  margin: 0;
+}
+
+/* ---------- A page that keeps its own rows wears the same plates ---------- */
+.look {
+  --sx-tile-fill: var(--team-plate);
+  --sx-tile-depth: var(--team-depth);
+  --sx-tile-edge: 0;
+  --sx-tile-radius: 24px;
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 22px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 900px) {
+  .look :global([data-panel]),
+  .look :global([data-card]) {
+    border: 0;
+    border-radius: 24px;
+    background: var(--team-plate);
+    box-shadow: var(--team-depth);
+  }
+
+  .look :global([data-panel] [data-panel]),
+  .look :global([data-panel] [data-card]),
+  .look :global([data-card] [data-card]) {
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  /* A card's name is a line of it, with no rule under it. */
+  .look :global([data-panel] > div:first-child:has(> h2)) {
+    border-bottom: 0;
+  }
+}
+
+/* A line of rows reads as one line: no wider than the eye takes in. */
+.look[data-rows] {
+  width: 100%;
+  max-width: 760px;
+}
+
+/* ---------- What the page says ---------- */
+.say {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.say h2 {
+  font-size: var(--sx-text-2xl);
+  font-weight: 800;
+  line-height: var(--sx-leading-36);
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.say p {
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-md);
+  font-weight: 600;
+  line-height: var(--sx-leading-24);
+  text-wrap: pretty;
+}
+
+.say p[data-tone="good"] {
+  color: var(--sx-tone-good);
+}
+
+.say p[data-tone="action"] {
+  color: var(--sx-tone-action);
+}
+
+/* ---------- Parts and plates ---------- */
+.part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+}
+
+.partHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding: 0 4px;
+}
+
+.partHead h3 {
+  min-width: 0;
+  font-size: var(--sx-text-md);
+  font-weight: 750;
+  line-height: var(--sx-leading-24);
+  letter-spacing: -0.01em;
+}
+
+.plate {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  padding: 4px 16px;
+  border-radius: 24px;
+  background: var(--team-plate);
+  box-shadow: var(--team-depth);
+}
+
+.plate > * + * {
+  border-top: 1px solid var(--sx-hairline);
+}
+
+/* ---------- A place to go to ---------- */
+.door {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 64px;
+  box-sizing: border-box;
+  padding: 10px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.door > * {
+  flex: none;
+}
+
+.door > :nth-last-child(2) {
+  display: grid;
+  flex: 1 1 0;
+  gap: 2px;
+  min-width: 0;
+}
+
+.door b {
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.door small {
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.door small[data-tone="good"] {
+  color: var(--sx-tone-good);
+}
+
+.door small[data-tone="action"] {
+  color: var(--sx-tone-action);
+}
+
+.door small[data-tone="problem"] {
+  color: var(--sx-tone-problem);
+}
+
+.door:focus-visible {
+  outline: 2px solid var(--sx-tone-good);
+  outline-offset: 2px;
+  border-radius: 14px;
+}
+
+.doorIcon {
+  width: 24px;
+  height: 24px;
+  color: var(--sx-ink-3);
+}
+
+.chevron {
+  width: 18px;
+  height: 18px;
+  color: var(--sx-muted);
+}
+
+/* ---------- Something is wrong ---------- */
+.fault {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px 16px;
+  border-radius: 20px;
+  background: color-mix(
+    in oklab,
+    var(--sx-tone-problem) 12%,
+    var(--lx-surface)
+  );
+}
+
+.fault > svg {
+  width: 22px;
+  height: 22px;
+  color: var(--sx-tone-problem);
+}
+
+.fault p {
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.fault > :nth-child(3) {
+  grid-column: 1 / -1;
+}
+
+@supports not (color: color-mix(in oklab, red, blue)) {
+  .family,
+  .look,
+  :global(:root[data-theme="dark"]) .family,
+  :global(:root[data-theme="dark"]) .look {
+    --team-plate: var(--lx-elevated);
+    --team-depth: var(--lx-shadow-1);
+    --team-chosen: var(--sx-tone-good-soft);
+    --team-tint: var(--sx-tone-good-soft);
+  }
+
+  .fault {
+    background: var(--lx-surface);
+  }
+}
+
+@supports not (color: oklch(from red l c h)) {
+  .family,
+  .look,
+  :global(:root[data-theme="dark"]) .family,
+  :global(:root[data-theme="dark"]) .look {
+    --team-chosen: var(--sx-tone-good-soft);
+    --team-tint: var(--sx-tone-good-soft);
+  }
+}
+
+.whole {
+  white-space: nowrap;
+}
+
+/* The family's switches share one green (organisation/setup/on-off.module.css),
+   in the dark too. */
+:global(:root[data-theme]) :is(.family, .look) input[role="switch"]:checked {
+  background: var(--lx-home-primary);
+}

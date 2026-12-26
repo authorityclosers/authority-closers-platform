@@ -26,11 +26,12 @@ it("holds the profile's room while it loads", () => {
 });
 
 // With large text the three times of "Follow-up due" are wider than a small
-// phone: the last goes under the others, none is cut at the card's edge.
+// phone: they share its width in equal parts and their words fold, so none is
+// cut at the card's edge.
 it("keeps every follow-up time inside its card on a phone", () => {
   const all = css("notification-prefs.module.css");
-  expect(all).toMatch(/\.chips \{[^}]*flex-wrap: wrap/);
-  const phone = all.slice(all.indexOf("@media (max-width: 899.98px)"));
-  expect(phone.match(/ \.chips \{[^}]*\}/)?.[0]).not.toMatch(/grid|nowrap/);
-  expect(phone.match(/ \.chip \{[^}]*\}/)?.[0]).toContain("flex: 1 1 auto");
+  expect(all).toMatch(
+    /\.chips \{[^}]*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/,
+  );
+  expect(all.match(/\.chip \{[^}]*\}/)?.[0]).not.toContain("nowrap");
 });

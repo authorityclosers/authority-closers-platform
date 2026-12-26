@@ -127,6 +127,8 @@ class Settings:
     # Read each time from the work hours and the things to send, never saved with these.
     open_words: str = ""
     place_words: str = ""
+    # The founder's own answers to the question at hand (``founder_says``), chosen each time.
+    says: str = ""
 
     @property
     def leads(self) -> bool:
@@ -156,6 +158,11 @@ class Settings:
             f"Notes: {self.notes}" if self.notes else "",
         ]
         return "\n\n".join(part for part in parts if part)[: MAX_TEXT * 4]
+
+    def known(self) -> str:
+        """Everything a reply may lean on: what the company wrote, and the founder's answers that
+        go along with this question."""
+        return "\n\n".join(part for part in (self.knowledge(), self.says) if part)
 
 
 def read(config: Mapping[str, Any], today: date | None = None) -> Settings:
@@ -438,7 +445,7 @@ def after(
     if by_person:
         text = intent.without_time_left_open(text)
     text = text[:REPLY_LIMIT]
-    known = settings.knowledge()
+    known = settings.known()
     notes: list[str] = []
     if not settings.quote_prices and intent.money(text):
         notes.append("names a price")

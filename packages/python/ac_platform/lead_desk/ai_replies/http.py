@@ -50,6 +50,7 @@ from ac_platform.lead_desk.ai_replies import (
     gate,
     here,
     intent,
+    memory_http,
     offers,
     rules,
     runner,
@@ -800,6 +801,7 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
             return shown.model_copy(update={"alone": _alone(row, value)})
 
     training_http.add_training_routes(router, desk_for, switch)
+    memory_http.add_memory_routes(router, desk_for)
     application.include_router(router)
     runner.attach(
         application,

@@ -6,7 +6,7 @@
  * experience"). For owners and admins, on Leads → Sources: one card that says how many
  * sites are live, and one action, Add website (add-website.tsx). Each site opens its own
  * sheet with its pages (visits, lead forms, leads and how many visits filled a form), its
- * tracking codes, and Send test lead, Pause and Remove.
+ * tags with Test my tags (tracking-codes.tsx), and Send test lead, Pause and Remove.
  */
 
 import {
@@ -14,13 +14,15 @@ import {
   Globe,
   Pause,
   Play,
+  Plus,
   RefreshCw,
   Send,
   Trash2,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 
 import { notify } from "../../notice-center";
+import { Door, Fault, Part, Soft } from "../../settings/family";
 import { Button } from "../../ui/kit";
 import { Sheet } from "../../ui/sheet";
 import { AppCard, AppCardSkeleton, AppLogo, StatusPill } from "../app-card";
@@ -43,17 +45,35 @@ import styles from "./websites.module.css";
 
 const TITLE = "Websites and landing pages";
 
+/** An address that may go to the next line after a dot, never in the middle of a word. */
+const byParts = (host: string) =>
+  host.split(".").map((part, at) => (
+    <Fragment key={at}>
+      {at ? "." : ""}
+      {at ? <wbr /> : null}
+      {part}
+    </Fragment>
+  ));
+
 function SiteSheet({
   site,
   sites,
+  companyPixel,
+  scriptUrl,
+  snippet,
   now,
   onData,
+  poll,
   onClose,
 }: {
   site: Website | null;
   sites: Website[];
+  companyPixel?: string | null;
+  scriptUrl: string;
+  snippet: string | null;
   now: Date;
   onData: (next: Websites) => void;
+  poll: () => Promise<unknown>;
   onClose: () => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -84,7 +104,7 @@ function SiteSheet({
     <Sheet
       open={!!site}
       onClose={onClose}
-      title={current.host}
+      title={byParts(current.host)}
       description={siteLine(current, now)}
       lead={<AppLogo icon={Globe} size={36} />}
       className={styles.sheet}
@@ -119,7 +139,12 @@ function SiteSheet({
           key={current.site_id}
           site={current}
           sites={sites}
+          companyPixel={companyPixel}
+          scriptUrl={scriptUrl}
+          snippet={snippet}
+          now={now}
           onData={onData}
+          poll={site ? poll : undefined}
         />
 
         <section aria-label="Pages">
@@ -147,8 +172,9 @@ function SiteSheet({
             </ul>
           ) : (
             <p className={styles.empty}>
-              No visits counted yet. Open a page of this site with the line on
-              it.
+              {current.views
+                ? "No single page counted yet."
+                : "No visits counted yet. Open a page of this site with the line on it."}
             </p>
           )}
         </section>
@@ -291,10 +317,44 @@ function SiteRow({
   );
 }
 
+/** A site this long without a visit is not said to be live. */
+const QUIET_DAYS = 7;
+const dayMonth = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+
+/** How a site stands, on its line of the settings page. */
+export function siteStands(
+  site: Website,
+  now: Date = new Date(),
+): {
+  said: string;
+  tone?: "good" | "action";
+} {
+  if (site.status === "paused")
+    return { said: "Paused: its forms add no leads", tone: "action" };
+  if (!site.last_seen_at)
+    return { said: "Waiting for the first visit", tone: "action" };
+  // Its line may be gone from the page: never "live" on an old visit.
+  if (now.getTime() - Date.parse(site.last_seen_at) > QUIET_DAYS * 86_400_000)
+    return {
+      said: `No visit since ${dayMonth(site.last_seen_at)}`,
+      tone: "action",
+    };
+  if (!site.leads)
+    return { said: `Live, ${plural(site.views, "visit", "visits")}, no leads` };
+  return {
+    said: `${plural(site.leads, "lead", "leads")} from ${plural(site.views, "visit", "visits")}`,
+    tone: "good",
+  };
+}
+
 export function WebsitesCard({
   openAdd = null,
   openSite = null,
+  plate = false,
 }: {
+  /** On a settings page: one plate with a line for each site, no card. */
+  plate?: boolean;
   /** Review fixtures only: Add website open, counting sites seen since then. */
   openAdd?: number | null;
   /** Review fixtures only: this site's sheet open. */
@@ -333,9 +393,10 @@ export function WebsitesCard({
             return;
           }
           setFailed("error");
-          trouble("websites-read", "Websites didn't load", reason);
+          // On a settings page its own line says so, with the button.
+          if (!plate) trouble("websites-read", "Websites didn't load", reason);
         }),
-    [],
+    [plate],
   );
   useEffect(() => {
     void load();
@@ -362,6 +423,29 @@ export function WebsitesCard({
   const logo = <AppLogo icon={Globe} />;
   if (!data) {
     if (failed === "hidden") return null;
+    if (plate)
+      return (
+        <Part title="Your websites" flat={!!failed}>
+          {failed ? (
+            <Fault
+              act={
+                <Soft feature="lead_websites_retry" onClick={() => void load()}>
+                  Try again
+                </Soft>
+              }
+            >
+              Your websites didn&apos;t load.
+            </Fault>
+          ) : (
+            <div
+              className={styles.plateGhost}
+              role="status"
+              aria-busy="true"
+              aria-label="Reading your websites"
+            />
+          )}
+        </Part>
+      );
     if (!failed) return <AppCardSkeleton title={TITLE} logo={logo} />;
     return (
       <AppCard
@@ -396,43 +480,80 @@ export function WebsitesCard({
 
   return (
     <div data-brand="website">
-      <AppCard
-        logo={logo}
-        title={TITLE}
-        status={status}
-        summary="Every form on your site becomes a lead, with the page and the ad it came from."
-        action={
-          <Button
-            data-sx-feature="lead_websites_add"
-            variant="primary"
-            disabled={busy}
-            onClick={() => void add()}
-          >
-            Add website
-          </Button>
-        }
-      >
-        {data.sites.length ? (
-          <>
-            <ul className={styles.sites} aria-label="Your websites">
-              {data.sites.map((site) => (
-                <SiteRow
-                  key={site.site_id}
-                  site={site}
-                  now={now}
-                  onOpen={() => setOpenId(site.site_id)}
-                />
-              ))}
-            </ul>
-            <p className={styles.hint}>
-              Last {data.period_days} days:{" "}
-              {plural(data.views, "visit", "visits")} ·{" "}
-              {plural(data.leads, "new lead", "new leads")} ·{" "}
-              {percent(data.rate)} filled a form
-            </p>
-          </>
-        ) : null}
-      </AppCard>
+      {plate ? (
+        <Part
+          title="Your websites"
+          end={
+            data.leads ? (
+              <small className={styles.hint}>
+                {`Last ${data.period_days} days`}
+              </small>
+            ) : undefined
+          }
+        >
+          {data.sites.map((site) => (
+            <Door
+              key={site.site_id}
+              feature="lead_websites_site_row"
+              mark={<AppLogo icon={Globe} size={40} />}
+              name={byParts(site.host)}
+              {...siteStands(site, now)}
+              onClick={() => setOpenId(site.site_id)}
+            />
+          ))}
+          <Door
+            feature="lead_websites_add"
+            mark={<AppLogo icon={Plus} size={40} />}
+            name="Add website"
+            said={
+              data.sites.length
+                ? undefined
+                : "Every form on it becomes a lead, with the page and the ad"
+            }
+            onClick={() => {
+              if (!busy) void add();
+            }}
+          />
+        </Part>
+      ) : (
+        <AppCard
+          logo={logo}
+          title={TITLE}
+          status={status}
+          summary="Every form on your site becomes a lead, with the page and the ad it came from."
+          action={
+            <Button
+              data-sx-feature="lead_websites_add"
+              variant="primary"
+              disabled={busy}
+              onClick={() => void add()}
+            >
+              Add website
+            </Button>
+          }
+        >
+          {data.sites.length ? (
+            <>
+              <ul className={styles.sites} aria-label="Your websites">
+                {data.sites.map((site) => (
+                  <SiteRow
+                    key={site.site_id}
+                    site={site}
+                    now={now}
+                    onOpen={() => setOpenId(site.site_id)}
+                  />
+                ))}
+              </ul>
+              <p className={styles.hint}>
+                Last {data.period_days} days:{" "}
+                {plural(data.views, "visit", "visits")} ·{" "}
+                {plural(data.leads, "new lead", "new leads")} ·{" "}
+                {percent(data.rate)} filled a form
+              </p>
+            </>
+          ) : null}
+        </AppCard>
+      )}
       <AddSheet
         since={addingSince}
         data={data}
@@ -447,8 +568,12 @@ export function WebsitesCard({
       <SiteSheet
         site={open}
         sites={data.sites}
+        companyPixel={data.company_pixel}
+        scriptUrl={data.script_url}
+        snippet={data.snippet}
         now={now}
         onData={change}
+        poll={poll}
         onClose={() => setOpenId(null)}
       />
     </div>

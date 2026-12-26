@@ -15,7 +15,6 @@
 import {
   CalendarClock,
   Check,
-  ChevronRight,
   CircleCheck,
   MessageCircle,
   Pause,
@@ -58,11 +57,9 @@ import {
   type SoundChoice,
 } from "../sounds/sounds";
 import { OnOff } from "../organisation/setup/on-off";
-import { useDesk } from "../ui/desk";
 import { DidntLoad } from "../ui/didnt-load";
 import { Picker } from "../ui/picker";
 import { Sheet } from "../ui/sheet";
-import { Skeleton } from "../ui/kit";
 import { soundPicked, soundPreviewed } from "../sounds/telemetry";
 import {
   PhoneAction,
@@ -70,7 +67,6 @@ import {
   PhoneLink,
   PhoneRows,
   PhoneRowsGhost,
-  RowIcon,
   type RowTone,
 } from "./phone-rows";
 import { savedFor, useOrgName } from "./scope-chip";
@@ -301,19 +297,6 @@ function PickSheet({
   );
 }
 
-function RowsReading() {
-  return (
-    <div className={styles.card} aria-busy="true">
-      {SX_EVENTS.map((event) => (
-        <div key={event.id} className={styles.bone}>
-          <Skeleton width={30} height={30} radius={9} />
-          <Skeleton width={150} height={18} />
-        </div>
-      ))}
-    </div>
-  );
-}
-
 /** Every moment, in the library's order: calls, leads, reminders, the rest. */
 const moments = (view: SoundsView) =>
   CATEGORIES.flatMap((category) =>
@@ -386,7 +369,6 @@ export function MySounds() {
   const [asked, setAsked] = useState(0);
   const [open, setOpen] = useState<SxEventId | null>(null);
   const { running, start } = useTestAll(view);
-  const desk = useDesk();
   useEffect(() => {
     const controller = new AbortController();
     readSounds(controller.signal).then(
@@ -452,193 +434,78 @@ export function MySounds() {
       />
     ) : null;
 
-  if (!desk)
-    return (
-      <DsScope className={styles.page}>
-        {!view ? (
-          <PhoneRowsGhost rows={[6, 2]} label="Loading" />
-        ) : (
-          <>
-            <PhoneRows name={locked ? "Set by your owner" : "Your sounds"}>
-              {moments(view).map(({ event, row }) => {
-                const shown = {
-                  ...ROW_ICON[event.id],
-                  title: shortLabel(event),
-                  sub: choiceLabel(row.plays),
-                  value:
-                    running === event.id
-                      ? "Playing"
-                      : row.mine
-                        ? "Yours"
-                        : null,
-                };
-                return locked ? (
-                  <PhoneLink key={event.id} {...shown} />
-                ) : (
-                  <PhoneAction
-                    key={event.id}
-                    {...shown}
-                    opens
-                    feature="sound_open"
-                    onTap={() => setOpen(event.id)}
-                  />
-                );
-              })}
-            </PhoneRows>
-            <PhoneRows name="More about sounds">
-              <PhoneAction
-                icon={running ? Pause : Play}
-                tone="me"
-                title={running ? "Stop" : "Test all"}
-                feature="sound_test_all"
-                onTap={start}
-              />
-              {view.manager ? (
-                <PhoneLink
-                  icon={UsersRound}
-                  tone="company"
-                  title="Sounds for everyone"
-                  href="/settings/team-sounds"
-                />
-              ) : null}
-              {locked ? (
-                <PhoneLink
-                  icon={UsersRound}
-                  tone="company"
-                  title="Same for everyone"
-                  sub="Your owner sets these"
-                />
-              ) : null}
-              <PhoneFold icon={Info} tone="me" title="Hear a different sound?">
-                <p className={styles.rowWords}>
-                  Redmi, Oppo and Samsung phones can change these sounds. Check
-                  this app’s notifications in the phone’s settings.
-                </p>
-              </PhoneFold>
-            </PhoneRows>
-          </>
-        )}
-        {picker}
-      </DsScope>
-    );
-
   return (
     <DsScope className={styles.page}>
-      <div className={styles.actions}>
-        <Button
-          variant="secondary"
-          icon={running ? <Pause size={16} /> : <Play size={16} />}
-          disabled={!view}
-          onClick={start}
-          data-sx-feature="sound_test_all"
-        >
-          {running ? "Stop" : "Test all"}
-        </Button>
-        {view?.manager ? (
-          <Link
-            href="/settings/team-sounds"
-            className={styles.teamLink}
-            data-sx-feature="sound_team_open"
-          >
-            Sounds for everyone
-            <ChevronRight size={16} aria-hidden="true" />
-          </Link>
-        ) : null}
-      </div>
-      {locked ? (
-        <p className={styles.note}>
-          Your team uses the same sounds for everyone, so these are set by your
-          owner.
-        </p>
-      ) : null}
       {!view ? (
-        <RowsReading />
+        <PhoneRowsGhost rows={[6, 2]} label="Loading" />
       ) : (
-        <ul
-          className={styles.card}
-          aria-label={locked ? "Set by your owner" : "Your sounds"}
-        >
-          {moments(view).map(({ event, row }) => {
-            const body = (
-              <>
-                <RowIcon {...ROW_ICON[event.id]} />
-                <span className={styles.rowText}>
-                  <strong>{shortLabel(event)}</strong>
-                  {/* The chip sits beside the sound's name, so the title
-                      keeps one line. */}
-                  <span className={styles.rowSub}>
-                    <small>{choiceLabel(row.plays)}</small>
-                    {running === event.id ? (
-                      <span className={styles.chip} data-tone="good">
-                        Playing
-                      </span>
-                    ) : row.mine ? (
-                      <span className={styles.chip} data-tone="good">
-                        Yours
-                      </span>
-                    ) : (
-                      <span className={styles.chip}>
-                        {team ? "Team default" : "Default"}
-                      </span>
-                    )}
-                  </span>
-                </span>
-              </>
-            );
-            return (
-              <li key={event.id}>
-                {locked ? (
-                  <div className={styles.row}>{body}</div>
-                ) : (
-                  <button
-                    type="button"
-                    className={styles.row}
-                    data-sx-feature="sound_open"
-                    aria-haspopup="dialog"
-                    onClick={() => setOpen(event.id)}
-                  >
-                    {body}
-                    <ChevronRight
-                      size={18}
-                      aria-hidden="true"
-                      className={styles.chevron}
-                    />
-                  </button>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+        <>
+          <PhoneRows name={locked ? "Set by your owner" : "Your sounds"}>
+            {moments(view).map(({ event, row }) => {
+              const shown = {
+                ...ROW_ICON[event.id],
+                title: shortLabel(event),
+                sub: choiceLabel(row.plays),
+                value:
+                  running === event.id ? "Playing" : row.mine ? "Yours" : null,
+              };
+              return locked ? (
+                <PhoneLink key={event.id} {...shown} />
+              ) : (
+                <PhoneAction
+                  key={event.id}
+                  {...shown}
+                  opens
+                  feature="sound_open"
+                  onTap={() => setOpen(event.id)}
+                />
+              );
+            })}
+          </PhoneRows>
+          <PhoneRows name="More about sounds">
+            <PhoneAction
+              icon={running ? Pause : Play}
+              tone="me"
+              title={running ? "Stop" : "Test all"}
+              feature="sound_test_all"
+              onTap={start}
+            />
+            {view.manager ? (
+              <PhoneLink
+                icon={UsersRound}
+                tone="company"
+                title="Sounds for everyone"
+                feature="sound_team_open"
+                href="/settings/team-sounds"
+              />
+            ) : null}
+            {locked ? (
+              <PhoneLink
+                icon={UsersRound}
+                tone="company"
+                title="Same for everyone"
+                sub="Your owner sets these"
+              />
+            ) : null}
+            <PhoneFold icon={Info} tone="me" title="Hear a different sound?">
+              <p className={styles.rowWords}>
+                Redmi, Oppo and Samsung phones can change these sounds. Check
+                this app’s notifications in the phone’s settings.
+              </p>
+            </PhoneFold>
+          </PhoneRows>
+        </>
       )}
-      {/* Sellers on Android meet this most: a card they see, not small print. */}
-      <aside
-        className={styles.phoneNote}
-        aria-label="Sound not what you picked?"
-      >
-        <strong>Sound not what you picked?</strong>
-        <span>
-          On some phones (Redmi, Oppo, Samsung) the phone’s own notification
-          settings can change these sounds. Check Sales XRay’s notifications in
-          the phone’s settings.
-        </span>
-      </aside>
       {picker}
     </DsScope>
   );
 }
 
-/** One true line under the switch: it says what the switch does now. */
-export function teamStatus(
-  view: Pick<SoundsView, "sellers_pick" | "own_picks">,
-) {
-  if (!view.sellers_pick) return "Off: everyone hears the sounds below.";
-  const picked =
-    view.own_picks === 0
-      ? "No one has picked their own yet."
-      : view.own_picks === 1
-        ? "1 person picked sounds of their own."
-        : `${view.own_picks} people picked sounds of their own.`;
-  return `On: ${picked} The rest hear the sounds below.`;
+/** What the switch does now, in a few words under it. */
+function picksWords(view: Pick<SoundsView, "sellers_pick" | "own_picks">) {
+  if (!view.sellers_pick) return "Everyone hears the sounds below";
+  if (view.own_picks === 0) return "No one has yet";
+  return `${view.own_picks} ${view.own_picks === 1 ? "person has" : "people have"}`;
 }
 
 /** The team's sounds: Settings › Sounds for everyone (owners, admins, managers). */
@@ -650,7 +517,6 @@ export function TeamSounds() {
   const [asked, setAsked] = useState(0);
   const [busy, setBusy] = useState(false);
   const [playing, toggle] = usePlaying();
-  const desk = useDesk();
   useEffect(() => {
     const controller = new AbortController();
     readSounds(controller.signal).then(
@@ -760,143 +626,67 @@ export function TeamSounds() {
         )
       : undefined;
 
-  if (!desk)
-    return (
-      <DsScope className={styles.page}>
-        {!view ? (
-          <PhoneRowsGhost rows={[1, 6]} label="Loading" />
-        ) : (
-          <>
-            <PhoneRows name="Who picks">
-              <PhoneFold
-                icon={UsersRound}
-                tone="company"
-                title="Sellers pick their own"
-                sub={
-                  view.sellers_pick && view.own_picks > 0
-                    ? `${view.own_picks} ${view.own_picks === 1 ? "person has" : "people have"}`
-                    : undefined
-                }
-                control={
-                  <OnOff
-                    label="Sellers can pick their own sounds"
-                    on={view.sellers_pick}
-                    disabled={busy}
-                    feature="team_sound_sellers_pick"
-                    onChange={(on) => void save({}, on)}
-                  />
-                }
-              />
-            </PhoneRows>
-            <PhoneRows name="Sounds for everyone">
-              {moments(view).map(({ event }) => {
-                const current = teamOf(event.id);
-                return (
-                  <PhoneFold
-                    key={event.id}
-                    {...ROW_ICON[event.id]}
-                    title={shortLabel(event)}
-                    sub={choiceLabel(current)}
-                  >
-                    <div
-                      className={styles.rowPick}
-                      data-sx-feature="team_sound_pick"
-                    >
-                      {pickFor(event, current)}
-                      <PlayButton
-                        choice={current}
-                        playing={playing === current}
-                        onToggle={() => toggle(current, event.id)}
-                        name={choiceLabel(current)}
-                        feature="team_sound_preview"
-                      />
-                    </div>
-                  </PhoneFold>
-                );
-              })}
-            </PhoneRows>
-            <PhoneRows name="Start again">
-              <PhoneAction
-                icon={RotateCcw}
-                tone="me"
-                title="Reset to the app’s sounds"
-                feature="team_sound_reset"
-                disabled={busy}
-                onTap={reset}
-              />
-            </PhoneRows>
-          </>
-        )}
-      </DsScope>
-    );
-
   return (
     <DsScope className={styles.page}>
-      {view ? (
-        // The main control first, in its own card, with one status line
-        // that follows it (sx-redesign judge, 21 Nov 2026).
-        <section className={styles.topCard} aria-label="Who picks">
-          <label className={styles.switchRow}>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={view.sellers_pick}
-              aria-label="Sellers can pick their own sounds"
-              className={styles.toggle}
-              disabled={busy}
-              data-sx-feature="team_sound_sellers_pick"
-              onClick={() => void save({}, !view.sellers_pick)}
-            >
-              <span aria-hidden="true" />
-            </button>
-            <span>
-              <strong>Sellers can pick their own sounds</strong>
-              <small>{teamStatus(view)}</small>
-            </span>
-          </label>
-          <button
-            type="button"
-            className={styles.reset}
-            disabled={busy}
-            data-sx-feature="team_sound_reset"
-            onClick={reset}
-          >
-            <RotateCcw size={15} aria-hidden="true" />
-            Reset to the app’s sounds
-          </button>
-        </section>
-      ) : null}
       {!view ? (
-        <RowsReading />
+        <PhoneRowsGhost rows={[1, 6]} label="Loading" />
       ) : (
-        <ul className={styles.card} aria-label="Sounds for everyone">
-          {moments(view).map(({ event }) => {
-            const current = teamOf(event.id);
-            return (
-              <li key={event.id} className={styles.teamRow}>
-                <RowIcon {...ROW_ICON[event.id]} />
-                <strong className={styles.teamLabel}>
-                  {shortLabel(event)}
-                </strong>
-                <span
-                  className={styles.teamPick}
-                  data-sx-feature="team_sound_pick"
-                >
-                  {/* Its list floats above the page: the card clips
-                      (issue 234, 22 Nov 2026). */}
-                  {pickFor(event, current)}
-                </span>
-                <PlayButton
-                  choice={current}
-                  playing={playing === current}
-                  onToggle={() => toggle(current, event.id)}
-                  name={choiceLabel(current)}
-                  feature="team_sound_preview"
+        <>
+          <PhoneRows name="Who picks">
+            <PhoneFold
+              icon={UsersRound}
+              tone="company"
+              title="Sellers pick their own"
+              sub={picksWords(view)}
+              control={
+                <OnOff
+                  label="Sellers can pick their own sounds"
+                  on={view.sellers_pick}
+                  disabled={busy}
+                  feature="team_sound_sellers_pick"
+                  onChange={(on) => void save({}, on)}
                 />
-              </li>
-            );
-          })}
-        </ul>
+              }
+            />
+          </PhoneRows>
+          <PhoneRows name="Sounds for everyone">
+            {moments(view).map(({ event }) => {
+              const current = teamOf(event.id);
+              return (
+                <PhoneFold
+                  key={event.id}
+                  {...ROW_ICON[event.id]}
+                  title={shortLabel(event)}
+                  sub={choiceLabel(current)}
+                >
+                  <div
+                    className={styles.rowPick}
+                    data-sx-feature="team_sound_pick"
+                  >
+                    {pickFor(event, current)}
+                    <PlayButton
+                      choice={current}
+                      playing={playing === current}
+                      onToggle={() => toggle(current, event.id)}
+                      name={choiceLabel(current)}
+                      feature="team_sound_preview"
+                    />
+                  </div>
+                </PhoneFold>
+              );
+            })}
+          </PhoneRows>
+          <PhoneRows name="Start again">
+            <PhoneAction
+              icon={RotateCcw}
+              tone="me"
+              title="Reset to the app’s sounds"
+              feature="team_sound_reset"
+              disabled={busy}
+              onTap={reset}
+            />
+          </PhoneRows>
+        </>
       )}
     </DsScope>
   );

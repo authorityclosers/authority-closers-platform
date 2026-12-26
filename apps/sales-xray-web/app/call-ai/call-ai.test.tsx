@@ -11,6 +11,7 @@ import {
   submissionId,
 } from "../../tests/acquisition-fixture";
 import { levelFor, parseCallAi } from "./call-ai-client";
+import { RowsOnDesk } from "../settings/phone-rows";
 import { CallAiSettingsSection } from "./call-ai-settings";
 
 vi.mock("../notice-center", () => ({ notify: vi.fn() }));
@@ -77,6 +78,12 @@ it("reads the levels and never breaks on a malformed answer", () => {
   ]);
 });
 
+const levels = () => [
+  ...host.querySelectorAll<HTMLButtonElement>("button[aria-pressed]"),
+];
+const level = (name: string) =>
+  levels().find((item) => item.textContent?.startsWith(name))!;
+
 it("lets an owner or admin choose the organisation's default", async () => {
   const fetchMock = vi.fn<typeof fetch>(async (_url, init) =>
     init?.method === "PUT"
@@ -86,20 +93,24 @@ it("lets an owner or admin choose the organisation's default", async () => {
       : new Response(JSON.stringify(settings())),
   );
   vi.stubGlobal("fetch", fetchMock);
-  await act(async () => root.render(<CallAiSettingsSection />));
-  expect(host.textContent).toContain("Default: Full");
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <CallAiSettingsSection />
+      </RowsOnDesk>,
+    ),
+  );
+  expect(host.textContent).toContain("Calls get a full report");
   expect(host.textContent).toContain("Asha Fictional");
   expect(host.querySelector('a[href="/settings/team"]')).not.toBeNull();
-  const save = [...host.querySelectorAll("button")].find(
-    (item) => item.textContent === "Save default",
-  )!;
-  expect(save.disabled).toBe(true);
-  const dataOnly = host.querySelector<HTMLInputElement>(
-    'input[type="radio"][value="data_only"]',
-  )!;
-  await act(async () => dataOnly.click());
-  expect(save.disabled).toBe(false);
-  await act(async () => save.click());
+  const save = () =>
+    [...host.querySelectorAll("button")].find(
+      (item) => item.textContent === "Save default",
+    );
+  // Nothing to save until another level is picked.
+  expect(save()).toBeUndefined();
+  await act(async () => level("Data only").click());
+  await act(async () => save()!.click());
   const [url, init] = fetchMock.mock.calls[1];
   expect(String(url)).toBe("/v1/sales-xray/call-ai/default");
   expect(init?.method).toBe("PUT");
@@ -107,7 +118,7 @@ it("lets an owner or admin choose the organisation's default", async () => {
     expected_revision: 3,
     level: "data_only",
   });
-  expect(host.textContent).toContain("Default: Data only");
+  expect(host.textContent).toContain("AI writes down what was said");
 });
 
 it("lists the levels as one list of rows, the default checked", async () => {
@@ -115,21 +126,24 @@ it("lists the levels as one list of rows, the default checked", async () => {
     "fetch",
     vi.fn<typeof fetch>(async () => new Response(JSON.stringify(settings()))),
   );
-  await act(async () => root.render(<CallAiSettingsSection />));
-  const rows = [
-    ...host.querySelectorAll<HTMLLabelElement>('[role="radiogroup"] label'),
-  ];
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <CallAiSettingsSection />
+      </RowsOnDesk>,
+    ),
+  );
+  const rows = levels();
   expect(rows).toHaveLength(4);
   // Each row has its mark; only the default reads as chosen.
   expect(rows.every((row) => row.querySelector("svg"))).toBe(true);
-  expect(
-    rows
-      .filter((row) => row.hasAttribute("data-checked"))
-      .map((row) => row.querySelector("strong")?.textContent),
-  ).toEqual(["Full"]);
+  const chosen = rows.filter(
+    (row) => row.getAttribute("aria-pressed") === "true",
+  );
+  expect(chosen).toEqual([level("Full")]);
   // The way to a seller's own level is one row, not a sentence.
   const way = host.querySelector<HTMLAnchorElement>('a[href="/settings/team"]');
-  expect(way?.textContent).toContain("Set one seller's level");
+  expect(way?.textContent).toBe("One seller's level");
 });
 
 it("shows a seller only what applies to their own calls", async () => {
@@ -147,13 +161,19 @@ it("shows a seller only what applies to their own calls", async () => {
         ),
     ),
   );
-  await act(async () => root.render(<CallAiSettingsSection />));
-  expect(host.querySelector('input[type="radio"]')).toBeNull();
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <CallAiSettingsSection />
+      </RowsOnDesk>,
+    ),
+  );
+  expect(levels()).toEqual([]);
   // The short-call switch is for owners and admins only.
   expect(shortSwitch()).toBeNull();
   expect(host.textContent).not.toContain("Report for calls under a minute");
-  expect(host.textContent).toContain("Your calls: Data only");
-  expect(host.textContent).toContain("Set for you by an owner or admin");
+  expect(host.textContent).toContain("AI writes down what was said");
+  expect(host.textContent).toContain("Set for you by your owner or admin");
 });
 
 const shortSwitch = () =>
@@ -184,7 +204,13 @@ it("lets an owner or admin turn the report for calls under a minute off and on",
     return new Response(JSON.stringify(current));
   });
   vi.stubGlobal("fetch", fetchMock);
-  await act(async () => root.render(<CallAiSettingsSection />));
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <CallAiSettingsSection />
+      </RowsOnDesk>,
+    ),
+  );
   const toggle = shortSwitch()!;
   // It starts as the organisation's choice: a full report, so on.
   expect(toggle.getAttribute("aria-checked")).toBe("true");
@@ -224,7 +250,13 @@ it("shows the switch off when short calls are held", async () => {
         new Response(JSON.stringify(settings({ short_calls: "hold" }))),
     ),
   );
-  await act(async () => root.render(<CallAiSettingsSection />));
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <CallAiSettingsSection />
+      </RowsOnDesk>,
+    ),
+  );
   expect(shortSwitch()!.getAttribute("aria-checked")).toBe("false");
   expect(host.textContent).toContain("Get full report on tap.");
 });
@@ -243,7 +275,13 @@ it("puts the switch back and says why when someone else saved first", async () =
         : new Response(JSON.stringify(settings())),
     ),
   );
-  await act(async () => root.render(<CallAiSettingsSection />));
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <CallAiSettingsSection />
+      </RowsOnDesk>,
+    ),
+  );
   await act(async () => shortSwitch()!.click());
   expect(shortSwitch()!.getAttribute("aria-checked")).toBe("true");
   expect(host.textContent).toContain("Recordings are still kept.");

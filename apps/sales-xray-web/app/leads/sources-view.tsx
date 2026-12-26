@@ -244,7 +244,7 @@ export type GoogleAccount = {
   /** Forms that keep someone else's webhook: the 10-minute check still reads them. */
   other?: number | null;
 };
-type GoogleStatus = { configured: boolean; accounts: GoogleAccount[] };
+export type GoogleStatus = { configured: boolean; accounts: GoogleAccount[] };
 type GooglePull = { account: GoogleAccount; created: number; repeat: number };
 const GOOGLE = "/v1/lead-desk/google";
 const GOOGLE_RETURNED: Record<string, string> = {
@@ -276,7 +276,18 @@ export function googleLine(account: GoogleAccount): string {
   return parts.join(" · ");
 }
 
-function GoogleTile({ others }: { others: OtherSources }) {
+/** Google Ads as it stands: its accounts, and whether signing in is set up. */
+export async function readGoogleAds(): Promise<GoogleStatus> {
+  const next = await connectorCall<GoogleStatus>(`${GOOGLE}/status`, {
+    signal: timeLimit(15000),
+  });
+  return {
+    ...next,
+    accounts: Array.isArray(next?.accounts) ? next.accounts : [],
+  };
+}
+
+export function GoogleTile({ others }: { others: OtherSources }) {
   const params = useSearchParams();
   const [status, setStatus] = useState<GoogleStatus | null>(null);
   const [note, setNote] = useState<string | null>(
@@ -286,15 +297,10 @@ function GoogleTile({ others }: { others: OtherSources }) {
   const [failed, setFailed] = useState(false);
 
   const load = () =>
-    connectorCall<GoogleStatus>(`${GOOGLE}/status`, {
-      signal: timeLimit(15000),
-    })
+    readGoogleAds()
       .then((next) => {
         setFailed(false);
-        setStatus({
-          ...next,
-          accounts: Array.isArray(next?.accounts) ? next.accounts : [],
-        });
+        setStatus(next);
       })
       .catch(() => {
         setFailed(true);

@@ -10,6 +10,7 @@
 import { Download, Monitor } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 
+import { desktopApp } from "../shell/desktop-app";
 import { Badge } from "../ui/kit";
 import styles from "./apps.module.css";
 
@@ -64,6 +65,7 @@ const isPhone = () =>
   // An iPad says it is a Mac.
   (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 const inItsWindow = () =>
+  desktopApp() !== null ||
   window.matchMedia?.("(display-mode: standalone)").matches === true;
 
 export function ComputerApp() {

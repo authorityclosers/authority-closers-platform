@@ -11,6 +11,8 @@ import {
   Contact,
   GraduationCap,
   LineChart,
+  Megaphone,
+  ScanEye,
   Layers,
   LayoutGrid,
   LifeBuoy,
@@ -27,6 +29,7 @@ import {
   UserPlus,
   ListPlus,
   ListTodo,
+  Banknote,
   NotebookPen,
   PhoneOutgoing,
   Send,
@@ -106,6 +109,7 @@ import {
 import { ScreenLink } from "./screen-link";
 import { warmKept } from "./kept-data";
 import { CompanyName } from "./company-name";
+import { DesktopLink } from "./desktop-link";
 import { useComputerWindow } from "./computer-window";
 import { KeptTabs } from "./kept-tabs";
 import {
@@ -121,9 +125,11 @@ import {
   rowPlaceFor,
   sidebarAreas,
 } from "./sidebar-areas";
+import { CAMPAIGNS_HREF, TRACKING_HREF } from "../campaigns/campaigns-href";
 import { LEAKAGE_HREF, LeakyPipe } from "../leakage/leaky-pipe";
 import { can } from "../organisation/roles";
-import { warmCallsList } from "../calls-cache";
+import { identityOf, warmCallsList } from "../calls-cache";
+import { readyForAhead, useReadAhead } from "./ahead";
 import { readyOutline, RouteLoading } from "./route-loading";
 import {
   claimShell,
@@ -465,11 +471,7 @@ function LightboxShellFrame({
     !workspaceReloadPending &&
     access?.context &&
     effectiveTenantId
-      ? JSON.stringify([
-          access.context.personId,
-          access.context.sessionId,
-          effectiveTenantId,
-        ])
+      ? identityOf(access.context)
       : null;
   // What each screen showed last comes from this device as soon as the app
   // knows who is here (kept-data.ts).
@@ -746,7 +748,14 @@ function LightboxShellFrame({
   usePlacePrefetch(authenticated && !loading, () => {
     PREFETCH_PLACES.forEach(readyOutline);
     void warmCallsList(recentContextKey);
+    readyForAhead(recentContextKey);
   });
+  const role = workspaces.find(
+    (workspace) =>
+      workspace.tenant_id === effectiveTenantId &&
+      workspace.kind === "organisation",
+  )?.role;
+  useReadAhead(authenticated && !loading ? recentContextKey : null, role);
   useHoverPrefetch(authenticated, readyOutline);
   useCutWords();
 
@@ -1373,6 +1382,22 @@ function LightboxShellFrame({
             ),
           ]
         : []),
+      ...(inOrganisation && can(roleHere, "leads.manage")
+        ? [
+            place(
+              "Campaigns",
+              CAMPAIGNS_HREF,
+              <Megaphone size={17} />,
+              "ads meta google spend cost per lead marketing connect",
+            ),
+            place(
+              "Is tracking working?",
+              TRACKING_HREF,
+              <ScanEye size={17} />,
+              "pixel conversions api test event website form",
+            ),
+          ]
+        : []),
       place("Prospects", "/prospects", <Users size={17} />),
       ...(inOrganisation
         ? [
@@ -1387,6 +1412,12 @@ function LightboxShellFrame({
               "/outreach",
               <Send size={17} />,
               "messages sent whatsapp replies",
+            ),
+            place(
+              "Money to collect",
+              "/leads/money",
+              <Banknote size={17} />,
+              "outstanding dues unpaid payment reminder upi qr udhari",
             ),
             place(
               "Notes",
@@ -1559,6 +1590,7 @@ function LightboxShellFrame({
     orgAdmin,
     setTaskForm,
     teamViewer,
+    roleHere,
   ]);
   // Screens add their own commands and searches while they are on screen
   // (ui/command-registry.ts).
@@ -1746,7 +1778,11 @@ function LightboxShellFrame({
   // on a 360 px phone, 12 Dec 2026), so there it stays in the bar too.
   // Settings has nothing to add, and its rows end in switches and pills that
   // the + stood on (25 Dec 2026).
-  const adds = !guest && !inSettings(shownPath);
+  // Money to collect has its own Add on top, for its own thing.
+  const adds =
+    !guest &&
+    !inSettings(shownPath) &&
+    !/^\/leads\/money\/?$/.test(shownPath ?? "");
   const addFloats = adds && phoneTab !== "ask" && !readingReport && !immersive;
   // A report on a phone: Back to Calls leads the bar, the workspace's mark
   // stays for context (its menu switches workspace), add, search and the bell
@@ -2949,7 +2985,18 @@ function LightboxShellFrame({
         openEvent={navigateEvent}
       />
       {/* Lead alerts reach every signed-in phone, not only from Leads (17 Nov 2026). */}
-      <PushKeeper accountKey={updatesContextKey} />
+      {/* One slot for both, so the shell's other ids stay as they were. */}
+      <>
+        <PushKeeper accountKey={updatesContextKey} />
+        {/* Our own app on a Mac or Windows; nothing anywhere else. */}
+        <DesktopLink
+          signedIn={guest ? false : authenticated ? true : null}
+          live={leadsLive}
+          personId={viewerId}
+          openPlace={navigateEvent}
+          openSearch={() => setCommandOpen(true)}
+        />
+      </>
       {/* After a call the phone placed, its lead's question stays until answered (owner, 19 Nov 2026). */}
       {updatesContextKey ? (
         // One slot for both (B02 banner beside the after-call guard), so the

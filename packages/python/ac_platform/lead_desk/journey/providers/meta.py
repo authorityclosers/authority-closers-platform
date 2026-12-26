@@ -163,18 +163,28 @@ def identity(lead: Lead) -> dict[str, Any] | None:
         if "fbc" not in who and "fbp" not in who:
             return None
         who["website"] = True
-        # The page's own Meta pixel told Meta of this lead under this id (websites.py).
         shared = payload["website"].get("event_id")
-        if isinstance(shared, str) and _EVENT_ID.fullmatch(shared):
+        if payload["website"].get("pixel") == "own":
+            # The page runs its own Meta pixel (sx.js saw it), which counts its own leads. An
+            # id beside it is what our other tags were told, never Meta.
+            who["own_pixel"] = str(payload["website"].get("pixel_id") or "")
+        elif isinstance(shared, str) and _EVENT_ID.fullmatch(shared):
+            # The pixel we started there told Meta of this lead under this id (websites.py).
             who["browser_event"] = shared
     return who
 
 
 def body(
     who: Mapping[str, Any], *, event_name: str, at: datetime, settings: Any = None
-) -> dict[str, Any]:
+) -> dict[str, Any] | None:
     """One Conversions API for CRM event: Meta's lead id (a lead-form lead) and hashed
-    identifiers only."""
+    identifiers only. None for the first "Lead" of a website whose own pixel feeds this
+    same dataset: Meta heard it from the page, without an id we could share, and would
+    count it twice."""
+    if event_name == "Lead" and "own_pixel" in who:
+        dataset = getattr(settings, "destination_id", None)
+        if who["own_pixel"] in ("", dataset):
+            return None
     user: dict[str, Any] = {} if who.get("website") else {"lead_id": int(str(who["lead_ref"]))}
     em, ph = hashed_email(who.get("email")), hashed_phone(who.get("phone"))
     if em:

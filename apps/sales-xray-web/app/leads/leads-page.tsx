@@ -58,7 +58,7 @@ import { late } from "../ui/late";
 import { ReadyParts } from "../ui/ready-parts";
 import { useWorkspaceAccess } from "../workspace-access";
 import { requestWorkspace } from "../call-ownership";
-import { identityOf } from "../calls-cache";
+import { identityOf, sessionOf } from "../calls-cache";
 import { savingData } from "../shell/route-prefetch";
 import { afterFirstPaint, markFirstPaint } from "../shell/after-first-paint";
 import type { AddWay } from "./capture-dialogs";
@@ -154,6 +154,10 @@ import { INSIDE_LEADS, insideWait, LeadsSkeleton } from "./leads-skeleton";
 import { useServerSeedAllowed } from "../initial-session";
 import { sidesFor, type ServerLeads } from "./leads-seed";
 import { legacyLeadSettings } from "./legacy-settings";
+import { useDesk } from "../ui/desk";
+import { DeskKeys, type DeskPlaces } from "../ui/desk-keys";
+import { DeskCardWait } from "../ui/desk-card/desk-card";
+import { DeskLead } from "./desk-lead";
 import { ListView, TEST, type Scope } from "./list-view";
 
 import { FinishRow } from "./finish-row";
@@ -248,6 +252,8 @@ import {
   type LeadFilters,
 } from "./lead-filters";
 import {
+  addressIsOurs,
+  isLastCompanys,
   listAddressWaits,
   listWords,
   onOverlayEntry,
@@ -264,6 +270,11 @@ import { cameFromTheApp } from "../shell/step-back";
 import { LEADS_SIDES_WAIT_MS, useSideNumbers } from "./side-numbers";
 import type { ListSide } from "./opening-cookie";
 import { openingSide, rememberSide, usualSide } from "./side-memory";
+
+/** Where "/" goes: the search in the bar above, which finds leads too. */
+const KEYS: DeskPlaces = {
+  search: '[data-sx-feature="shell_lightbox_command_open"]',
+};
 
 type Manage = "team" | "sources" | "stages" | "numbers";
 
@@ -607,7 +618,9 @@ export function LeadsRoute({
   const identity = identityOf(access?.context);
   const serverAllowed = useServerSeedAllowed(initial?.identity ?? null);
   const serverSeed =
-    !calm && serverAllowed && initial?.identity === identity ? initial : null;
+    !calm && serverAllowed && initial?.identity === sessionOf(access?.context)
+      ? initial
+      : null;
   const [serverConsumed, setServerConsumed] = useState(!!serverSeed);
   const hydrated = useSyncExternalStore(
     subscribeHydrated,
@@ -710,10 +723,15 @@ export function LeadsRoute({
   const [sharing, setSharing] = useState(false);
   // The current tab's first lead: Start calling opens it.
   const [topLead, setTopLead] = useState<string | null>(null);
+  // Who a computer's list stands at while no lead is open; undefined: not read yet.
+  const [standing, setStanding] = useState<LeadRow | null | undefined>();
   // The listed leads' names and stage words, in order: the band names the
   // lead it opens (Leads part 04).
   const [faces, setFaces] = useState<Readonly<Record<string, LeadFace>>>({});
   const wide = useWide();
+  // A computer too small for the split (900 to 1099 px): its Filter and Sort
+  // stand in the page's head, never a second time in the phone's row.
+  const desktop = useDesk();
   // Where the list draws its List | Table switch: beside Filter on a computer;
   // on a phone, in the list's own row beside its sort (Leads part 03).
   // On a phone List | Table lives in the Filter sheet (Direct tabs head, owner,
@@ -812,6 +830,9 @@ export function LeadsRoute({
   const [openedWith, setOpenedWith] = useState<ListMore | null>(() =>
     params.toString() ? moreFrom(params) : null,
   );
+  // The side that list named. A tab or a filter picked in it is a pick of
+  // their own; the side is not, until they pick one.
+  const [linkSide, setLinkSide] = useState(openedWith?.side ?? null);
   const [query, setQuery] = useState(() => (params.get("q") ?? "").trim());
   // Counts answer a question (who, search, pipeline); a refresh asks it again
   // and the last answer stays on the tabs meanwhile (Redmi, 22 Oct 2026: the
@@ -1306,8 +1327,7 @@ export function LeadsRoute({
   }));
   if (authenticated && hydrated && usual.person !== contextKey) {
     // A link's side is shown (more.side) and never becomes the usual one.
-    const told = serverSeed?.linked ? null : serverSeed?.kept?.side;
-    const side = usualSide(contextKey) ?? told ?? null;
+    const side = usualSide(contextKey) ?? serverSeed?.kept?.side ?? null;
     setUsual({ person: contextKey, side, kept: !!side });
   }
   // Kept on this device: the page draws at once. Otherwise it waits a short
@@ -1323,13 +1343,14 @@ export function LeadsRoute({
     fresh: calm,
     wait: more.side || usual.side ? LEADS_SIDES_WAIT_MS : SIDE_DECIDES_MS,
     // With the server's desk and list: the rows come with the page.
-    seed: sidesFor(serverSeed, identity, sidesScope),
+    seed: sidesFor(serverSeed, sessionOf(access?.context), sidesScope),
   });
   if (usual.person === contextKey && !usual.side) {
     const decided = numbers && openingSide(numbers, sidesScope);
     if (decided) setUsual({ person: contextKey, side: decided, kept: true });
-    // The numbers can't be read: both sides, and nothing is kept.
-    else if (!numbers && sidesSettled && role)
+    // The numbers can't be read: both sides, and nothing is kept. Behind a
+    // link's own side they may still come.
+    else if (!numbers && sidesSettled && role && !more.side)
       setUsual({ person: contextKey, side: "all", kept: false });
   }
   useEffect(() => {
@@ -1603,7 +1624,11 @@ export function LeadsRoute({
   const elsewhere = OTHER_VIEWS.has(requested ?? "");
   const saysList = !elsewhere && listWords(addressKey) !== "";
   const nudged = params.has(NUDGE_PARAM);
-  const [restoredFor, setRestoredFor] = useState<string | null>(null);
+  // Another company's (""): the switch opened Leads anew, on its address.
+  const [restoredFor, setRestoredFor] = useState<string | null>(() =>
+    isLastCompanys(addressKey) ? "" : null,
+  );
+  useEffect(() => addressIsOurs(), []);
   const [movedTo, setMovedTo] = useState<string | null>(null);
   if (authenticated && hydrated && !elsewhere && restoredFor !== contextKey) {
     setRestoredFor(contextKey);
@@ -1623,10 +1648,14 @@ export function LeadsRoute({
       setQuery("");
       setPicked(null);
       setOpenedWith(null);
+      setLinkSide(null);
       setMovedTo(contextKey);
     }
   }
   const restoredNow = restoredFor === contextKey;
+  // Still on a link's side, which is not where their own Leads opens.
+  const onLinkSide =
+    !!linkSide && more.side === linkSide && linkSide !== usual.side;
   // A link to another list while Leads is open (the side menu's Follow-ups
   // today, Never called, All leads) and Back bring that list's own filters
   // (23 Dec 2026: the menu lit the entry and the list stayed as it was). What
@@ -1649,6 +1678,7 @@ export function LeadsRoute({
     });
     // What is on screen is a link's (or a nudge's), not a pick of their own.
     const linked =
+      onLinkSide ||
       (openedWith !== null && asksNudge(readAddress)) ||
       (held !== viewHref(OPENING_STAGE) && !keepsView(more, openedWith));
     const wanted = saysList
@@ -1676,6 +1706,7 @@ export function LeadsRoute({
       setQuery(wanted.q);
       setMore(wanted.more);
       setOpenedWith(addressKey ? wanted.more : null);
+      setLinkSide((addressKey && wanted.more.side) || null);
     }
   }
   // Opened by a nudge, or by a link that names no filter: nothing has been
@@ -1692,13 +1723,15 @@ export function LeadsRoute({
   if (
     ownView &&
     more.side &&
+    !onLinkSide &&
     usual.person === contextKey &&
     (usual.side !== more.side || !usual.kept)
   )
     setUsual({ person: contextKey, side: more.side, kept: true });
   // A link's list is on screen, not their own: the Leads tab opens theirs
   // again (kept-tabs.tsx).
-  const visiting = !!openedWith && (saysList || nudged) && !ownView;
+  const visiting =
+    onLinkSide || (!!openedWith && (saysList || nudged) && !ownView);
   // Each work tab keeps its own filters (round-2 board 3, 20 Nov 2026: Open
   // Leads picked on To call followed you to Follow-ups and All leads, and the
   // tab's count no longer matched its list).
@@ -1716,7 +1749,10 @@ export function LeadsRoute({
   }, [movedTo, contextKey, saysList, more, usual.side]);
   useEffect(() => {
     if (!ownView) return;
-    const says = rememberView(contextKey, more);
+    const says = rememberView(
+      contextKey,
+      onLinkSide ? { ...more, side: null } : more,
+    );
     if (usual.person === contextKey && usual.side && usual.kept)
       rememberSide(contextKey, usual.side);
     // The view's own address too, so a refresh or Back keeps it.
@@ -1732,6 +1768,7 @@ export function LeadsRoute({
       );
   }, [
     ownView,
+    onLinkSide,
     more,
     addressKey,
     contextKey,
@@ -1802,6 +1839,7 @@ export function LeadsRoute({
     const nextMore = { ...more, ...next };
     setMore(nextMore);
     setOpenedWith(null);
+    if (next.side) setLinkSide(null);
     setPicked({ view: OPENING_STAGE, at: addressKey, pipeline });
     writeListAddress(
       viewHref(OPENING_STAGE, pipeline, {
@@ -2618,6 +2656,42 @@ export function LeadsRoute({
   // computer's full width, a list and a detail pane); elsewhere a sheet.
   const paneShown =
     wide && stageView && view !== TEST && (!tableMode || !!shownLead);
+  const pausedRound = readPaused(desk.me.person_id, side);
+  // The list's one Call: only where the list is the person's own to call.
+  const bandHere =
+    (workView === "all"
+      ? (bandCount ?? 0) > 0
+      : !!topLead || bandCount !== 0) &&
+    (scope === "mine" || sellerOwner === desk.me.person_id);
+  // Above a computer's table: who is next in it. Only where its first lead is
+  // the next one to call: not in all leads, a search or another order.
+  const tableFirst =
+    wide &&
+    tableMode &&
+    stageView &&
+    !paneShown &&
+    view !== TEST &&
+    workView !== "all" &&
+    !more.sort &&
+    !query;
+  const startCalling = () => {
+    if (workView === "all") {
+      void callToCall();
+      return;
+    }
+    if (!topLead) return;
+    const paused = readPaused(desk.me.person_id, side);
+    if (paused) setChoosing(paused);
+    else startRound(null);
+  };
+  // Its Call starts the person's own round where the list is theirs to call.
+  const standCall =
+    bandHere &&
+    workView !== "all" &&
+    standing?.lead_id === topLead &&
+    !pausedRound
+      ? startCalling
+      : undefined;
   const openFilters = (
     <FilterButton
       words={wide}
@@ -2629,6 +2703,19 @@ export function LeadsRoute({
         }))
       }
     />
+  );
+  const sortButton = (
+    <button
+      type="button"
+      className={styles.sortViewButton}
+      aria-label="Sort and view"
+      aria-haspopup="dialog"
+      data-sx-feature="leads_sortview_open"
+      data-on={more.sort ? "" : undefined}
+      onClick={() => setSorting(true)}
+    >
+      <ArrowDownWideNarrow size={20} aria-hidden="true" />
+    </button>
   );
   const leadSheet = (inline: boolean) =>
     shownLead ? (
@@ -2740,7 +2827,7 @@ export function LeadsRoute({
                         : undefined
                     }
                     side={
-                      pickSide || !wide ? (
+                      pickSide || !desktop ? (
                         // Chats sits at the switch's end on a phone, so the
                         // page needs no title row of its own and the bar keeps
                         // room for the workspace's name (owner, live bench, 12
@@ -2774,7 +2861,7 @@ export function LeadsRoute({
                               )}
                             </span>
                           ) : null}
-                          {wide ? null : (
+                          {desktop ? null : (
                             <>
                               <FilterButton
                                 count={countFilters(
@@ -2788,20 +2875,7 @@ export function LeadsRoute({
                                   }))
                                 }
                               />
-                              <button
-                                type="button"
-                                className={styles.sortViewButton}
-                                aria-label="Sort and view"
-                                aria-haspopup="dialog"
-                                data-sx-feature="leads_sortview_open"
-                                data-on={more.sort ? "" : undefined}
-                                onClick={() => setSorting(true)}
-                              >
-                                <ArrowDownWideNarrow
-                                  size={20}
-                                  aria-hidden="true"
-                                />
-                              </button>
+                              {sortButton}
                             </>
                           )}
                           {/* Chats is the app bar's on Leads, in the bell's
@@ -2867,7 +2941,10 @@ export function LeadsRoute({
                                 className={styles.headLayout}
                               />
                             ) : (
-                              openFilters
+                              <>
+                                {desktop ? sortButton : null}
+                                {openFilters}
+                              </>
                             )}
                             {/* + on a computer (Dipak's handoff, item 41): the
                               phone's + sheet, Add a lead, a call or a task. */}
@@ -3046,9 +3123,26 @@ export function LeadsRoute({
                 tools={wide ? null : openFilters}
               />
             ) : stageView ? (
-              // The list takes the whole width until a lead is open (persona QA,
-              // 31 Oct 2026: an empty pane left 1,000 px of nothing at 1920).
-              <WorkSplit pane={paneShown ? leadSheet(true) : null}>
+              // Beside the list: the open lead, else who the list stands at, never
+              // an empty pane (persona QA, 31 Oct 2026: 1,000 px of nothing at 1920).
+              <WorkSplit
+                card={!shownLead}
+                pane={
+                  paneShown
+                    ? (leadSheet(true) ??
+                      (standing ? (
+                        <DeskLead
+                          row={standing}
+                          actions={rowActions}
+                          onOpen={(leadId) => open(leadId)}
+                          onCall={standCall}
+                        />
+                      ) : standing === undefined ? (
+                        <div />
+                      ) : null))
+                    : null
+                }
+              >
                 {/* The list's first card, which scrolls away with it (Leads L1
                   judge, 8 Nov 2026: pinned in the head it cost a row at 363):
                   an answer never lost (competitor teardown 3), held unseen
@@ -3056,6 +3150,12 @@ export function LeadsRoute({
                   (QA robot 95abddab). No Logging calls pill here: on his phone
                   it filled the whole bar (owner, 10 Nov 2026); call logging
                   lives in Settings and on Calls. */}
+                {wide ? (
+                  <DeskKeys
+                    onClose={paneShown && shownLead ? closeLead : null}
+                    places={KEYS}
+                  />
+                ) : null}
                 <div className={styles.listFirst}>
                   <FinishRow
                     calls={desk.unanswered}
@@ -3066,8 +3166,24 @@ export function LeadsRoute({
                 {calm && view !== TEST && !query ? (
                   <OlderNotice count={numbers?.older} leads />
                 ) : null}
+                {!tableFirst ? null : standing ? (
+                  <DeskLead
+                    wide
+                    row={standing}
+                    actions={rowActions}
+                    onOpen={(leadId) => open(leadId)}
+                    onCall={standCall}
+                  />
+                ) : standing === undefined ? (
+                  <DeskCardWait />
+                ) : null}
                 <ListView
                   onTopLead={setTopLead}
+                  onStand={
+                    (paneShown && !shownLead) || tableFirst
+                      ? setStanding
+                      : undefined
+                  }
                   onFaces={setFaces}
                   stagePick={stagePickEmpty}
                   onOrder={(leadIds, recent) => {
@@ -3153,11 +3269,11 @@ export function LeadsRoute({
                   an owner viewing the team's list has none (their own list,
                   or "Assigned to" themselves, keeps it); and with a lead open
                   beside the list, that lead's own Call is the one green. */}
-                {(workView === "all"
-                  ? (bandCount ?? 0) > 0
-                  : !!topLead || bandCount !== 0) &&
-                !(paneShown && shownLead) &&
-                (scope === "mine" || sellerOwner === desk.me.person_id) ? (
+                {bandHere &&
+                !(
+                  (paneShown && shownLead) ||
+                  ((paneShown || tableFirst) && standing && !pausedRound)
+                ) ? (
                   <CallBand
                     className={styles.listBand}
                     side={side}
@@ -3171,24 +3287,9 @@ export function LeadsRoute({
                     label={
                       finding
                         ? "Finding next call…"
-                        : continueWords(
-                            desk ? readPaused(desk.me.person_id, side) : null,
-                            bandCount,
-                            tabCount,
-                          )
+                        : continueWords(pausedRound, bandCount, tabCount)
                     }
-                    onStart={() => {
-                      if (workView === "all") {
-                        void callToCall();
-                        return;
-                      }
-                      if (!topLead) return;
-                      const paused = desk
-                        ? readPaused(desk.me.person_id, side)
-                        : null;
-                      if (paused) setChoosing(paused);
-                      else startRound(null);
-                    }}
+                    onStart={startCalling}
                   />
                 ) : null}
               </WorkSplit>

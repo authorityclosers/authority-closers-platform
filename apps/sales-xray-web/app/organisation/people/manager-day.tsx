@@ -569,8 +569,12 @@ export function ManagerDay({
 }) {
   // The Team page's own keys: coming from there, the card is there at once.
   const effort = useHomeRead("effort:1", (signal) => readEffort(1, signal));
-  const reps = useHomeRead("team:reps", (signal) => readTeam(signal));
-  const aims = useHomeRead("team:targets", (signal) => readTeamTargets(signal));
+  const reps = useHomeRead("team:reps", (signal) => readTeam(signal), false);
+  const aims = useHomeRead(
+    "team:targets",
+    (signal) => readTeamTargets(signal),
+    false,
+  );
   const handed = useHomeRead(`team:handed-over:${personId}`, (signal) =>
     readHandedOver(personId, signal),
   );

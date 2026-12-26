@@ -11,6 +11,7 @@ vi.mock("../leads/native-phone", () => ({ tellPhoneTelemetry: phone.tell }));
 
 import { telemetry } from "../telemetry";
 import { PrivacySettings, type AnalyticsPreferences } from "./privacy";
+import { RowsOnDesk } from "./phone-rows";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -73,7 +74,13 @@ afterEach(async () => {
 });
 
 const render = async () => {
-  await act(async () => root.render(<PrivacySettings />));
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <PrivacySettings />
+      </RowsOnDesk>,
+    ),
+  );
 };
 const switches = () => [
   ...host.querySelectorAll<HTMLButtonElement>('button[role="switch"]'),
@@ -91,6 +98,12 @@ it("shows your switch and the notice's words; only managers get the workspace's"
   expect(switches().map((item) => item.getAttribute("aria-label"))).toEqual([
     "Help improve Sales XRay",
   ]);
+  // What is recorded, in the notice's own words, opens under its row.
+  await press(
+    [...host.querySelectorAll("button")].find((item) =>
+      item.textContent?.startsWith("What is recorded"),
+    )!,
+  );
   expect(host.textContent).toContain(
     "Sales X-Ray records how its app is used.",
   );
@@ -134,11 +147,13 @@ it("says when the workspace is off or a sandbox", async () => {
     workspace: { enabled: false, changed_at: null, can_change: false },
   });
   await render();
-  expect(host.textContent).toContain("An owner or admin has turned usage");
+  expect(host.textContent).toContain(
+    "Off for this workspaceSet by your owner or admin",
+  );
   await act(async () => root.unmount());
   root = createRoot(host);
   state = preferences({ collecting: false, sandbox: true });
   await render();
   expect(switches()).toEqual([]);
-  expect(host.textContent).toContain("This is a sandbox workspace.");
+  expect(host.textContent).toContain("This is a sandbox workspace");
 });

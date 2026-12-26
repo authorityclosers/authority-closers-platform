@@ -11,12 +11,14 @@
 
 import { History, Inbox, RotateCcw, UsersRound } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 
 import { SlideText } from "../report-library/call-parts";
+import { useDesk } from "../ui/desk";
 import { useRowKeys } from "../ui/row-keys";
 import { ChatAvatar } from "./channel-mark";
 import {
+  groupOf,
   isUnread,
   listTime,
   needsPerson,
@@ -51,7 +53,15 @@ const WORD: Record<string, string> = {
   form: "Form",
 };
 
+/** A computer's list says it once over the rows, not in each of them. */
+const GROUP = {
+  waits: "Waits for you",
+  ai: "AI is answering",
+  rest: "All other chats",
+} as const;
+
 function ThreadRow({
+  desk,
   thread,
   active,
   unread,
@@ -60,6 +70,7 @@ function ThreadRow({
   onOpen,
   onAgain,
 }: {
+  desk: boolean;
   thread: ChatThread;
   active: boolean;
   unread: boolean;
@@ -110,7 +121,15 @@ function ThreadRow({
                 <span className={styles.srOnly}>Team &amp; partners</span>
               </span>
             ) : null}
-            <time dateTime={thread.lastAt}>{listTime(thread.lastAt, now)}</time>
+            {desk && since ? (
+              <time className={styles.waited} dateTime={since}>
+                {waitedFor(since, now)}
+              </time>
+            ) : (
+              <time dateTime={thread.lastAt}>
+                {listTime(thread.lastAt, now)}
+              </time>
+            )}
           </span>
           <span
             className={styles.rowText}
@@ -129,7 +148,7 @@ function ThreadRow({
                 title={`Waiting for your answer, ${waitedFor(since, now)}`}
               >
                 <span aria-hidden="true">
-                  {WORD[thread.turn?.why ?? ""] ?? "Reply"}
+                  {WORD[thread.turn?.why ?? ""] ?? (desk ? "" : "Reply")}
                 </span>
                 <span className={styles.srOnly}>
                   Waiting for your answer, {waitedFor(since, now)}
@@ -141,7 +160,7 @@ function ThreadRow({
                 data-tone="ai"
                 title="AI is answering"
               >
-                <span aria-hidden="true">AI</span>
+                <span aria-hidden="true">{desk ? "" : "AI"}</span>
                 <span className={styles.srOnly}>AI is answering</span>
               </span>
             ) : null}
@@ -285,6 +304,9 @@ export function ThreadList({
   canConnect?: boolean;
 }) {
   const { limit, more } = useRowsShown(shown.length);
+  const desk = useDesk();
+  // One heading over all of them would say nothing.
+  const grouped = desk && shown.some((thread) => groupOf(thread) !== "rest");
   // Keys on a computer (J/K, Enter): the next chat without the mouse.
   const list = useRef<HTMLUListElement>(null);
   useRowKeys(list, {
@@ -340,20 +362,33 @@ export function ThreadList({
     );
   return (
     <ul className={styles.listBody} aria-label="Chats" ref={list}>
-      {shown.slice(0, limit).map((thread) => (
-        <ThreadRow
-          key={
-            thread.leadId ? `${thread.channel}:${thread.leadId}` : thread.key
-          }
-          thread={thread}
-          active={thread.key === activeKey}
-          unread={thread.key !== activeKey && isUnread(thread, marks)}
-          sla={sla}
-          now={now}
-          onOpen={onOpen}
-          onAgain={onAgain}
-        />
-      ))}
+      {shown.slice(0, limit).map((thread, index, rows) => {
+        const group = grouped ? groupOf(thread) : null;
+        const first = group && (!index || groupOf(rows[index - 1]) !== group);
+        return (
+          <Fragment
+            key={
+              thread.leadId ? `${thread.channel}:${thread.leadId}` : thread.key
+            }
+          >
+            {first ? (
+              <li className={styles.group} data-group={group}>
+                <h2>{GROUP[group]}</h2>
+              </li>
+            ) : null}
+            <ThreadRow
+              desk={desk}
+              thread={thread}
+              active={thread.key === activeKey}
+              unread={thread.key !== activeKey && isUnread(thread, marks)}
+              sla={sla}
+              now={now}
+              onOpen={onOpen}
+              onAgain={onAgain}
+            />
+          </Fragment>
+        );
+      })}
       {limit < shown.length ? (
         <li ref={more} className={styles.moreRows} aria-hidden="true" />
       ) : onOlder || older === "none" ? (

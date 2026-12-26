@@ -86,27 +86,6 @@ button.noteAction {
   text-decoration: underline;
 }
 
-/* A quiet action under a note: Refresh app data (24 Oct 2026). */
-.textButton {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  margin: -8px 16px 8px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--sx-primary-ink);
-  font: inherit;
-  font-size: var(--sx-text-sm);
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.textButton:hover,
-.textButton:focus-visible {
-  text-decoration: underline;
-}
-
 .download {
   display: inline-flex;
   align-items: center;
@@ -140,102 +119,6 @@ details.hint > summary {
   font-weight: 600;
   text-decoration: none;
   cursor: pointer;
-}
-
-/* Phone & alerts → Phone setup (phone-panel.tsx): how far it is, the way to
-   finish, and each line with its Fix. */
-.setupHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 16px 4px;
-}
-
-.setupLines {
-  display: grid;
-  gap: 2px;
-  margin: 4px 0 0;
-  padding: 0 16px;
-  list-style: none;
-}
-
-.setupLines li {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 48px;
-  color: var(--sx-ink);
-}
-
-.setupLines li > svg {
-  flex: none;
-  color: var(--sx-muted);
-}
-
-.setupLines li > span {
-  display: grid;
-  flex: 1;
-  min-width: 0;
-}
-
-.setupLines small {
-  color: var(--sx-muted);
-  font-size: var(--sx-text-xs);
-}
-
-/* What is already done, in one line under what is left. */
-.setupDone {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 6px 16px 14px;
-  color: var(--sx-muted);
-  font-size: var(--sx-text-xs);
-}
-
-.setupDone svg {
-  flex: none;
-  color: var(--sx-good);
-}
-
-/* Phone & alerts → Appearance: System, Light or Dark. */
-.appearance {
-  padding: 12px 16px 14px;
-}
-
-/* A setting's switch beside its words, the kit's look (Privacy's
-   "Analyse my calls automatically" while it is off: tapping it opens the
-   consent sheet, v1.96). */
-.offSwitch {
-  position: relative;
-  flex: none;
-  width: 48px;
-  height: 28px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: var(--sx-radius-pill);
-  background: var(--sx-line-strong);
-  cursor: pointer;
-}
-
-.offSwitch::after {
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--lx-elevated, var(--sx-surface));
-  box-shadow: var(--lx-shadow-1);
-  content: "";
-}
-
-.offSwitch:focus-visible {
-  outline: none;
-  box-shadow: var(--sx-focus-ring, var(--lx-ring-focus));
 }
 
 /* Look on this device: Light | Dark as the family's pill switch. */

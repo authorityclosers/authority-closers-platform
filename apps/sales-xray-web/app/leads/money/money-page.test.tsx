@@ -1,0 +1,568 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+const push = vi.hoisted(() => vi.fn());
+const phone = vi.hoisted(() => ({ iPhone: false }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push }),
+  usePathname: () => "/leads/money",
+  useSearchParams: () => new URLSearchParams(),
+}));
+vi.mock("next/link", () => ({
+  default: ({ children, ...props }: React.ComponentProps<"a">) => (
+    <a {...props}>{children}</a>
+  ),
+}));
+vi.mock("../../in-app-client", async (original) => ({
+  ...(await original<typeof import("../../in-app-client")>()),
+  useIPhoneApp: () => phone.iPhone,
+}));
+vi.mock("qrcode.react", () => ({
+  QRCodeCanvas: ({ value }: { value: string }) => <i data-qr={value} />,
+}));
+
+import { takeHandedLead } from "../lead-handoff";
+import type { MoneyPageData, PersonRow } from "./money-client";
+import { firstToRemind, MoneyView } from "./money-page";
+import { dayAfter } from "./money-words";
+
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+
+let host: HTMLDivElement, root: Root;
+beforeEach(() => {
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  phone.iPhone = false;
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  vi.unstubAllGlobals();
+  push.mockClear();
+});
+
+const row = (n: number, more: Partial<PersonRow> = {}): PersonRow => ({
+  lead_id: `00000000-0000-4000-8000-00000000000${n}`,
+  name: `Fictional ${n}`,
+  phone_last4: "0110",
+  phone: "+919811100110",
+  owner_person_id: null,
+  owner_name: null,
+  left: 5000,
+  due: dayAfter(-3),
+  days_late: 3,
+  promised: null,
+  reminded_at: null,
+  can_change: true,
+  ...more,
+});
+const page = (rows: PersonRow[], more: Partial<MoneyPageData> = {}) => ({
+  total: rows.reduce((sum, one) => sum + one.left, 0),
+  people: rows.length,
+  late: rows.length,
+  late_left: 0,
+  most_days: 3,
+  promised: 0,
+  came_in: 0,
+  rows,
+  more: 0,
+  came: [],
+  sold: 0,
+  last_list: null,
+  can_add: true,
+  can_manage: true,
+  ...more,
+});
+const SETUP = {
+  revision: 1,
+  upi: "fictional@okbank",
+  payee: "Fictional Homes",
+  suggested_upi: null,
+  company: "Fictional Homes",
+  ladder: false,
+  steps: ["before", "day", "after3", "after7"],
+  whatsapp: "ready",
+  template: "payment_reminder",
+  sample: "Hi Asha, ₹5,000 is due",
+  can_set_upi: true,
+  can_manage: true,
+};
+const ASK = {
+  can_send: true,
+  how: "words",
+  text: "Hi Fictional 1, a small reminder",
+  language: "en",
+  languages: ["en", "hi", "mr"],
+  amount: 5000,
+  day: null,
+  with_qr: false,
+  needs_yes: false,
+  why: null,
+  words: null,
+};
+
+/** The server: its pages by method and path, and what was sent to it. */
+function server(answers: Record<string, unknown>) {
+  const sent: { at: string; body: Record<string, unknown> }[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init: RequestInit = {}) => {
+      const at = `${init.method ?? "GET"} ${String(url).replace("/v1/lead-desk/money", "").split("?")[0]}`;
+      if (typeof init.body === "string")
+        sent.push({ at, body: JSON.parse(init.body) });
+      const found = answers[at];
+      return found === undefined
+        ? new Response("{}", { status: 404 })
+        : new Response(JSON.stringify(found), { status: 200 });
+    }),
+  );
+  return sent;
+}
+const person = (one: PersonRow) => ({
+  person: one,
+  dues: [
+    {
+      due_id: "due-1",
+      amount: one.left,
+      left: one.left,
+      due: one.due,
+      days_late: one.days_late,
+      what: "Second part",
+      ref: null,
+      source: "hand",
+      file: null,
+      by: null,
+      at: null,
+    },
+  ],
+  pays: [],
+});
+const show = () =>
+  act(async () => root.render(<MoneyView initialLead={null} me={null} />));
+const press = (name: string) =>
+  act(async () => {
+    const found = document.querySelector<HTMLElement>(
+      `[data-sx-feature="${name}"]`,
+    );
+    expect(found, name).not.toBeNull();
+    found!.click();
+  });
+
+it("picks who to remind: late, not promised, not reminded today", () => {
+  const today = new Date().toISOString();
+  expect(
+    firstToRemind([
+      row(1, { promised: dayAfter(2) }),
+      row(2, { reminded_at: today }),
+      row(3, { can_change: false }),
+      row(4),
+    ])?.lead_id,
+  ).toBe(row(4).lead_id);
+  expect(
+    firstToRemind([row(1, { days_late: 0, due: dayAfter(4) })]),
+  ).toBeNull();
+});
+
+it("shows the sum, the first to remind and everyone else once", async () => {
+  server({
+    "GET ": page([row(1, { left: 480_000 }), row(2)], { came_in: 160_000 }),
+    "GET /settings": SETUP,
+  });
+  await show();
+  expect(host.textContent).toContain("to collect");
+  expect(host.textContent).toContain("₹1.6L came in");
+  const first = host.querySelector('[aria-label="Remind first"]')!;
+  expect(first.textContent).toContain("Fictional 1");
+  const list = host.querySelector('[aria-label="Who still has to pay"]')!;
+  expect(list.textContent).toContain("Fictional 2");
+  expect(list.textContent).not.toContain("Fictional 1");
+  // A call goes through the lead, and its Back comes back here.
+  await press("money_first_call");
+  expect(push).toHaveBeenCalledWith("/leads");
+  expect(takeHandedLead()).toMatchObject({
+    leadId: row(1).lead_id,
+    call: true,
+    back: true,
+  });
+});
+
+it("keeps the amounts when a later read fails, and says from when they are", async () => {
+  const answers: Record<string, unknown> = {
+    "GET ": page([row(1, { left: 480_000 })]),
+    "GET /settings": SETUP,
+  };
+  server(answers);
+  await show();
+  expect(host.querySelector("[data-from-before]")).toBeNull();
+  const back = async () => {
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 0));
+    });
+  };
+  const good = answers["GET "];
+  delete answers["GET "];
+  await back();
+  const line = host.querySelector("[data-from-before]")!;
+  expect(line.textContent).toContain("Not updated since today");
+  expect(host.textContent).toContain("Fictional 1");
+  answers["GET "] = good;
+  await press("ui_from_before_try_again");
+  expect(host.querySelector("[data-from-before]")).toBeNull();
+});
+
+it("says that there are more sold leads than its list shows", async () => {
+  server({
+    "GET ": page([row(1)], { sold: 201 }),
+    "GET /settings": SETUP,
+  });
+  await show();
+  await press("money_page_add");
+  expect(document.body.textContent).toContain("200+ without an amount to pay");
+});
+
+it("reminds with the words that were shown", async () => {
+  const one = row(1);
+  const sent = server({
+    "GET ": page([one]),
+    "GET /settings": SETUP,
+    [`GET /${one.lead_id}`]: person(one),
+    [`GET /${one.lead_id}/remind`]: ASK,
+    [`POST /${one.lead_id}/remind`]: {
+      sent: true,
+      problem: null,
+      money: person(one),
+    },
+  });
+  await show();
+  await press("money_first_remind");
+  expect(document.body.textContent).toContain("a small reminder");
+  await press("money_remind_send");
+  expect(sent).toHaveLength(1);
+  expect(sent[0].body).toMatchObject({
+    language: "en",
+    agreed: false,
+    qr: null,
+  });
+});
+
+it("asks for their yes first, and opens the person's own WhatsApp where the company's can't send", async () => {
+  const one = row(1);
+  const answers: Record<string, unknown> = {
+    "GET ": page([one]),
+    "GET /settings": SETUP,
+    [`GET /${one.lead_id}`]: person(one),
+    [`GET /${one.lead_id}/remind`]: { ...ASK, needs_yes: true },
+  };
+  server(answers);
+  await show();
+  await press("money_first_remind");
+  const send = () =>
+    document.querySelector<HTMLButtonElement>(
+      '[data-sx-feature="money_remind_send"]',
+    );
+  expect(send()!.disabled).toBe(true);
+  await press("money_remind_agreed");
+  expect(send()!.disabled).toBe(false);
+  act(() => root.unmount());
+  root = createRoot(host);
+  answers[`GET /${one.lead_id}/remind`] = {
+    ...ASK,
+    can_send: false,
+    how: null,
+    why: "number",
+    words: "Your company’s WhatsApp isn’t connected yet.",
+  };
+  await show();
+  await press("money_first_remind");
+  expect(send()).toBeNull();
+  expect(
+    document.querySelector<HTMLAnchorElement>(
+      '[data-sx-feature="money_remind_own"]',
+    )!.href,
+  ).toMatch(/^https:\/\/wa\.me\/919811100110\?text=Hi%20Fictional/);
+  // Whether it went only they know: they say so, and it counts as today's.
+  answers[`POST /${one.lead_id}/reminded`] = person(one);
+  const sent = server(answers);
+  await press("money_remind_own");
+  expect(sent).toHaveLength(0);
+  await press("money_remind_own_sent");
+  expect(sent.map(({ at }) => at)).toEqual([`POST /${one.lead_id}/reminded`]);
+});
+
+it("offers nothing at night, not even a call", async () => {
+  const one = row(1);
+  server({
+    "GET ": page([one]),
+    "GET /settings": SETUP,
+    [`GET /${one.lead_id}`]: person(one),
+    [`GET /${one.lead_id}/remind`]: {
+      ...ASK,
+      can_send: false,
+      why: "night",
+      words: "Reminders go between 8 in the morning and 8 in the evening.",
+    },
+  });
+  await show();
+  await press("money_first_remind");
+  expect(document.body.textContent).toContain("8 in the morning");
+  for (const way of ["send", "own", "call"])
+    expect(
+      document.querySelector(`[data-sx-feature="money_remind_${way}"]`),
+      way,
+    ).toBeNull();
+});
+
+it("saves another promised day by its button, not while it is picked", async () => {
+  const one = row(1);
+  const sent = server({
+    "GET ": page([one]),
+    "GET /settings": SETUP,
+    [`GET /${one.lead_id}`]: person(one),
+    [`POST /${one.lead_id}/promise`]: person({ ...one, promised: dayAfter(9) }),
+  });
+  await show();
+  await press("money_first_open");
+  await press("money_person_promise");
+  const input = document.querySelector<HTMLInputElement>('input[type="date"]')!;
+  const pick = (day: string) =>
+    act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!.call(input, day);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  const save = () =>
+    document.querySelector<HTMLButtonElement>(
+      '[data-sx-feature="money_promise_other"]',
+    )!;
+  await pick(dayAfter(200));
+  expect(save().disabled).toBe(true);
+  await pick(dayAfter(9));
+  expect(sent).toHaveLength(0);
+  await press("money_promise_other");
+  expect(sent[0].body).toMatchObject({ day: dayAfter(9) });
+});
+
+it("shows a QR for the amount and who gets it; the iPhone app has none", async () => {
+  const one = row(1);
+  server({
+    "GET ": page([one]),
+    "GET /settings": SETUP,
+    [`GET /${one.lead_id}`]: person(one),
+  });
+  await show();
+  await press("money_first_open");
+  await press("money_person_qr");
+  expect(
+    document.querySelector("[data-qr]")!.getAttribute("data-qr"),
+  ).toContain("pa=fictional@okbank&pn=Fictional%20Homes&am=5000.00");
+  expect(document.body.textContent).toContain(
+    "Goes straight to Fictional Homes, fictional@okbank",
+  );
+  // A smaller amount on the QR is the amount that came in.
+  const input = document.querySelector<HTMLInputElement>(
+    '[data-sx-feature="money_qr"] input',
+  )!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )!.set!.call(input, "1200");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(
+    document.querySelector("[data-qr]")!.getAttribute("data-qr"),
+  ).toContain("am=1200.00");
+  await press("money_qr_paid");
+  expect(
+    document.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!
+      .value,
+  ).toBe("1,200");
+  act(() => root.unmount());
+  root = createRoot(host);
+  phone.iPhone = true;
+  await show();
+  await press("money_first_open");
+  expect(
+    document.querySelector('[data-sx-feature="money_person_qr"]'),
+  ).toBeNull();
+  await act(async () => root.render(null));
+});
+
+it("marks a part paid, and never more than is left", async () => {
+  const one = row(1);
+  const sent = server({
+    "GET ": page([one]),
+    "GET /settings": SETUP,
+    [`GET /${one.lead_id}`]: person(one),
+    [`POST /${one.lead_id}/paid`]: person({ ...one, left: 3000 }),
+  });
+  await show();
+  await press("money_first_open");
+  await press("money_person_paid");
+  const input = document.querySelector<HTMLInputElement>(
+    'input[inputmode="decimal"]',
+  )!;
+  const type = (text: string) =>
+    act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!.call(input, text);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  const save = () =>
+    document.querySelector<HTMLButtonElement>(
+      '[data-sx-feature="money_paid_save"]',
+    )!;
+  expect(input.value).toBe("5,000");
+  await type("6000");
+  expect(save().disabled).toBe(true);
+  expect(document.body.textContent).toContain("Only ₹5,000 is left");
+  await type("2,000");
+  expect(document.body.textContent).toContain("₹3,000 stays to be paid");
+  await act(async () => save().form!.requestSubmit());
+  expect(sent[0].body).toMatchObject({ amount: 2000, how: "upi" });
+});
+
+it("starts a company with nothing on its list", async () => {
+  server({ "GET ": page([]), "GET /settings": SETUP });
+  await show();
+  expect(host.textContent).toContain("Who still has to pay you?");
+  await press("money_empty_add");
+  expect(
+    document.querySelector('[data-sx-feature="money_add_list"]'),
+  ).not.toBeNull();
+});
+
+/** The nth try answers with this status, or not at all (0). */
+function flaky(
+  at: string,
+  statuses: number[],
+  answers: Record<string, unknown>,
+) {
+  const sent = server(answers);
+  const good = globalThis.fetch;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init: RequestInit = {}) => {
+      const reply = await good(url, init);
+      const here = `${init.method ?? "GET"} ${String(url).replace("/v1/lead-desk/money", "").split("?")[0]}`;
+      const status = here === at ? statuses.shift() : undefined;
+      if (status === 0) throw new TypeError("network");
+      return status
+        ? new Response(JSON.stringify({ detail: "No." }), { status })
+        : reply;
+    }),
+  );
+  return sent;
+}
+
+it("does the same payment once when the answer was lost, and again after a no", async () => {
+  const one = row(1);
+  const sent = flaky(`POST /${one.lead_id}/paid`, [0, 502, 422, 409], {
+    "GET ": page([one]),
+    "GET /settings": SETUP,
+    [`GET /${one.lead_id}`]: person(one),
+    [`POST /${one.lead_id}/paid`]: person({ ...one, left: 0 }),
+  });
+  await show();
+  await press("money_first_open");
+  await press("money_person_paid");
+  const save = () =>
+    act(async () =>
+      document
+        .querySelector<HTMLButtonElement>(
+          '[data-sx-feature="money_paid_save"]',
+        )!
+        .form!.requestSubmit(),
+    );
+  for (let n = 0; n < 4; n += 1) await save();
+  const marks = sent.map(({ body }) => body.command_id);
+  expect(marks).toHaveLength(4);
+  // Lost twice: the same request. Refused: the next try is a new one.
+  expect(marks[1]).toBe(marks[0]);
+  expect(marks[2]).toBe(marks[0]);
+  expect(marks[3]).not.toBe(marks[0]);
+});
+
+it("puts a UPI address on top of another change of the settings, and takes it off", async () => {
+  const later = { ...SETUP, revision: 7 };
+  const answers = {
+    "GET ": page([row(1)]),
+    "GET /settings": SETUP,
+    "PUT /settings": { ...later, revision: 8, upi: null, payee: null },
+  };
+  const sent = flaky("PUT /settings", [409], answers);
+  await show();
+  await press("money_page_settings");
+  answers["GET /settings"] = later;
+  const input = document.querySelector<HTMLInputElement>(
+    'input[placeholder="yourshop@bank"]',
+  )!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )!.set!.call(input, "");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const save = document.querySelector<HTMLButtonElement>(
+    '[data-sx-feature="money_upi_save"]',
+  )!;
+  expect(save.textContent).toBe("Take it off");
+  await act(async () => save.form!.requestSubmit());
+  expect(sent.map(({ body }) => body.expected_revision)).toEqual([1, 7]);
+  expect(sent[1].body).toMatchObject({ upi: null, payee: null });
+});
+
+it("says that a big amount is past what one UPI payment can do", async () => {
+  const one = row(1, { left: 120_000.5 });
+  server({
+    "GET ": page([one]),
+    "GET /settings": SETUP,
+    [`GET /${one.lead_id}`]: person(one),
+  });
+  await show();
+  await press("money_first_open");
+  await press("money_person_qr");
+  expect(
+    document.querySelector("[data-qr]")!.getAttribute("data-qr"),
+  ).toContain("am=120000.50");
+  expect(document.body.textContent).toContain("Many banks stop UPI at ₹1 lakh");
+  expect(document.body.textContent).not.toContain("Any UPI app can pay it");
+});
+
+it("goes from a step back to the person by the phone's own Back", async () => {
+  const one = row(1);
+  server({
+    "GET ": page([one]),
+    "GET /settings": SETUP,
+    [`GET /${one.lead_id}`]: person(one),
+  });
+  await show();
+  await press("money_first_open");
+  await press("money_person_paid");
+  expect(
+    document.querySelector('[data-sx-feature="money_paid_save"]'),
+  ).not.toBeNull();
+  await act(async () => {
+    window.history.replaceState({ sxOverlayDepth: 1 }, "");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+  expect(
+    document.querySelector('[data-sx-feature="money_paid_save"]'),
+  ).toBeNull();
+  expect(
+    document.querySelector('[data-sx-feature="money_person_paid"]'),
+  ).not.toBeNull();
+});

@@ -4,6 +4,8 @@ that says what reaches their phone and when.
 - New enquiry: a lead given to them, at once.
 - Chats: a buyer who wrote and waits for a person (``chat_push``); as new enquiries, until the
   person chooses.
+- AI chats: the AI answers a buyer who starts to write, or has set a time with them
+  (``chat_push`` too); as chats, until the person chooses.
 - Follow-up due: at the time they planned, or 15 minutes or an hour before.
 - Missed follow-up: the sweep of what is late (12, 2, 4 and 6 o'clock).
 - Team alerts: owners' and admins' alerts (``owner_alerts``).
@@ -36,7 +38,9 @@ if TYPE_CHECKING:
     from ac_platform.lead_desk.store import LeadDesk
 
 KEY: Final = "notify"
-Kind = Literal["new_enquiry", "chats", "follow_up_due", "missed_follow_up", "team_alerts"]
+Kind = Literal[
+    "new_enquiry", "chats", "ai_chats", "follow_up_due", "missed_follow_up", "team_alerts"
+]
 KINDS: Final[tuple[Kind, ...]] = get_args(Kind)
 # A follow-up's alert: at the time, 15 minutes before, or an hour before.
 DUE_LEADS: Final[tuple[int, ...]] = (0, 15, 60)
@@ -76,6 +80,8 @@ def read(config: Mapping[str, Any], person_id: UUID) -> Prefs:
     }
     if not isinstance(mine.get("chats"), bool):
         on["chats"] = on["new_enquiry"]
+    if not isinstance(mine.get("ai_chats"), bool):
+        on["ai_chats"] = on["chats"]
     return Prefs(
         on=on,
         due_lead_minutes=lead if lead in DUE_LEADS else 0,
@@ -115,6 +121,7 @@ def _write(row: LeadDeskSettings, person_id: UUID, **changes: Any) -> None:
 class NotifyView(Model):
     new_enquiry: bool
     chats: bool
+    ai_chats: bool
     follow_up_due: bool
     missed_follow_up: bool
     team_alerts: bool
@@ -131,6 +138,7 @@ class NotifyCommand(Command):
     new_enquiry: bool
     # An older page sends none, and the choice stays as it is.
     chats: bool | None = None
+    ai_chats: bool | None = None
     follow_up_due: bool
     missed_follow_up: bool
     team_alerts: bool
@@ -174,6 +182,7 @@ async def view(desk: LeadDesk) -> NotifyView:
     return NotifyView(
         new_enquiry=prefs.on["new_enquiry"],
         chats=prefs.on["chats"],
+        ai_chats=prefs.on["ai_chats"],
         follow_up_due=prefs.on["follow_up_due"],
         missed_follow_up=prefs.on["missed_follow_up"],
         team_alerts=prefs.on["team_alerts"],
@@ -216,6 +225,7 @@ async def save(desk: LeadDesk, command: NotifyCommand) -> NotifyView:
         due_lead_minutes=command.due_lead_minutes,
         quiet=command.quiet,
         **({} if command.chats is None else {"chats": command.chats}),
+        **({} if command.ai_chats is None else {"ai_chats": command.ai_chats}),
     )
     await desk.db.flush()
     return await view(desk)

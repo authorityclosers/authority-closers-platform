@@ -8,14 +8,16 @@
  *   No visitor id, no cookie of its own.
  * - When a visitor sends a lead form (one with a phone or email field), sends its answers
  *   to Sales X-Ray with where the visit came from: UTM tags, ad click ids (gclid, gbraid,
- *   wbraid, fbclid, msclkid, ttclid, li_fat_id) and Meta's own _fbc/_fbp cookies. The
- *   form itself goes on exactly as before.
+ *   wbraid, fbclid, msclkid, ttclid, li_fat_id), Google's campaign number
+ *   (gad_campaignid) and Meta's own _fbc/_fbp cookies. The form itself goes on as before.
  * - Never sends passwords, card, OTP or identity-number fields, hidden fields or files.
  *
  * - Only if the site's owner entered them in Sales XRay for this site: starts their own
  *   Meta pixel, Google Analytics or Google Ads tag by its ID, unless the page already has
  *   one, and tells it "a lead was sent" with a random id. Never who the lead is; nothing
  *   starts on a page whose address holds a phone or email.
+ * - Says which Meta pixel runs here. A visitor's no to ads goes with the lead: then no
+ *   ad platform hears of it.
  *
  * Options on the script tag: data-forms="marked" takes only forms marked data-sx.
  * data-consent="wait" starts no tracking code until window.sx("consent", true). To call it
@@ -23,6 +25,12 @@
  *   window.sx=window.sx||Object.assign(function(){sx.q.push(arguments)},{q:[]})
  * A form or area marked data-sx-off is never read. For a form that isn't a <form>, call
  * window.sx("lead", { name: "...", phone: "...", email: "..." }) when it is sent.
+ *
+ * The same for their Google Tag Manager container, Microsoft Clarity and LinkedIn. Tag
+ * Manager starts first and hears {event: "sales_xray_lead", event_id: "..."}; a tag it
+ * carries is not started again. For "Test my tags" the line says which of these tags run
+ * on the page (kind and public ID, never the visitor), a few times a day per browser.
+ *
  * Add ?sx_check=1 to a page's address to see "connected" on the page; ?sx_debug=1 logs.
  */
 (function () {
@@ -90,6 +98,7 @@
     "utm_term",
     "utm_content",
     "utm_id",
+    "gad_campaignid",
   ];
   var CLICKS = [
     "gclid",
@@ -175,6 +184,10 @@
     ga4: /^G-[A-Z0-9]{6,14}$/,
     ads: /^AW-\d{8,12}$/,
     label: /^[\w-]{8,40}$/,
+    gtm: /^GTM-[A-Z0-9]{4,12}$/,
+    clarity: /^[a-z0-9]{6,32}$/,
+    linkedin: /^[1-9]\d{3,9}$/,
+    liconv: /^[1-9]\d{3,11}$/,
   };
   var tags = {}; // what hello answered: nothing at all until the owner enters an ID
   var on = {}; // per code: "ours" (started here), "own" (the page has one), "waits", "hides"
@@ -246,6 +259,7 @@
     script.async = true;
     script.src = src;
     d.head.appendChild(script);
+    return script;
   }
 
   function gtag() {
@@ -282,19 +296,166 @@
     return "ours";
   }
 
+  /* Google Tag Manager, Microsoft Clarity and LinkedIn */
+
+  function keyOf(prefix) {
+    return Object.keys(w.google_tag_manager || {}).filter(function (name) {
+      return name.indexOf(prefix) === 0;
+    })[0];
+  }
+
+  // Tag Manager can carry any tag, so it starts only where nothing is refused.
+  function managerRefused() {
+    return refused("ad_storage", true) || refused("analytics_storage", true);
+  }
+
+  // The tags inside a container start a moment after it: ours wait for that, and then see
+  // that the page has its own.
+  var settling = false;
+
+  function startGtm() {
+    if (keyOf("GTM-") || d.querySelector('script[src*="/gtm.js?id=GTM-"]'))
+      return "own";
+    var script = load("https://www.googletagmanager.com/gtm.js?id=" + tags.gtm);
+    w.dataLayer = w.dataLayer || [];
+    w.dataLayer.push({ "gtm.start": Date.now(), event: "gtm.js" });
+    settling = true;
+    var settled = function (ms) {
+      setTimeout(function () {
+        if (!settling) return;
+        settling = false;
+        startTags();
+      }, ms);
+    };
+    script.addEventListener("load", function () {
+      settled(1500);
+    });
+    script.addEventListener("error", function () {
+      settled(0);
+    });
+    settled(5000); // it never answered: the others don't wait for it
+    return "ours";
+  }
+
+  var standIn = null; // Clarity's own file puts its function in this one's place
+
+  function startClarity() {
+    if (w.clarity || d.querySelector('script[src*="clarity.ms/tag/"]'))
+      return "own";
+    load("https://www.clarity.ms/tag/" + tags.clarity);
+    var clarity =
+      (standIn =
+      w.clarity =
+        function () {
+          (clarity.q = clarity.q || []).push(arguments);
+        });
+    return "ours";
+  }
+
+  function startLinkedin() {
+    if (
+      w.lintrk ||
+      w._linkedin_partner_id ||
+      d.querySelector('script[src*="/insight.min.js"]')
+    )
+      return "own";
+    load("https://snap.licdn.com/li.lms-analytics/insight.min.js");
+    w._linkedin_partner_id = tags.linkedin;
+    w._linkedin_data_partner_ids = [tags.linkedin];
+    var lintrk = (w.lintrk = function (what, about) {
+      lintrk.q.push([what, about]);
+    });
+    lintrk.q = [];
+    return "ours";
+  }
+
   function start(name, storage, begin) {
     if (!tags[name] || on[name] === "ours" || on[name] === "own") return;
     on[name] = personal()
       ? "hides"
-      : !consent || refused(storage, name === "meta")
+      : !consent ||
+          (name === "gtm"
+            ? managerRefused()
+            : refused(storage, name === "meta" || name === "linkedin"))
         ? "waits"
         : begin();
   }
+
+  // Whether the page's own pixel tells Meta of leads, or only of visits (most do): the
+  // browser's list of what it loaded says so.
+  var ownLead = false;
+  try {
+    new PerformanceObserver(function (list) {
+      if (ownLead) return;
+      ownLead = list.getEntries().some(function (entry) {
+        return /facebook\.com\/(tr|privacy_sandbox)\b.*[?&]ev=Lead(&|$)/.test(
+          entry.name,
+        );
+      });
+      if (ownLead && on.meta !== "ours") tellSoon();
+    }).observe({ type: "resource", buffered: true });
+  } catch {
+    /* an old browser: not known */
+  }
+
+  // Heard at the call too: a page left right after it lists nothing.
+  function watchOwn() {
+    var fbq = w.fbq;
+    var call = fbq && fbq.callMethod;
+    if (!call || call.sx || on.meta === "ours") return;
+    var heard = function (what, name, third) {
+      try {
+        if (/^track(Single)?$/.test(what) && [name, third].includes("Lead")) {
+          ownLead = true;
+          tell();
+        }
+      } catch (e) {
+        log("tags", e);
+      }
+      return call.apply(this, arguments);
+    };
+    heard.sx = true;
+    fbq.callMethod = heard;
+  }
+
+  // "ours" once Meta's file runs; a blocker leaves "blocked".
+  function pixelNow() {
+    watchOwn();
+    var runs = w.fbq && w.fbq.callMethod;
+    var state =
+      on.meta === "ours" && !runs ? "blocked" : on.meta || (runs && "own");
+    if (!state) return null;
+    var news = { s: state };
+    try {
+      var id = String(w.fbq.getState().pixels[0].id);
+      if (state === "own" && SHAPES.meta.test(id)) news.id = id;
+    } catch {
+      /* unknown */
+    }
+    if (state === "own" && ownLead) news.l = 1;
+    return news;
+  }
+
+  function tell() {
+    var news = pixelNow();
+    // The same news again: after six hours.
+    var now = JSON.stringify([news, Math.floor((Date.now() / DAY) * 4)]);
+    if (!news || (!CHECK && store("sx_p") === now)) return;
+    store("sx_p", now);
+    post("hello", { k: KEY, v: VERSION, u: page(), px: news });
+  }
+
+  var tellSoon = soon(tell, 4000);
 
   var listening = false;
 
   function startTags() {
     try {
+      start("gtm", null, startGtm);
+      tellTagsSoon();
+      if (settling) return; // again once the container has started its tags
+      start("clarity", "analytics_storage", startClarity);
+      start("linkedin", "ad_storage", startLinkedin);
       start("meta", "ad_storage", startMeta);
       start("ga4", "analytics_storage", function () {
         return startGoogle("ga4", "G-");
@@ -311,6 +472,8 @@
         d.addEventListener("click", soon(startTags, 500), true);
       }
       log("tags", on);
+      tellLate();
+      tellSoon();
     } catch (e) {
       log("tags", e);
     }
@@ -325,13 +488,62 @@
     startTags();
   }
 
+  var welcome = false; // hello was answered, and the site is not paused or removed
   var told = null; // the last event, for a browser that keeps nothing
+
+  function tellAds(id) {
+    var heard = [];
+    var ads = !refused("ad_storage", true);
+    if (on.meta === "ours" && ads) {
+      w.fbq("trackSingle", tags.meta, "Lead", {}, { eventID: id });
+      heard.push("meta");
+    }
+    if (on.ga4 === "ours") {
+      gtag("event", "generate_lead", { send_to: tags.ga4, event_id: id });
+      heard.push("ga4");
+    }
+    if (on.ads === "ours" && tags.label) {
+      gtag("event", "conversion", {
+        send_to: tags.ads + "/" + tags.label,
+        transaction_id: id,
+      });
+      heard.push("ads");
+    }
+    if (on.linkedin === "ours" && tags.liconv && ads) {
+      w.lintrk("track", { conversion_id: Number(tags.liconv), event_id: id });
+      heard.push("linkedin");
+    }
+    return heard;
+  }
+
+  // Sent while Tag Manager was starting: our tags hear of it once they run, here or on the
+  // next page.
+  var kept = null;
+  var lateHeard = [];
+
+  function keepLate(list) {
+    kept = list;
+    store("sx_l", list);
+  }
+
+  function tellLate() {
+    if (on.gtm !== "ours" && on.gtm !== "own") return;
+    (store("sx_l") || kept || []).forEach(function (one) {
+      if (Date.now() - one.at < 1800000) lateHeard = tellAds(one.id);
+    });
+    keepLate(null);
+  }
 
   // One lead, one event: the same person again within half an hour keeps the first id.
   function leadEvent(fields) {
+    var manager = (on.gtm === "ours" || on.gtm === "own") && !managerRefused();
     if (
       !consent ||
-      (on.meta !== "ours" && on.ga4 !== "ours" && on.ads !== "ours")
+      (!manager &&
+        on.meta !== "ours" &&
+        on.ga4 !== "ours" &&
+        on.ads !== "ours" &&
+        on.linkedin !== "ours")
     )
       return null;
     var who = 5381;
@@ -359,23 +571,152 @@
           ) + Date.now().toString(16);
     told = { w: who, at: Date.now(), id: id };
     store("sx_e", told);
-    if (on.meta === "ours" && !refused("ad_storage", true))
-      w.fbq("trackSingle", tags.meta, "Lead", {}, { eventID: id });
-    if (on.ga4 === "ours")
-      gtag("event", "generate_lead", { send_to: tags.ga4, event_id: id });
-    if (on.ads === "ours" && tags.label)
-      gtag("event", "conversion", {
-        send_to: tags.ads + "/" + tags.label,
-        transaction_id: id,
+    var heard = tellAds(id);
+    // A name of our own: a rule the container already has for another event stays as it is.
+    if (manager) {
+      (w.dataLayer = w.dataLayer || []).push({
+        event: "sales_xray_lead",
+        event_id: id,
       });
+      heard.unshift("gtm");
+    }
+    if (settling)
+      keepLate((store("sx_l") || kept || []).concat([{ id: id, at: told.at }]));
+    try {
+      if (heard.length) tellTags(heard);
+    } catch (e) {
+      log("tags", e);
+    }
     return id;
   }
 
+  /* ---------- which tags run here, for "Test my tags" ---------- */
+
+  // The platform's own file has run, whoever put it on the page: its ID, or true where the
+  // file doesn't say. A stand-in that only collects calls is no proof.
+  function google(name, prefix) {
+    // The owner's own ID first: a page can run several.
+    if (tags[name] && (w.google_tag_manager || {})[tags[name]])
+      return tags[name];
+    if (on[name] === "ours") return null;
+    // "GT-", one Google tag for several products, runs under that name only.
+    return keyOf(prefix) || (on[name] && keyOf("GT-") ? true : null);
+  }
+
+  var RUNS = {
+    gtm: function () {
+      return google("gtm", "GTM-");
+    },
+    meta: function () {
+      if (!w.fbq || !w.fbq.callMethod) return null;
+      if (on.meta === "ours") return tags.meta;
+      try {
+        var ids = w.fbq.getState().pixels.map(function (pixel) {
+          return String(pixel.id);
+        });
+        return ids.indexOf(tags.meta) < 0 ? ids[0] : tags.meta;
+      } catch {
+        return true;
+      }
+    },
+    ga4: function () {
+      return google("ga4", "G-");
+    },
+    ads: function () {
+      return google("ads", "AW-");
+    },
+    clarity: function () {
+      // Stopped again (a no, or a call that failed), it has no version left, but it ran.
+      if (!w.clarity || !(w.clarity.v || (standIn && w.clarity !== standIn)))
+        return null;
+      var script = d.querySelector('script[src*="clarity.ms/tag/"]');
+      var name = script && /\/tag\/([a-z0-9]+)/.exec(script.src);
+      return name ? name[1] : true;
+    },
+    linkedin: function () {
+      return w._already_called_lintrk
+        ? String(w._linkedin_partner_id || "") || true
+        : null;
+    },
+  };
+
+  var patient = false; // a slow line got its time: a file missing now isn't coming
+
+  function tagNews() {
+    var news = {};
+    Object.keys(RUNS).forEach(function (name) {
+      var id = RUNS[name]();
+      var state = on[name];
+      if (id) state = state === "ours" ? "ours" : "own";
+      else if (state === "ours" || state === "own") state = "blocked";
+      if (!state || state === "hides" || (state === "blocked" && !patient))
+        return;
+      news[name] = { s: state };
+      if (typeof id === "string" && SHAPES[name].test(id)) news[name].id = id;
+    });
+    // The same container put in twice counts everything twice.
+    if (
+      news.gtm &&
+      news.gtm.id &&
+      d.querySelectorAll('script[src*="/gtm.js?id=' + news.gtm.id + '"]')
+        .length > 1
+    )
+      news.gtm.x = 2;
+    return news;
+  }
+
+  // ``heard``: the tags just told of a lead. Without it the same news waits six hours.
+  function tellTags(heard) {
+    if (!welcome || personal()) return;
+    var news = tagNews();
+    if (!patient) {
+      // Look once more a little later, in case one was still on its way.
+      setTimeout(function () {
+        patient = true;
+        tellTagsSoon();
+      }, 10000);
+    }
+    if (!Object.keys(news).length) return;
+    var said = JSON.stringify(news);
+    var last = store("sx_t");
+    if (
+      !heard &&
+      !CHECK &&
+      last &&
+      last.s === said &&
+      Date.now() - last.at < DAY / 4
+    )
+      return;
+    store("sx_t", { s: said, at: Date.now() });
+    var body = { k: KEY, v: VERSION, u: page(), tg: news };
+    if (heard) {
+      // Told and running: a tag whose file never came heard nothing.
+      body.ev = heard.filter(function (name) {
+        return news[name] && news[name].s !== "blocked";
+      });
+    }
+    if (CHECK) body.c = 1;
+    post("tags", body);
+  }
+
+  var tellTagsSoon = soon(function () {
+    try {
+      var heard = lateHeard;
+      lateHeard = [];
+      tellTags(heard.length ? heard : null);
+    } catch (e) {
+      log("tags", e);
+    }
+  }, 5000);
+
   function tagWords() {
     var names = {
-      meta: "Meta pixel",
+      meta: "Meta Pixel",
       ga4: "Google Analytics",
       ads: "Google Ads",
+      gtm: "Tag Manager",
+      clarity: "Clarity",
+      linkedin: "LinkedIn",
     };
     var states = {
       ours: " is on.",
@@ -501,7 +842,7 @@
 
   // Hidden fields a form tool adds for itself, and the ad tags this line already sends.
   var PLUMBING =
-    /^(utm_[a-z]+|gclid|gbraid|wbraid|fbclid|fbc|fbp|msclkid|ttclid|li_fat_id|form_id|post_id|page_id|queried_id|referr?er(_title)?|page_(url|title)|url|action|redirect.*|source_url)$|\[(id|author|post_id|token)\]$/i;
+    /^((utm|gad)_[a-z]+|gclid|gbraid|wbraid|fbclid|fbc|fbp|msclkid|ttclid|li_fat_id|form_id|post_id|page_id|queried_id|referr?er(_title)?|page_(url|title)|url|action|redirect.*|source_url)$|\[(id|author|post_id|token)\]$/i;
 
   function read(form) {
     var fields = [];
@@ -709,6 +1050,9 @@
       },
     };
     if (event) item.body.eid = event;
+    item.body.px = pixelNow() || undefined;
+    if (!consent || refused("ad_storage") || refused("ad_user_data"))
+      item.body.cs = "no";
     queue(function (waiting) {
       return waiting.concat([item]);
     });
@@ -789,6 +1133,7 @@
   function hello() {
     try {
       sayHello();
+      tellTagsSoon();
     } catch (e) {
       log("hello", e);
     }
@@ -797,6 +1142,7 @@
   function sayHello() {
     if (helloPath === location.pathname) return;
     helloPath = location.pathname;
+    watchOwn();
     var forms = leadForms();
     post(
       "hello",
@@ -810,7 +1156,9 @@
       },
       function (status, answer) {
         log("hello", status, answer);
+        welcome = status === 200 && !!answer && answer.site === "active";
         if (answer && answer.tags) takeTags(answer.tags);
+        else if (status === 200) tellSoon();
         if (!CHECK) return;
         var site = answer && answer.site;
         if (status === 200 && site === "active")
@@ -871,7 +1219,6 @@
   if (d.readyState === "complete") ready();
   else w.addEventListener("load", ready);
 
-  // For forms that aren't <form>s: sx("lead", { name, phone, email, ... }).
   function lead(data) {
     if (!data || typeof data !== "object") return;
     var fields = Object.keys(data)
@@ -895,8 +1242,7 @@
     if (fields.length) sendLead(fields, null);
   }
 
-  // For forms that aren't <form>s. A site's own window.sx is never replaced; the same call
-  // is window.__salesXray.lead({...}) then.
+  // A site's own window.sx is never replaced: then it is window.__salesXray.lead({...}).
   w.__salesXray.lead = function (data) {
     try {
       lead(data);
@@ -904,11 +1250,28 @@
       log("lead", e);
     }
   };
+  var saidNo = false;
   // The page's consent banner says yes or no; a no stops every later event from here.
   w.__salesXray.consent = function (yes) {
     consent = yes === true;
+    if (!consent) keepLate(null);
     if (on.meta === "ours") w.fbq("consent", consent ? "grant" : "revoke");
     if (on.ga4 === "ours") w["ga-disable-" + tags.ga4] = !consent;
+    if (on.clarity === "ours" && !consent) {
+      w.clarity("consent", false);
+      w.clarity("stop"); // it records again from the next page, after a yes
+    }
+    // Tag Manager can't be stopped once it runs: its tags are told, the way banners do it.
+    if (on.gtm === "ours" && (!consent || saidNo)) {
+      saidNo = !consent;
+      var answer = consent ? "granted" : "denied";
+      gtag("consent", "update", {
+        ad_storage: answer,
+        ad_user_data: answer,
+        ad_personalization: answer,
+        analytics_storage: answer,
+      });
+    }
     if (consent) startTags();
   };
   // Calls made before this file loaded wait in our own stand-in's list (see the top).

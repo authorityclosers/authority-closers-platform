@@ -15,6 +15,10 @@ Without a Claude key Google answers alone, once (``call_data.provider``'s client
 - when the company asked doesn't answer in time, the other one is asked, once; silent twice
   running, it is left alone for two minutes and the other one is asked first (``Rest``).
 
+What comes from a phone call joins the prompt in ``_call`` alone, for a company that may read
+calls (``from_calls``). A chat with such words in it stays with those companies: no other one
+writes the second draft or stands in.
+
 Never more than two calls for one message, and one answer comes out of them. What each call
 cost is counted by the kinds of tokens its maker bills. Nothing here logs prompts or answers.
 """
@@ -26,7 +30,7 @@ import copy
 import json
 import time
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from decimal import Decimal
 from typing import Any, Final
@@ -37,7 +41,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ac_platform.ai_spend import guard as spend_guard
 from ac_platform.call_data import provider as text_models
 from ac_platform.conversation_intelligence.admin_pricing import usage_inr
-from ac_platform.lead_desk.ai_replies import admin_settings, claude, closing, companies, levels
+from ac_platform.lead_desk.ai_replies import (
+    admin_settings,
+    claude,
+    closing,
+    companies,
+    from_calls,
+    levels,
+)
 from ac_platform.lead_desk.ai_replies.rules import After
 from ac_platform.lead_desk.ai_replies.service import (
     Completion,
@@ -65,6 +76,14 @@ SCHEMA: Final[dict[str, Any]] = {
         "agreed": {"type": "array", "items": {"type": "string"}},
     },
     "required": ["reply", "handoff", "reason"],
+}
+# Only where the company lets the AI remember what a customer said (``memory``).
+REMEMBERS: Final[dict[str, Any]] = {
+    **SCHEMA,
+    "properties": {
+        **SCHEMA["properties"],
+        "heard": {"type": "array", "items": {"type": "string"}},
+    },
 }
 # A request that got no answer may still be billed: its prompt, and a usual answer.
 UNANSWERED: Final[str] = "timeout"
@@ -144,6 +163,7 @@ class Bill:
     tokens_in: int = 0
     tokens_out: int = 0
     inr: Decimal = Decimal(0)
+    calls: bool = False  # words made from a call went along
 
     def add(self, tokens: Tokens) -> None:
         self.tokens_in += tokens.input
@@ -166,8 +186,14 @@ class Bill:
             input_tokens=self.tokens_in,
             output_tokens=self.tokens_out,
             cost_inr=self.inr,
-            usage_ref=admin_settings.ASKED + ";".join(self.asked) if self.asked else None,
+            usage_ref=self._ref(),
         )
+
+    def _ref(self) -> str | None:
+        mark = from_calls.MARK if self.calls else ""
+        if self.asked:
+            return f"{admin_settings.ASKED}{mark}{';'.join(self.asked)}"
+        return mark or None
 
     def lost(self) -> Completion | None:
         return self.completion("") if self.tokens_in or self.tokens_out else None
@@ -243,12 +269,29 @@ class ProviderModel:
         return companies.named("anthropic") and self.claude_client().ready
 
     async def _call(
-        self, bill: Bill, company: str, model: str, system: str, user: str, thinking: str = "low"
+        self,
+        bill: Bill,
+        company: str,
+        model: str,
+        system: str,
+        user: str,
+        thinking: str = "low",
+        *,
+        private: from_calls.Private = from_calls.NOTHING,
+        with_lines: bool = True,
+        remember: bool = False,
     ) -> str:
         """One call: its answer as text, its cost on the bill. ``ProviderFailure`` otherwise."""
         if not companies.named(company):
             # The last door before anybody's words leave: the privacy page names who reads them.
             raise text_models.ProviderFailure("company_not_on_privacy_page")
+        try:
+            whole = private.prompt(company, user, with_lines=with_lines)
+        except from_calls.NotForThem:
+            raise text_models.ProviderFailure("company_may_not_read_calls") from None
+        schema = REMEMBERS if remember else SCHEMA
+        made = private.sealed or whole != user
+        user = whole
         bill.company, bill.model = company, model
         try:
             if company == "anthropic":
@@ -258,7 +301,7 @@ class ProviderModel:
                         model=model,
                         system=system,
                         user=user,
-                        schema=SCHEMA,
+                        schema=schema,
                         thinking=thinking,
                     )
                 )
@@ -268,7 +311,7 @@ class ProviderModel:
                     model=model,
                     system=system,
                     user=user,
-                    schema=SCHEMA,
+                    schema=schema,
                 )
         except text_models.ProviderFailure as error:
             if error.usage:
@@ -281,16 +324,24 @@ class ProviderModel:
                 bill.add(Tokens(fresh=_at_most(system + user), output=USUAL_OUTPUT))
             raise
         self.rest.heard(company)
+        bill.calls = made
         bill.add(counted(company, answer.usage))
         return json.dumps(answer.value, ensure_ascii=False)
 
     async def complete(self, *, tenant_id: UUID, system: str, user: str) -> Completion:
         """Google alone, once."""
+        return await self._alone(system, user, from_calls.NOTHING, False)
+
+    async def _alone(
+        self, system: str, user: str, private: from_calls.Private, remember: bool
+    ) -> Completion:
         if self.provider != "gemini":
             raise ModelUnavailable("failed", "provider_unsupported")
         bill = Bill()
         try:
-            said = await self._call(bill, "gemini", self.model, system, user)
+            said = await self._call(
+                bill, "gemini", self.model, system, user, private=private, remember=remember
+            )
         except text_models.ProviderFailure as error:
             raise ModelUnavailable("failed", error.outcome, bill.lost()) from None
         return bill.completion(said)
@@ -339,23 +390,44 @@ class ProviderModel:
         self, ready: Prepared, *, system: str, user: str, check: Callable[[str], After]
     ) -> tuple[Completion, After]:
         """One checked draft from at most two calls."""
+        private, remember = ready.private, ready.card is not None
         if not self.two_levels:
-            done = await self.complete(tenant_id=ready.tenant_id, system=system, user=user)
+            done = await self._alone(system, user, private, remember)
             return done, check(done.text)
         bill = Bill()
 
+        def reads(pick: Pick) -> Pick:
+            """The one asked where words from a call stand in this chat: Google's for Claude's."""
+            if private.sealed and not from_calls.may_read(pick.company):
+                return self._other(pick.company)
+            return pick
+
         async def ask(pick: Pick, words: str) -> str:
             bill.asked.append(f"{pick.level}={pick.model}")
-            return await self._call(bill, pick.company, pick.model, system, words, pick.thinking)
+            return await self._call(
+                bill,
+                pick.company,
+                pick.model,
+                system,
+                words,
+                pick.thinking,
+                private=private,
+                # Who only stands in gets none: one slow minute would keep the chat there.
+                with_lines=pick.level != "other",
+                remember=remember,
+            )
 
         why = levels.hard(ready.turns, ready.last_in_text, again=self.may.again)
-        pick = self._choose(why is not None, system + user, bill)
+        whole = f"{system}{private.block()}{user}"
+        pick = reads(self._choose(why is not None, whole, bill))
         try:
             first = await ask(pick, user)
         except text_models.ProviderFailure as error:
             # The other company, once. A failure that cost nothing leaves its room to this one.
-            other = self._other(pick.company)
-            if bill.inr and not self._fits(other, system + user, bill):
+            other = reads(self._other(pick.company))
+            if other.company == pick.company:
+                raise ModelUnavailable("failed", error.outcome, bill.lost()) from None
+            if bill.inr and not self._fits(other, whole, bill):
                 raise ModelUnavailable("failed", error.outcome, bill.lost()) from None
             try:
                 said = await ask(other, user)
@@ -369,9 +441,11 @@ class ProviderModel:
         words = "\n\n".join(
             (user, AGAIN.format(why=" and ".join(checked.notes) or "breaks a rule", draft=first))
         )
-        wrote = (pick.company, pick.model)
-        pick = self._choose(True, system + words, bill)
-        if not self._fits(pick, system + words, bill):
+        wrote, whole = (pick.company, pick.model), f"{system}{private.block()}{words}"
+        if bill.calls:
+            private = replace(private, sealed=True)  # the draft itself is made from a call now
+        pick = reads(self._choose(True, whole, bill))
+        if not self._fits(pick, whole, bill):
             return bill.completion(first), checked
         try:
             second = await ask(pick, words)

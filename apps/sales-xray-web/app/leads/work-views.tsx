@@ -304,9 +304,12 @@ export function useWide(): boolean {
 /** The list, and on a wide screen the selected lead beside it. */
 export function WorkSplit({
   pane,
+  card = false,
   children,
 }: {
   pane: ReactNode;
+  /** No lead is open: the pane is the card of the one the list stands at. */
+  card?: boolean;
   children: ReactNode;
 }) {
   // The lead's pane ends just above the window's bottom wherever it sits: lower
@@ -362,7 +365,11 @@ export function WorkSplit({
     };
   }, [open]);
   return (
-    <div className={styles.split} data-pane={pane ? "" : undefined}>
+    <div
+      className={styles.split}
+      data-pane={pane ? "" : undefined}
+      data-beside-card={pane && card ? "" : undefined}
+    >
       <div className={styles.splitList}>
         {children}
         <ListEnd />

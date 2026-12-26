@@ -52,6 +52,7 @@ import { look } from "../ui/one/one";
 import desk from "./growth-desk.module.css";
 import styles from "./growth-phone.module.css";
 import { GrowthQuiet } from "./growth-quiet";
+import { PartBefore } from "./kept-read";
 import {
   attention,
   both,
@@ -918,6 +919,9 @@ function HourWave({
       </div>
       {rhythm.status === "ready" && rhythm.partial ? (
         <p>Only the day&apos;s latest calls are counted here.</p>
+      ) : null}
+      {rhythm.status === "ready" && rhythm.read ? (
+        <PartBefore read={rhythm.read} />
       ) : null}
     </section>
   );

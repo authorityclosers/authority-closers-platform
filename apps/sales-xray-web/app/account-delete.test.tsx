@@ -16,6 +16,7 @@ vi.mock("next/link", () => ({
 
 import { AccountSettings } from "./account-settings";
 import { UploadSessionProvider } from "./hooks/upload-session";
+import { keepData, keptNow } from "./shell/kept-data";
 import { WorkspaceAccessProvider } from "./workspace-access";
 
 (
@@ -149,6 +150,7 @@ it("says what is deleted, and deletes only once DELETE is typed", async () => {
     ...ready,
     closes_with_account: [{ id: "o1", name: "Solo Desk" }],
   };
+  keepData("me", "chats:list", { threads: [] });
   const assign = vi
     .spyOn(window.location, "assign")
     .mockImplementation(() => undefined);
@@ -192,6 +194,8 @@ it("says what is deleted, and deletes only once DELETE is typed", async () => {
     },
   ]);
   expect(assign).toHaveBeenCalledWith("/account-closed");
+  // What this device kept of theirs is gone before the page is.
+  expect(keptNow("me", "chats:list")).toBeNull();
 });
 
 it("asks for another owner first when the person's organisation has other members", async () => {

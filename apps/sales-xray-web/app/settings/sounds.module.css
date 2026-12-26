@@ -7,12 +7,6 @@
   min-width: 0;
 }
 
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
 /* The v1.90 Home card (sx-redesign): white, radius 22, a soft shadow. */
 .card {
   display: grid;
@@ -23,15 +17,6 @@
   background: var(--sx-surface);
   box-shadow: var(--sx-shadow-1);
   list-style: none;
-}
-
-/* The sound's name and whose it is, on one line under the title. */
-.rowSub {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  min-width: 0;
 }
 
 /* Chips carry a word, at 12 px or more. */
@@ -51,69 +36,6 @@
 .chip[data-tone="good"] {
   background: var(--lx-home-emerald-soft);
   color: var(--lx-home-emerald);
-}
-
-/* Sounds for everyone: a quiet outlined pill that says it opens a page. */
-/* The same button as Test all beside it, with where it leads. */
-.teamLink {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: var(--ds-control-md);
-  padding: 0 10px 0 14px;
-  border-radius: var(--ds-radius-md);
-  background: var(--sx-surface);
-  box-shadow: var(--ds-ring), var(--sx-shadow-1);
-  color: var(--sx-ink);
-  font-size: var(--sx-text-sm);
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.teamLink:hover {
-  background: var(--sx-fill-soft);
-}
-
-.teamLink:focus-visible {
-  outline: none;
-  box-shadow: var(--sx-focus-ring);
-}
-
-/* The phone note: a card sellers see, with a short heading. */
-.phoneNote {
-  display: grid;
-  gap: 4px;
-  padding: 14px 16px;
-  border-radius: var(--lx-radius-lg);
-  background:
-    linear-gradient(
-      color-mix(in oklab, var(--lx-warning) 10%, transparent),
-      color-mix(in oklab, var(--lx-warning) 10%, transparent)
-    ),
-    var(--sx-surface);
-  box-shadow: var(--sx-shadow-1);
-}
-
-.phoneNote strong {
-  color: var(--sx-ink);
-  font-size: var(--sx-text-sm);
-  font-weight: 700;
-}
-
-.phoneNote span {
-  color: var(--sx-ink-2);
-  font-size: var(--sx-text-sm);
-  line-height: var(--sx-leading-20);
-}
-
-/* The team page's main control, in its own card at the top. */
-.topCard {
-  display: grid;
-  gap: 10px;
-  padding: 14px 16px;
-  border-radius: var(--lx-radius-lg);
-  background: var(--sx-surface);
-  box-shadow: var(--sx-shadow-1);
 }
 
 /* Reset: quiet words, never the main action. */
@@ -185,38 +107,6 @@ button.row:focus-visible,
 .toggle:focus-visible {
   outline: 2px solid var(--sx-accent);
   outline-offset: -2px;
-}
-
-.rowText {
-  display: grid;
-  flex: 1;
-  gap: 2px;
-  min-width: 0;
-}
-
-.rowText strong {
-  font-size: var(--sx-text-md);
-  font-weight: 650;
-  overflow-wrap: anywhere;
-}
-
-/* The sound's name: 13 px floor on rows. */
-.rowText small {
-  color: var(--sx-muted);
-  font-size: var(--sx-text-sm);
-}
-
-.chevron {
-  flex: none;
-  color: var(--sx-muted);
-}
-
-.bone {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 56px;
-  padding: 6px 14px;
 }
 
 .note {
@@ -363,46 +253,6 @@ button.row:focus-visible,
   gap: 8px;
 }
 
-/* The owner's page: label, dropdown, ▶ on one line; stacked on a phone. */
-.teamRow {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) minmax(0, 240px) auto;
-  align-items: center;
-  gap: 12px;
-  min-height: 56px;
-  padding: 6px 14px;
-}
-
-.teamLabel {
-  font-size: var(--sx-text-md);
-  font-weight: 650;
-  overflow-wrap: anywhere;
-}
-
-.teamPick {
-  min-width: 0;
-}
-
-.switchRow {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.switchRow > span {
-  display: grid;
-  gap: 2px;
-}
-
-.switchRow strong {
-  font-size: var(--sx-text-md);
-}
-
-.switchRow small {
-  color: var(--sx-ink-2);
-  font-size: var(--sx-text-sm);
-}
-
 .toggle {
   position: relative;
   flex: none;
@@ -448,23 +298,7 @@ button.row:focus-visible,
   }
 }
 
-/* Laptop: one column about 700 px wide, so a chip sits near its label. */
-@media (min-width: 900px) {
-  .page {
-    max-width: 720px;
-  }
-}
-
 /* Phones only: the dropdown goes under the label (a tablet keeps one line). */
-@media (max-width: 599px) {
-  .teamRow {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-  }
-
-  .teamPick {
-    grid-column: 2 / 3;
-  }
-}
 
 @media (prefers-reduced-motion: reduce) {
   .wave {

@@ -248,18 +248,13 @@
 
 /* ---------- Empty and hint states ---------- */
 
-.listEmpty,
-.pickHint {
+.listEmpty {
   display: grid;
   justify-items: center;
   align-content: center;
   gap: 6px;
   padding: 32px 20px;
   text-align: center;
-}
-
-.pickHint {
-  flex: 1;
 }
 
 .emptyMark {
@@ -895,12 +890,12 @@
 @media (min-width: 1200px) {
   .root[data-panel="open"] {
     grid-template-columns:
-      clamp(256px, 32%, 340px) minmax(0, 1fr)
-      clamp(248px, 30%, 320px);
+      clamp(256px, 26%, 380px) minmax(0, 1fr)
+      clamp(248px, 27%, 380px);
   }
 }
 
-/* 900-1199 px: the lead takes the list's place; Back brings the list again. */
+/* 900-1199 px: who this is takes the list's place; Back brings it again. */
 @media (min-width: 900px) and (max-width: 1199.98px) {
   .root[data-panel="open"] {
     grid-template-columns: minmax(0, 1fr) minmax(280px, 320px);
@@ -1764,26 +1759,6 @@
   }
 }
 
-/* Computers: the list keeps its pane beside the open chat; same rows. */
-@media (min-width: 900px) {
-  .listBody > li + li .row {
-    position: relative;
-  }
-
-  .listBody > li + li .row::before {
-    position: absolute;
-    top: 0;
-    right: 10px;
-    left: 62px;
-    border-top: 1px solid var(--sx-hairline);
-    content: "";
-  }
-
-  .listBody .row {
-    padding: 12px 10px;
-  }
-}
-
 /* List, chat and lead side by side on a small computer: the face already
    carries the app's mark, so its name gives its room to the seller and the
    wait, and a message may use most of the chat's width. */
@@ -1800,60 +1775,6 @@
 
   .root[data-panel="open"] .messages {
     padding-inline: 12px;
-  }
-}
-
-/* Computers with no chat open: the list alone in the page's room, two calm
-   lines a chat. Whose lead it is, how long they have waited and the time stand
-   in columns at the right, so twice as many chats fit a screen. A chat opens
-   beside it as before. */
-@media (min-width: 900px) {
-  .root[data-open="list"] {
-    grid-template-columns: minmax(0, 1fr);
-    max-width: 1280px;
-    border: 0;
-    background: transparent;
-    box-shadow: none;
-  }
-
-  .root[data-open="list"] .threadPane {
-    display: none;
-  }
-
-  .root[data-open="list"] .listPane {
-    border-right: 0;
-    background: transparent;
-  }
-
-  .root[data-open="list"] .listBody {
-    flex: 0 1 auto;
-    margin: 0 0 8px;
-    padding: 4px 0;
-    border-radius: var(--lx-radius-lg);
-    background: var(--sx-surface);
-    box-shadow: var(--sx-shadow-1);
-  }
-
-  .root[data-open="list"] .listBody .row {
-    align-items: center;
-    min-height: 72px;
-    padding: 12px 20px;
-    border-radius: 0;
-  }
-
-  .root[data-open="list"] .listBody > li + li .row::before {
-    right: 20px;
-    left: 72px;
-  }
-
-  .root[data-open="list"] .rowSkeleton > * {
-    min-height: 72px;
-  }
-
-  .root[data-open="list"] .listEmpty {
-    border-radius: var(--lx-radius-lg);
-    background: var(--sx-surface);
-    box-shadow: var(--sx-shadow-1);
   }
 }
 
@@ -2689,22 +2610,6 @@
   border-radius: 50%;
 }
 
-@media (min-width: 900px) {
-  .listBody > li + li .row::before,
-  .root[data-open="list"] .listBody > li + li .row::before {
-    right: 16px;
-    left: 80px;
-  }
-
-  .root[data-open="thread"] .listBody {
-    padding: 0 0 8px;
-  }
-
-  .root[data-open="thread"] .listBody .row {
-    border-radius: 0;
-  }
-}
-
 @media (max-width: 899.98px) {
   .headCall {
     display: grid;
@@ -2740,5 +2645,181 @@
   93%,
   100% {
     transform: translateX(0);
+  }
+}
+
+/* ---------- A computer (26 Dec 2026) ----------
+   Three columns on the page's own ground, no box round them: the people, the
+   chat, who this is. The list stays while you work; with no chat open the one
+   who has waited longest stands beside it (desk-next.tsx). A phone reads none
+   of this. */
+.group h2 {
+  margin: 0;
+}
+
+@media (min-width: 900px) {
+  .root {
+    grid-template-columns: clamp(292px, 30%, 380px) minmax(0, 1fr);
+    column-gap: clamp(16px, 2vw, 32px);
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .listPane,
+  .threadPane,
+  .panelPane {
+    border: 0;
+    background: transparent;
+  }
+
+  .listBody {
+    padding: 0 0 12px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--sx-fill-strong) transparent;
+  }
+
+  .listBody > .group {
+    padding: 18px 12px 6px;
+    font-size: var(--sx-text-sm);
+    line-height: var(--sx-leading-20);
+  }
+
+  .listBody > .group:first-child {
+    padding-top: 6px;
+  }
+
+  .group h2 {
+    color: var(--sx-ink-3);
+    font-size: var(--sx-text-sm);
+    font-weight: 700;
+    line-height: var(--sx-leading-20);
+  }
+
+  .group[data-group="waits"] h2 {
+    color: var(--sx-tone-action);
+  }
+
+  .group[data-group="ai"] h2 {
+    color: var(--sx-tone-good);
+  }
+
+  .root .listBody .row,
+  .root[data-open="list"] .listBody .row {
+    grid-template-columns: 48px minmax(0, 1fr);
+    min-height: 68px;
+    padding: 8px 12px;
+    border-radius: 20px;
+  }
+
+  .root .rowSkeleton > *,
+  .root[data-open="list"] .rowSkeleton > * {
+    min-height: 68px;
+  }
+
+  .row:hover:not(:disabled) {
+    background: var(--sx-fill-soft);
+  }
+
+  .row[data-active],
+  .row[data-active]:hover {
+    background: var(--sx-tile-fill);
+    box-shadow: var(--sx-tile-depth);
+  }
+
+  .row[data-active]:focus-visible {
+    box-shadow: var(--sx-focus-ring);
+  }
+
+  .row .waited,
+  .row[data-unread] .rowTop .waited {
+    color: var(--sx-tone-action);
+    font-size: var(--sx-text-sm);
+    font-weight: 750;
+  }
+
+  /* The heading over the rows says it; only a special word stands here. */
+  .row .wait:has(> span[aria-hidden]:empty) {
+    position: absolute;
+  }
+
+  .threadHead {
+    min-height: 56px;
+    padding: 0 0 12px;
+    border-bottom: 0;
+    background: transparent;
+  }
+
+  .threadTitle strong {
+    overflow: visible;
+    font-size: var(--sx-text-2xl);
+    font-weight: 750;
+    line-height: var(--sx-leading-36);
+    letter-spacing: -0.03em;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .headCall,
+  .headAction {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: var(--sx-radius-pill);
+    background: var(--sx-tile-fill);
+    box-shadow: var(--sx-tile-depth);
+    color: var(--sx-ink);
+    font-size: var(--sx-text-sm);
+    font-weight: 700;
+    text-decoration: none;
+  }
+
+  .headCall::after {
+    content: "Call";
+  }
+
+  .headCall:hover,
+  .headAction:hover {
+    background: var(--sx-fill-strong);
+  }
+
+  .headCall:focus-visible {
+    outline: 2px solid transparent;
+    box-shadow: var(--sx-focus-ring);
+  }
+
+  .headAction[aria-pressed="true"] {
+    background: var(--sx-tile-fill);
+    color: var(--sx-tone-good);
+  }
+
+  .messages {
+    padding: 4px 4px 16px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--sx-fill-strong) transparent;
+  }
+}
+
+/* The people take less of a wide screen: the chat has the most of it. */
+@media (min-width: 1600px) {
+  .root {
+    grid-template-columns: 380px minmax(0, 1fr);
+  }
+}
+
+/* No chat yet: the one thing to do stands in the middle, no empty side. */
+@media (min-width: 900px) {
+  .root[data-none] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .root[data-none] .threadPane {
+    display: none;
   }
 }

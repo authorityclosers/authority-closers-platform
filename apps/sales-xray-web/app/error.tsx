@@ -2,13 +2,19 @@
 
 import { PhoneCall, PhoneOff } from "lucide-react";
 
+import { useEffect } from "react";
+
 import styles from "./error-page.module.css";
-import { tryScreenAgain } from "./try-screen-again";
+import { forgetDevice } from "./shell/forget-device";
+import { filesReplaced, tryScreenAgain } from "./try-screen-again";
 
 /**
  * A screen that failed to render (owner, live bench, 11 Dec 2026: "more fun
  * and playful"): a dropped call, wobbling, its signal fading out; calm words
  * and one big "Ring again". The app's tabs stay around it: the way home.
+ *
+ * What it opened with may be what broke it: the answers this device keeps are
+ * let go at once, so the next try, a reload and the next start read afresh.
  */
 export default function ScreenError({
   error,
@@ -17,6 +23,9 @@ export default function ScreenError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  useEffect(() => {
+    if (!filesReplaced(error)) void forgetDevice();
+  }, [error]);
   return (
     <div className={styles.wrap} data-screen-failed="">
       <section className={`${styles.card} ${styles.dropped}`} role="alert">

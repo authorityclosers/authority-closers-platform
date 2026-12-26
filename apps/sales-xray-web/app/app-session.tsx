@@ -55,6 +55,8 @@ const SHELL_ROUTES = new Set([
   // An owner alert's list and the day's summary (competitor teardown 19 and
   // 20, 1 Nov 2026); without them they stayed a skeleton, as Performance did.
   "/leads/alerts",
+  // Money to collect: who still has to pay (26 Dec 2026).
+  "/leads/money",
   "/leads/summary",
   // Chats: WhatsApp, Messenger and Instagram in one inbox (owner, 20 Oct 2026).
   "/chats",
@@ -64,6 +66,9 @@ const SHELL_ROUTES = new Set([
   "/reports",
   // Revenue leakage, for people who see the team (owner, 23 Dec 2026).
   "/reports/leakage",
+  // Meta and Google side by side, and whether they hear us (26 Dec 2026).
+  "/reports/campaigns",
+  "/reports/campaigns/tracking",
   // Performance: each seller's calls, talk time and breaks (Leads section 6;
   // without it the page never got its workspace and stayed a skeleton).
   "/performance",

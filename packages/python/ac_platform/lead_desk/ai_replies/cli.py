@@ -41,6 +41,7 @@ from ac_platform.lead_desk.ai_replies import (
     admin_settings,
     changed,
     claude_key,
+    memory_store,
     registry,
     service,
 )
@@ -304,6 +305,7 @@ async def _answer(
             # A person has it by now: the answer came too late, only its cost is kept.
             if ready is not None:
                 service.costs(row, ready, result, now=now)
+                await _remember(db, row, ready, result, now=now)
             return {"reply": str(reply_id), "mode": mode, "outcome": row.outcome}
         if ready is not None and await _changed(db, row, ready, now=now):
             service.costs(row, ready, result, now=now)
@@ -317,11 +319,28 @@ async def _answer(
             lead = await db.get(Lead, row.lead_id, with_for_update=True)
             if lead is not None:
                 await service.record_stop(service.system_desk(db, lead, now), lead, row.channel)
+        if ready is not None:
+            await _remember(db, row, ready, result, now=now)
         # A suggestion (or a try) is final here; an automatic reply waits for the API to
         # send it or to alert the seller.
         if mode != "auto" or result.outcome in ("failed", "opted_out", "paused"):
             row.settled_at = now
     return {"reply": str(reply_id), "mode": mode, "outcome": result.outcome}
+
+
+async def _remember(
+    db: AsyncSession,
+    row: LeadAiReply,
+    ready: service.Prepared,
+    result: service.Outcome,
+    *,
+    now: datetime,
+) -> None:
+    """What this turn told about the lead, for the next one. The reply's row is held already,
+    then the lead's, as everywhere."""
+    lead = await db.get(Lead, row.lead_id) if result.heard and row.lead_id is not None else None
+    if lead is not None:
+        await memory_store.keep(db, lead, result.heard, ready.turns, now=now)
 
 
 async def _changed(

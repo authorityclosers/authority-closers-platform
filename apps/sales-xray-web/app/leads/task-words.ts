@@ -14,6 +14,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { indiaToday } from "../dashboard/home-day";
 import { displayName } from "../display-name";
 import type { TaskBucket, TaskKind, TaskView } from "./leads-client";
 
@@ -30,6 +31,10 @@ export const TASK_KINDS: { key: TaskKind; label: string; icon: LucideIcon }[] =
 export function kindOf(kind: TaskKind) {
   return TASK_KINDS.find((item) => item.key === kind) ?? TASK_KINDS[5];
 }
+
+/** What Tasks keeps its lists under: an India day's own, so yesterday's are
+ *  never drawn as today's. */
+export const keptTasks = (now = new Date()) => `tasks:${indiaToday(now)}`;
 
 export const BUCKETS: { key: TaskBucket; label: string }[] = [
   { key: "overdue", label: "Overdue" },

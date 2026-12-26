@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import {
   Suspense,
@@ -21,6 +22,7 @@ import { useBrainOn } from "../../ask-dipak/brain-on";
 import { useWorkspaceAccess } from "../../workspace-access";
 import { OLDER_CHANGED } from "./older/older-client";
 import { can } from "../../organisation/roles";
+import { callIdFromPath } from "../../analysis-routes";
 import { plainPath } from "../../plain-path";
 import { useScreenHeld } from "../screen-transition";
 import { ReviewRailLink } from "../../review/review-badge";
@@ -37,6 +39,11 @@ import { CalmRail, type CalmRailProps } from "./calm-rail";
 import { HOVER_MEDIA, hoverCapable, hoverIntent } from "./rail-hover";
 import { recentKind, recordRecent, saidIn, useRecents } from "./recents";
 import styles from "./calm-shell.module.css";
+
+const CallsBeside = dynamic(
+  () => import("../../report-library/calls-beside").then((m) => m.CallsBeside),
+  { ssr: false },
+);
 
 export type CalmSidebarProps = Omit<
   CalmRailProps,
@@ -143,6 +150,9 @@ function Sidebar({
   const peeked = canHover && peek && peek !== listed ? peek : null;
   const shown = peeked ?? listed;
   const recents = useRecents();
+  // A report keeps the list it came from beside it; resting on
+  // another area in the rail still shows that area's pages.
+  const call = callIdFromPath(pathname ?? "");
   useRecordVisit(pathname, search);
   const hover = (key: CalmAreaKey) => ({
     onPointerEnter: (event: PointerEvent<HTMLElement>) => {
@@ -239,6 +249,11 @@ function Sidebar({
             : calmPanel(shown, viewer, options)
         }
         recents={homeish ? recents : null}
+        list={
+          call && shown === "calls"
+            ? (pages) => <CallsBeside id={call} pages={pages} />
+            : null
+        }
         peek={peeked}
         onPointerEnter={(event) => {
           if (peeked && hoverCapable(event.pointerType, canHover))

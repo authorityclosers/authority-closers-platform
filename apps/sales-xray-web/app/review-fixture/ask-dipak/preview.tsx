@@ -25,6 +25,7 @@ import { PROGRESS_PATH, loadProgress } from "../../ask-dipak/progress";
 import { WorkspaceAccessContext } from "../../workspace-access";
 import { sampleBrain } from "./sample-brain";
 import { sampleChats } from "./sample-chats";
+import { samplePractice } from "./sample-practice";
 
 const SELLER = "00000000-0000-4000-8000-000000000002";
 const TENANT = "00000000-0000-4000-8000-000000000004";
@@ -103,6 +104,12 @@ function install() {
       await new Promise((done) => setTimeout(done, 250));
       return json(sampleBrain(path, init, url.split("?")[1]));
     }
+    const practice = samplePractice(
+      path,
+      init,
+      new URLSearchParams(window.location.search),
+    );
+    if (practice !== undefined) return json(practice);
     if (path.startsWith(`${COACH}/conversations`)) {
       const chat = new URLSearchParams(window.location.search).get("chat");
       if (chat === "1") return real(input, init);
@@ -184,7 +191,8 @@ function install() {
 
 export function AskDipakFixture({ pick }: { pick: string | null }) {
   useState(install);
-  const mentor = useSearchParams().get("mentor");
+  const params = useSearchParams();
+  const mentor = params.get("mentor");
   return (
     <WorkspaceAccessContext.Provider
       value={{
@@ -196,7 +204,8 @@ export function AskDipakFixture({ pick }: { pick: string | null }) {
             tenant_id: TENANT,
             kind: "organisation",
             name: "Fictional workspace",
-            role: "member",
+            // &role=owner shows what an owner sees.
+            role: params.get("role") === "owner" ? "owner" : "member",
             sales_xray_enabled: true,
           },
         ],

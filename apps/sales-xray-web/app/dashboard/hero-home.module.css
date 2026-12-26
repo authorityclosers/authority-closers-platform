@@ -29,6 +29,13 @@
   min-width: 0;
 }
 
+/* What else a new company can set up, under its first steps. */
+.begin {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
 .panel {
   min-width: 0;
 }
@@ -192,6 +199,21 @@
 
 .day [data-tone="late"] dd {
   color: var(--sx-tone-action);
+}
+
+/* One person alone: the day beside its name, on any screen. */
+.team[data-alone]:not([data-open]) .plate {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.team[data-alone] .day {
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  margin: 0;
+  text-align: end;
 }
 
 .people {

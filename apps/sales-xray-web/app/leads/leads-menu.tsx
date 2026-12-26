@@ -7,6 +7,7 @@
  */
 
 import {
+  Banknote,
   Download,
   Archive,
   ChartNoAxesCombined,
@@ -67,7 +68,7 @@ export function LeadsMenu({
   items: LeadsMenuItem[];
 }) {
   // Outreach (v1.95): every message sent to leads, by whom. Sellers see
-  // their own; finance has no leads, so no row.
+  // their own; finance has no leads, so no row. Money to collect is the same.
   const canHere = useCanHere();
   const outreach =
     canHere("leads.work") !== false || canHere("team.view") !== false;
@@ -84,8 +85,10 @@ export function LeadsMenu({
           const rows = group.keys.flatMap((key) =>
             items.filter((item) => item.key === key),
           );
-          if (!rows.length && !(group.label === "Manage leads" && outreach))
-            return null;
+          const more =
+            outreach &&
+            (group.label === "Manage leads" || group.label === "Your work");
+          if (!rows.length && !more) return null;
           return (
             <section key={group.label} aria-label={group.label}>
               <h3 className={styles.label}>{group.label}</h3>
@@ -108,6 +111,15 @@ export function LeadsMenu({
                     onClick={item.onPick}
                   />
                 ))}
+                {group.label === "Your work" && outreach ? (
+                  <ActionRow
+                    icon={<Banknote size={20} />}
+                    title="Money to collect"
+                    note="Who has to pay, and a kind reminder"
+                    href="/leads/money"
+                    onClick={onClose}
+                  />
+                ) : null}
               </ActionList>
             </section>
           );

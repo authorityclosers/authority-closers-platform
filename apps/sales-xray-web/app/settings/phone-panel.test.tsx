@@ -6,6 +6,7 @@ import { PHONE_SETUP_PANEL_ATTRIBUTE } from "../capture-setup/capture-setup-rule
 import { buzz } from "../leads/native-phone";
 import { resetBackCloseForTests } from "../ui/back-close";
 import { PhoneSetupPanel, VibrationPanel } from "./phone-panel";
+import { RowsOnDesk } from "./phone-rows";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -69,7 +70,9 @@ async function settle() {
 
 const buttons = (label: string) =>
   [...host.querySelectorAll("button")].filter(
-    (item) => item.textContent?.trim() === label,
+    (item) =>
+      item.textContent?.trim() === label ||
+      (label === "Fix" && item.textContent?.endsWith("Fix")),
   );
 
 beforeEach(() => {
@@ -102,14 +105,19 @@ it("shows what the phone still needs, each line one tap from its fix", async () 
       ? { available: false, enabled: false }
       : setup,
   );
-  await act(async () => root.render(<PhoneSetupPanel />));
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <PhoneSetupPanel />
+      </RowsOnDesk>,
+    ),
+  );
   await settle();
   expect(host.textContent).toContain("5 of 9 done");
-  // Only what is left is listed; what is done is one line under it.
-  const lines = [...host.querySelectorAll('ul[aria-label="Still to do"] li')];
-  expect(lines).toHaveLength(4);
+  // The way through, the four that are left, and what is done as one row.
+  expect(host.querySelectorAll("li")).toHaveLength(6);
   expect(host.textContent).toContain(
-    "Done: Calls and call history, Call recordings, Notifications",
+    "DoneCalls and call history, Call recordings, Notifications",
   );
   // The recorder and battery have a Fix; the folder and the test call tick
   // by themselves.
@@ -130,7 +138,13 @@ it("holds Finish setting up while it offers Set up this phone, and only then (te
       ? { available: true, enabled: true }
       : { ...setup, checks },
   );
-  await act(async () => root.render(<PhoneSetupPanel />));
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <PhoneSetupPanel />
+      </RowsOnDesk>,
+    ),
+  );
   await settle();
   expect(buttons("Set up this phone")).toHaveLength(1);
   expect(marked()).toBe(true);
@@ -138,13 +152,25 @@ it("holds Finish setting up while it offers Set up this phone, and only then (te
   checks = Object.fromEntries(
     Object.keys(CHECKS).map((key) => [key, true]),
   ) as typeof CHECKS;
-  await act(async () => root.render(<PhoneSetupPanel key="again" />));
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <PhoneSetupPanel key="again" />
+      </RowsOnDesk>,
+    ),
+  );
   await settle();
   expect(buttons("Set up this phone")).toHaveLength(0);
   expect(marked()).toBe(false);
   // Leaving the page lets it go.
   checks = CHECKS;
-  await act(async () => root.render(<PhoneSetupPanel key="third" />));
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <PhoneSetupPanel key="third" />
+      </RowsOnDesk>,
+    ),
+  );
   await settle();
   expect(marked()).toBe(true);
   await act(async () => root.render(<></>));
@@ -166,13 +192,25 @@ it("lists a picked recordings folder as done, as the count does", async () => {
           folderPicked: true,
         },
   );
-  await act(async () => root.render(<PhoneSetupPanel />));
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <PhoneSetupPanel />
+      </RowsOnDesk>,
+    ),
+  );
   await settle();
   expect(host.textContent).toContain("6 of 9 done");
-  const lines = [...host.querySelectorAll('ul[aria-label="Still to do"] li')];
-  expect(
-    lines.map((line) => line.querySelector("strong")?.textContent),
-  ).toEqual(["Call recorder on", "Battery unrestricted", "Test call recorded"]);
+  const lines = [...host.querySelectorAll("li")].map(
+    (line) => line.textContent,
+  );
+  expect(lines).toHaveLength(5);
+  for (const [at, name] of [
+    "Call recorder on",
+    "Battery unrestricted",
+    "Test call recorded",
+  ].entries())
+    expect(lines[at + 1]).toContain(name);
   expect(host.textContent).toContain(
     "Call recordings, Notifications, Recordings folder found",
   );
@@ -187,7 +225,13 @@ it("opens the one setup panel for everything still to do from one button", async
           checks: { ...CHECKS, notifications: false },
         },
   );
-  await act(async () => root.render(<PhoneSetupPanel />));
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <PhoneSetupPanel />
+      </RowsOnDesk>,
+    ),
+  );
   await settle();
   const asked = opened();
   await act(async () => buttons("Set up this phone")[0].click());

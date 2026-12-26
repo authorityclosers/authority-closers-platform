@@ -8,6 +8,7 @@ import {
 } from "react";
 import { AudioLines, CircleHelp, PhoneOff, RefreshCwOff } from "lucide-react";
 
+import { useLastAnswer } from "../shell/last-answer";
 import { useOnPhone } from "../ui/desk";
 import { look, PlateRow } from "../ui/one/one";
 import { everyWhileSeen } from "../ui/while-seen";
@@ -216,7 +217,11 @@ function OwnCoverage({ visual }: { visual: boolean }) {
   const copy = COVERAGE_COPY[language];
   const phone = useOnPhone();
   // Undefined until the first answer; null when the counts can't be had.
-  const [value, setValue] = useState<CaptureCoverage | null>();
+  const [read, setValue] = useState<CaptureCoverage | null>();
+  const { last, keep } = useLastAnswer<CaptureCoverage>("growth:recordings");
+  // The last ones stand until the new ones answer; if those can't be had, it
+  // says so.
+  const value = read === undefined ? (last ?? undefined) : read;
   useEffect(() => {
     const controller = new AbortController();
     const read = async () => {
@@ -230,8 +235,9 @@ function OwnCoverage({ visual }: { visual: boolean }) {
           ? parseCaptureCoverage(await response.json())
           : null;
         // Counts already shown stay when reading them again fails.
-        if (!controller.signal.aborted)
-          setValue((shown) => data ?? shown ?? null);
+        if (controller.signal.aborted) return;
+        if (data) keep(data);
+        setValue((shown) => data ?? shown ?? null);
       } catch {
         if (!controller.signal.aborted) setValue((shown) => shown ?? null);
       }
@@ -242,7 +248,7 @@ function OwnCoverage({ visual }: { visual: boolean }) {
       controller.abort();
       stop();
     };
-  }, []);
+  }, [keep]);
   // Someone who makes no calls has no recordings to look for: no card.
   if (value && nothing(value)) return null;
   if (value && visual && phone && noneFound(value))

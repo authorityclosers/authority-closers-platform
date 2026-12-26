@@ -298,6 +298,7 @@ The screen headings describe where the control is defined. Shared controls repor
 | `shell_workspace_switcher_switch_account_menu`     | `open`, `close`                     | —                                                                  |
 | `ui_call_lens_capsule`                             | `tap`                               | —                                                                  |
 | `ui_didnt_load_try_again`                          | `tap`                               | —                                                                  |
+| `ui_from_before_try_again`                         | `tap`                               | —                                                                  |
 | `ui_metric_card_link_open`                         | `tap`                               | —                                                                  |
 | `ui_operational_panel`                             | `tap`                               | —                                                                  |
 | `ui_picker_close`                                  | `tap`                               | —                                                                  |

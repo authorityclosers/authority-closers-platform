@@ -23,10 +23,19 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { CALLS_PATH } from "../analysis-routes";
 import { readCallSummary, type CallSummary } from "../dashboard/dashboard-data";
+import { KEPT_RESULTS } from "./kept-results";
+import { isPerformance } from "../performance/is-performance";
+import { useLastAnswer } from "../shell/last-answer";
 import {
   OVERDUE_HREF,
   type useOverdue,
@@ -45,8 +54,11 @@ import {
 import { waCall, type SlaReport } from "../leads/whatsapp-client";
 import { dismissNotice, notify } from "../notice-center";
 import { useDesk } from "../ui/desk";
+import { DidntLoad } from "../ui/didnt-load";
+import { whenWords } from "../ui/from-before";
 import { Skeleton } from "../ui/kit";
-import { LeakageCard, LeakageRow } from "./leakage-card";
+import { CampaignsRow } from "./campaigns-row";
+import { LeakageCard, LeakageRow, type LeakageBefore } from "./leakage-card";
 import { readReport, reportReadMessage, reportStatus } from "./report-read";
 import styles from "./reports.module.css";
 
@@ -72,6 +84,11 @@ type ReportKey = keyof ReportsValues;
 type ReportFailure = { message: string; status: number | null };
 export type ReportsData = ReportsValues & {
   errors?: Partial<Record<ReportKey, ReportFailure>>;
+  /** From when each one is whose new read failed, and which stands as it was. */
+  before?: Partial<Record<ReportKey | "overdue", number>>;
+  /** Reads those again; `trying` while it does. */
+  again?: () => void;
+  trying?: boolean;
   /** The late follow-ups as the list they open counts them
    *  (dashboard/overdue.ts): the team's, or a seller's own. Null when that
    *  count didn't come: no number then, never another one in its place. */
@@ -93,6 +110,8 @@ export type Standout = {
   /** What it counts, read straight after the figure. */
   words: string;
   href: string;
+  /** From when it is, once its new read failed. */
+  before?: number;
 };
 
 const fact = (
@@ -114,6 +133,15 @@ const MY_OVERDUE_HREF = "/leads?tab=all&due=late";
 
 /** The last 7 days on Growth, where these figures stand with the rest. */
 const WEEK_HREF = "/growth?period=7";
+
+/** The report each fact is read from. */
+const FACT_FROM: Record<string, ReportKey | "overdue"> = {
+  overdue: "overdue",
+  late: "sla",
+  connect: "performance",
+  lost: "pipeline",
+  attention: "calls",
+};
 
 /**
  * What stands out, most urgent first, at most three, from facts the server
@@ -184,7 +212,10 @@ export function standouts(data: ReportsData, manager = true): Standout[] {
         `${CALLS_PATH}?tab=review`,
       ),
     );
-  return out.slice(0, 3);
+  return out.slice(0, 3).map((item) => {
+    const before = data.before?.[FACT_FROM[item.key]!];
+    return before === undefined ? item : { ...item, before };
+  });
 }
 
 function callsLine(calls: Loaded<CallSummary>) {
@@ -252,6 +283,8 @@ type Card = {
   title: string;
   /** Its live figures; undefined while they load, null where it has none. */
   line: string | null | undefined;
+  /** From when they are, once their new read failed. */
+  before?: number;
   href: string;
   team?: boolean;
 };
@@ -265,6 +298,7 @@ function cards(data: ReportsData): Card[] {
       tone: "teal",
       title: "Call reports",
       line: data.errors?.calls?.message ?? callsLine(data.calls),
+      before: data.before?.calls,
       href: CALLS_PATH,
     },
     {
@@ -285,6 +319,7 @@ function cards(data: ReportsData): Card[] {
       tone: "blue",
       title: "Analytics",
       line: data.errors?.pipeline?.message ?? pipelineLine(data.pipeline),
+      before: data.before?.pipeline,
       href: "/leads?tab=numbers",
     },
     {
@@ -294,6 +329,7 @@ function cards(data: ReportsData): Card[] {
       tone: "green",
       title: "How sales are going",
       line: data.errors?.performance?.message ?? salesLine(data.performance),
+      before: data.before?.performance,
       href: WEEK_HREF,
       team: true,
     },
@@ -304,6 +340,7 @@ function cards(data: ReportsData): Card[] {
       tone: "amber",
       title: "First response",
       line: data.errors?.sla?.message ?? firstResponseLine(data.sla),
+      before: data.before?.sla,
       href: "/dashboard",
       team: true,
     },
@@ -325,6 +362,7 @@ function cards(data: ReportsData): Card[] {
       tone: "slate",
       title: "Sellers",
       line: sellersLine(data.performance),
+      before: data.before?.performance,
       href: TEAM_ROLES_HREF,
       team: true,
     },
@@ -409,8 +447,65 @@ export function useReportsData(
     data: {},
   });
   const [version, setVersion] = useState(0);
+  // Whose last read failed; a new try clears it only by its own answer.
+  const [failing, setFailing] = useState<readonly ReportKey[]>([]);
   const retry = useCallback(() => setVersion((value) => value + 1), []);
-  const data = currentReports(loaded, manager, version);
+  const read = currentReports(loaded, manager, version);
+  // Each report's last answer stands until its new one lands, and stays when
+  // that read fails.
+  const calls = useLastAnswer<ReportsValues["calls"]>(KEPT_RESULTS.calls);
+  const pipeline = useLastAnswer<ReportsValues["pipeline"]>(
+    KEPT_RESULTS.pipeline,
+  );
+  const performance = useLastAnswer<ReportsValues["performance"]>(
+    manager ? KEPT_RESULTS.performance : null,
+    isPerformance,
+  );
+  const sla = useLastAnswer<ReportsValues["sla"]>(
+    manager ? KEPT_RESULTS.sla : null,
+  );
+  const last = {
+    calls: calls.last,
+    pipeline: pipeline.last,
+    performance: performance.last,
+    sla: sla.last,
+  };
+  const since = {
+    calls: calls.at,
+    pipeline: pipeline.at,
+    performance: performance.at,
+    sla: sla.at,
+  };
+  const refused = Object.entries(read.errors ?? {})
+    .filter(([, error]) => [401, 403, 404].includes(error?.status ?? 0))
+    .map(([key]) => key);
+  const data: ReportsData = { ...read };
+  for (const key of Object.keys(last) as ReportKey[]) {
+    if (read[key] || last[key] === null || refused.includes(key)) continue;
+    Object.assign(data, { [key]: last[key] });
+    if (failing.includes(key) && since[key] !== null)
+      data.before = { ...data.before, [key]: since[key] };
+    if (read.errors?.[key]) {
+      data.errors = { ...data.errors };
+      delete data.errors[key];
+    }
+  }
+  const keep = {
+    calls: calls.keep,
+    pipeline: pipeline.keep,
+    performance: performance.keep,
+    sla: sla.keep,
+  };
+  const drop = {
+    calls: calls.refused,
+    pipeline: pipeline.refused,
+    performance: performance.refused,
+    sla: sla.refused,
+  };
+  const store = useRef({ keep, drop });
+  useEffect(() => {
+    store.current = { keep, drop };
+  });
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
@@ -422,6 +517,10 @@ export function useReportsData(
       readReport(read, signal, wait).then(
         (value) => {
           if (signal.aborted) return;
+          (store.current.keep[key] as (value: ReportsValues[K]) => void)(value);
+          setFailing((now) =>
+            now.includes(key) ? now.filter((one) => one !== key) : now,
+          );
           setLoaded((now) => {
             const data = currentReports(now, manager, version);
             const errors = { ...data.errors };
@@ -435,6 +534,8 @@ export function useReportsData(
         },
         (error: unknown) => {
           if (signal.aborted) return;
+          store.current.drop[key](error);
+          setFailing((now) => (now.includes(key) ? now : [...now, key]));
           setLoaded((now) => {
             const data = currentReports(now, manager, version);
             return {
@@ -465,10 +566,17 @@ export function useReportsData(
     }
     return () => controller.abort();
   }, [manager, version, readers]);
+  const older = data.before !== undefined;
+  if (older) {
+    data.again = retry;
+    data.trying = failing.some((key) => !read.errors?.[key]);
+  }
   useEffect(() => {
-    const errors = Object.values(data.errors ?? {});
+    const errors = Object.values(read.errors ?? {});
     if (!errors.length) return;
     const signedOut = errors.some((error) => error.status === 401);
+    // The page itself says which are from before, with Try again.
+    if (older && !signedOut) return;
     notify({
       id: "reports-read",
       tone: "error",
@@ -487,7 +595,7 @@ export function useReportsData(
         : { label: "Try again", run: retry },
     });
     return () => dismissNotice("reports-read");
-  }, [data.errors, retry]);
+  }, [read.errors, retry, older]);
   return data;
 }
 
@@ -495,12 +603,15 @@ export function ReportsHub({
   manager,
   data,
   leakage = false,
+  campaigns = false,
 }: {
   /** Owners and admins: the team's reports too. */
   manager: boolean;
   data: ReportsData;
   /** Revenue leakage is there for this person; "still": its room, unread. */
   leakage?: boolean | "still";
+  /** Campaigns is there for this person: the owner and admins. */
+  campaigns?: boolean;
 }) {
   const [asked, setKind] = useKind();
   // A computer shows every kind on one screen: nothing to pick there.
@@ -518,6 +629,11 @@ export function ReportsHub({
   const facts = standouts(data, manager);
   const failed =
     Object.keys(data.errors ?? {}).length > 0 || data.overdue === null;
+  const times = Object.values(data.before ?? {});
+  const oldest = times.length ? Math.min(...times) : null;
+  const [leak, setLeak] = useState<LeakageBefore>(null);
+  const [ads, setAds] = useState<LeakageBefore>(null);
+  const before = oldest !== null || leak !== null;
   return (
     <div className={styles.hub}>
       {desk ? null : (
@@ -546,12 +662,29 @@ export function ReportsHub({
           ))}
         </div>
       )}
+      {before || ads ? (
+        <DidntLoad
+          what={before ? "Some new numbers" : "Campaigns"}
+          note={
+            before ? "The ones marked with a time are from before." : undefined
+          }
+          busy={data.trying || leak?.busy || ads?.busy}
+          onRetry={() => {
+            data.again?.();
+            leak?.again();
+            ads?.again();
+          }}
+        />
+      ) : null}
       {leakage && kind !== "calls" ? (
         leakage === "still" ? (
           <LeakageRow line={undefined} />
         ) : (
-          <LeakageCard />
+          <LeakageCard onBefore={setLeak} />
         )
+      ) : null}
+      {campaigns && (kind === "all" || kind === "leads") ? (
+        <CampaignsRow onFailed={setAds} />
       ) : null}
       {kind === "all" ? (
         <section className={styles.group} aria-labelledby="standout-title">
@@ -580,7 +713,13 @@ export function ReportsHub({
                     className={styles.fact}
                     href={item.href}
                   >
-                    <b>{item.figure}</b> <span>{item.words}</span>
+                    <b>{item.figure}</b>{" "}
+                    <span>
+                      {item.words}
+                      {item.before === undefined ? null : (
+                        <small>From {whenWords(item.before)}</small>
+                      )}
+                    </span>
                     <ChevronRight size={16} aria-hidden="true" />
                   </Link>
                 </li>
@@ -590,7 +729,9 @@ export function ReportsHub({
             <p className={styles.calm}>
               {failed
                 ? "Some reports are unavailable. Your other reports are below."
-                : "Nothing needs you right now. Your reports are below."}
+                : oldest !== null
+                  ? `From ${whenWords(oldest)}: nothing needed you. Your reports are below.`
+                  : "Nothing needs you right now. Your reports are below."}
             </p>
           )}
         </section>
@@ -628,7 +769,12 @@ export function ReportsHub({
                             <Skeleton width={140} height={12} />
                           </span>
                         ) : card.line ? (
-                          <span className={styles.figures}>{card.line}</span>
+                          <span className={styles.figures}>
+                            {card.line}
+                            {card.before === undefined ? null : (
+                              <small>From {whenWords(card.before)}</small>
+                            )}
+                          </span>
                         ) : null}
                         <ChevronRight size={16} aria-hidden="true" />
                       </Link>

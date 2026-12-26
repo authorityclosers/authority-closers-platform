@@ -22,7 +22,8 @@ const LEFT_OUT: ReadonlySet<string> = new Set([
 ]);
 
 /** Fields a person never types in. */
-const MACHINE = /(?:^|_)(?:id|key|at|url|href)$|(?:Id|Key|At|Url|Href)$/;
+const MACHINE =
+  /(?:^|_)(?:id|key|at|url|href|sha|sha256|hash|digest)$|(?:Id|Key|At|Url|Href|Sha|Sha256|Hash|Digest)$/;
 const IDS = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
 /** "2026-12-23", alone or with its time, and nothing after it. */
 const DATE =
@@ -60,7 +61,9 @@ function safe(value: unknown, field: string): unknown {
 
 export const forDevice = <T>(value: T): T => safe(value, "") as T;
 
-/** The server says this is no longer theirs to see: what was kept of it goes
- *  too. */
+/** The server says this is no longer theirs to see, or no longer there: what
+ *  was kept of it goes too. */
 export const noLongerTheirs = (error: unknown): boolean =>
-  (error as { status?: unknown } | null)?.status === 403;
+  [403, 404].includes(
+    Number((error as { status?: unknown } | null)?.status ?? 0),
+  );

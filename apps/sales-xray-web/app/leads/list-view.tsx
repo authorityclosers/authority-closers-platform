@@ -27,6 +27,8 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type FocusEvent,
+  type PointerEvent,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -35,7 +37,7 @@ import { createPortal, flushSync } from "react-dom";
 import { inStageList, inWorkView, useLeadMoves, withMoves } from "./lead-moves";
 import { OPENING_STAGE } from "./opening";
 import { markFirstPaint } from "../shell/after-first-paint";
-import { cachedLeadPage, readFirstLeads } from "./list-cache";
+import { cachedLeadPage, listOpened, readFirstLeads } from "./list-cache";
 import { firstPageFor, type ServerLeads } from "./leads-seed";
 import { notify } from "../notice-center";
 import { useRowKeys } from "../ui/row-keys";
@@ -380,6 +382,11 @@ const LoadAssignSheet = late(() =>
   import("./load-assign-sheet").then((m) => m.LoadAssignSheet),
 );
 
+/** The lead of the row something happened on. */
+const rowOf = (target: EventTarget) =>
+  (target as Element).closest?.<HTMLElement>("[data-row-key]")?.dataset
+    .rowKey ?? null;
+
 export type Scope = "mine" | "team" | "unassigned";
 
 /** Test and sample leads in every stage, easy to clear (owners and admins). */
@@ -423,6 +430,7 @@ export function ListView({
   onCounts,
   onTable,
   besideLead = false,
+  onStand,
   openLead = null,
   onStepCounts,
   onViewCounts,
@@ -506,6 +514,9 @@ export function ListView({
   onTable?: (table: boolean) => void;
   /** A lead is open beside the list on a wide screen: rows, not the table. */
   besideLead?: boolean;
+  /** A computer's list with nobody open beside it: who it stands at, as J, K
+   *  and the mouse move it, for the card there (desk-lead.tsx). */
+  onStand?: (row: LeadRow | null) => void;
   /** That lead: its row shows as the current one (v1.93, option C). */
   openLead?: string | null;
   /** Each of the owner's stages' count, for the Pipeline stage picker. */
@@ -587,7 +598,8 @@ export function ListView({
   useLayoutEffect(() => {
     tableTold.current = onTable;
   });
-  useEffect(() => {
+  // Before the first paint: the page never draws the split for a frame.
+  useLayoutEffect(() => {
     tableTold.current?.(tableChosen);
   }, [tableChosen]);
   const chooseLayout = (value: Layout) => {
@@ -939,6 +951,46 @@ export function ListView({
       if (row) actions?.onLog?.(row);
     },
   };
+  // Who the list stands at: where the keys or a resting mouse are, else the first.
+  const [standsAt, setStandsAt] = useState<string | null>(null);
+  // The lead that was open is where the list stands once it is closed.
+  if (besideLead && openLead && standsAt !== openLead) setStandsAt(openLead);
+  // A table names its first lead above it, and keeps it there while leads are
+  // ticked or the keys move: nothing over a table of rows moves by itself.
+  const standing = !onStand
+    ? null
+    : asTable
+      ? (rows[0] ?? null)
+      : selecting
+        ? null
+        : ((standsAt === null ? undefined : byId(standsAt)) ?? rows[0] ?? null);
+  const stand = useRef(onStand);
+  useEffect(() => {
+    stand.current = onStand;
+  });
+  const known = page !== null;
+  useEffect(() => {
+    if (known) stand.current?.(standing);
+  }, [known, standing]);
+  const resting = useRef(0);
+  useEffect(() => () => window.clearTimeout(resting.current), []);
+  const standKeys =
+    onStand && !asTable
+      ? {
+          onFocus: (event: FocusEvent<HTMLElement>) => {
+            const id = rowOf(event.target);
+            if (id) setStandsAt(id);
+          },
+          // A mouse on its way to the card crosses rows: only a rest counts.
+          onPointerOver: (event: PointerEvent<HTMLElement>) => {
+            window.clearTimeout(resting.current);
+            const id = event.pointerType === "mouse" && rowOf(event.target);
+            if (id)
+              resting.current = window.setTimeout(() => setStandsAt(id), 160);
+          },
+          onPointerLeave: () => window.clearTimeout(resting.current),
+        }
+      : {};
   useRowKeys(list, rowKeys, !selecting && !asTable && !grouped);
   useRowKeys(days, rowKeys, grouped);
   const ask = {
@@ -987,6 +1039,7 @@ export function ListView({
     };
     const before =
       loadedWindow.current.question === question ? loadedWindow.current : null;
+    listOpened(cacheIdentity, parameters);
     readFirstLeads(cacheIdentity, parameters, controller.signal)
       .then(async (first) => {
         if (controller.signal.aborted) return;
@@ -1429,7 +1482,11 @@ export function ListView({
           : undefined
       }
       onPick={picksHere ? startPicking : undefined}
-      current={besideLead && row.lead_id === openLead}
+      current={
+        besideLead
+          ? row.lead_id === openLead
+          : row.lead_id === standing?.lead_id
+      }
       compact={stage === OPENING_STAGE}
       stageWord={stageWord?.(row)}
       stageTone={stageTone?.(row)}
@@ -1522,6 +1579,7 @@ export function ListView({
     <>
       <section
         ref={panel}
+        {...standKeys}
         className={styles.listPanel}
         aria-label={stageLabel}
         // The work views' list sits in one card (Leads L1); Follow-ups' day

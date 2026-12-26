@@ -1,0 +1,33 @@
+/* Beside the list while no chat is open (desk-next.tsx). */
+.next {
+  display: grid;
+  flex: 1;
+  box-sizing: border-box;
+  min-height: 0;
+  max-height: 680px;
+  padding-bottom: 4px;
+}
+
+.app {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.calm {
+  display: grid;
+  flex: 1;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  color: var(--sx-tone-good);
+}
+
+.calm h2 {
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-2xl);
+  font-weight: 750;
+  line-height: var(--sx-leading-36);
+  letter-spacing: -0.02em;
+}

@@ -27,6 +27,7 @@ const PLACES: readonly (readonly [
   ["/leads/shelf", "/leads", "Archived", true],
   ["/leads/summary", "/leads", "Today’s summary", true],
   ["/leads/alerts", "/leads", "Alerts", true],
+  ["/leads/money", "/leads", "Money to collect", true],
   ["/leads/older", "/leads", "Older"],
   ["/prospects", "/leads", "Prospects"],
   ["/outreach", "/leads", "Outreach"],
@@ -35,6 +36,13 @@ const PLACES: readonly (readonly [
   ["/analysis", "/analysis/calls"],
   // Results and what it opens.
   ["/reports/leakage", "/reports", "Revenue leakage", true],
+  [
+    "/reports/campaigns/tracking",
+    "/reports/campaigns",
+    "Is tracking working?",
+    true,
+  ],
+  ["/reports/campaigns", "/reports", "Campaigns", true],
   ["/reports", "/dashboard", "Results"],
   ["/coaching/guide", "/coaching", "Dipak’s answers", true],
   ["/coaching", "/growth", "Coaching"],

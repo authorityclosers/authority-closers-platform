@@ -14,6 +14,7 @@
   .top .search {
     max-width: 420px;
     margin-right: auto;
+    margin-left: 0;
     gap: 8px;
     padding: 0 12px;
   }
@@ -21,6 +22,7 @@
   /* Beside an open chat the list is narrow: its words still stand whole. */
   .top .search input {
     font-size: var(--sx-text-sm);
+    text-overflow: ellipsis;
   }
 
   .top .views {

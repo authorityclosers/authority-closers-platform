@@ -36,7 +36,7 @@ beforeEach(() => {
   window.history.replaceState(
     null,
     "",
-    "/site-visit?utm_source=google&utm_medium=cpc&utm_campaign=Diwali&gclid=Cj0KCQ-fictional",
+    "/site-visit?utm_source=google&utm_medium=cpc&utm_campaign=Diwali&gclid=Cj0KCQ-fictional&gad_campaignid=21345678901",
   );
   document.head.innerHTML = `<meta name="generator" content="WordPress 6.9"><script src="https://sx.example/sx.js" data-key="${KEY}" async></script>`;
   // A step-by-step form as some sites build it: the answers sit in hidden fields.
@@ -126,6 +126,7 @@ it("sends a lead form's answers with where the visit came from, and nothing secr
     utm_source: "google",
     utm_campaign: "Diwali",
     gclid: "Cj0KCQ-fictional",
+    gad_campaignid: "21345678901",
     fbp: "fb.1.1730280000000.1234567890",
   });
   expect(body.hp).toBe(false);

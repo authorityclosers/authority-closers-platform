@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from ac_platform.lead_desk.journey.http import journey_view
 from ac_platform.lead_desk.journey.model import (
     Journey,
     JourneyError,
@@ -200,3 +201,14 @@ def test_open_leads_offers_an_optional_reason_and_nothing_else_does() -> None:
     # Other open stages offer none; Lost and Junk keep theirs.
     assert reasons_of(by["interested"]) == () and "reason" not in needs_of(by["interested"])[1]
     assert reasons_of(by["lost"]) == LOST_REASONS
+
+
+def test_the_page_says_what_the_team_must_give_at_each_stage() -> None:
+    journey = recommended()
+    view = journey_view(journey, {"new": 3}, True)
+    given = {stage.key: stage.must_give for stage in view.stages}
+    assert given == {stage.key: list(needs_of(stage)[0]) for stage in journey.stages}
+    assert given["new"] == []
+    # A won deal always says what it was worth, whatever the list says itself.
+    assert "amount" in given["won"]
+    assert view.model_dump(by_alias=True)["stages"][0]["mustGive"] == []

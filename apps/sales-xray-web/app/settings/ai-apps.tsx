@@ -9,29 +9,12 @@
  * app that speaks MCP.
  */
 import { useEffect, useState } from "react";
-import {
-  BadgeCheck,
-  Check,
-  Layers,
-  Lock,
-  Plus,
-  Sparkles,
-  Unplug,
-} from "lucide-react";
+import { Check, Layers, Lock, Plus } from "lucide-react";
 
 import { dismissNotice, notify } from "../notice-center";
 import { PurchaseGate } from "../purchase-policy";
 import { readSalesXrayWorkspaces } from "../sales-xray-workspaces";
-import {
-  Avatar,
-  Button,
-  Dialog,
-  List,
-  Panel,
-  Row,
-  Segmented,
-  SkeletonRow,
-} from "../ui/kit";
+import { Avatar, Button, Dialog, Panel, Segmented } from "../ui/kit";
 import {
   accessWords,
   disconnectAiApp,
@@ -46,9 +29,7 @@ import { CopyButton } from "./copy-button";
 import { PhoneFold, PhoneLine, PhoneRows, PhoneRowsGhost } from "./phone-rows";
 import { useOrigin } from "./use-origin";
 import { Address } from "../ui/address";
-import { useDesk } from "../ui/desk";
 import { useCanHere } from "../workspace-role";
-import family from "../organisation/family.module.css";
 import styles from "./ai-apps.module.css";
 
 type Host = "chatgpt" | "claude" | "other";
@@ -101,7 +82,6 @@ function PlanPanel() {
   // Plans belong to whoever pays (roles.ts "billing.view", workspace-role.ts).
   const canHere = useCanHere();
   const pays = canHere("billing.view") !== false;
-  const desk = useDesk();
   useEffect(() => {
     const control = new AbortController();
     readAppPlan(control.signal).then(setPlan, () => undefined);
@@ -122,56 +102,33 @@ function PlanPanel() {
       )}
     </p>
   ) : null;
-  if (!desk)
-    return (
-      <PhoneRows name="What your plan includes">
-        <PhoneFold
-          icon={Layers}
-          tone="company"
-          title="In your plan"
-          value={plan.label}
-        >
-          {plan.rows.map((row) => (
-            <PhoneLine
-              key={row.key}
-              icon={row.included ? Check : Lock}
-              title={
-                <>
-                  {row.label}
-                  {row.included ? null : (
-                    <small className={styles.lineSub}>
-                      {`Comes with ${row.comesWith ?? "a higher plan"}`}
-                    </small>
-                  )}
-                </>
-              }
-            />
-          ))}
-          {more}
-        </PhoneFold>
-      </PhoneRows>
-    );
   return (
-    <Panel title="What your plan includes" sub={plan.label}>
-      {/* Each line whole, on two lines if it needs them: never cut (v1.96). */}
-      <ul className={styles.planRows} aria-label="What your plan includes">
+    <PhoneRows name="What your plan includes">
+      <PhoneFold
+        icon={Layers}
+        tone="company"
+        title="In your plan"
+        value={plan.label}
+      >
         {plan.rows.map((row) => (
-          <li key={row.key} className={styles.planRow}>
-            <span className={styles.planTile} aria-hidden="true">
-              {row.included ? <Check size={18} /> : <Lock size={18} />}
-            </span>
-            <span className={styles.planText}>
-              <strong>{row.label}</strong>
-              {/* The tick says "included"; only a locked one needs words. */}
-              {row.included ? null : (
-                <small>{`Comes with ${row.comesWith ?? "a higher plan"}`}</small>
-              )}
-            </span>
-          </li>
+          <PhoneLine
+            key={row.key}
+            icon={row.included ? Check : Lock}
+            title={
+              <>
+                {row.label}
+                {row.included ? null : (
+                  <small className={styles.lineSub}>
+                    {`Comes with ${row.comesWith ?? "a higher plan"}`}
+                  </small>
+                )}
+              </>
+            }
+          />
         ))}
-      </ul>
-      {more}
-    </Panel>
+        {more}
+      </PhoneFold>
+    </PhoneRows>
   );
 }
 
@@ -222,7 +179,6 @@ export function AiAppsSection() {
   const [places, setPlaces] = useState<Map<string, string>>(() => new Map());
   const [leaving, setLeaving] = useState<AiApp | null>(null);
   const [busy, setBusy] = useState(false);
-  const desk = useDesk();
 
   useEffect(() => {
     const control = new AbortController();
@@ -329,145 +285,56 @@ export function AiAppsSection() {
     />
   );
 
-  if (!desk)
-    return (
-      <div className={styles.page}>
-        {apps === null ? (
-          <PhoneRowsGhost rows={[2]} label="Loading" />
-        ) : (
-          <PhoneRows name="Connected AI apps">
-            {apps.map((app) => (
-              <PhoneFold
-                key={app.id}
-                face={<Avatar name={app.name} size={36} shape="square" />}
-                title={app.name}
-                sub={accessWords(app.scopes)}
-              >
-                <p className={styles.note}>
-                  {[
-                    app.verified
-                      ? app.maker
-                        ? `Checked: made by ${app.maker}`
-                        : "Checked"
-                      : null,
-                    usedWords(app),
-                    places.get(app.workspaceId),
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
-                <button
-                  data-sx-feature="settings_ai_app_disconnect_open"
-                  type="button"
-                  className={styles.rowLeave}
-                  aria-label={`Disconnect ${app.name}`}
-                  onClick={() => setLeaving(app)}
-                >
-                  Disconnect
-                </button>
-              </PhoneFold>
-            ))}
-            <PhoneFold
-              icon={Plus}
-              tone="leads"
-              title="Connect an AI app"
-              sub={apps.length ? undefined : "ChatGPT, Claude and others"}
-            >
-              <ConnectPanel bare />
-            </PhoneFold>
-          </PhoneRows>
-        )}
-        <AiWritesPanel />
-        <AppChangesPanel />
-        <PlanPanel />
-        {leave}
-      </div>
-    );
-
   return (
     <div className={styles.page}>
-      <Panel
-        title="Connected AI apps"
-        sub={apps && apps.length ? `${apps.length}` : undefined}
-      >
-        {apps === null ? (
-          <div className={styles.outline} aria-busy="true">
-            <SkeletonRow avatar={36} />
-            <SkeletonRow avatar={36} />
-          </div>
-        ) : apps.length === 0 ? (
-          // One row with the one way on (v1.96: a tall empty card with no
-          // button pushed the switches two screens down).
-          <div className={styles.emptyRow}>
-            <span className={styles.planTile} aria-hidden="true">
-              <Sparkles size={18} />
-            </span>
-            <span className={styles.planText}>
-              <strong>No AI apps connected</strong>
-              <small>Ask ChatGPT or Claude about your calls and leads.</small>
-            </span>
-            <button
-              data-sx-feature="settings_ai_apps_connect_an_ai_app"
-              type="button"
-              className={family.primary}
-              onClick={() =>
-                document
-                  .getElementById("connect-ai-app")
-                  ?.scrollIntoView({ block: "start", behavior: "smooth" })
-              }
+      {apps === null ? (
+        <PhoneRowsGhost rows={[2]} label="Loading" />
+      ) : (
+        <PhoneRows name="Connected AI apps">
+          {apps.map((app) => (
+            <PhoneFold
+              key={app.id}
+              face={<Avatar name={app.name} size={36} shape="square" />}
+              title={app.name}
+              sub={accessWords(app.scopes)}
             >
-              Connect an AI app
-            </button>
-          </div>
-        ) : (
-          <List label="Connected AI apps">
-            {apps.map((app) => (
-              <Row
-                key={app.id}
-                icon={<Avatar name={app.name} size={36} shape="square" />}
-                title={
-                  <span className={styles.name}>
-                    {app.name}
-                    {app.verified ? (
-                      <BadgeCheck
-                        className={styles.check}
-                        size={16}
-                        aria-label={
-                          app.maker
-                            ? `Checked: made by ${app.maker}`
-                            : "Checked"
-                        }
-                      />
-                    ) : null}
-                  </span>
-                }
-                meta={[
-                  accessWords(app.scopes),
+              <p className={styles.note}>
+                {[
+                  app.verified
+                    ? app.maker
+                      ? `Checked: made by ${app.maker}`
+                      : "Checked"
+                    : null,
                   usedWords(app),
                   places.get(app.workspaceId),
-                ]}
-                end={
-                  <Button
-                    data-sx-feature="settings_ai_app_disconnect_open"
-                    variant="secondary"
-                    className={styles.disconnect}
-                    aria-label={`Disconnect ${app.name}`}
-                    title={`Disconnect ${app.name}`}
-                    onClick={() => setLeaving(app)}
-                  >
-                    <Unplug size={16} aria-hidden="true" />
-                    <span className={styles.disconnectWord}>Disconnect</span>
-                  </Button>
-                }
-              />
-            ))}
-          </List>
-        )}
-      </Panel>
-      <PlanPanel />
-      <AppChangesPanel />
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+              <button
+                data-sx-feature="settings_ai_app_disconnect_open"
+                type="button"
+                className={styles.rowLeave}
+                aria-label={`Disconnect ${app.name}`}
+                onClick={() => setLeaving(app)}
+              >
+                Disconnect
+              </button>
+            </PhoneFold>
+          ))}
+          <PhoneFold
+            icon={Plus}
+            tone="leads"
+            title="Connect an AI app"
+            sub={apps.length ? undefined : "ChatGPT, Claude and others"}
+          >
+            <ConnectPanel bare />
+          </PhoneFold>
+        </PhoneRows>
+      )}
       <AiWritesPanel />
-      <ConnectPanel />
+      <AppChangesPanel />
+      <PlanPanel />
       {leave}
     </div>
   );

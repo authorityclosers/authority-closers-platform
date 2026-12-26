@@ -52,6 +52,7 @@ import {
   retryHome,
   sharedRead,
   useHomeAutoRefresh,
+  useHomeAnyDay,
   useHomeRead,
 } from "./home-load";
 import { PullMark, usePullToRefresh } from "../shell/pull-refresh";
@@ -503,6 +504,12 @@ function brandNew(desk: HomeDesk): boolean {
   );
 }
 
+/** The first steps as a picture, for who runs a company with nothing in it yet. */
+const HeroStart = late(
+  () => import("./hero-home").then((home) => home.HeroStart),
+  HeroOutline,
+);
+
 /** Visits and bookings on desktop Home only (see wide-home.ts). */
 function DesktopVisitMetrics({ scope }: { scope: "team" | "mine" }) {
   return useWideHome() ? <VisitMetricsCard scope={scope} /> : null;
@@ -559,7 +566,15 @@ export function SalesHome({
   };
   // A Viewer sees the team and works no leads (Roles B, 27 Oct 2026): the Team
   // view only, with no My day and no first steps; editing stays with managers.
-  const me = desk.status === "ready" ? desk.desk.me : null;
+  // Who they are here and the stages' keys outlast a day: a new morning opens
+  // with them, so what is not about today can stand at once.
+  const before = useHomeAnyDay<Desk>(calm ? "desk:fresh" : "desk");
+  const me =
+    desk.status === "ready"
+      ? desk.desk.me
+      : desk.status === "loading"
+        ? (before?.me ?? null)
+        : null;
   const works = me === null || can(me.role, "leads.work");
   const manages = me?.can_manage === true;
   // A brand-new workspace: three first steps, not empty figures (owner, #20).
@@ -595,6 +610,16 @@ export function SalesHome({
   // On a computer in the New layout, Team is the callboard below (owner,
   // desktop bench, 12 Dec 2026: "Callboard", chosen over the First calls
   // Team Home of v1.121).
+  if (starting && runs && manages && layout === "v2" && desk.status === "ready")
+    return (
+      <div {...one(styles.home)} data-home="">
+        {calm ? <ScopeRow value={view} onChange={chooseView} /> : null}
+        <HeroStart>
+          <WhatYouSell drawn>{strip}</WhatYouSell>
+          <SetupStart desk={desk.desk} manager rest />
+        </HeroStart>
+      </div>
+    );
   if (starting)
     return (
       <div className={styles.home}>
@@ -696,10 +721,14 @@ export function SalesHome({
           {shown === "team" ? (
             <TeamHome
               manages={manages}
-              asking={desk.status === "loading"}
+              asking={desk.status === "loading" && me === null}
               mine={works && desk.status === "ready" ? desk.desk : null}
               me={desk.status === "ready" ? desk.desk.me.person_id : null}
-              stages={stagesOf(desk)}
+              stages={stagesOf(
+                desk.status === "loading" && before
+                  ? { status: "ready", desk: before, stale: false }
+                  : desk,
+              )}
               undecided={undecided}
               older={
                 calm && desk.status === "ready" ? desk.desk.older : undefined

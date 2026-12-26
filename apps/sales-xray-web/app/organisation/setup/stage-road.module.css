@@ -1,0 +1,378 @@
+/* The road from a new lead to a customer: green steps, the lower ones in
+   front, each with a rounded top the people stand on. */
+.road {
+  --lap: 34px;
+
+  display: grid;
+  justify-items: center;
+  padding: 12px 0 0;
+  margin: 0;
+  list-style: none;
+  isolation: isolate;
+}
+
+.step {
+  /* 0 at the foot, 1 on top. */
+  --lift: calc(var(--up) / var(--top));
+
+  position: relative;
+  width: calc(100% - var(--lift) * 22%);
+  margin-bottom: calc(-1 * var(--lap));
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: rise 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--up) * 45ms);
+}
+
+.step[data-foot] {
+  margin-bottom: 0;
+}
+
+.step[data-dragged] {
+  z-index: 40 !important;
+  transition: none;
+}
+
+.face {
+  --near: oklch(
+    from var(--sx-tone-good) calc(0.93 - var(--lift) * 0.15)
+      calc(0.04 + var(--lift) * 0.09) h
+  );
+  --far: oklch(
+    from var(--sx-tone-good) calc(0.88 - var(--lift) * 0.17)
+      calc(0.05 + var(--lift) * 0.1) h
+  );
+  --ground: oklch(
+    from var(--sx-tone-good) calc(0.97 - var(--lift) * 0.09)
+      calc(0.025 + var(--lift) * 0.06) h
+  );
+
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 108px;
+  box-sizing: border-box;
+  padding: 34px 22px calc(var(--lap) + 6px);
+  border: 0;
+  border-radius: 50% 50% 0 0 / 34px 34px 0 0;
+  background: linear-gradient(180deg, var(--near) 30%, var(--far) 78%);
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, white 80%, transparent),
+    0 -10px 18px -14px color-mix(in oklab, var(--sx-ink) 36%, transparent);
+  color: var(--sx-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.step[data-foot] .face {
+  min-height: 84px;
+  padding-bottom: 14px;
+  border-radius: 50% 50% 26px 26px / 34px 34px 26px 26px;
+}
+
+/* The top of the step. */
+.face::before {
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--ground);
+  content: "";
+}
+
+:global(:root[data-theme="dark"]) .face {
+  --near: oklch(
+    from var(--sx-tone-good) calc(0.3 + var(--lift) * 0.2)
+      calc(0.045 + var(--lift) * 0.065) h
+  );
+  --far: oklch(
+    from var(--sx-tone-good) calc(0.2 + var(--lift) * 0.15)
+      calc(0.03 + var(--lift) * 0.055) h
+  );
+  --ground: oklch(
+    from var(--sx-tone-good) calc(0.42 + var(--lift) * 0.23)
+      calc(0.06 + var(--lift) * 0.08) h
+  );
+
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, white 34%, transparent),
+    0 -14px 22px -12px black;
+}
+
+.face > * {
+  position: relative;
+  z-index: 1;
+}
+
+.mark {
+  display: grid;
+  border-radius: 11px;
+  background: color-mix(in oklab, var(--lx-paper) 84%, transparent);
+}
+
+.face strong,
+.off strong {
+  min-width: 0;
+  font-size: var(--sx-text-md);
+  font-weight: 750;
+  line-height: var(--sx-leading-20);
+  letter-spacing: -0.012em;
+  overflow-wrap: break-word;
+}
+
+.face strong > svg,
+.off strong > svg {
+  width: 16px;
+  height: 16px;
+  margin-left: 7px;
+  opacity: 0.7;
+  vertical-align: -2px;
+}
+
+.number {
+  font-size: var(--sx-text-xl);
+  font-weight: 800;
+  line-height: var(--sx-leading-28);
+  letter-spacing: -0.03em;
+}
+
+.number[data-none],
+.off b[data-none] {
+  opacity: 0.45;
+}
+
+/* ---------- The people ---------- */
+.face > .people {
+  position: absolute;
+  top: -11px;
+  right: 17%;
+  overflow: visible;
+  color: oklch(from var(--sx-tone-good) 0.36 0.08 h);
+}
+
+:global(:root[data-theme="dark"]) .face > .people {
+  color: color-mix(in oklab, white 90%, var(--sx-tone-good));
+}
+
+.people path,
+.people circle {
+  fill: currentColor;
+}
+
+.people path {
+  opacity: 0.86;
+}
+
+.people [data-shade] {
+  fill: color-mix(in srgb, black 34%, transparent);
+}
+
+.people g > g {
+  animation: arrive 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--up) * 45ms + 260ms + var(--one) * 24ms);
+}
+
+/* ---------- Open, pressed, in focus ---------- */
+.face:active {
+  filter: brightness(1.08);
+}
+
+.face[aria-current] {
+  box-shadow:
+    inset 0 0 0 2px var(--sx-tone-good),
+    0 -10px 18px -14px color-mix(in oklab, var(--sx-ink) 36%, transparent);
+}
+
+.face:focus-visible,
+.grip:focus-visible,
+.off button:focus-visible {
+  outline: 2px solid var(--sx-ink);
+  outline-offset: -4px;
+}
+
+.grip {
+  position: absolute;
+  z-index: 2;
+  top: 34px;
+  left: calc(100% + 2px);
+  display: none;
+  place-items: center;
+  width: 32px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--sx-ink-3);
+  cursor: grab;
+}
+
+.grip > svg {
+  width: 20px;
+  height: 20px;
+}
+
+.step[data-dragged] .grip {
+  cursor: grabbing;
+}
+
+@media (pointer: fine) and (min-width: 900px) {
+  .road {
+    padding-right: 34px;
+  }
+
+  .grip {
+    display: grid;
+    opacity: 0.35;
+  }
+
+  .step:hover .grip,
+  .grip:focus-visible {
+    opacity: 1;
+  }
+
+  .face:hover {
+    filter: brightness(1.05);
+  }
+}
+
+/* ---------- Beside the road ---------- */
+.off {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.4rem), 1fr));
+  gap: 10px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.off button {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  min-height: 84px;
+  box-sizing: border-box;
+  padding: 13px 10px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--team-plate);
+  box-shadow: var(--team-depth);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.off button > span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.off .mark {
+  background: none;
+}
+
+.off b {
+  font-size: var(--sx-text-xl);
+  font-weight: 800;
+  line-height: var(--sx-leading-28);
+  letter-spacing: -0.03em;
+}
+
+.off strong {
+  font-size: var(--sx-text-sm);
+}
+
+.off button[aria-current] {
+  box-shadow: inset 0 0 0 2px var(--sx-tone-good);
+}
+
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* On its way: the same steps, breathing. */
+.road[data-ghost] .step {
+  animation: breathe 1600ms ease-in-out infinite alternate;
+}
+
+.road[data-ghost] .face {
+  cursor: default;
+}
+
+.ghostSay {
+  width: 62%;
+  height: 36px;
+  border-radius: 12px;
+  background: var(--sx-fill-soft);
+}
+
+@keyframes breathe {
+  from {
+    opacity: 0.35;
+  }
+
+  to {
+    opacity: 0.6;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 46px;
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    translate: 0 -12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .road[data-ghost] .step {
+    opacity: 0.5;
+  }
+
+  .road[data-ghost] .step,
+  .step,
+  .people g > g {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* A WebView that cannot take a colour apart: two plain greens. */
+@supports not (color: oklch(from red l c h)) {
+  .face,
+  :global(:root[data-theme="dark"]) .face {
+    background: var(--lx-elevated);
+  }
+
+  .face::before {
+    background: var(--sx-tone-good-soft);
+  }
+
+  .face > .people {
+    color: var(--sx-tone-good);
+  }
+}

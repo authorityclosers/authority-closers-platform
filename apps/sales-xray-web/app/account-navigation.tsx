@@ -16,12 +16,10 @@ import {
 import { rememberDoor } from "./door/door-mark";
 import { useWorkspaceAccess } from "./workspace-access";
 import { clearLegacySpeakerProfiles } from "./speaker-profiles";
-import { forgetAccess } from "./last-access";
-import { forgetLeadData } from "./leads/list-cache-slot";
 import { forgetTyped } from "./leads/typed-text";
+import { forgetPerson } from "./shell/forget-device";
 import { forgetIPhoneAddress, stopIPhoneAlerts } from "./shell/iphone-alerts";
 import { stopTalk } from "./shell/iphone-tools";
-import { forgetKept } from "./shell/kept-data";
 import { confirmLogOutWithUnsent } from "./sync/write-queue";
 
 const SIGN_OUT_ERROR = "We couldn’t confirm sign out. Try again.";
@@ -67,14 +65,11 @@ export async function requestSalesXrayLogout(
     // The sign-in page stands from the first paint of what opens next.
     rememberDoor("out");
     clearLegacySpeakerProfiles();
-    // The leads kept on this device for a quick start (list-cache.ts).
-    forgetLeadData();
     // Drafts, half-filled answers and what was opened last.
     forgetTyped();
-    forgetAccess();
     leaveIPhone();
-    // Every screen kept on this device for a quick start.
-    await forgetKept();
+    // Everything kept on this device for a quick start.
+    await forgetPerson();
     upload?.completeSignOut();
   } catch (error) {
     upload?.cancelSignOut();

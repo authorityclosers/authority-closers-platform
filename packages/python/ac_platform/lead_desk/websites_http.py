@@ -4,7 +4,8 @@ Websites card a manager sees (lead_desk/websites.py).
 The script's calls have no session: the organisation's public key and the page's own
 Origin are their authority, as an ad pixel's are. They answer any site (CORS without
 credentials), so the script can say "connected" on the page it runs on. Each address may
-send only a few (``http/rate_limits.py``: ``website-hello`` and ``website-lead``).
+send only a few (``http/rate_limits.py``: ``website-hello``, ``website-tags`` and
+``website-lead``).
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from ac_platform.http.routes import RouteContext
 from ac_platform.identity.models import Person
 from ac_platform.kernel.errors import DomainError
 from ac_platform.lead_desk import website_check, websites
+from ac_platform.lead_desk import website_tags as tag_news
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer, person_name
 from ac_platform.tenancy.models import Membership, Organisation
 
@@ -80,6 +82,7 @@ def install_websites_http(application: FastAPI, ctx: RouteContext) -> None:
 
     @router.options("/site/hello")
     @router.options("/site/lead")
+    @router.options("/site/tags")
     async def site_preflight(request: Request) -> Response:
         origin = request.headers.get("origin")
         return Response(
@@ -109,6 +112,22 @@ def install_websites_http(application: FastAPI, ctx: RouteContext) -> None:
         # Tracking codes only where the site's owner entered some (IDs, already public).
         tags = {"tags": said.tags} if said.tags else {}
         return JSONResponse({"ok": True, "site": said.state, **tags}, headers=headers)
+
+    @router.post("/site/tags", status_code=202)
+    async def site_tags(request: Request) -> JSONResponse:
+        """A page with the line says which tags run on it (kinds and public IDs only)."""
+        origin = request.headers.get("origin")
+        headers = _cors(origin)
+        same_host(request, headers)
+        try:
+            body = await _json(request, HELLO_MAX)
+            async with ctx.sessions() as database, database.begin():
+                await tag_news.note(database, body, origin)
+        except DeskError as error:
+            return JSONResponse(
+                {"ok": False, "detail": str(error)}, status_code=error.status, headers=headers
+            )
+        return JSONResponse({"ok": True}, status_code=202, headers=headers)
 
     @router.post("/site/lead", status_code=202)
     async def site_lead(request: Request) -> JSONResponse:
@@ -241,10 +260,21 @@ def install_websites_http(application: FastAPI, ctx: RouteContext) -> None:
     async def website_tags(
         site_id: UUID, command: websites.SiteTags, request: Request, response: Response
     ) -> websites.Websites:
-        """This site's Meta pixel, Google Analytics and Google Ads IDs."""
+        """This site's Meta pixel, Google Analytics and Google Ads IDs, and its Tag Manager
+        container, Clarity project and LinkedIn partner."""
         async with book_for(request, response, write=True) as book:
             await book.set_tags(site_id, command)
             return await book.read()
+
+    @router.post("/websites/{site_id}/tags/look", response_model=tag_news.TagLook)
+    async def look_at_website_tags(
+        site_id: UUID, request: Request, response: Response
+    ) -> tag_news.TagLook:
+        """Test my tags: opens the site's own page once and names the tags written there."""
+        async with book_for(request, response, write=True) as book:
+            address, key, tags = await book.tags_to_test(site_id)
+        # Outside the database's hands: a slow website holds nothing here.
+        return await tag_news.look(address, key=key, script_url=book.script_url, tags=tags)
 
     @router.delete("/websites/{site_id}", response_model=websites.Websites)
     async def remove_website(

@@ -37,7 +37,7 @@ import {
 import { COPY, yesLine } from "./copy";
 import { AskIcon } from "./icons";
 import { lessonChip, questionById } from "./library";
-import { viewHref, type AskView } from "./nav";
+import { go, viewHref, type AskView } from "./nav";
 import { toneOfCategory } from "./tones";
 
 const WORDS = {
@@ -297,6 +297,16 @@ export function MissionsScreen({ open }: { open?: (view: AskView) => void }) {
         <p className={styles.mutedNote} role="alert">
           {problem}
         </p>
+      ) : null}
+      {active.length ? (
+        <button
+          data-sx-feature="askdipak_missions_heard"
+          type="button"
+          className={styles.smallBtn}
+          onClick={() => go({ kind: "practice", screen: "heard" })}
+        >
+          Are they heard in your calls?
+        </button>
       ) : null}
       {waiting.length ? (
         <Section id="ad-missions-waiting" title={WORDS.waiting}>

@@ -345,7 +345,12 @@ export function PhoneLink({
 
 /** A row drawn by a control the whole app shares (the kit's state switch). */
 export function PhoneSlot({ children }: { children: ReactNode }) {
-  return <li className={styles.slot}>{children}</li>;
+  // `data-slot`: the shared switch wears the rows' look (state-switch.module.css).
+  return (
+    <li className={styles.slot} data-slot="">
+      {children}
+    </li>
+  );
 }
 
 /** A row that does one thing when tapped. */

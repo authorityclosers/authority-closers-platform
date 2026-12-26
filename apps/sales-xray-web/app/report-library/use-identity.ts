@@ -1,3 +1,4 @@
+import { identityOf } from "../calls-cache";
 import { useWorkspaceAccess } from "../workspace-access";
 
 /** Whose calls these are: the person, the session and the workspace. */
@@ -13,9 +14,7 @@ export function useIdentity() {
   return {
     access,
     context,
-    identity: context
-      ? JSON.stringify([context.personId, context.sessionId, context.tenantId])
-      : null,
+    identity: identityOf(context),
     organisation: workspace?.kind === "organisation",
   };
 }

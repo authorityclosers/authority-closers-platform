@@ -16,6 +16,7 @@ import {
   type ChatAlert,
 } from "../leads/ai-replies-client";
 import { LeadsError } from "../leads/leads-client";
+import { desktopInFront, onDesktopFront } from "../shell/desktop-app";
 import { onWorkspaceChange, workspaceGeneration } from "../workspace-change";
 
 export const HERE_EVERY_MS = 20 * 1000;
@@ -54,7 +55,8 @@ const open = (all: ChatAlert[]) => {
   );
   return left.length ? left : NONE;
 };
-const seen = () => document.visibilityState === "visible";
+// Our own window on a computer may be put away and still count as visible.
+const seen = () => document.visibilityState === "visible" && desktopInFront();
 const same = (a: Place | null, b: Place | null) =>
   a?.leadId === b?.leadId && a?.channel === b?.channel;
 
@@ -108,6 +110,8 @@ function tick() {
 
 const onSeen = () => (seen() ? sayNow() : say(false));
 
+let unfollow: (() => void) | null = null;
+
 /** From now on, until the returned stop. */
 export function startHere(): () => void {
   live += 1;
@@ -115,6 +119,7 @@ export function startHere(): () => void {
   off = false;
   timer = window.setInterval(tick, HERE_EVERY_MS);
   document.addEventListener("visibilitychange", onSeen);
+  unfollow = onDesktopFront(onSeen);
   sayNow();
   return stop;
 }
@@ -124,6 +129,8 @@ function stop() {
   if (timer !== null) window.clearInterval(timer);
   timer = null;
   document.removeEventListener("visibilitychange", onSeen);
+  unfollow?.();
+  unfollow = null;
   alerts = NONE;
   turn = null;
 }
@@ -222,6 +229,8 @@ export function resetHere(): void {
   done = [];
   if (timer !== null) window.clearInterval(timer);
   document.removeEventListener("visibilitychange", onSeen);
+  unfollow?.();
+  unfollow = null;
   timer = null;
   live = 0;
   asked += 1;

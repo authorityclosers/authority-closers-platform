@@ -260,7 +260,7 @@ export function Nudges({
     );
   return (
     <div className={styles.nudges}>
-      <div className={styles.switchArea}>
+      <div className={styles.switchArea} data-slot="">
         <StateSwitch
           icon={<BellRing size={20} />}
           label="Nudges and alerts"

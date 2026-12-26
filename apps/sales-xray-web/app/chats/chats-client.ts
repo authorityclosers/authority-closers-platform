@@ -226,6 +226,11 @@ export const withAi = (thread: ChatThread) =>
 const rank = (thread: ChatThread) =>
   !thread.turn?.state ? 2 : needsPerson(thread) ? 0 : withAi(thread) ? 1 : 2;
 
+/** Where it stands in a computer's list: who waits for a person, what AI has
+ *  in hand, and all others. */
+export const groupOf = (thread: ChatThread) =>
+  (["waits", "ai", "rest"] as const)[rank(thread)];
+
 /** Since when a person is owed an answer that can still be written; else null. */
 const owedSince = (thread: ChatThread) =>
   rank(thread) === 0 && thread.windowOpen && thread.waitingSince

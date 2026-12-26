@@ -201,6 +201,7 @@ from ac_platform.lead_desk.models import (
     LeadRep,
     LeadSource,
 )
+from ac_platform.lead_desk.money.line import money_line, promise_task
 from ac_platform.lead_desk.scheduler import OVERDUE_FROM as TASK_OVERDUE_FROM
 from ac_platform.lead_desk.sides import Side, is_cold, older_enquiry, on_side
 from ac_platform.lead_desk.vocabulary import (
@@ -263,6 +264,7 @@ SELLER_ROLES = roles_with("leads.work")
 SELLER_ROLE = "member"
 # Who takes new leads by default (``takes_new_leads``): sellers and sales managers.
 TAKERS = frozenset({SELLER_ROLE, "manager"})
+AI_MEMORY = "ai_memory"  # a line of what the AI remembers (ai_replies.memory_store)
 QUEUE_LIMIT = 30
 UPCOMING_LIMIT = 20
 PAGE_SIZE = 50
@@ -1042,6 +1044,9 @@ class LeadDesk:
         self._split_given: dict[str, Counter[UUID]] | None = None
         # While a long list comes in, no bell line for each of its leads (Intake.file_sheet).
         self.quiet = False
+        # Off while the work is about money a customer owes (money/book.py): someone who
+        # bought long ago is asked to pay, and is no lead again for it.
+        self.revives = True
         self._meta_forms: tuple[routing_rules.FormChoice, ...] | None = None
         # What the last auto-reassign sweep did (reassign_guard.Tally; the API logs it).
         self.reassign_tally = reassign_guard.Tally()
@@ -1215,10 +1220,12 @@ class LeadDesk:
     ) -> LeadEvent:
         if (
             lead.pipeline == HISTORY
+            and self.revives
             and actor is not None
             and kind in REVIVING_KINDS
             and data.get("source") != "import"
             and lead.created_at != self.now
+            and not (kind == "task" and promise_task(lead.payload, data))
         ):
             # Someone works an old lead kept as history: it is work again, on Cold (owner,
             # 3 Nov 2026), so its follow-up shows in their lists. Its import is not work.
@@ -3526,6 +3533,8 @@ class LeadDesk:
                 and not (event.kind == "edited" and event.data.get(PRIVATE_CALL))
                 and not (event.kind == "edited" and event.data.get(TIMED_CALL))
                 and not (event.kind == "edited" and UNDO_OF in event.data)
+                # What the AI remembers of a chat stands in its own place (ai_replies.memory).
+                and not (event.kind == "suggestion" and AI_MEMORY in event.data)
                 and not (event.kind == "note" and str(event.id) in undone)
                 # A field the call filled and someone undid (call_data undo-fill).
                 and not (event.data.get("via") == CALL_FILL and str(event.id) in undone)
@@ -3820,6 +3829,7 @@ class LeadDesk:
             and not isinstance(data["amount"], bool)
             else None,
             price=price_talk.read(data) if event.kind in ("result", "edited") else None,
+            money=money_line(data) if event.kind == "edited" else None,
             meeting_action=text("action") if meeting else None,
             task_id=self._uuid(data.get("task_id")) if event.kind == "task" else None,
             task_action=text("action") if event.kind == "task" else None,

@@ -10,16 +10,7 @@
  */
 
 import { controlChoiceValue } from "../ui/kit";
-import {
-  BellRing,
-  CalendarClock,
-  ChartColumn,
-  ClockAlert,
-  MessagesSquare,
-  MoonStar,
-  Send,
-  UsersRound,
-} from "lucide-react";
+import { BellRing } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import {
@@ -30,11 +21,7 @@ import {
 } from "../dashboard/owner-alerts-client";
 import { inPhoneApp } from "../leads/native-phone";
 import { notify } from "../notice-center";
-import { OnOff } from "../organisation/setup/on-off";
-import { hasIPhoneAlerts } from "../shell/iphone-alerts";
 import { turnOnIPhoneAlerts } from "../shell/push-keeper";
-import { useDesk } from "../ui/desk";
-import { Panel, Skeleton } from "../ui/kit";
 import {
   NotifyError,
   noPhoneWords,
@@ -45,17 +32,13 @@ import {
   type DueLead,
   type NotifyPrefs,
 } from "./notifications-client";
-import {
-  PhoneAction,
-  PhoneFold,
-  PhoneRows,
-  PhoneRowsGhost,
-} from "./phone-rows";
+import { Family, Fault, Part, Say, Soft, Toggle } from "./family";
 import styles from "./notification-prefs.module.css";
 
 type Switch =
   | "new_enquiry"
   | "chats"
+  | "ai_chats"
   | "follow_up_due"
   | "missed_follow_up"
   | "team_alerts"
@@ -79,101 +62,51 @@ const failed = (error: unknown) =>
         : "Check your connection and try again.",
   });
 
-function Toggle({
-  label,
-  on,
-  disabled,
-  onChange,
-}: {
-  label: string;
-  on: boolean;
-  disabled?: boolean;
-  onChange: (next: boolean) => void;
-}) {
-  return (
-    <button
-      data-sx-feature="settings_notification_prefs_toggle"
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      disabled={disabled}
-      className={styles.toggle}
-      onClick={() => onChange(!on)}
-    >
-      <span aria-hidden="true" />
-    </button>
-  );
+const joined = (words: string[]) =>
+  words.length < 2
+    ? (words[0] ?? "")
+    : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
+
+/** What reaches this phone, said as one sentence. */
+export function hears(prefs: NotifyPrefs, summary: boolean): string | null {
+  const kinds = [
+    prefs.new_enquiry && "new enquiries",
+    (prefs.chats || prefs.ai_chats) && "chats",
+    (prefs.follow_up_due || prefs.missed_follow_up) && "follow-ups",
+    prefs.manager && prefs.team_alerts && "your team",
+    prefs.manager && summary && "the day's summary",
+  ].filter((word): word is string => !!word);
+  return kinds.length ? `You hear about ${joined(kinds)}` : null;
 }
 
-function Row({
-  title,
-  line,
-  children,
-}: {
-  title: string;
-  /** Words, or the row's own choices (the follow-up's timing). */
-  line: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <li className={styles.row}>
-      <span className={styles.text}>
-        <strong>{title}</strong>
-        {typeof line === "string" ? <small>{line}</small> : line}
-      </span>
-      {children}
-    </li>
-  );
-}
-
-/** A seller's rows while the panel reads, each at its own height. */
-const READING: { title: string; line: ReactNode }[] = [
-  { title: "New enquiry", line: <Skeleton width={170} height={18} /> },
-  { title: "Chats", line: <Skeleton width={220} height={18} /> },
-  {
-    title: "Follow-up due",
-    line: (
-      <span className={styles.chips}>
-        {[96, 114, 88].map((width) => (
-          <Skeleton key={width} width={width} height={32} radius="pill" />
-        ))}
-      </span>
-    ),
-  },
-  { title: "Missed follow-up", line: <Skeleton width={170} height={18} /> },
-  {
-    title: "Quiet outside working hours",
-    line: <Skeleton width={170} height={18} />,
-  },
-];
-
-/**
- * The panel's place while it reads: Phone & alerts drew nothing here until
- * the read answered, then the panel pushed everything below it down 471 px
- * (the test robot, 1 Nov 2026: report 853, 0.10 at 1440).
- */
+/** The page's place while it reads, each row at its own height. */
 function Reading() {
   return (
-    <Panel title="Notifications">
-      <ul className={styles.list} aria-busy="true">
-        {READING.map((row) => (
-          <Row key={row.title} title={row.title} line={row.line}>
-            <span className={styles.bone}>
-              <Skeleton width={52} height={32} radius="pill" />
-            </span>
-          </Row>
-        ))}
-      </ul>
-      <div className={styles.foot}>
-        <Skeleton width={232} height={44} radius="pill" />
+    <Family>
+      <div
+        className={styles.ghost}
+        role="status"
+        aria-busy="true"
+        aria-label="Reading your notifications"
+      >
+        <i />
+        <div>
+          {[0, 1, 2, 3].map((row) => (
+            <span key={row} />
+          ))}
+        </div>
       </div>
-    </Panel>
+    </Family>
   );
 }
 
-export function NotificationPrefs() {
-  const desk = useDesk();
+export function NotificationPrefs({
+  first,
+}: {
+  /** Turning alerts on for this phone, while they are off: right under the
+   *  sentence, before the switches. */
+  first?: ReactNode;
+} = {}) {
   const [prefs, setPrefs] = useState<NotifyPrefs | null>(null);
   const [owner, setOwner] = useState<OwnerAlerts | null>(null);
   // No Leads in this workspace: the panel stays away.
@@ -183,6 +116,8 @@ export function NotificationPrefs() {
   // Held from the first tap: two taps before the button greys out sent two
   // tests (the test robot, 1 Nov 2026: 14836c51).
   const sending = useRef(false);
+  const [lost, setLost] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
@@ -196,13 +131,20 @@ export function NotificationPrefs() {
           });
         if (!signal.aborted) setPrefs(value);
       },
-      () => {
-        // Not in a workspace with Leads: the panel stays away.
-        if (!signal.aborted) setAway(true);
+      (reason: unknown) => {
+        if (signal.aborted) return;
+        // Not in a workspace with Leads: the panel stays away. Anything else
+        // is the connection or the server, and says so.
+        if (
+          reason instanceof NotifyError &&
+          [401, 403, 404].includes(reason.status)
+        )
+          setAway(true);
+        else setLost(true);
       },
     );
     return () => controller.abort();
-  }, []);
+  }, [attempt]);
   // This phone's alerts start on this page (AlertsCard): read the phones
   // again, so "This phone isn't getting alerts yet" goes once it gets them
   // (Redmi QA on the owner's production build, 13 Nov 2026).
@@ -224,9 +166,29 @@ export function NotificationPrefs() {
       window.removeEventListener(ALERTS_PHONE_ON, again);
     };
   }, []);
-  if (away) return null;
-  if (!prefs)
-    return desk ? <Reading /> : <PhoneRowsGhost rows={[7]} label="Loading" />;
+  if (away) return <>{first}</>;
+  if (!prefs && lost)
+    return (
+      <Family>
+        <Fault
+          act={
+            <Soft
+              feature="settings_notice_again"
+              onClick={() => {
+                setLost(false);
+                setAttempt((times) => times + 1);
+              }}
+            >
+              Try again
+            </Soft>
+          }
+        >
+          Your notifications didn&apos;t load.
+        </Fault>
+        {first}
+      </Family>
+    );
+  if (!prefs) return <Reading />;
 
   const save = async (change: Partial<NotifyPrefs>) => {
     const next = { ...prefs, ...change };
@@ -236,6 +198,9 @@ export function NotificationPrefs() {
         await saveNotify({
           new_enquiry: next.new_enquiry,
           ...(typeof next.chats === "boolean" ? { chats: next.chats } : {}),
+          ...(typeof next.ai_chats === "boolean"
+            ? { ai_chats: next.ai_chats }
+            : {}),
           follow_up_due: next.follow_up_due,
           missed_follow_up: next.missed_follow_up,
           team_alerts: next.team_alerts,
@@ -314,14 +279,18 @@ export function NotificationPrefs() {
       setTesting(false);
     }
   };
-  const flip = (key: Switch, label: string, on = prefs[key] === true) => (
+  const flip = (key: Switch, title: string, text?: string) => (
     <Toggle
-      label={label}
-      on={on}
+      feature="settings_notice_toggle"
+      title={title}
+      text={text}
+      on={prefs[key] === true}
       disabled={busy}
       onChange={(next) => void save({ [key]: next })}
     />
   );
+  const daily = !!owner && owner.summary_days.length > 0;
+  const heard = hears(prefs, daily);
 
   const whenChips = (
     <span className={styles.chips} role="radiogroup" aria-label="When">
@@ -351,169 +320,74 @@ export function NotificationPrefs() {
     </span>
   );
 
-  // A phone: one card of switches; the follow-up's timing opens under its own.
-  if (!desk) {
-    const onOff = (key: Switch, label: string) => (
-      <OnOff
-        feature="settings_notice_toggle"
-        label={label}
-        on={prefs[key] === true}
-        disabled={busy}
-        onChange={(next) => void save({ [key]: next })}
-      />
-    );
-    return (
-      <PhoneRows name="Notifications">
-        <PhoneFold
-          icon={BellRing}
-          tone="leads"
-          title="New enquiry"
-          control={onOff("new_enquiry", "New enquiry")}
-        />
-        {typeof prefs.chats === "boolean" ? (
-          <PhoneFold
-            icon={MessagesSquare}
-            tone="leads"
-            title="Chats"
-            sub="Only when a person has to answer"
-            control={onOff("chats", "Chats")}
-          />
-        ) : null}
-        <PhoneFold
-          icon={CalendarClock}
-          tone="leads"
-          title="Follow-up due"
-          control={onOff("follow_up_due", "Follow-up due")}
-          open={prefs.follow_up_due}
-        >
-          {whenChips}
-        </PhoneFold>
-        <PhoneFold
-          icon={ClockAlert}
-          tone="leads"
-          title="Missed follow-up"
-          sub="At 12, 2, 4 and 6 pm"
-          control={onOff("missed_follow_up", "Missed follow-up")}
-        />
-        {prefs.manager ? (
-          <PhoneFold
-            icon={UsersRound}
-            tone="company"
-            title="Team alerts"
-            control={onOff("team_alerts", "Team alerts")}
-          />
-        ) : null}
-        {prefs.manager && owner ? (
-          <PhoneFold
-            icon={ChartColumn}
-            tone="company"
-            title="Daily summary"
-            sub={
-              owner.summary_days.length > 0
-                ? summaryWhen(owner.summary_days)
-                : undefined
-            }
-            control={
-              <OnOff
-                feature="settings_notice_daily_summary"
-                label="Daily summary"
-                on={owner.summary_days.length > 0}
-                disabled={busy}
-                onChange={(next) => void summary(next)}
-              />
-            }
-          />
-        ) : null}
-        <PhoneFold
-          icon={MoonStar}
-          tone="me"
-          title="Quiet after work"
-          sub={prefs.working_hours ?? "No working hours set yet"}
-          control={onOff("quiet", "Quiet outside working hours")}
-        />
-        <PhoneAction
-          feature="settings_notice_send_test"
-          icon={Send}
-          tone="me"
-          title={testing ? "Sending…" : "Send a test"}
-          sub={
-            prefs.phones !== 0
-              ? undefined
-              : inPhoneApp() || hasIPhoneAlerts()
-                ? "Allow notifications on this phone first"
-                : "Sign in to the phone app first"
-          }
-          label="Send me a test notification"
-          disabled={testing}
-          onTap={() => void test()}
-        />
-      </PhoneRows>
-    );
-  }
-
   return (
-    <Panel title="Notifications">
-      <ul className={styles.list}>
-        <Row title="New enquiry" line="A lead given to you, at once">
-          {flip("new_enquiry", "New enquiry")}
-        </Row>
-        {typeof prefs.chats === "boolean" ? (
-          <Row title="Chats" line="Only when a person has to answer">
-            {flip("chats", "Chats")}
-          </Row>
-        ) : null}
-        <Row
-          title="Follow-up due"
-          line={prefs.follow_up_due ? whenChips : "Off"}
-        >
+    <Family>
+      <Say
+        whole="follow-ups"
+        tone={prefs.phones === 0 ? "action" : undefined}
+        sub={
+          prefs.phones === 0
+            ? noPhoneWords(inPhoneApp())
+            : !heard
+              ? "Turn on what you want to hear"
+              : !prefs.quiet
+                ? "At any hour"
+                : prefs.working_hours
+                  ? `Only ${prefs.working_hours}`
+                  : "At any hour: your team has no working hours yet"
+        }
+      >
+        {heard ?? "Your phone stays silent"}
+      </Say>
+      {first}
+      <Part title="Your leads">
+        {flip("new_enquiry", "New enquiry", "The moment it is given to you")}
+        {typeof prefs.chats === "boolean"
+          ? flip("chats", "Chats", "Only when a person has to answer")
+          : null}
+        {typeof prefs.ai_chats === "boolean"
+          ? flip(
+              "ai_chats",
+              "When AI answers someone",
+              "First answer and set times",
+            )
+          : null}
+        <div>
           {flip("follow_up_due", "Follow-up due")}
-        </Row>
-        <Row title="Missed follow-up" line="What is late, at 12, 2, 4 and 6 pm">
-          {flip("missed_follow_up", "Missed follow-up")}
-        </Row>
-        {prefs.manager ? (
-          <Row
-            title="Team alerts"
-            line="As they happen, chosen in Team controls"
-          >
-            {flip("team_alerts", "Team alerts")}
-          </Row>
-        ) : null}
-        {prefs.manager && owner ? (
-          <Row title="Daily summary" line={summaryWhen(owner.summary_days)}>
+          {prefs.follow_up_due ? whenChips : null}
+        </div>
+        {flip("missed_follow_up", "Missed follow-up", "At 12, 2, 4 and 6 pm")}
+      </Part>
+      {prefs.manager ? (
+        <Part title="Your team">
+          {flip("team_alerts", "Team alerts", "As they happen")}
+          {owner ? (
             <Toggle
-              label="Daily summary"
-              on={owner.summary_days.length > 0}
+              feature="settings_notice_daily_summary"
+              title="Daily summary"
+              text={daily ? summaryWhen(owner.summary_days) : undefined}
+              on={daily}
               disabled={busy}
               onChange={(next) => void summary(next)}
             />
-          </Row>
-        ) : null}
-        <Row
-          title="Quiet outside working hours"
-          line={
-            prefs.working_hours
-              ? `Working hours: ${prefs.working_hours}. Follow-ups you set still reach you.`
-              : "The team has no working hours yet, so every hour counts."
-          }
-        >
-          {flip("quiet", "Quiet outside working hours")}
-        </Row>
-      </ul>
-      <div className={styles.foot}>
-        <button
-          data-sx-feature="settings_notification_prefs_test"
-          type="button"
-          className={styles.test}
-          disabled={testing}
-          onClick={() => void test()}
-        >
-          {testing ? "Sending…" : "Send me a test notification"}
-        </button>
-        {prefs.phones === 0 ? (
-          <small>{noPhoneWords(inPhoneApp())}</small>
-        ) : null}
-      </div>
-    </Panel>
+          ) : null}
+        </Part>
+      ) : null}
+      <Part title="Your quiet time">
+        {flip(
+          "quiet",
+          "Quiet after work",
+          "Follow-ups you set yourself still reach you",
+        )}
+      </Part>
+      <Soft
+        feature="settings_notice_send_test"
+        icon={<BellRing aria-hidden="true" />}
+        disabled={testing}
+        onClick={() => void test()}
+      >
+        {testing ? "Sending…" : "Send me a test notification"}
+      </Soft>
+    </Family>
   );
 }

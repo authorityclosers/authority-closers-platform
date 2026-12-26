@@ -8,6 +8,8 @@ import { readPerformance, REPORT_WAIT_MS } from "../leads/leads-client";
 import { readPipelineReport } from "../leads/pipeline/pipeline-client";
 import { waCall } from "../leads/whatsapp-client";
 import { dismissNotice, notify } from "../notice-center";
+import { setKeptStoreForTests } from "../shell/kept-data";
+import { WorkspaceAccessContext } from "../workspace-access";
 import { REPORTS_FIXTURE } from "./reports-fixture";
 import { ReportsHub, useReportsData } from "./reports-hub";
 import { REPORT_READ_TIMEOUT_MS } from "./report-read";
@@ -169,4 +171,74 @@ it("drops team facts and ignores late answers after the role changes", async () 
   expect(host.textContent).not.toContain("6 won");
   expect(host.textContent).not.toContain("Insights");
   expect(host.textContent).toContain("19 reports");
+});
+
+it("marks which cards are from before and from when, with Try again on the page", async () => {
+  setKeptStoreForTests({
+    all: async () => [],
+    put: async () => undefined,
+    drop: async () => undefined,
+    clear: async () => undefined,
+  });
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-21T18:40:00+05:30"));
+  const show = () =>
+    act(async () =>
+      root.render(
+        <WorkspaceAccessContext.Provider
+          value={{
+            status: "ready",
+            authenticated: true,
+            context: {
+              personId: "asha",
+              sessionId: "s1",
+              tenantId: "demo-homes",
+            },
+            retry: () => undefined,
+          }}
+        >
+          <LiveHub />
+        </WorkspaceAccessContext.Provider>,
+      ),
+    );
+  const row = (words: string) =>
+    [...host.querySelectorAll("a")].find((item) =>
+      item.textContent?.includes(words),
+    )?.textContent;
+  try {
+    await show();
+    expect(host.textContent).not.toContain("From ");
+    await act(async () => root.render(null));
+    vi.mocked(notify).mockClear();
+    vi.setSystemTime(new Date("2026-12-22T09:00:00+05:30"));
+    vi.mocked(readPipelineReport).mockRejectedValue(
+      new TypeError("Failed to fetch"),
+    );
+    await show();
+    const ANALYTICS = "41 leads in 30 days";
+    expect(row(ANALYTICS)).toContain("From yesterday, 6:40\u00a0pm");
+    // What it counts under "What stands out" says so too.
+    expect(row("lost")).toContain("From yesterday, 6:40\u00a0pm");
+    // The others came: no mark on them.
+    expect(row("19 reports")).not.toContain("From ");
+    expect(row("6 won")).not.toContain("From ");
+    expect(host.textContent).toContain("Some new numbers didn't load");
+    expect(host.textContent).toContain(
+      "The ones marked with a time are from before.",
+    );
+    // Said on the page, so no second notice says it in the corner.
+    expect(notify).not.toHaveBeenCalled();
+    vi.mocked(readPipelineReport).mockResolvedValue({
+      ...REPORTS_FIXTURE.pipeline!,
+      total: 52,
+    });
+    const again = [...host.querySelectorAll("button")].find((item) =>
+      item.textContent?.includes("Try again"),
+    )!;
+    await act(async () => again.click());
+    expect(row("52 leads in 30 days")).not.toContain("From ");
+    expect(host.textContent).not.toContain("didn't load");
+  } finally {
+    setKeptStoreForTests(null);
+  }
 });

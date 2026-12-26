@@ -33,8 +33,7 @@ import { PhoneLogCard } from "../leads/phone-log-card";
 import { TakingSwitch } from "../leads/taking-switch";
 import { MyLeave } from "../leads/leave-control";
 import type { Availability } from "../leads/leave-client";
-import { useDesk } from "../ui/desk";
-import { Panel, Skeleton } from "../ui/kit";
+import { Panel } from "../ui/kit";
 import { DidntLoad } from "../ui/didnt-load";
 import { useWorkspaceAccess } from "../workspace-access";
 import { CompanyCallingPanel } from "./company-calling";
@@ -106,7 +105,6 @@ type Read<T> =
 export function SellingSettings() {
   // Phone setup opens over the page, inside the phone app only.
   const phoneApp = useSyncExternalStore(never, inPhoneApp, () => false);
-  const desk = useDesk();
   const [me, setMe] = useState<Read<Desk["me"]>>({ status: "loading" });
   const [ai, setAi] = useState<Read<CallAiSettings>>({ status: "loading" });
   const [version, setVersion] = useState(0);
@@ -176,91 +174,14 @@ export function SellingSettings() {
       ? ai.value.levels.find((item) => item.id === ai.value.you.level)
       : null;
 
-  if (!desk) {
-    if (me.status === "loading" || ai.status === "loading")
-      return <PhoneRowsGhost rows={[3, 3]} label="Loading" />;
-    const canEdit = ai.status === "ready" && ai.value.can_edit;
-    return (
-      <div className={styles.stack}>
-        <AlertsCard />
-        <PhoneRows name="New leads">
-          <PhoneSlot>
-            <TakingSwitch
-              key={`taking-${me.value.taking_leads !== false}`}
-              initial={me.value.taking_leads !== false}
-              place="row"
-              pausedUntil={me.value.paused_until ?? null}
-              onLeave={availability?.state === "on_leave"}
-              onChanged={() => setVersion((value) => value + 1)}
-            />
-          </PhoneSlot>
-          <MyLeave
-            row
-            onAvailability={setAvailability}
-            onChanged={() => setVersion((value) => value + 1)}
-          />
-          {me.value.can_manage ? (
-            <PhoneLink
-              icon={SlidersHorizontal}
-              tone="leads"
-              title="Who gets new leads"
-              href="/settings/lead-rules"
-            />
-          ) : null}
-          <PhoneLink
-            icon={BellRing}
-            tone="leads"
-            title="Lead alerts"
-            href="/settings/notifications"
-          />
-        </PhoneRows>
-        <PhoneRows label="Calls from this phone">
-          {/* Inside the phone app only; nothing shows in a browser. */}
-          <PhoneSlot>
-            <PhoneLogCard />
-          </PhoneSlot>
-          {phoneApp ? (
-            <PhoneAction
-              feature="settings_selling_phone_setup"
-              icon={PhoneCall}
-              tone="calls"
-              title="Phone setup"
-              sub="Recording, folder and uploads"
-              onTap={() => openSetupStep()}
-            />
-          ) : null}
-          <PhoneLink
-            icon={Sparkles}
-            tone="calls"
-            title="AI on your calls"
-            value={level?.name ?? "Set by your owner"}
-            href={canEdit ? "/settings/call-ai" : undefined}
-          />
-          <PhoneLink
-            icon={ShieldCheck}
-            tone="calls"
-            title="Private calls"
-            value="Never logged"
-          />
-        </PhoneRows>
-        {/* Shows only where the workspace calls from a company number. */}
-        <CompanyCallingPanel />
-      </div>
-    );
-  }
-
+  if (me.status === "loading" || ai.status === "loading")
+    return <PhoneRowsGhost rows={[3, 3]} label="Loading" />;
+  const canEdit = ai.status === "ready" && ai.value.can_edit;
   return (
     <div className={styles.stack}>
-      {me.status === "ready" ? (
-        <MyLeave
-          onAvailability={setAvailability}
-          onChanged={() => setVersion((value) => value + 1)}
-        />
-      ) : null}
-      <Panel title="New leads">
-        {me.status === "loading" ? (
-          <Skeleton height={56} />
-        ) : (
+      <AlertsCard />
+      <PhoneRows name="New leads">
+        <PhoneSlot>
           <TakingSwitch
             key={`taking-${me.value.taking_leads !== false}`}
             initial={me.value.taking_leads !== false}
@@ -269,88 +190,65 @@ export function SellingSettings() {
             onLeave={availability?.state === "on_leave"}
             onChanged={() => setVersion((value) => value + 1)}
           />
-        )}
-        {/* Where they are really set (phone personas ph1-37, 1 Nov 2026: the
-            hint sent an owner to "Leads → Team", which doesn't exist). */}
-        {me.status !== "ready" ? null : me.value.can_manage ? (
-          <Line
-            icon={<SlidersHorizontal size={18} />}
+        </PhoneSlot>
+        <MyLeave
+          row
+          onAvailability={setAvailability}
+          onChanged={() => setVersion((value) => value + 1)}
+        />
+        {me.value.can_manage ? (
+          <PhoneLink
+            icon={SlidersHorizontal}
+            tone="leads"
             title="Who gets new leads"
             href="/settings/lead-rules"
-            action="Open"
-          >
-            Languages, areas and open-lead limits, yours too.
-          </Line>
+          />
         ) : (
-          <p className={styles.hint}>
-            Your languages, areas and how many open leads you hold are set by
-            your owner or admin.
-          </p>
+          <PhoneLink
+            icon={SlidersHorizontal}
+            tone="leads"
+            title="Your areas and lead limit"
+            sub="Your owner or admin sets these"
+          />
         )}
-      </Panel>
-
-      <Panel title="Calling from this phone">
-        {/* Inside the Sales Xray phone app only; nothing shows in a browser. */}
-        <PhoneLogCard />
+        <PhoneLink
+          icon={BellRing}
+          tone="leads"
+          title="Lead alerts"
+          href="/settings/notifications"
+        />
+      </PhoneRows>
+      <PhoneRows label="Calls from this phone">
+        {/* Inside the phone app only; nothing shows in a browser. */}
+        <PhoneSlot>
+          <PhoneLogCard />
+        </PhoneSlot>
         {phoneApp ? (
-          <Line
-            icon={<PhoneCall size={18} />}
+          <PhoneAction
+            feature="settings_selling_phone_setup"
+            icon={PhoneCall}
+            tone="calls"
             title="Phone setup"
-            action="Set up"
-            // The one setup panel, one permission a screen (owner, 12 Dec
-            // 2026); with nothing left it shows every tick and Done.
-            onAction={() => openSetupStep()}
-          >
-            Recording, folder and uploads, checked with a test call.
-          </Line>
+            sub="Recording, folder and uploads"
+            onTap={() => openSetupStep()}
+          />
         ) : null}
-        <Line icon={<ShieldCheck size={18} />} title="Private calls">
-          Only calls with your leads are logged.
-        </Line>
-      </Panel>
-
+        <PhoneLink
+          icon={Sparkles}
+          tone="calls"
+          title="AI on your calls"
+          value={level?.name ?? "Set by your owner"}
+          href={canEdit ? "/settings/call-ai" : undefined}
+        />
+        <PhoneLink
+          icon={ShieldCheck}
+          tone="calls"
+          title="Private calls"
+          value="Never logged"
+        />
+      </PhoneRows>
       {/* Shows only where the workspace calls from a company number. */}
       <CompanyCallingPanel />
-
-      <Panel title="Lead alerts">
-        <AlertsCard />
-        <Line
-          icon={<BellRing size={18} />}
-          title="New leads and calls due"
-          href="/settings/notifications"
-          action="Open"
-        >
-          When a new lead comes in or a call is due.
-        </Line>
-      </Panel>
-
-      <Panel title="AI on your calls">
-        {ai.status === "loading" ? (
-          <Skeleton height={56} />
-        ) : level ? (
-          <Line
-            icon={<Sparkles size={18} />}
-            title={level.name}
-            href={
-              ai.status === "ready" && ai.value.can_edit
-                ? "/settings/call-ai"
-                : undefined
-            }
-            action={
-              ai.status === "ready" && ai.value.can_edit ? "Change" : undefined
-            }
-          >
-            {level.hint}
-            {ai.status === "ready" && !ai.value.can_edit
-              ? " Your owner or admin chooses this."
-              : ""}
-          </Line>
-        ) : (
-          <p className={styles.hint}>
-            Your organisation chooses what AI does with recorded calls.
-          </p>
-        )}
-      </Panel>
     </div>
   );
 }

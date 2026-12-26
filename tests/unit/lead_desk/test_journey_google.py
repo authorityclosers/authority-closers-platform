@@ -1,16 +1,21 @@
-"""Lead stages to Google Ads (offline conversion import, enhanced conversions for leads):
-which stages Google hears, what one upload says, and how Google's answers are read."""
+"""Lead stages to Google Ads through its Data Manager API: which stages Google hears, what
+one event says, what is never sent, and how Google's answers are read."""
 
 from __future__ import annotations
 
+import asyncio
+import json
+import time
 from datetime import UTC, datetime
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
+
+import httpx
 
 from ac_platform.lead_desk.journey import mapping
 from ac_platform.lead_desk.journey.model import Journey, default_journey, from_template
-from ac_platform.lead_desk.journey.providers import google_ads, sha256
+from ac_platform.lead_desk.journey.providers import google_ads, refused, sha256
 
 LEAD = UUID("00000000-0000-4000-8000-0000000000aa")
 
@@ -63,41 +68,182 @@ def test_a_lead_goes_with_its_click_id_and_or_hashed_contact() -> None:
     assert by_contact["ph"] == sha256("+919876543210")
 
 
-def test_one_upload_says_only_what_google_matches_on() -> None:
-    settings = SimpleNamespace(
-        extra={"actions": {"converted_lead": "customers/1234567890/conversionActions/55"}}
-    )
-    who = {"lead_ref": str(LEAD), "gclid": "Cj0KCQjwFictional123", "em": "e" * 64}
-    body = google_ads.body(
-        who,
-        event_name="converted_lead",
-        at=datetime(2026, 10, 20, 9, 30, tzinfo=UTC),
-        settings=settings,
-    )
+ACTION = "customers/1234567890/conversionActions/55"
+AT = datetime(2026, 10, 20, 9, 30, tzinfo=UTC)
+SETTINGS = SimpleNamespace(extra={"actions": {"converted_lead": ACTION}})
+
+
+def test_one_event_says_only_what_google_matches_on() -> None:
+    who = {"lead_ref": str(LEAD), "gclid": "Cj0KCQjwFictional123", "em": "e" * 64, "ph": "f" * 64}
+    body = google_ads.body(who, event_name="converted_lead", at=AT, settings=SETTINGS)
     assert body == {
-        "conversionAction": "customers/1234567890/conversionActions/55",
-        "conversionDateTime": "2026-10-20 09:30:00+00:00",
-        "orderId": body["orderId"],
-        "gclid": "Cj0KCQjwFictional123",
-        "userIdentifiers": [{"hashedEmail": "e" * 64, "userIdentifierSource": "FIRST_PARTY"}],
+        "action": ACTION,
+        "event": {
+            "eventTimestamp": "2026-10-20T09:30:00Z",
+            "transactionId": body["event"]["transactionId"],
+            "eventSource": "OTHER",
+            "adIdentifiers": {"gclid": "Cj0KCQjwFictional123"},
+            "userData": {
+                "userIdentifiers": [{"emailAddress": "e" * 64}, {"phoneNumber": "f" * 64}]
+            },
+        },
     }
-    assert len(body["orderId"]) == 40
+    # The same stage of the same lead is the same event, however often it is made.
+    again = google_ads.body(who, event_name="converted_lead", at=AT, settings=SETTINGS)
+    assert again["event"]["transactionId"] == body["event"]["transactionId"]
+
+
+def test_an_iphone_click_goes_without_contact_details() -> None:
+    who = {"lead_ref": str(LEAD), "gbraid": "0AAAAA_fictional", "em": "e" * 64}
+    event = google_ads.body(who, event_name="converted_lead", at=AT, settings=SETTINGS)["event"]
+    assert event["adIdentifiers"] == {"gbraid": "0AAAAA_fictional"} and "userData" not in event
+
+
+def test_an_event_kept_in_googles_older_words_still_goes() -> None:
+    action, event = google_ads.as_event(
+        {
+            "conversionAction": ACTION,
+            "conversionDateTime": "2026-10-20 09:30:00+00:00",
+            "orderId": "o" * 40,
+            "gclid": "Cj0KCQjwFictional123",
+            "userIdentifiers": [{"hashedEmail": "e" * 64, "userIdentifierSource": "FIRST_PARTY"}],
+        }
+    )
+    assert action == "55"
+    assert event == {
+        "eventTimestamp": "2026-10-20T09:30:00Z",
+        "transactionId": "o" * 40,
+        "eventSource": "OTHER",
+        "adIdentifiers": {"gclid": "Cj0KCQjwFictional123"},
+        "userData": {"userIdentifiers": [{"emailAddress": "e" * 64}]},
+    }
+
+
+def test_a_visitor_who_said_no_is_never_sent() -> None:
+    assert refused({"website": {"ads_consent": "denied"}})
+    assert not refused({"website": {"host": "clinic.example.com"}})
+    assert not refused({"ads_consent": "denied"}) and not refused(None)
+
+
+def sent(extra: dict[str, Any], *, test_code: str | None = None) -> tuple[Any, list[Any]]:
+    """What ``send`` answers with these settings, and what it asked Google."""
+    asked: list[Any] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        asked.append((str(request.url), json.loads(request.content)))
+        return httpx.Response(200, json={"requestId": "req-1"})
+
+    async def exercise() -> Any:
+        async def access(*args: Any) -> tuple[str, str | None]:
+            return "access-1", "999"
+
+        original, google_ads._access = google_ads._access, access  # type: ignore[assignment]
+        try:
+            async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+                return await google_ads.send(
+                    client,
+                    config={
+                        mapping.KEY: {"providers": {"google_ads": {"on": True, "extra": extra}}}
+                    },
+                    tenant_id=LEAD,
+                    destination="1234567890",
+                    payload=google_ads.body(
+                        {"lead_ref": str(LEAD), "em": "e" * 64},
+                        event_name="converted_lead",
+                        at=AT,
+                        settings=SETTINGS,
+                    ),
+                    test_code=test_code,
+                    db=cast(Any, object()),
+                )
+        finally:
+            google_ads._access = original
+
+    return asyncio.run(exercise()), asked
+
+
+SAID = {"consent": {"at": 1_700_000_000, "by": "someone"}}
+
+
+def test_nothing_goes_before_the_company_says_people_are_told() -> None:
+    answer, asked = sent({"made_at": 1})
+    assert (answer.error_code, answer.wait, asked) == ("google_consent", "customer", [])
+
+
+def test_a_conversion_action_made_just_now_waits_but_can_be_checked() -> None:
+    new = {**SAID, "made_at": int(time.time()) - 60}
+    answer, asked = sent(new)
+    assert (answer.error_code, asked) == ("google_new_action", [])
+    answer, asked = sent(new, test_code="check")
+    assert answer.delivered and asked[0][1]["validateOnly"] is True
+
+
+def test_what_google_is_asked() -> None:
+    answer, asked = sent({**SAID, "made_at": 1})
+    assert answer.delivered and answer.trace_id == "req-1"
+    [(url, body)] = asked
+    assert url == "https://datamanager.googleapis.com/v1/events:ingest"
+    assert body["consent"] == {"adUserData": "CONSENT_GRANTED"}
+    assert body["validateOnly"] is False and body["encoding"] == "HEX"
+    assert body["destinations"] == [
+        {
+            "operatingAccount": {"accountType": "GOOGLE_ADS", "accountId": "1234567890"},
+            "loginAccount": {"accountType": "GOOGLE_ADS", "accountId": "999"},
+            "productDestinationId": "55",
+        }
+    ]
+    assert len(body["events"]) == 1
 
 
 def test_googles_answers() -> None:
-    assert google_ads.read_answer(200, {"results": [{}]}, 5).delivered
+    assert google_ads.read_answer(200, {"requestId": "r"}, 5).delivered
     terms = google_ads.read_answer(
-        200,
-        {"partialFailureError": {"message": "CUSTOMER_NOT_ACCEPTED_CUSTOMER_DATA_TERMS"}},
+        400,
+        {
+            "error": {
+                "status": "INVALID_ARGUMENT",
+                "details": [
+                    {
+                        "fieldViolations": [
+                            {"reason": "DESTINATION_ACCOUNT_ENHANCED_CONVERSIONS_TERMS_NOT_SIGNED"}
+                        ]
+                    }
+                ],
+            }
+        },
         5,
     )
     assert (terms.delivered, terms.wait) == (False, "customer")
-    assert terms.error_code == "google_customer_not_accepted_customer_data_terms"
-    recent = google_ads.read_answer(
-        200, {"partialFailureError": {"message": "TOO_RECENT_CONVERSION_ACTION"}}, 5
+    assert "terms_not_signed" in str(terms.error_code)
+    bad = google_ads.read_answer(
+        400,
+        {"error": {"details": [{"fieldViolations": [{"reason": "INVALID_GCLID"}]}]}},
+        5,
     )
-    assert recent.wait == "retry"
-    bad = google_ads.read_answer(200, {"partialFailureError": {"message": "UNPARSEABLE_GCLID"}}, 5)
-    assert (bad.wait, bad.error_code) == ("never", "google_unparseable_gclid")
+    assert (bad.wait, bad.error_code) == ("never", "google_invalid_gclid")
     assert google_ads.read_answer(503, {}, 5).wait == "retry"
+    assert google_ads.read_answer(429, {}, 5).wait == "retry"
     assert google_ads.read_answer(401, {}, 5).wait == "customer"
+
+
+def test_what_google_did_with_an_event_it_accepted() -> None:
+    def receipt(status: str, *reasons: str) -> Any:
+        return google_ads.read_receipt(
+            {
+                "requestStatusPerDestination": [
+                    {
+                        "requestStatus": status,
+                        "errorInfo": {"errorCounts": [{"reason": reason} for reason in reasons]},
+                    }
+                ]
+            }
+        )
+
+    assert receipt("SUCCESS").delivered
+    assert receipt("PROCESSING") is None and google_ads.read_receipt({}) is None
+    gone = receipt("FAILED", "PROCESSING_ERROR_REASON_EXPIRED_CLICK")
+    assert (gone.delivered, gone.wait, gone.error_code) == (False, "never", "google_expired_click")
+    # Google holding it already is an event that arrived.
+    assert receipt("FAILED", "PROCESSING_ERROR_REASON_DUPLICATE_TRANSACTION_ID").delivered
+    young = receipt("FAILED", "PROCESSING_ERROR_REASON_CONVERSION_ACTION_TOO_RECENTLY_CREATED")
+    assert young.wait == "retry"

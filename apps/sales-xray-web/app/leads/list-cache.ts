@@ -2,8 +2,10 @@
  * launch shows them at once while they sync (owner bug #67, 29 Oct 2026:
  * "cache and previous things can be preloaded"). A confirmed person + session
  * + workspace is required, and every filter is part of the key. One identity,
- * a day, six answers; signing out forgets them (list-cache-slot.ts). Storage
- * being unavailable must never stop a network read. */
+ * a day, six answers, this build's own; forgotten with everything else kept
+ * here (shell/forget-device.ts). The device gets them without whole phone
+ * numbers (kept-safe.ts); this visit keeps them as they came. Storage being
+ * unavailable must never stop a network read. */
 import {
   deskWithMoves,
   inStageList,
@@ -12,42 +14,100 @@ import {
 } from "./lead-moves";
 import type { Desk, LeadPage, LeadRow, ListMore } from "./leads-client";
 import { readLeads } from "./leads-client";
-import { LEADS_CACHE_SLOT as SLOT } from "./list-cache-slot";
+import { forDevice, noLongerTheirs } from "../shell/kept-safe";
+import { RELEASE } from "../shell/release";
+import { LEADS_CACHE_SLOT as SLOT, leadDataRound } from "./list-cache-slot";
 import { pulseMovedAt } from "./pulse";
 
 const MAX_AGE = 24 * 60 * 60_000;
 const MAX_ENTRIES = 6;
 type Entry = { at: number; value: unknown };
-type Store = { identity: string; entries: Record<string, Entry> };
+type Store = {
+  identity: string;
+  release: string;
+  entries: Record<string, Entry>;
+  /** The list the person opened last, as it was asked for: never one that was
+   *  only read ahead. */
+  opened?: string;
+};
 const valid = (identity: string | null | undefined): identity is string => {
   if (!identity) return false;
   try {
     const parts: unknown = JSON.parse(identity);
     return (
       Array.isArray(parts) &&
-      parts.length === 3 &&
+      // Person, session, company and, once known, their role in it.
+      (parts.length === 3 || parts.length === 4) &&
       parts.every((part) => typeof part === "string" && !!part)
     );
   } catch {
     return false;
   }
 };
-function read(identity: string): Store {
+const isEntry = (entry: unknown): entry is Entry =>
+  !!entry &&
+  typeof entry === "object" &&
+  typeof (entry as Entry).at === "number" &&
+  "value" in entry;
+
+/** This visit's own copy, whole. It is let go with the device's (its round). */
+let visit: { round: number; store: Store } | null = null;
+
+function onDevice(): Store | null {
   try {
     const stored = JSON.parse(
       localStorage.getItem(SLOT) ?? "null",
     ) as Store | null;
     if (
-      stored?.identity === identity &&
-      stored.entries &&
-      typeof stored.entries === "object"
+      stored?.release !== RELEASE ||
+      typeof stored.identity !== "string" ||
+      !stored.entries ||
+      typeof stored.entries !== "object"
     )
-      return stored;
+      return null;
+    return {
+      ...stored,
+      entries: Object.fromEntries(
+        Object.entries(stored.entries).filter(([, entry]) => isEntry(entry)),
+      ),
+    };
   } catch {
     /* Private browsers may refuse site data. */
+    return null;
   }
-  return { identity, entries: {} };
 }
+
+function read(identity: string): Store {
+  const stored = onDevice();
+  const device =
+    stored?.identity === identity
+      ? stored
+      : { identity, release: RELEASE, entries: {} };
+  if (
+    !visit ||
+    visit.round !== leadDataRound() ||
+    visit.store.identity !== identity
+  )
+    return device;
+  // As old as the device's own: a tab beside this one may have a newer one.
+  const entries = { ...device.entries };
+  for (const [key, entry] of Object.entries(visit.store.entries))
+    if (!entries[key] || entries[key].at <= entry.at) entries[key] = entry;
+  return { ...device, entries, opened: device.opened ?? visit.store.opened };
+}
+
+function write(store: Store) {
+  visit = { round: leadDataRound(), store };
+  try {
+    localStorage.setItem(
+      SLOT,
+      JSON.stringify({ ...store, entries: forDevice(store.entries) }),
+    );
+  } catch {
+    /* The list still works without storage. */
+  }
+}
+
 export function cachedLeadData<T>(
   identity: string | null | undefined,
   key: string,
@@ -58,6 +118,17 @@ export function cachedLeadData<T>(
     ? (entry.value as T)
     : null;
 }
+
+/** How long ago this answer was read here, or null when nothing is kept. */
+export function leadDataAge(
+  identity: string | null | undefined,
+  key: string,
+): number | null {
+  if (!valid(identity) || typeof window === "undefined") return null;
+  const entry = read(identity).entries[key];
+  return entry ? Math.max(0, Date.now() - entry.at) : null;
+}
+
 export function rememberLeadData(
   identity: string | null | undefined,
   key: string,
@@ -68,18 +139,42 @@ export function rememberLeadData(
   const entries = Object.entries(store.entries).filter(
     ([name, entry]) => name !== key && Date.now() - entry.at < MAX_AGE,
   );
+  // The oldest goes first, but not the list the person opened last.
+  while (entries.length > MAX_ENTRIES - 1) {
+    const oldest = entries.findIndex(
+      ([name]) => name !== `list:${store.opened}`,
+    );
+    entries.splice(Math.max(0, oldest), 1);
+  }
   store.entries = Object.fromEntries([
-    ...entries.slice(-(MAX_ENTRIES - 1)),
+    ...entries,
     [key, { at: Date.now(), value }],
   ]);
-  try {
-    localStorage.setItem(SLOT, JSON.stringify(store));
-  } catch {
-    /* The list still works without storage. */
-  }
+  write(store);
+}
+
+/** The server says this list is not theirs to see (any more). */
+export function dropLeadData(identity: string | null | undefined, key: string) {
+  if (!valid(identity) || typeof window === "undefined") return;
+  const store = read(identity);
+  if (!(key in store.entries)) return;
+  store.entries = Object.fromEntries(
+    Object.entries(store.entries).filter(([name]) => name !== key),
+  );
+  write(store);
 }
 
 export type ListAsk = Parameters<typeof readLeads>[0];
+/** The filters that are on, in one order: the same list has one place here
+ *  however it was asked for. */
+const plainMore = (more: ListAsk["more"]) =>
+  more
+    ? Object.fromEntries(
+        Object.entries(more)
+          .filter(([, value]) => value !== null && value !== undefined)
+          .sort(([a], [b]) => (a < b ? -1 : 1)),
+      )
+    : null;
 export const listQuestion = (ask: ListAsk) =>
   JSON.stringify([
     ask.scope,
@@ -88,7 +183,7 @@ export const listQuestion = (ask: ListAsk) =>
     ask.search?.trim() ?? "",
     ask.test ?? false,
     ask.pipeline ?? null,
-    ask.more ?? null,
+    plainMore(ask.more),
   ]);
 export const cachedLeadPage = (
   identity: string | null | undefined,
@@ -120,10 +215,22 @@ export function readFirstLeads(
   warming.delete(key);
   const known = pending.get(key);
   if (known && !outdated(known)) return known.request;
-  const request = readLeads(ask).then((page) => {
-    rememberLeadData(identity, `list:${listQuestion(ask)}`, page);
-    return page;
-  });
+  const kept = `list:${listQuestion(ask)}`;
+  const round = leadDataRound();
+  // What was searched for, and who was found, stays off the device.
+  const keeps = !ask.search?.trim();
+  const request = readLeads(ask).then(
+    (page) => {
+      // Everything was forgotten meanwhile (a sign-out): so is this answer.
+      if (keeps && round === leadDataRound())
+        rememberLeadData(identity, kept, page);
+      return page;
+    },
+    (error: unknown) => {
+      if (noLongerTheirs(error)) dropLeadData(identity, kept);
+      throw error;
+    },
+  );
   const entry = { at: Date.now(), request };
   pending.set(key, entry);
   const clear = () => {
@@ -152,6 +259,38 @@ export function preloadFirstLeads(
   });
 }
 
+/** The person has this list on screen. What was searched for stays off the
+ *  device, so a search leaves the list before it. */
+export function listOpened(identity: string | null | undefined, ask: ListAsk) {
+  if (!valid(identity) || typeof window === "undefined") return;
+  if (ask.search?.trim()) return;
+  const store = read(identity);
+  const opened = listQuestion(ask);
+  if (store.opened !== opened) write({ ...store, opened });
+}
+
+/** The list the person opened last here, as it was asked for. */
+export function lastListAsked(
+  identity: string | null | undefined,
+): { more: ListAsk["more"]; scope: ListAsk["scope"] } | null {
+  if (!valid(identity) || typeof window === "undefined") return null;
+  const { opened } = read(identity);
+  if (!opened) return null;
+  try {
+    const [scope, owner, stage, search, test, pipeline, more] = JSON.parse(
+      opened,
+    ) as unknown[];
+    // One seller's, a stage's, a pipeline's: opened from somewhere else.
+    if (owner || stage || search || test || pipeline) return null;
+    return {
+      scope: scope as ListAsk["scope"],
+      more: more as ListAsk["more"],
+    };
+  } catch {
+    return null;
+  }
+}
+
 /** A device-kept first page with one moved lead applied: it leaves a stage
  * list it no longer fits; elsewhere it is the newer row. */
 function keptPage(key: string, page: LeadPage, row: LeadRow): LeadPage {
@@ -178,24 +317,26 @@ onLeadMoved((row, moves) => {
   warming.clear();
   pending.clear();
   if (typeof window === "undefined") return;
-  try {
-    const stored = JSON.parse(
-      localStorage.getItem(SLOT) ?? "null",
-    ) as Store | null;
-    if (!stored?.entries || typeof stored.entries !== "object") return;
-    let changed = false;
-    for (const [key, entry] of Object.entries(stored.entries)) {
-      const value = key.startsWith("list:")
+  const identity = visit?.store.identity ?? onDevice()?.identity;
+  if (!identity) return;
+  const store = read(identity);
+  let changed = false;
+  const entries = { ...store.entries };
+  for (const [key, entry] of Object.entries(entries)) {
+    let value: unknown = entry.value;
+    try {
+      value = key.startsWith("list:")
         ? keptPage(key, entry.value as LeadPage, row)
         : key.startsWith("leads.desk:")
           ? deskWithMoves(entry.value as Desk, moves)
           : entry.value;
-      if (value === entry.value) continue;
-      stored.entries[key] = { ...entry, value };
-      changed = true;
+    } catch {
+      // Unreadable: it goes with the next answer.
+      continue;
     }
-    if (changed) localStorage.setItem(SLOT, JSON.stringify(stored));
-  } catch {
-    /* The list still works without storage. */
+    if (value === entry.value) continue;
+    entries[key] = { ...entry, value };
+    changed = true;
   }
+  if (changed) write({ ...store, entries });
 });

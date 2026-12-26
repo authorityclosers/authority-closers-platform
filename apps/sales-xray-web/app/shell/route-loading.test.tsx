@@ -48,11 +48,14 @@ it("loads every place with its own outline, never New analysis", () => {
   expect(routeLoadingKind("/reports")).toBe("reports");
   // Under Results, with an outline and a name of its own.
   expect(routeLoadingKind("/reports/leakage")).toBe("leakage");
+  expect(routeLoadingKind("/reports/campaigns")).toBe("campaigns");
+  expect(routeLoadingKind("/reports/campaigns/tracking")).toBe("tracking");
   expect(routeLoadingKind("/leads")).toBe("leads");
   expect(routeLoadingKind("/leads/")).toBe("leads");
   // The pages under Leads are not its list.
   expect(routeLoadingKind("/leads/notes")).toBe("notes");
   expect(routeLoadingKind("/leads/alerts")).toBe("alerts");
+  expect(routeLoadingKind("/leads/money")).toBe("money");
   expect(routeLoadingKind("/leads/older")).toBe("older");
   expect(routeLoadingKind("/leads/shelf")).toBe("shelf");
   expect(routeLoadingKind("/leads/summary")).toBe("summary");

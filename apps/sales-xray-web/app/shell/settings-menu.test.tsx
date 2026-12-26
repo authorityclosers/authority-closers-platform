@@ -514,15 +514,29 @@ it("lists the pages that are not phone tabs, organisation pages only in one", as
   host.remove();
   expect(await pages(true)).toEqual([
     "/leads?tab=all&stage=open",
+    "/leads/money",
     "/prospects",
     "/coaching",
     "/reports",
     "/reports/leakage",
+    "/reports/campaigns",
     "/organisation/insights",
   ]);
   // The website has no phone calls to offer.
   expect(document.body.textContent).not.toContain("Calls on this phone");
 });
+
+it.each(["owner", "manager", "member"] as const)(
+  "has Money to collect beside All leads for %s",
+  async (role) => {
+    asPhone(true);
+    const sheet = await open({ organisation: true }, orgAccess(role));
+    const names = [
+      ...sheet.querySelectorAll('nav[aria-label="More pages"] a'),
+    ].map((link) => link.textContent);
+    expect(names.slice(0, 2)).toEqual(["All leads", "Money to collect"]);
+  },
+);
 
 // It counts everybody's leads: for those who see the team, never a salesperson.
 it.each([

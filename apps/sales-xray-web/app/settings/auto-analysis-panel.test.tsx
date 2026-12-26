@@ -11,6 +11,7 @@ vi.mock("../ui/haptics", async (importOriginal) => ({
 
 import type { AutoAnalysis } from "./auto-analysis-client";
 import { AutoAnalysisPanel } from "./auto-analysis-panel";
+import { RowsOnDesk } from "./phone-rows";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -101,7 +102,13 @@ const settle = () =>
       await new Promise((resolve) => setTimeout(resolve, 0));
   });
 const render = async () => {
-  await act(async () => root.render(<AutoAnalysisPanel />));
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <AutoAnalysisPanel />
+      </RowsOnDesk>,
+    ),
+  );
   await settle();
 };
 const press = async (button: HTMLElement) => {
@@ -122,7 +129,7 @@ it("turns on only from the sheet, with the server's words and the terms shown", 
       'button[role="switch"][aria-checked="false"]',
     )!;
   expect(off().getAttribute("aria-label")).toMatch(/^Turn on /);
-  expect(host.textContent).toContain("Off: each call waits for your tap.");
+  expect(host.textContent).toContain("Each call waits for your tap");
   await press(off());
   expect(sheetText()).toContain(WORDS);
   expect(sheetText()).toContain(TERMS.privacy_details);
@@ -161,7 +168,7 @@ it("turns off after asking, and says when the AI level holds calls", async () =>
   );
   await press(button("Turn off"));
   expect(posts.map((post) => post.body)).toEqual([{ decision: "withdrawn" }]);
-  expect(host.textContent).toContain("Off: each call waits for your tap.");
+  expect(host.textContent).toContain("Each call waits for your tap");
 });
 
 it("shows nothing in a personal workspace", async () => {
@@ -174,16 +181,7 @@ it("shows nothing in a personal workspace", async () => {
   expect(host.textContent).toBe("");
 });
 
-it("keeps uploads to one row on a phone, which leads to everything about them", async () => {
-  vi.stubGlobal(
-    "matchMedia",
-    vi.fn((query: string) => ({
-      matches: false,
-      media: query,
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-    })),
-  );
+it("keeps uploads to one row, which leads to everything about them", async () => {
   await render();
   const row = host.querySelector("#automatic-call-uploads");
   expect(row?.textContent).toBe("Call uploads");

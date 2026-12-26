@@ -159,18 +159,24 @@ describe("Phone & alerts", () => {
       }),
     );
     await draw(<NotificationPrefs />);
-    expect(host.querySelectorAll("[data-phone-rows]")).toHaveLength(1);
     expect(host.textContent).toContain("10:30 am–7:00 pm, Mon–Sat");
+    const flip = (name: string) =>
+      act(async () =>
+        [...host.querySelectorAll("label")]
+          .find((row) => row.textContent?.startsWith(name))!
+          .querySelector("input")!
+          .click(),
+      );
     // A seller has no team alerts to turn off.
-    expect(named("Team alerts")).toBeUndefined();
-    await act(async () => named("Missed follow-up")!.click());
+    expect(host.textContent).not.toContain("Team alerts");
+    await flip("Missed follow-up");
     expect(sent.at(-1)).toMatchObject({
       method: "PUT",
       path: "/v1/lead-desk/notifications",
       body: { missed_follow_up: false },
     });
     // Chats are heard on their own, whatever New enquiry says.
-    await act(async () => named("Chats")!.click());
+    await flip("Chats");
     expect(sent.at(-1)?.body).toMatchObject({ chats: false });
     const early = host.querySelectorAll<HTMLElement>('[role="radio"]')[1]!;
     await act(async () => early.click());
