@@ -61,6 +61,8 @@ ac-admin action run people.set_role '{"tenant_id": "<org>", "person_id": "<perso
 ac-admin action run admin.undo '{"run_id": "<run_id from the answer>"}' --apply --reason "wrong person"
 ac-admin action run org.set_logo '{"tenant_id": "<org>"}' --file image_base64=logo.png --apply --reason "client sent new logo"
 ac-admin action run person.set_photo '{"person_id": "<person>"}' --file image_base64=photo.jpg --apply --reason "asked by Ketan"
+ac-admin action run people.add_owner '{"tenant_id": "<org>", "person_id": "<person>"}' --apply --reason "owner asked in chat"   # one more owner; nobody loses anything
+ac-admin action run people.owner_step_down '{"tenant_id": "<org>", "person_id": "<person>"}' --apply --reason "owner asked in chat"   # refused for the last owner
 ac-admin action run people.merge '{"keep_person_id": "<keep>", "merge_person_id": "<duplicate>"}'   # dry run: what moves
 ac-admin action run people.merge '{"keep_person_id": "<keep>", "merge_person_id": "<duplicate>"}' --apply --reason "one person, two accounts" --snapshot-reference "<snapshot>"
 ac-admin action run people.link_email '{"person_id": "<person>", "email": "work@company.example"}' --apply --reason "confirmed with the person"

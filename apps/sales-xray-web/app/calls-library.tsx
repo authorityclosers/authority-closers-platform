@@ -2,7 +2,7 @@
 
 import { appOrigin } from "./app-origin";
 import { CALLS_PATH } from "./analysis-routes";
-import { callHref } from "./acquisition-client";
+import { callHref, storyHref } from "./acquisition-client";
 import {
   callDate,
   callTone,
@@ -988,7 +988,7 @@ function CallsLibraryContent({
   // ends (friction report, 25 Oct 2026: no change for a second).
   const warm = (id: string) => {
     try {
-      router.prefetch(callHref(id, studioHref));
+      router.prefetch(storyHref(id, studioHref));
     } catch {
       // Not a saved call's id: nothing to read ahead.
     }
@@ -1003,7 +1003,7 @@ function CallsLibraryContent({
     if (opening) return;
     setOpeningId(submission.id);
     rememberSubmission(submission.id);
-    router.push(callHref(submission.id, studioHref));
+    router.push(storyHref(submission.id, studioHref));
   }
 
   // Reading the first page, or still finding out who is signed in: the skeleton

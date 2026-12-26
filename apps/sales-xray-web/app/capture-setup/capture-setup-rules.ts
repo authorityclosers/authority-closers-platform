@@ -14,7 +14,7 @@
  * - Every phone is new: a fresh install has a new id and goes through it again.
  */
 
-import { callIdFromPath } from "../analysis-routes";
+import { callIdFromPath, storyIdFromPath } from "../analysis-routes";
 import type { AutoCaptureStatus, SetupStatus } from "../leads/native-phone";
 import type {
   CaptureFinishedPhone,
@@ -268,7 +268,8 @@ export function isGatedRoute(pathname: string | null): boolean {
     GATED.has(route) ||
     route.startsWith("/prospects/") ||
     route.startsWith("/leads/") ||
-    callIdFromPath(route) !== null
+    callIdFromPath(route) !== null ||
+    storyIdFromPath(route) !== null
   );
 }
 

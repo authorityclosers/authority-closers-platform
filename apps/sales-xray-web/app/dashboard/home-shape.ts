@@ -13,6 +13,8 @@ const KEY = "sx:home-shape";
 const ROLE_KEY = "sx:home-role";
 /** Kept while "What do you sell?" stands on Home (what-you-sell.tsx). */
 export const ASKS_KEY = "sx:what-you-sell";
+/** Kept while the AI's own strip stands in that place (teach-ai.tsx). */
+export const TEACH_KEY = "sx:teach-ai";
 export const QUIET_ATTRIBUTE = "data-home-quiet";
 export const NEEDS_ATTRIBUTE = "data-home-needs";
 export const ROLE_ATTRIBUTE = "data-home-role";
@@ -54,10 +56,11 @@ export function homeShapeInitScript(): string {
     role: ROLE_ATTRIBUTE,
     tasks: TASKS_ATTRIBUTE,
     ask: ASKS_KEY,
+    teach: TEACH_KEY,
     asks: ASKS_ATTRIBUTE,
     short: SHORT_ATTRIBUTE,
   });
-  return `(function(){try{var n=${names},d=document.documentElement,t=new Date(),s=JSON.parse(localStorage.getItem(n.key)||"{}")||{},r=localStorage.getItem(n.who);if(/^(manager|seller|none)$/.test(r))d.setAttribute(n.role,r);if(localStorage.getItem(n.ask))d.setAttribute(n.asks,"");if(s.d===t.getFullYear()+"-"+(t.getMonth()+1)+"-"+t.getDate()?s.q:t.getHours()<n.noon)d.setAttribute(n.quiet,"");if(/^(clear|one|row)$/.test(s.n))d.setAttribute(n.needs,s.n);if(s.h>0&&s.h<200)d.style.setProperty(n.row,s.h+"px");if(s.t===true)d.setAttribute(n.tasks,"");if(s.s!==false)d.setAttribute(n.short,"")}catch(e){}})();`;
+  return `(function(){try{var n=${names},d=document.documentElement,t=new Date(),s=JSON.parse(localStorage.getItem(n.key)||"{}")||{},r=localStorage.getItem(n.who);if(/^(manager|seller|none)$/.test(r))d.setAttribute(n.role,r);if(localStorage.getItem(n.ask)||localStorage.getItem(n.teach))d.setAttribute(n.asks,"");if(s.d===t.getFullYear()+"-"+(t.getMonth()+1)+"-"+t.getDate()?s.q:t.getHours()<n.noon)d.setAttribute(n.quiet,"");if(/^(clear|one|row)$/.test(s.n))d.setAttribute(n.needs,s.n);if(s.h>0&&s.h<200)d.style.setProperty(n.row,s.h+"px");if(s.t===true)d.setAttribute(n.tasks,"");if(s.s!==false)d.setAttribute(n.short,"")}catch(e){}})();`;
 }
 
 function keep(next: Shape) {

@@ -8,7 +8,7 @@ import { Bookmark, ChevronRight, FileText, Phone } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 
-import { callPath } from "../analysis-routes";
+import { storyPath } from "../analysis-routes";
 import type { DisplayDates } from "../display-dates";
 import { Picker } from "../ui/picker";
 import { VoiceMark } from "../voice-stage/voice-mark";
@@ -170,7 +170,7 @@ export function DeskCallRow({
       <span className={styles.who}>
         <h3>
           <Link
-            href={callPath(row.id)}
+            href={storyPath(row.id)}
             className={styles.open}
             aria-label={heading}
             onClick={() => onOpen(row.id)}

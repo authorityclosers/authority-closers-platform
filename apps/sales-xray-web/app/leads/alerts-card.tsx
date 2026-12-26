@@ -7,6 +7,9 @@
  * start without that card and the phone's alert address is re-sent quietly
  * each visit, so a renewed address keeps working. Nothing shows in a browser,
  * in an older app or while alerts aren't set up on this server.
+ *
+ * The iPhone app gets the same card (iphone-alerts.ts). Apple's question comes
+ * up once: after a no, the button opens the app's page in Settings.
  */
 
 import { BellRing, X } from "lucide-react";
@@ -26,14 +29,24 @@ import {
   pushStatus,
 } from "./native-phone";
 import { ALERTS_PHONE_ON } from "../settings/notifications-client";
+import {
+  allowIPhoneAlerts,
+  hasIPhoneAlerts,
+  iPhoneAlerts,
+  openIPhoneSettings,
+} from "../shell/iphone-alerts";
 import styles from "./leads.module.css";
 
 const HIDE_KEY = "sx-leads-alerts-card";
 
-async function keep(token: string): Promise<boolean> {
-  const app = await phoneStatus();
+async function keep(
+  token: string,
+  iPhoneVersion?: string | null,
+): Promise<boolean> {
   try {
-    await registerDevice(token, app?.version);
+    if (iPhoneVersion === undefined)
+      await registerDevice(token, (await phoneStatus())?.version);
+    else await registerDevice(token, iPhoneVersion ?? undefined, "ios");
   } catch {
     return false;
   }
@@ -56,9 +69,39 @@ function ready(config: PushConfig | null): Ready | null {
     : null;
 }
 
+function hiddenBefore(): boolean {
+  try {
+    return localStorage.getItem(HIDE_KEY) === "hidden";
+  } catch {
+    // Storage blocked: offer it this visit.
+    return false;
+  }
+}
+
 export function AlertsCard() {
-  const [offer, setOffer] = useState<Ready | null>(null);
+  const [offer, setOffer] = useState<Ready | "iphone" | null>(null);
   const [state, setState] = useState<"idle" | "busy" | "off" | "on">("idle");
+
+  useEffect(() => {
+    if (!hasIPhoneAlerts()) return;
+    let alive = true;
+    void (async () => {
+      const config = await readPushConfig();
+      if (!alive || !config?.iphone || hiddenBefore()) return;
+      const phone = await iPhoneAlerts();
+      // Allowed: PushKeeper has sent the address, nothing to offer.
+      if (!alive || !phone || phone.allowed) return;
+      if (phone.asked) setState("off");
+      setOffer("iphone");
+    })();
+    // Allowed in Settings since: the card has done its work.
+    const on = () => setState("on");
+    window.addEventListener(ALERTS_PHONE_ON, on);
+    return () => {
+      alive = false;
+      window.removeEventListener(ALERTS_PHONE_ON, on);
+    };
+  }, []);
 
   useEffect(() => {
     if (!inPhoneApp()) return;
@@ -85,13 +128,7 @@ export function AlertsCard() {
           return;
         }
       }
-      let hidden = false;
-      try {
-        hidden = localStorage.getItem(HIDE_KEY) === "hidden";
-      } catch {
-        // Storage blocked: offer it this visit.
-      }
-      if (!hidden) setOffer(settings);
+      if (!hiddenBefore()) setOffer(settings);
     })();
     return () => {
       alive = false;
@@ -100,8 +137,21 @@ export function AlertsCard() {
 
   if (!offer || state === "on") return null;
 
+  const refused = offer === "iphone" && state === "off";
+
   const turnOn = async () => {
+    if (refused) return openIPhoneSettings();
     setState("busy");
+    if (offer === "iphone") {
+      const phone = await allowIPhoneAlerts();
+      const on =
+        phone?.allowed === true &&
+        phone.token !== null &&
+        (await keep(phone.token, phone.version));
+      // Allowed, but no address yet (no network): PushKeeper sends it later.
+      setState(on ? "on" : phone?.allowed ? "idle" : "off");
+      return;
+    }
     const phone = await pushEnable(offer);
     if (!phone?.allowed || !phone.token) {
       setState("off");
@@ -124,7 +174,9 @@ export function AlertsCard() {
       <BellRing size={20} aria-hidden="true" />
       <span>
         <strong>Know the moment a lead comes in.</strong>{" "}
-        {state === "off" ? (
+        {refused ? (
+          "Alerts are off for Sales XRay on this iPhone. Turn on Allow Notifications in Settings."
+        ) : state === "off" ? (
           "Alerts are off. Allow notifications for Sales XRay in your phone's settings, then try again."
         ) : (
           <span data-explain="">
@@ -139,7 +191,11 @@ export function AlertsCard() {
         disabled={state === "busy"}
         onClick={() => void turnOn()}
       >
-        {state === "busy" ? "Turning on…" : "Turn on alerts"}
+        {state === "busy"
+          ? "Turning on…"
+          : refused
+            ? "Open Settings"
+            : "Turn on alerts"}
       </Button>
       <button
         type="button"

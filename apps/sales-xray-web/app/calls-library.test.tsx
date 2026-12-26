@@ -482,7 +482,9 @@ it("reads as one full-width Calls page with estimated lengths and per-row openin
   expect(items[0].textContent).toContain("Open report");
 
   await act(async () => items[1].click());
-  expect(openSelectedCall).toHaveBeenCalledWith(`/analysis/calls/${secondId}`);
+  expect(openSelectedCall).toHaveBeenCalledWith(
+    `/analysis/calls/${secondId}/story`,
+  );
   const openingLabels = items.map((item) =>
     item.querySelector(".calls-library-open")?.textContent?.trim(),
   );
@@ -750,7 +752,9 @@ it("only remembers and navigates on explicit row activation, then paginates by c
     ).click(),
   );
   expect(localStorage.getItem("ac.xray.submission.v1")).toBe(secondId);
-  expect(openSelectedCall).toHaveBeenCalledWith(`/analysis/calls/${secondId}`);
+  expect(openSelectedCall).toHaveBeenCalledWith(
+    `/analysis/calls/${secondId}/story`,
+  );
   expect(fetchMock.mock.calls).toHaveLength(2);
 });
 

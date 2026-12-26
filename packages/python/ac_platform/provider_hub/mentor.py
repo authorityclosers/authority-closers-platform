@@ -15,10 +15,14 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from ac_platform.ask_dipak import library
+import structlog
+
+from ac_platform.ask_dipak import blocks, library
 from ac_platform.ask_dipak.memory import context_for
-from ac_platform.provider_hub import features, plans
+from ac_platform.provider_hub import features, mentor_claude, plans
 from ac_platform.provider_hub.adapters import Failure, Request
+
+log = structlog.get_logger(__name__)
 
 
 def request_for(
@@ -86,9 +90,11 @@ def request_for(
             "follow-up question when useful; respect a request to stop, skip or change topic. "
             "When asked to practise, clearly label a fictional buyer role and take one turn "
             "at a time. Return to mentor guidance when the seller ends practice. "
-            "Follow the requested reply language."
+            "Follow the requested reply language. " + blocks.RULES
         ),
-        max_tokens=1024,
+        # A quiz in Devanagari needs more room than 1024, thinking included; an answer cut
+        # inside its card would lose the card without a word.
+        max_tokens=2048,
     )
 
 
@@ -118,6 +124,26 @@ def runtime_for(settings: Any) -> features.Runtime:
     return features.from_settings(settings)
 
 
+def choose(
+    settings: Any,
+    database: Any,
+    *,
+    question: str,
+    history: list[dict[str, Any]] | None = None,
+) -> features.Runtime | None:
+    """Who answers this question: Claude where an admin picked it and it may (mentor_claude),
+    else the provider of today. None: nobody may, and the lesson answers."""
+    tenant = settings.operations_tenant_id
+    if tenant is None:
+        return runtime_for(settings)
+    route = features.latest(database, tenant, settings.environment, "ask_dipak")
+    if mentor_claude.provider_of(database, route, tenant) != mentor_claude.COMPANY:
+        return runtime_for(settings)
+    if mentor_claude.allowed(database, tenant, settings.environment, question, history or []):
+        return features.from_settings(settings)
+    return runtime_for(settings) if settings.ask_dipak_gemini_enabled else None
+
+
 def prepare(
     runtime: features.Runtime,
     database: Any,
@@ -137,14 +163,32 @@ def prepare(
     from ac_platform.provider_hub.server_identity import GeminiRuntime
     from ac_platform.provider_hub.storage import ATTEMPTS
 
+    selected: Any = None
+    on_claude = False
     if not isinstance(runtime, GeminiRuntime):
         selected = features.latest(database, runtime.tenant, runtime.environment, "ask_dipak")
         if selected is None or not selected.targets:
             return None
+        on_claude = (
+            mentor_claude.provider_of(database, selected, runtime.tenant) == mentor_claude.COMPANY
+        )
     request = request_for(question, lessons, history=history)
+    prefer = None
+    if on_claude:
+        model = str(selected.targets[0].get("model"))
+        if model == mentor_claude.HAIKU and mentor_claude.hard(question):
+            prefer = mentor_claude.stronger(database, selected, runtime.tenant)
+        request = mentor_claude.request_for(
+            question,
+            lessons,
+            system=request.system,
+            version=version,
+            model=prefer or model,
+            history=history or [],
+        )
     lock_key = runtime.tenant.int % 2**31
     database.execute(select(func.pg_advisory_xact_lock(725907, lock_key)))
-    hold_inr = Decimal(0)
+    hold_inr = hold_usd = Decimal(0)
 
     def check(db: Any) -> None:
         # The same lock is taken by plans.execute before its committed start. This
@@ -162,6 +206,10 @@ def prepare(
                 "feature_daily_cap"
                 if refusal.code == "ai_spend_feature_cap"
                 else "feature_spend_unavailable"
+            )
+        if on_claude:
+            mentor_claude.refuse(
+                db, runtime.tenant, runtime.environment, question, history or [], hold_usd
             )
         count = db.scalar(
             select(func.count())
@@ -190,10 +238,12 @@ def prepare(
         source=features.digest([str(person), question, version, lessons, request.messages]),
         request=request,
         check=check,
+        prefer=prefer,
     )
     if prepared is None:
         return None
-    hold_inr = prepared[0].ceiling_usd * FX_USD_TO_INR
+    hold_usd = prepared[0].ceiling_usd
+    hold_inr = hold_usd * FX_USD_TO_INR
     check(database)
     return prepared, request
 
@@ -234,5 +284,25 @@ def reply(
             result = runtime.execute(plan, request)
     else:
         result = runtime.execute(plan, request)
+    usage = getattr(result.answer, "usage", None)
+    spent = getattr(result, "cost_usd", None)
+    # Numbers only: what this one answer cost, beside its row in ai_provider_attempts.
+    log.info(
+        "ask_dipak_answer_cost",
+        model=getattr(getattr(result, "actual", None), "model", None),
+        cost_usd=None if spent is None else str(spent),
+        input_tokens=getattr(usage, "input_tokens", None),
+        cached_tokens=getattr(usage, "cached_tokens", None),
+        written_tokens=getattr(usage, "written_tokens", None),
+        output_tokens=getattr(usage, "output_tokens", None),
+    )
     validate(result.answer.text)
-    return {"answer": clean(result.answer.text), "draft": True, "lesson_ids": list(lessons)}
+    if request.effort or request.knowledge:
+        mentor_claude.check_finish(result.answer.finish, result.answer.text)
+    # The seller's own words in this chat: the only place a price may come from.
+    said = " ".join(
+        [question, *(str(row.get("text")) for row in history or [] if row.get("role") == "user")]
+    )
+    answer = blocks.settle(result.answer.text, lessons=lessons, said=said, clean=clean)
+    validate(answer)
+    return {"answer": answer, "draft": True, "lesson_ids": list(lessons)}

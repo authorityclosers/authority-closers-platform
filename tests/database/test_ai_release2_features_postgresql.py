@@ -19,6 +19,7 @@ from ac_platform.call_data.models import CallDataRun
 from ac_platform.call_data.runner import process_call
 from ac_platform.integrations import sealed
 from ac_platform.integrations.models import IntegrationSecret
+from ac_platform.lead_desk.ai_replies import companies
 from ac_platform.provider_hub import envelope, features, mentor
 from ac_platform.provider_hub.adapters import BASES, Failure, HttpAdapter
 from ac_platform.provider_hub.storage import ATTEMPTS, ROUTES
@@ -254,7 +255,10 @@ def test_real_mentor_reply_uses_same_hub_and_only_seller_visible_lesson(
     postgres_harness: Any,
     kind: str,
     caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # Ask Dipak speaks only through companies the privacy page names: name them all here.
+    monkeypatch.setattr(companies, "ASK_DIPAK_ON_THE_PRIVACY_PAGE", ("gemini", "anthropic"))
     seeded = _call(postgres_harness)
     tenant, person = seeded["owner"].tenant_id, seeded["owner"].person_id
     with postgres_harness.begin() as db:

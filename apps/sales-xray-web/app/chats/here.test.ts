@@ -107,3 +107,23 @@ it("shows a chat that needs them until it is closed, opened, or a new notice", a
   expect(alertsNow().map((each) => each.mark)).toEqual(["l1:2"]);
   stop();
 });
+
+it("while the keys go, typing is said again about every twenty seconds, never without a key", async () => {
+  const stop = startHere();
+  standIn("l1", "whatsapp");
+  await settle();
+  await vi.advanceTimersByTimeAsync(5_000);
+  said.mockClear();
+  // A key every second for a minute: at 0, 20 and 40 s, and the clock's own.
+  for (let second = 0; second < 60; second += 1) {
+    showDoing("typing");
+    await vi.advanceTimersByTimeAsync(1_000);
+  }
+  const typed = bodies().filter((body) => body.doing === "typing").length;
+  expect(typed).toBeGreaterThanOrEqual(3);
+  expect(typed).toBeLessThanOrEqual(6);
+  said.mockClear();
+  await vi.advanceTimersByTimeAsync(40_000);
+  expect(bodies().filter((body) => body.doing).length).toBeLessThanOrEqual(1);
+  stop();
+});

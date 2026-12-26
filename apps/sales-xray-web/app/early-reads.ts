@@ -133,8 +133,8 @@ const calmNow = () =>
   typeof document !== "undefined" &&
   document.documentElement.getAttribute("data-ui") === "calm";
 
-/** A saved call: the session, the studio's entry and allowance, the call. */
-const CALL_PAGE = /^\/analysis\/calls\/([0-9a-f-]{36})$/i;
+/** A saved call, or its story: the session, the studio's entry and allowance, the call. */
+const CALL_PAGE = /^\/analysis\/calls\/([0-9a-f-]{36})(?:\/story)?$/i;
 const CALL_READS = [
   ...SESSION,
   `${ACQUISITION}/entry`,

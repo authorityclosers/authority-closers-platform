@@ -24,14 +24,15 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from ac_platform.lead_desk.models import Lead
+from ac_platform.lead_desk.models import Lead, LeadDeskSettings
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer
-from ac_platform.lead_desk.telephony import ledger, policy
+from ac_platform.lead_desk.telephony import ledger, number_setup, policy
 from ac_platform.lead_desk.telephony.providers import (
     BridgeRequest,
     CallReport,
     Provider,
     TelephonyError,
+    company_provider,
 )
 from ac_platform.tenancy.models import Membership
 
@@ -51,6 +52,11 @@ class CallRefused(Exception):
 def call_id_for(tenant_id: UUID, person_id: UUID, command_id: UUID) -> UUID:
     """The same tap sent twice is the same call."""
     return uuid5(NAMESPACE, f"{tenant_id}:{person_id}:{command_id}")
+
+
+def incoming_id(tenant_id: UUID, sid: str) -> UUID:
+    """The same call to the company number, however often the provider asks about it."""
+    return uuid5(NAMESPACE, f"{tenant_id}:incoming:{sid}")
 
 
 def day_start(now: datetime) -> datetime:
@@ -87,6 +93,7 @@ async def prepare(
     env: Any,
     status_url: Any,
     notice_url: Any,
+    answer_url: Any = None,
 ) -> Prepared:
     """Checks everything and writes the request; the caller places the bridge after commit.
 
@@ -163,8 +170,160 @@ async def prepare(
         status_url=status_url(call_id),
         notice_url=notice_url(notice) if notice else None,
         time_limit=limit,
+        answer_url=answer_url(call_id) if answer_url is not None else None,
     )
     return Prepared(call, bridge)
+
+
+async def company_config(db: AsyncSession, tenant_id: UUID) -> dict[str, Any]:
+    row = await db.get(LeadDeskSettings, tenant_id)
+    return dict(row.config or {}) if row is not None else {}
+
+
+async def for_company(
+    sessions: async_sessionmaker[AsyncSession], provider: Provider | None, tenant_id: UUID
+) -> Provider | None:
+    """The provider bound to this company's own account, where it has one per company."""
+    if provider is None or getattr(provider, "for_company", None) is None:
+        return provider
+    async with sessions() as db:
+        config = await company_config(db, tenant_id)
+    return company_provider(provider, tenant_id, config)
+
+
+async def ask(provider: Provider, call: ledger.CompanyCall) -> CallReport:
+    if call.other_leg:
+        return await provider.report(call.sid or "", other_leg=call.other_leg)
+    return await provider.report(call.sid or "")
+
+
+@dataclass(frozen=True, slots=True)
+class CallBack:
+    """A lead's call to the company number, ready to ring the seller; or the words to say."""
+
+    call: ledger.CompanyCall | None
+    seller: str | None = None
+    number: str | None = None
+    words: str | None = None
+
+
+# Nobody here is told of these calls, so neither promises a call back.
+NOT_ANSWERING = "Sorry, nobody can take your call on this number right now. Please try again later."
+NOT_KNOWN = "Thank you for calling. This number can't take your call. Please send us a message."
+
+
+async def call_back(
+    db: AsyncSession,
+    *,
+    tenant_id: UUID,
+    sid: str,
+    caller: str | None,
+    number: str | None,
+    provider: Provider,
+    run: policy.Rules,
+    env: Any,
+    record: bool,
+    now: datetime,
+) -> CallBack:
+    """The lead behind an incoming call and the seller to ring, written to the ledger.
+
+    The same gates as a call out: the company's switch, the lawyer's yes, the team's test
+    phones off production, and the budget. Only a lead of this company is connected; the
+    seller is the lead's own, else a manager who added their mobile."""
+    call_id = incoming_id(tenant_id, sid)
+    config = await company_config(db, tenant_id)
+    settings = policy.read(config)
+    if (
+        not (tenant_id in run.tenants or number_setup.switched_on(config))
+        or policy.place_check(settings, run, real_provider=provider.real) is not None
+        or settings.number is None
+        or number != settings.number
+        or caller is None
+    ):
+        return CallBack(None, words=NOT_ANSWERING)
+    if provider.real and not run.production and caller not in run.test_numbers:
+        return CallBack(None, words=NOT_ANSWERING)
+    lead = await db.scalar(
+        select(Lead)
+        .where(Lead.tenant_id == tenant_id, Lead.phone == caller, Lead.binned_at.is_(None))
+        .order_by(Lead.last_contact_at.desc().nulls_last(), Lead.created_at.desc())
+        .limit(1)
+        .with_for_update()
+    )
+    if lead is None:
+        return CallBack(None, words=NOT_KNOWN)
+    # A lead merged into another is the lead that stayed (store._live).
+    lead = await LeadDesk(
+        db, Viewer(person_id=lead.id, tenant_id=tenant_id, role="member", name=""), now=now
+    )._live(lead, lock=True)
+    seller_id = await _who_answers(db, tenant_id, lead, settings)
+    if seller_id is None or (
+        policy.mobile_check(settings, run, seller_id, real_provider=provider.real) is not None
+    ):
+        return CallBack(None, words=NOT_ANSWERING)
+    mobile = settings.mobiles[str(seller_id)]
+    seen = await ledger.read(db, tenant_id, call_id)
+    if seen is not None:  # Plivo asked again: the same call, the same answer
+        return CallBack(seen, seller=mobile, number=settings.number)
+    cap = policy.limits(config, env)
+    left = await budget(db, tenant_id, cap, now)
+    limit = policy.time_limit(left.left_paise, cap.rate_paise)
+    if left.paused is not None or limit is None:
+        return CallBack(None, words=NOT_ANSWERING)
+    notice = settings.notice
+    await ledger.requested(
+        db,
+        call_id=call_id,
+        tenant_id=tenant_id,
+        person_id=seller_id,
+        session_id=None,
+        lead_id=lead.id,
+        provider=provider.name,
+        caller_id=settings.number,
+        lead_phone=caller,
+        seller_phone=mobile,
+        notice_version=notice.version if notice and record else None,
+        time_limit=limit,
+        rate_paise=cap.rate_paise,
+        reserve_paise=min(policy.reserve_paise(cap.rate_paise), left.left_paise),
+        source=lead.source,
+        command_id=call_id,
+        now=now,
+        direction="incoming",
+        record=record,
+    )
+    call = await ledger.read(db, tenant_id, call_id)
+    assert call is not None
+    await ledger.placed(db, call, sid=sid, status="in_progress", now=now)
+    return CallBack(
+        await ledger.read(db, tenant_id, call_id), seller=mobile, number=settings.number
+    )
+
+
+async def _who_answers(
+    db: AsyncSession, tenant_id: UUID, lead: Lead, settings: policy.CallingSettings
+) -> UUID | None:
+    rows = (
+        await db.execute(
+            select(Membership.person_id, Membership.role)
+            .where(
+                Membership.tenant_id == tenant_id,
+                Membership.status == "active",
+                Membership.ended_at.is_(None),
+            )
+            .order_by(Membership.person_id)
+        )
+    ).all()
+    here: dict[UUID, str] = {
+        person: role for person, role in rows if str(person) in settings.mobiles
+    }
+    if lead.owner_person_id in here:
+        return lead.owner_person_id
+    for role in ("manager", "admin", "owner"):
+        for person, their in here.items():
+            if their == role:
+                return person
+    return None
 
 
 async def settle(
@@ -190,9 +349,11 @@ async def settle(
     return found or call
 
 
-def _words(report: CallReport) -> str | None:
+def _words(report: CallReport, direction: str = "outgoing") -> str | None:
     if not report.final:
         return None
+    if direction == "incoming":
+        return None if report.lead_answered else "They called back and nobody picked up."
     if report.seller_answered is False or (
         report.seller_answered is None and not report.talk_seconds and report.status != "completed"
     ):
@@ -244,9 +405,11 @@ async def _history(
     talked = bool(report.lead_answered) and talk > 0
     start = min(call.requested_at, now)
     contact = max(start, lead.created_at)
-    lead.calls += 1
-    lead.last_contact_at = max(lead.last_contact_at or contact, contact)
-    lead.first_contact_at = min(lead.first_contact_at or contact, contact)
+    incoming = call.direction == "incoming"
+    if talked or not incoming:  # a missed call back is no contact, as in the phone's own log
+        lead.calls += 1
+        lead.last_contact_at = max(lead.last_contact_at or contact, contact)
+        lead.first_contact_at = min(lead.first_contact_at or contact, contact)
     lead.revision += 1
     lead.updated_at = now
     event = desk._event(
@@ -255,7 +418,7 @@ async def _history(
         {
             "via": "company",
             "company_call": str(call.id),
-            "direction": "outgoing",
+            "direction": ("incoming" if talked else "missed") if incoming else "outgoing",
             "duration_seconds": talk,
             "connected": talked,
             "status": report.status,
@@ -287,8 +450,9 @@ async def finish(
             if report.price_paise is not None
             else policy.cost_paise(legs, call.rate_paise)
         )
-        if report.seller_answered is not False and (
-            report.seller_answered or report.talk_seconds or report.status == "completed"
+        if call.direction == "incoming" or (
+            report.seller_answered is not False
+            and (report.seller_answered or report.talk_seconds or report.status == "completed")
         ):
             lead_event_id = await _history(db, call, report, now)
     await ledger.status(
@@ -298,7 +462,7 @@ async def finish(
         cost_paise=cost,
         priced=report.price_paise is not None,
         lead_event_id=lead_event_id,
-        words=_words(report),
+        words=_words(report, call.direction),
         now=now,
     )
     return await ledger.read(db, call.tenant_id, call.id) or call
@@ -325,8 +489,11 @@ async def refresh(
     ):
         return call
     if report is None:
+        provider = await for_company(sessions, provider, tenant_id)
+        if provider is None:
+            return call
         try:
-            report = await provider.report(call.sid)
+            report = await ask(provider, call)
         except TelephonyError:
             return call
     if report.sid and report.sid != call.sid:

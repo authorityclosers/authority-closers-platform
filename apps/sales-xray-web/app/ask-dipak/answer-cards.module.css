@@ -1,0 +1,534 @@
+/* The cards an answer can end with, in the look approved on 25 Dec 2026: one
+   piece of dark glass (white in the light theme) with a fine lit rim, one big
+   idea in the display face, one glossy green button. Nothing is boxed twice.
+   On a phone the plate and the button are the one language's (ui/one). */
+
+.card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 18px;
+  border: var(--one-edge, 1px solid var(--sx-line));
+  border-radius: 24px;
+  background: var(
+    --one-plate,
+    linear-gradient(165deg, var(--sx-fill), transparent 58%),
+    var(--sx-surface)
+  );
+  box-shadow: var(--one-depth, inset 0 1px 0 var(--sx-lit-top));
+  color: var(--sx-ink);
+  white-space: normal;
+  animation: card-in 420ms var(--sx-ease-out) both;
+}
+
+/* The main button of tonight's look: deep green glass, white words, a lit rim
+   and a glow under it. */
+.card,
+.deck {
+  --go: linear-gradient(
+    180deg,
+    color-mix(in oklab, white 10%, var(--sx-accent)),
+    var(--sx-accent) 58%,
+    color-mix(in oklab, black 8%, var(--sx-accent))
+  );
+  --go-ink: var(--sx-accent-ink);
+  --go-depth:
+    inset 0 1px 0 color-mix(in oklab, white 24%, transparent),
+    0 12px 22px -14px var(--sx-accent);
+}
+
+:global(:root[data-theme="dark"]) :is(.card, .deck) {
+  --go: linear-gradient(
+    180deg,
+    color-mix(in oklab, black 40%, var(--sx-accent)),
+    color-mix(in oklab, black 50%, var(--sx-accent)) 46%,
+    color-mix(in oklab, black 56%, var(--sx-accent))
+  );
+  --go-ink: white;
+  --go-depth:
+    inset 0 0 0 1px color-mix(in oklab, var(--sx-accent) 62%, transparent),
+    inset 0 1px 6px color-mix(in oklab, var(--sx-accent) 55%, transparent),
+    0 8px 26px -8px color-mix(in oklab, var(--sx-accent) 62%, transparent);
+}
+
+/* The same green, not greyed by the black, where the browser can keep it. */
+@supports (color: oklch(from white l c h)) {
+  :global(:root[data-theme="dark"]) :is(.card, .deck) {
+    --go: linear-gradient(
+      180deg,
+      oklch(from var(--sx-accent) 0.54 c h),
+      oklch(from var(--sx-accent) 0.45 c h) 46%,
+      oklch(from var(--sx-accent) 0.39 c h)
+    );
+  }
+}
+
+.card p,
+.deck p {
+  margin: 0;
+}
+
+.label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--sx-accent);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+}
+
+.label > span {
+  flex: none;
+  color: var(--sx-muted);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.big {
+  font-family: var(--lx-font-display);
+  font-size: var(--sx-text-xl);
+  font-weight: 750;
+  letter-spacing: -0.015em;
+  line-height: var(--sx-leading-28);
+  text-wrap: balance;
+}
+
+.big:lang(hi),
+.big:lang(mr) {
+  letter-spacing: 0;
+  line-height: var(--lx-leading-devanagari);
+}
+
+.say {
+  font-size: var(--sx-text-md);
+  font-weight: 550;
+  line-height: inherit;
+  text-wrap: pretty;
+}
+
+.quiet {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  text-wrap: pretty;
+}
+
+.quiet:lang(hi),
+.quiet:lang(mr) {
+  line-height: var(--lx-leading-devanagari);
+}
+
+/* ── The buttons: one to go on, one small beside it ─────────────────────── */
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.actions .go.go {
+  display: flex;
+  min-width: 0;
+  min-height: 52px;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: var(--go);
+  box-shadow: var(--go-depth);
+  color: var(--go-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-24);
+  text-align: center;
+  text-decoration: none;
+  transition: transform var(--sx-dur-instant) var(--sx-ease-out);
+}
+
+.actions .go > svg {
+  flex: none;
+}
+
+.actions .round.round {
+  display: grid;
+  width: 52px;
+  min-height: 52px;
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 26px;
+  background: var(--sx-fill-strong);
+  color: var(--sx-ink);
+  transition: transform var(--sx-dur-instant) var(--sx-ease-out);
+}
+
+.actions .go:active,
+.actions .round:active {
+  transform: scale(0.97);
+}
+
+/* ── Message: the words large, its blanks filled where they stand ───────── */
+
+.letter {
+  overflow-wrap: anywhere;
+  font-size: var(--sx-text-md);
+  font-weight: 500;
+  line-height: inherit;
+  white-space: pre-wrap;
+}
+
+.blank {
+  white-space: nowrap;
+}
+
+.letter input {
+  display: inline-block;
+  max-width: 100%;
+  min-width: 2.5ch;
+  min-height: 32px;
+  padding: 2px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--sx-accent-soft);
+  color: var(--sx-accent);
+  caret-color: var(--sx-accent);
+  font: inherit;
+  font-weight: 700;
+  line-height: var(--sx-leading-24);
+  text-align: center;
+  vertical-align: baseline;
+}
+
+.letter input::placeholder {
+  color: inherit;
+  opacity: 0.72;
+}
+
+.letter input:not(:placeholder-shown) {
+  background: none;
+  color: var(--sx-ink);
+  padding-inline: 0;
+}
+
+/* The blank is as wide as its word; elsewhere the width set on it stands. */
+@supports (field-sizing: content) {
+  .letter input {
+    width: auto !important;
+    field-sizing: content;
+  }
+}
+
+/* ── Steps: a deck that slides, the next one looking in ─────────────────── */
+
+.deck {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  color: var(--sx-ink);
+  white-space: normal;
+  animation: card-in 420ms var(--sx-ease-out) both;
+}
+
+.track {
+  display: flex;
+  gap: 10px;
+  /* Room for the cards' own shadow, which the scroller would cut. */
+  margin: 0 -20px -24px;
+  padding: 0 20px 24px;
+  overflow-x: auto;
+  list-style: none;
+  overscroll-behavior-x: contain;
+  scroll-padding-inline: 20px;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.track::-webkit-scrollbar {
+  display: none;
+}
+
+.step {
+  display: grid;
+  min-height: 208px;
+  flex: 0 0 min(78%, 300px);
+  grid-template-rows: 1fr auto auto;
+  gap: 6px;
+  padding: 18px;
+  border: var(--one-edge, 1px solid var(--sx-line));
+  border-radius: 24px;
+  background: var(
+    --one-plate,
+    linear-gradient(165deg, var(--sx-fill), transparent 58%),
+    var(--sx-surface)
+  );
+  box-shadow: var(--one-depth, inset 0 1px 0 var(--sx-lit-top));
+  scroll-snap-align: start;
+}
+
+.step > b {
+  align-self: start;
+  color: var(--sx-accent);
+  font: var(--lx-text-display);
+}
+
+.step > strong {
+  font-family: var(--lx-font-display);
+  font-size: var(--sx-text-xl);
+  font-weight: 750;
+  letter-spacing: -0.015em;
+  line-height: var(--sx-leading-28);
+  text-wrap: balance;
+}
+
+.step > span {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  text-wrap: pretty;
+}
+
+.step:lang(hi) > :is(strong, span),
+.step:lang(mr) > :is(strong, span) {
+  letter-spacing: 0;
+  line-height: var(--lx-leading-devanagari);
+}
+
+/* ── Price: the figure first, two sliders under it ──────────────────────── */
+
+.figure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  font: var(--lx-text-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+}
+
+/* From a crore on, at large text too, the sum stays on one line. */
+.figure[data-long] {
+  font-size: var(--sx-text-2xl);
+  white-space: nowrap;
+}
+
+.figure > span {
+  color: var(--sx-muted);
+  font-family: var(--lx-font-ui);
+  font-size: var(--sx-text-md);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.amount {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.amount > span,
+.slide > span {
+  color: var(--sx-muted);
+}
+
+.amount input {
+  width: min(62%, 210px);
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--sx-fill-strong);
+  color: var(--sx-ink);
+  caret-color: var(--sx-accent);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.amount input::placeholder {
+  color: var(--sx-muted);
+  font-weight: 500;
+  opacity: 1;
+}
+
+.slide {
+  display: grid;
+  gap: 2px;
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.slide > span {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.slide b {
+  color: var(--sx-ink);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.slide input {
+  width: 100%;
+  height: 40px;
+  margin: 0;
+  appearance: none;
+  background: none;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+
+.slide input::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(
+    90deg,
+    var(--sx-accent) var(--at),
+    var(--sx-fill-strong) var(--at)
+  );
+}
+
+.slide input::-moz-range-track {
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(
+    90deg,
+    var(--sx-accent) var(--at),
+    var(--sx-fill-strong) var(--at)
+  );
+}
+
+.slide input::-webkit-slider-thumb {
+  width: 28px;
+  height: 28px;
+  margin-top: -10px;
+  appearance: none;
+  border: 0;
+  border-radius: 50%;
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in oklab, white 22%, transparent),
+      transparent
+    ),
+    var(--sx-accent);
+  box-shadow: 0 2px 8px color-mix(in oklab, black 35%, transparent);
+}
+
+.slide input::-moz-range-thumb {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--sx-accent);
+  box-shadow: 0 2px 8px color-mix(in oklab, black 35%, transparent);
+}
+
+/* ── Side by side: each row's name over its cells, so three fit a phone ─── */
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.table th,
+.table td {
+  padding: 0 12px 0 0;
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: break-word;
+}
+
+.table thead th {
+  padding-bottom: 10px;
+  font-family: var(--lx-font-display);
+  font-size: var(--sx-text-xl);
+  font-weight: 750;
+  letter-spacing: -0.015em;
+  line-height: var(--sx-leading-28);
+}
+
+/* Three on a 360 px phone: "WhatsApp" stays in one piece. */
+.table[data-columns="3"] thead th {
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.table[data-columns="3"] :is(th, td) {
+  padding-inline-end: 8px;
+}
+
+.table tbody th {
+  padding-top: 10px;
+  border-top: 1px solid var(--sx-line);
+  color: var(--sx-accent);
+  font-size: var(--sx-text-xs);
+  font-weight: 650;
+  line-height: var(--sx-leading-16);
+}
+
+.table td {
+  padding-top: 2px;
+  padding-bottom: 12px;
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.table tbody:last-child td {
+  padding-bottom: 0;
+}
+
+.table:lang(hi) :is(th, td),
+.table:lang(mr) :is(th, td) {
+  letter-spacing: 0;
+  line-height: var(--lx-leading-devanagari);
+}
+
+@media (min-width: 720px) {
+  .card {
+    padding: 24px;
+  }
+
+  .track {
+    mask-image: linear-gradient(90deg, black calc(100% - 56px), transparent);
+  }
+
+  .actions .go.go {
+    flex: 0 1 auto;
+    min-width: 220px;
+  }
+}
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .deck {
+    animation: none;
+  }
+
+  .actions .go.go,
+  .actions .round.round {
+    transition: none;
+  }
+}

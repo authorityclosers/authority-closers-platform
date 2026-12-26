@@ -49,6 +49,7 @@ from ac_platform.lead_desk.models import (
     LeadEvent,
     LeadWhatsAppCampaign,
     LeadWhatsAppCampaignMessage,
+    LeadWhatsAppMedia,
     LeadWhatsAppMessage,
     LeadWhatsAppNumber,
     LeadWhatsAppTemplate,
@@ -1250,6 +1251,29 @@ async def _picked(
     if earlier is None or earlier.tenant_id != lead.tenant_id:
         return None
     return next((row for row in rows if row.phone_number_id == earlier.phone_number_id), None)
+
+
+async def file_ready(
+    db: AsyncSession,
+    cfg: cloud.WhatsAppConfig,
+    api: cloud.Cloud,
+    store: Any,
+    lead: Lead,
+    media: LeadWhatsAppMedia,
+    *,
+    now: datetime,
+) -> None:
+    """Has Meta keep this file for the number that answers them, before anything is sent with it.
+    The caller commits."""
+    from ac_platform.lead_desk.whatsapp import media as files
+
+    rows = await numbers(db, lead.tenant_id)
+    row = await _picked(db, lead, rows, None, now)
+    if row is None or not getattr(store, "available", False):
+        return
+    to = await _wrote_from(db, lead) or cloud.wa_id(lead.phone) or ""
+    dispatch.check(row.config, to=to, automatic=True)
+    await files.meta_id(db, cfg, api, store, media, row, token=token(cfg, row), now=now)
 
 
 def _shown() -> ColumnElement[bool]:

@@ -1158,7 +1158,7 @@ it("starts Chat with one box and one big button, Send only for a written questio
   expect(host.querySelector("[data-notice-bar] textarea")).not.toBeNull();
 });
 
-it("lists the chats so far on Chat's own page, today's first", async () => {
+it("carries on the last chat from Chat's own page, the older ones one tap away", async () => {
   const chat = (id: string, title: string, ago: number): Conversation => ({
     id,
     title,
@@ -1172,16 +1172,14 @@ it("lists the chats so far on Chat's own page, today's first", async () => {
   ])
     threads.set(thread.id, thread);
   await mount();
-  expect(host.querySelector('[aria-label="Your chats"]')).toBeNull();
   await click("Chat");
-  const list = host.querySelector('[aria-label="Your chats"]')!;
-  expect([...list.querySelectorAll("h3")].map((h) => h.textContent)).toEqual([
-    "Today",
-    "Earlier",
-  ]);
+  // One question on the page, not a list: the newest chat, and a way to all.
+  const all = host.querySelector('[aria-label="All chats"]')!;
+  expect(all).not.toBeNull();
+  expect(all.parentElement!.textContent).toBe("Carry onAsked just now");
   await act(async () =>
-    [...list.querySelectorAll("button")]
-      .find((item) => item.textContent?.startsWith("Asked last month"))!
+    [...host.querySelectorAll("button")]
+      .find((item) => item.textContent === "Carry onAsked just now")!
       .click(),
   );
   expect(host.querySelector('[aria-label="Ask Dipak chat"]')).not.toBeNull();
@@ -1291,7 +1289,7 @@ it("opens on Lessons, remembers the place per user and keeps private drafts in s
   expect(host.querySelector("textarea")).toBeNull();
   await click("Ask");
   await type("Keep my private question");
-  expect(host.textContent).toContain("First call");
+  expect(host.textContent).toContain("Win trust in two minutes");
   expect(host.querySelector('[aria-label="Learning options"]')).toBeNull();
   expect(host.querySelector("textarea")?.value).toBe(
     "Keep my private question",

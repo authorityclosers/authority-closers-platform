@@ -32,6 +32,7 @@ from ac_platform.identity import person_photos
 from ac_platform.identity.models import Person
 from ac_platform.lead_desk import (
     allocation,
+    apns,
     bell,
     call_marks,
     campaigns,
@@ -6632,6 +6633,8 @@ class LeadDesk:
 
     async def register_device(self, command: DeviceCommand) -> bool:
         """This phone gets my lead alerts in this workspace (and nobody else's)."""
+        if command.platform == "ios" and apns.config() is None:
+            raise DeskError(409, "Alerts on an iPhone aren't set up here yet.")
         digest = token_digest(command.token)
         me = self.viewer.person_id
         # A phone has one owner: someone else signing in on it takes its alerts over.

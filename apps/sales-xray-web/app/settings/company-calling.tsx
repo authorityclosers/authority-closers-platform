@@ -16,15 +16,18 @@ import { useEffect, useState, type FormEvent } from "react";
 import {
   readCalling,
   saveCalling,
+  readNumber,
   saveMyMobile,
   type Calling,
+  type CompanyNumber,
 } from "../leads/company-call-client";
 import { Button, Field, Panel, Segmented } from "../ui/kit";
 import styles from "./company-calling.module.css";
+import { CompanyNumberCard } from "./company-number";
 
 type Read =
   | { status: "loading" }
-  | { status: "ready"; value: Calling }
+  | { status: "ready"; value: Calling; number: CompanyNumber | null }
   | { status: "none" };
 
 const WINDOWS = [
@@ -38,8 +41,12 @@ export function CompanyCallingPanel() {
 
   useEffect(() => {
     const controller = new AbortController();
-    readCalling(controller.signal).then(
-      (value) => setRead({ status: "ready", value }),
+    Promise.all([
+      readCalling(controller.signal),
+      // Only a company with the number's set-up has an answer here.
+      readNumber(controller.signal).catch(() => null),
+    ]).then(
+      ([value, number]) => setRead({ status: "ready", value, number }),
       () => {
         if (!controller.signal.aborted) setRead({ status: "none" });
       },
@@ -48,9 +55,13 @@ export function CompanyCallingPanel() {
   }, []);
 
   // Nothing at all where the company number isn't offered (or while it loads).
-  if (read.status !== "ready" || !read.value.available) return null;
-  const value = read.value;
-  const changed = (next: Calling) => setRead({ status: "ready", value: next });
+  if (read.status !== "ready") return null;
+  const { value, number } = read;
+  if (number?.available && number.step && number.step !== "live")
+    return number.canManage ? <CompanyNumberCard value={number} /> : null;
+  if (!value.available) return null;
+  const changed = (next: Calling) =>
+    setRead({ status: "ready", value: next, number });
 
   return (
     <Panel title="Calls from the company number" sub={value.on ? "On" : "Off"}>

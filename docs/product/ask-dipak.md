@@ -243,3 +243,50 @@ of `{id, topic, question, answer, language, source, owner_only}`. The same `id` 
 same question; the app shows an id made from it, so a gap in the file's ids tells nobody that
 an owner-only one exists. See
 `docs/product/lead-desk/admin-cli.md` for how every change is rehearsed and recorded.
+
+## Cards in an answer (26 December 2026)
+
+An answer may end with one card. The model writes it as a fenced `sx-<kind>` block of
+JSON; `ask_dipak/blocks.py` reads it, checks every value and writes it again before
+anything is saved, so no code or markup of the model ever reaches a screen. The kinds:
+
+| Kind        | What it is                                                      |
+| ----------- | --------------------------------------------------------------- |
+| `choices`   | two to four buttons; the one tapped is the person's next words  |
+| `message`   | a message to a lead with blanks to fill, for WhatsApp or copy   |
+| `cards`     | steps to swipe, one at a time                                   |
+| `objection` | what they say, what you say, and a practice button              |
+| `price`     | price, discount and instalments; the sums are done on the page  |
+| `lesson`    | one of the lessons of this answer, with its video if it has one |
+| `quiz`      | short questions with a score                                    |
+| `table`     | two or three things side by side                                |
+| `script`    | a short talk, line by line                                      |
+
+A block that does not fit, or that a phone does not know yet, is shown as plain words.
+A price, a discount and the months come only from what the seller typed, and a lesson only from the ones retrieved.
+Saved chats keep the same text, so they open the same; the older `steps`, `compare` and
+`action` blocks still draw. What was filled in, ticked or scored is not saved. The names
+of the buttons are in English.
+
+## Ask Dipak on Claude (26 December 2026)
+
+Off until the privacy page and the iPhone app name Anthropic for Ask Dipak
+(`companies.ASK_DIPAK_ON_THE_PRIVACY_PAGE`) and an admin saves an Anthropic key on Sales XRay → Providers and picks it for Ask
+Dipak. `provider_hub/mentor_claude.py` holds the rules:
+
+- **Which questions.** One about a recorded call, a transcript, a report or a score, or a
+  talk pasted in, stays with the default provider, and so does the rest of that chat. The
+  rule is a list of words in English, Hindi, Marathi and Hinglish and takes the careful
+  side; the same rule runs again right before a request is sent.
+- **Which model.** `claude-haiku-5-5`. A plan or negotiation, a long question, or two
+  questions in one go to `claude-sonnet-5-6` if the saved key has it.
+- **What is kept.** The rules and Dipak's 150 short answers come first and are the same
+  for everybody, so Claude keeps them for five minutes at a tenth of the price.
+- **Money.** Ask Dipak's daily cap counts every provider together. On top, Claude has a
+  total since its first answer (`TOTAL_USD`: production 70, development 20, staging 10
+  dollars). At the end of either the default provider or Dipak's lesson answers. Every
+  answer's cost is in `ai_provider_attempts` and in the log line `ask_dipak_answer_cost`.
+- **Answers arrive whole**, not word by word, on Claude.
+- **Comparing.** `scripts/ask-dipak/compare_claude.py` asks 60 made-up questions
+  (`claude_questions.json`) with a key from the environment and stops at its own limit.
+  Without `--run` it only says what a run would cost.

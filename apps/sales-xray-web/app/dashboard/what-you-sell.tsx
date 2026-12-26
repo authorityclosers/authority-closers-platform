@@ -33,6 +33,7 @@ import strip from "./founders-brain-link.module.css";
 import { useStarted } from "./home-first";
 import { ASKS_KEY as KEY } from "./home-shape";
 import glass from "./needs-now.module.css";
+import { TeachAi, useKeptTeach } from "./teach-ai";
 import styles from "./what-you-sell.module.css";
 
 type Kept = Readonly<{ who: string; ask: string }>;
@@ -133,6 +134,8 @@ function ForOwner({
   const first = kept?.who === who ? kept.ask : null;
   /** The question; null: nothing to ask; undefined: not known yet. */
   const [asked, setAsked] = useState<string | null | undefined>(undefined);
+  /** The server has nothing to ask here: the AI's own strip may. */
+  const [clear, setClear] = useState(false);
   const late = useRef(false);
   useEffect(() => {
     late.current = drawn && first === null;
@@ -145,6 +148,7 @@ function ForOwner({
         const ask = card.show && card.ask && !waits(who) ? card.ask : null;
         keep(ask ? { who, ask } : null);
         if (!late.current) setAsked(ask);
+        if (!ask) setClear(true);
       })
       .catch(() => {
         // What was kept stays; Home is never held up by it.
@@ -161,7 +165,12 @@ function ForOwner({
   }
 
   const ask = asked === undefined ? first : asked;
-  if (!ask) return children;
+  if (!ask)
+    return (
+      <TeachAi who={who} drawn={drawn} reads={clear}>
+        {children}
+      </TeachAi>
+    );
   const card = (
     <div className={`${strip.frame} ${styles.frame}`}>
       <Link
@@ -221,10 +230,11 @@ export function WhatYouSell({
 /** Its place in Home's outline, before the page knows who is looking. */
 export function WhatYouSellOutline({ children }: { children: ReactNode }) {
   const kept = useKept();
+  const teach = useKeptTeach();
   if (!useStarted()) return <NotStarted />;
   return (
     <>
-      {kept ? <Room /> : null}
+      {kept || teach ? <Room /> : null}
       {children}
     </>
   );

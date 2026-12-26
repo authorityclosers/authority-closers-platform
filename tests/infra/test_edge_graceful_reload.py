@@ -368,6 +368,8 @@ def _route(name: str) -> str:
     return (
         "\t@fixture host fixture.invalid\n"
         "\thandle @fixture {\n"
+        '\t\trespond /visitor "{http.request.header.CF-Connecting-IP}'
+        '|{http.request.header.X-Road-Key}|{http.request.header.X-Road-Visitor}" 200\n'
         f'\t\theader X-Authority-Closers-Route "{name}"\n'
         f'\t\trespond "{name}" 200\n'
         "\t}\n"
@@ -422,6 +424,21 @@ def test_pinned_caddy_switches_routes_by_reload_on_the_admin_socket(tmp_path: Pa
         )
         return result.stdout
 
+    def visitor(*headers: str) -> str:
+        given = [part for header in headers for part in ("--header", header)]
+        return run(
+            "exec",
+            name,
+            "wget",
+            "-qO-",
+            "--header",
+            "Host: fixture.invalid",
+            "--header",
+            "CF-Connecting-IP: 192.0.2.1",
+            *given,
+            "http://127.0.0.1:8080/visitor",
+        ).stdout
+
     run(
         "run",
         "--detach",
@@ -461,6 +478,20 @@ def test_pinned_caddy_switches_routes_by_reload_on_the_admin_socket(tmp_path: Pa
             time.sleep(0.25)
         started = run("inspect", "--format", "{{.State.StartedAt}}", name).stdout
         assert served() == "production-a"
+        # Without a key file the second front is unknown, whatever a request claims.
+        told = "X-Road-Visitor: 198.51.100.7"
+        assert visitor() == "192.0.2.1||"
+        assert visitor(told, "X-Road-Key: fixture-key") == "192.0.2.1||"
+        assert visitor(told, "X-Road-Key: ") == "192.0.2.1||"
+        road_key = selectors / "road.key"
+        road_key.write_text("fixture-key\n", encoding="utf-8", newline="\n")
+        road_key.chmod(0o644)
+        assert visitor(told, "X-Road-Key: fixture-key") == "198.51.100.7||"
+        assert visitor(told, "X-Road-Key: other-key") == "192.0.2.1||"
+        assert visitor(told) == "192.0.2.1||"
+        logs = run("logs", name)
+        assert "fixture-key" not in logs.stdout + logs.stderr
+        assert "198.51.100.7" not in logs.stdout + logs.stderr
         socket = run("exec", name, "stat", "-c", "%u:%a", "/run/caddy/admin.sock").stdout
         assert socket.strip() in {"1000:200", "1000:600"}
         run(

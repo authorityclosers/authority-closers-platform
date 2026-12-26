@@ -343,7 +343,7 @@ export class ModelScene {
   private readonly fixed: Finishes;
   private land: Land;
   private old: Land | null = null;
-  private readonly outline = new Group();
+  readonly outline = new Group();
   private readonly plate = new Group();
   private readonly stones: Group[] = [];
   private readonly road: Mesh<BufferGeometry, MeshStandardMaterial>;
@@ -353,6 +353,8 @@ export class ModelScene {
   private flagAt = 2;
   private font = "sans-serif";
   private name = "";
+  /** How large the object stands; smaller beside something else of the page. */
+  private share = 1;
 
   constructor(
     world: World | null,
@@ -529,9 +531,19 @@ export class ModelScene {
         item.visible = item === this[part];
   }
 
+  /** The object makes room: smaller, and back on the table. Answers with it,
+      for whoever has to know how high it still reaches. */
+  stepBack(share: number, by: number): Object3D {
+    const { object } = this.land;
+    this.share = share;
+    object.position.set(PLOT[0] - by, TABLE.top, PLOT[2] - by);
+    return object;
+  }
+
   stand(standing: Standing): void {
     rise(this.outline, standing.outline);
     rise(this.land.object, standing.object);
+    this.land.object.scale.multiplyScalar(this.share);
     rise(this.land.extras, standing.extras);
     rise(this.plate, standing.plate);
     rise(this.flag, standing.flag);

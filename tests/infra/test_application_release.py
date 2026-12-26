@@ -92,6 +92,8 @@ LOG_DELETED_REQUEST_HEADERS = {
     "X-Playback-Token",
     "X-Call-Title",
     "X-File-Name",
+    "X-Road-Key",
+    "X-Road-Visitor",
 }
 
 
@@ -869,7 +871,9 @@ def test_caddy_routes_only_named_application_hosts() -> None:
 
 
 def test_caddy_imports_independent_release_owned_environment_routes() -> None:
-    assert CADDYFILE.count("/etc/caddy/application-routes/") == 2
+    assert CADDYFILE.count("import /etc/caddy/application-routes/") == 2
+    assert CADDYFILE.count("/etc/caddy/application-routes/road.key}") == 1
+    assert CADDYFILE.count("/etc/caddy/application-routes/") == 3
     assert "production.caddy" in CADDYFILE and "staging.caddy" in CADDYFILE
     assert (
         "/srv/authority-closers/application/edge-routes:/etc/caddy/application-routes:ro"

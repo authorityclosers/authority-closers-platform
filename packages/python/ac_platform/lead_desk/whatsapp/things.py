@@ -18,7 +18,6 @@ import json
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import timedelta
 from typing import Any, Final, Literal
 from urllib.parse import quote_plus, unquote, urlsplit
 from uuid import UUID
@@ -307,31 +306,8 @@ def build(
 # ----- what the company told us already -------------------------------------------------
 
 
-def _days(days: Sequence[int]) -> str:
-    """ "Monday to Saturday", "Monday, Wednesday and Friday"."""
-    names = [work_hours.DAY_NAMES[day] for day in sorted(set(days))]
-    order = sorted(set(days))
-    if len(order) == 7:
-        return "Every day"
-    if len(order) > 2 and order[-1] - order[0] == len(order) - 1:
-        return f"{names[0]} to {names[-1]}"
-    return " and ".join(part for part in (", ".join(names[:-1]), names[-1]) if part)
-
-
-def _clock(at: Any) -> str:
-    return f"{at.hour % 12 or 12}:{at:%M} {'pm' if at.hour >= 12 else 'am'}"
-
-
-def hours_words(config: Mapping[str, Any], today: Any) -> str:
-    """The work hours as a customer reads them, with the days off of the next two weeks."""
-    hours = work_hours.parse(config)
-    if hours is None or not hours.days:
-        return ""
-    rows = ["We are open:", f"{_days(hours.days)}, {_clock(hours.start)} to {_clock(hours.end)}"]
-    rows += [f"Closed {_clock(begins)} to {_clock(ends)}" for begins, ends in hours.breaks]
-    off = [day for day in hours.days_off if today <= day <= today + timedelta(days=14)][:3]
-    rows += [f"Closed on {day.day} {day:%B}" for day in off]
-    return "\n".join(rows)
+_days = work_hours.days_words
+hours_words = work_hours.customer_words
 
 
 async def load(db: AsyncSession, tenant_id: UUID, config: Mapping[str, Any], now: Any) -> Shelf:

@@ -252,8 +252,8 @@ async def _batch(
             )
         )
     )
-    if len(owners) != 1:
-        raise OrganisationCommandError("exactly one active owner required")
+    if not owners:
+        raise OrganisationCommandError("an active owner is required")
     service = OrganisationService(
         database,
         operations_tenant_id=settings.operations_tenant_id,

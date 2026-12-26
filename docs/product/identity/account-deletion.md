@@ -16,7 +16,8 @@ what is kept, using the same lists as /data-deletion. It then asks for one thing
 1. **Staff accounts.** These cannot delete themselves. The panel says the owner closes them.
 2. **An organisation they alone own that still has other members.** The panel asks them to
    choose a new owner first, through the link to Organisation → Members. "Check again" reads
-   the state again.
+   the state again. An owner who already closed their account does not count. Where another
+   owner remains, the account closes and each remaining owner is told by email.
 3. **A session older than 10 minutes.** The panel asks them to sign out and sign in again. This
    is the same rule as removing a sign-in method.
 4. **The confirmation.** They type `DELETE`, and then **Delete my account** is enabled.

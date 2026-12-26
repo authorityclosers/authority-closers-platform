@@ -22,6 +22,8 @@ import { readGrowth, setActive, type Growth } from "./coaching-client";
 import { setItem } from "./progress";
 import type { ChatMessage } from "./chat-state";
 import { go } from "./nav";
+import { PRACTISE } from "./practise";
+import { plainAnswer } from "./answer-blocks";
 import css from "./chat.module.css";
 
 /** Listen stays off until Dipak's own cloned voice is in: the browser voice
@@ -145,7 +147,7 @@ export function ReplyActions({
       return;
     }
     stopVoice?.();
-    const utterance = new SpeechSynthesisUtterance(message.text);
+    const utterance = new SpeechSynthesisUtterance(plainAnswer(message.text));
     utterance.lang = {
       en: "en-IN",
       hi: "hi-IN",
@@ -172,11 +174,7 @@ export function ReplyActions({
       if (lesson) go({ kind: "lesson", id: lesson });
       return;
     }
-    onAsk?.(
-      index === 4
-        ? "Practise this with me. Play a fictional buyer, one turn at a time."
-        : REPLY_ACTIONS[index][0],
-    );
+    onAsk?.(index === 4 ? PRACTISE : REPLY_ACTIONS[index][0]);
   };
   return (
     <>
@@ -262,7 +260,7 @@ export function ReplyActions({
             aria-label={copied ? "Copied reply" : "Copy reply"}
             onClick={() => {
               void navigator.clipboard
-                ?.writeText(message.text)
+                ?.writeText(plainAnswer(message.text))
                 .then(() => setCopied(true))
                 .catch(() =>
                   failed(

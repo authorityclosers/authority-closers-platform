@@ -6,7 +6,8 @@
  * server). The Chats page, the desk card and the tab badges all read from
  * here, so there is never more than one read in flight:
  *
- * - every 15 s while a Chats screen is open and the tab is in view,
+ * - when a message came or went in any chat, within 3 s (live.ts), and every
+ *   15 s while a Chats screen is open and the tab is in view,
  *   every 2 minutes while only a badge shows;
  * - nothing while the tab is hidden; once on coming back or on focus, at most
  *   every 5 s;
@@ -19,6 +20,7 @@ import { LeadsError } from "../leads/leads-client";
 import { afterFirstPaint } from "../shell/after-first-paint";
 import { onWorkspaceChange, workspaceGeneration } from "../workspace-change";
 import { readChats, type ChatList } from "./chats-client";
+import { watchList } from "./live";
 
 export const PAGE_EVERY_MS = 15 * 1000;
 export const BADGE_EVERY_MS = 2 * 60 * 1000;
@@ -84,6 +86,13 @@ export function refreshChats({ force = false } = {}): Promise<void> {
   inflight = request;
   return request;
 }
+
+/** A message came or went: a read that began before it doesn't count. */
+const readNew = () => {
+  if (forbidden) return;
+  if (!inflight) return void refreshChats({ force: true });
+  void inflight.then(() => refreshChats({ force: true }));
+};
 
 /** The steps "Older chats" takes; a server without them answers the same. */
 const FURTHER = [90, 365];
@@ -179,7 +188,9 @@ export function useChats({
     if (!live || !screen) return;
     screens += 1;
     schedule();
+    const unwatch = watchList(readNew);
     return () => {
+      unwatch();
       screens -= 1;
       schedule();
     };

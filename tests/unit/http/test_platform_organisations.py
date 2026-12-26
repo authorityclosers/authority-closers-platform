@@ -177,6 +177,8 @@ def writes(state):
         ("PATCH", f"{org}/members/{state.member}", {"role": "admin"}),
         ("DELETE", f"{org}/members/{state.member}", {}),
         ("POST", f"{org}/owner", {"person_id": str(state.member)}),
+        ("POST", f"{org}/owners", {"person_id": str(state.member)}),
+        ("POST", f"{org}/owners/{state.owner}/step-down", {}),
         ("DELETE", f"{org}/invites/{uuid4()}", {}),
     ]
 
@@ -393,13 +395,23 @@ async def test_owner_guards_refuse_role_change_removal_and_self_transfer(operato
     state = operator
     org = f"/{state.tenant}"
     refused = [
-        ("PATCH", f"{org}/members/{state.owner}", {"role": "admin"}, "Transfer ownership first."),
-        ("DELETE", f"{org}/members/{state.owner}", {}, "Transfer ownership first."),
+        (
+            "PATCH",
+            f"{org}/members/{state.owner}",
+            {"role": "admin"},
+            "An owner's role changes only when they step down.",
+        ),
+        (
+            "DELETE",
+            f"{org}/members/{state.owner}",
+            {},
+            "An owner is never removed. They step down as owner first.",
+        ),
         (
             "POST",
             f"{org}/owner",
             {"person_id": str(state.owner)},
-            "This person is already the owner.",
+            "This person is already an owner.",
         ),
     ]
     for method, path, body, detail in refused:
@@ -526,3 +538,54 @@ async def test_a_malformed_rule_is_refused_before_anything_is_saved(operator):
         response = await call(state, "PUT", path, body=body, key=uuid4())
         assert response.status_code == 422, response.text
     assert audits(state) == []
+
+
+# ----- two or more owners (25 Dec 2026) -----------------------------------------------------
+
+
+async def test_the_operator_adds_an_owner_and_lets_one_step_down(operator):
+    state = operator
+    path, key = f"/{state.tenant}/owners", uuid4()
+    body = {"person_id": str(state.admin), "reason": REASON}
+    added = await call(state, "POST", path, body=body, key=key)
+    assert added.status_code == 200, added.text
+    assert added.json() == {"person_id": str(state.admin), "name": None, "owner_count": 2}
+    assert (await call(state, "POST", path, body=body, key=key)).json() == added.json()
+    operator_event(state, "organisation.owner_added", state.admin)
+
+    # Whose ownership moves must be named once there are two.
+    transfer = {"person_id": str(state.member), "reason": REASON}
+    unclear = await call(state, "POST", f"/{state.tenant}/owner", body=transfer, key=uuid4())
+    assert unclear.status_code == 409 and "Name the one" in unclear.json()["detail"]
+    named = await call(
+        state,
+        "POST",
+        f"/{state.tenant}/owner",
+        body={**transfer, "from_person_id": str(state.owner)},
+        key=uuid4(),
+    )
+    assert named.status_code == 200, named.text
+    assert roles(state)[state.owner] == ("admin", "active")
+    assert roles(state)[state.admin] == roles(state)[state.member] == ("owner", "active")
+
+    reason = {"reason": REASON}
+    down = await call(state, "POST", f"{path}/{state.admin}/step-down", body=reason, key=uuid4())
+    assert down.status_code == 200 and down.json()["owner_count"] == 1
+    last = await call(state, "POST", f"{path}/{state.member}/step-down", body=reason, key=uuid4())
+    assert last.status_code == 409 and last.json()["code"] == "last_owner"
+    nobody = await call(state, "POST", f"{path}/{state.owner}/step-down", body=reason, key=uuid4())
+    assert nobody.status_code == 404
+
+
+async def test_the_operator_still_adds_people_when_there_are_two_owners(operator):
+    state = operator
+    with Session(state.engine) as db, db.begin():
+        db.get(Membership, (state.tenant, state.admin)).role = "owner"
+    joined = await call(
+        state,
+        "POST",
+        f"/{state.tenant}/members",
+        body={"email": "joiner@example.test", "role": "member", "reason": REASON},
+        key=uuid4(),
+    )
+    assert joined.status_code == 200, joined.text

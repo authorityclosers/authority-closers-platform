@@ -7,10 +7,8 @@ A removal, in the same transaction:
 - ends every app connection they gave in that organisation, whether the app acts as them
   (a platform app) or is the organisation's own (22 Dec 2026): an owner or admin connects
   the organisation's app again, and it then works with their role;
-- puts their open leads back in the unassigned pool, each through the lead desk's own
-  owner change (``LeadDesk._set_owner``, the path every reassign takes), so the open
-  tasks follow, the bell goes quiet and each lead keeps a history line. Won, lost and
-  junk leads and the person's calls stay as they were.
+- leaves every lead and call exactly as it is, in the person's name (owner, 11 Dec 2026).
+  ``unassign_open_leads`` can put open leads back in the unassigned pool; nothing calls it.
 
 The counts and ids (never a lead's or key's content) go into the removal's audit event.
 """

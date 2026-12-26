@@ -1,0 +1,79 @@
+/* The reply box as one piece of glass: who answers, the helpers and the words
+   to write stand in it together (chat-composer.tsx). Its light comes from
+   ai-turn.module.css. */
+.slab.slab {
+  --plate: linear-gradient(
+    180deg,
+    var(--sx-surface),
+    color-mix(in oklab, var(--sx-surface) 95%, var(--sx-ink))
+  );
+  --edge:
+    inset 0 1px 0 color-mix(in oklab, white 90%, transparent),
+    0 0 0 0.5px color-mix(in oklab, var(--sx-ink) 14%, transparent),
+    0 18px 40px -16px color-mix(in oklab, var(--sx-ink) 45%, transparent),
+    0 2px 5px -1px color-mix(in oklab, var(--sx-ink) 10%, transparent);
+
+  position: relative;
+  isolation: isolate;
+  gap: 4px;
+  margin: 0 10px calc(6px + var(--chat-keyboard, 0px));
+  padding: 5px 8px 7px;
+  border: 0;
+  border-radius: 30px;
+  background: var(--plate);
+  box-shadow: var(--edge);
+}
+
+:global(:root[data-theme="dark"]) .slab.slab {
+  --plate:
+    radial-gradient(
+      130% 110% at 22% -20%,
+      color-mix(in oklab, white 13%, transparent),
+      transparent 60%
+    ),
+    linear-gradient(
+      168deg,
+      color-mix(in oklab, var(--sx-surface) 88%, white),
+      color-mix(in oklab, var(--sx-surface) 70%, black) 72%
+    );
+  --edge:
+    inset 0 1px 0 color-mix(in oklab, white 18%, transparent),
+    0 0 0 0.5px color-mix(in oklab, white 14%, transparent),
+    0 14px 26px -12px black;
+}
+
+/* While the chat loads: the room its first row takes, so nothing moves up. */
+.turnRoom {
+  block-size: 45px;
+}
+
+/* Nothing can be written: a line or a template stands in it, further in. */
+.slab.slab[data-closed] {
+  padding: 10px 14px;
+}
+
+/* Its button stays beside the words on a phone. */
+.slab.slab [data-held] > p {
+  flex-basis: 11rem;
+}
+
+/* The light comes through the box to write in. */
+.slab.slab .field {
+  background: color-mix(in oklab, var(--sx-ink) 7%, transparent);
+}
+
+/* The helpers' row: no room at all while there is none (use-fold.ts). */
+.tools > div {
+  padding-top: 3px;
+}
+
+/* All helpers are as tall as each other: 34 px to look at, 44 to tap. */
+.tools.tools [data-sx-feature="chats_ai_chip_ask"] {
+  min-height: 34px;
+}
+
+.tools [data-sx-feature="chats_ai_chip_ask"]::before {
+  position: absolute;
+  inset: -5px 0;
+  content: "";
+}

@@ -329,6 +329,22 @@ The screen headings describe where the control is defined. Shared controls repor
 | `askdipak_answer_blocks_confirm`                  | `tap`                               | —                                |
 | `askdipak_answer_blocks_picked`                   | `toggle`                            | `off`, `on`                      |
 | `askdipak_answer_blocks_step`                     | `toggle`                            | `off`, `on`                      |
+| `askdipak_card_lesson_open`                       | `tap`                               | —                                |
+| `askdipak_card_message_blank`                     | `tap`                               | —                                |
+| `askdipak_card_message_copy`                      | `tap`                               | —                                |
+| `askdipak_card_message_whatsapp`                  | `tap`                               | —                                |
+| `askdipak_card_objection_copy`                    | `tap`                               | —                                |
+| `askdipak_card_objection_practise`                | `tap`                               | —                                |
+| `askdipak_card_price_amount`                      | `tap`                               | —                                |
+| `askdipak_card_price_discount`                    | `tap`                               | —                                |
+| `askdipak_card_price_months`                      | `tap`                               | —                                |
+| `askdipak_card_price_write`                       | `tap`                               | —                                |
+| `askdipak_card_quiz_again`                        | `tap`                               | —                                |
+| `askdipak_card_quiz_ask`                          | `tap`                               | —                                |
+| `askdipak_card_quiz_next`                         | `tap`                               | —                                |
+| `askdipak_card_quiz_option`                       | `toggle`                            | `off`, `on`                      |
+| `askdipak_card_steps_next`                        | `tap`                               | —                                |
+| `askdipak_card_steps_practise`                    | `tap`                               | —                                |
 | `askdipak_ask_bar_tools_search_tool`              | `tap`                               | —                                |
 | `askdipak_ask_dipak_lesson_library`               | `tap`                               | —                                |
 | `askdipak_ask_dipak_pane`                         | `change`                            | `progress`, `saved`              |
@@ -523,6 +539,12 @@ The screen headings describe where the control is defined. Shared controls repor
 | `analysis_studio_upload`                       | `tap`                            | —                          |
 | `analysis_studio_view_earlier_report`          | `tap`                            | —                          |
 | `analysis_studio_void`                         | `tap`                            | —                          |
+| `talk_recorder_delete`                         | `tap`                            | —                          |
+| `talk_recorder_pause`                          | `tap`                            | —                          |
+| `talk_recorder_settings`                       | `tap`                            | —                          |
+| `talk_recorder_start`                          | `tap`                            | —                          |
+| `talk_recorder_stop`                           | `tap`                            | —                          |
+| `talk_recorder_use`                            | `tap`                            | —                          |
 | `analysis_upload_stage_browse`                 | `tap`                            | —                          |
 | `analysis_upload_stage_choose_from_input`      | `tap`                            | —                          |
 | `analysis_upload_stage_clear_all`              | `tap`                            | —                          |
@@ -1986,6 +2008,18 @@ The screen headings describe where the control is defined. Shared controls repor
 | `settings_company_calling_option_98765_43210`    | `tap`                               | —                                                                                                                   |
 | `settings_company_calling_sources`               | `toggle`                            | `off`, `on`                                                                                                         |
 | `settings_company_calling_who_asked_within`      | `change`                            | `days_14`, `days_30`, `days_7`                                                                                      |
+| `settings_company_number_business`               | `tap`                               | —                                                                                                                   |
+| `settings_company_number_calling`                | `tap`                               | —                                                                                                                   |
+| `settings_company_number_have`                   | `tap`                               | —                                                                                                                   |
+| `settings_company_number_mobile`                 | `tap`                               | —                                                                                                                   |
+| `settings_company_number_new`                    | `tap`                               | —                                                                                                                   |
+| `settings_company_number_open`                   | `tap`                               | —                                                                                                                   |
+| `settings_company_number_paper_add`              | `tap`                               | —                                                                                                                   |
+| `settings_company_number_paper_change`           | `tap`                               | —                                                                                                                   |
+| `settings_company_number_paper_file`             | `tap`                               | —                                                                                                                   |
+| `settings_company_number_paper_type`             | `change`                            | `custom`                                                                                                            |
+| `settings_company_number_retry`                  | `tap`                               | —                                                                                                                   |
+| `settings_company_number_start`                  | `tap`                               | —                                                                                                                   |
 | `settings_connected_apps_activate`               | `submit`                            | —                                                                                                                   |
 | `settings_connected_apps_agreed`                 | `toggle`                            | `off`, `on`                                                                                                         |
 | `settings_connected_apps_choose`                 | `toggle`                            | `off`, `on`                                                                                                         |

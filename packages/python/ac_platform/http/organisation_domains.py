@@ -86,7 +86,7 @@ def install_organisation_domains_http(
                 ):
                     raise ResourceNotFound("No organisation selected.")
                 if auth.resolved.membership_role != "owner":
-                    raise AuthorizationDenied("Only the organisation owner can set domains.")
+                    raise AuthorizationDenied("Only an owner can set domains.")
                 response.headers["cache-control"] = "private, no-store"
                 response.headers["vary"] = "Cookie"
                 yield auth

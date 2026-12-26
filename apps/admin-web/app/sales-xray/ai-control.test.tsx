@@ -156,7 +156,7 @@ it.each([
 
 it("offers only selectable feature controls and keeps other features on defaults", async () => {
   await act(async () => root.render(<AiControl data={DATA} tab="routing" />));
-  expect(host.textContent).toContain("Default: approved lesson library");
+  expect(host.textContent).toContain("Default: the AI it has today");
   expect(host.textContent).toContain("Uses default.");
   expect(host.querySelectorAll("select").length).toBe(1);
   expect(button("Save route").disabled).toBe(true);

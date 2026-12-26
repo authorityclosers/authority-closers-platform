@@ -238,6 +238,7 @@ export function Bubble({
   message,
   first,
   last,
+  fresh = false,
   onRetry,
   onRemove,
   callLink,
@@ -249,6 +250,8 @@ export function Bubble({
   message: ChatMessage;
   first: boolean;
   last: boolean;
+  /** Came while the chat was open: it rises into its place. */
+  fresh?: boolean;
 } & BubbleActs) {
   const touch = useBubbleTouch(onMenu ? { onMenu, onReply } : null);
   const gone = message.deleted;
@@ -290,6 +293,7 @@ export function Bubble({
       data-dir={message.direction}
       data-first={first || undefined}
       data-last={last || undefined}
+      data-fresh={fresh ? "" : undefined}
       data-message={message.id}
     >
       <div

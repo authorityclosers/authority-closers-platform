@@ -1,7 +1,8 @@
 """Blue ticks: the customer sees that a person read their WhatsApp message.
 
 Told to Meta once somebody opened the chat in Chats (their read mark moved forward), never
-by a machine and never while the number's sends are held. Best effort: a chat that Meta
+while the number's sends are held. An answer being written marks it too: Meta shows
+"typing…" only together with the ticks (``typing.py``). Best effort: a chat that Meta
 doesn't mark stays read here.
 """
 

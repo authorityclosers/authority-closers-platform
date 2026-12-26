@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 import secrets
 import unicodedata
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import cast
@@ -41,6 +41,17 @@ from ac_platform.organisations.invitations import (
 )
 from ac_platform.organisations.invite_email import enqueue_invitation_email
 from ac_platform.organisations.member_exit import release_member_work
+from ac_platform.organisations.owners import (
+    ONLY_OWNER,
+    OWNER_ADDED_ACTION,
+    OWNER_STEPPED_DOWN_ACTION,
+    AlreadyOwner,
+    LastOwner,
+    account_closing,
+    active_owners,
+    usable_owners,
+)
+from ac_platform.organisations.owners_email import enqueue_owners_emails
 from ac_platform.organisations.ownership_email import enqueue_ownership_emails
 from ac_platform.organisations.usage import invite_row, member_rows, organisation_seats
 from ac_platform.tenancy.models import (
@@ -303,7 +314,7 @@ class OrganisationService:
         if tenant_id in self._protected_tenant_ids:
             raise ResourceNotFound("No organisation selected")
         if (await self._actor(tenant_id, actor_person_id)).role != "owner":
-            raise AuthorizationDenied("Only the owner can change the organisation handle.")
+            raise AuthorizationDenied("Only an owner can change the organisation handle.")
         if not _HANDLE.fullmatch(handle) or "--" in handle or handle in _RESERVED_HANDLES:
             raise OrganisationCommandError("Invalid organisation handle.")
         intent = {
@@ -421,17 +432,8 @@ class OrganisationService:
 
         # The registry lock serializes owner changes; avoid upgrading the
         # shared owner fence held by another authenticated request here.
-        owners = tuple(
-            await self.session.scalars(
-                select(Membership).where(
-                    Membership.tenant_id == tenant_id,
-                    Membership.role == MembershipRole.OWNER.value,
-                    Membership.status == MembershipStatus.ACTIVE.value,
-                )
-            )
-        )
-        if len(owners) != 1:
-            raise OrganisationCommandError("organisation must have exactly one active owner")
+        if not await active_owners(self.session, tenant_id):
+            raise OrganisationCommandError(_NO_OWNER)
 
         person = await self.session.get(Person, person_id)
         if (
@@ -649,18 +651,18 @@ class OrganisationService:
         if prior is not None:
             return cast(dict[str, object], prior.payload["result"])
         if acting != "operator" and not can(acting, "members.manage"):
-            raise AuthorizationDenied("Only the owner or an admin can change a role.")
+            raise AuthorizationDenied("Only an owner or an admin can change a role.")
         if acting == "owner" and person_id == actor_person_id:
-            raise ResourceConflict("Transfer ownership first.")
+            raise ResourceConflict("Step down as owner first.")
         if acting != "operator" and person_id == actor_person_id:
-            raise AuthorizationDenied("Ask the owner to change your own role.")
+            raise AuthorizationDenied("Ask an owner to change your own role.")
         target = (await self._lock_members(tenant_id, person_id)).get(person_id)
         if target is None:
             raise ResourceNotFound("Member not found.")
         if target.role == "owner":
-            raise ResourceConflict("Transfer ownership first.")
+            raise ResourceConflict("An owner's role changes only when they step down.")
         # One rule (tenancy/roles.py roles_managed_by): an admin moves people between the
-        # roles below their own; Admin and Finance stay the owner's to give or take.
+        # roles below their own; Admin and Finance stay an owner's to give or take.
         if acting != "operator" and not (
             may_manage(acting, target.role) and may_manage(acting, role)
         ):
@@ -708,14 +710,14 @@ class OrganisationService:
             pass
         elif person_id == actor_person_id:
             if acting == "owner":
-                raise ResourceConflict("Transfer ownership first.")
+                raise ResourceConflict("Step down as owner first.")
         elif not can(acting, "members.manage"):
             raise AuthorizationDenied("Organisation administration is required.")
         target = (await self._lock_members(tenant_id, person_id)).get(person_id)
         if target is None:
             raise ResourceNotFound("Member not found.")
         if target.role == "owner":
-            raise ResourceConflict("Transfer ownership first.")
+            raise ResourceConflict("An owner is never removed. They step down as owner first.")
         if (
             acting != "operator"
             and person_id != actor_person_id
@@ -729,8 +731,8 @@ class OrganisationService:
         target.ended_at = now
         target.revision += 1
         await self.session.flush()
-        # Their API keys stop, apps acting as them disconnect and their open leads go back
-        # to the unassigned pool, in this same transaction (team audit B15, B15b).
+        # Their API keys stop and apps acting as them disconnect, in this same transaction
+        # (team audit B15, B15b). Their leads stay in their name (owner, 11 Dec 2026).
         released = await release_member_work(
             self.session,
             tenant_id,
@@ -765,8 +767,12 @@ class OrganisationService:
         actor_person_id: UUID,
         operator_reference: str | None = None,
         confirm_name: str | None = None,
+        from_person_id: UUID | None = None,
     ) -> dict[str, object]:
-        """Make another member the owner; the owner becomes an admin.
+        """Make another member an owner; the owner who gives it becomes an admin.
+
+        Further owners stay as they are. An operator names who gives it
+        (``from_person_id``) when there are several.
 
         An owner in the app types the organisation's name (``confirm_name``), checked
         here after the owner check, so no client can do it in one click (owner, 25 Oct
@@ -777,55 +783,42 @@ class OrganisationService:
             "person_id": str(person_id),
             "actor_person_id": str(actor_person_id),
         }
+        if operator_reference is not None and from_person_id is not None:
+            intent["from_person_id"] = str(from_person_id)
         acting = await self._acting(tenant_id, actor_person_id, operator_reference, intent)
         prior = await self._replay(tenant_id, command_id, intent)
         if prior is not None:
             return cast(dict[str, object], prior.payload["result"])
         owner_id = actor_person_id
         if acting == "operator":
-            # The operator is not the owner; the single-owner check below
-            # still refuses an organisation with more than one.
-            current = await self.session.scalar(
-                select(Membership.person_id)
-                .where(
-                    Membership.tenant_id == tenant_id,
-                    Membership.role == MembershipRole.OWNER.value,
-                    Membership.status == MembershipStatus.ACTIVE.value,
+            # The operator is not the owner: whose ownership moves must be clear.
+            owners = await active_owners(self.session, tenant_id)
+            if not owners:
+                raise OrganisationCommandError(_NO_OWNER)
+            if from_person_id is not None:
+                if from_person_id not in owners:
+                    raise ResourceNotFound("That person is not an owner here.")
+                owner_id = from_person_id
+            elif len(owners) == 1:
+                owner_id = owners[0]
+            else:
+                raise ResourceConflict(
+                    "This organisation has several owners. Name the one who gives it up."
                 )
-                .limit(1)
-            )
-            if current is None:
-                raise OrganisationCommandError("organisation must have exactly one active owner")
-            owner_id = current
         elif acting != "owner":
-            raise AuthorizationDenied("Only the owner can transfer ownership.")
+            raise AuthorizationDenied("Only an owner can transfer ownership.")
         if confirm_name is not None:
-            tenant = await self.session.get(Tenant, tenant_id)
-            if tenant is None or not _same_name(confirm_name, tenant.name):
-                raise DomainError("Type the organisation's name to confirm.")
+            await self._confirm_name(tenant_id, confirm_name)
         if person_id == owner_id:
-            raise ResourceConflict("This person is already the owner.")
+            raise AlreadyOwner("This person is already an owner.")
         locked = await self._lock_members(tenant_id, owner_id, person_id)
-        owner, target = locked.get(owner_id), locked.get(person_id)
-        owners = await self.session.scalar(
-            select(func.count())
-            .select_from(Membership)
-            .where(
-                Membership.tenant_id == tenant_id,
-                Membership.role == MembershipRole.OWNER.value,
-                Membership.status == MembershipStatus.ACTIVE.value,
-            )
-        )
-        if owner is None or owner.role != "owner" or owners != 1:
-            raise OrganisationCommandError("organisation must have exactly one active owner")
-        person = await self.session.get(Person, person_id)
-        if (
-            target is None
-            or person is None
-            or person.status != PersonStatus.ACTIVE.value
-            or person.email_verified_at is None
-        ):
-            raise ResourceNotFound("Member not found.")
+        owner = locked.get(owner_id)
+        if owner is None or owner.role != "owner":
+            raise OrganisationCommandError(_NO_OWNER)
+        target, person = await self._future_owner(locked.get(person_id), person_id)
+        if target.role == MembershipRole.OWNER.value:
+            raise AlreadyOwner(f"{_display(person)} is already an owner.")
+        others = set(await usable_owners(self.session, tenant_id)) - {owner_id, person_id}
         before = {"owner_person_id": str(owner_id), "target_role": target.role}
         owner.role = MembershipRole.ADMIN.value
         target.role = MembershipRole.OWNER.value
@@ -851,13 +844,175 @@ class OrganisationService:
                     "former_owner_person_id": str(owner_id),
                     "former_owner_role": "admin",
                 },
+                **_told(tenant_id, others),
             },
             operator_reference,
             actor_person_id=actor_person_id,
         )
-        # Both people are told by email (owner, 25 Oct 2026: not one quiet click).
+        # Both people are told by email (owner, 25 Oct 2026: not one quiet click), and so
+        # is every further owner.
         await enqueue_ownership_emails(self.session, transferred)
+        await enqueue_owners_emails(self.session, transferred, tenant_id, others)
         return result
+
+    async def add_owner(
+        self,
+        tenant_id: UUID,
+        person_id: UUID,
+        command_id: UUID,
+        *,
+        actor_person_id: UUID,
+        operator_reference: str | None = None,
+        confirm_name: str | None = None,
+    ) -> dict[str, object]:
+        """Make another member an owner too; nobody loses anything (owner, 25 Dec 2026).
+
+        Only an owner (who types the organisation's name) or an operator (who gives a
+        reason) may. The person is already an active member with a checked address. Every
+        owner is told by email.
+        """
+        intent = {
+            "action": "add_owner",
+            "person_id": str(person_id),
+            "actor_person_id": str(actor_person_id),
+        }
+        acting = await self._acting(tenant_id, actor_person_id, operator_reference, intent)
+        prior = await self._replay(tenant_id, command_id, intent)
+        if prior is not None:
+            return cast(dict[str, object], prior.payload["result"])
+        if acting not in {"owner", "operator"}:
+            raise AuthorizationDenied("Only an owner can make another owner.")
+        if acting == "owner" or confirm_name is not None:
+            await self._confirm_name(tenant_id, confirm_name or "")
+        locked = await self._lock_members(tenant_id, person_id)
+        target, person = await self._future_owner(locked.get(person_id), person_id)
+        if target.role == MembershipRole.OWNER.value:
+            raise AlreadyOwner(f"{_display(person)} is already an owner.")
+        before = await active_owners(self.session, tenant_id)
+        former_role = target.role
+        target.role = MembershipRole.OWNER.value
+        target.revision += 1
+        await self.session.flush()
+        told = await usable_owners(self.session, tenant_id)
+        result: dict[str, object] = {
+            "person_id": str(person_id),
+            "name": person.display_name,
+            "owner_count": len(told),
+        }
+        added = await self._audit(
+            tenant_id,
+            command_id,
+            OWNER_ADDED_ACTION,
+            "organisation_membership",
+            person_id,
+            {
+                "http_intent": intent,
+                "result": result,
+                "before": {"owners": _ids(before), "target_role": former_role},
+                "after": {"owners": _ids(await active_owners(self.session, tenant_id))},
+                **_told(tenant_id, told),
+            },
+            operator_reference,
+            actor_person_id=actor_person_id,
+        )
+        await enqueue_owners_emails(self.session, added, tenant_id, told)
+        return result
+
+    async def step_down(
+        self,
+        tenant_id: UUID,
+        command_id: UUID,
+        *,
+        actor_person_id: UUID,
+        person_id: UUID | None = None,
+        operator_reference: str | None = None,
+        confirm_name: str | None = None,
+    ) -> dict[str, object]:
+        """An owner becomes an admin; another usable owner must remain.
+
+        An owner steps down only himself: one owner never lowers another. An operator may
+        name the owner (``person_id``), with a written reason.
+        """
+        leaving = person_id if operator_reference is not None and person_id else actor_person_id
+        intent = {
+            "action": "step_down",
+            "person_id": str(leaving),
+            "actor_person_id": str(actor_person_id),
+        }
+        acting = await self._acting(tenant_id, actor_person_id, operator_reference, intent)
+        prior = await self._replay(tenant_id, command_id, intent)
+        if prior is not None:
+            return cast(dict[str, object], prior.payload["result"])
+        if acting not in {"owner", "operator"}:
+            raise AuthorizationDenied("Only an owner can step down.")
+        if acting == "owner" or confirm_name is not None:
+            await self._confirm_name(tenant_id, confirm_name or "")
+        target = (await self._lock_members(tenant_id, leaving)).get(leaving)
+        if target is None or target.role != MembershipRole.OWNER.value:
+            raise ResourceNotFound("That person is not an owner here.")
+        before = await active_owners(self.session, tenant_id)
+        remaining = [
+            owner for owner in await usable_owners(self.session, tenant_id) if owner != leaving
+        ]
+        if not remaining:
+            raise LastOwner(
+                ONLY_OWNER
+                if acting == "owner"
+                else "This is the only owner. Make someone else an owner first."
+            )
+        target.role = MembershipRole.ADMIN.value
+        target.revision += 1
+        await self.session.flush()
+        result: dict[str, object] = {
+            "person_id": str(leaving),
+            "role": MembershipRole.ADMIN.value,
+            "owner_count": len(remaining),
+        }
+        told = {leaving, *remaining}
+        stepped_down = await self._audit(
+            tenant_id,
+            command_id,
+            OWNER_STEPPED_DOWN_ACTION,
+            "organisation_membership",
+            leaving,
+            {
+                "http_intent": intent,
+                "result": result,
+                "before": {"owners": _ids(before)},
+                "after": {
+                    "owners": _ids(await active_owners(self.session, tenant_id)),
+                    "role": MembershipRole.ADMIN.value,
+                },
+                **_told(tenant_id, told),
+            },
+            operator_reference,
+            actor_person_id=actor_person_id,
+        )
+        await enqueue_owners_emails(self.session, stepped_down, tenant_id, told)
+        return result
+
+    async def _confirm_name(self, tenant_id: UUID, typed: str) -> None:
+        tenant = await self.session.get(Tenant, tenant_id)
+        if tenant is None or not _same_name(typed, tenant.name):
+            raise DomainError("Type the organisation's name to confirm.")
+
+    async def _future_owner(
+        self, target: Membership | None, person_id: UUID
+    ) -> tuple[Membership, Person]:
+        """The member who may become an owner. One answer for everyone who may not, so it
+        says nothing about a person of another organisation."""
+        person = await self.session.scalar(
+            select(Person).where(Person.id == person_id).execution_options(populate_existing=True)
+        )
+        if (
+            target is None
+            or person is None
+            or person.status != PersonStatus.ACTIVE.value
+            or person.email_verified_at is None
+            or await self.session.scalar(select(account_closing(person_id)))
+        ):
+            raise ResourceNotFound("Member not found.")
+        return target, person
 
     async def request_member(
         self,
@@ -1143,7 +1298,7 @@ class OrganisationService:
             self.session.add(member)
         else:
             if member.role == "owner":
-                raise ResourceConflict("An invitation cannot replace the organisation owner.")
+                raise ResourceConflict("An invitation cannot replace an organisation owner.")
             member.role, member.status, member.ended_at = invite.role, "active", None
             member.revision += 1
         invite.status, invite.closed_at, invite.accepted_person_id = (
@@ -1315,7 +1470,7 @@ class OrganisationService:
         if verify_domain is not None:
             actor = await self._actor(tenant_id, cast(UUID, actor_person_id), lock=False)
             if actor.role != MembershipRole.OWNER.value:
-                raise AuthorizationDenied("Only the owner can set domains.")
+                raise AuthorizationDenied("Only an owner can set domains.")
             prior = await self.session.scalar(
                 select(OrganisationDomainSetting).where(
                     OrganisationDomainSetting.command_id == command_id
@@ -1349,7 +1504,7 @@ class OrganisationService:
             # Product proof cannot use the operator bypass, including on replay.
             actor = await self._actor(tenant_id, cast(UUID, actor_person_id))
             if actor.role != MembershipRole.OWNER.value:
-                raise AuthorizationDenied("Only the owner can set domains.")
+                raise AuthorizationDenied("Only an owner can set domains.")
         if tenant_id in self._protected_tenant_ids or tenant_id not in {
             row.tenant_id for row in organisations
         }:
@@ -1534,6 +1689,19 @@ class OrganisationService:
         )
 
 
+def _ids(people: Iterable[UUID]) -> list[str]:
+    return [str(person) for person in people]
+
+
+def _told(tenant_id: UUID, people: Iterable[UUID]) -> dict[str, object]:
+    """Who is emailed about a change of owners (owners_email.py checks each mail by it)."""
+    return {"owners_told": {str(tenant_id): sorted(_ids(people))}}
+
+
+def _display(person: Person) -> str:
+    return (person.display_name or person.first_name or "This person").strip()
+
+
 def _same_name(typed: str, name: str) -> bool:
     """Typed as shown, ignoring case and extra spaces."""
     return " ".join(typed.split()).casefold() == " ".join(name.split()).casefold()
@@ -1559,8 +1727,10 @@ def _required_text(value: str, field: str, maximum: int) -> str:
     return normalized
 
 
+_NO_OWNER = "organisation must have an active owner"
+
 _ROLE_WORDS = {
-    "owner": "the owner",
+    "owner": "an owner",
     "admin": "an Admin",
     "manager": "a Sales manager",
     "member": "a Seller",
@@ -1570,10 +1740,10 @@ _ROLE_WORDS = {
 
 
 def _owner_only(*roles: str) -> str:
-    """Why an admin was refused, naming the role only the owner gives or takes."""
+    """Why an admin was refused, naming the role only an owner gives or takes."""
     kept = next((role for role in roles if role in {"admin", "finance"}), roles[0])
     return (
-        f"Only the owner can give or change {_ROLE_WORDS.get(kept, 'that role')}. "
+        f"Only an owner can give or change {_ROLE_WORDS.get(kept, 'that role')}. "
         "Admins manage Sales managers, Sellers and Viewers."
     )
 

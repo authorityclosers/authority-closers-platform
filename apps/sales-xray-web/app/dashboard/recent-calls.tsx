@@ -16,7 +16,7 @@ import {
   type CSSProperties,
 } from "react";
 
-import { callHref, type LibrarySubmission } from "../acquisition-client";
+import { storyHref, type LibrarySubmission } from "../acquisition-client";
 import { unnamedCallName } from "../call-label";
 import { ownerLabel } from "../call-ownership";
 import {
@@ -132,7 +132,7 @@ export function RecentCallsList({
             >
               <Link
                 data-sx-feature="home_recent_calls_link_open"
-                href={callHref(call.id)}
+                href={storyHref(call.id)}
                 className={styles.row}
                 data-tone={callTone(call)}
                 onClick={

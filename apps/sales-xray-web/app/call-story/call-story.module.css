@@ -1,0 +1,721 @@
+/* The story of a call: the street of voices over the whole width, one thing in
+   words under it, the way on in reach of the thumb. A computer has the street
+   in its left part and the words in the right. */
+.page {
+  --story-ground: var(--sx-paper);
+  --story-seller: var(--lx-home-emerald);
+  --story-customer: var(--lx-home-violet);
+  --story-open: var(--lx-home-orange);
+  --story-bad: var(--lx-home-rose);
+  --glass: linear-gradient(
+    180deg,
+    var(--sx-surface),
+    color-mix(in oklab, var(--sx-surface) 92%, var(--sx-ink))
+  );
+  --glass-edge:
+    inset 0 1px 0 var(--sx-lit-top),
+    0 0 0 0.5px color-mix(in oklab, var(--sx-ink) 12%, transparent),
+    0 14px 26px -16px color-mix(in oklab, var(--sx-ink) 40%, transparent);
+  --pill: linear-gradient(
+    180deg,
+    color-mix(in oklab, white 10%, var(--lx-home-primary)),
+    var(--lx-home-primary) 62%
+  );
+  --pill-ink: var(--sx-gloss-ink);
+  --pill-glow:
+    inset 0 1px 0 color-mix(in oklab, white 26%, transparent),
+    0 16px 30px -14px
+      color-mix(in oklab, var(--lx-home-primary) 70%, transparent);
+
+  position: relative;
+  display: grid;
+  box-sizing: border-box;
+  min-height: 100dvh;
+  overflow-x: clip;
+  background:
+    radial-gradient(
+      120% 46% at 50% 0,
+      color-mix(in oklab, var(--story-seller) 11%, transparent),
+      transparent 72%
+    ),
+    var(--story-ground);
+  color: var(--sx-ink);
+  font-family: var(--lx-font-ui, inherit);
+  /* On a short phone the picture gives way before the words do. */
+  grid-template-rows: auto minmax(clamp(96px, 100dvh - 540px, 200px), 1fr) auto;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+    env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  touch-action: pan-y;
+}
+
+:global(:root[data-theme="dark"]) .page {
+  --glass: linear-gradient(
+    170deg,
+    color-mix(in oklab, var(--sx-surface) 84%, white),
+    color-mix(in oklab, var(--sx-surface) 72%, black) 74%
+  );
+  --glass-edge:
+    inset 0 1px 0 color-mix(in oklab, white 18%, transparent),
+    0 0 0 0.5px color-mix(in oklab, white 12%, transparent),
+    0 14px 26px -14px black;
+  --pill: linear-gradient(
+    180deg,
+    color-mix(in oklab, white 14%, var(--sx-tone-good)),
+    var(--sx-tone-good) 62%
+  );
+  --pill-ink: var(--lx-on-teal);
+  --pill-glow:
+    inset 0 1px 0 color-mix(in oklab, white 45%, transparent),
+    0 0 44px -10px color-mix(in oklab, var(--sx-tone-good) 58%, transparent);
+}
+
+@supports (color: oklch(from white 0.5 0.1 h)) {
+  .page {
+    --story-seller: oklch(from var(--lx-home-emerald) 0.64 0.15 h);
+    --story-customer: oklch(from var(--lx-home-violet) 0.55 0.21 h);
+    --story-open: oklch(from var(--lx-home-orange) 0.72 0.16 h);
+    --story-bad: oklch(from var(--lx-home-rose) 0.64 0.2 h);
+  }
+
+  :global(:root[data-theme="dark"]) .page {
+    --story-ground: oklch(from var(--lx-home-emerald) 0.105 0.012 h);
+    --story-seller: oklch(from var(--lx-home-emerald) 0.8 0.17 h);
+    --story-customer: oklch(from var(--lx-home-violet) 0.68 0.19 h);
+    --story-open: oklch(from var(--lx-home-orange) 0.78 0.15 h);
+    --story-bad: oklch(from var(--lx-home-rose) 0.7 0.18 h);
+  }
+}
+
+.page *,
+.page *::before,
+.page *::after {
+  box-sizing: border-box;
+}
+
+.page button {
+  margin: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font-family: inherit;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.page a {
+  color: inherit;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.page button:focus-visible,
+.page a:focus-visible {
+  outline: 2px solid var(--sx-accent);
+  outline-offset: 2px;
+}
+
+/* ---------- The bar ---------- */
+.bar {
+  z-index: 3;
+  display: grid;
+  align-items: center;
+  padding: 8px 8px 0;
+  gap: 4px;
+  grid-row: 1;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+}
+
+.page .back {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  place-items: center;
+}
+
+.name {
+  min-width: 0;
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-24);
+}
+
+.page .full {
+  display: grid;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 99px;
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+  place-items: center;
+}
+
+@media (hover: hover) {
+  .page .back:hover,
+  .page .full:hover {
+    background: var(--sx-fill-soft);
+    color: var(--sx-ink);
+  }
+}
+
+/* ---------- The street ---------- */
+.street {
+  position: relative;
+  min-height: 0;
+  grid-row: 2;
+}
+
+/* It runs on behind the bar and under the first line of the words. */
+.street > div {
+  inset: -52px 0 -34px;
+  mask-image: linear-gradient(
+    180deg,
+    transparent,
+    black 16%,
+    black 80%,
+    transparent
+  );
+}
+
+.page .tap {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  cursor: default;
+}
+
+.page .tap[data-way="-1"] {
+  left: 0;
+  width: 34%;
+}
+
+.page .tap[data-way="1"] {
+  right: 0;
+  width: 66%;
+}
+
+/* ---------- The words ---------- */
+.words {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  width: 100%;
+  max-width: 600px;
+  padding: 0 20px 16px;
+  margin-inline: auto;
+  gap: 20px;
+  grid-row: 3;
+}
+
+.step {
+  display: grid;
+  align-content: end;
+  gap: 12px;
+  animation: step-on 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.step[data-turned="back"] {
+  animation-name: step-back;
+}
+
+@keyframes step-on {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+}
+
+@keyframes step-back {
+  from {
+    opacity: 0;
+    transform: translateX(-28px);
+  }
+}
+
+.step p {
+  margin: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: max(var(--sx-text-3xl), 42px);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.title:focus,
+.small:focus {
+  outline: none;
+}
+
+.title[data-size="middle"] {
+  font-size: var(--sx-text-3xl);
+  letter-spacing: -0.034em;
+  line-height: var(--sx-leading-36);
+}
+
+.title[data-size="long"] {
+  font-size: var(--sx-text-xl);
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  line-height: var(--sx-leading-28);
+}
+
+.title[data-tone="bad"] {
+  color: var(--sx-tone-problem);
+}
+
+.title q,
+.lines q {
+  quotes: "“" "”";
+}
+
+/* Hindi and Marathi letters stand taller. */
+.title:lang(hi),
+.title:lang(mr) {
+  line-height: var(--lx-leading-devanagari);
+}
+
+.small {
+  margin: 0;
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.over {
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.over b {
+  margin-inline-start: 6px;
+  color: var(--sx-ink);
+  font-variant-numeric: tabular-nums;
+  font-weight: 750;
+}
+
+.plain {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-md);
+  font-weight: 500;
+  line-height: var(--sx-leading-24);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.money {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+  gap: 2px 10px;
+  line-height: var(--sx-leading-24);
+}
+
+.money strong {
+  color: var(--sx-tone-good);
+  font-size: var(--sx-text-2xl);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: var(--sx-leading-36);
+}
+
+.money[data-tone="open"] strong {
+  color: var(--sx-tone-action);
+}
+
+.money[data-tone="bad"] strong {
+  color: var(--sx-tone-problem);
+}
+
+/* The one next thing, or the lesson: a slab to press. */
+.title + .then {
+  margin-top: 10px;
+}
+
+.page .then {
+  display: flex;
+  width: 100%;
+  min-height: 56px;
+  align-items: center;
+  padding: 12px 18px 12px 16px;
+  border-radius: 20px;
+  background: var(--glass);
+  box-shadow: var(--glass-edge);
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 550;
+  gap: 14px;
+  line-height: var(--sx-leading-24);
+  text-align: start;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.then svg {
+  flex: none;
+  color: var(--sx-tone-good);
+}
+
+.then span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.then strong {
+  margin-inline-end: 6px;
+  font-weight: 800;
+}
+
+.page .then:active,
+.page .main:active,
+.page .round:active {
+  transform: scale(0.975);
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  gap: 10px;
+  line-height: var(--sx-leading-20);
+}
+
+.who span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.trouble {
+  color: var(--sx-tone-problem);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+}
+
+/* ---------- The customer's own words ---------- */
+.lines {
+  display: grid;
+  padding: 0;
+  margin: 0;
+  gap: 18px;
+  list-style: none;
+}
+
+.lines li {
+  display: grid;
+  gap: 2px;
+}
+
+.kind {
+  font-size: var(--sx-text-sm);
+  font-weight: 800;
+  line-height: var(--sx-leading-20);
+}
+
+.kind i {
+  margin-inline-start: 8px;
+  color: var(--sx-muted);
+  font-style: normal;
+  font-weight: 600;
+}
+
+.lines li[data-kind="said"] .kind {
+  color: var(--sx-tone-info);
+}
+
+.lines li[data-kind="wants"] .kind {
+  color: var(--sx-tone-good);
+}
+
+.lines li[data-kind="fears"] .kind {
+  color: var(--sx-tone-action);
+}
+
+.lines li[data-kind="objects"] .kind {
+  color: var(--sx-tone-problem);
+}
+
+.lines p,
+.page .lines button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  font-size: var(--sx-text-xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: var(--sx-leading-28);
+  overflow-wrap: anywhere;
+  text-align: start;
+  text-wrap: pretty;
+}
+
+.lines[data-count="1"] p,
+.page .lines[data-count="1"] button {
+  font-size: var(--sx-text-3xl);
+  letter-spacing: -0.034em;
+  line-height: var(--sx-leading-36);
+}
+
+.lines button small {
+  display: inline-flex;
+  align-items: center;
+  margin-inline-start: 10px;
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-sm);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  gap: 4px;
+  letter-spacing: 0;
+  line-height: var(--sx-leading-20);
+  vertical-align: 0.15em;
+  white-space: nowrap;
+}
+
+.lines button[aria-pressed="true"] small {
+  color: var(--sx-tone-good);
+}
+
+/* ---------- Better next time ---------- */
+.well {
+  display: flex;
+  align-items: flex-start;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 600;
+  gap: 10px;
+  line-height: var(--sx-leading-24);
+}
+
+.well svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--sx-tone-good);
+}
+
+.well span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.say {
+  display: grid;
+  gap: 8px;
+}
+
+.say .over {
+  color: var(--sx-tone-good);
+  font-weight: 800;
+}
+
+/* ---------- The way on ---------- */
+/* With large text the words are longer than the screen: the way on stays in
+   reach at the foot of it. */
+.foot {
+  position: sticky;
+  z-index: 1;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.foot::before {
+  position: absolute;
+  z-index: -1;
+  background: linear-gradient(transparent, var(--story-ground) 20px);
+  content: "";
+  inset: -20px -20px calc(-16px - env(safe-area-inset-bottom, 0px));
+}
+
+.page .main,
+.page .round {
+  display: inline-flex;
+  min-height: 58px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 99px;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.page .main {
+  flex: 1 1 160px;
+  padding: 14px 16px;
+  background: var(--pill);
+  box-shadow: var(--pill-glow);
+  color: var(--pill-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 800;
+  gap: 10px;
+  letter-spacing: -0.01em;
+  line-height: var(--sx-leading-24);
+  text-align: center;
+}
+
+.page .round {
+  width: 58px;
+  flex: none;
+  background: var(--glass);
+  box-shadow: var(--glass-edge);
+}
+
+.page .quiet {
+  display: inline-flex;
+  min-height: 44px;
+  flex: 1 1 100%;
+  align-items: center;
+  justify-content: center;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  gap: 8px;
+  line-height: var(--sx-leading-24);
+}
+
+/* ---------- While the report is made ---------- */
+.said {
+  display: grid;
+  min-height: calc(3 * var(--sx-text-xl) * 1.2728);
+  align-items: start;
+}
+
+.said q {
+  animation: line-in 480ms cubic-bezier(0.22, 1, 0.36, 1);
+  font-size: var(--sx-text-xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: var(--sx-leading-28);
+  overflow-wrap: anywhere;
+  quotes: "“" "”";
+  text-wrap: pretty;
+}
+
+@keyframes line-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+/* ---------- The computer ---------- */
+@media (min-width: 900px) {
+  .page {
+    background:
+      radial-gradient(
+        64% 80% at 30% 40%,
+        color-mix(in oklab, var(--story-seller) 9%, transparent),
+        transparent 74%
+      ),
+      var(--story-ground);
+    grid-template-columns: minmax(0, 1.36fr) minmax(420px, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .foot {
+    position: static;
+  }
+
+  .foot::before {
+    content: none;
+  }
+
+  .bar {
+    padding: 20px 28px 0;
+    grid-column: 1 / -1;
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+  }
+
+  .street {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .street > div {
+    inset: -64px 0 0;
+    mask-image: linear-gradient(90deg, black 78%, transparent);
+  }
+
+  .words {
+    align-content: center;
+    align-self: center;
+    max-width: 620px;
+    padding: 24px 64px 64px 16px;
+    margin: 0;
+    gap: 36px;
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .step {
+    gap: 18px;
+  }
+
+  .title {
+    font-size: max(var(--sx-text-3xl), 60px);
+    letter-spacing: -0.048em;
+  }
+
+  .title[data-size="middle"] {
+    font-size: max(var(--sx-text-3xl), 42px);
+    line-height: var(--sx-leading-28);
+  }
+
+  .title[data-size="long"] {
+    font-size: var(--sx-text-2xl);
+    line-height: var(--sx-leading-36);
+  }
+
+  .plain,
+  .page .then {
+    max-width: 520px;
+  }
+
+  .money strong {
+    font-size: max(var(--sx-text-3xl), 40px);
+    line-height: 1;
+  }
+
+  .lines {
+    gap: 26px;
+  }
+
+  .page .main {
+    min-width: 240px;
+    flex: 0 1 auto;
+  }
+
+  .page .quiet {
+    min-height: 58px;
+    flex: 0 0 auto;
+    padding: 0 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .step,
+  .said q {
+    animation: none;
+  }
+
+  .page .main,
+  .page .round,
+  .page .then {
+    transition: none;
+  }
+}

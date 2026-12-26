@@ -3,6 +3,8 @@
  * 2026): /v1/lead-desk/notifications, anyone in the workspace for themselves.
  */
 
+import { hasIPhoneAlerts } from "../shell/iphone-alerts";
+
 export type DueLead = 0 | 15 | 60;
 
 export type NotifyPrefs = {
@@ -89,7 +91,7 @@ export const ALERTS_PHONE_ON = "sx-alerts-phone-on";
  * (phone personas ph1-57, 1 Nov 2026: the app said so to someone in it).
  */
 export function noPhoneWords(inApp: boolean): string {
-  return inApp
+  return inApp || hasIPhoneAlerts()
     ? "This phone isn't getting alerts yet. Allow notifications for Sales XRay on it, then try again."
     : "Alerts reach the Sales XRay app. Sign in to it on your phone to get them.";
 }

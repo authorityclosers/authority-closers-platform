@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date, datetime
 from typing import Any, Literal
 from uuid import UUID
@@ -2621,14 +2622,24 @@ class PushConfig(Model):
     app_id: str | None = None
     api_key: str | None = None
     sender_id: str | None = None
+    # Alerts on iPhones are on here (``apns``); older apps don't read it.
+    iphone: bool = False
 
 
 class DeviceCommand(Command):
-    """This phone's alert address (an FCM registration token) for the signed-in seller."""
+    """This phone's alert address for the signed-in seller: an FCM registration token, or an
+    iPhone's ``apns:`` and Apple's token in hex."""
 
     token: str = Field(min_length=20, max_length=4096, pattern=r"^[A-Za-z0-9_:\-]+$")
-    platform: Literal["android"] = "android"
+    platform: Literal["android", "ios"] = "android"
     app_version: str | None = Field(default=None, max_length=40)
+
+    @model_validator(mode="after")
+    def _address_fits(self) -> DeviceCommand:
+        apple = re.fullmatch(r"apns:[0-9a-f]{64,200}", self.token) is not None
+        if apple != (self.platform == "ios") or (not apple and self.token.startswith("apns:")):
+            raise ValueError("This phone's alert address doesn't fit its platform.")
+        return self
 
 
 class SoonItem(Model):

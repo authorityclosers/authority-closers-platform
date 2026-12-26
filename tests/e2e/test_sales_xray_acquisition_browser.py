@@ -920,9 +920,20 @@ def test_compiled_account_required_upload_profile_otp_report_relogin_and_deletio
                     await library_page.set_viewport_size({"width": 1440, "height": 1000})
                     await saved_call.focus()
                     await saved_call.press("Enter")
+                    # A saved call opens as its story (26 Dec 2026); the whole report
+                    # is one tap further, at its own address.
+                    full_report = library_page.get_by_role(
+                        "link", name="Full report", exact=True
+                    ).first
+                    await expect(full_report).to_be_visible(timeout=20000)
+                    await library_page.screenshot(
+                        path=str(receipt / "account-library-story.png"), full_page=True
+                    )
+                    await full_report.click()
                     await expect(
                         library_page.get_by_role("region", name="Sales call report")
                     ).to_be_visible(timeout=20000)
+                    assert "/story" not in library_page.url
                     await library_page.goto(
                         _with_view(library_page.url, "tabs"), wait_until="domcontentloaded"
                     )

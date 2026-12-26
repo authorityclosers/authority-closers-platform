@@ -1,0 +1,16 @@
+/* The strip of what-you-sell.module.css with the desk's bell on it. */
+.picture.picture {
+  background-image: url("/ai-training/bell.webp");
+}
+
+.words {
+  display: grid;
+  min-width: 0;
+}
+
+.asked {
+  color: color-mix(in oklab, white 84%, transparent);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+}

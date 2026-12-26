@@ -297,7 +297,8 @@ export async function waAnswer<T>(
       : new LeadsError(words, response.status);
   }
   return {
-    body: (await response.json()) as T,
+    // 204: nothing to say.
+    body: (response.status === 204 ? null : await response.json()) as T,
     refused: response.headers.get("x-whatsapp-error") === "1",
   };
 }

@@ -206,7 +206,7 @@ it("lists who did what today and opens the lead or the Report", async () => {
   expect(rows[0].textContent).toContain("Meera called Asha Fictional · 3:34");
   expect(rows[1].textContent).toContain("Rahul got Neha Fictional");
   expect(rows[2].textContent).toContain("Report ready: Site visit");
-  expect(rows[2].getAttribute("href")).toBe(`/analysis/calls/${REPORT}`);
+  expect(rows[2].getAttribute("href")).toBe(`/analysis/calls/${REPORT}/story`);
   await act(async () => rows[1].click());
   expect(push).toHaveBeenCalledWith("/leads");
   expect(takeHandedLead()).toMatchObject({ leadId: "lead-e2", call: false });

@@ -124,7 +124,7 @@ async def test_role_change_refuses_protected_and_foreign_targets(state, target):
     )
     assert response.status_code == (409 if target == "owner" else 404)
     assert response.json()["detail"] == (
-        "Transfer ownership first." if target == "owner" else "Member not found."
+        "Step down as owner first." if target == "owner" else "Member not found."
     )
     assert roles(state) == before and audits(state) == []
     with Session(state.engine) as db:
@@ -168,7 +168,11 @@ async def test_removal_boundaries_keep_the_membership(state, actor_role, target,
     assert response.status_code == expected, response.text
     if expected != 204:
         if expected == 409:
-            assert response.json()["detail"] == "Transfer ownership first."
+            assert response.json()["detail"] == (
+                "Step down as owner first."
+                if target == "self"
+                else "An owner is never removed. They step down as owner first."
+            )
         assert roles(state) == before and audits(state) == []
         return
     with Session(state.engine) as db:

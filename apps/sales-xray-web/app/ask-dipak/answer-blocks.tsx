@@ -2,6 +2,22 @@
 import { Check, Copy, Sparkles, X } from "lucide-react";
 import { useState } from "react";
 import { haptic } from "../ui/haptics";
+import {
+  LessonCard,
+  MessageCard,
+  ObjectionCard,
+  PriceCard,
+  QuizCard,
+  StepCards,
+  TableCard,
+  type Cards,
+  type Lesson,
+  type Message,
+  type Objection,
+  type Price,
+  type Quiz,
+  type Table,
+} from "./answer-cards";
 import css from "./chat.module.css";
 
 /**
@@ -11,9 +27,23 @@ import css from "./chat.module.css";
  * has a strict shape below. Anything that does not fit is shown as plain
  * text, never as HTML. Nothing here changes data: an action only asks, and
  * the server acts after the person's own Confirm.
- * Schema for the model: ~/orch/out/ask-dipak-overnight/INTERACTIVE-BLOCKS.md.
+ * The server checks each block before it is saved and says which there are
+ * (packages/python/ac_platform/ask_dipak/blocks.py); steps, compare and
+ * action stay for answers saved before it did.
  */
-export type BlockKind = "choices" | "script" | "steps" | "compare" | "action";
+export type BlockKind =
+  | "choices"
+  | "message"
+  | "cards"
+  | "objection"
+  | "price"
+  | "lesson"
+  | "quiz"
+  | "table"
+  | "script"
+  | "steps"
+  | "compare"
+  | "action";
 
 export type AskFn = (text: string) => void;
 
@@ -30,6 +60,38 @@ type Script = {
   title?: string;
   lines: { who: "you" | "buyer"; text: string }[];
 };
+const record = (value: unknown) =>
+  value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+const list = (value: unknown) => (Array.isArray(value) ? value : []);
+const known = <T,>(items: readonly (T | undefined)[]) =>
+  items.filter((item): item is T => item !== undefined);
+
+function readOptions(value: unknown, most: number) {
+  return known(
+    list(value)
+      .slice(0, most)
+      .map((option) => {
+        const item = record(option);
+        const text =
+          typeof option === "string" ? str(option, 200) : str(item.text, 200);
+        return text
+          ? {
+              text,
+              correct: item.correct === true ? true : undefined,
+              why: str(item.why, 400),
+            }
+          : undefined;
+      }),
+  );
+}
+
+const within = (value: unknown, least: number, most: number) =>
+  typeof value === "number" && value >= least && value <= most
+    ? value
+    : undefined;
+
 type Steps = { title?: string; steps: string[] };
 type Compare = { weak: string; better: string; why?: string };
 type Action = { id: string; title: string; detail?: string; confirm?: string };
@@ -45,26 +107,101 @@ export function readBlock(kind: string, body: string) {
   } catch {
     return undefined;
   }
-  const list = (value: unknown) => (Array.isArray(value) ? value : []);
   if (kind === "choices") {
     const question = str(data.question, 300);
-    const options = list(data.options)
-      .slice(0, 5)
-      .map((option) => {
-        const item = (option ?? {}) as Record<string, unknown>;
-        const text =
-          typeof option === "string" ? str(option, 200) : str(item.text, 200);
-        return text
-          ? {
-              text,
-              correct: item.correct === true ? true : undefined,
-              why: str(item.why, 400),
-            }
-          : undefined;
-      })
-      .filter((option) => option !== undefined);
+    const options = readOptions(data.options, 5);
     return question && options.length >= 2
       ? { kind, value: { question, options } as Choices }
+      : undefined;
+  }
+  if (kind === "message") {
+    const text = str(data.text, 700);
+    return text
+      ? { kind, value: { title: str(data.title, 60), text } as Message }
+      : undefined;
+  }
+  if (kind === "cards") {
+    const cards = known(
+      list(data.cards)
+        .slice(0, 6)
+        .map((card) => {
+          const title = str(record(card).title, 60);
+          const text = str(record(card).text, 220);
+          return title && text ? { title, text } : undefined;
+        }),
+    );
+    return cards.length >= 2
+      ? { kind, value: { title: str(data.title, 60), cards } as Cards }
+      : undefined;
+  }
+  if (kind === "objection") {
+    const objection = str(data.objection, 160);
+    const answer = str(data.answer, 420);
+    return objection && answer
+      ? {
+          kind,
+          value: { objection, answer, why: str(data.why, 200) } as Objection,
+        }
+      : undefined;
+  }
+  if (kind === "price")
+    return {
+      kind,
+      value: {
+        title: str(data.title, 60),
+        price: within(data.price, 1, 1_000_000_000),
+        discount: within(data.discount, 0, 50),
+        months: Number.isInteger(data.months)
+          ? within(data.months, 1, 60)
+          : undefined,
+      } as Price,
+    };
+  if (kind === "lesson") {
+    const id = str(data.id, 12);
+    const title = str(data.title, 200);
+    return id && /^[A-Z0-9-]+$/.test(id) && title
+      ? { kind, value: { id, title } as Lesson }
+      : undefined;
+  }
+  if (kind === "quiz") {
+    const questions = known(
+      list(data.questions)
+        .slice(0, 4)
+        .map((item) => {
+          const question = str(record(item).question, 160);
+          const options = readOptions(record(item).options, 4);
+          return question &&
+            options.length >= 2 &&
+            options.filter((option) => option.correct).length === 1
+            ? { question, options }
+            : undefined;
+        }),
+    );
+    return questions.length >= 2
+      ? { kind, value: { title: str(data.title, 60), questions } as Quiz }
+      : undefined;
+  }
+  if (kind === "table") {
+    const columns = known(
+      list(data.columns)
+        .slice(0, 3)
+        .map((cell) => str(cell, 40)),
+    );
+    const rows = known(
+      list(data.rows)
+        .slice(0, 6)
+        .map((row) => {
+          const label = str(record(row).label, 40);
+          const cells = known(
+            list(record(row).cells).map((cell) => str(cell, 120)),
+          );
+          return label && cells.length === columns.length
+            ? { label, cells }
+            : undefined;
+        }),
+    );
+    return columns.length >= 2 && rows.length
+      ? { kind, value: { title: str(data.title, 60), columns, rows } as Table }
       : undefined;
   }
   if (kind === "script") {
@@ -120,12 +257,15 @@ export function AnswerBlock({
   body,
   open,
   onAsk,
+  answered,
 }: {
   kind: string;
   body: string;
   /** Still arriving: show where it will be, not half a card. */
   open?: boolean;
   onAsk?: AskFn;
+  /** What the person said next: a choice made earlier shows as made. */
+  answered?: string;
 }) {
   if (open)
     return (
@@ -135,9 +275,33 @@ export function AnswerBlock({
       </span>
     );
   const block = readBlock(kind, body);
-  if (!block) return <span className={css.mdPara}>{body}</span>;
+  if (!block)
+    return (
+      <span className={css.mdPara} style={{ whiteSpace: "pre-line" }}>
+        {plainBlock(body)}
+      </span>
+    );
   if (block.kind === "choices")
-    return <ChoicesCard value={block.value as Choices} onAsk={onAsk} />;
+    return (
+      <ChoicesCard
+        value={block.value as Choices}
+        onAsk={onAsk}
+        answered={answered}
+      />
+    );
+  if (block.kind === "message")
+    return <MessageCard value={block.value as Message} />;
+  if (block.kind === "cards")
+    return <StepCards value={block.value as Cards} onAsk={onAsk} />;
+  if (block.kind === "objection")
+    return <ObjectionCard value={block.value as Objection} onAsk={onAsk} />;
+  if (block.kind === "price")
+    return <PriceCard value={block.value as Price} onAsk={onAsk} />;
+  if (block.kind === "lesson")
+    return <LessonCard value={block.value as Lesson} />;
+  if (block.kind === "quiz")
+    return <QuizCard value={block.value as Quiz} onAsk={onAsk} />;
+  if (block.kind === "table") return <TableCard value={block.value as Table} />;
   if (block.kind === "script")
     return <ScriptCard value={block.value as Script} />;
   if (block.kind === "steps") return <StepsCard value={block.value as Steps} />;
@@ -146,9 +310,59 @@ export function AnswerBlock({
   return <ActionCard value={block.value as Action} />;
 }
 
-function ChoicesCard({ value, onAsk }: { value: Choices; onAsk?: AskFn }) {
-  const [picked, setPicked] = useState<number | null>(null);
+/** The words of a block we don't know: a newer card still says its piece. */
+export function plainBlock(body: string): string {
+  const words = (value: unknown): string[] =>
+    typeof value === "string"
+      ? [value]
+      : Array.isArray(value)
+        ? value.flatMap(words)
+        : value && typeof value === "object"
+          ? Object.entries(value).flatMap(([key, item]) =>
+              key === "id" || key === "who" ? [] : words(item),
+            )
+          : [];
+  try {
+    return words(JSON.parse(body)).join("\n");
+  } catch {
+    // Broken JSON: what stands in quotes, as the server reads it too.
+    return body.includes("{")
+      ? [...body.matchAll(/"((?:[^"\\]|\\.)*)"(\s*:)?/g)]
+          .filter((match) => !match[2])
+          .map((match) => match[1])
+          .join("\n")
+      : body;
+  }
+}
+
+/** Whether an answer ends with a card: then the card says what to do next. */
+export const endsWithCard = (text: string) =>
+  /```sx-[\w-]+[^`]*```\s*$/.test(text);
+
+/** An answer as plain words, for copying and reading aloud. */
+export const plainAnswer = (text: string) =>
+  text.replace(
+    /```sx-[\w-]+[^\S\n]*\n?([\s\S]*?)(?:```|$)/g,
+    (_, body: string) => plainBlock(body.trim()),
+  );
+
+function ChoicesCard({
+  value,
+  onAsk,
+  answered,
+}: {
+  value: Choices;
+  onAsk?: AskFn;
+  answered?: string;
+}) {
   const graded = value.options.some((option) => option.correct);
+  // An answer is made once it is on its way, not on the tap: with "Not now"
+  // in the iPhone's question, nothing was sent and all can be tapped again.
+  const [tapped, setPicked] = useState<number | null>(null);
+  const before = graded
+    ? -1
+    : value.options.findIndex((option) => option.text === answered);
+  const picked = tapped ?? (before < 0 ? null : before);
   return (
     <span className={css.block} data-block="choices">
       <strong className={css.blockTitle}>{value.question}</strong>
@@ -164,7 +378,7 @@ function ChoicesCard({ value, onAsk }: { value: Choices; onAsk?: AskFn }) {
                 ? "right"
                 : chosen
                   ? "wrong"
-                  : undefined;
+                  : "rest";
           return (
             <button
               data-sx-feature="askdipak_answer_blocks_picked"
@@ -173,9 +387,9 @@ function ChoicesCard({ value, onAsk }: { value: Choices; onAsk?: AskFn }) {
               className={css.choice}
               data-state={state}
               aria-pressed={chosen}
-              disabled={picked !== null}
+              disabled={picked !== null || (!graded && !onAsk)}
               onClick={() => {
-                setPicked(index);
+                if (graded) setPicked(index);
                 haptic(
                   graded ? (option.correct ? "success" : "warning") : "tap",
                 );
@@ -183,16 +397,11 @@ function ChoicesCard({ value, onAsk }: { value: Choices; onAsk?: AskFn }) {
                 if (!graded) onAsk?.(option.text);
               }}
             >
-              <span className={css.choiceLetter} aria-hidden="true">
-                {state === "right" ? (
-                  <Check size={14} strokeWidth={3} />
-                ) : state === "wrong" ? (
-                  <X size={14} strokeWidth={3} />
-                ) : (
-                  "ABCDE"[index]
-                )}
-              </span>
               <span>{option.text}</span>
+              {(state === "right" || (chosen && !graded)) && (
+                <Check size={20} aria-hidden="true" />
+              )}
+              {state === "wrong" && <X size={20} aria-hidden="true" />}
             </button>
           );
         })}

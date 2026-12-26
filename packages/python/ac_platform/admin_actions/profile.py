@@ -385,14 +385,14 @@ async def _editable_person(ctx: Ctx, person_id: UUID) -> Person:
         raise ActionError(404, "not_found", "No such person.")
     if ctx.caller.tier != "org_admin":
         return person
-    # An organisation's key edits only its own people: active here, not the owner (unless the
+    # An organisation's key edits only its own people: active here, not an owner (unless that
     # owner holds the key), and in no other organisation (a name and photo are global).
     assert ctx.tenant_id is not None
     here = (await members(ctx, ctx.tenant_id)).get(person_id)
     if here is None:
         raise ActionError(404, "not_a_member", "That person is not an active member here.")
-    if here.role == "owner" and not ctx.caller.is_owner:
-        raise ActionError(403, "owner_only", "Only the owner's key changes the owner's profile.")
+    if here.role == "owner" and person_id != ctx.caller.person_id:
+        raise ActionError(403, "owner_only", "Only an owner's own key changes their profile.")
     elsewhere = await ctx.db.scalar(
         select(Membership.tenant_id)
         .join(Organisation, Organisation.tenant_id == Membership.tenant_id)

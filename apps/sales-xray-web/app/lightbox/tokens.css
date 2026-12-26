@@ -1,1 +1,6 @@
 @import "../../../../packages/typescript/ui/src/kit/tokens/palette.css";
+
+/* The customer's question stands on real paper, light in both themes. */
+:root {
+  --sx-paper-card: #fff4dc;
+}
