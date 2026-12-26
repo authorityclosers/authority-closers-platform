@@ -544,7 +544,7 @@ def _plain(template: LeadWhatsAppTemplate | None, values: list[str]) -> str | No
     kinds = {str(part.get("type")).upper() for part in template.components}
     if "BUTTONS" in kinds or cloud.media_header(template.components) is not None:
         return None
-    return cloud.fill(cloud.template_text(template.components), values)
+    return cloud.template_words(template.components, values)
 
 
 async def _replied_since(db: AsyncSession, lead: Lead, since: datetime) -> bool:

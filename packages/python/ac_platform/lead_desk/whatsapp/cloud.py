@@ -292,13 +292,24 @@ def fill(text: str, values: list[str]) -> str:
 
 
 def template_words(components: list[Any], values: list[str]) -> str:
-    """A template as one plain message: its body, then what its buttons open or offer. Text
-    has no buttons, so a link and a number stand behind their words, and the answers to tap
-    stand in a line of their own, to be typed."""
-    lines = [fill(template_text(components), values)]
+    """A template as one plain message, in the order it is read: its title, its body, its last
+    line, then what its buttons open or offer. Text has no buttons, so a link and a number
+    stand behind their words, and the answers to tap stand in a line of their own, to be
+    typed. A title whose own value is missing is left out."""
+    body = template_text(components)
+    lines = [fill(body, values)]
+    title = header_component(components)
+    if title is not None:
+        words, own = str(title.get("text") or ""), values[placeholders(body) :]
+        if len(own) >= placeholders(words):
+            lines.insert(0, fill(words, own))
     answers: list[str] = []
     for component in components:
-        if not isinstance(component, Mapping) or str(component.get("type")).upper() != "BUTTONS":
+        if not isinstance(component, Mapping):
+            continue
+        if str(component.get("type")).upper() == "FOOTER":
+            lines.append(str(component.get("text") or ""))
+        if str(component.get("type")).upper() != "BUTTONS":
             continue
         for button in component.get("buttons") or []:
             if not isinstance(button, Mapping):

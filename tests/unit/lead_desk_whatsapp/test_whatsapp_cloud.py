@@ -611,3 +611,22 @@ def test_a_template_as_plain_words_keeps_what_its_buttons_open_and_offer() -> No
         "Call us: +910000000000\n\n"
         "Yes / Not now"
     )
+
+
+def test_a_template_as_plain_words_keeps_its_title_and_last_line() -> None:
+    parts = [
+        {"type": "HEADER", "format": "TEXT", "text": "Your visit on {{1}}"},
+        {"type": "BODY", "text": "Hi {{1}}, please come ten minutes early."},
+        {"type": "FOOTER", "text": "Reply STOP to stop these messages"},
+    ]
+    # A template's values: its body's first, then its title's.
+    assert cloud.template_words(parts, ["Asha", "Monday"]) == (
+        "Your visit on Monday\n\n"
+        "Hi Asha, please come ten minutes early.\n\n"
+        "Reply STOP to stop these messages"
+    )
+    # Never a part nobody filled in.
+    assert cloud.template_words(parts, ["Asha"]).startswith("Hi Asha")
+    # A picture's header has no words.
+    picture = [{"type": "HEADER", "format": "IMAGE"}, parts[1]]
+    assert cloud.template_words(picture, ["Asha"]) == "Hi Asha, please come ten minutes early."
