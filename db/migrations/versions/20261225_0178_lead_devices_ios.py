@@ -31,6 +31,6 @@ def downgrade() -> None:
     op.execute(f"LOCK TABLE {_TABLE} IN SHARE ROW EXCLUSIVE MODE")
     phones = sa.table(_TABLE, sa.column("platform"))
     if op.get_bind().scalar(sa.select(sa.exists().where(phones.c.platform == "ios"))):
-        raise RuntimeError("iPhones on record require forward recovery; switch alerts off instead.")
+        raise RuntimeError("iPhone history requires forward recovery; switch alerts off instead.")
     op.drop_constraint(_NAME, _TABLE, type_="check")
     op.create_check_constraint(_NAME, _TABLE, "platform IN ('android')")
