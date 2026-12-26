@@ -32,6 +32,7 @@ import { ReadyParts } from "../ui/ready-parts";
 import { useHomeRead } from "./home-load";
 import { sideParam, type FloorSide } from "./home-side";
 import styles from "./money-card.module.css";
+import { MoneyCoins } from "./money-coins";
 import {
   amount,
   dealOf,
@@ -52,7 +53,6 @@ import {
 } from "./money-sum";
 import { COUNT_ONLY, LATE_LEADS } from "./overdue";
 import { readRevenueTargets, type RevenueTargets } from "./revenue-client";
-import { RiskFire } from "./risk-fire";
 import { leadsHref } from "./seller-home";
 
 const DealSheet = late(() =>
@@ -128,8 +128,8 @@ function Card({
   // What is folding away keeps its words until it is gone.
   const [last, setLast] = useState<Half>("slipping");
   const [known, setKnown] = useMoneyOpened();
-  // The fire is a phone's: a computer's Home stays calm.
-  const burns = !useDesk() && Boolean(money?.slipping.leads);
+  // The fall is a phone's: on a computer's Home the coins lie there.
+  const desk = useDesk();
   const figures = HALVES.map(({ key }) =>
     !money
       ? ""
@@ -181,7 +181,6 @@ function Card({
       aria-labelledby={`${id}-title`}
       aria-busy={money ? undefined : true}
       data-money=""
-      data-burns=""
       data-open={open ?? undefined}
     >
       <div className={styles.head}>
@@ -230,12 +229,25 @@ function Card({
             key={key}
             className={styles.pane}
             data-half={key}
+            style={{ clipPath: `url(#${id}-${key})` }}
+            aria-hidden="true"
+          />
+        ))}
+        {money ? (
+          <MoneyCoins
+            slipping={money.slipping.worth}
+            coming={money.coming.worth}
+            calm={desk}
+          />
+        ) : null}
+        {HALVES.map(({ key }) => (
+          <span
+            key={key}
+            className={styles.veil}
             data-on={open === key ? "" : undefined}
             style={{ clipPath: `url(#${id}-${key})` }}
             aria-hidden="true"
-          >
-            {key === "slipping" && burns ? <RiskFire /> : null}
-          </span>
+          />
         ))}
         {HALVES.map(({ key, name }, index) => (
           <button
@@ -243,7 +255,6 @@ function Card({
             type="button"
             className={styles.figureHalf}
             data-half={key}
-            data-ignite={key === "slipping" ? "" : undefined}
             data-sx-feature={`home_money_${key}`}
             disabled={!money}
             aria-expanded={open === key}

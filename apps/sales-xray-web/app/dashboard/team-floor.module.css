@@ -65,6 +65,12 @@
   .side > :last-child {
     order: 8;
   }
+
+  /* They stand below the money but come first in the page: a browser would
+     hold them still when its sum opens, and push the tapped card away. */
+  .main > :not(.today) {
+    overflow-anchor: none;
+  }
 }
 
 @media (min-width: 1024px) {

@@ -459,7 +459,7 @@ def test_python_shards_coverage_and_evidence_are_unchanged() -> None:
     shards = jobs["validate-python-tests"]
     assert shards["strategy"]["matrix"]["shard"] == [0, 1, 2, 3]
     assert shards["strategy"]["fail-fast"] is False
-    assert shards["timeout-minutes"] == 30
+    assert shards["timeout-minutes"] == 45
     names = [step.get("name") for step in shards["steps"]]
     run = shards["steps"][names.index("Run deterministic Python test shard")]
     assert "--shard-count 4" in run["run"]

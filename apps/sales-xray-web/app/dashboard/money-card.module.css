@@ -89,7 +89,9 @@
   position: relative;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  height: max(96px, 6rem);
+  /* The words' room, and under it the coins', as high as the glass is wide
+     (money-coins.tsx). */
+  height: calc(4.75rem + 21cqi);
   overflow: hidden;
   border-radius: 22px;
 }
@@ -98,25 +100,23 @@
   position: absolute;
 }
 
-.pane {
+/* Where the picture of the coins ends, this goes on: behind the words. */
+.pane,
+.veil {
   position: absolute;
   inset: 0;
-  overflow: hidden;
-  background:
-    radial-gradient(
-      78% 130% at var(--pool, 0%) 118%,
-      color-mix(in oklab, var(--tone) 52%, transparent),
-      transparent 72%
-    ),
-    linear-gradient(
-      180deg,
-      color-mix(in oklab, var(--tone) 20%, var(--sx-elevated)),
-      color-mix(in oklab, var(--tone) 30%, var(--sx-elevated))
-    );
+}
+
+.pane[data-half="slipping"] {
+  background: var(--lx-home-orange-soft);
 }
 
 .pane[data-half="coming"] {
-  --pool: 100%;
+  background: var(--lx-home-emerald-soft);
+}
+
+:global(:root[data-theme="dark"]) .pane[data-half] {
+  background: color-mix(in oklab, var(--tone) 8%, black);
 }
 
 /* The light the glass catches, over both panes. */
@@ -152,11 +152,12 @@
   z-index: 2;
   display: grid;
   justify-items: center;
-  align-content: center;
+  align-content: start;
   gap: 2px;
   min-width: 0;
   margin: 0;
-  padding: 0;
+  /* The curve takes more of the right half where the amounts stand. */
+  padding: 8px 0 0 2cqi;
   border: 0;
   background: none;
   color: var(--sx-ink);
@@ -188,7 +189,7 @@
 }
 
 .figureHalf strong[data-size="mid"] {
-  font-size: min(var(--sx-text-2xl), 9.4cqi);
+  font-size: min(var(--sx-text-2xl), 8.6cqi);
 }
 
 .figureHalf strong[data-size="long"] {
@@ -217,12 +218,16 @@
 }
 
 /* The open half is lit, the other one steps back. */
-.pane {
+.veil {
+  z-index: 1;
+  background: var(--sx-elevated);
+  opacity: 0;
+  pointer-events: none;
   transition: opacity 360ms linear;
 }
 
-.card[data-open] .pane:not([data-on]) {
-  opacity: 0.45;
+.card[data-open] .veil:not([data-on]) {
+  opacity: 0.55;
 }
 
 /* Until a figure was opened once on this device: a soft light goes over the
@@ -617,7 +622,7 @@
   .cells li > a,
   .fold,
   .fold[data-shown],
-  .pane,
+  .veil,
   .figureHalf > *,
   .figureHalf svg,
   .quick button {
@@ -711,16 +716,7 @@
   }
 
   [data-one] .glass {
-    height: max(80px, 5rem);
     border-radius: 12px;
-  }
-
-  [data-one] .pane {
-    background: linear-gradient(
-      180deg,
-      color-mix(in oklab, var(--tone) 13%, transparent),
-      color-mix(in oklab, var(--tone) 7%, transparent)
-    );
   }
 
   [data-one] .glass::after {
@@ -731,6 +727,10 @@
     font-size: min(var(--sx-text-2xl), 9.4cqi);
     font-weight: 750;
     letter-spacing: -0.02em;
+  }
+
+  [data-one] .figureHalf strong[data-size="mid"] {
+    font-size: min(var(--sx-text-2xl), 8.6cqi);
   }
 
   [data-one] .figureHalf strong[data-size="long"] {

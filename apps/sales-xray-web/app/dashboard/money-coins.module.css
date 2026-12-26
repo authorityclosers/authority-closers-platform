@@ -1,0 +1,82 @@
+/* The coins lie on the card's glass, under its words: the still of the scene,
+   as wide as the glass and standing on its foot, and over it the drawing while
+   there is one. Above the picture the panes' own colour goes on. */
+.coins {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+  animation: coins-in 240ms linear backwards;
+}
+
+@keyframes coins-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.still {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  aspect-ratio: 800 / 432;
+  transition: opacity 320ms linear;
+}
+
+.still i {
+  position: absolute;
+  inset: 0;
+  background: var(--light) center / 100% 100% no-repeat;
+}
+
+:global(:root[data-theme="dark"]) .still i {
+  background-image: var(--dark);
+}
+
+.still[data-when="rest"] {
+  opacity: 0;
+}
+
+.coins[data-rest] .still[data-when="rest"] {
+  opacity: 1;
+}
+
+/* The empty box goes once the coins are over it. */
+.coins[data-rest] .still[data-when="wait"] {
+  opacity: 0;
+  transition: opacity 0s linear 320ms;
+}
+
+.coins canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 320ms linear;
+}
+
+.coins[data-live] canvas {
+  opacity: 1;
+  transition: none;
+}
+
+.coins[data-live] .still {
+  visibility: hidden;
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .coins {
+    animation: none;
+  }
+
+  .still,
+  .coins canvas {
+    transition: none;
+  }
+}
