@@ -28,7 +28,10 @@ export type Shot = {
 
 const read = async (name?: string | null) =>
   name
-    ? readFall(await (await fetch(`/coins/${name}.bin`)).arrayBuffer())
+    ? readFall(
+        Int16Array.from(await (await fetch(`/coins/${name}.json`)).json())
+          .buffer,
+      )
     : null;
 
 /** Everything left of the glass's middle; the right side reaches a little

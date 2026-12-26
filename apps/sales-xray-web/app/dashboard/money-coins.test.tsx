@@ -167,7 +167,7 @@ beforeEach(() => {
       asked.push(path);
       // One coin with one picture.
       return online
-        ? new Response(new Int16Array([1, 5, 1, 0, 0, 0, 0, 0, 0, 1]).buffer)
+        ? Response.json([1, 5, 1, 0, 0, 0, 0, 0, 0, 1])
         : new Response("", { status: 404 });
     }),
   );
@@ -281,9 +281,9 @@ describe("the fall", () => {
     looks.seen(0);
     await settle();
     expect(asked).toEqual([
-      "/home-fx/coins-v1/left-5.bin",
-      "/home-fx/coins-v1/through.bin",
-      "/home-fx/coins-v1/right-12.bin",
+      "/home-fx/coins-v1/left-5.json",
+      "/home-fx/coins-v1/through.json",
+      "/home-fx/coins-v1/right-12.json",
     ]);
     // The empty box is drawn once, over its own still.
     expect(scenes[0]!.draws).toEqual([{ at: 0, tap: null, lit: null }]);

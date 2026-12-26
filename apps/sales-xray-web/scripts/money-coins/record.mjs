@@ -323,7 +323,8 @@ function write(name, { pictures, sim, free }, seed) {
       );
   }
   const file = Int16Array.from([...head, ...body]);
-  writeFileSync(join(out, `${name}.bin`), Buffer.from(file.buffer));
+  // Numbers in a JSON list: the phone apps take only plain web files.
+  writeFileSync(join(out, `${name}.json`), `${JSON.stringify([...file])}\n`);
   return file.byteLength;
 }
 

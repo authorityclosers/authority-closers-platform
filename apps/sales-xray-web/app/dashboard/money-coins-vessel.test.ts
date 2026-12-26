@@ -19,13 +19,8 @@ import {
 
 const FILES = resolve(__dirname, "../../public/home-fx/coins-v1");
 const recording = (name: string) => {
-  const file = readFileSync(resolve(FILES, `${name}.bin`));
-  return readFall(
-    file.buffer.slice(
-      file.byteOffset,
-      file.byteOffset + file.byteLength,
-    ) as ArrayBuffer,
-  );
+  const file = readFileSync(resolve(FILES, `${name}.json`), "utf8");
+  return readFall(Int16Array.from(JSON.parse(file)).buffer);
 };
 const from = (first: number, last: number) =>
   Array.from({ length: last - first + 1 }, (_, i) => first + i);
@@ -89,7 +84,7 @@ describe("how many coins the two amounts are", () => {
         expect(right).toBeLessThanOrEqual(RIGHT_MOST);
         for (const name of Object.values(fallsFor(piles)))
           if (name)
-            expect(existsSync(resolve(FILES, `${name}.bin`))).toBe(true);
+            expect(existsSync(resolve(FILES, `${name}.json`))).toBe(true);
         for (const still of [
           stay ? `left-${stay}` : "left-none",
           right ? `right-${right}` : "right-none",

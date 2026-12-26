@@ -259,9 +259,9 @@ export function MoneyCoins({
       const names = fallsFor(piles);
       const read = async (name: string | null) => {
         if (!name) return null;
-        const file = await fetch(`${FILES}${name}.bin`);
+        const file = await fetch(`${FILES}${name}.json`);
         if (!file.ok) throw new Error(`${name}: ${file.status}`);
-        return readFall(await file.arrayBuffer());
+        return readFall(Int16Array.from(await file.json()).buffer);
       };
       try {
         const [made, ledges, through, pile] = await Promise.all([
