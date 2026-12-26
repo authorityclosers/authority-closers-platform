@@ -84,6 +84,29 @@ def test_what_came_in_is_taken_off_a_whole_bill_but_never_off_a_balance() -> Non
     assert left(rest) == 6000
 
 
+def test_a_received_amount_that_cannot_be_read_never_asks_for_the_whole_bill() -> None:
+    found = lines(
+        "Name,Bill Amount,Received\n"
+        "Asha,10000,4000\n"
+        'Bala,10000,"4,000 (UPI)"\n'
+        "Charu,10000,\n"
+        "Deep,10000,-\n"
+        "Esha,10000,Not yet\n"
+        "Farid,10000,0\n"
+        "Gita,10000,half by cheque\n"
+    )
+    assert [one.fault for one in found] == [
+        None,
+        "Received not read: 4,000 (UPI)",
+        None,
+        None,
+        None,
+        None,
+        "Received not read: half by cheque",
+    ]
+    assert [left(one) for one in found if not one.fault] == [6000, 10000, 10000, 10000, 10000]
+
+
 def test_a_due_column_is_a_day_or_an_amount_by_what_stands_in_it() -> None:
     [day] = lines("Name,Amount,Due\nAsha,5000,14/01/2027\n")
     assert (left(day), day.due) == (5000, date(2027, 1, 14))

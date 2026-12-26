@@ -249,6 +249,13 @@ _ACCOUNTS: Final[re.Pattern[str]] = re.compile(
 )
 
 
+# What people write where nothing came in yet.
+_NOTHING: Final[re.Pattern[str]] = re.compile(
+    r"[\s\-–—.]*|nil|n\.?/?a\.?|none|no|nothing|not (?:yet|paid|received)|unpaid|pending|नाही|नहीं",
+    re.IGNORECASE,
+)
+
+
 def accounts(cells: Iterable[str]) -> bool:
     """Whether a column of amounts is written Dr and Cr."""
     return any(_ACCOUNTS.search(cell) for cell in cells)
@@ -439,8 +446,10 @@ def lines(sheet: Sheet, how: Understood, *, country: str, now: datetime) -> list
         line.phone = first_phone(raw_phone, default_country=country) if raw_phone else None
         cell = row.get(at.get("amount", ""))
         value = amount(cell, dr_cr=dr_cr)
-        if value is not None and how.got is not None:
-            value -= amount(row.get(how.got), dr_cr=dr_cr) or 0
+        paid = plain(row.get(how.got) or "").strip() if how.got is not None else ""
+        came = amount(paid, dr_cr=dr_cr)
+        if value is not None:
+            value -= came or 0
         line.ref = _words(row.get(at.get("ref", "")), REF_LIMIT)
         line.what = _words(row.get(at.get("what", "")), WHAT_LIMIT)
         if line.name is None and line.phone is None:
@@ -451,6 +460,10 @@ def lines(sheet: Sheet, how: Understood, *, country: str, now: datetime) -> list
             continue
         if value is None:
             line.fault = f"Amount not read: {_words(cell, 24)}"
+            continue
+        if came is None and not _NOTHING.fullmatch(paid):
+            # Something came in: the whole bill would ask for money already paid.
+            line.fault = f"Received not read: {_words(paid, 24)}"
             continue
         if value <= 0:
             line.skip = "nothing"
