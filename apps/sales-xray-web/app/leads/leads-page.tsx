@@ -3210,7 +3210,12 @@ export function LeadsRoute({
                     view === OPENING_STAGE ? emptyWords(workView, can) : null
                   }
                   canManage={can}
-                  initial={desk === serverSeed?.desk ? serverSeed : null}
+                  // Matched by session above; the list knows it by the page's own key.
+                  initial={
+                    identity && serverSeed && desk === serverSeed.desk
+                      ? { ...serverSeed, identity }
+                      : null
+                  }
                   cacheIdentity={identity}
                   stage={view}
                   stageLabel={stageLabel}

@@ -27,7 +27,7 @@ from datetime import datetime
 from typing import Any, Final
 from uuid import UUID
 
-from sqlalchemy import and_, exists, func, not_, or_, select
+from sqlalchemy import ColumnElement, and_, exists, func, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.lead_desk import call_marks
@@ -155,7 +155,7 @@ async def ours(db: AsyncSession, lead: Lead) -> bool:
     """Whether this person never came in through a form or a list: also when they were known
     before, or the lead of the form was merged into this one."""
     came = LeadEvent.data["source"].as_string()
-    way = func.coalesce(came, "").not_in(OWN_WAYS)
+    way: ColumnElement[bool] = func.coalesce(came, "").not_in(OWN_WAYS)
     if _wrote_first(lead):
         # Its own first line says the same: any other one is a second way in.
         label = func.coalesce(LeadEvent.data["source_label"].as_string(), "")

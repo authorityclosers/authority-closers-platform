@@ -19,6 +19,12 @@ import { shortSource } from "./source-mark";
 
 const DAY = 86_400_000;
 
+/** "New from Meta Ads.", but "Added by hand." as it stands. */
+const newFrom = (source: string) =>
+  /^(added|imported|brought|typed)\b/i.test(source)
+    ? `New. ${source}.`
+    : `New from ${source}.`;
+
 /** What happened, and what is overdue about it, in two short lines. */
 export function standsAt(
   row: LeadRow,
@@ -37,7 +43,7 @@ export function standsAt(
       ? row.connected_calls === 0
         ? `${row.calls === 1 ? "One call" : `${row.calls} calls`}, nobody answered.`
         : row.stage_label
-      : `New from ${shortSource(row).split(" · ")[0]}.`;
+      : newFrom(shortSource(row).split(" · ")[0]!);
   const step = stepLine(row, now);
   if (step.late) return { said, late: `Call was due ${step.text}.` };
   const wait = waiting(row, now);

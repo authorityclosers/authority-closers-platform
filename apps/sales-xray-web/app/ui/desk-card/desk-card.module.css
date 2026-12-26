@@ -104,12 +104,18 @@
   gap: 6px;
 }
 
+/* The longest word fits its own column (5 of 9 parts beside the button). */
 .card[data-wide] .name {
-  --size: clamp(1.75rem, 1.2rem + 1.3vw, 2.75rem);
+  --size: min(
+    clamp(1.75rem, 1.2rem + 1.3vw, 2.75rem),
+    calc((100cqi - 21rem) * 0.9 / var(--letters, 8))
+  );
+
+  overflow-wrap: anywhere;
 }
 
 .card[data-wide] .name[data-long] {
-  --size: 1.5rem;
+  --size: min(1.5rem, calc((100cqi - 21rem) * 0.9 / var(--letters, 8)));
 }
 
 .card[data-wide] .foot {
