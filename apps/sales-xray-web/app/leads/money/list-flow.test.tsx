@@ -133,3 +133,41 @@ it("names who an earlier list had and this one hasn't", async () => {
   expect(part.textContent).toContain("1 customer is not in this list");
   expect(part.textContent).toContain("Fictional Gone₹450.50");
 });
+
+it("puts in only what is on screen after another column couldn't be read", async () => {
+  await choose(
+    check({
+      headers: ["Party", "Pending", "Invoice total"],
+      rows: [row(1, {})],
+      people: 1,
+      adds: 9000,
+      counts: { new: 1 },
+    }),
+  );
+  const sent: { url: string; body: unknown }[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      sent.push({ url: String(url), body: init?.body });
+      return new Response("{}", { status: 503 });
+    }),
+  );
+  const amount = [...host.querySelectorAll("label")]
+    .find((one) => one.textContent?.startsWith("Left to pay"))!
+    .querySelector("select")!;
+  await act(async () => {
+    amount.value = "Invoice total";
+    amount.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  const said = async (one: { url: string; body: unknown }) =>
+    decodeURIComponent(one.url).replaceAll("+", " ") +
+    (one.body instanceof FormData
+      ? JSON.stringify([...one.body.entries()])
+      : String(one.body));
+  expect(await said(sent[0]!)).toContain("Invoice total");
+  expect(host.querySelector('[role="alert"]')).not.toBeNull();
+  expect(amount.value).toBe("Pending");
+  await act(async () => put()!.click());
+  expect(sent).toHaveLength(2);
+  expect(await said(sent[1]!)).not.toContain("Invoice total");
+});

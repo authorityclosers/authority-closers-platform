@@ -51,6 +51,9 @@ const amounts = (count: number) =>
 const people = (count: number) =>
   `${count} ${count === 1 ? "customer" : "customers"}`;
 
+type Read = { tab: string | null; picks: Picks };
+const AS_IT_IS: Read = { tab: null, picks: {} };
+
 export function ListFlow({
   onDone,
   onUndone,
@@ -60,24 +63,29 @@ export function ListFlow({
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
-  const [tab, setTab] = useState<string | null>(null);
-  const [picks, setPicks] = useState<Picks>({});
+  // The sheet and columns the list on screen was read with: only a reading that
+  // worked changes them, so what is put in is always what was shown.
+  const [read, setRead] = useState<Read>(AS_IT_IS);
   const [check, setCheck] = useState<ListCheck | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [putting, setPutting] = useState(false);
   const [all, setAll] = useState(false);
   const turn = useRef(0);
+  const wanted = useRef<Read>(AS_IT_IS);
   const command = useRef(newCommand());
 
-  const look = async (next: File, sheet: string | null, chosen: Picks) => {
+  const look = async (next: File, way: Read) => {
     const mine = ++turn.current;
+    wanted.current = way;
     command.current = newCommand();
     setBusy(true);
     setProblem(null);
     try {
-      const answer = await checkList(next, sheet, chosen);
-      if (mine === turn.current) setCheck(answer);
+      const answer = await checkList(next, way.tab, way.picks);
+      if (mine !== turn.current) return;
+      setRead(way);
+      setCheck(answer);
     } catch (error) {
       if (mine !== turn.current) return;
       setProblem(
@@ -85,7 +93,7 @@ export function ListFlow({
           ? error.message
           : "It wasn’t read. Try again.",
       );
-      if (!Object.keys(chosen).length) setCheck(null);
+      wanted.current = read;
     } finally {
       if (mine === turn.current) setBusy(false);
     }
@@ -93,15 +101,14 @@ export function ListFlow({
   const choose = (next: File | undefined) => {
     if (!next) return;
     setFile(next);
-    setTab(null);
-    setPicks({});
+    setRead(AS_IT_IS);
     setCheck(null);
     setAll(false);
     if (next.size > MAX) {
       setProblem("This file is over 900 KB. Split the list in two.");
       return;
     }
-    void look(next, null, {});
+    void look(next, AS_IT_IS);
   };
   const put = async () => {
     if (!file || !check || busy) return;
@@ -110,8 +117,8 @@ export function ListFlow({
     try {
       const done = await takeList(
         file,
-        tab,
-        picks,
+        read.tab,
+        read.picks,
         check.digest,
         command.current,
       );
@@ -231,11 +238,9 @@ export function ListFlow({
         <label className={shared.field}>
           <span>Sheet</span>
           <select
-            value={tab ?? check.tab ?? ""}
+            value={read.tab ?? check.tab ?? ""}
             onChange={(event) => {
-              setTab(event.target.value);
-              setPicks({});
-              if (file) void look(file, event.target.value, {});
+              if (file) void look(file, { tab: event.target.value, picks: {} });
             }}
           >
             {check.tabs.map((one) => (
@@ -256,9 +261,9 @@ export function ListFlow({
                 part === "amount" && !check.columns.amount ? "" : undefined
               }
               onChange={(event) => {
+                const { tab, picks } = wanted.current;
                 const next = { ...picks, [part]: event.target.value };
-                setPicks(next);
-                if (file) void look(file, tab, next);
+                if (file) void look(file, { tab, picks: next });
               }}
             >
               <option value="">Not in my list</option>
