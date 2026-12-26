@@ -481,6 +481,16 @@ async def question_before(db: AsyncSession, channel: str, message_id: UUID) -> b
     return False
 
 
+async def ai_on(db: AsyncSession, tenant_id: UUID, channel: str) -> bool:
+    """The AI answers on this channel by itself for this company."""
+    config, _ = await admin_settings.read(db)
+    if not config["enabled"]:
+        return False
+    saved = await db.get(LeadDeskSettings, tenant_id)
+    settings = rules.read((saved.config if saved else None) or {})
+    return settings.mode == "auto" and settings.has_profile and channel in settings.channels
+
+
 async def ai_has(
     db: AsyncSession,
     lead_id: UUID | None,
@@ -506,13 +516,8 @@ async def ai_has(
         return row.outcome in ("queued", "drafted", "sent") or row.sent_message_id is not None
     if written < now - AI_LOOK_BACK:
         return False
-    config, _ = await admin_settings.read(db)
     lead = await db.get(Lead, lead_id)
-    if not config["enabled"] or lead is None:
-        return False
-    saved = await db.get(LeadDeskSettings, lead.tenant_id)
-    settings = rules.read((saved.config if saved else None) or {})
-    if settings.mode != "auto" or not settings.has_profile or channel not in settings.channels:
+    if lead is None or not await ai_on(db, lead.tenant_id, channel):
         return False
     return await closed(db, lead, channel, now) is None
 

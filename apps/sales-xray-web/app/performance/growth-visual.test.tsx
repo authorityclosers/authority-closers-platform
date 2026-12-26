@@ -182,7 +182,7 @@ it("draws G1's four tiles from the real totals, with no table", async () => {
     "/analysis/calls?day=today&team=1",
     "/analysis/calls?day=today&team=1&outcome=connected",
     "/analysis/calls?day=today&team=1&outcome=connected",
-    "/leads?tab=all&stage=interested",
+    "/leads?tab=all&stage=interested&side=inbound",
   ]);
   // Every tile has its right half (owner, 13 Nov 2026: "symmetric").
   expect(tiles.every((tile) => tile.querySelector("[class*=side]"))).toBe(true);
@@ -308,14 +308,14 @@ it("opens the late leads Overdue counts, whose they are and on their lead type",
     inbound: side({ late: 5 }),
     cold: side({ backlog: 4 }),
   };
-  expect(needHref("late", own)).toBe("/leads?tab=all&due=late");
+  expect(needHref("late", own)).toBe("/leads?tab=all&due=late&side=inbound");
   expect(needHref("late", { ...own, cold: side({ late: 2 }) })).toBe(
     "/leads?tab=all&due=late&side=all",
   );
   // One seller's, from their sheet.
   const theirs = sellerEffort(seller("p-3", "Asha Example", { late: 5 }));
   expect(needHref("late", theirs, { person: "p-3" })).toBe(
-    "/leads?tab=all&due=late&seller=p-3",
+    "/leads?tab=all&due=late&seller=p-3&side=inbound",
   );
 });
 
@@ -342,7 +342,7 @@ it("counts one person's Overdue as their New layout list does", async () => {
   ]);
   expect(need()?.textContent).toBe("Overdue2");
   expect(need()?.getAttribute("href")).toBe(
-    "/leads?tab=all&due=late&seller=p-3",
+    "/leads?tab=all&due=late&seller=p-3&side=inbound",
   );
 });
 

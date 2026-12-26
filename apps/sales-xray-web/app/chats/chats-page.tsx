@@ -42,7 +42,13 @@ import {
   type ChatThread,
   type Sla,
 } from "./chats-client";
-import { canLookBack, lookBack, refreshChats, useChats } from "./chats-store";
+import {
+  canLookBack,
+  lookBack,
+  refreshChats,
+  useChats,
+  type Older,
+} from "./chats-store";
 import {
   ChatListSkeleton,
   ChatsFrame,
@@ -192,6 +198,18 @@ export function ChatsRoute() {
   const marks = useSeenMarks(personId);
   const manages = useManagesChats() === true;
   const [starting, setStarting] = useState(false);
+  // How the look further back went, and in whose chats.
+  const [look, setLook] = useState<{
+    of: string;
+    older: "asking" | Older;
+  } | null>(null);
+  const older = look?.of === contextKey ? look.older : null;
+  const lookOlder = () => {
+    setLook({ of: contextKey, older: "asking" });
+    void lookBack(
+      (all) => inboxOf(all, inbox, marks, personId).shown.length,
+    ).then((next) => setLook({ of: contextKey, older: next }));
+  };
   useOutbox(
     authenticated ? contextKey : null,
     !!access && access.status !== "loading",
@@ -420,7 +438,18 @@ export function ChatsRoute() {
                 onOpen={(thread) => openChat(thread, !!opened)}
                 onClear={() => setInbox(NO_INBOX_FILTER)}
                 onAgain={sendAgain}
-                onOlder={canLookBack() ? () => void lookBack() : undefined}
+                onOlder={
+                  older === "asking" || canLookBack() ? lookOlder : undefined
+                }
+                older={
+                  older === "asking"
+                    ? older
+                    : canLookBack()
+                      ? older === "none"
+                        ? null
+                        : older
+                      : "none"
+                }
                 canConnect={manages}
               />
             </>

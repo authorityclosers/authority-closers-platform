@@ -1,8 +1,10 @@
 /**
  * The one 3D stage behind the pictures on top of Home: one renderer, one
  * canvas, whichever picture is in front. It draws only while something moves
- * and then stands still; it rests off screen and in the background; a lost
- * graphics chip or a phone that is too slow hands back to the flat drawing.
+ * and then stands still; it rests off screen and in the background. It says
+ * that it stands only once something is really drawn; a drawing the browser
+ * took back, a phone that is too slow and one that draws nothing hand back to
+ * the flat drawing.
  * Fetched after the page stands (hero-deck.tsx); nothing else on Home loads
  * three.js.
  */
@@ -22,6 +24,7 @@ import {
   type Texture,
 } from "three";
 
+import { openDrawing } from "../ui/drawings";
 import type {
   HeroBuild,
   HeroData,
@@ -99,9 +102,37 @@ export function tokenColour(token: string): Color {
   return new Color().setRGB(r / 255, g / 255, b / 255, SRGBColorSpace);
 }
 
+/** Why the stage ended by itself. "lost": the browser took the drawing back,
+ *  and a new one can stand. "weak": this phone is too slow for it, or draws
+ *  nothing. */
+export type StageEnd = "lost" | "weak";
+
+/** Something is drawn: looked for in five lines across the sheet, in the same
+ *  moment it was drawn. A phone may take every order and still paint nothing. */
+function isDrawn(renderer: WebGLRenderer): boolean {
+  const gl = renderer.getContext();
+  const { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
+  const line = new Uint8Array(width * 4);
+  for (const at of [0.5, 0.35, 0.65, 0.2, 0.8]) {
+    gl.readPixels(
+      0,
+      Math.floor(height * at),
+      width,
+      1,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      line,
+    );
+    for (let alpha = 3; alpha < line.length; alpha += 4)
+      if (line[alpha] > 8) return true;
+  }
+  return false;
+}
+
 export type StageHost = {
-  /** Puts a picture's scene on the stage, in `box`. Answers false when the
-   *  stage was closed or gave up meanwhile. `enter`: with its entrance. */
+  /** Puts a picture's scene on the stage, in `box`, once that has a size.
+   *  Answers true when it is drawn, false when the stage ended or was given
+   *  another picture meanwhile. `enter`: with its entrance. */
   put: (
     box: HTMLElement,
     build: HeroBuild,
@@ -112,9 +143,9 @@ export type StageHost = {
   close: () => void;
 };
 
-/** Opens the stage, or null where there is no 3D. `onGiveUp`: it stopped by
- *  itself and the flat drawings stay. */
-export function openStage(onGiveUp: () => void): StageHost | null {
+/** Opens the stage, or null where there is no 3D. `onEnd`: it ended by itself
+ *  and the flat drawings stand again. */
+export function openStage(onEnd: (why: StageEnd) => void): StageHost | null {
   let renderer: WebGLRenderer;
   try {
     renderer = new WebGLRenderer({ alpha: true, antialias: true });
@@ -148,12 +179,15 @@ export function openStage(onGiveUp: () => void): StageHost | null {
   } | null = null;
   let last = 0;
   let slow = 0;
+  /** Ends the wait for a box that has no size yet. */
+  let enough: () => void = () => undefined;
 
-  const giveUp = () => {
+  const end = (why: StageEnd) => {
     if (over) return;
     close();
-    onGiveUp();
+    onEnd(why);
   };
+  const isLost = () => renderer.getContext().isContextLost();
 
   const paint = (at: number) => {
     frame = 0;
@@ -167,7 +201,7 @@ export function openStage(onGiveUp: () => void): StageHost | null {
       if (!moving.from) moving.from = at;
       else {
         slow = at - last > SLOW_MS ? slow + 1 : 0;
-        if (slow >= SLOW_FRAMES) return giveUp();
+        if (slow >= SLOW_FRAMES) return end("weak");
       }
       last = at;
       const { from, ms, step } = moving;
@@ -207,18 +241,24 @@ export function openStage(onGiveUp: () => void): StageHost | null {
     seen = entries.at(-1)?.isIntersecting ?? true;
     if (seen) again();
   });
-  const onVisible = () => {
-    if (!document.hidden) again();
+  // Back from another app or page: the sheet may have been taken or emptied
+  // meanwhile, with or without a word.
+  const onBack = () => {
+    if (document.hidden) return;
+    if (isLost()) end("lost");
+    else draw();
   };
   const onLost = (event: Event) => {
     event.preventDefault();
-    giveUp();
+    end("lost");
   };
-  document.addEventListener("visibilitychange", onVisible);
+  document.addEventListener("visibilitychange", onBack);
+  window.addEventListener("pageshow", onBack);
   canvas.addEventListener("webglcontextlost", onLost);
 
   const clear = () => {
     moving = null;
+    enough();
     sized.disconnect();
     inSight.disconnect();
     now?.scene?.dispose();
@@ -229,22 +269,41 @@ export function openStage(onGiveUp: () => void): StageHost | null {
     if (over) return;
     over = true;
     if (frame) cancelAnimationFrame(frame);
-    document.removeEventListener("visibilitychange", onVisible);
+    document.removeEventListener("visibilitychange", onBack);
+    window.removeEventListener("pageshow", onBack);
     canvas.removeEventListener("webglcontextlost", onLost);
     clear();
     light?.texture.dispose();
     renderer.dispose();
-    renderer.forceContextLoss();
+    if (!isLost()) renderer.forceContextLoss();
     canvas.remove();
+    left();
   }
+  const left = openDrawing(() => end("lost"), true);
+
+  /** A box that is hidden has no size: a picture drawn for it would be one
+   *  point. */
+  const hasSize = (box: HTMLElement) =>
+    new Promise<void>((done) => {
+      const there = () => box.clientWidth > 0 && box.clientHeight > 0;
+      if (there()) return done();
+      const watch = new ResizeObserver(() => there() && enough());
+      enough = () => {
+        enough = () => undefined;
+        watch.disconnect();
+        done();
+      };
+      watch.observe(box);
+    });
 
   return {
     async put(box, build, data, { theme, wide, enter, word }) {
       if (over) return false;
       const mine = ++turn;
       clear();
-      const width = box.clientWidth || 1;
-      const height = box.clientHeight || 1;
+      await hasSize(box);
+      if (over || mine !== turn) return false;
+      const { clientWidth: width, clientHeight: height } = box;
       const start = performance.now();
       if (light?.theme !== theme) {
         light?.texture.dispose();
@@ -270,21 +329,28 @@ export function openStage(onGiveUp: () => void): StageHost | null {
         },
       };
       // A scene that is still being built is not drawn.
-      renderer.setSize(width, height);
       const built = await build(stage, data, theme);
       if (over || mine !== turn) {
         built.dispose();
         return false;
       }
       now = { box, stage, scene: built };
+      // It has nothing to show in 3D: that is no fault of the phone's.
+      if (!scene.children.length) {
+        clear();
+        return false;
+      }
+      // Only now: a new size empties the sheet, and the one before it stands
+      // there until this one is drawn.
+      renderer.setSize(width, height);
       if (word !== undefined) built.told?.(word);
       if (enter) built.show();
       else built.still();
       renderer.render(scene, camera);
-      if (performance.now() - start > FIRST_MS) {
-        giveUp();
-        return false;
-      }
+      const slowly = performance.now() - start > FIRST_MS;
+      if (isLost()) end("lost");
+      else if (slowly || !isDrawn(renderer)) end("weak");
+      if (over) return false;
       box.append(canvas);
       sized.observe(box);
       inSight.observe(box);

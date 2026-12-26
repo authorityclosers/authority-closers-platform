@@ -201,9 +201,8 @@ export function useSideCounts(
 const count = (value: number | undefined | null) =>
   value === undefined || value === null ? null : shortCount(value);
 
-/** Leads opens on Inbound: a link names any other lead type. */
-const listSide = (side: FloorSide) =>
-  side === "inbound" ? "" : `&side=${side}`;
+/** Said always: without one, Leads opens on the person's usual side. */
+const listSide = (side: FloorSide) => `&side=${side}`;
 
 const LATE = (side: FloorSide) => `/leads?tab=all&due=late${listSide(side)}`;
 

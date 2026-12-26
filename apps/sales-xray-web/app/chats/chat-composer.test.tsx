@@ -259,6 +259,65 @@ it("fills a template's title as well as its words", async () => {
   });
 });
 
+const HELD_BACK = {
+  key: "write_first",
+  messageId: "m1",
+  link: "https://wa.me/910000000000?text=Hi",
+  text: "Hi",
+  againAt: null,
+};
+const BOOKED = {
+  name: "visit",
+  language: "en",
+  category: "UTILITY",
+  status: "APPROVED",
+  text: "Hi {{1}}, see you soon.",
+  parts: 1,
+  blanks: [{ means: "name" as const, label: "Their name", example: "" }],
+};
+
+it("shows the way on where the box was, and no template that can't go", async () => {
+  await show([], null, "chat:t", { windowOpen: false, way: HELD_BACK });
+  expect(host.textContent).toContain("WhatsApp held this one back");
+  expect(button("Let them write first")).toBeTruthy();
+  expect(
+    host.querySelector('[data-sx-feature="chats_way_call"]'),
+  ).not.toBeNull();
+  expect(
+    host.querySelector('[data-sx-feature="chats_template_composer_open"]'),
+  ).toBeNull();
+  // They have written: the box is back and nothing of it is left.
+  await show([], null, "chat:t", { windowOpen: true, way: null });
+  expect(host.querySelector("textarea")).not.toBeNull();
+  expect(host.textContent).not.toContain("held this one back");
+});
+
+it("a template picked in a closed chat says so, only to a server that knows it", async () => {
+  for (const [way, closed] of [
+    [null, true],
+    [undefined, undefined],
+  ] as const) {
+    await show([], null, "chat:t", {
+      windowOpen: false,
+      templates: [BOOKED],
+      way,
+    });
+    await act(async () =>
+      host
+        .querySelector<HTMLButtonElement>(
+          '[data-sx-feature="chats_template_composer_open"]',
+        )!
+        .click(),
+    );
+    await act(async () => button("Send template")!.click());
+    expect(sent().at(-1)).toMatchObject({ template: "visit" });
+    expect(sent().at(-1)?.closed).toBe(closed);
+    calls = [];
+    await leave();
+    resetOutbox();
+  }
+});
+
 it("keeps a half-written reply in its own chat until it is sent", async () => {
   await show([]);
   await type("The fee is 12,000 and");

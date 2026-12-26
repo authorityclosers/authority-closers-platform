@@ -8,8 +8,10 @@
  *
  * Every picture is whole without 3D. The 3D stage (hero-stage.ts) is fetched
  * once the page stands, is one for the deck, and draws the front picture only.
- * With reduced motion, on a weak phone, without WebGL and when the graphics
- * chip is lost, the flat drawings stay.
+ * With reduced motion, on a weak phone and without WebGL the flat drawings
+ * stay. They also stand from the first moment on every return to Home and when
+ * the browser takes the 3D back, until a new one is really drawn: the place of
+ * a picture is never empty.
  */
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
@@ -33,7 +35,7 @@ import {
   stillReason,
 } from "../welcome/model/fallback";
 import styles from "./hero-deck.module.css";
-import type { StageHost } from "./hero-stage";
+import type { StageEnd, StageHost } from "./hero-stage";
 import type {
   HeroAct,
   HeroData,
@@ -45,6 +47,10 @@ import type {
 /** On screen this long, a picture was seen. */
 export const SEEN_MS = 2_000;
 const GLIDE_MS = 340;
+/** The browser took the drawing back: a new one is asked for after this long,
+ *  so many times while Home is open. */
+export const AGAIN_MS = 1_200;
+const AGAIN = 3;
 /** Sideways this far, a finger swipes; the page scrolls up and down as ever. */
 const TURNS_PX = 9;
 
@@ -129,7 +135,7 @@ export function HeroDeck({
   const boxes = useRef(new Map<HeroKey, HTMLElement>());
   const words = useRef(new Map<HeroKey, number>());
   const host = useRef<StageHost | null>(null);
-  const [open, setOpen] = useState(false);
+  const [stage, setStage] = useState<StageHost | null>(null);
   const [theme, setTheme] = useState<HeroTheme>("dark");
   const [live, setLive] = useState<HeroKey | null>(null);
   const entered = useRef(new Set<HeroKey>());
@@ -148,31 +154,47 @@ export function HeroDeck({
   useEffect(() => {
     if (staysFlat()) return;
     let gone = false;
-    // The page first: this waits until the phone has nothing else to do.
+    let losses = 0;
+    let timer = 0;
+    let idle: number | null = null;
+    const flat = () => {
+      host.current = null;
+      running.current = null;
+      setLive(null);
+      setStage(null);
+    };
+    const ended = (why: StageEnd) => {
+      flat();
+      if (why === "weak") return rememberSlow();
+      losses += 1;
+      if (losses <= AGAIN) timer = window.setTimeout(begin, AGAIN_MS);
+    };
     const start = async () => {
       const { openStage } = await import("./hero-stage");
       if (gone) return;
-      host.current = openStage(() => {
-        rememberSlow();
-        host.current = null;
-        running.current = null;
-        setLive(null);
-        setOpen(false);
-      });
-      setOpen(host.current !== null);
+      host.current = openStage(ended);
+      setStage(host.current);
     };
-    const run = () => void start().catch(() => undefined);
-    const idle =
-      typeof window.requestIdleCallback === "function"
-        ? window.requestIdleCallback(run, { timeout: 1_500 })
-        : null;
-    const timer = idle === null ? window.setTimeout(run, 400) : 0;
+    /** In the background the browser would only take it back again. */
+    const begin = () => {
+      document.removeEventListener("visibilitychange", begin);
+      if (gone) return;
+      if (document.hidden) document.addEventListener("visibilitychange", begin);
+      else void start().catch(() => undefined);
+    };
+    // The page first: this waits until the phone has nothing else to do.
+    if (typeof window.requestIdleCallback === "function")
+      idle = window.requestIdleCallback(begin, { timeout: 1_500 });
+    else timer = window.setTimeout(begin, 400);
+    // Home stays mounted while another tab is open (shell/kept-tabs.tsx) and
+    // comes back as it was left: without this, saying that the 3D stands.
     return () => {
       gone = true;
       if (idle !== null) window.cancelIdleCallback(idle);
       window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", begin);
       host.current?.close();
-      host.current = null;
+      flat();
     };
   }, []);
 
@@ -184,20 +206,22 @@ export function HeroDeck({
   const key = front?.key;
   const load = front?.scene;
   useEffect(() => {
-    if (!open || !key || !load) return;
+    if (!stage || !key || !load) return;
     let gone = false;
     void (async () => {
       const { build } = await load();
       const box = boxes.current.get(key);
-      const stage = host.current;
-      if (gone || !box || !stage) return;
+      if (gone || !box) return;
+      // The one stage leaves the picture it was in.
+      if (running.current !== key) setLive(null);
       const stands = await stage.put(box, build, latest.current, {
         theme,
         wide: window.matchMedia("(min-width: 900px)").matches,
         enter: !entered.current.has(key),
         word: words.current.get(key),
       });
-      if (gone || !stands) return;
+      if (gone) return;
+      if (!stands) return setLive(null);
       entered.current.add(key);
       running.current = key;
       // Told while it was being built.
@@ -210,7 +234,7 @@ export function HeroDeck({
     return () => {
       gone = true;
     };
-  }, [open, key, load, theme, source]);
+  }, [stage, key, load, theme, source]);
 
   /* ---------- From one to the next ---------- */
   const slides = useRef(new Map<HeroKey, HTMLElement>());

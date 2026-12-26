@@ -171,8 +171,7 @@ function useSideCounts(
 const count = (value: number | undefined | null) =>
   value === undefined || value === null ? null : String(value);
 
-const LATE = (side: Side) =>
-  `/leads?tab=all&due=late${side === "cold" ? "&side=cold" : ""}`;
+const LATE = (side: Side) => `/leads?tab=all&due=late&side=${side}`;
 
 /** An unexplained gap of an hour or more: red. */
 const longGap = (seller: SellerEffort) =>
@@ -234,7 +233,7 @@ function needs(
           count: counts.unowned,
           label: "Leads with no owner",
           tone: "orange",
-          href: `/leads?tab=all&stage=open&who=unassigned${side === "cold" ? "&side=cold" : ""}`,
+          href: `/leads?tab=all&stage=open&who=unassigned&side=${side}`,
         }
       : null,
     effort
@@ -325,7 +324,7 @@ function pages(
         label: "No owner",
         value: count(counts?.unowned),
         red: (counts?.unowned ?? 0) > 0,
-        href: `/leads?tab=all&stage=open&who=unassigned${cold ? "&side=cold" : ""}`,
+        href: `/leads?tab=all&stage=open&who=unassigned&side=${cold ? "cold" : "inbound"}`,
         help: "Leads no seller has been given",
       },
     ],

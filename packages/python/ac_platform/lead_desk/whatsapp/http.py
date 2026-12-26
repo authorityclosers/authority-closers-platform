@@ -487,6 +487,19 @@ class HeldView(BaseModel):
     words: str
 
 
+class WayView(BaseModel):
+    """What to do after WhatsApp didn't take the newest message: "write_first" (they open
+    ``link`` and send ``text``), "call", "payment" or "test_mode"."""
+
+    model_config = ConfigDict(populate_by_name=True)
+    key: str
+    message_id: UUID = Field(alias="messageId")
+    link: str | None = None
+    text: str | None = None
+    # From when it may be tried once more; it never goes by itself.
+    again_at: datetime | None = Field(default=None, alias="againAt")
+
+
 class FillView(BaseModel):
     """What the page fills a template with: their first name and the business."""
 
@@ -572,6 +585,7 @@ class ConversationView(BaseModel):
     stopped: bool = False
     stopped_at: datetime | None = Field(default=None, alias="stoppedAt")
     held: HeldView | None = None
+    way: WayView | None = None
     fill: FillView | None = None
     quick: list[QuickView] = Field(default_factory=list)
     # Their WhatsApp name, while the lead is only a number.
@@ -620,6 +634,8 @@ class SendCommand(_Command):
     # theirs goes too. ``ready``: the answer that stood ready, sent as it was.
     seen_id: UUID | None = Field(default=None, alias="seenId")
     ready: bool = False
+    # A template picked because nothing else could go: not sent once they have written.
+    closed: bool = False
 
 
 class ReactCommand(_Command):
@@ -1493,6 +1509,8 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
         *,
         answers: Mapping[str, LeadWhatsAppMessage] | None = None,
         reactions: Mapping[str, Sequence[inbox.Reaction]] | None = None,
+        offers_wait: bool = False,
+        wrote_at: datetime | None = None,
     ) -> list[MessageView]:
         answers, reactions = answers or {}, reactions or {}
         names = await desk._names(
@@ -1570,6 +1588,11 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
                 again=m.direction == "out"
                 and m.status == "failed"
                 and not reach.useless(m.status, m.error_code)
+                and not (offers_wait and m.error_code in inbox.OFFERS_HELD)
+                # They have written since: a template would be a second hello.
+                and not (
+                    wrote_at and m.template_name and wrote_at >= m.created_at.replace(microsecond=0)
+                )
                 and m.lead_id is not None
                 and (
                     m.kind in ("text", "template", "interactive", "location")
@@ -1643,9 +1666,16 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
                 if template_rules.cannot_send(t.components) is None
             ]
         open_now = cloud.window_open(chat.last_inbound, desk.now)
+        until = None if open_now else await inbox.offers_wait(desk.db, chat.lead)
+        waits = until is not None and until > desk.now
+        if waits:
+            # An offer would be held back again: only what fits something they booked is left.
+            templates = [t for t in templates if t.category != "MARKETING" and (t.fit or 0) > 0]
         wrote = await inbox._wrote_from(desk.db, chat.lead) if open_now else None
         held = held_view(desk, chat, wrote) or await month_held(desk, chat)
         business = await inbox.business_name(desk.db, chat.numbers[0]) if chat.numbers else None
+        way = None if open_now or before else reach.way(chat.messages, to)
+        write_to = reach.write_to(chat.numbers[0], business) if chat.numbers else None
         free = open_now and held is None and not chat.stopped
         can = ["replies", "reactions", "files", "things"] if free else []
         if can and chatfile.voice_ready():
@@ -1657,7 +1687,12 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
             connected=bool(chat.numbers),
             numbers=[number_view(row, manager=desk.viewer.can_manage) for row in chat.numbers],
             messages=await message_views(
-                desk, chat.messages, answers=chat.answers, reactions=chat.reactions
+                desk,
+                chat.messages,
+                answers=chat.answers,
+                reactions=chat.reactions,
+                offers_wait=waits,
+                wrote_at=chat.last_inbound if open_now else None,
             ),
             window_open=open_now,
             window_closes_at=cloud.window_closes(chat.last_inbound) if open_now else None,
@@ -1671,6 +1706,15 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
             stopped=chat.stopped,
             stopped_at=chat.stopped_at,
             held=held,
+            way=WayView(
+                key=way[0],
+                message_id=way[1].id,
+                link=write_to[0] if write_to and way[0] == "write_first" else None,
+                text=write_to[1] if write_to and way[0] == "write_first" else None,
+                again_at=until if way[0] == "write_first" else None,
+            )
+            if way is not None and held is None and not chat.stopped
+            else None,
             fill=FillView(
                 name=None if name == "there" else name,
                 business=business,
@@ -1817,6 +1861,8 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
                 await ask_once(
                     desk, lead_id, command.seen_id, command.command_id, ready=command.ready
                 )
+                if command.closed and command.template is not None:
+                    await inbox.still_closed(desk, lead_id)
                 message = await inbox.send(
                     desk,
                     cfg,

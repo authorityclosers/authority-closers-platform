@@ -180,60 +180,82 @@ it("shows the saved calls once Your calls has answered, so nothing below it move
 
 // Flow 2, G1 (13 Nov 2026): the Reports tab opens on the reports, at once; the
 // phone's own calls follow under them, a tap away from the top.
-it("opens the Reports tab on the saved calls, the phone's calls after them", async () => {
-  address.search = new URLSearchParams();
-  const json = (body: unknown) =>
-    new Response(JSON.stringify(body), {
-      status: 200,
-      headers: { "content-type": "application/json" },
+it.each([
+  ["with no report yet", 0],
+  ["with a report", 1],
+])(
+  "opens the Reports tab on the saved calls, the phone's calls after them, %s",
+  async (_name, saved) => {
+    address.search = new URLSearchParams();
+    const json = (body: unknown) =>
+      new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo) => {
+        const url = String(input);
+        // The phone's calls still reading: the reports don't wait for them.
+        if (url.includes("/lead-desk/activity"))
+          return new Promise<Response>(() => undefined);
+        if (url.includes("/acquisition/submissions?"))
+          return Promise.resolve(
+            json({
+              submissions: [
+                {
+                  submission_id: "44444444-4444-4444-8444-444444444444",
+                  created_at: "2026-10-31T06:30:00Z",
+                  duration_seconds: 61,
+                  state: "processing",
+                  has_report: false,
+                },
+              ].slice(0, saved),
+              next_cursor: null,
+            }),
+          );
+        return Promise.resolve(new Response("{}", { status: 404 }));
+      }),
+    );
+    const team = access({
+      workspaces: [
+        {
+          tenant_id: context.tenantId,
+          kind: "organisation",
+          name: "Fictional Team",
+          role: "member",
+          sales_xray_enabled: true,
+        },
+      ],
     });
-  vi.stubGlobal(
-    "fetch",
-    vi.fn((input: RequestInfo) => {
-      const url = String(input);
-      // The phone's calls still reading: the reports don't wait for them.
-      if (url.includes("/lead-desk/activity"))
-        return new Promise<Response>(() => undefined);
-      if (url.includes("/acquisition/submissions?"))
-        return Promise.resolve(json({ submissions: [], next_cursor: null }));
-      return Promise.resolve(new Response("{}", { status: 404 }));
-    }),
-  );
-  const team = access({
-    workspaces: [
-      {
-        tenant_id: context.tenantId,
-        kind: "organisation",
-        name: "Fictional Team",
-        role: "member",
-        sales_xray_enabled: true,
-      },
-    ],
-  });
-  await act(async () => render(team, true));
-  await flush();
-  const title = host.querySelector("h1#calls-library-title");
-  // The page's heading is its tab's name (calls-page-name.ts).
-  expect(title?.textContent).toBe(CALLS_PAGE_NAME);
-  const header = title?.parentElement?.parentElement as HTMLElement;
-  expect(header.style.display).toBe("");
-  expect(host.querySelector("h2#calls-library-empty")?.textContent).toBe(
-    "No call reports yet",
-  );
-  const yours = host.querySelector("#your-calls-title");
-  expect(yours).not.toBeNull();
-  expect(
-    title!.compareDocumentPosition(yours!) & Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy();
-  const scrolled = vi.fn();
-  (yours as HTMLElement).scrollIntoView = scrolled;
-  const jump = host.querySelector<HTMLButtonElement>(
-    '[data-jump="your-calls"]',
-  );
-  expect(jump?.textContent).toBe("Your calls");
-  await act(async () => jump?.click());
-  expect(scrolled).toHaveBeenCalled();
-});
+    await act(async () => render(team, true));
+    await flush();
+    const title = host.querySelector("h1#calls-library-title");
+    // The page's heading is its tab's name (calls-page-name.ts).
+    expect(title?.textContent).toBe(CALLS_PAGE_NAME);
+    const header = title?.parentElement?.parentElement as HTMLElement;
+    expect(header.style.display).toBe("");
+    expect(host.querySelector("h2#calls-library-empty")?.textContent).toBe(
+      saved ? undefined : "No call reports yet",
+    );
+    const yours = host.querySelector("#your-calls-title");
+    expect(yours).not.toBeNull();
+    expect(
+      title!.compareDocumentPosition(yours!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    const scrolled = vi.fn();
+    (yours as HTMLElement).scrollIntoView = scrolled;
+    const jump = host.querySelector<HTMLButtonElement>(
+      '[data-jump="your-calls"]',
+    );
+    // With no reports your calls are in view already: a tap would do nothing
+    // (26 Dec 2026).
+    if (!saved) return expect(jump).toBeNull();
+    expect(jump?.textContent).toBe("Your calls");
+    await act(async () => jump?.click());
+    expect(scrolled).toHaveBeenCalled();
+  },
+);
 
 // Robot 4bd92bb9 and f02eecc0 (1 Nov 2026): previewing a call with no report
 // reads no report and no call record, so nothing answers 404.

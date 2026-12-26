@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MoneyCoins, WAIT_MS, mayFall } from "./money-coins";
 import { FALL_S, LIT_S, TAP_S } from "./money-coins-vessel";
+import { openDrawing } from "../ui/drawings";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -513,5 +514,32 @@ describe("a tap", () => {
     press("slipping");
     expect(frames.size).toBe(0);
     expect(plays).toEqual([]);
+  });
+});
+
+describe("the drawing that is taken away", () => {
+  it("is drawn again on coming back, or leaves the still", async () => {
+    const scene = await fall();
+    run(2_500);
+    const count = scene.draws.length;
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(scene.draws).toHaveLength(count + 1);
+    expect(live()).toBe(true);
+    scene.lost = true;
+    window.dispatchEvent(new Event("pageshow"));
+    expect(live()).toBe(false);
+    expect(rests()).toBe(true);
+    expect(card.querySelector("canvas")).toBeNull();
+  });
+
+  it("makes room when others stand on the page", async () => {
+    const scene = await fall();
+    const closed = vi.fn();
+    const gone = [openDrawing(closed, true), openDrawing(closed)];
+    expect(scene.ended).toBe(1);
+    expect(rests()).toBe(true);
+    expect(card.querySelector("canvas")).toBeNull();
+    expect(closed).not.toHaveBeenCalled();
+    gone.forEach((close) => close());
   });
 });

@@ -14,11 +14,12 @@ import {
   UserRoundPen,
   type LucideIcon,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { notify } from "../notice-center";
 import { OnOff } from "../organisation/setup/on-off";
 import { useDesk } from "../ui/desk";
+import { DidntLoad, useLoadDeadline } from "../ui/didnt-load";
 import { Badge, Button, List, Panel, Row, SkeletonRow } from "../ui/kit";
 import {
   changeWords,
@@ -44,29 +45,38 @@ function Tile({ icon: Icon }: { icon: LucideIcon }) {
 
 export function AppChangesPanel() {
   const [changes, setChanges] = useState<AppChange[] | null | "none">(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
   const desk = useDesk();
-  const load = useCallback((signal?: AbortSignal) => {
-    readAppChanges(signal).then(
-      (next) => setChanges(next ?? "none"),
-      () => {
-        if (signal?.aborted) return;
-        notify({
-          id: "ai-changes",
-          tone: "error",
-          title: "Changes from AI apps did not load",
-          message: "Open this page again in a moment.",
-        });
-      },
-    );
-  }, []);
   useEffect(() => {
     const control = new AbortController();
-    load(control.signal);
+    readAppChanges(control.signal).then(
+      (next) => {
+        setChanges(next ?? "none");
+        setFailed(false);
+      },
+      () => {
+        if (!control.signal.aborted) setFailed(true);
+      },
+    );
     return () => control.abort();
-  }, [load]);
+  }, [attempt]);
+  const load = () => {
+    setFailed(false);
+    setAttempt((n) => n + 1);
+  };
+  const late = useLoadDeadline(changes === null && !failed, undefined, attempt);
 
   if (changes === "none") return null;
+  if (changes === null && (failed || late))
+    return (
+      <DidntLoad
+        what="Changes from AI apps"
+        note="Nothing is lost."
+        onRetry={load}
+      />
+    );
   const undo = (change: AppChange) => {
     setBusy(change.id);
     undoAppChange(change.id).then(

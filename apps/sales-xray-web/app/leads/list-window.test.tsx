@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { readLeads, type LeadRow } from "./leads-client";
 import { ListView } from "./list-view";
+import { OPENING_STAGE } from "./opening";
 
 vi.mock("next/link", () => ({
   default: ({ children }: { children: unknown }) => children,
@@ -74,6 +75,8 @@ class Watch {
   private readonly targets = new Set<Element>();
   constructor(private readonly told: ResizeObserverCallback) {}
   observe(target: Element) {
+    // Chrome says nothing new about a row it watches already.
+    if (this.targets.has(target)) return;
     this.targets.add(target);
     queueMicrotask(() => {
       if (this.targets.has(target))
@@ -177,4 +180,112 @@ it("places each row below the last by that row's own height, so none overlap", a
     );
   // Rows 3, 6 and 9 read 99 px, the rest 79.
   expect(topOf(rows[3])).toBe(79 + 79 + 99);
+});
+
+// 26 Dec 2026: picking made each row another kind at the same height, which
+// was never read, so rows 138 px tall stood 72 px apart, each over the last.
+it("keeps its rows apart when picking starts", async () => {
+  // All on screen at once: no other row is drawn that would give the height.
+  vi.mocked(readLeads).mockResolvedValue({
+    leads: Array.from({ length: 6 }, (_, n) => row(n)),
+    total: 6,
+    next_offset: null,
+  });
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
+    function (this: HTMLElement) {
+      return this.matches("li[data-row-kind]") ? 138 : 0;
+    },
+  );
+  vi.stubGlobal("ResizeObserver", Watch);
+  await act(async () =>
+    root.render(
+      <ListView
+        canManage
+        stage={OPENING_STAGE}
+        stageLabel="All leads"
+        scope="team"
+        query=""
+        version={0}
+        onOpen={() => {}}
+      />,
+    ),
+  );
+  await settle();
+  expect(topOf(drawn()[1])).toBe(138);
+  await act(async () =>
+    [...host.querySelectorAll("button")]
+      .find((button) => button.textContent?.trim() === "Select")!
+      .click(),
+  );
+  await settle();
+  const rows = drawn();
+  expect(rows[0].dataset.rowKind).toBe("select");
+  expect(rows.slice(0, 4).map(topOf)).toEqual([0, 138, 276, 414]);
+});
+
+const picking = (
+  <ListView
+    canManage
+    stage={OPENING_STAGE}
+    stageLabel="All leads"
+    scope="team"
+    query=""
+    version={0}
+    onOpen={() => {}}
+  />
+);
+const press = (label: string) =>
+  act(async () =>
+    host
+      .querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!
+      .click(),
+  );
+
+// 26 Dec 2026: a long press far down the list took every row not drawn yet for
+// 72 px, so the list ran away under the finger and a second lead was picked.
+it("keeps each row not drawn yet as tall as before when picking starts", async () => {
+  vi.mocked(readLeads).mockResolvedValue({
+    leads: Array.from({ length: 60 }, (_, n) => row(n)),
+    total: 60,
+    next_offset: null,
+  });
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
+    function (this: HTMLElement) {
+      if (!this.matches("li[data-row-kind]")) return 0;
+      return this.dataset.rowKind === "select" ? 100 : 138;
+    },
+  );
+  vi.stubGlobal("ResizeObserver", Watch);
+  await act(async () => root.render(picking));
+  await settle();
+  expect(list().style.height).toBe(`${60 * 138}px`);
+  await press("Select");
+  await settle();
+  const near = drawn().length;
+  expect(near).toBeLessThan(60);
+  expect(list().style.height).toBe(`${near * 100 + (60 - near) * 138}px`);
+});
+
+// The browser goes back to where picking began as its step is taken off.
+it("stays where the list stands when picking ends", async () => {
+  vi.mocked(readLeads).mockResolvedValue({
+    leads: Array.from({ length: 6 }, (_, n) => row(n)),
+    total: 6,
+    next_offset: null,
+  });
+  const to = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  let y = 5100;
+  vi.spyOn(window, "scrollY", "get").mockImplementation(() => y);
+  await act(async () => root.render(picking));
+  await settle();
+  await press("Select");
+  await settle();
+  y = 3600;
+  window.dispatchEvent(new Event("scroll"));
+  to.mockClear();
+  window.history.replaceState(null, "");
+  await act(async () => window.dispatchEvent(new PopStateEvent("popstate")));
+  await act(async () => new Promise((done) => setTimeout(done, 60)));
+  expect(drawn()[0].dataset.rowKind).not.toBe("select");
+  expect(to).toHaveBeenLastCalledWith({ top: 3600, behavior: "instant" });
 });

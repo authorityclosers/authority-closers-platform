@@ -141,18 +141,23 @@ type RowSizes = Readonly<{
   rows: Readonly<Record<string, number>>;
   /** Each kind's first drawn height, for rows not drawn yet. */
   kinds: Readonly<Record<string, number>>;
+  /** Each lead's last drawn height, as any kind. */
+  leads: Readonly<Record<string, number>>;
 }>;
-const NO_SIZES: RowSizes = { fit: "", rows: {}, kinds: {} };
+const NO_SIZES: RowSizes = { fit: "", rows: {}, kinds: {}, leads: {} };
 
 function NearRows({
   list,
   rows,
   kinds,
+  plain,
   row,
 }: {
   list: RefObject<HTMLUListElement | null>;
   rows: readonly LeadRow[];
   kinds: readonly string[];
+  /** Each row's kind when no leads are being picked. */
+  plain: readonly string[];
   /** One row, at its top in the list, its place and its kind. */
   row: (row: LeadRow, at: number, index: number, kind: string) => ReactNode;
 }) {
@@ -163,11 +168,15 @@ function NearRows({
         rows.map(
           (item, index) =>
             sizes.rows[`${kinds[index]}:${item.lead_id}`] ??
+            // Another kind than when it was drawn (picking starts or ends): as
+            // tall as before, so the list keeps its place until it is read.
+            sizes.leads[item.lead_id] ??
+            sizes.kinds[plain[index]] ??
             sizes.kinds[kinds[index]] ??
             ROW_ESTIMATE,
         ),
       ),
-    [rows, kinds, sizes],
+    [rows, kinds, plain, sizes],
   );
   const [view, setView] = useState({ top: 0, height: FIRST_VIEW });
   const { start, end } = rowWindow({
@@ -231,15 +240,23 @@ function NearRows({
   // scroll moves with them, so what's in view holds still.
   const watched = useRef<{
     watch: ResizeObserver;
-    drawn: Map<Element, { key: string; kind: string }>;
+    drawn: Map<Element, { key: string; kind: string; lead: string }>;
   } | null>(null);
   useLayoutEffect(() => {
     const box = list.current;
     if (!box || typeof ResizeObserver === "undefined") return;
     if (!watched.current) {
-      const drawn = new Map<Element, { key: string; kind: string }>();
+      const drawn = new Map<
+        Element,
+        { key: string; kind: string; lead: string }
+      >();
       const watch = new ResizeObserver((entries) => {
-        const read: { key: string; kind: string; height: number }[] = [];
+        const read: {
+          key: string;
+          kind: string;
+          lead: string;
+          height: number;
+        }[] = [];
         for (const { target } of entries) {
           const at = drawn.get(target);
           const height = (target as HTMLElement).offsetHeight;
@@ -257,14 +274,22 @@ function NearRows({
             const fresh = now.fit !== fit;
             const own = fresh ? {} : { ...now.rows };
             const first = fresh ? {} : { ...now.kinds };
+            const last = fresh ? {} : { ...now.leads };
             let changed = fresh;
-            for (const { key, kind, height } of read) {
-              if (Math.abs((own[key] ?? -1) - height) < 0.5) continue;
+            for (const { key, kind, lead, height } of read) {
+              if (
+                Math.abs((own[key] ?? -1) - height) < 0.5 &&
+                last[lead] === own[key]
+              )
+                continue;
               own[key] = height;
+              last[lead] = height;
               first[kind] ??= height;
               changed = true;
             }
-            return changed ? { fit, rows: own, kinds: first } : now;
+            return changed
+              ? { fit, rows: own, kinds: first, leads: last }
+              : now;
           }),
         );
         const shift = keepInView(before, shown.current.tops, y);
@@ -289,9 +314,13 @@ function NearRows({
         return;
       }
       const kind = kinds[index];
-      const key = `${kind}:${rows[index].lead_id}`;
+      const lead = rows[index].lead_id;
+      const key = `${kind}:${lead}`;
       if (drawn.get(item)?.key === key) return;
-      drawn.set(item, { key, kind });
+      drawn.set(item, { key, kind, lead });
+      // A row already watched is told of only when its height changes: when
+      // picking starts it is another kind at the same height, so ask afresh.
+      watch.unobserve(item);
       watch.observe(item);
     });
   });
@@ -645,6 +674,39 @@ export function ListView({
     clearPicks();
     setSelecting(false);
   });
+  // Taking that step off again, the browser goes back to where picking began:
+  // the list stays where it stands now.
+  const place = useRef<number | null>(null);
+  useEffect(() => {
+    if (selecting) {
+      const keep = () => {
+        place.current = window.scrollY;
+      };
+      keep();
+      window.addEventListener("scroll", keep, { passive: true });
+      return () => window.removeEventListener("scroll", keep);
+    }
+    const y = place.current;
+    if (y === null) return;
+    place.current = null;
+    let frame = 0;
+    const stay = () => {
+      frame = window.requestAnimationFrame(() =>
+        window.scrollTo({ top: y, behavior: "instant" }),
+      );
+    };
+    stay();
+    window.addEventListener("popstate", stay, { once: true });
+    const over = window.setTimeout(
+      () => window.removeEventListener("popstate", stay),
+      1_000,
+    );
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(over);
+      window.removeEventListener("popstate", stay);
+    };
+  }, [selecting]);
   const [loadingAll, setLoadingAll] = useState(false);
   // Actions on the ticked leads: a fresh sheet each time.
   const [columnsSlot, setColumnsSlot] = useState<HTMLElement | null>(null);
@@ -803,18 +865,20 @@ export function ListView({
   // Only the rows near the view are drawn (NearRows): a row's kind (three
   // lines, or two for a closed lead with no next step) gives its height until
   // it is drawn and read.
-  const kinds = useMemo(
+  const plain = useMemo(
     () =>
       rows.map((row) =>
-        selecting
-          ? "select"
-          : stage === OPENING_STAGE
-            ? stepLine(row).text
-              ? "three"
-              : "two"
-            : "full",
+        stage === OPENING_STAGE
+          ? stepLine(row).text
+            ? "three"
+            : "two"
+          : "full",
       ),
-    [rows, selecting, stage],
+    [rows, stage],
+  );
+  const kinds = useMemo(
+    () => (selecting ? rows.map(() => "select") : plain),
+    [rows, selecting, plain],
   );
   // Follow-ups in its own order (next due first) is grouped by day, a card a
   // group (Leads L1); another sort, ticking and the table keep one list.
@@ -1651,6 +1715,7 @@ export function ListView({
                 list={list}
                 rows={rows}
                 kinds={kinds}
+                plain={plain}
                 row={(row, at, index, kind) =>
                   selecting && stage === OPENING_STAGE ? (
                     // The phone's work views keep their card in Select: its

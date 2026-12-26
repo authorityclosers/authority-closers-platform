@@ -120,6 +120,7 @@ import {
   retryHome,
   sharedRead,
   useHomeKept,
+  useHomeReading,
 } from "./home-load";
 import { LaterSheet, SwipeRow, type Later } from "./home-swipe";
 import { noteHomeShort, noteHomeTasks } from "./home-shape";
@@ -129,6 +130,7 @@ import type { HomeDesk, HomeSide } from "./my-day-client";
 import {
   QUEUE_OVERDUE_HREF,
   openQueueOverdue,
+  retryQueue,
   useQueueOverdue,
 } from "./queue-overdue";
 import { StageGlyph } from "../leads/journey/stage-glyph";
@@ -198,7 +200,8 @@ export function leadsHref(
   query: Record<string, string>,
 ): string {
   const params = new URLSearchParams(query);
-  if (side !== "inbound") params.set("side", side);
+  // Said always: without one, Leads opens on the person's usual side.
+  params.set("side", side);
   const text = params.toString();
   return text ? `/leads?${text}` : "/leads";
 }
@@ -651,6 +654,7 @@ export function TodayCards({
   taskMarks = null,
   lateTasks = null,
   failed = false,
+  tasksFailed = failed,
   me = null,
   dayBeside = false,
 }: {
@@ -664,6 +668,8 @@ export function TodayCards({
   /** The leads didn't load: every card keeps its place and says "–", never
    *  a 0 it doesn't know (honest numbers, 3 Nov 2026). */
   failed?: boolean;
+  /** The tasks are read by themselves: their tile says so by itself. */
+  tasksFailed?: boolean;
   /** The signed-in person, whose past days the Past days sheet shows. */
   me?: string | null;
   /** On a phone the past days stand beside the lead types, above. */
@@ -821,14 +827,18 @@ export function TodayCards({
                     <Count value={String(card.value)} />
                   )
                 }
-                unknown={failed && card.value == null}
+                unknown={
+                  (card.key === "tasks" ? tasksFailed : failed) &&
+                  card.value == null
+                }
                 zero={card.value === 0}
                 flag={
                   card.key === "tasks" && lateTasks ? `${lateTasks} late` : null
                 }
                 href={card.href}
                 marks={
-                  card.key !== "tasks" || failed ? null : !taskMarks ? (
+                  card.key !== "tasks" ||
+                  (tasksFailed && !taskMarks) ? null : !taskMarks ? (
                     <TaskMarksWait />
                   ) : boxes ? (
                     <TaskMarks done={taskMarks.done} open={taskMarks.open} />
@@ -851,6 +861,12 @@ export function missedLine(
   return `Missed call ${ago(at, now)}${calls > 1 ? ` · ${calls} calls` : ""} · call back`;
 }
 
+/** The desk and the Work queue below it, both asked again. */
+function retryLeads() {
+  retryHome();
+  retryQueue();
+}
+
 /** 3. One customer to call next, with one clear action (items 13-15). Its
  *  Call is the Call lens (L0 brief); a hold on the card offers Call, Open
  *  lead and Later, as a hold on a Leads row does. While Home reads, and when
@@ -864,6 +880,8 @@ export function NextCall({
 }: {
   side: Side;
   own: HomeSide | null;
+  /** "error": the leads, or some of them, didn't load, so nobody next here
+   *  doesn't mean that nobody waits. */
   state?: "ready" | "loading" | "error";
   /** The seller's other lead type, when they work both: with nobody left here
    *  but someone there, the card leads on to it instead of saying all is done. */
@@ -875,6 +893,7 @@ export function NextCall({
   const next = cold ? "inbound" : "cold";
   const waiting = other?.next_lead && onSide ? other : null;
   const left = waiting?.to_call_today?.left ?? 0;
+  const reading = useHomeReading("desk");
   const [held, setHeld] = useState(false);
   const [later, setLater] = useState(false);
   const go = useGo();
@@ -978,17 +997,32 @@ export function NextCall({
           <>
             <p className={styles.nextName}>Leads didn&apos;t load</p>
             <p className={styles.nextWhy}>
-              Your numbers show again once they do.
+              {own
+                ? "Someone may still be waiting for your call."
+                : "Your numbers show again once they do."}
             </p>
             <button
               data-sx-feature="home_next_call_retry"
               type="button"
               className={styles.tonal}
-              onClick={retryHome}
+              disabled={reading}
+              onClick={retryLeads}
             >
               <RotateCw size={18} aria-hidden="true" />
-              Try again
+              {reading ? "Trying…" : "Try again"}
             </button>
+            {/* The other lead type did load: its next lead stays a tap away. */}
+            {waiting && onSide ? (
+              <button
+                data-sx-feature="home_seller_next_side"
+                type="button"
+                className={styles.tonal}
+                onClick={() => onSide(next)}
+              >
+                Go to {SIDE_WORD[next]}
+                <ArrowRight size={18} strokeWidth={2.4} aria-hidden="true" />
+              </button>
+            ) : null}
           </>
         ) : lead ? (
           <>
@@ -1772,6 +1806,7 @@ export function TodaysList({
   own,
   me = null,
   overdue = false,
+  unread = false,
   tasks,
   failed,
   onDone,
@@ -1784,6 +1819,8 @@ export function TodaysList({
   me?: string | null;
   /** Follow-ups of earlier days are still open on this side (hasOverdue). */
   overdue?: boolean;
+  /** The leads didn't load: no "All clear" from what was there before. */
+  unread?: boolean;
   tasks: ListedTask[] | null;
   failed: boolean;
   onDone: (task: ListedTask) => void;
@@ -1950,6 +1987,7 @@ export function TodaysList({
   // tasks arriving between them.
   const waiting = tasks === null && !failed;
   const queueLate = useQueueOverdue();
+  const reading = useHomeReading("desk");
   const wide = useWideHome();
   // A phone's Work queue is folded, far down: what is late there is said here,
   // beside See all (without rows the empty line below says it).
@@ -1997,6 +2035,19 @@ export function TodaysList({
         ) : queueLate === "wait" ? (
           // The Work queue below is on its way: no "All clear" before it.
           <RowsWait />
+        ) : unread || queueLate === "failed" ? (
+          <p className={styles.listQuiet} role="alert">
+            Follow-ups didn&apos;t load.{" "}
+            <button
+              data-sx-feature="home_today_retry"
+              type="button"
+              className={styles.retry}
+              disabled={reading}
+              onClick={retryLeads}
+            >
+              {reading ? "Trying…" : "Try again"}
+            </button>
+          </p>
         ) : (
           // A next call is offered only when a lead is waiting for one.
           <AllClear side={side} call={Boolean(own?.next_lead)} />
@@ -2155,10 +2206,13 @@ function useCallHistory(): boolean | null {
 export function TodayPerformance({
   side,
   own,
+  failed = false,
   other = null,
 }: {
   side: Side;
   own: HomeSide | null;
+  /** The numbers didn't load: a dash each, as on the tiles above. */
+  failed?: boolean;
   /** The other side's numbers: when this side has no call today and that one
    *  has, a line says so (#170: Inbound's Attempted 0 beside Cold calls). */
   other?: HomeSide | null;
@@ -2248,7 +2302,11 @@ export function TodayPerformance({
         </Link>
       }
       note={`${side === "cold" ? "Cold calls only" : "Inbound calls only"} · Today`}
-      figures={figures}
+      figures={
+        failed && !numbers
+          ? figures.map((figure) => ({ ...figure, value: "–" }))
+          : figures
+      }
     >
       {numbers && !numbers.calls && other?.numbers?.calls ? (
         <p className={styles.listQuiet}>
@@ -2271,6 +2329,7 @@ export function SellerBlocks({
   onSide,
   access: given,
   state = "ready",
+  stale = false,
 }: {
   /** Null while Home reads, or when the read failed. */
   desk: HomeDesk | null;
@@ -2282,6 +2341,8 @@ export function SellerBlocks({
   /** Loading and error draw the top four blocks in their final places and
    *  sizes, so nothing moves when the desk arrives (FRAMEWORK L6). */
   state?: "ready" | "loading" | "error";
+  /** The desk is what it showed last: its new read failed. */
+  stale?: boolean;
 }) {
   const fetched = useSidesAccess(given === undefined);
   const access = given === undefined ? fetched : given;
@@ -2296,6 +2357,14 @@ export function SellerBlocks({
   const own = desk?.sides?.[shown] ?? null;
   const go = useGo();
   const ready = desk !== null && state === "ready";
+  // Nobody next, but a part of the leads didn't load: that is no "all caught
+  // up" (26 Dec 2026: a seller with a bad network stopped calling).
+  const queue = useQueueOverdue();
+  const unread = ready && (stale || own === null);
+  const nextUnknown =
+    ready && !own?.next_lead && (unread || queue === "failed");
+  // Nor before the Work queue has answered.
+  const nextWaits = ready && !own?.next_lead && !unread && queue === "wait";
   // On a phone a seller's past days are the round calendar beside Inbound and
   // Cold, where Leads has its filters; with one lead type, or on a computer,
   // they stay beside Today's overview.
@@ -2364,7 +2433,8 @@ export function SellerBlocks({
                 own={own}
                 me={desk?.me?.person_id ?? null}
                 dayBeside={dayBeside}
-                failed={state === "error"}
+                failed={state === "error" || (ready && own === null)}
+                tasksFailed={state === "error" || failed}
                 tasks={
                   ready && tasks
                     ? tasks.filter((task) => task.status !== "done").length
@@ -2387,7 +2457,15 @@ export function SellerBlocks({
               <NextCall
                 side={shown}
                 own={own}
-                state={ready ? "ready" : state}
+                state={
+                  nextUnknown
+                    ? "error"
+                    : nextWaits
+                      ? "loading"
+                      : ready
+                        ? "ready"
+                        : state
+                }
                 other={
                   access?.inbound && access.cold
                     ? (desk?.sides?.[shown === "cold" ? "inbound" : "cold"] ??
@@ -2403,6 +2481,7 @@ export function SellerBlocks({
                 own={own}
                 me={desk.me?.person_id ?? null}
                 overdue={hasOverdue(desk.queue, shown)}
+                unread={unread}
                 tasks={
                   tasks === null
                     ? null
@@ -2429,6 +2508,7 @@ export function SellerBlocks({
                 <TodayPerformance
                   side={shown}
                   own={own}
+                  failed={own === null}
                   other={
                     desk?.sides?.[shown === "cold" ? "inbound" : "cold"] ?? null
                   }

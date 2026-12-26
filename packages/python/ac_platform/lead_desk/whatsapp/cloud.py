@@ -291,6 +291,40 @@ def fill(text: str, values: list[str]) -> str:
     return BLANK.sub(value, text)
 
 
+def template_words(components: list[Any], values: list[str]) -> str:
+    """A template as one plain message, in the order it is read: its title, its body, its last
+    line, then what its buttons open or offer. Text has no buttons, so a link and a number
+    stand behind their words, and the answers to tap stand in a line of their own, to be
+    typed. A title whose own value is missing is left out."""
+    body = template_text(components)
+    lines = [fill(body, values)]
+    title = header_component(components)
+    if title is not None:
+        words, own = str(title.get("text") or ""), values[placeholders(body) :]
+        if len(own) >= placeholders(words):
+            lines.insert(0, fill(words, own))
+    answers: list[str] = []
+    for component in components:
+        if not isinstance(component, Mapping):
+            continue
+        if str(component.get("type")).upper() == "FOOTER":
+            lines.append(str(component.get("text") or ""))
+        if str(component.get("type")).upper() != "BUTTONS":
+            continue
+        for button in component.get("buttons") or []:
+            if not isinstance(button, Mapping):
+                continue
+            words = str(button.get("text") or "").strip()
+            opens = str(button.get("url") or button.get("phone_number") or "").strip()
+            if opens:
+                lines.append(f"{words}: {opens}" if words else opens)
+            elif words:
+                answers.append(words)
+    if answers:
+        lines.append(" / ".join(answers))
+    return "\n\n".join(line for line in lines if line)
+
+
 def template_send(components: list[Any], values: list[str]) -> dict[str, Any]:
     """``send_template``'s values for this template, and what only some need besides: the
     names of named parts, and the title's own value."""
@@ -1432,8 +1466,14 @@ def _refusal(error: Mapping[str, Any]) -> WhatsAppError:
         return WhatsAppError("That template isn't approved in this language yet.", code)
     if code == 131049:
         return WhatsAppError(
-            "WhatsApp held this back so people don't get too many offers. Try another day.", code
+            "WhatsApp limits how many offers one person gets from all businesses.", code
         )
+    if code == 131030:
+        return WhatsAppError(
+            "This WhatsApp number is in test mode: it reaches only its saved test phones.", code
+        )
+    if code in (2, 131000, 131016):
+        return WhatsAppError("WhatsApp had a problem on its side. Send it again.", code)
     if code == 131050:
         return WhatsAppError("They turned off offers from your business on WhatsApp.", code)
     if code == 132007:

@@ -10,6 +10,7 @@ import type { CSSProperties, KeyboardEvent } from "react";
 
 import { trackControlChange } from "../telemetry-controls";
 import { controlChoiceValue } from "../ui/kit";
+import { SideCount } from "../ui/side-count";
 import type { FloorSide } from "./home-side";
 import styles from "./floor-sides.module.css";
 
@@ -26,9 +27,12 @@ const OPTIONS: readonly {
 export function FloorSides({
   value,
   onChange,
+  counts,
   "data-sx-feature": feature,
 }: {
   value: FloorSide;
+  /** The leads on each, under its word (Leads); null while they are read. */
+  counts?: Readonly<Record<FloorSide, number>> | null;
   onChange: (side: FloorSide) => void;
   "data-sx-feature"?: string;
 }) {
@@ -59,6 +63,7 @@ export function FloorSides({
         aria-label="Lead type"
         className={styles.sides}
         data-value={value}
+        data-counted={counts === undefined ? undefined : ""}
         style={{ "--at": at } as CSSProperties}
       >
         {OPTIONS.map(({ key, label, Icon }) => (
@@ -81,7 +86,14 @@ export function FloorSides({
             {Icon ? (
               <Icon size={14} strokeWidth={2.5} aria-hidden="true" />
             ) : null}
-            {label}
+            {counts === undefined ? (
+              label
+            ) : (
+              <span className={styles.counted}>
+                {label}
+                <SideCount value={counts?.[key]} />
+              </span>
+            )}
           </button>
         ))}
       </div>

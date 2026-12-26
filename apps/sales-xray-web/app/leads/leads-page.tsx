@@ -262,6 +262,8 @@ import { OPEN_ADD_EVENT, setViewedLeadsSide } from "../shell/shell-store";
 import { usePhoneHead } from "../shell/phone-head";
 import { cameFromTheApp } from "../shell/step-back";
 import { LEADS_SIDES_WAIT_MS, useSideNumbers } from "./side-numbers";
+import type { ListSide } from "./opening-cookie";
+import { openingSide, rememberSide, usualSide } from "./side-memory";
 
 type Manage = "team" | "sources" | "stages" | "numbers";
 
@@ -269,6 +271,9 @@ type Manage = "team" | "sources" | "stages" | "numbers";
 // something on it has changed (pulse.ts), or that can't be known; at the latest
 // in the fifth quiet minute (QUIET_MINUTES).
 const REFRESH_GAP_MS = 15 * 1000;
+/** Where no side is known yet, the outline waits this long for the numbers that
+ *  decide it; without them both sides show together. */
+const SIDE_DECIDES_MS = 8000;
 const subscribeHydrated = () => () => undefined;
 
 /** The address of a view on this page: the desk, a stage (in one pipeline, when
@@ -282,6 +287,8 @@ function viewHref(
     q?: string;
     more?: ListMore;
     seller?: string | null;
+    /** The side Leads opens on for this person. */
+    usual?: ListSide | null;
   } = {},
 ): string {
   const path = window.location.pathname || LEADS_PATH;
@@ -312,8 +319,13 @@ function viewHref(
   // Notes has its own route (owner, 25 Oct 2026): the tab leads there.
   if (view === NOTES) return `${LEADS_PATH}/notes`;
   // Inbound Leads and To Call are where Leads opens: left out of the address.
+  // Not Inbound for someone whose Leads opens on another side.
+  const elsewhere = !!filters.usual && filters.usual !== OPENING_WORK.side;
   const more = moreParams(filters.more)
-    .filter(([key, value]) => OPENING_WORK[key] !== value)
+    .filter(
+      ([key, value]) =>
+        OPENING_WORK[key] !== value || (key === "side" && elsewhere),
+    )
     .map(([key, value]) => `&${key}=${encodeURIComponent(value)}`)
     .join("");
   // The work views' list has no stage of its own (Dipak's handoff, 31 Oct 2026).
@@ -786,7 +798,15 @@ export function LeadsRoute({
   } | null>(null);
   const [search, setSearch] = useState(() => params.get("q") ?? "");
   // Sort and the other filters, over the whole list (owner, 24 Oct 2026).
-  const [more, setMore] = useState<ListMore>(() => moreFrom(params));
+  const [opening] = useState<ListMore>(() => {
+    const asked = moreFrom(params);
+    const view = serverSeed?.kept?.view;
+    // The server drew this person's last view (opening-cookie.ts).
+    return view && view !== "to_call" && !asked.view
+      ? { ...asked, view }
+      : asked;
+  });
+  const [more, setMore] = useState(opening);
   // The list the address opened with (a Home tile, a link): shown, never kept
   // as the last view. Their own pick from here on is theirs (null).
   const [openedWith, setOpenedWith] = useState<ListMore | null>(() =>
@@ -1272,6 +1292,24 @@ export function LeadsRoute({
   const sidesKey = JSON.stringify(
     calm ? [identity, sidesScope, "fresh"] : [identity, sidesScope],
   );
+  // The side this person's Leads opens on (side-memory.ts): read once per
+  // person and company, decided once where nothing is kept, changed by their
+  // own pick alone. `kept` false: shown this time only.
+  const [usual, setUsual] = useState<{
+    person: string | null;
+    side: ListSide | null;
+    kept: boolean;
+  }>(() => ({
+    person: null,
+    side: serverSeed?.kept?.side ?? null,
+    kept: false,
+  }));
+  if (authenticated && hydrated && usual.person !== contextKey) {
+    // A link's side is shown (more.side) and never becomes the usual one.
+    const told = serverSeed?.linked ? null : serverSeed?.kept?.side;
+    const side = usualSide(contextKey) ?? told ?? null;
+    setUsual({ person: contextKey, side, kept: !!side });
+  }
   // Kept on this device: the page draws at once. Otherwise it waits a short
   // while for them (no selector arriving late, no Cold-only seller shown
   // Inbound first), never the 3 s it used to; later ones fill in when they
@@ -1283,26 +1321,44 @@ export function LeadsRoute({
     keyed: sidesKey,
     version,
     fresh: calm,
-    wait: LEADS_SIDES_WAIT_MS,
+    wait: more.side || usual.side ? LEADS_SIDES_WAIT_MS : SIDE_DECIDES_MS,
     // With the server's desk and list: the rows come with the page.
     seed: sidesFor(serverSeed, identity, sidesScope),
   });
+  if (usual.person === contextKey && !usual.side) {
+    const decided = numbers && openingSide(numbers, sidesScope);
+    if (decided) setUsual({ person: contextKey, side: decided, kept: true });
+    // The numbers can't be read: both sides, and nothing is kept.
+    else if (!numbers && sidesSettled && role)
+      setUsual({ person: contextKey, side: "all", kept: false });
+  }
+  useEffect(() => {
+    if (usual.person === contextKey && usual.side && usual.kept)
+      rememberSide(contextKey, usual.side);
+  }, [usual, contextKey]);
   const coldOnly =
     !!numbers && numbers.inbound.leads === 0 && numbers.cold.imported > 0;
   const bothSides =
     !!numbers && numbers.inbound.leads > 0 && numbers.cold.imported > 0;
+  // No lead yet (or no role yet) decides nothing: Inbound, as before.
+  const asked = more.side ?? usual.side;
+  // The server's own page waits for this device to say what it keeps.
+  const sideKnown = !!asked || (hydrated && (!!numbers || sidesSettled));
   // ?side=all lists both at once (Home's team numbers); what needs one side,
   // the paused round and Add lead, takes the usual one then.
-  const everySide = more.side === "all";
+  const everySide = asked === "all";
   const side: LeadSide =
-    more.side && more.side !== "all"
-      ? more.side
-      : coldOnly
-        ? "cold"
-        : "inbound";
+    asked && asked !== "all" ? asked : coldOnly ? "cold" : "inbound";
+  // The other side is one tap away wherever it holds a lead.
+  const pickSide =
+    bothSides ||
+    everySide ||
+    !!more.side ||
+    (!!numbers &&
+      (side === "cold" ? numbers.inbound.leads : numbers.cold.imported) > 0);
   const listSide = everySide ? ("all" as const) : side;
   // Inbound | Cold swaps the cards with a flourish, layout untouched.
-  useSideSwap(listSide);
+  useSideSwap(sideKnown ? listSide : null);
   // Add lead opens on the side shown here, from the + sheet too (ph2-21).
   useEffect(() => {
     setViewedLeadsSide(side);
@@ -1548,12 +1604,27 @@ export function LeadsRoute({
   const saysList = !elsewhere && listWords(addressKey) !== "";
   const nudged = params.has(NUDGE_PARAM);
   const [restoredFor, setRestoredFor] = useState<string | null>(null);
+  const [movedTo, setMovedTo] = useState<string | null>(null);
   if (authenticated && hydrated && !elsewhere && restoredFor !== contextKey) {
     setRestoredFor(contextKey);
+    // Another company, switched in place: its own last view, and nothing of
+    // the last company's (its filters, seller, search or address).
+    const moved = restoredFor !== null;
     // Filters picked on the board meanwhile are newer than the last view.
-    const picks = restoredFor === null && moreParams(more).length > 0;
-    const last = saysList || nudged || picks ? null : lastView(contextKey);
-    if (last) setMore(moreFrom(new URLSearchParams(last)));
+    const picks =
+      moreParams(more).length > 0 && !(more === opening && !!serverSeed?.kept);
+    const last =
+      !moved && (saysList || nudged || picks) ? null : lastView(contextKey);
+    if (last || moved) setMore(moreFrom(new URLSearchParams(last ?? "")));
+    if (moved) {
+      setScopeChoice(null);
+      setSellerOwner(null);
+      setSearch("");
+      setQuery("");
+      setPicked(null);
+      setOpenedWith(null);
+      setMovedTo(contextKey);
+    }
   }
   const restoredNow = restoredFor === contextKey;
   // A link to another list while Leads is open (the side menu's Follow-ups
@@ -1574,12 +1645,13 @@ export function LeadsRoute({
       seller: sellerOwner,
       q: query,
       more,
+      usual: usual.side,
     });
     // What is on screen is a link's (or a nudge's), not a pick of their own.
     const linked =
       (openedWith !== null && asksNudge(readAddress)) ||
       (held !== viewHref(OPENING_STAGE) && !keepsView(more, openedWith));
-    const asked = saysList
+    const wanted = saysList
       ? {
           who: asScope(params.get("who")),
           seller: params.get("seller"),
@@ -1594,41 +1666,76 @@ export function LeadsRoute({
             more: moreFrom(new URLSearchParams(lastView(contextKey) ?? "")),
           }
         : null;
-    if (asked && viewHref(OPENING_STAGE, null, asked) !== held) {
-      setScopeChoice(asked.who);
-      setSellerOwner(asked.seller);
-      setSearch(asked.q);
-      setQuery(asked.q);
-      setMore(asked.more);
-      setOpenedWith(addressKey ? asked.more : null);
+    if (
+      wanted &&
+      viewHref(OPENING_STAGE, null, { ...wanted, usual: usual.side }) !== held
+    ) {
+      setScopeChoice(wanted.who);
+      setSellerOwner(wanted.seller);
+      setSearch(wanted.q);
+      setQuery(wanted.q);
+      setMore(wanted.more);
+      setOpenedWith(addressKey ? wanted.more : null);
     }
   }
+  // Opened by a nudge, or by a link that names no filter: nothing has been
+  // picked yet, so the person's own last view stays kept.
+  const ownView =
+    restoredNow &&
+    stageView &&
+    view === OPENING_STAGE &&
+    !nudged &&
+    !oldAddress &&
+    keepsView(more, openedWith) &&
+    !(openedWith && !moreParams(more).length);
+  // The side they picked is where Leads opens from now on.
+  if (
+    ownView &&
+    more.side &&
+    usual.person === contextKey &&
+    (usual.side !== more.side || !usual.kept)
+  )
+    setUsual({ person: contextKey, side: more.side, kept: true });
+  // A link's list is on screen, not their own: the Leads tab opens theirs
+  // again (kept-tabs.tsx).
+  const visiting = !!openedWith && (saysList || nudged) && !ownView;
+  // Each work tab keeps its own filters (round-2 board 3, 20 Nov 2026: Open
+  // Leads picked on To call followed you to Follow-ups and All leads, and the
+  // tab's count no longer matched its list).
+  const tabFilters = useRef<Partial<Record<WorkView, Partial<ListMore>>>>({});
+  const movedSeen = useRef<string | null>(null);
   useEffect(() => {
-    if (!restoredNow || !stageView || view !== OPENING_STAGE || nudged) return;
-    if (oldAddress || !keepsView(more, openedWith)) return;
-    // Opened by a nudge, or by a link that names no filter: nothing has been
-    // picked yet, so the person's own last view stays kept.
-    if (openedWith && !moreParams(more).length) return;
+    if (movedTo === movedSeen.current || movedTo !== contextKey) return;
+    // Once: the address of the last company's list goes.
+    movedSeen.current = movedTo;
+    tabFilters.current = {};
+    if (saysList)
+      writeListAddress(
+        viewHref(OPENING_STAGE, null, { more, usual: usual.side }),
+      );
+  }, [movedTo, contextKey, saysList, more, usual.side]);
+  useEffect(() => {
+    if (!ownView) return;
+    const says = rememberView(contextKey, more);
+    if (usual.person === contextKey && usual.side && usual.kept)
+      rememberSide(contextKey, usual.side);
     // The view's own address too, so a refresh or Back keeps it.
-    if (rememberView(contextKey, more) && !addressKey)
+    if (says && !addressKey)
       writeListAddress(
         viewHref(OPENING_STAGE, null, {
           who: sees ? scopeChoice : null,
           seller: sellerOwner,
           q: query,
           more,
+          usual: usual.side,
         }),
       );
   }, [
-    restoredNow,
-    stageView,
-    view,
-    nudged,
+    ownView,
     more,
     addressKey,
-    oldAddress,
     contextKey,
-    openedWith,
+    usual,
     sees,
     scopeChoice,
     sellerOwner,
@@ -1650,10 +1757,6 @@ export function LeadsRoute({
   });
   // A table on a computer takes the whole width; a lead opens beside it.
   const [tableMode, setTableMode] = useState(false);
-  // Each work tab keeps its own filters (round-2 board 3, 20 Nov 2026: Open
-  // Leads picked on To call followed you to Follow-ups and All leads, and the
-  // tab's count no longer matched its list).
-  const tabFilters = useRef<Partial<Record<WorkView, Partial<ListMore>>>>({});
   const onCounts = useCallback(
     (value: Record<string, number>) =>
       setCounts({ key: countsKey, question: countsQuestion, value }),
@@ -1673,11 +1776,13 @@ export function LeadsRoute({
         seller: sellerOwner,
         q: query,
         more,
+        usual: usual.side,
       }),
     );
   }, [
     stageView,
     query,
+    usual.side,
     addressQuery,
     leadInAddress,
     oldAddress,
@@ -1699,7 +1804,12 @@ export function LeadsRoute({
     setOpenedWith(null);
     setPicked({ view: OPENING_STAGE, at: addressKey, pipeline });
     writeListAddress(
-      viewHref(OPENING_STAGE, pipeline, { ...filters, more: nextMore }),
+      viewHref(OPENING_STAGE, pipeline, {
+        ...filters,
+        more: nextMore,
+        // A side picked here is the usual one from now on.
+        usual: next.side ?? usual.side,
+      }),
     );
   };
   // Search's Show all: the words over All Leads (phone QA, 1 Nov 2026, ph2-27).
@@ -1877,7 +1987,7 @@ export function LeadsRoute({
     );
   }
 
-  if (!current || !desk || legacySettings || !sidesSettled)
+  if (!current || !desk || legacySettings || !sidesSettled || !sideKnown)
     return <LeadsSkeleton tab={requested} />;
 
   // A phone alert's lead opens once; closing it leaves the desk.
@@ -2000,6 +2110,29 @@ export function LeadsRoute({
     ) ||
     !!more.step ||
     (!!more.when && workView !== "follow_ups");
+  // How many leads each side has, so nobody thinks the others are gone. With
+  // nothing narrowing the list, the side on screen says its All Leads tab's own
+  // number: one read behind both.
+  const narrowed =
+    filtersOn ||
+    !!pipeline ||
+    moreParams(more).some(([key]) => !TAB_WIDE.has(key));
+  const listed =
+    !narrowed && viewCounts?.key === viewCountsKey
+      ? viewCounts.value.all
+      : undefined;
+  const inboundLeads =
+    (listSide === "inbound" ? listed : undefined) ?? numbers?.inbound.leads;
+  const coldLeads =
+    (listSide === "cold" ? listed : undefined) ?? numbers?.cold.imported;
+  const sideCounts =
+    inboundLeads === undefined || coldLeads === undefined
+      ? null
+      : {
+          all: (everySide ? listed : undefined) ?? inboundLeads + coldLeads,
+          inbound: inboundLeads,
+          cold: coldLeads,
+        };
   // Clearing filters keeps the side, the work view and its Follow-ups split.
   const keptWork: ListMore = {
     side: more.side,
@@ -2023,7 +2156,12 @@ export function LeadsRoute({
     setMore(cleared.more);
     setOpenedWith(null);
     setPicked({ view: cleared.stage, at: addressKey, pipeline: null });
-    writeListAddress(viewHref(cleared.stage, null, { more: cleared.more }));
+    writeListAddress(
+      viewHref(cleared.stage, null, {
+        more: cleared.more,
+        usual: usual.side,
+      }),
+    );
   };
   const tabs = [
     { key: "desk", label: "To call", count: toCall },
@@ -2122,7 +2260,13 @@ export function LeadsRoute({
     setOpenedWith(null);
     setPicked({ view: stage, at: addressKey, pipeline: inPipeline });
     writeListAddress(
-      viewHref(stage, inPipeline, { who, q: spec.q, more: spec.more, seller }),
+      viewHref(stage, inPipeline, {
+        who,
+        q: spec.q,
+        more: spec.more,
+        seller,
+        usual: usual.side,
+      }),
     );
   };
 
@@ -2533,6 +2677,7 @@ export function LeadsRoute({
             ref={area}
             {...one(styles.root)}
             data-tab={manage ?? (stageView ? "all" : "desk")}
+            data-tab-visit={visiting ? "" : undefined}
             // The table's wide frame stays while a lead is open beside the list.
             data-table-chosen={
               wide && tableMode && stageView && !manage ? "" : undefined
@@ -2595,7 +2740,7 @@ export function LeadsRoute({
                         : undefined
                     }
                     side={
-                      bothSides || more.side || !wide ? (
+                      pickSide || !wide ? (
                         // Chats sits at the switch's end on a phone, so the
                         // page needs no title row of its own and the bar keeps
                         // room for the workspace's name (owner, live bench, 12
@@ -2607,19 +2752,21 @@ export function LeadsRoute({
                           data-leads-chats-here=""
                           data-direct-tabs={wide ? undefined : ""}
                         >
-                          {bothSides || more.side ? (
+                          {pickSide ? (
                             <span
                               data-sx-feature="leads_mode"
                               style={{ display: "contents" }}
                             >
-                              {everySide || (sees && bothSides) ? (
+                              {everySide || sees ? (
                                 <FloorSides
                                   value={listSide}
+                                  counts={sideCounts}
                                   onChange={(next) => pickWork({ side: next })}
                                 />
                               ) : (
                                 <SideSelector
                                   value={side}
+                                  counts={sideCounts}
                                   onChange={(next) => pickWork({ side: next })}
                                   tone="home"
                                   short={!wide}

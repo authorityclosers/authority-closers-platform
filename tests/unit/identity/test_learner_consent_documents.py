@@ -61,5 +61,6 @@ def test_learner_policy_and_sales_xray_sign_in_follow_the_registry() -> None:
     ending = learner_consent_acknowledgement(CURRENT_LEARNER_CONSENT_VERSION).rsplit(
         "Privacy notice ", 1
     )[1]
-    assert f"                      {ending}\n" in sign_in
+    # The words on their own line, however deep the markup around them is.
+    assert f"\n{ending}\n" in "\n".join(line.strip() for line in sign_in.split("\n"))
     assert "for my learner account" not in sign_in

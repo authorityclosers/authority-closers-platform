@@ -1153,21 +1153,32 @@ describe("Coaching story", () => {
       },
       retry: vi.fn(),
     };
-    for (const answer of [
-      () => Promise.resolve(new Response("", { status: 404 })),
-      () => Promise.resolve(new Response("", { status: 409 })),
-      () => Promise.resolve(new Response("", { status: 500 })),
-      () => Promise.reject(new TypeError("network down")),
-    ]) {
+    for (const [answer, notYet] of [
+      [() => Promise.resolve(new Response("", { status: 404 })), true],
+      [() => Promise.resolve(new Response("", { status: 409 })), true],
+      [() => Promise.resolve(new Response("", { status: 500 })), false],
+      [() => Promise.reject(new TypeError("network down")), false],
+    ] as const) {
       vi.stubGlobal("fetch", vi.fn(answer));
       for (const callId of [null, fictionalCallCoaching.submission_id]) {
         await act(async () =>
           root.render(<CoachingPage key={`${callId}`} callId={callId} />),
         );
         await act(async () => {});
-        expect(host.textContent).toContain("Coaching didn’t load");
         expect(host.querySelector('[aria-busy="true"]')).toBeNull();
-        expect(host.querySelector('[role="alert"]')).not.toBeNull();
+        // One call without coaching yet is no fault: said calmly, one way on.
+        const calm = notYet && callId !== null;
+        expect(host.textContent).toContain(
+          calm ? "No coaching for this call yet" : "Coaching didn’t load",
+        );
+        expect(host.querySelector('[role="alert"]') === null).toBe(calm);
+        if (calm) {
+          expect(host.textContent).not.toContain("Try again");
+          expect(
+            host.querySelector(`a[href="/analysis/calls/${callId}"]`)
+              ?.textContent,
+          ).toContain("Open the call");
+        }
       }
     }
   });

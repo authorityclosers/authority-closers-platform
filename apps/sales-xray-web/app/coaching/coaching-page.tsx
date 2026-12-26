@@ -36,7 +36,7 @@ import styles from "./coaching.module.css";
 
 export { CoachingSkeleton, CoachingStory };
 
-function CoachingResultBody({
+export function CoachingResultBody({
   result,
   callId,
   requestedFocus,
@@ -50,6 +50,8 @@ function CoachingResultBody({
   readOnly?: boolean;
 }) {
   const data = result?.data;
+  // Not made yet: said once, with the one way on; no alert, nothing to retry.
+  const notYet = result?.data === null && result.notYet === true;
   return (
     <>
       {data ? (
@@ -69,8 +71,8 @@ function CoachingResultBody({
           <Empty
             data-sx-feature="coaching_result_body_failed_open"
             icon={FileSearch}
-            title={PAGE.failed}
-            text={PAGE.failedText}
+            title={notYet ? PAGE.notYet : PAGE.failed}
+            text={notYet ? PAGE.notYetText : PAGE.failedText}
             action={{
               href: callId ? `/analysis/calls/${callId}` : "/analysis/calls",
               label: callId ? PAGE.openCall : PAGE.openCalls,
@@ -80,7 +82,7 @@ function CoachingResultBody({
       ) : (
         <CoachingSkeleton />
       )}
-      {result?.error ? (
+      {result?.error && !notYet ? (
         <aside className={styles.error} role="alert">
           <p>{result.error}</p>
           <div className={styles.actions}>

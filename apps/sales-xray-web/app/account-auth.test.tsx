@@ -182,8 +182,8 @@ it("returns to the staged call with the same selected file and no navigation", a
   expect(fetcher).not.toHaveBeenCalled();
 });
 
-it("gives the signed-out sign-in page a way back on the web and in the phone app", async () => {
-  // Device test, iPhone app, 25 Nov 2026: Sign in was a dead end in the app.
+it("is one page of ways in: no way back to a page nobody signed out can see, no theme switch, no promises", async () => {
+  // The owner, 26 Dec 2026: one page, every way to log in, nothing else.
   vi.stubGlobal("fetch", vi.fn());
   await act(async () =>
     root.render(
@@ -193,38 +193,44 @@ it("gives the signed-out sign-in page a way back on the web and in the phone app
     ),
   );
   await flush();
-  const back = Array.from(
-    host.querySelectorAll<HTMLAnchorElement>("a[href='/']"),
-  ).map((link) => [link.textContent?.trim(), link.className]);
-  expect(back).toContainEqual([
-    "Back to Home",
-    expect.stringContaining("sx-web-only"),
+  expect(host.querySelector("a[href='/']")).toBeNull();
+  expect(host.querySelector('button[aria-label^="Theme:"]')).toBeNull();
+  expect(host.querySelectorAll("h1, h2")).toHaveLength(1);
+  expect(host.querySelector("h1")?.textContent).toBe(
+    "Sign in or create your account",
+  );
+  for (const gone of ["free", "card needed", "Back to Home", "Welcome to"])
+    expect(host.textContent).not.toContain(gone);
+  // The public pages stay one tap away on the website.
+  expect(
+    Array.from(host.querySelectorAll("nav a")).map((link) =>
+      link.getAttribute("href"),
+    ),
+  ).toEqual([
+    "/pricing",
+    "/terms",
+    "/privacy",
+    "/refunds",
+    "/delivery",
+    "/contact",
   ]);
-  expect(back).toContainEqual(["Back", expect.stringContaining("sx-app-only")]);
+  expect(host.querySelector("nav")?.className).toContain("sx-web-only");
 });
 
-it("keeps the theme switch in its own slot so phones can float it onto the banner", async () => {
+it("goes back where the page behind it is open to everyone", async () => {
   vi.stubGlobal("fetch", vi.fn());
+  const onBack = vi.fn();
   await act(async () =>
     root.render(
-      <ThemeProvider controlEnabled>
-        <AccountAuth
-          selectedFile={file}
-          onAuthenticated={vi.fn()}
-          previewState="auth.email"
-        />
-      </ThemeProvider>,
+      <AccountAuth
+        onAuthenticated={vi.fn()}
+        onBack={onBack}
+        previewState="auth.email"
+      />,
     ),
   );
-  await flush();
-  const toggle = host.querySelector<HTMLButtonElement>(
-    'button[aria-label^="Theme:"]',
-  );
-  expect(toggle).toBeTruthy();
-  const slot = toggle!.parentElement!;
-  expect(slot.tagName).toBe("SPAN");
-  expect(slot.className).toContain("themeSlot");
-  expect(slot.parentElement?.className).toContain("formBar");
+  await click("Back");
+  expect(onBack).toHaveBeenCalledOnce();
 });
 
 it("keeps the local file through explicit consent, neutral code request and verified account", async () => {
@@ -1109,7 +1115,7 @@ describe("when the sign-in window is blocked", () => {
     expect(window.sessionStorage.getItem("sx.signIn.result")).toBeNull();
   });
 
-  it("shows a failed return as a corner card and reads no session", async () => {
+  it("shows a failed return above the ways and reads no session", async () => {
     window.sessionStorage.setItem(
       "sx.signIn.result",
       JSON.stringify({ result: "failed", provider: "google", at: Date.now() }),
@@ -1164,7 +1170,10 @@ describe("Last used", () => {
     expect(
       host.querySelector('button[data-provider="google"]')?.textContent,
     ).not.toContain("Last used");
-    expect(host.textContent).toMatch(/Last used\s*We’ll email you/);
+    // The one used last comes first.
+    const first = host.querySelector("button[data-first]");
+    expect(first?.textContent).toContain("Email me a code");
+    expect(first?.textContent).toContain("Last used");
   });
 });
 
@@ -1200,7 +1209,7 @@ describe("Apple and Facebook next to Google", () => {
     expect(host.querySelector("#account-consent-nudge")).toBeNull();
     const text = host.textContent ?? "";
     expect(text.indexOf("Continue with Facebook")).toBeLessThan(
-      text.indexOf("or use email"),
+      text.indexOf("Email me a code"),
     );
     await act(async () => root.unmount());
     root = createRoot(host);
@@ -1326,7 +1335,7 @@ describe("Apple and Facebook next to Google", () => {
     await flush();
     expect(open).not.toHaveBeenCalled();
     expect(navigate).not.toHaveBeenCalled();
-    expect(host.querySelector('p[role="alert"]')?.textContent).toContain(
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain(
       "Update the Sales XRay app to sign in with Apple",
     );
   });
@@ -1355,14 +1364,14 @@ describe("Apple and Facebook next to Google", () => {
         ),
       );
       await flush();
-      expect(host.querySelector('p[role="alert"]')?.textContent).toContain(
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain(
         words,
       );
       // Staff never get email codes, so the card names no sign-in method.
       if (result === "account_exists")
-        expect(
-          host.querySelector('p[role="alert"]')?.textContent,
-        ).not.toContain("email code");
+        expect(host.querySelector('[role="alert"]')?.textContent).not.toContain(
+          "email code",
+        );
     }
   });
 });
@@ -1384,7 +1393,7 @@ it("keeps a full-page sign-in result through React's double effect run in develo
     ),
   );
   await flush();
-  expect(host.querySelector('p[role="alert"]')?.textContent).toContain(
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain(
     "Google sign-in could not be completed",
   );
   expect(window.sessionStorage.getItem("sx.signIn.result")).toBeNull();
@@ -1928,7 +1937,9 @@ describe("inside the iPhone app", () => {
     expect(await signInButtons(IPHONE_APP, noApple)).toEqual([]);
     expect(host.querySelector("#account-email")).not.toBeNull();
     expect(host.textContent).toContain("Send sign-in code");
-    expect(host.textContent).not.toContain("or use email");
+    // The only way beside the password: its field is open already.
+    expect(host.querySelector<HTMLFormElement>("form")!.hidden).toBe(false);
+    expect(host.textContent).not.toContain("Email me a code");
   });
 
   it("knows the iPhone app by Capacitor's platform too", async () => {
@@ -1965,7 +1976,7 @@ describe("inside the iPhone app", () => {
   });
 });
 
-it("shows the password way on arrival, above the consent box and the providers (Play review, 21 Dec 2026)", async () => {
+it("shows the password way on arrival, once, with no tick before it (Play review, 21 Dec 2026)", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
@@ -1983,16 +1994,9 @@ it("shows the password way on arrival, above the consent box and the providers (
   const consent = host.querySelector(
     '[data-sx-feature="signin_account_auth_consent"]',
   )!;
-  const google = host.querySelector(
-    '[data-sx-feature="signin_provider_continue"]',
-  )!;
-  const send = host.querySelector(
-    '[data-sx-feature="signin_email_send_code"]',
-  )!;
-  for (const later of [consent, google, send])
-    expect(
-      way.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+  expect(
+    way.compareDocumentPosition(consent) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
   // It needs no consent tick: an existing account signs in with its password.
   await click("Use my existing password");
   expect(host.querySelector("#account-password")).not.toBeNull();
@@ -2014,4 +2018,83 @@ it("opens on the password form when asked to (startWith)", async () => {
   await click("Other sign-in options");
   expect(host.querySelector("#account-email")).not.toBeNull();
   expect(host.querySelector("#account-password")).toBeNull();
+});
+
+describe("one page, one tap", () => {
+  async function open(served: object = config) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.includes("/config")) return Response.json(served);
+        throw new Error(`Unexpected ${url}`);
+      }),
+    );
+    await act(async () =>
+      root.render(<AccountAuth onAuthenticated={vi.fn()} />),
+    );
+    await flush();
+  }
+  const tick = () =>
+    act(async () =>
+      host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(),
+    );
+
+  it("opens the email field where the button stood, ready to type in", async () => {
+    await open();
+    const form = host.querySelector<HTMLFormElement>("#account-email-form")!;
+    expect(form.hidden).toBe(true);
+    await click("Email me a code");
+    expect(form.hidden).toBe(false);
+    expect(document.activeElement).toBe(host.querySelector("#account-email"));
+    expect(host.textContent).not.toContain("Email me a code");
+    expect(host.textContent).toContain("Continue with Google");
+  });
+
+  it("goes on with the way that was pressed once the box is ticked", async () => {
+    await open();
+    const assign = vi.fn();
+    const opened = vi
+      .fn()
+      .mockReturnValue({ close: vi.fn(), closed: false, location: { assign } });
+    vi.stubGlobal("open", opened);
+    await click("Continue with Google");
+    expect(opened).not.toHaveBeenCalled();
+    await tick();
+    await flush();
+    expect(opened).toHaveBeenCalledOnce();
+    expect(String(assign.mock.calls[0][0])).toContain("/v1/auth/google/start");
+  });
+
+  it("a tick after turning to the email field opens no other way", async () => {
+    await open();
+    const opened = vi.fn();
+    vi.stubGlobal("open", opened);
+    await click("Continue with Google");
+    await click("Email me a code");
+    await tick();
+    await flush();
+    expect(opened).not.toHaveBeenCalled();
+  });
+
+  it("a tick with nothing pressed only ticks", async () => {
+    await open();
+    const opened = vi.fn();
+    vi.stubGlobal("open", opened);
+    await tick();
+    await flush();
+    expect(opened).not.toHaveBeenCalled();
+  });
+
+  it("offers the password before the server has said which ways there are", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise(() => {})),
+    );
+    await act(async () =>
+      root.render(<AccountAuth onAuthenticated={vi.fn()} />),
+    );
+    expect(host.textContent).not.toContain("Continue with");
+    await click("Use my existing password");
+    expect(host.querySelector("#account-password")).not.toBeNull();
+  });
 });

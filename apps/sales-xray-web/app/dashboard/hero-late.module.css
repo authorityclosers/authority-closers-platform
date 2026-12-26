@@ -19,11 +19,12 @@
 .flat {
   position: absolute;
   inset: 0;
-  transition: opacity 180ms linear;
 }
 
+/* It goes once the 3D is over it, and is back at once when that goes. */
 .late[data-live] .flat {
   opacity: 0;
+  transition: opacity 120ms linear 180ms;
 }
 
 .block {

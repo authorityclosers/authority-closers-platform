@@ -16,6 +16,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
+from urllib.parse import quote
 from uuid import UUID, uuid5
 
 from sqlalchemy import and_, func, or_, select
@@ -56,6 +57,7 @@ _POLICY: Final[dict[str, str]] = {
 CHOICES: Final[frozenset[str]] = frozenset(_POLICY.values())
 _PAYMENT: Final[frozenset[int]] = frozenset({131042})
 _NOT_ON_WHATSAPP: Final[frozenset[int]] = frozenset({131026, 131021})
+_TEST_MODE: Final[frozenset[int]] = frozenset({131030})
 _LIMITED: Final[frozenset[int]] = frozenset({131048, 131049, 131056, 131064, 130429, 130472, 80007})
 _TEMPLATE: Final[frozenset[int]] = frozenset({132000, 132001, 132007, 132012, 132015, 132016})
 
@@ -71,6 +73,42 @@ _USELESS: Final[frozenset[int]] = (
 def useless(status: str, error_code: str | None) -> bool:
     """A failed message that nobody should be offered to send again as it is."""
     return status == "failed" and _code(error_code) in _USELESS
+
+
+# What to do when one person can't be reached with a template: they write first, a call, the
+# company's payment at WhatsApp, or a number that has left its test mode.
+WAYS: Final[dict[int, str]] = {
+    **{int(code): "write_first" for code in inbox.OFFERS_HELD},
+    **dict.fromkeys(_NOT_ON_WHATSAPP, "call"),
+    **dict.fromkeys(_PAYMENT, "payment"),
+    **dict.fromkeys(_TEST_MODE, "test_mode"),
+}
+
+
+def way(
+    messages: Sequence[LeadWhatsAppMessage], to: str | None
+) -> tuple[str, LeadWhatsAppMessage] | None:
+    """The way on after the newest message didn't go, and that message; None when it did, when
+    they wrote since, when the lead has another number by now, or when sending it again is the
+    way."""
+    for message in reversed(messages):
+        if message.kind == "reaction" or (message.media or {}).get(inbox.RETRIED):
+            continue
+        if message.direction != "out" or message.status != "failed" or message.wa_id != to:
+            return None
+        found = WAYS.get(_code(message.error_code) or 0)
+        return (found, message) if found else None
+    return None
+
+
+def write_to(number: LeadWhatsAppNumber, business: str | None) -> tuple[str, str] | None:
+    """The link that opens a chat with this number, their first words ready in it, and those
+    words. They send them; nothing goes from here."""
+    digits = "".join(sign for sign in number.display_number or "" if sign.isdigit())
+    if not 8 <= len(digits) <= 15:
+        return None
+    words = f"Hi {business}, I'd like to know more." if business else "Hi, I'd like to know more."
+    return f"https://wa.me/{digits}?text={quote(words)}", words
 
 
 def _connection(code: int) -> bool:
@@ -702,4 +740,6 @@ __all__ = [
     "plain",
     "policy_key",
     "to_send",
+    "way",
+    "write_to",
 ]

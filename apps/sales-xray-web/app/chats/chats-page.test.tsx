@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { WorkspaceAccessValue } from "../workspace-access";
 import { ChatsRoute } from "./chats-page";
-import { resetChatsStore } from "./chats-store";
+import { lookBack, resetChatsStore } from "./chats-store";
 import { resetOutbox } from "./outbox";
 
 vi.mock("next/navigation", () => ({
@@ -261,6 +261,60 @@ it("opens a chat with day lines, bubbles and ticks, and sends a reply", async ()
   });
   expect(chat.textContent).toContain("We can visit on Saturday.");
   expect(box.value).toBe("");
+});
+
+it("says when there are no older chats, and when they didn't load", async () => {
+  await act(async () => root.render(<ChatsRoute />));
+  await settle();
+  const button = () =>
+    host.querySelector<HTMLButtonElement>(
+      '[data-sx-feature="chats_list_older"]',
+    );
+  const press = async () => {
+    await act(async () => button()!.click());
+    await settle();
+    await settle();
+  };
+  const answers = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async () => json({}, 503));
+  await press();
+  expect(host.textContent).toContain("Older chats didn't load");
+  expect(button()?.textContent).toBe("Try again");
+
+  vi.mocked(fetch).mockImplementation(answers);
+  await press();
+  // Both steps back, 90 days and a year, in the one press.
+  expect(calls.map((call) => call.url)).toEqual(
+    expect.arrayContaining([
+      expect.stringContaining("days=90"),
+      expect.stringContaining("days=365"),
+    ]),
+  );
+  expect(host.textContent).toContain("No older chats in the last year");
+  expect(host.textContent).not.toContain("didn't load");
+  expect(button()).toBeNull();
+});
+
+it("looks further back until a chat that shows, not one that doesn't", async () => {
+  const answers = vi.mocked(fetch).getMockImplementation()!;
+  let more = 0;
+  vi.mocked(fetch).mockImplementation(async (...asked) => {
+    const answer = await answers(...asked);
+    if (!String(asked[0]).endsWith("/social/inbox")) return answer;
+    const rows = (await answer.json()) as Record<string, unknown>[];
+    more += 1;
+    return json([
+      ...rows,
+      ...Array.from({ length: more }, (_, at) => ({
+        ...rows[0],
+        leadId: `older-${at}`,
+      })),
+    ]);
+  });
+  // Each step brings one more chat, and none of them is on screen.
+  expect(await lookBack(() => 0)).toBe("none");
+  resetChatsStore();
+  expect(await lookBack()).toBe("more");
 });
 
 it("opens the chat a link asks for behind an older one, and Back shows the list", async () => {

@@ -418,6 +418,10 @@ a.nextName:active::after,
   -webkit-tap-highlight-color: transparent;
 }
 
+.tonal + .tonal {
+  margin-top: 8px;
+}
+
 /* Waiting: bars in the name's, the reason's and the Call's own places. */
 .nextName[data-wait],
 .nextWhy[data-wait],
@@ -588,6 +592,12 @@ a.nextName:active::after,
   color: var(--sx-muted);
   font-size: var(--sx-text-sm);
   line-height: var(--sx-leading-20);
+}
+
+/* Try again takes a finger, and its line keeps its height. */
+.listQuiet .retry {
+  min-height: 44px;
+  margin-block: -12px;
 }
 
 /* The owner's Team Home keeps Today's performance as Dipak drew it. */

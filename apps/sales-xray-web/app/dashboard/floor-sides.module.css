@@ -184,3 +184,24 @@
     }
   }
 }
+
+/* Leads: the word, and how many leads are there under it. */
+.counted {
+  display: grid;
+  justify-items: center;
+  min-width: 0;
+  line-height: var(--sx-leading-16);
+}
+
+[data-counted] .option svg {
+  display: none;
+}
+
+/* A computer has room for both on one line. */
+@container (min-width: 22em) {
+  .counted {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+  }
+}

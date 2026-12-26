@@ -4,7 +4,11 @@ import { useState, useSyncExternalStore } from "react";
 import { PageHeader, Segmented } from "../../ui/kit";
 import { CallCoachingStory } from "../../coaching/call-coaching";
 import { parseCoaching } from "../../coaching/coaching-client";
-import { CoachingStory } from "../../coaching/coaching-page";
+import {
+  CoachingResultBody,
+  CoachingStory,
+} from "../../coaching/coaching-page";
+import { PAGE } from "../../coaching/coaching-copy";
 import { parseCallCoaching } from "../../coaching/coaching-read";
 import {
   CoachingSharingRead,
@@ -134,6 +138,8 @@ export function CoachingFixture() {
     data === "review" && query.get("example") === "sharing-retry";
   const feedbackSave =
     data === "review" && query.get("example") === "feedback-save";
+  // A call whose coaching isn't made yet: calm, with one way on.
+  const notYet = data === "review" && query.get("example") === "not-yet";
   const set = data === "sandbox" ? acSandbox : sandbox;
   // An opt-in, dev-only reproduction of the retained long-quote lesson.
   const callPayload =
@@ -240,7 +246,13 @@ export function CoachingFixture() {
               </>
             }
           />
-          {view === "call" && call ? (
+          {view === "call" && notYet ? (
+            <CoachingResultBody
+              result={{ data: null, error: PAGE.notYet, notYet: true }}
+              callId={callPayload.submission_id}
+              retry={() => {}}
+            />
+          ) : view === "call" && call ? (
             <CallCoachingStory coaching={call} />
           ) : null}
           {view === "me" ? (

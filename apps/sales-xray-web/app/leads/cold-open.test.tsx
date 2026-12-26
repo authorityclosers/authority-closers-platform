@@ -177,7 +177,7 @@ async function open({
     ),
   );
   const started = Date.now();
-  while (!rowShown() && Date.now() - started < 8000)
+  while (!rowShown() && Date.now() - started < 12_000)
     await act(() => new Promise((done) => setTimeout(done, 25)));
   return { shownAfter: Date.now() - started, rowAt: Date.now(), act };
 }
@@ -273,7 +273,7 @@ it.each([20, 400])(
   30_000,
 );
 
-it("waits for sides that never answer only briefly, and never for the stages, the team or the pipelines", async () => {
+it("without the sides' numbers draws no guess, then both sides, and never waits for the stages, the team or the pipelines", async () => {
   const { shownAfter } = await open({
     delay: 20,
     hold: [
@@ -284,7 +284,10 @@ it("waits for sides that never answer only briefly, and never for the stages, th
     ],
   });
   expect(rowShown()).toBe(true);
-  // The short wait (LEADS_SIDES_WAIT_MS, 0.8 s), not the old 3 s.
-  expect(shownAfter).toBeGreaterThanOrEqual(600);
-  expect(shownAfter).toBeLessThan(2000);
+  // Which side this person's Leads opens on is not known (26 Dec 2026): the
+  // outline, then both sides together, never one side by the network's speed.
+  expect(shownAfter).toBeGreaterThanOrEqual(7500);
+  expect(reads.map((read) => read.path)).toContain(
+    "/v1/lead-desk/leads?scope=team&view=to_call",
+  );
 }, 30_000);

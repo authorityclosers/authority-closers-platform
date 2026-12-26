@@ -303,6 +303,8 @@ it.each(["/prospects", `/prospects/${prospectId}`])(
   "does not read prospects on signed-out %s",
   async (route) => {
     pathname = route;
+    // Not known to be signed out: the session is the first thing asked.
+    localStorage.removeItem("sx.door");
     fetchMock.mockResolvedValueOnce(json({}, 401));
     await mount(
       route === "/prospects" ? (
@@ -311,7 +313,10 @@ it.each(["/prospects", `/prospects/${prospectId}`])(
         await ProspectDetailPage({ params: Promise.resolve({ prospectId }) })
       ),
     );
-    expect(paths()).toEqual(["/v1/me/workspaces"]);
+    // The sign-in page asks which ways there are; the prospects stay unread.
+    expect(
+      paths().filter((path) => !String(path).startsWith("/v1/auth/")),
+    ).toEqual(["/v1/me/workspaces"]);
   },
 );
 it.each([

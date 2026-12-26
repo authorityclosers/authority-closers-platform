@@ -639,13 +639,19 @@ def _exercise_browser(backend: StandaloneBackend, evidence: Path) -> None:
 
         page.on("response", record)
         try:
+            # Signed out, the app is one sign-in page (26 Dec 2026). A call may
+            # still be chosen first, at its own address.
+            page.goto(backend.origin, wait_until="networkidle")
+            expect(
+                page.get_by_role("heading", name="Sign in or create your account", exact=True)
+            ).to_be_visible()
             with page.expect_response(
                 lambda response: (
                     urlsplit(response.url).path == "/v1/conversation/acquisition/entry"
                     and response.status == 200
                 )
             ) as entry_response:
-                page.goto(backend.origin, wait_until="networkidle")
+                page.goto(f"{backend.origin}/analysis/new/", wait_until="networkidle")
             entry = entry_response.value.json()
             assert entry == {
                 "enabled": False,
@@ -1035,7 +1041,11 @@ def _exercise_browser(backend: StandaloneBackend, evidence: Path) -> None:
             )
             with _navigation_window(page, navigation_windows):
                 page.reload(wait_until="networkidle")
-                expect(page.get_by_role("link", name="Sign in with AC")).to_be_visible()
+                expect(
+                    page.get_by_role("heading", name="Sign in or create your account", exact=True)
+                    .or_(page.get_by_role("link", name="Sign in with AC"))
+                    .first
+                ).to_be_visible()
             expect(page.locator(".recording-history-item")).to_have_count(0)
             assert not any(
                 item["path"] == "/v1/conversation/recordings" for item in network[before_logout:]

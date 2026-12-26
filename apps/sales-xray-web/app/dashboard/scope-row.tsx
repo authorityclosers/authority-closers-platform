@@ -41,6 +41,15 @@ export function todayLine(now: Date): string {
   return `${part.weekday}, ${part.day} ${part.month}`;
 }
 
+/** "Saturday, 26 December 2026", put together here: with or without the comma
+ *  is each system's own way, and the server's need not be the phone's. */
+export function fullDay(day: Date): string {
+  const part = Object.fromEntries(
+    FULL.formatToParts(day).map((piece) => [piece.type, piece.value]),
+  );
+  return `${part.weekday}, ${part.day} ${part.month} ${part.year}`;
+}
+
 function everyMinute(onChange: () => void) {
   const timer = window.setInterval(onChange, 60_000);
   return () => window.clearInterval(timer);
@@ -138,7 +147,7 @@ export function ScopeRow({
         aria-label={
           undated
             ? "Pick a day"
-            : `${chosen ? "Showing" : "Today,"} ${FULL.format(date)}. Pick a day`
+            : `${chosen ? "Showing" : "Today,"} ${fullDay(date)}. Pick a day`
         }
         onClick={() => setPicking(true)}
       >

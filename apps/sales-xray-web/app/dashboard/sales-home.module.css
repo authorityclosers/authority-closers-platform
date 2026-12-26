@@ -781,8 +781,8 @@
 /* Go deeper: three quiet tiles in a row, an icon and a name each (owner,
    live bench, 11 Dec 2026: the bigger tiles looked cluttered). */
 .wayTiles {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   margin: 0;
   padding: 0;
@@ -928,11 +928,19 @@
 
 /* A name keeps inside its own tile at large text (22 Dec 2026). */
 .wayTiles > li {
-  min-width: 0;
-  container-type: inline-size;
+  display: grid;
+  flex: 1 1 0;
+  /* Never narrower than its longest word: "Performance" ran out of its tile.
+     At large text the last tile takes a second row. */
+  min-width: min-content;
 }
 
 @media (max-width: 899.98px) {
+  /* Not on a computer: a container has no width of its own to give its tile. */
+  .wayTiles > li {
+    container-type: inline-size;
+  }
+
   .wayTile strong {
     font-size: min(var(--sx-text-xs), 13cqi);
   }

@@ -1707,7 +1707,8 @@ function CallsLibraryContent({
           </p>
         </div>
         <div className={styles.headerTools}>
-          {reportsFirst && phoneShown ? (
+          {/* With no reports, your calls are in view already. */}
+          {reportsFirst && phoneShown && submissions.length > 0 ? (
             <button
               type="button"
               className={styles.tool}

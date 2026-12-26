@@ -1,0 +1,766 @@
+/* The one signed-out page: the mark, one line, the ways in. */
+.door.door {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 100dvh;
+  overflow: clip;
+  background: var(--lx-paper);
+  color: var(--sx-ink);
+  font-family: var(--lx-font-ui);
+  isolation: isolate;
+}
+.door * {
+  box-sizing: border-box;
+}
+.door button,
+.door input {
+  font: inherit;
+}
+.door button {
+  cursor: pointer;
+}
+.door button:disabled {
+  cursor: default;
+}
+.door [hidden] {
+  display: none;
+}
+.door :focus-visible {
+  outline: 2px solid var(--sx-accent);
+  outline-offset: 3px;
+}
+/* A quiet light above the mark. */
+.door::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: 460px;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      100% 78% at 24% -14%,
+      color-mix(in oklab, var(--sx-tone-good) 15%, transparent),
+      transparent 100%
+    ),
+    radial-gradient(
+      100% 70% at 96% -16%,
+      color-mix(in oklab, var(--sx-tone-info) 13%, transparent),
+      transparent 100%
+    );
+}
+
+/* ---------- The pane ---------- */
+.pane {
+  display: grid;
+  grid-template-rows: minmax(min-content, 1fr) auto minmax(20px, 0.22fr) auto;
+  width: min(100%, 440px);
+  margin-inline: auto;
+  padding: max(20px, env(safe-area-inset-top)) 20px
+    max(14px, env(safe-area-inset-bottom));
+}
+.head {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.back {
+  position: absolute;
+  top: 0;
+  left: -8px;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-block: auto;
+  padding-block: 28px 24px;
+  --brand-mark-size: 40px;
+  zoom: 1.3;
+}
+.head h1 {
+  max-width: 100%;
+  margin: 0;
+  color: var(--sx-ink);
+  font: var(--sx-text-title);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.lead {
+  margin: 8px 0 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  text-wrap: pretty;
+}
+.lead strong {
+  color: var(--sx-ink);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- The ways in ---------- */
+.ways {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  /* The other steps are shorter: the title keeps its place. */
+  min-height: 366px;
+  margin-top: 24px;
+}
+.way,
+.ghost {
+  display: flex;
+  width: 100%;
+  min-height: 54px;
+  align-items: center;
+  border: 0;
+  border-radius: 18px;
+  background: var(--sx-surface);
+  box-shadow:
+    inset 0 0 0 1px var(--sx-line),
+    0 6px 18px -12px color-mix(in oklab, var(--sx-ink) 34%, transparent);
+  color: var(--sx-ink);
+}
+.way {
+  gap: 14px;
+  padding: 8px 14px 8px 20px;
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+  line-height: var(--sx-leading-24);
+  text-align: start;
+  transition:
+    transform var(--sx-dur-instant) var(--sx-ease-out),
+    background-color var(--sx-dur-fast) var(--sx-ease-out);
+}
+.way > svg {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+.way > span:first-of-type {
+  flex: 1;
+  min-width: 0;
+}
+.way:active:not(:disabled) {
+  transform: scale(0.985);
+}
+.way:disabled {
+  opacity: 0.55;
+}
+/* The first way: ink on paper, so every provider's own mark reads on it. */
+.way[data-first],
+.ghost:first-child {
+  min-height: 58px;
+  background: var(--sx-ink);
+  box-shadow: 0 14px 28px -16px
+    color-mix(in oklab, var(--sx-ink) 70%, transparent);
+  color: var(--lx-paper);
+}
+:global(html[data-theme="dark"]) .way:not([data-first]),
+:global(html[data-theme="dark"]) .ghost:not(:first-child) {
+  background: color-mix(in oklab, white 21%, black);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, white 11%, transparent),
+    inset 0 1px 0 color-mix(in oklab, white 7%, transparent);
+}
+@media (hover: hover) {
+  .way:hover:not(:disabled):not([data-first]) {
+    background: var(--sx-sunken);
+  }
+  :global(html[data-theme="dark"]) .way:hover:not(:disabled):not([data-first]) {
+    background: color-mix(in oklab, white 27%, black);
+  }
+}
+.lastUsed {
+  flex: none;
+  padding: 4px 10px;
+  border-radius: var(--sx-radius-pill);
+  background: color-mix(in oklab, currentColor 13%, transparent);
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+  line-height: var(--sx-leading-16);
+  white-space: nowrap;
+}
+.real {
+  display: contents;
+}
+.real > * {
+  animation: ways-in var(--sx-dur-base) var(--sx-ease-out);
+}
+@keyframes ways-in {
+  from {
+    opacity: 0.35;
+  }
+}
+
+/* ---------- Before the answer ---------- */
+.ghosts {
+  display: contents;
+}
+.ghost {
+  opacity: 0.6;
+}
+.ghostPassword {
+  height: 44px;
+}
+.ghostConsent {
+  height: 56px;
+}
+:global(html[data-sx-few-ways]) .ghost:nth-child(n + 3) {
+  display: none;
+}
+.cover {
+  display: none;
+}
+:global(html[data-sx-door]) .cover {
+  position: fixed;
+  z-index: 300;
+  inset: 0;
+  display: block;
+  overflow: auto;
+  background: var(--lx-paper);
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- Quiet words that can be pressed ---------- */
+.quiet {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: transparent;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+  text-decoration: none;
+}
+.quiet > svg {
+  flex: none;
+  color: var(--sx-accent);
+}
+.quiet[data-busy]:disabled {
+  color: var(--sx-muted);
+}
+@media (hover: hover) {
+  .quiet:hover:not(:disabled) {
+    background: var(--sx-fill-soft);
+  }
+}
+
+/* ---------- Consent ---------- */
+.consent {
+  position: relative;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  min-height: 56px;
+  padding: 6px 8px;
+  border-radius: 14px;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+  cursor: pointer;
+  transition: box-shadow var(--sx-dur-fast) var(--sx-ease-out);
+}
+.consent[data-nudge] {
+  background: color-mix(in oklab, var(--sx-tone-calls) 10%, transparent);
+  box-shadow: 0 0 0 2px var(--sx-tone-calls);
+  color: var(--sx-ink);
+}
+/* As big as the box people see, so its middle is never on a link. The label
+   around it makes the whole row tick. */
+.consent input {
+  position: absolute;
+  z-index: 1;
+  top: 7px;
+  left: 8px;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.consent a {
+  position: relative;
+  z-index: 1;
+  color: var(--sx-ink);
+  font-weight: 700;
+  text-underline-offset: 2px;
+}
+.check {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  place-items: center;
+  border-radius: 7px;
+  background: var(--sx-surface);
+  box-shadow: inset 0 0 0 1.5px var(--sx-muted);
+  color: var(--sx-accent-ink);
+}
+:global(html[data-theme="dark"]) .check {
+  background: transparent;
+}
+.check svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+}
+.consent[data-checked] .check {
+  background: var(--sx-accent);
+  box-shadow: none;
+}
+.consent[data-checked] .check svg {
+  opacity: 1;
+}
+.consent input:focus-visible + .check {
+  outline: 2px solid var(--sx-accent);
+  outline-offset: 3px;
+}
+.nudge {
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  text-align: center;
+}
+
+/* ---------- Forms ---------- */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.form > label {
+  margin-bottom: -4px;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+}
+.field {
+  display: flex;
+  min-height: 54px;
+  align-items: center;
+  gap: 12px;
+  padding: 0 8px 0 18px;
+  border-radius: 18px;
+  background: var(--sx-surface);
+  box-shadow: inset 0 0 0 1px var(--sx-line-strong);
+  color: var(--sx-muted);
+}
+.field:focus-within {
+  box-shadow: inset 0 0 0 2px var(--sx-accent);
+}
+.field > svg {
+  flex: none;
+}
+.field input {
+  flex: 1;
+  min-width: 0;
+  height: 54px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--sx-ink);
+  font-size: max(var(--sx-text-md), 16px);
+  line-height: var(--sx-leading-24);
+}
+.field input:focus-visible {
+  outline: none;
+}
+.field input::placeholder {
+  color: var(--sx-muted);
+  opacity: 1;
+}
+.reveal {
+  display: grid;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--sx-muted);
+}
+.code {
+  width: 100%;
+  min-height: 62px;
+  padding: 0 0 0 0.42em;
+  border: 0;
+  border-radius: 18px;
+  background: var(--sx-surface);
+  box-shadow: inset 0 0 0 1px var(--sx-line-strong);
+  color: var(--sx-ink);
+  letter-spacing: 0.42em;
+  text-align: center;
+}
+.door .code {
+  font: var(--sx-text-title);
+}
+.code:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--sx-accent);
+}
+:global(html[data-theme="dark"]) .field,
+:global(html[data-theme="dark"]) .code {
+  background: color-mix(in oklab, white 19%, black);
+}
+.hint {
+  margin: 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+  text-align: center;
+  text-wrap: balance;
+}
+.primary {
+  display: flex;
+  width: 100%;
+  min-height: 56px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 8px 18px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--sx-accent);
+  box-shadow: 0 14px 28px -16px var(--sx-accent);
+  color: var(--sx-accent-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-24);
+  transition: transform var(--sx-dur-instant) var(--sx-ease-out);
+}
+.primary:active:not(:disabled) {
+  transform: scale(0.985);
+}
+.primary:disabled {
+  opacity: 0.6;
+}
+.spin {
+  animation: spin 900ms linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.asides {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 6px;
+}
+.asides p {
+  margin: 0;
+  padding: 4px 8px;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+  text-align: center;
+}
+
+/* ---------- What the page has to say ---------- */
+/* It floats over the mark: the title and what was typed into stay in place. */
+.error {
+  position: absolute;
+  z-index: 2;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 6px 6px 16px;
+  border-radius: 16px;
+  background: color-mix(in oklab, var(--sx-bad) 11%, var(--sx-surface));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--sx-bad) 34%, transparent),
+    0 18px 36px -20px color-mix(in oklab, var(--sx-ink) 60%, transparent);
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 500;
+  line-height: var(--sx-leading-20);
+  text-align: start;
+  overflow-wrap: anywhere;
+  animation: said var(--sx-dur-base) var(--sx-ease-out);
+}
+.error:focus {
+  outline: none;
+}
+.error > span {
+  flex: 1;
+  min-width: 0;
+  padding-block: 4px;
+}
+.errorClose {
+  display: grid;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--sx-muted);
+}
+.errorRetry {
+  display: block;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--sx-ink);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@keyframes said {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+.said {
+  display: flex;
+  min-height: 56px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  text-align: center;
+}
+.said p {
+  margin: 0;
+}
+.confirmed {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  padding-top: 26px;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+.confirmed > span {
+  display: grid;
+  width: 64px;
+  height: 64px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--sx-accent);
+  color: var(--sx-accent-ink);
+}
+
+/* ---------- A call waiting on this device ---------- */
+.file {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: var(--sx-fill-soft);
+}
+.file > svg {
+  flex: none;
+  color: var(--sx-accent);
+}
+.file > span {
+  display: grid;
+  min-width: 0;
+}
+.file strong {
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+.file small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+}
+
+/* ---------- Policies ---------- */
+.policies {
+  grid-row: 4;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-evenly;
+}
+.policies a {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  padding: 0 3px;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+  text-decoration: none;
+}
+@media (hover: hover) {
+  .policies a:hover {
+    color: var(--sx-ink);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+/* Room for the opened e-mail field: the title and the ways stay where they
+   are from the first paint on. */
+@media (min-height: 800px) {
+  .ways[data-roomy] {
+    min-height: 489px;
+  }
+}
+
+/* ---------- Small phones ---------- */
+@media (max-height: 700px) and (max-width: 699px) {
+  .brand {
+    padding-block: 10px 12px;
+    zoom: 1.15;
+  }
+  .ways {
+    gap: 8px;
+    margin-top: 16px;
+  }
+  .way,
+  .ghost,
+  .way[data-first],
+  .ghost:first-child {
+    min-height: 50px;
+  }
+}
+
+/* ---------- Tablet and computer ---------- */
+.picture {
+  display: none;
+}
+@media (min-width: 700px) {
+  .pane {
+    grid-template-rows: minmax(min-content, 1fr) auto minmax(20px, 0.4fr) auto;
+  }
+  .brand {
+    margin-block: auto 0;
+    padding-block: 28px 26px;
+  }
+}
+@media (min-width: 1000px) and (max-height: 799px) {
+  .brand {
+    padding-block: 8px 18px;
+  }
+  .ways {
+    margin-top: 18px;
+  }
+}
+@media (min-width: 1000px) {
+  .door.door {
+    grid-template-columns: minmax(440px, 1fr) minmax(0, 1.12fr);
+    padding: 14px;
+  }
+  .picture {
+    position: relative;
+    display: grid;
+    min-height: 0;
+    place-items: center;
+    overflow: clip;
+    border-radius: 32px;
+    background:
+      radial-gradient(
+        62% 56% at 22% 84%,
+        color-mix(in oklab, var(--sx-tone-good) 30%, transparent),
+        transparent 72%
+      ),
+      radial-gradient(
+        58% 52% at 86% 12%,
+        color-mix(in oklab, var(--sx-tone-info) 24%, transparent),
+        transparent 72%
+      ),
+      color-mix(in oklab, var(--sx-tone-good) 7%, var(--sx-surface));
+    box-shadow: inset 0 0 0 1px var(--sx-line);
+  }
+  :global(html[data-theme="dark"]) .picture {
+    background:
+      radial-gradient(
+        62% 56% at 22% 84%,
+        color-mix(in oklab, var(--sx-tone-good) 26%, transparent),
+        transparent 72%
+      ),
+      radial-gradient(
+        58% 52% at 86% 12%,
+        color-mix(in oklab, var(--sx-tone-info) 22%, transparent),
+        transparent 72%
+      ),
+      color-mix(in oklab, white 17%, black);
+  }
+  .phone {
+    height: min(80vh, 780px);
+    aspect-ratio: 390 / 844;
+    border-radius: 44px;
+    background: url("/door/home-light.webp") center / cover;
+    box-shadow:
+      0 0 0 1px color-mix(in oklab, var(--sx-ink) 14%, transparent),
+      0 0 0 9px var(--sx-surface),
+      0 0 0 10px color-mix(in oklab, var(--sx-ink) 14%, transparent),
+      0 48px 90px -36px color-mix(in oklab, var(--sx-ink) 55%, transparent);
+  }
+  :global(html[data-theme="dark"]) .phone {
+    background-image: url("/door/home-dark.webp");
+    box-shadow:
+      0 0 0 1px color-mix(in oklab, white 16%, transparent),
+      0 0 0 9px black,
+      0 0 0 10px color-mix(in oklab, white 20%, transparent),
+      0 48px 90px -30px black;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .way,
+  .primary {
+    transition: none;
+  }
+  .real > *,
+  .error {
+    animation: none;
+  }
+}
+/* Old WebViews know neither dvh nor color-mix(). */
+@supports not (height: 1dvh) {
+  .door.door {
+    min-height: 100vh;
+  }
+}

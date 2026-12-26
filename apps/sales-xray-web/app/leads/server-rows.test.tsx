@@ -100,6 +100,8 @@ const seed = (sides: ServerLeads["sides"]) =>
       page: { leads: [row(1), row(2)], total: 2, next_offset: null },
     },
     sides,
+    // The browser says where this person's Leads opens (opening-cookie.ts).
+    kept: { side: "inbound", view: "to_call" },
   }) as unknown as ServerLeads;
 
 const page = (initial: ServerLeads) => (

@@ -386,7 +386,7 @@ it("gives an owner both lead types first, then either one alone", async () => {
     ["unowned", "2", true],
   ]);
   expect(links()).toEqual([
-    "/leads?view=to_call&step=new",
+    "/leads?view=to_call&step=new&side=inbound",
     "/leads?view=all&step=open_leads&side=all",
     "/leads?tab=all&due=late&side=all",
     "/leads?tab=all&stage=open&who=unassigned&side=all",
@@ -455,10 +455,10 @@ it("gives an owner both lead types first, then either one alone", async () => {
     ["unowned", "2", true],
   ]);
   expect(links()).toEqual([
-    "/leads?view=to_call&step=new",
-    "/leads?view=all&step=open_leads",
-    "/leads?tab=all&due=late",
-    "/leads?tab=all&stage=open&who=unassigned",
+    "/leads?view=to_call&step=new&side=inbound",
+    "/leads?view=all&step=open_leads&side=inbound",
+    "/leads?tab=all&due=late&side=inbound",
+    "/leads?tab=all&stage=open&who=unassigned&side=inbound",
   ]);
 
   // Cold: Unworked, never mixed with Inbound.
@@ -1209,7 +1209,7 @@ it("counts the Follow-ups list its link opens, not the few follow-ups Home holds
     const panel = host.querySelector("#me-inbox-panel")!;
     expect(panel.textContent).toContain("Showing 1 of 9");
     expect(panel.querySelector("header a")?.getAttribute("href")).toBe(
-      "/leads?view=follow_ups&who=mine",
+      "/leads?view=follow_ups&who=mine&side=inbound",
     );
   } finally {
     desktopUi.calm = false;
@@ -1296,7 +1296,7 @@ it("opens each lead card's stage as the server found it by meaning", async () =>
       host.querySelector(`a[data-figure=${key}]`)?.getAttribute("href"),
     ),
   ).toEqual([
-    "/leads?view=to_call&step=enquiry",
+    "/leads?view=to_call&step=enquiry&side=inbound",
     "/leads?view=all&step=contacted&side=all",
   ]);
 });
@@ -1456,7 +1456,8 @@ it("switches an owner between Team and Me in one tap", async () => {
   expect(window.location.search).toBe("?view=mine");
   // The owner's own day is the seller's Home: Dipak's blocks (handoff, 31 Oct).
   expect(host.textContent).toContain("Next action");
-  expect(host.querySelector("a[data-card=tasks]")).not.toBeNull();
+  // Its tasks have no answer here: the tile stands, with a dash.
+  expect(host.querySelector("[data-card=tasks]")?.textContent).toContain("–");
   const back = Array.from(host.querySelectorAll("button")).find(
     (button) => button.textContent === "Team",
   )!;
@@ -1894,6 +1895,12 @@ it.each([true, false])(
         amount_not_set: 0,
         sellers: [],
         ...target,
+      },
+      "/v1/lead-desk/reports/visits*": {
+        period: "this_month",
+        new_leads: 5,
+        visits_done: 3,
+        bookings: 1,
       },
       "/v1/lead-desk/revenue/targets": {
         revision: 1,

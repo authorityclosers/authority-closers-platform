@@ -2,7 +2,7 @@
 import React from "react";
 import { act, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { describe, afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { keptAccess, rememberAccess, startAgainForTests } from "./last-access";
 import { StandaloneStudio } from "./standalone-studio";
@@ -254,10 +254,13 @@ it("asks a signed-in session for the current Terms, and a signed-out one nothing
   expect(container.querySelector('[data-testid="call-studio"]')).not.toBeNull();
 });
 
-it("passes through unauthenticated sessions and selected sessions without context activation", async () => {
+it("shows a signed-out session the sign-in page and a selected one its screen, without context activation", async () => {
   fetchMock.mockResolvedValueOnce(response({}, 401));
   await mount();
-  expect(container.querySelector('[data-testid="call-studio"]')).not.toBeNull();
+  expect(container.querySelector('[data-testid="call-studio"]')).toBeNull();
+  expect(
+    container.querySelector('[data-testid="inline-account-auth"]'),
+  ).not.toBeNull();
   expect(fetchMock).toHaveBeenCalledWith(
     "/v1/me/workspaces",
     expect.objectContaining({
@@ -334,7 +337,9 @@ it("does not announce a confirmed session while access is still pending", async 
   expect(container.textContent).not.toContain("Session found");
   pending.resolve(response({}, 401));
   await flush();
-  expect(container.querySelector('[data-testid="call-studio"]')).not.toBeNull();
+  expect(
+    container.querySelector('[data-testid="inline-account-auth"]'),
+  ).not.toBeNull();
 });
 
 it("draws the page's own skeleton while access is checked", async () => {
@@ -466,6 +471,8 @@ it("keeps the studio closed after a forbidden context selection", async () => {
 });
 
 it("retains the same selected File through sign-in refresh and workspace choice", async () => {
+  // Reached signed out, with the app still behind it.
+  pathname = "/analysis/sample";
   const createUrl = vi.fn(() => "blob:synthetic-selected-file");
   const revokeUrl = vi.fn();
   Object.defineProperty(URL, "createObjectURL", {
@@ -555,6 +562,8 @@ it("retains the same selected File through sign-in refresh and workspace choice"
 });
 
 it("requires account access before analysis and carries the original File through sign-in, profile, and workspace choice", async () => {
+  // Reached signed out, with the app still behind it.
+  pathname = "/analysis/sample";
   const revokeUrl = stubObjectUrls();
   const observed: {
     pending: ReturnType<typeof usePendingAnalysis>;
@@ -675,6 +684,8 @@ it("requires account access before analysis and carries the original File throug
 });
 
 it("opens the profile gate after direct sign-in from file selection", async () => {
+  // Reached signed out, with the app still behind it.
+  pathname = "/analysis/sample";
   stubObjectUrls();
   const observed: { pending: ReturnType<typeof usePendingAnalysis> } = {
     pending: null,
@@ -934,6 +945,68 @@ it("keeps the frame this tab confirmed when the check fails for a moment", async
   );
 });
 
+describe("the one signed-out page", () => {
+  const page = () => container.querySelector('[data-testid="call-studio"]');
+  const door = () =>
+    container.querySelector('[data-testid="inline-account-auth"]');
+
+  it.each([
+    "/",
+    "/dashboard/",
+    "/analysis/calls",
+    "/leads",
+    "/ask-dipak",
+    "/chats",
+    "/settings/team",
+    "/organisation/invites",
+  ])("stands alone at %s, and the address stays", async (route) => {
+    pathname = route;
+    fetchMock.mockResolvedValueOnce(response({}, 401));
+    await mount();
+    expect(door()).not.toBeNull();
+    expect(page()).toBeNull();
+    // No bar, no floating plus, no header: nothing of the app's frame.
+    expect(container.querySelector("nav, header, aside")).toBeNull();
+    expect(localStorage.getItem("sx.door")).toBe("out");
+  });
+
+  it.each(["/analysis/sample/", "/analysis/new"])(
+    "leaves %s open to everyone",
+    async (route) => {
+      pathname = route;
+      localStorage.setItem("sx.door", "out");
+      fetchMock.mockResolvedValueOnce(response({}, 401));
+      await mount();
+      expect(page()).not.toBeNull();
+      expect(door()).toBeNull();
+    },
+  );
+
+  it("is there before the server answers on a device that was signed out", async () => {
+    pathname = "/leads";
+    localStorage.setItem("sx.door", "out");
+    const check = deferred<Response>();
+    fetchMock.mockReturnValueOnce(check.promise);
+    await mount();
+    const first = door();
+    expect(first).not.toBeNull();
+    // The same page through the answer: what was typed is still there.
+    check.resolve(response({}, 401));
+    await flush();
+    expect(door()).toBe(first);
+  });
+
+  it("gives way at once when that device turns out to be signed in", async () => {
+    pathname = "/leads";
+    localStorage.setItem("sx.door", "out");
+    fetchMock.mockResolvedValueOnce(response(workspaceChoices(firstTenantId)));
+    await mount();
+    expect(door()).toBeNull();
+    expect(page()).not.toBeNull();
+    expect(localStorage.getItem("sx.door")).toBe("in");
+  });
+});
+
 /** Whose workspace each start of a screen was drawn for. */
 async function mountScreen(drawn: (string | null)[]) {
   function Screen() {
@@ -956,7 +1029,7 @@ async function mountScreen(drawn: (string | null)[]) {
 }
 
 // 22 Dec 2026: every start waited for the access check before it drew anything.
-it("opens at once on the workspace this device last confirmed, and starts afresh once signed out", async () => {
+it("opens at once on the workspace this device last confirmed, and leaves it for the sign-in page once signed out", async () => {
   pathname = "/dashboard";
   rememberAccess(workspaceChoices(firstTenantId));
   startAgainForTests();
@@ -967,7 +1040,11 @@ it("opens at once on the workspace this device last confirmed, and starts afresh
   expect(drawn).toEqual([firstTenantId]);
   check.resolve(response({}, 401));
   await flush();
-  expect(drawn).toEqual([firstTenantId, null]);
+  // Signed out, no screen starts at all: the sign-in page stands alone.
+  expect(drawn).toEqual([firstTenantId]);
+  expect(
+    container.querySelector('[data-testid="inline-account-auth"]'),
+  ).not.toBeNull();
   expect(keptAccess()).toBeNull();
 });
 

@@ -213,7 +213,7 @@ it("distinguishes a successful write from a failed readback and withholds stale 
   ).toBeNull();
 });
 it("keeps the report usable and offers a corner retry when the field service is missing", async () => {
-  fetcher.mockResolvedValue(new Response("", { status: 404 }));
+  fetcher.mockResolvedValue(new Response("", { status: 503 }));
   await render();
   expect(host.textContent).toContain("Key facts are unavailable");
   expect(host.textContent).toContain("Facts heard in this call");
@@ -276,4 +276,11 @@ it("withholds the previous workspace data as soon as account access is lost", as
   });
   expect(host.textContent).not.toContain("अदिती");
   expect(host.textContent).toContain("Sign in to save prospect facts");
+});
+
+it("a call nothing is saved for says so calmly, without a notice", async () => {
+  fetcher.mockImplementation(async () => new Response("{}", { status: 404 }));
+  await render();
+  expect(host.textContent).toContain("Nothing is saved for this call yet.");
+  expect(notices.notify).not.toHaveBeenCalled();
 });

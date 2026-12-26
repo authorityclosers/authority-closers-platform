@@ -1,0 +1,13 @@
+/* The number under a lead type's word: a line of its own in the same pill. */
+.count {
+  display: block;
+  color: inherit;
+  font-size: min(var(--sx-text-2xs), 5.4cqi);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: var(--sx-leading-16);
+}
+
+.aloud {
+  composes: srOnly from "../../../../packages/typescript/ui/src/kit/kit.module.css";
+}

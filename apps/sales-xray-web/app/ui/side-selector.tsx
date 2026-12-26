@@ -15,6 +15,7 @@ import { LogIn, Snowflake } from "lucide-react";
 import type { KeyboardEvent } from "react";
 
 import { trackControlChange } from "../telemetry-controls";
+import { SideCount } from "./side-count";
 import styles from "./side-selector.module.css";
 
 export type Side = "inbound" | "cold";
@@ -27,6 +28,7 @@ export const SIDES: readonly { key: Side; label: string }[] = [
 export function SideSelector({
   value,
   onChange,
+  counts,
   notes,
   label = "Lead type",
   tone = "side",
@@ -39,6 +41,8 @@ export function SideSelector({
   value: Side;
   "data-sx-feature"?: string;
   onChange: (side: Side) => void;
+  /** The leads on each, under its word (Leads); null while they are read. */
+  counts?: Readonly<Record<Side, number>> | null;
   /** A short line under it for the chosen side ("Fresh enquiries"); optional. */
   notes?: Partial<Record<Side, string>>;
   label?: string;
@@ -70,6 +74,7 @@ export function SideSelector({
         className={styles.selector}
         data-tone={tone}
         data-value={value}
+        data-counted={counts === undefined ? undefined : ""}
       >
         {SIDES.map((side) => {
           const chosen = side.key === value;
@@ -96,7 +101,12 @@ export function SideSelector({
                   <Icon size={16} strokeWidth={2.5} />
                 </span>
               ) : null}
-              {short ? (
+              {counts !== undefined ? (
+                <span className={styles.counted}>
+                  {side.label.replace(/ Leads$/, "")}
+                  <SideCount value={counts?.[side.key]} />
+                </span>
+              ) : short ? (
                 side.label.replace(/ Leads$/, "")
               ) : (
                 <span>

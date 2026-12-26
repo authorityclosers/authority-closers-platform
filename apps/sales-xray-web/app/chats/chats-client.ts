@@ -435,6 +435,9 @@ export type ChatDetail = {
   stopped?: boolean;
   /** Why nothing can go from here right now, in plain words. */
   held?: { key: string; words: string } | null;
+  /** WhatsApp didn't take the last message: the one way on. Missing on an
+   *  older API. */
+  way?: WaConversation["way"];
   fill?: WaConversation["fill"];
   quick?: WaConversation["quick"];
   /** What matters about them, in one line. */
@@ -569,6 +572,7 @@ export function fromWhatsApp(
     older: chat.older ?? (chat.messages ?? []).length >= 200,
     stopped: askedToStop(chat),
     held: heldBy(chat),
+    way: chat.way,
     fill: {
       name: chat.fill?.name ?? null,
       business:

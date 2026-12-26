@@ -1,3 +1,5 @@
+import { headers } from "next/headers";
+
 import { withDisplayNames } from "../display-name";
 import {
   SERVER_READ_BUDGET_MS,
@@ -7,7 +9,8 @@ import {
 } from "../server-reads";
 import type { Desk, LeadPage, SideNumbers } from "./leads-client";
 import type { ServerLeads } from "./leads-seed";
-import { listScope, OPENING_QUERY, OPENING_WORK } from "./opening";
+import { listScope, OPENING_WORK } from "./opening";
+import { openingFrom, type Opening } from "./opening-cookie";
 
 const DESK = "/v1/lead-desk";
 const NAMES = new Set(["name", "owner_name", "actor_name"]);
@@ -66,7 +69,19 @@ export async function serverLeads(
     tenant,
   ]);
   const scope = listScope(desk.me);
-  const path = `/v1/lead-desk/leads?scope=${scope}&${OPENING_QUERY}`;
+  // The side and view this person's Leads opens on, where the browser says
+  // them; an address that names either is a list of its own. Without them the
+  // opening list is read ahead, and the browser says whether it is theirs.
+  const own = openingFrom(await cookies(), `${person.person_id}:${tenant}`);
+  const side = params.side !== undefined ? "inbound" : own?.side;
+  const named = ["tab", "side", "view"].some((key) => params[key]);
+  const kept: Opening | null = side
+    ? { side, view: named || !own ? "to_call" : own.view }
+    : null;
+  const ask: Opening = kept ?? { side: "inbound", view: "to_call" };
+  const path = `/v1/lead-desk/leads?scope=${scope}${
+    ask.side === "all" ? "" : `&side=${ask.side}`
+  }&view=${ask.view}`;
   // The sides' numbers beside the list: the rows wait for them, so without
   // them the server drew only the page's outline (13 Dec 2026).
   const sidesPath = `/v1/lead-desk/sides?scope=${scope}`;
@@ -83,10 +98,21 @@ export async function serverLeads(
       answer?.status === 200 &&
       Array.isArray(page?.leads) &&
       typeof page.total === "number"
-        ? { scope, page: withDisplayNames(page, NAMES) }
+        ? { scope, page: withDisplayNames(page, NAMES), ask }
         : null,
+    kept,
+    linked: params.side !== undefined,
     sides: numbers ? { scope, numbers } : null,
   };
+}
+
+/** This request's cookies; none where there is no request (tests). */
+async function cookies(): Promise<string> {
+  try {
+    return (await headers()).get("cookie") ?? "";
+  } catch {
+    return "";
+  }
 }
 
 const counted = (value: unknown, keys: readonly string[]) =>

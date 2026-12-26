@@ -49,6 +49,8 @@ export type Outgoing = {
     language: string;
     values: string[];
     mediaId?: string;
+    /** Picked because nothing else could go (`sendWhatsApp`). */
+    closed?: boolean;
   };
   /** One of the workspace's own files. */
   savedId?: string;
@@ -535,10 +537,10 @@ function go(entry: Outgoing, signal: AbortSignal): Promise<ChatDetail | null> {
         sending,
       );
     if (entry.template) {
-      const { name, language, values, mediaId } = entry.template;
+      const { name, language, values, mediaId, closed } = entry.template;
       return sendOnWhatsApp(
         to,
-        { template: name, language, values, mediaId, numberId },
+        { template: name, language, values, mediaId, numberId, closed },
         sending,
       );
     }

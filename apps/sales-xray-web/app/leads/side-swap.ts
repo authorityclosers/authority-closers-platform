@@ -21,12 +21,14 @@ function firstWords(root: Element | null): string {
   return root?.querySelector(LIST)?.textContent?.slice(0, 240) ?? "";
 }
 
-export function useSideSwap(side: string) {
+/** null: no side is known yet; the first one is drawn, not swapped to. */
+export function useSideSwap(side: string | null) {
   const last = useRef(side);
   useEffect(() => {
-    if (last.current === side) return;
+    if (last.current === side || side === null) return;
     const from = last.current;
     last.current = side;
+    if (from === null) return;
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     const root = document.querySelector(ROOT);
     if (!root) return;

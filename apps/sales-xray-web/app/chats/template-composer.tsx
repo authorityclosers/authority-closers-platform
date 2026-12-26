@@ -283,6 +283,9 @@ export function TemplateBox({
       language: picked.language,
       values: values.map((value) => value.trim()),
       ...(file && picked.file ? { mediaId: file.id } : {}),
+      ...(!detail.windowOpen && detail.way !== undefined
+        ? { closed: true }
+        : {}),
     };
     const clear = () => {
       setTyped({});

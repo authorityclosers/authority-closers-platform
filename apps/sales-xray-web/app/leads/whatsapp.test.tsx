@@ -299,6 +299,26 @@ it("after 24 hours offers a template with their name in it, never the welcome", 
   });
 });
 
+it("says what to do when WhatsApp held the last one back, once", async () => {
+  current = chat({
+    windowOpen: false,
+    windowClosesAt: null,
+    templates: [],
+    way: {
+      key: "write_first",
+      messageId: "m1",
+      link: "https://wa.me/910000000000?text=Hi",
+      text: "Hi",
+      againAt: null,
+    },
+  });
+  await act(async () =>
+    root.render(<WhatsAppThread leadId="l1" name="Asha Patil" canSend />),
+  );
+  expect(host.textContent?.split("held this one back")).toHaveLength(2);
+  expect(host.textContent).toContain("Let them write first");
+  expect(host.querySelector('[aria-label="Send template"]')).toBeNull();
+});
 it("sends a message once when the answer got lost and it is tapped again", async () => {
   const closed = () =>
     chat({

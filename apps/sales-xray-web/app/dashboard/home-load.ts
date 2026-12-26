@@ -321,6 +321,19 @@ export function useOnline(): boolean {
   );
 }
 
+/** Whether a read is on its way, so Try again shows that it was pressed.
+ *  `key`: how its name begins. */
+export function useHomeReading(key: string): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () =>
+      [...health].some(
+        ([name, state]) => state === "pending" && name.startsWith(key),
+      ),
+    () => false,
+  );
+}
+
 /** A read's name in words, for the note when it is stuck. */
 function readName(key: string): string {
   if (key === "desk") return "Leads and tasks";

@@ -279,6 +279,14 @@ function Page({
   // Once it is there it stays: a later read changes figures, not the page.
   const [stands, setStands] = useState(false);
   if (read.settled && !stands) setStands(true);
+  // A new day in India: yesterday's figures are gone. The outline keeps the
+  // picture's place until today's are in.
+  else if (
+    stands &&
+    !read.settled &&
+    !Object.values(PICTURE).some((picture) => picture.has(data))
+  )
+    setStands(false);
 
   const there = stands
     ? (Object.keys(PICTURE) as HeroKey[]).filter((key) =>

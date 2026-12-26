@@ -11,6 +11,9 @@ import {
   validAuthFlow,
   type AuthCompletionResult,
 } from "../../account-auth-client";
+import { rememberDoor } from "../../door/door-mark";
+import { noteSignIn } from "../../telemetry";
+import { noteFreshSignIn, settleFreshSignIn } from "../../welcome/setup-state";
 
 export function AuthCompleteClient({
   flow,
@@ -54,7 +57,17 @@ export function AuthCompleteClient({
       .then(() => readCanonicalSession(request.signal))
       .then(
         () => {
-          if (!request.signal.aborted) keepSignInResult("success", provider);
+          if (request.signal.aborted) return;
+          rememberDoor("in");
+          // Only the sign-in page itself has a last step left to do. Any other
+          // address opens signed in, and Home may offer the first run.
+          if (/^\/login(?:[/?#]|$)/.test(returnTo)) {
+            keepSignInResult("success", provider);
+            return;
+          }
+          noteSignIn(provider);
+          noteFreshSignIn();
+          settleFreshSignIn(returnTo);
         },
         () => {
           if (!request.signal.aborted) keepSignInResult("failed", provider);

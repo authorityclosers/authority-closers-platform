@@ -31,6 +31,9 @@ const KEYS: ProfileKey[] = [
   "next_step",
 ];
 
+/** No prospect is kept for this call (404): nothing went wrong. */
+export class NoCallProspect extends Error {}
+
 /** Source-fenced server reads; no local storage, name matching or write-on-read. */
 export async function readCallProspect(
   callId: string,
@@ -42,6 +45,8 @@ export async function readCallProspect(
     cache: "no-store",
     signal,
   });
+  if (response.status === 404)
+    throw new NoCallProspect("Nothing is saved for this call yet.");
   if (!response.ok) throw new Error("Key facts are unavailable. Try again.");
   const page = await response.json();
   if (
@@ -106,8 +111,12 @@ export function ProspectReportFacts({
           dismissNotice("report-key-facts");
         }
       })
-      .catch(() => {
-        if (!controller.signal.aborted) {
+      .catch((reason: unknown) => {
+        if (controller.signal.aborted) return;
+        if (reason instanceof NoCallProspect) {
+          setLoaded({ scope, prospect: null, error: reason.message });
+          dismissNotice("report-key-facts");
+        } else {
           setLoaded({
             scope,
             prospect: null,

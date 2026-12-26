@@ -112,6 +112,28 @@ it("shows nothing where there is no lead desk", async () => {
   expect(host.textContent).toBe("");
 });
 
+it("says the changes didn't load, with Try again, not grey rows for ever", async () => {
+  let up = false;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      up
+        ? Response.json({ changes: [CHANGE] })
+        : new Response("{}", { status: 503 }),
+    ),
+  );
+  await act(async () => root.render(<AppChangesPanel />));
+  await settle();
+  expect(host.querySelector('[aria-busy="true"]')).toBeNull();
+  const card = host.querySelector("[data-didnt-load]");
+  expect(card?.textContent).toContain("Changes from AI apps didn't load");
+  up = true;
+  await act(async () => card!.querySelector("button")!.click());
+  await settle();
+  expect(host.querySelector("[data-didnt-load]")).toBeNull();
+  expect(host.textContent).toContain("Added a note · Fictional Lead");
+});
+
 it("lets an owner pause changes from apps, and hides the switch from others", async () => {
   const sent: unknown[] = [];
   vi.stubGlobal(
@@ -181,4 +203,23 @@ it("lets an owner pause changes from apps, and hides the switch from others", as
   await act(async () => root.render(<AiWritesPanel />));
   await settle();
   expect(host.textContent).toBe("");
+});
+
+it("shows that Try again was pressed when the read before it never answered", async () => {
+  vi.useFakeTimers();
+  try {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise<Response>(() => {})),
+    );
+    await act(async () => root.render(<AppChangesPanel />));
+    await act(async () => vi.advanceTimersByTime(8_000));
+    const again = host.querySelector<HTMLButtonElement>(
+      "[data-didnt-load] button",
+    )!;
+    await act(async () => again.click());
+    expect(host.querySelector("[data-didnt-load]")).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });

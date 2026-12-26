@@ -13,6 +13,7 @@ import {
   useUploadSession,
   type UploadSessionStore,
 } from "./hooks/upload-session";
+import { rememberDoor } from "./door/door-mark";
 import { useWorkspaceAccess } from "./workspace-access";
 import { clearLegacySpeakerProfiles } from "./speaker-profiles";
 import { forgetAccess } from "./last-access";
@@ -63,6 +64,8 @@ export async function requestSalesXrayLogout(
     if (response.status !== 204) throw new Error("logout_unconfirmed");
     rememberSubmission(null);
     rememberPendingUpload(null);
+    // The sign-in page stands from the first paint of what opens next.
+    rememberDoor("out");
     clearLegacySpeakerProfiles();
     // The leads kept on this device for a quick start (list-cache.ts).
     forgetLeadData();

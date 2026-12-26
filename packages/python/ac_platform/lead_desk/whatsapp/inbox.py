@@ -31,6 +31,7 @@ from uuid import UUID, uuid4, uuid5
 from sqlalchemy import (
     ColumnElement,
     and_,
+    delete,
     func,
     literal,
     or_,
@@ -105,6 +106,29 @@ AUTO_BLANKS: Final[int] = 2
 TOO_MANY_BLANKS: Final[str] = (
     "This message has more blanks than their name and your business. Pick another one."
 )
+
+
+# Automatic hellos. WhatsApp bills a template, and somebody who just wrote needs none: inside
+# their 24 hours only plain words go.
+HELLOS: Final[tuple[str, ...]] = ("first_reply", "drip")
+
+
+class WroteFirst(DeskError):
+    """They wrote before this hello left, so it stays here; nothing is kept of it."""
+
+    def __init__(self) -> None:
+        super().__init__(409, "They wrote to you first, so no template is needed.")
+
+
+# Meta's own limit on the offers one person gets, from all businesses together. It asks to wait
+# a day at least before another try; each refusal makes the wait longer.
+OFFERS_HELD: Final[tuple[str, ...]] = ("131049", "130472")
+OFFER_WAITS: Final[tuple[timedelta, ...]] = (
+    timedelta(days=1),
+    timedelta(days=3),
+    timedelta(days=7),
+)
+STILL_HELD: Final[str] = "WhatsApp still holds back offers to this person. Let them write first."
 
 
 # How many leads one pass greets, and how many it looks through to find them: people who may
@@ -417,6 +441,13 @@ async def _fixed_text_fits(db: AsyncSession, message: LeadWhatsAppMessage, now: 
     ) and not await gate.ai_has(
         db, message.lead_id, "whatsapp", message.id, message.body, message.created_at, now
     )
+
+
+async def _ai_answers(db: AsyncSession, tenant_id: UUID) -> bool:
+    """The AI answers this workspace's WhatsApp by itself, a plain hello too."""
+    from ac_platform.lead_desk.ai_replies import gate
+
+    return await gate.ai_on(db, tenant_id, "whatsapp")
 
 
 async def _first_reply_fits(db: AsyncSession, lead: Lead, now: datetime) -> bool:
@@ -1749,6 +1780,9 @@ async def send(
     own_file = upload is not None or at_meta is not None
     # Meta takes no line break and no row of spaces inside a part.
     values = [" ".join(str(value).split())[:1024] for value in values][:10]
+    hello = template is not None and auto in HELLOS
+    if hello and cloud.window_open(last_inbound, desk.now):
+        raise WroteFirst
     needed = 0
     shown: str | None
     filled: dict[str, Any] = {}
@@ -1806,6 +1840,10 @@ async def send(
                     409,
                     "They haven't agreed to WhatsApp yet. When they say yes, mark it on the lead.",
                 )
+            if chosen.category == "MARKETING":
+                until = await offers_wait(desk.db, lead)
+                if until is not None and until > desk.now:
+                    raise DeskError(409, STILL_HELD)
         shown, kind = (
             cloud.fill(cloud.template_text(chosen.components), values[:needed]),
             "template",
@@ -1883,6 +1921,9 @@ async def send(
     async def dispatch_guard() -> None:
         if no_room is not None:
             raise no_room
+        # Once more, right before it leaves: they may have written since.
+        if hello and cloud.window_open(await _last_inbound(desk.db, lead), desk.now):
+            raise WroteFirst
         await dispatch.guard(
             desk.db,
             tenant_id=desk.tenant_id,
@@ -1984,6 +2025,16 @@ async def send(
         message.error_code, message.error_title = _why(error)
         if message.error_code == OFFERS_OFF:
             await _record_no(desk.db, row, lead, STOPPED_OFFERS, now=desk.now, wa_id=wa)
+    except WroteFirst:
+        await desk.db.flush()
+        await desk.db.execute(
+            delete(LeadWhatsAppCampaignMessage).where(
+                LeadWhatsAppCampaignMessage.message_id == message.id
+            )
+        )
+        await desk.db.delete(message)
+        await desk.db.flush()
+        raise
     event = desk._event(
         lead,
         "message",
@@ -2082,6 +2133,18 @@ def template_values(pattern: str, shown: str) -> list[str] | None:
     return [match.group(f"v{n}") if n in names else "" for n in range(1, max(names, default=0) + 1)]
 
 
+async def still_closed(desk: LeadDesk, lead_id: UUID, since: datetime | None = None) -> None:
+    """A template meant for a closed chat stays here once they have written (after ``since``,
+    for one that failed before)."""
+    lead = await _lead(desk, lead_id)
+    wrote = await _last_inbound(desk.db, lead)
+    # WhatsApp gives their time in whole seconds.
+    if wrote is None or (since is not None and wrote < since.replace(microsecond=0)):
+        return
+    if cloud.window_open(wrote, desk.now):
+        raise DeskError(409, "They wrote to you. Answer in your own words: no template is needed.")
+
+
 async def send_again(
     desk: LeadDesk,
     cfg: cloud.WhatsAppConfig,
@@ -2114,6 +2177,8 @@ async def send_again(
         raise DeskError(409, "This message has gone out already.")
     if reach.useless(old.status, old.error_code):
         raise DeskError(409, reach.plain_words(old.error_code, old.error_title))
+    if old.template_name:
+        await still_closed(desk, lead_id, since=old.created_at)
     media_id: UUID | None = None
     at_meta: dict[str, Any] | None = None
     offer = things.again(kept, old.kind, old.body) if not old.template_name else None
@@ -2371,6 +2436,31 @@ async def _last_inbound(
         query = query.where(LeadWhatsAppMessage.number_id.in_(same))
     at: datetime | None = await db.scalar(query)
     return at
+
+
+async def offers_wait(db: AsyncSession, lead: Lead) -> datetime | None:
+    """From when another offer may be tried after WhatsApp held one back; None when it holds
+    none. What reached them since, or anything they wrote, ends it."""
+    since: datetime | None = None
+    held = 0
+    for direction, status, code, at in (
+        await db.execute(
+            select(
+                LeadWhatsAppMessage.direction,
+                LeadWhatsAppMessage.status,
+                LeadWhatsAppMessage.error_code,
+                func.coalesce(LeadWhatsAppMessage.status_at, LeadWhatsAppMessage.created_at),
+            )
+            .where(await lead_chat_filter(db, lead), LeadWhatsAppMessage.kind != "reaction")
+            .order_by(LeadWhatsAppMessage.created_at.desc())
+            .limit(50)
+        )
+    ).tuples():
+        if direction == "in" or status in ("delivered", "read"):
+            break
+        if status == "failed" and code in OFFERS_HELD:
+            since, held = since or at, held + 1
+    return None if since is None else since + OFFER_WAITS[min(held, len(OFFER_WAITS)) - 1]
 
 
 # ----- the inbox ----------------------------------------------------------------------------
@@ -3196,8 +3286,9 @@ async def first_replies(
 ) -> int:
     """An instant first reply to new ad leads who said yes to WhatsApp on their form, or
     to every new lead when a manager chose that (never one already in a WhatsApp chat, nor
-    one who said no to WhatsApp). With a file chosen, it goes in the template's header, or,
-    for a template without one, right after it while the chat is open (they wrote first).
+    one who said no to WhatsApp). Somebody who said yes on the form and wrote before this
+    ran gets no template: the same words as plain text, when neither the AI nor a person
+    answers them. A chosen file goes in the template's header, or with those words.
     ``save`` (the loop's commit) puts each message on record before it leaves and what came
     of it after, so a restart in between never sends a lead a second first reply."""
     from ac_platform.lead_desk.whatsapp import media as files
@@ -3281,6 +3372,16 @@ async def first_replies(
                 continue
             if not await _first_reply_fits(db, lead, now):
                 continue
+            values = auto_values(lead, business, chosen.components if chosen else None)
+            words: str | None = None
+            if not every and cloud.window_open(await _last_inbound(db, lead), now):
+                if (
+                    chosen is None
+                    or await _ai_answers(db, row.tenant_id)
+                    or not cloud.window_open(await _last_inbound(db, lead, row), now)
+                ):
+                    continue
+                words = cloud.template_words(chosen.components, values)
             desk = LeadDesk(
                 db,
                 Viewer(
@@ -3292,6 +3393,8 @@ async def first_replies(
                 now=now,
             )
             file_id = files.pick(rule.get("media_rules"), lead, rule.get("media_id"))
+            if words and file_id and chosen is not None and len(words) > CAPTION_LIMIT:
+                words = cloud.fill(cloud.template_text(chosen.components), values)
             tried += 1
             try:
                 message = await send(
@@ -3301,15 +3404,19 @@ async def first_replies(
                     lead.id,
                     command_id=uuid4(),
                     number_id=row.id,
-                    body=None,
-                    template=rule["template"],
-                    language=rule["language"],
-                    values=auto_values(lead, business, chosen.components if chosen else None),
+                    body=words,
+                    template=rule["template"] if words is None else None,
+                    language=rule["language"] if words is None else None,
+                    values=values if words is None else [],
                     auto="first_reply",
-                    media_id=file_id if header else None,
+                    media_id=file_id if header or words else None,
                     store=store,
                     before=_saved_first(save),
                 )
+            except WroteFirst:
+                if save is not None:
+                    await save()
+                continue
             except DeskError as error:
                 # A file archived since, or a template changed at Meta: never a loop.
                 log.warning("whatsapp first reply to %s not sent: %s", lead.id, error)
@@ -3317,33 +3424,6 @@ async def first_replies(
             sent += message.status == "sent"
             if save is not None:
                 await save()
-            if (
-                message.status == "sent"
-                and file_id is not None
-                and header is None
-                and cloud.window_open(await _last_inbound(db, lead), now)
-            ):
-                try:
-                    await send(
-                        desk,
-                        cfg,
-                        api,
-                        lead.id,
-                        command_id=uuid4(),
-                        number_id=row.id,
-                        body=None,
-                        template=None,
-                        language=None,
-                        values=[],
-                        auto="first_reply",
-                        media_id=file_id,
-                        store=store,
-                        before=_saved_first(save),
-                    )
-                except DeskError as error:
-                    log.warning("whatsapp first-reply file to %s not sent: %s", lead.id, error)
-                if save is not None:
-                    await save()
     return sent
 
 

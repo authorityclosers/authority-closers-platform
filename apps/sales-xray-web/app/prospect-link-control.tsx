@@ -59,6 +59,9 @@ type Page = {
   } | null;
 };
 
+/** The server keeps no prospect for this call (404): nothing went wrong. */
+class NothingYet extends Error {}
+
 async function request(
   submissionId: string,
   action: string,
@@ -80,6 +83,9 @@ async function request(
       body: body ? JSON.stringify(body) : undefined,
     },
   );
+  // Opening it: nothing is kept yet. A name being saved is another matter.
+  if (response.status === 404 && (!body || action === "detect"))
+    throw new NothingYet();
   if (!response.ok) {
     throw new Error(
       response.status === 409
@@ -241,6 +247,7 @@ function Control({
     reportLinked?.(linkedId);
   }, [reportLinked, linkedId]);
   const [error, setError] = useState<string | null>(null);
+  const [nothing, setNothing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [editedName, setName] = useState<string | null>(null);
   const [heard, setHeard] = useState<HeardName | null>(null);
@@ -276,10 +283,15 @@ function Control({
         if (!load.signal.aborted) {
           setPage(result);
           setError(null);
+          setNothing(false);
         }
       })
       .catch((err: unknown) => {
-        if (!load.signal.aborted)
+        if (load.signal.aborted) return;
+        if (err instanceof NothingYet) {
+          setError(null);
+          setNothing(true);
+        } else
           setError(
             err instanceof Error ? err.message : "Reload prospect links.",
           );
@@ -356,7 +368,13 @@ function Control({
           </button>
         </p>
       )}
-      {!page && !error && <p role="status">Loading prospect links…</p>}
+      {!page && !error && (
+        <p role="status">
+          {nothing
+            ? "Nothing is saved for this call yet."
+            : "Loading prospect links…"}
+        </p>
+      )}
       {page?.membership && (
         <p>
           {page.linked_prospect?.origin === "detected" &&

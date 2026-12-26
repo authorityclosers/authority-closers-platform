@@ -44,6 +44,9 @@ export const STATES = {
   sending: "Messages and a photo on their way",
   refused: "A message the server refused",
   failed: "Messages WhatsApp gave back, with the reason",
+  heldback: "WhatsApp held an offer back: they write first, or a call",
+  nowhatsapp: "The number isn't on WhatsApp",
+  nopayment: "WhatsApp needs a payment method",
   late: "Written an hour ago without a line: asks before it goes",
   offline: "No line",
   closed: "After 24 hours: one bar with the best template",
@@ -293,6 +296,23 @@ const TEMPLATES = [
   },
 ];
 
+/** A message WhatsApp didn't take, with the one way on. */
+const WAYS: Partial<Record<ChatState, { key: string; error: string }>> = {
+  heldback: {
+    key: "write_first",
+    error:
+      "WhatsApp limits how many offers one person gets from all businesses.",
+  },
+  nowhatsapp: {
+    key: "call",
+    error: "They aren't on WhatsApp with this number.",
+  },
+  nopayment: {
+    key: "payment",
+    error: "WhatsApp needs a working payment method from your business.",
+  },
+};
+
 const QUICK = [
   {
     key: "missed_call",
@@ -401,6 +421,22 @@ function messages(now: number, state: ChatState | null): Row[] {
         by: null,
       }),
     ];
+  if (state && WAYS[state])
+    return [
+      say(
+        "w1",
+        "out",
+        "Hi Asha, thank you for contacting Fictional Homes.",
+        2,
+        {
+          status: "failed",
+          kind: "template",
+          template: "lead_welcome",
+          error: WAYS[state].error,
+          again: false,
+        },
+      ),
+    ];
   if (state === "changed")
     return [
       ...talk.slice(0, 2),
@@ -466,7 +502,9 @@ function conversation(now: number, state: ChatState | null): Row {
     "unnamed",
     "stopped",
     "yes",
+    ...Object.keys(WAYS),
   ].includes(state ?? "");
+  const way = state ? WAYS[state] : undefined;
   const held =
     state === "disconnected"
       ? {
@@ -505,7 +543,20 @@ function conversation(now: number, state: ChatState | null): Row {
       ? null
       : new Date(now + 23 * HOUR * MINUTE).toISOString(),
     optedIn: state !== "yes" && state !== "stopped",
-    templates: state === "notemplate" ? [] : TEMPLATES,
+    templates: state === "notemplate" || way ? [] : TEMPLATES,
+    way: way
+      ? {
+          key: way.key,
+          messageId: "w1",
+          ...(way.key === "write_first"
+            ? {
+                link: "https://wa.me/910000000000?text=Hi%20Fictional%20Homes%2C%20I%27d%20like%20to%20know%20more.",
+                text: "Hi Fictional Homes, I'd like to know more.",
+                againAt: new Date(now + 23 * HOUR * MINUTE).toISOString(),
+              }
+            : {}),
+        }
+      : null,
     can: closed ? [] : ["files", "voice", "replies", "reactions"],
     older: state === "older",
     stopped: state === "stopped",

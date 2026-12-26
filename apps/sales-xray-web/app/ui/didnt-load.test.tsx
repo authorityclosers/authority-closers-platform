@@ -23,8 +23,14 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-function Probe({ loading }: { loading: boolean }) {
-  const late = useLoadDeadline(loading);
+function Probe({
+  loading,
+  attempt = 0,
+}: {
+  loading: boolean;
+  attempt?: number;
+}) {
+  const late = useLoadDeadline(loading, undefined, attempt);
   return <p>{late ? "late" : loading ? "loading" : "done"}</p>;
 }
 
@@ -38,6 +44,16 @@ it("counts a read still loading after 8 s as failed, and forgets it once it answ
   expect(host.textContent).toBe("late");
   await act(async () => root.render(<Probe loading={false} />));
   expect(host.textContent).toBe("done");
+});
+
+it("waits afresh when Try again is pressed while the first read still hangs", async () => {
+  await act(async () => root.render(<Probe loading />));
+  await act(async () => vi.advanceTimersByTime(LOAD_DEADLINE_MS));
+  expect(host.textContent).toBe("late");
+  await act(async () => root.render(<Probe loading attempt={1} />));
+  expect(host.textContent).toBe("loading");
+  await act(async () => vi.advanceTimersByTime(LOAD_DEADLINE_MS));
+  expect(host.textContent).toBe("late");
 });
 
 it("says what didn't load, once, with Try again", async () => {

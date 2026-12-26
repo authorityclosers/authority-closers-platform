@@ -41,7 +41,10 @@ function staysFlat(): boolean {
   if ((navigator.hardwareConcurrency ?? 8) <= 3) return true;
   try {
     const probe = document.createElement("canvas");
-    return !probe.getContext("webgl2") && !probe.getContext("webgl");
+    const gl = probe.getContext("webgl2") ?? probe.getContext("webgl");
+    // Given back at once: a phone holds only a few of these.
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    return !gl;
   } catch {
     return true;
   }
@@ -216,6 +219,7 @@ export default function FormatRing3D({
       const ringFaces = Array.from({ length: rounds }, () => faces).flat();
       if (cancelled) {
         renderer.dispose();
+        renderer.forceContextLoss();
         renderer.domElement.remove();
         return;
       }
@@ -373,6 +377,7 @@ export default function FormatRing3D({
         shadowPlane.dispose();
         shadowTexture.dispose();
         renderer.dispose();
+        renderer.forceContextLoss();
         canvas.remove();
         box.parentElement?.removeAttribute("data-ring3d");
       };
