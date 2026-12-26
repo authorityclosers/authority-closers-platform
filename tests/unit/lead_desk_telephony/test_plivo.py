@@ -310,6 +310,17 @@ def test_the_sign_in_never_follows_a_redirect() -> None:
             asyncio.run(mine.fetch_recording(url))
 
 
+def test_an_account_without_recordings_shows_its_lock_first() -> None:
+    made_up = MadeUpPlivo()
+    made_up.recordings_open = True
+    with pytest.raises(providers.TelephonyError) as refused:
+        asyncio.run(own(made_up).start_bridge(BRIDGE))
+    assert refused.value.code == "recordings_open" and made_up.placed == []
+    made_up.recordings_open = False
+    asyncio.run(own(made_up).start_bridge(BRIDGE))
+    assert len(made_up.placed) == 1 and made_up.media_auth == [None, None]
+
+
 def test_plivos_copy_goes_when_the_call_is_erased_here() -> None:
     made_up = MadeUpPlivo()
     made_up.ended(OWN, "call-1", first=95, second=70)

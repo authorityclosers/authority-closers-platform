@@ -243,6 +243,21 @@ def test_the_company_number_from_its_switch_to_a_lead_calling_back(
                 async with setup.sessions() as db:
                     mine = await ledger.read(db, tenant, call)
                     assert mine is not None and mine.other_leg == "call-1-b"
+
+                # ----- nobody picks up: the hangup alone names the call, and it ends -----
+                rung = await post(f"/leads/{lead_id}/calls/company", {"commandId": str(uuid4())})
+                assert rung.status_code == 200, rung.text
+                missed = UUID(rung.json()["id"])
+                made_up.ended(SUB, "call-0", first=0, second=None, recording=False)
+                hook = (
+                    f"{BASE}/telephony/plivo/status/{tenant}/{missed}/"
+                    f"{sign(SECRET, tenant, missed)}"
+                )
+                quiet = await asks(hook, {"CallUUID": "call-0", "Event": "Hangup"})
+                assert quiet.status_code == 200 and quiet.json() == {"call": "final"}, quiet.text
+                async with setup.sessions() as db:
+                    over = await ledger.read(db, tenant, missed)
+                    assert over is not None and over.sid == "call-0" and over.final
                     assert STORED in await pipeline.events(db, mine)
                 assert pipeline.path(tenant, call).read_bytes() == _wav_one_second_48k()
                 assert (await asks(answer, picked)).status_code == 404  # over: opens nothing
@@ -369,7 +384,7 @@ def test_the_company_number_from_its_switch_to_a_lead_calling_back(
                 refused = await post(
                     f"/leads/{second_id}/calls/company", {"commandId": str(uuid4())}
                 )
-                assert refused.status_code == 409 and len(made_up.placed) == 1
+                assert refused.status_code == 409 and len(made_up.placed) == 2
                 shut = await asks(incoming, {**ring, "CallUUID": "in-4"})
                 assert "<Dial" not in shut.text
         finally:

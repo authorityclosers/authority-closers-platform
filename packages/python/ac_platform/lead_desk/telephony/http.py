@@ -679,7 +679,10 @@ def install_telephony_http(application: FastAPI, ctx: RouteContext) -> None:
     ) -> None:
         """What a signed callback adds: which call the second phone's is, and that the
         recording is ready. The facts themselves are asked from Plivo."""
-        sid = form.get("DialALegUUID") or form.get("CallUUID") or ""
+        # A call nobody picked up has no second phone: its hangup alone names the call.
+        first = form.get("DialALegUUID")
+        if not first and (form.get("Event") or "").lower() == "hangup":
+            first = form.get("CallUUID")
         other = form.get("DialBLegUUID") or None
         ready = bool(form.get("RecordingID"))
         async with ctx.sessions() as db, db.begin():
@@ -688,10 +691,8 @@ def install_telephony_http(application: FastAPI, ctx: RouteContext) -> None:
                 return
             if ready and not call.recording:
                 await ledger.recording_ready(db, call, now=now)
-            if form.get("DialALegUUID") and (
-                sid != call.sid or (other is not None and other != call.other_leg)
-            ):
-                await ledger.leg(db, call, sid=sid, other_leg=other, now=now)
+            if first and (first != call.sid or (other is not None and other != call.other_leg)):
+                await ledger.leg(db, call, sid=first, other_leg=other or call.other_leg, now=now)
 
     async def status_webhook(
         name: str,

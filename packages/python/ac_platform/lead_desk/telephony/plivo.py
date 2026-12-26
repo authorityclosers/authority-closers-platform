@@ -34,7 +34,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 from urllib.parse import parse_qsl, quote, urlsplit
-from uuid import UUID
+from uuid import UUID, uuid4
 from xml.sax.saxutils import escape, quoteattr
 
 import httpx
@@ -568,7 +568,8 @@ class PlivoProvider:
                 raise
 
     async def recordings_locked(self) -> bool:
-        """Whether this account's recordings need its sign-in, tried on its newest one."""
+        """Whether this account's recordings need its sign-in: asked without it for the newest
+        one, or for one that isn't there while the account has none yet."""
         account = self._mine()
         if time.monotonic() - _locked.get(account.auth_id, -_LOCKED_FOR) < _LOCKED_FOR:
             return True
@@ -582,7 +583,7 @@ class PlivoProvider:
         first = rows[0] if isinstance(rows, list) and rows and isinstance(rows[0], dict) else None
         name = str(first.get("recording_id") or "") if first else ""
         if not _ID.match(name):
-            return True  # nothing recorded lately: asked again before the next call
+            name = str(uuid4())
         client = self._client or httpx.AsyncClient(
             timeout=self.timeout, verify=await outbound.trusted()
         )
