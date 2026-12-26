@@ -211,6 +211,9 @@ def test_merged_leads_keep_one_sum_and_part_again(
             page = await ask(here, "GET", "")
             assert (page["people"], page["total"]) == (1, 1500)
             await ask(here, "POST", f"/{one}/paid", command_id=str(uuid4()), amount=1200)
+            # It paid something on both, and came in once.
+            page = await ask(here, "GET", "")
+            assert [one["amount"] for one in page["came"]] == [1200] and page["came_in"] == 1200
             assert (await unmerge(here, merge_id)).status_code == 200
             here.as_admin()
             page = await ask(here, "GET", "")

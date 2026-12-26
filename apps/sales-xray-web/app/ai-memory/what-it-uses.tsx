@@ -5,7 +5,8 @@
  * customers told it, the founder's own answers, and what calls said. Each has
  * one switch, off until the owner or an admin turns it on. The founder's
  * answers stand in the words a customer would get, each with its own switch:
- * the ones that are told first, the others behind one row.
+ * all off at first. The ones customers usually ask about stand on top, the
+ * others behind one row.
  */
 import { Brain, ChevronDown, MessagesSquare, Phone } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
@@ -45,7 +46,7 @@ const SOURCES = [
   {
     id: "calls",
     name: "Phone calls",
-    words: "Only for Google’s AI",
+    words: "Google’s AI only. No form or list leads",
     Icon: Phone,
   },
 ] as const;
@@ -65,7 +66,11 @@ export function WhatItUses() {
         setFirst(
           (was) =>
             was ??
-            new Set(is.answers.filter((one) => one.told).map((one) => one.id)),
+            new Set(
+              is.answers
+                .filter((one) => one.told || one.fits)
+                .map((one) => one.id),
+            ),
         );
         setFailed(null);
       })
@@ -84,13 +89,19 @@ export function WhatItUses() {
     return () => controller.abort();
   }, [load]);
 
-  async function change(id: string, act: () => Promise<Knows>, off?: string) {
+  async function change(
+    id: string,
+    act: () => Promise<Knows>,
+    off?: string,
+    more?: string,
+  ) {
     if (busy) return;
     setBusy(id);
     try {
       setKnows(await act());
       haptic("success");
-      if (off) notify({ id: "ai-uses", tone: "success", title: off });
+      if (off)
+        notify({ id: "ai-uses", tone: "success", title: off, message: more });
     } catch (error) {
       haptic("error");
       const known = error instanceof LeadsError;
@@ -100,7 +111,7 @@ export function WhatItUses() {
         title: "Not saved",
         message: known ? error.message : "Try again.",
       });
-      if (known && error.status === 404) void load();
+      if (known && [404, 409].includes(error.status)) void load();
     }
     setBusy(null);
   }
@@ -109,6 +120,9 @@ export function WhatItUses() {
       id,
       () => switchSource(id, on),
       on ? undefined : "The AI doesn’t use this any more",
+      !on && id === "chats"
+        ? "What it noted stays on each lead, where you can delete it."
+        : undefined,
     );
 
   if (failed === "denied")
@@ -132,7 +146,7 @@ export function WhatItUses() {
         key={one.id}
         answer={one}
         disabled={still || busy !== null}
-        onTell={(tell) => void change(one.id, () => tellAnswer(one.id, tell))}
+        onTell={(tell) => void change(one.id, () => tellAnswer(one, tell))}
       />
     ));
   return (
@@ -170,6 +184,11 @@ export function WhatItUses() {
         ) : null}
         {knows.brain && knows.answers.length ? (
           <>
+            {still || knows.answers.some((one) => one.told) ? null : (
+              <p className={styles.quiet}>
+                Customers hear none of these yet. Switch on each one they may.
+              </p>
+            )}
             {told.length ? (
               <>
                 <h2>What it may tell customers</h2>

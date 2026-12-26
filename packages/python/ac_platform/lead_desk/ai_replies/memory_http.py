@@ -62,6 +62,8 @@ class SourceCommand(_Command):
 
 class TellCommand(_Command):
     told: bool
+    # The words on the screen when it was switched on: a yes is for these and no others.
+    seen: str | None = Field(default=None, max_length=1000)
 
 
 class FactView(_View):
@@ -100,6 +102,7 @@ class AnswerView(_View):
     question: str
     words: str  # what the AI would tell of it; empty: only prices stand in it
     told: bool
+    fits: bool  # the kind customers usually ask about
 
 
 class KnowsView(_View):
@@ -169,7 +172,13 @@ async def known(desk: LeadDesk) -> KnowsView:
         calls=knows.uses(config, "calls"),
         has_brain=has_brain,
         answers=[
-            AnswerView(id=one.id, question=one.question, words=one.words, told=one.told)
+            AnswerView(
+                id=one.id,
+                question=one.question,
+                words=one.words,
+                told=one.told,
+                fits=one.fits,
+            )
             for one in found
         ],
         can_change=training.may_teach(desk),
@@ -240,6 +249,10 @@ def add_memory_routes(router: APIRouter, desk_for: DeskFor) -> None:
         async with desk_for(request, response, write=True) as desk:
             training.teaches(desk)
             await founder_says.tell(
-                desk, await desk.settings_for_edit(), answer_id[:80], command.told
+                desk,
+                await desk.settings_for_edit(),
+                answer_id[:80],
+                command.told,
+                command.seen,
             )
             return await known(desk)

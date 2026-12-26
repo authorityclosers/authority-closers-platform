@@ -153,7 +153,7 @@ it("opens another chat while Chats is on screen, and the list again", async () =
 });
 
 it("says it doesn't know yet until the chats are read", async () => {
-  let answer = (_: Response) => undefined as void;
+  let answer: (with_: Response) => void = () => undefined;
   vi.stubGlobal(
     "fetch",
     vi.fn((input: unknown) =>

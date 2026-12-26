@@ -40,9 +40,11 @@ from ac_platform.lead_desk.ai_replies import (
     booking,
     brain,
     closing,
+    from_calls,
     gate,
     holding,
     intent,
+    knows,
     notices,
     offers,
     rules,
@@ -415,6 +417,13 @@ async def _wants_time(db: AsyncSession, row: LeadAiReply) -> bool:
     return message is not None and rules.wants_time(message.body)
 
 
+async def _calls_off(db: AsyncSession, row: LeadAiReply) -> bool:
+    if from_calls.MARK not in (row.usage_ref or ""):
+        return False
+    settings = await db.get(LeadDeskSettings, row.tenant_id)
+    return not knows.uses((settings.config if settings else None) or {}, "calls")
+
+
 async def _send(
     db: AsyncSession,
     client: httpx.AsyncClient,
@@ -433,6 +442,10 @@ async def _send(
             row.outcome, row.reason = "handoff", "switched"
             if closing.books(row.sample):
                 row.draft = None
+            return "handoff"
+        if await _calls_off(db, row):
+            # It was written with what a call said, and the company stopped that since.
+            row.outcome, row.reason, row.draft = "handoff", "switched", None
             return "handoff"
         late = await gate.closed(db, lead, row.channel, now)
         if late not in (None, "person_turn"):

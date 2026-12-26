@@ -52,8 +52,14 @@ const knows = (changes: Partial<Knows> = {}): Knows => ({
   hasBrain: true,
   canChange: true,
   answers: [
-    { id: "q023", question: "Who is it for?", words: "Families.", told: true },
-    { id: "q101", question: "The price?", words: "", told: false },
+    {
+      id: "q023",
+      question: "Who is it for?",
+      words: "Families.",
+      told: true,
+      fits: true,
+    },
+    { id: "q101", question: "The price?", words: "", told: false, fits: false },
   ],
   ...changes,
 });
@@ -326,6 +332,16 @@ it("keeps an answer where it stands when its switch is turned", async () => {
   });
   expect(switches()).toHaveLength(4);
   expect(switches()[3].checked).toBe(false);
+});
+
+it("asks for a yes to each answer, with the words that were read", async () => {
+  const off = knows().answers.map((one) => ({ ...one, told: false }));
+  answer = () => ({ body: knows({ answers: off }) });
+  await show(<WhatItUses />);
+  expect(switches()[3].checked).toBe(false); // it stands on top, switched off
+  expect(host.textContent).toContain("Customers hear none of these yet");
+  await act(async () => switches()[3].click());
+  expect(asked.at(-1)?.body).toEqual({ told: true, seen: "Families." });
 });
 
 it("hides Founders Brain where the company has none", async () => {

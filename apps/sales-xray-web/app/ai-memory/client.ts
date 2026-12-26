@@ -36,6 +36,8 @@ export type FounderAnswer = Readonly<{
   /** What the AI would say of it; empty where only prices stand in it. */
   words: string;
   told: boolean;
+  /** The kind customers usually ask about: it stands first, switched off. */
+  fits: boolean;
 }>;
 export type Knows = Readonly<{
   chats: boolean;
@@ -66,5 +68,8 @@ export const readKnows = (signal?: AbortSignal) =>
   waCall<Knows>(KNOWS, { signal });
 export const switchSource = (source: SourceId, on: boolean) =>
   send<Knows>(KNOWS, "PUT", { source, on });
-export const tellAnswer = (id: string, told: boolean) =>
-  send<Knows>(`${KNOWS}/answers/${encodeURIComponent(id)}`, "PUT", { told });
+export const tellAnswer = (answer: FounderAnswer, told: boolean) =>
+  send<Knows>(`${KNOWS}/answers/${encodeURIComponent(answer.id)}`, "PUT", {
+    told,
+    ...(told ? { seen: answer.words } : {}),
+  });

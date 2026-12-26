@@ -11,20 +11,23 @@ calls gets the chat without them, or is not asked at all:
   chats stay with a company that may read calls (``sealed``): the answer itself stands in them,
   and what is remembered from it. ``MARK`` on the reply's row says so.
 
-Used only where the company switched it on (``knows``), and never for a lead from Meta's lead
-ads. A line a person called wrong is not here, nor one that is still a question to them.
+Used only where the company switched it on (``knows``), and never for a lead that came in
+through a form, a file, a sheet or another program: Meta's lead ads arrive by all of them, and
+nothing on the row says for sure that this one didn't (``ours``). A line a person called wrong
+is not here, nor one that is still a question to them.
 """
 
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Final
 from uuid import UUID
 
-from sqlalchemy import exists, or_, select
+from sqlalchemy import and_, exists, func, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.lead_desk import call_marks
@@ -34,6 +37,13 @@ from ac_platform.lead_desk.models import Lead, LeadAiReply, LeadEvent, LeadWhats
 from ac_platform.lead_desk.whatsapp import inbox as whatsapp_inbox
 
 READS_CALLS: Final[frozenset[str]] = frozenset({"gemini"})
+
+
+# How a lead came in that nobody filled a form for: somebody of the team added it, it called, or
+# it wrote to us first (``_wrote_first``).
+OWN_WAYS: Final[frozenset[str]] = frozenset({"manual", "referral", "capture"})
+_CHAT: Final = re.compile(r"wa:\d+|(?:fb|ig):\d+:\d+")
+_CHATS: Final[tuple[str, ...]] = ("WhatsApp · ", "Messenger · ", "Instagram · ")
 
 
 def may_read(company: str) -> bool:
@@ -124,7 +134,7 @@ def lines_of(facts: Sequence[Mapping[str, Any]]) -> tuple[Line, ...]:
 
 async def known(db: AsyncSession, lead: Lead) -> tuple[Line, ...]:
     """What the reports hold about this lead now, with every correction of the seller."""
-    if await _from_lead_ads(db, lead):
+    if not await ours(db, lead):
         return ()
     from ac_platform.call_data import facts
 
@@ -141,23 +151,55 @@ async def known(db: AsyncSession, lead: Lead) -> tuple[Line, ...]:
     return lines_of([one for one in view["facts"] if one["call"]["submission_id"] not in aside])
 
 
-async def _from_lead_ads(db: AsyncSession, lead: Lead) -> bool:
-    """Whether this person ever came from Meta's lead ads: also when they were known before, or
-    the lead of the form was merged into this one."""
-    if lead.source == "meta":
-        return True
-    return bool(
-        await db.scalar(
-            select(
-                exists().where(
-                    LeadEvent.tenant_id == lead.tenant_id,
-                    LeadEvent.lead_id == lead.id,
-                    LeadEvent.kind.in_(("captured", "repeat")),
-                    LeadEvent.data["source"].as_string() == "meta",
-                )
+async def ours(db: AsyncSession, lead: Lead) -> bool:
+    """Whether this person never came in through a form or a list: also when they were known
+    before, or the lead of the form was merged into this one."""
+    came = LeadEvent.data["source"].as_string()
+    way = func.coalesce(came, "").not_in(OWN_WAYS)
+    if _wrote_first(lead):
+        # Its own first line says the same: any other one is a second way in.
+        label = func.coalesce(LeadEvent.data["source_label"].as_string(), "")
+        first = and_(LeadEvent.kind == "captured", came == lead.source, label == lead.source_label)
+        way = and_(way, not_(first))
+    elif lead.source not in OWN_WAYS:
+        return False
+    return not await db.scalar(
+        select(
+            exists().where(
+                LeadEvent.tenant_id == lead.tenant_id,
+                LeadEvent.lead_id == lead.id,
+                LeadEvent.kind.in_(("captured", "repeat")),
+                way,
             )
         )
     )
+
+
+def _wrote_first(lead: Lead) -> bool:
+    """A chat made this lead: its reference is the person's own id there."""
+    return (
+        lead.source == "webhook"
+        and _CHAT.fullmatch(lead.source_ref or "") is not None
+        and (lead.source_label or "").startswith(_CHATS)
+    )
+
+
+async def name_for(db: AsyncSession, lead: Lead) -> str:
+    """Their name where every AI company may have it: not from a form, and not heard on a call."""
+    if not lead.name or not await ours(db, lead):
+        return ""
+    heard = await db.scalar(
+        select(
+            exists().where(
+                LeadEvent.tenant_id == lead.tenant_id,
+                LeadEvent.lead_id == lead.id,
+                LeadEvent.kind == "edited",
+                LeadEvent.data["via"].as_string() == "call_data",
+                LeadEvent.data["value"].as_string() == lead.name,
+            )
+        )
+    )
+    return "" if heard else lead.name
 
 
 async def _put_aside(db: AsyncSession, lead: Lead) -> set[str]:
@@ -179,10 +221,10 @@ async def _put_aside(db: AsyncSession, lead: Lead) -> set[str]:
 async def part(db: AsyncSession, lead: Lead, *, on: bool) -> Private:
     """The part of this lead's prompt that is made from calls. ``on``: the company lets the AI
     use what the reports hold. An answer that used it seals the chat, also once that is off."""
-    return Private(await known(db, lead) if on else (), await _touched(db, lead))
+    return Private(await known(db, lead) if on else (), await touched(db, lead))
 
 
-async def _touched(db: AsyncSession, lead: Lead) -> bool:
+async def touched(db: AsyncSession, lead: Lead) -> bool:
     """Whether an answer to this lead was ever written with words from a call. Two leads with
     one number share a WhatsApp chat: what was answered in it counts for both."""
     chat = select(LeadWhatsAppMessage.id).where(await whatsapp_inbox.lead_chat_filter(db, lead))

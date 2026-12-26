@@ -69,24 +69,28 @@ let knows: Knows = {
       words:
         "Families buying their first home. We stay with them till the keys are in their hand. If a flat is wrong for you, I will tell you so myself, even when it is the last one on the floor. A family that trusts us sends the next family.",
       told: true,
+      fits: true,
     },
     {
       id: "q058",
       question: "How soon do customers see a result?",
       words: "Most families shortlist in two visits. We never rush anyone.",
-      told: true,
+      told: false,
+      fits: true,
     },
     {
       id: "q101",
       question: "What do you say about price?",
       words: "",
       told: false,
+      fits: false,
     },
     {
       id: "q012",
       question: "What was the hardest year?",
       words: "The second one. We had one site and no office, only a phone.",
       told: false,
+      fits: false,
     },
   ],
 };

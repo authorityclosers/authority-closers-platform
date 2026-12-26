@@ -548,18 +548,22 @@ class Book:
         came: list[tuple[Purse, dict[str, Any], int]] = []
         lists: dict[str, tuple[str, str, int]] = {}
         for purse in purses:
+            # One payment can lie in parts on two merged leads: it came in once.
+            once: dict[str, tuple[dict[str, Any], int]] = {}
             for _, money in purse.homes:
                 for pay in money["pays"]:
                     at = datetime.fromisoformat(pay["at"])
                     if pay.get("undone_at") or today_of(at) < month:
                         continue
-                    came.append((purse, pay, sum((pay.get("parts") or {}).values())))
+                    part = sum((pay.get("parts") or {}).values())
+                    once[pay["id"]] = (pay, part + once.get(pay["id"], (pay, 0))[1])
                     people.add(self.desk._uuid(pay.get("by")))
                 for due in money["dues"]:
                     if due.get("off_at"):
                         continue
                     for file, name, at_ in _lists(due):
                         lists[file] = (name, at_, lists.get(file, ("", "", 0))[2] + 1)
+            came.extend((purse, pay, amount) for pay, amount in once.values())
         names = await self.desk._names(people)
         full = await self._full_phones()
         rows = [await self._row(purse, names, full) for purse in purses if purse.left > 0]

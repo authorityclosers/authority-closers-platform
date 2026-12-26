@@ -6,6 +6,7 @@ import asyncio
 from collections.abc import Mapping
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 from uuid import uuid4
 
@@ -14,6 +15,7 @@ import pytest
 from ac_platform.ask_dipak import founders_brain
 from ac_platform.lead_desk.ai_replies import closing, founder_says, prompt, rules
 from ac_platform.lead_desk.ai_replies.founder_says import Answer, Said
+from ac_platform.lead_desk.store import DeskError
 from tests.unit.lead_desk_ai_replies.businesses import HOMES
 
 AT = datetime(2026, 12, 20, tzinfo=UTC)
@@ -59,24 +61,63 @@ def test_every_question_named_here_is_one_of_the_interview() -> None:
     assert set(founder_says.CUSTOMERS_ASK) <= set(founders_brain.BY_ID)
 
 
-def test_how_to_sell_stays_with_the_team_until_the_owner_says_so(brain: dict[str, Any]) -> None:
+class Desk:
+    """What ``tell`` reads of a desk."""
+
+    def __init__(self) -> None:
+        self.db, self.tenant_id = self, uuid4()
+
+    async def flush(self) -> None:
+        return None
+
+
+def tell(row: Any, answer_id: str, told: bool, seen: str | None = None) -> None:
+    asyncio.run(founder_says.tell(Desk(), row, answer_id, told, seen))  # type: ignore[arg-type]
+
+
+def test_nothing_is_told_before_somebody_says_yes_to_it(brain: dict[str, Any]) -> None:
     team = next(q for q in founders_brain.BY_ID if q not in founder_says.CUSTOMERS_ASK)
     brain["kept"] = {
         "q022": founders_brain.Kept("We design homes and finish them ourselves.", AT, False),
         team: founders_brain.Kept("Wait two days before you call again.", AT, False),
     }
-    assert {one.id: one.told for one in answers()} == {"q022": True, team: False}
-    chosen = {**ON, "ai_memory": {"brain": True, "told": [team], "untold": ["q022"]}}
-    assert {one.id: one.told for one in answers(chosen)} == {"q022": False, team: True}
-
-
-def test_his_own_questions_about_margins_and_rivals_stay_inside(brain: dict[str, Any]) -> None:
     brain["own"] = [
         own("Do you use real teak?", "Yes, only seasoned teak from one mill."),
+        own("When do we stop following up?", "After the third call, leave them alone."),
         own("What is our margin on kitchens?", "We keep a third."),
-        own("What do we say about competitor work?", "Never talk them down."),
     ]
-    assert [one.told for one in answers()] == [True, False, False]
+    assert not any(one.told for one in answers())
+    assert founder_says.choose(["Do you use real teak?"], answers()) == ()
+    fits = {one.question for one in answers() if one.fits}
+    assert "Do you use real teak?" in fits and "What is our margin on kitchens?" not in fits
+
+    row = SimpleNamespace(config=dict(ON))
+    for one in answers():
+        if one.words and one.id in {"q022", team}:
+            tell(row, one.id, True, one.words)
+    assert {one.id for one in answers(row.config) if one.told} == {"q022", team}
+    tell(row, "q022", False)
+    assert {one.id for one in answers(row.config) if one.told} == {team}
+
+
+def test_a_yes_is_for_the_words_that_were_read(brain: dict[str, Any]) -> None:
+    was = founders_brain.Kept("We finish every home in ninety days.", AT, False)
+    now = founders_brain.Kept("We finish every home in thirty days.", AT, False)
+    row = SimpleNamespace(config=dict(ON))
+    brain["kept"] = {"q142": was}
+    tell(row, "q142", True, was.text)
+    assert [one.told for one in answers(row.config)] == [True]
+    brain["kept"] = {"q142": now}
+    assert [one.told for one in answers(row.config)] == [False]
+    for seen in (was.text, None):
+        with pytest.raises(DeskError) as refused:
+            tell(row, "q142", True, seen)
+        assert refused.value.status == 409
+    tell(row, "q142", True, now.text)
+    assert [one.told for one in answers(row.config)] == [True]
+    # The old yes is gone: the old words coming back are not told by it.
+    brain["kept"] = {"q142": was}
+    assert [one.told for one in answers(row.config)] == [False]
 
 
 @pytest.mark.parametrize(

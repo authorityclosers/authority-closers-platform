@@ -185,7 +185,7 @@ async def prepare(
         tenant_id=lead.tenant_id,
         lead_id=lead.id,
         # A name from Meta lead ads never goes to an AI provider (the Leads app's review).
-        lead_name="" if lead.source == "meta" else lead.name,
+        lead_name=await from_calls.name_for(db, lead),
         owner_person_id=lead.owner_person_id,
         channel=channel,
         account_id=account_id,

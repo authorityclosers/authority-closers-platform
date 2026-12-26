@@ -212,6 +212,7 @@ async def _collect_one(
     if environment == "production":
         query = query.where(Lead.test_data.is_(False))
     made = 0
+    said_no = await no_by_merge(db, tenant_id)
     last: tuple[datetime, UUID] | None = None
     for event, lead in (await db.execute(query)).tuples():
         last = (event.created_at, event.id)
@@ -232,7 +233,8 @@ async def _collect_one(
         for provider, settings, adapter in targets:
             if event.created_at < datetime.fromtimestamp(settings.since, UTC):
                 continue
-            who = None if refused(lead.payload) else adapter.identity(lead)
+            no = refused(lead.payload) or lead.id in said_no
+            who = None if no else adapter.identity(lead)
             if who is None:
                 continue
             for stage_key in journey.with_earlier(key):
@@ -385,7 +387,8 @@ async def deliver(
             _drop(row, "lead_gone", now)
             line["dropped"] = "lead_gone"
             continue
-        if refused(lead.payload):  # said after the stage was put here
+        # Said after the stage was put here, or by somebody merged into this lead.
+        if refused(lead.payload) or lead.id in await no_by_merge(db, row.tenant_id):
             _drop(row, "refused", now)
             line["dropped"] = "refused"
             continue
@@ -507,6 +510,23 @@ async def _record(
         row.status = "dead_letter"
     else:
         row.next_attempt_at = finished + retry_delay(attempt)
+
+
+async def no_by_merge(db: AsyncSession, tenant_id: UUID) -> frozenset[UUID]:
+    """The leads that took in somebody who said no to ads: it is the same person, so their no
+    holds for the lead they went into. Read each time: an unmerge gives each its own again."""
+    query = select(
+        Lead.id, Lead.merged_into_id, Lead.payload[("website", "ads_consent")].as_string()
+    ).where(Lead.tenant_id == tenant_id, Lead.merged_into_id.is_not(None))
+    rows = (await db.execute(query)).tuples().all()
+    into = {gone: kept for gone, kept, _ in rows}
+    found: set[UUID] = set()
+    for gone, _, said in rows:
+        at = into[gone] if said == "denied" else None
+        while at is not None and at not in found:
+            found.add(at)
+            at = into.get(at)
+    return frozenset(found)
 
 
 async def retry(db: AsyncSession, tenant_id: UUID, conversion_id: UUID, now: datetime) -> bool:
@@ -750,15 +770,20 @@ async def settling(
         .limit(COLLECT_LIMIT)
     )
     waits = 0
+    said_no = await no_by_merge(db, tenant_id)
     first: datetime | None = None
     for kind, data, at, lead in (await db.execute(query)).tuples():
         key = reached(journey, kind, data if isinstance(data, dict) else {})
         if key is None:
             continue
-        if not refused(lead.payload) and any(
-            adapter.identity(lead) is not None
-            and any(settings.events.get(k) for k in journey.with_earlier(key))
-            for settings, adapter in targets
+        if (
+            not refused(lead.payload)
+            and lead.id not in said_no
+            and any(
+                adapter.identity(lead) is not None
+                and any(settings.events.get(k) for k in journey.with_earlier(key))
+                for settings, adapter in targets
+            )
         ):
             waits += 1
             first = first or at

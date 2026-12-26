@@ -233,3 +233,32 @@ def test_stage_moves_reach_meta_and_moves_between_pipelines_do_not(
             assert len(await conversions(here, mover)) == len(sent)
 
     run(exercise())
+
+
+def test_a_no_to_ads_stays_with_the_person_after_a_merge(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            kept = await meta_lead(here, "Fictional Keeps", "98760 81011", "120000000081011")
+            between = await meta_lead(here, "Fictional Between", "98760 81012", "120000000081012")
+            said_no = await meta_lead(here, "Fictional No", "98760 81013", "120000000081013")
+            other = await meta_lead(here, "Fictional Other", "98760 81014", "120000000081014")
+            async with here.setup.sessions() as db, db.begin():
+                for gone, into in ((said_no, between), (between, kept)):
+                    lead = await db.get(Lead, UUID(gone))
+                    assert lead is not None
+                    lead.merged_into_id = UUID(into)
+                    if gone == said_no:
+                        lead.payload = {**lead.payload, "website": {"ads_consent": "denied"}}
+            async with here.setup.sessions() as db:
+                found = await engine.no_by_merge(db, here.tenant_id)
+            assert found == {UUID(kept), UUID(between)} and UUID(other) not in found
+            async with here.setup.sessions() as db, db.begin():  # two people after all
+                lead = await db.get(Lead, UUID(between))
+                assert lead is not None
+                lead.merged_into_id = None
+            async with here.setup.sessions() as db:
+                assert await engine.no_by_merge(db, here.tenant_id) == {UUID(between)}
+
+    run(exercise())

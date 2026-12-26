@@ -5,9 +5,10 @@ Three things have to be true before one of his answers reaches a customer's chat
 - the company has the brain on (Admin), and its owner switched this use of it on (``on``);
 - the answer is open to the whole team. Owner-only ones are never read here: ``kept`` and
   ``own`` are asked without ``private``, for the owner too;
-- it is told to customers (``told``). The company's own questions and the ones about the
-  company, the product and the delivery are, until the owner takes one out. The rest of the
-  interview teaches the team how to sell: those stay with the team until he adds one.
+- somebody who may teach the AI said yes to this very answer (``told``). Nothing is told until
+  then. The yes belongs to the words they saw: when the answer changes, it waits for a new one.
+  The company's own questions and the ones about the company, the product and the delivery
+  usually fit (``fits``), so the screen puts those first.
 
 Prices and discounts keep their own rules (``rules``): a sentence of his that names an amount,
 a share or a way down is left out here, whoever switched what on. At most ``MOST`` answers go
@@ -16,6 +17,7 @@ along, only ones that fit the question at hand (``founders_brain_match``).
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
@@ -114,6 +116,7 @@ class Answer:
     asks: tuple[str, ...]  # the same as customers ask it
     words: str  # what may be told of it; empty: only amounts and discounts stand there
     told: bool
+    fits: bool = False  # the kind customers usually ask about
 
 
 def on(config: Mapping[str, Any]) -> bool:
@@ -151,8 +154,13 @@ def tellable(words: str) -> str:
     return " ".join(out)
 
 
+def _yes(answer_id: str, question: str, may: str) -> str:
+    """How a yes is kept: for this answer, in these words."""
+    return f"{answer_id}@{hashlib.sha256(json.dumps([question, may]).encode()).hexdigest()[:16]}"
+
+
 def _usually(answer_id: str, question: str, words: str) -> bool:
-    """Whether an answer is told until the owner says otherwise."""
+    """Whether customers usually ask this. It tells nothing by itself."""
     if answer_id.startswith("own:"):
         return not _FOR_THE_TEAM.search(f"{question}\n{words}")
     return answer_id in CUSTOMERS_ASK
@@ -160,14 +168,14 @@ def _usually(answer_id: str, question: str, words: str) -> bool:
 
 async def answers(db: AsyncSession, tenant_id: UUID, config: Mapping[str, Any]) -> list[Answer]:
     """Every answer that is open to the team, the newest first."""
-    yes, no = _choices(config, "told"), _choices(config, "untold")
+    yes = _choices(config, "told")
     found: list[tuple[datetime, Answer]] = []
 
     def add(answer_id: str, question: str, asks: tuple[str, ...], words: str, at: datetime) -> None:
         may = tellable(words)
-        usual = _usually(answer_id, question, words)
-        told = bool(may) and answer_id not in no and (usual or answer_id in yes)
-        found.append((at, Answer(answer_id, question, asks, may, told)))
+        told = bool(may) and _yes(answer_id, question, may) in yes
+        usual = bool(may) and _usually(answer_id, question, words)
+        found.append((at, Answer(answer_id, question, asks, may, told, usual)))
 
     for qid, kept in (await founders_brain.kept(db, tenant_id, private=False)).items():
         question = founders_brain.BY_ID.get(qid)
@@ -228,19 +236,29 @@ def lines(said: Sequence[Said]) -> list[str]:
 # ----- the owner's choice ----------------------------------------------------------------
 
 GONE: Final[str] = "This answer isn't open to your team any more."
+CHANGED: Final[str] = "This answer changed meanwhile. Read it again."
+FULL: Final[str] = f"Customers can hear {MOST_CHOICES} answers. Switch one off first."
 ONLY_PRICES: Final[str] = "This answer is only about prices. Those stay in your price list."
 
 
-async def tell(desk: LeadDesk, row: LeadDeskSettings, answer_id: str, told: bool) -> None:
-    """The owner takes one of his answers out, or adds one."""
+async def tell(
+    desk: LeadDesk, row: LeadDeskSettings, answer_id: str, told: bool, seen: str | None
+) -> None:
+    """Somebody lets customers hear one answer, in the words they ``seen``, or takes it back."""
     config = dict(row.config or {})
-    known = {one.id: one for one in await answers(desk.db, desk.tenant_id, config)}
-    if (one := known.get(answer_id)) is None:
+    known = await answers(desk.db, desk.tenant_id, config)
+    one = next((each for each in known if each.id == answer_id), None)
+    if one is None:
         raise DeskError(404, GONE)
     if told and not one.words:
         raise DeskError(409, ONLY_PRICES)
-    mine, other = ("told", "untold") if told else ("untold", "told")
-    kept = [each for each in known if each in _choices(config, mine) and each != answer_id]
-    left = [each for each in known if each in _choices(config, other) and each != answer_id]
-    knows.write(row, {mine: [*kept, answer_id][-MOST_CHOICES:], other: left[-MOST_CHOICES:]})
+    if told and seen != one.words:
+        raise DeskError(409, CHANGED)
+    # A yes to words that no longer stand is dropped here, so it can't come back to life.
+    kept = [_yes(each.id, each.question, each.words) for each in known if each.told]
+    mine = _yes(one.id, one.question, one.words)
+    kept = [each for each in kept if each != mine] + ([mine] if told else [])
+    if len(kept) > MOST_CHOICES:
+        raise DeskError(409, FULL)
+    knows.write(row, {"told": kept})
     await desk.db.flush()

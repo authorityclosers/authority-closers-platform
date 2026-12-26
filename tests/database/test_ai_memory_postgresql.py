@@ -11,20 +11,23 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
+import httpx
 import pytest
 from sqlalchemy import select, update
 
 from ac_platform.ask_dipak import founders_brain
-from ac_platform.call_data import facts
+from ac_platform.call_data import engine, facts
 from ac_platform.lead_desk import deletion, merging
 from ac_platform.lead_desk.ai_replies import (
     asked,
+    cli,
     from_calls,
     knows,
     memory,
     memory_store,
     prompt,
     rules,
+    runner,
     service,
 )
 from ac_platform.lead_desk.contracts import MergeLeads
@@ -334,7 +337,13 @@ def test_the_founders_answers_an_owner_lets_the_ai_tell(play: Callable[[Story], 
                 )
             await founders_brain.save(db, tenant, "q054", "Zebra curtains are not included.", True)
 
+        path = f"{KNOWS}/answers/own:{teak}"
+        yes = {"told": True, "seen": "Only seasoned teak from one mill."}
         await tells(world, "Do you use real teak wood?")
+        assert "seasoned teak" not in world.model.asked[-1][1]  # nobody said yes to it yet
+        await send(world, "PUT", path, {"told": True, "seen": "Teak."}, 409)
+        await send(world, "PUT", path, yes)
+        await tells(world, "Is it real teak wood you use?")
         assert "Only seasoned teak from one mill." in world.model.asked[-1][1]
         await tells(world, "Do you use cheap plywood? What is not included?")
         assert "Zebra" not in "".join(world.model.asked[-1])
@@ -342,11 +351,11 @@ def test_the_founders_answers_an_owner_lets_the_ai_tell(play: Callable[[Story], 
         assert [one["id"] for one in seen["answers"]] == [f"own:{teak}"] and seen["brain"] is True
         await send(world, "PUT", f"{KNOWS}/answers/own:{'b' * 32}", {"told": True}, 404)
 
-        off = await send(world, "PUT", f"{KNOWS}/answers/own:{teak}", {"told": False})
+        off = await send(world, "PUT", path, {"told": False})
         assert off["answers"][0]["told"] is False
         await tells(world, "Tell me, do you use real teak wood?")
         assert "seasoned teak" not in world.model.asked[-1][1]
-        again = await send(world, "PUT", f"{KNOWS}/answers/own:{teak}", {"told": True})
+        again = await send(world, "PUT", path, yes)
         assert again["answers"][0]["told"] is True
 
     play(story)
@@ -453,6 +462,105 @@ def test_an_answer_made_from_a_call_is_never_offered_as_a_fact_for_everybody(
         async with world.setup.sessions() as db, db.begin():
             await db.execute(update(LeadAiReply).values(usage_ref=from_calls.MARK))
         assert await offered() is None
+
+    play(story)
+
+
+@pytest.mark.parametrize("way", ["csv", "sheet", "webhook"])
+def test_who_came_by_a_list_or_a_form_gives_no_call_and_no_name(
+    play: Callable[[Story], None], way: str
+) -> None:
+    async def story(world: Any) -> None:
+        await uses(world, calls=True)
+        async with world.setup.sessions() as db, db.begin():
+            lead = await db.get(Lead, world.ids.asha)
+            assert await from_calls.ours(db, lead) and await from_calls.name_for(db, lead)
+            db.add(
+                LeadEvent(
+                    id=uuid4(),
+                    tenant_id=world.ids.tenant,
+                    lead_id=lead.id,
+                    kind="repeat",
+                    data={"source": way, "payload": {}},
+                    created_at=world.now,
+                )
+            )
+            await db.flush()
+            assert not await from_calls.ours(db, lead)
+            assert await from_calls.name_for(db, lead) == ""
+            assert (await from_calls.part(db, lead, on=True)).lines == ()
+        await tells(world, "Sunday ko khula hai?")
+        assert "Asha" not in "".join(map(str, world.model.asked[-1]))
+
+    play(story)
+
+
+def test_a_name_heard_on_a_call_goes_to_nobody(play: Callable[[Story], None]) -> None:
+    async def story(world: Any) -> None:
+        await uses(world)
+        async with world.setup.sessions() as db, db.begin():
+            lead = await db.get(Lead, world.ids.asha)
+            state = engine.LeadState(
+                id=lead.id,
+                revision=lead.revision,
+                columns={"name": lead.name},
+                phone=lead.phone,
+                auto_filled={},
+                rejected=set(),
+            )
+            assert await db.run_sync(
+                lambda session: engine.write_lead(
+                    session.connection(),
+                    lead.tenant_id,
+                    state,
+                    "name",
+                    "Zebrina",
+                    submission_id=None,
+                    actor_person_id=None,
+                    now=world.now,
+                )
+            )
+        await tells(world, "Sunday ko khula hai?")
+        assert "Zebrina" not in "".join(map(str, world.model.asked[-1]))
+
+    play(story)
+
+
+def test_chats_switched_off_while_it_thinks_keeps_nothing(
+    play: Callable[[Story], None], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def story(world: Any) -> None:
+        await uses(world, chats=True)
+        kind = type(world.model)
+        before = kind.complete
+
+        async def slow(self: Any, **asked_with: Any) -> Any:
+            await uses(world, chats=False)
+            return await before(self, **asked_with)
+
+        monkeypatch.setattr(kind, "complete", slow)
+        await tells(world, "3 BHK chahiye", "wants | 3 BHK | 3 BHK chahiye")
+        assert await lines(world) == []
+
+    play(story)
+
+
+def test_a_draft_made_from_a_call_waits_for_a_person_once_calls_are_off(
+    play: Callable[[Story], None],
+) -> None:
+    async def story(world: Any) -> None:
+        await uses(world, calls=True)
+        world.model.answer = dict(GOOD)
+        await world.writes("whatsapp", "Sunday ko khula hai?")
+        world.later(seconds=1)
+        async with httpx.AsyncClient() as client:
+            await runner.tick(world.setup.sessions, client, now=world.now)
+            await cli.thinking_pass(world.setup.sessions, lambda _: world.model, now=world.now)
+            async with world.setup.sessions() as db, db.begin():
+                await db.execute(update(LeadAiReply).values(usage_ref=from_calls.MARK))
+            await uses(world, calls=False)
+            await runner.tick(world.setup.sessions, client, now=world.now)
+        assert [(one.outcome, one.draft) for one in await world.rows()] == [("handoff", None)]
 
     play(story)
 

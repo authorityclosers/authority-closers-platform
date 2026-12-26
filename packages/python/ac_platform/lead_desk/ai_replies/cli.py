@@ -41,11 +41,12 @@ from ac_platform.lead_desk.ai_replies import (
     admin_settings,
     changed,
     claude_key,
+    knows,
     memory_store,
     registry,
     service,
 )
-from ac_platform.lead_desk.models import Lead, LeadAiReply
+from ac_platform.lead_desk.models import Lead, LeadAiReply, LeadDeskSettings
 
 INNER: Final[str] = "--inner"
 RUN_LOCK: Final[str] = "ac.lead_desk.ai_replies"
@@ -337,7 +338,10 @@ async def _remember(
     now: datetime,
 ) -> None:
     """What this turn told about the lead, for the next one. The reply's row is held already,
-    then the lead's, as everywhere."""
+    then the lead's, as everywhere. Switched off while the model was thinking: nothing is kept."""
+    settings = await db.get(LeadDeskSettings, row.tenant_id, populate_existing=True)
+    if not knows.uses((settings.config if settings else None) or {}, "chats"):
+        return
     lead = await db.get(Lead, row.lead_id) if result.heard and row.lead_id is not None else None
     if lead is not None:
         await memory_store.keep(db, lead, result.heard, ready.turns, now=now)

@@ -8,6 +8,7 @@
  */
 
 import {
+  ChevronRight,
   CircleOff,
   FileText,
   Sparkles,
@@ -16,22 +17,23 @@ import {
   WandSparkles,
   type LucideIcon,
 } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useId, useState } from "react";
 
 import { notify } from "../notice-center";
 import { Initials } from "../organisation/family";
 import {
   PhoneChoice,
-  PhoneFold,
   PhoneLink,
   PhoneRows,
   PhoneRowsGhost,
+  PhoneSlot,
 } from "../settings/phone-rows";
-import { OnOff } from "../organisation/setup/on-off";
-import { Say } from "../settings/family";
+import { useDesk } from "../ui/desk";
 import { trackControlChange } from "../telemetry-controls";
 import { haptic, tick } from "../ui/haptics";
-import { Button, Empty } from "../ui/kit";
+import { Badge, Button, Empty, Panel, Skeleton } from "../ui/kit";
+import switchStyles from "./short-calls.module.css";
 import {
   CallAiError,
   LEVEL_NAMES,
@@ -62,13 +64,61 @@ export const LEVEL_LINE: Record<CallAiLevel, string> = {
   full: "Report and coaching",
 };
 
-/** What the level does to calls, said as one sentence. */
-const LEVEL_SAYS: Record<CallAiLevel, string> = {
-  off: "No AI reads your calls",
-  data_only: "AI writes down what was said",
-  auto: "AI picks how much to read",
-  full: "Calls get a full report",
-};
+/**
+ * One choice per level as rows of one grouped list (owner, 29 Oct 2026: calm
+ * and clean like Insights): its mark, name and plain words, a check on the
+ * chosen one. The radio stays the control, so keys and screen readers work.
+ */
+export function LevelChoices({
+  settings,
+  value,
+  onChange,
+  disabled,
+  name,
+}: {
+  settings: CallAiSettings;
+  value: CallAiLevel;
+  onChange: (level: CallAiLevel) => void;
+  disabled?: boolean;
+  name: string;
+}) {
+  return (
+    <div className={styles.choices} role="radiogroup" aria-label={name}>
+      {settings.levels.map((level) => (
+        <label
+          key={level.id}
+          className={styles.choice}
+          data-checked={level.id === value ? "" : undefined}
+          title={level.hint}
+        >
+          <input
+            data-sx-feature="call_ai_settings_id"
+            type="radio"
+            name={name}
+            value={level.id}
+            checked={level.id === value}
+            disabled={disabled}
+            onChange={() => onChange(level.id)}
+          />
+          <LevelMark level={level.id} />
+          <span className={styles.choiceText}>
+            <strong>{level.name}</strong>
+            <small>{LEVEL_LINE[level.id]}</small>
+          </span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+function LevelMark({ level }: { level: CallAiLevel }) {
+  const Icon = LEVEL_ICON[level];
+  return (
+    <span className={styles.mark} data-level={level} aria-hidden="true">
+      <Icon size={18} />
+    </span>
+  );
+}
 
 /**
  * Report for calls under a minute (Dipak, 20 Dec 2026): on is a full report
@@ -129,34 +179,47 @@ function ShortCallsSwitch({
   };
 
   return (
-    <PhoneFold
-      icon={Timer}
-      tone="calls"
-      title={label}
-      sub={
-        <span id={noteId}>
+    <div className={styles.short} data-on={on ? "" : undefined}>
+      <span className={styles.mark} aria-hidden="true">
+        <Timer size={18} />
+      </span>
+      <span className={styles.shortText}>
+        <strong>{label}</strong>
+        <small id={noteId}>
           Recordings are still kept.
           {on
             ? null
             : " Transcript and lead details stay; Get full report on tap."}
-        </span>
-      }
-      control={
-        <OnOff
-          feature="call_ai_short_calls"
-          label={label}
-          describedBy={noteId}
-          managed
-          on={on}
-          busy={pending !== null}
-          onChange={() => void flip()}
-        />
-      }
-    />
+        </small>
+      </span>
+      <button
+        data-sx-feature="call_ai_short_calls"
+        data-sx-kind="managed"
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-label={label}
+        aria-describedby={noteId}
+        aria-busy={pending !== null || undefined}
+        className={switchStyles.switch}
+        onClick={() => void flip()}
+      >
+        <span aria-hidden="true" />
+      </button>
+    </div>
   );
 }
 
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
+
 export function CallAiSettingsSection() {
+  const desk = useDesk();
   const [settings, setSettings] = useState<CallAiSettings | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [choice, setChoice] = useState<CallAiLevel | null>(null);
@@ -182,7 +245,13 @@ export function CallAiSettingsSection() {
       <Empty icon={Sparkles} title="AI on calls didn't load" text={failed} />
     );
   if (!settings)
-    return <PhoneRowsGhost rows={[1, 4, 1]} label="Loading AI on calls" />;
+    return !desk ? (
+      <PhoneRowsGhost rows={[4, 1]} label="Loading AI on calls" />
+    ) : (
+      <div aria-busy="true" aria-label="Loading AI on calls">
+        <Skeleton height={320} />
+      </div>
+    );
 
   const selected = choice ?? settings.default;
   const save = async () => {
@@ -234,82 +303,160 @@ export function CallAiSettingsSection() {
       </Button>
     </div>
   );
-  // What happens to calls now, the levels as rows, the sellers who have their
-  // own, and Save only once something is picked (owner, 18 Dec 2026).
+  // A phone: the levels as rows, the sellers who have their own, and Save only
+  // once something is picked (owner, 18 Dec 2026).
+  if (!desk)
+    return (
+      <div className={styles.stack}>
+        {settings.can_edit ? (
+          <PhoneRows name="How much AI reads each call">
+            {settings.levels.map((level) => (
+              <PhoneChoice
+                feature="call_ai_settings_id"
+                key={level.id}
+                icon={LEVEL_ICON[level.id]}
+                tone={level.id === "off" ? "me" : "calls"}
+                title={level.name}
+                sub={LEVEL_LINE[level.id]}
+                picked={level.id === selected}
+                disabled={saving}
+                onPick={() => setChoice(level.id)}
+              />
+            ))}
+          </PhoneRows>
+        ) : (
+          <PhoneRows name="AI on your calls">
+            <PhoneLink
+              icon={LEVEL_ICON[settings.you.level]}
+              tone="calls"
+              title={LEVEL_NAMES[settings.you.level]}
+              sub={LEVEL_LINE[settings.you.level]}
+            />
+          </PhoneRows>
+        )}
+        {settings.can_edit && selected !== settings.default ? actions : null}
+        {settings.can_edit ? (
+          <PhoneRows name="Short calls">
+            <PhoneSlot>
+              <ShortCallsSwitch settings={settings} onSaved={setSettings} />
+            </PhoneSlot>
+          </PhoneRows>
+        ) : null}
+        {settings.people.length || settings.can_edit ? (
+          <PhoneRows
+            label={settings.people.length ? "Their own level" : undefined}
+            name="One seller's level"
+          >
+            {settings.people.map((person) => (
+              <PhoneLink
+                key={person.person_id}
+                face={
+                  <Initials
+                    name={person.name}
+                    id={person.person_id}
+                    size={38}
+                  />
+                }
+                title={person.name}
+                value={LEVEL_NAMES[person.level]}
+              />
+            ))}
+            {settings.can_edit ? (
+              <PhoneLink
+                icon={Users}
+                tone="company"
+                title="One seller's level"
+                href="/settings/team"
+              />
+            ) : null}
+          </PhoneRows>
+        ) : null}
+      </div>
+    );
+
   return (
     <div className={styles.stack}>
-      {settings.can_edit ? (
-        <Say sub="A change counts from the next call">
-          {LEVEL_SAYS[settings.default]}
-        </Say>
-      ) : (
-        <Say
-          sub={
-            settings.you.source === "person"
-              ? "Set for you by your owner or admin"
-              : "The same for everyone here"
-          }
-        >
-          {LEVEL_SAYS[settings.you.level]}
-        </Say>
-      )}
-      {settings.can_edit ? (
-        <PhoneRows name="How much AI reads each call">
-          {settings.levels.map((level) => (
-            <PhoneChoice
-              feature="call_ai_settings_id"
-              key={level.id}
-              icon={LEVEL_ICON[level.id]}
-              tone={level.id === "off" ? "me" : "calls"}
-              title={level.name}
-              sub={LEVEL_LINE[level.id]}
-              picked={level.id === selected}
-              disabled={saving}
-              onPick={() => setChoice(level.id)}
-            />
-          ))}
-        </PhoneRows>
-      ) : (
-        <PhoneRows name="AI on your calls">
-          <PhoneLink
-            icon={LEVEL_ICON[settings.you.level]}
-            tone="calls"
-            title={LEVEL_NAMES[settings.you.level]}
-            sub={LEVEL_LINE[settings.you.level]}
-          />
-        </PhoneRows>
-      )}
-      {settings.can_edit && selected !== settings.default ? actions : null}
-      {settings.can_edit ? (
-        <PhoneRows name="Short calls">
-          <ShortCallsSwitch settings={settings} onSaved={setSettings} />
-        </PhoneRows>
-      ) : null}
-      {settings.people.length || settings.can_edit ? (
-        <PhoneRows
-          label={settings.people.length ? "Their own level" : undefined}
-          name="One seller's level"
-        >
-          {settings.people.map((person) => (
-            <PhoneLink
-              key={person.person_id}
-              face={
-                <Initials name={person.name} id={person.person_id} size={38} />
-              }
-              title={person.name}
-              value={LEVEL_NAMES[person.level]}
-            />
-          ))}
+      {/* The page's own title says what this is; the card says for whom. */}
+      <Panel
+        title={settings.can_edit ? "For everyone" : "For you"}
+        sub={`Default: ${LEVEL_NAMES[settings.default]}`}
+      >
+        <div className={styles.body}>
+          <p className={styles.lead}>
+            Calls are always saved on their lead. A change counts from the next
+            call.
+          </p>
           {settings.can_edit ? (
-            <PhoneLink
-              icon={Users}
-              tone="company"
-              title="One seller's level"
-              href="/settings/team"
-            />
-          ) : null}
-        </PhoneRows>
-      ) : null}
+            <>
+              <LevelChoices
+                settings={settings}
+                value={selected}
+                onChange={setChoice}
+                disabled={saving}
+                name="Organisation default"
+              />
+              {actions}
+            </>
+          ) : (
+            <p className={styles.yours}>
+              <LevelMark level={settings.you.level} />
+              <span>
+                Your calls: <strong>{LEVEL_NAMES[settings.you.level]}</strong>
+                <small>
+                  {settings.you.source === "person"
+                    ? "Set for you by an owner or admin."
+                    : "Your organisation's default."}
+                </small>
+              </span>
+            </p>
+          )}
+        </div>
+        {/* Owners and admins only, as the levels above; the server refuses
+            anyone else. */}
+        {settings.can_edit ? (
+          <ShortCallsSwitch settings={settings} onSaved={setSettings} />
+        ) : null}
+      </Panel>
+
+      <Panel
+        title="Sellers with their own level"
+        sub={`${settings.people.length}`}
+      >
+        {settings.people.length ? (
+          <ul className={styles.people}>
+            {settings.people.map((person) => (
+              <li key={person.person_id}>
+                <span className={styles.who}>
+                  <i aria-hidden="true">{initials(person.name)}</i>
+                  <span>{person.name}</span>
+                </span>
+                <Badge tone={person.level === "full" ? "good" : "neutral"}>
+                  {LEVEL_NAMES[person.level]}
+                </Badge>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className={styles.empty}>
+            <Users size={16} aria-hidden="true" /> Everyone follows the default.
+          </p>
+        )}
+        {settings.can_edit ? (
+          // A seller's own level is on their page, under Settings (Dipak's
+          // walk, ph1-24, 1 Nov 2026: the old way landed on Match leads).
+          <Link
+            data-sx-feature="call_ai_settings_foot"
+            href="/settings/team"
+            className={styles.foot}
+          >
+            <span>
+              Set one seller&apos;s level
+              <small>On their own page in Team</small>
+            </span>
+            <ChevronRight size={18} aria-hidden="true" />
+          </Link>
+        ) : null}
+      </Panel>
     </div>
   );
 }

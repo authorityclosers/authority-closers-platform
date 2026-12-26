@@ -289,12 +289,14 @@ async def _world(harness: Any, tmp_path: Path) -> Any:
             ravi, _ = await desk.ingest(
                 {"name": "Ravi Fictional", "messenger": PSID},
                 source="webhook",
+                source_label="Messenger · Fictional Page",
                 source_ref=f"fb:{PAGE}:{PSID}",
                 actor=None,
             )
             meera, _ = await desk.ingest(
                 {"name": "Meera Fictional", "instagram": IGSID},
                 source="webhook",
+                source_label="Instagram · @fictional",
                 source_ref=f"ig:{IG}:{IGSID}",
                 actor=None,
             )
