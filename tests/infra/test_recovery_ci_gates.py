@@ -257,9 +257,10 @@ def test_sales_xray_acquisition_browser_gate_is_required_and_aggregated() -> Non
         "POSTGRES_PASSWORD": "local-owner-only",
     }
     assert service["ports"] == ["5432:5432"]
-    # Pinned by digest; from Docker Hub or its official-image mirror on public.ecr.aws.
+    # Pinned by digest; from Docker Hub or one of its official-image mirrors.
     assert re.fullmatch(
-        r"(?:public\.ecr\.aws/docker/library/)?postgres@sha256:[0-9a-f]{64}", service["image"]
+        r"(?:public\.ecr\.aws/docker/library/|mirror\.gcr\.io/library/)?postgres@sha256:[0-9a-f]{64}",
+        service["image"],
     )
     assert "pg_isready -U ac_owner -d ac_sales_xray_browser" in service["options"]
     assert gate["env"]["AC_TEST_DATABASE_URL"] == gate["env"]["AC_CONVERSATION_POSTGRES_TEST_URL"]
