@@ -139,7 +139,7 @@ it("greets without the name when the profile doesn't come, not grey for ever", a
     await act(async () => vi.advanceTimersByTime(8_000));
     expect(host.querySelector('[class*="placeholder"]')).toBeNull();
     expect(host.querySelector("p")?.textContent).toMatch(
-      /^Good (morning|afternoon|evening)$/,
+      /^(Good morning|Good afternoon|Good evening|Working late)$/,
     );
   } finally {
     vi.useRealTimers();
