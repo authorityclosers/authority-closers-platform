@@ -740,7 +740,10 @@ async def send(
     if queue:
         await desk.db.flush()
         if not auto:
-            await _answered_by_hand(desk, lead, channel, seen_id)
+            # It may still fail: what rests waits until Meta has taken it (``queued_sends``).
+            from ac_platform.lead_desk.ai_replies import gate
+
+            await gate.answers(desk, lead, channel, message.id, seen_id)
         return message
     if before is not None:
         await before()
@@ -807,6 +810,10 @@ async def queued_sends(
     if row is not None and lead is not None:
         # When the person wrote it, under their request's id (a repeat finds it).
         _record(_system(row, db, now), lead, message, command_id=message.id, at=message.created_at)
+        if message.status == "sent":
+            from ac_platform.lead_desk.ai_replies import gate
+
+            await gate.reached(db, lead, message.id, message.created_at, now=now)
     await db.flush()
     return 1
 

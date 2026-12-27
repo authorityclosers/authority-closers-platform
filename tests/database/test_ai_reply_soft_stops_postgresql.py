@@ -18,6 +18,7 @@ from ac_platform.lead_desk.ai_replies import brain, gate, service, turns
 from ac_platform.lead_desk.models import (
     Lead,
     LeadEvent,
+    LeadSocialAccount,
     LeadSocialMessage,
     LeadWhatsAppCampaignLead,
     LeadWhatsAppMessage,
@@ -50,6 +51,7 @@ from tests.database.test_ai_reply_stops_postgresql import (
     reads_twice,
 )
 from tests.database.test_lead_desk_ai_replies_postgresql import WRITE
+from tests.database.test_lead_desk_social_postgresql import FakeGraph
 from tests.database.test_lead_desk_whatsapp_postgresql import FakeCloud
 
 Fixture = Any
@@ -100,13 +102,25 @@ async def _tap(world: World, db: Any, lead: Lead, channel: str = "whatsapp") -> 
     await gate.go_on(desk, lead, channel, message_id=shown.newest_id, held=shown.held)
 
 
+async def _told(world: World, wamid: str | None, *states: str) -> None:
+    """What Meta says of a WhatsApp message that left."""
+    said = [cloud.Status(NUMBER, str(wamid), state, world.now, None, None) for state in states]
+    async with world.setup.sessions() as db, db.begin():
+        await whatsapp.receive(db, cloud.Delivery(statuses=said), now=world.now)
+
+
 async def _by_hand(
-    world: World, body: str = "Sorry, which one do you mean?", *, seen: UUID | None = None
-) -> None:
+    world: World,
+    body: str = "Sorry, which one do you mean?",
+    *,
+    seen: UUID | None = None,
+    reaches: bool = True,
+) -> str | None:
+    """A teammate answers on WhatsApp, and it reaches them."""
     cfg = cloud.config()
     assert cfg is not None
     async with world.setup.sessions() as db, db.begin():
-        await whatsapp.send(
+        sent = await whatsapp.send(
             world.desk(db, world.ids.seller, "member"),
             cfg,
             cast(Any, FakeCloud(cfg)),
@@ -119,6 +133,10 @@ async def _by_hand(
             values=[],
             seen_id=seen or await _on_screen(db, world.ids.asha),
         )
+        wamid = sent.wamid
+    if reaches:
+        await _told(world, wamid, "sent", "delivered")
+    return wamid
 
 
 @pytest.mark.parametrize("channel", ["whatsapp", "messenger"])
@@ -253,6 +271,106 @@ def test_a_person_lifts_it(
         assert await _standing(world, world.ids.asha, "whatsapp") is None
         world.later(hours=25)
         assert (await _campaigns(world, world.ids.asha))["sent"] == 2
+
+    live(postgres_harness, tmp_path, monkeypatch, story)
+
+
+async def _queues(world: World) -> None:
+    """A teammate answers on Messenger, with everything on the screen."""
+    cfg = graph.config()
+    assert cfg is not None
+    async with world.setup.sessions() as db, db.begin():
+        await social.send(
+            world.desk(db, world.ids.seller, "member"),
+            cfg,
+            cast(Any, FakeGraph(cfg)),
+            world.ids.ravi,
+            command_id=uuid4(),
+            channel="messenger",
+            account_id=None,
+            body="Sorry, which one do you mean?",
+            queue=True,
+            seen_id=await _on_screen(db, world.ids.ravi, "messenger"),
+        )
+
+
+async def _leaves(world: World) -> int:
+    cfg = graph.config()
+    assert cfg is not None
+    async with world.setup.sessions() as db, db.begin():
+        return await social.queued_sends(db, cfg, cast(Any, FakeGraph(cfg)), now=world.now)
+
+
+@pytest.mark.parametrize("ends", ["sent", "refused", "gone", "late", "doubt", "stop"])
+def test_an_answer_on_messenger_lifts_it_once_it_went(
+    postgres_harness: Fixture, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ends: str
+) -> None:
+    async def story(world: World) -> None:
+        async def stands() -> str | None:
+            return await _standing(world, world.ids.ravi, "messenger")
+
+        await world.writes("messenger", DOUBT)
+        await world.tick()
+        world.later(minutes=5)
+        await _queues(world)
+        assert await stands() == "rests" and FakeGraph.sent == []
+        world.later(seconds=5)
+        if ends == "refused":
+            monkeypatch.setattr(FakeGraph, "fail", graph.SocialError("Not now.", code=10))
+        elif ends == "gone":
+            async with world.setup.sessions() as db, db.begin():
+                off = {"status": "disconnected", "disconnected_at": world.now}
+                await db.execute(update(LeadSocialAccount).values(**off))
+        elif ends == "late":
+            world.later(minutes=6)
+        elif ends in ("doubt", "stop"):
+            await world.writes("messenger", "STOP" if ends == "stop" else "bas karo ab yaar")
+        assert await _leaves(world) == 1
+        went = ends in ("sent", "doubt", "stop")
+        assert len(FakeGraph.sent) == (1 if went else 0)
+        assert await stands() == {"sent": None, "stop": "stop"}.get(ends, "rests")
+        # Once more: nothing is left to send, and nothing more is lifted.
+        assert await _leaves(world) == 0 and len(FakeGraph.sent) == (1 if went else 0)
+        if ends == "sent":
+            await world.writes("messenger", DOUBT)
+            await _leaves(world)
+            assert await stands() == "rests"
+            world.later(minutes=1)
+            monkeypatch.setattr(FakeGraph, "fail", None)
+            await _queues(world)
+            assert await _leaves(world) == 1 and await stands() is None
+
+    live(postgres_harness, tmp_path, monkeypatch, story)
+
+
+@pytest.mark.parametrize("ends", ["delivered", "read", "failed", "doubt", "stop"])
+def test_an_answer_on_whatsapp_lifts_it_once_it_reached_them(
+    postgres_harness: Fixture, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ends: str
+) -> None:
+    async def story(world: World) -> None:
+        async def stands() -> str | None:
+            return await _standing(world, world.ids.asha, "whatsapp")
+
+        await world.writes("whatsapp", DOUBT)
+        await world.tick()
+        world.later(minutes=5)
+        wamid = await _by_hand(world, reaches=False)
+        await _told(world, wamid, "sent")
+        assert len(FakeCloud.sent) == 1 and await stands() == "rests"
+        assert (await _campaigns(world, world.ids.asha))["sent"] == 0
+        world.later(seconds=5)
+        if ends in ("doubt", "stop"):
+            await world.writes("whatsapp", "STOP" if ends == "stop" else "bas karo ab yaar")
+        await _told(world, wamid, ends if ends in ("read", "failed") else "delivered")
+        now_is = {"doubt": "rests", "failed": "rests", "stop": "stop"}.get(ends)
+        assert await stands() == now_is
+        # Meta tells it again, and that it was read: a newer doubt stays.
+        await _told(world, wamid, "delivered", "read")
+        assert await stands() == now_is
+        if now_is is None:
+            await world.writes("whatsapp", DOUBT)
+            await _told(world, wamid, "delivered", "read")
+            assert await stands() == "rests"
 
     live(postgres_harness, tmp_path, monkeypatch, story)
 

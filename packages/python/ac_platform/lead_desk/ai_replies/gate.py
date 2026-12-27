@@ -64,6 +64,10 @@ _AT = "at"  # only while it is read: when the line was made
 MESSAGE: Final = "ai_message"
 # On the line of a teammate's "Not a stop": the newest message they had read.
 READ: Final = "ai_read"
+# On the line of a teammate's answer that is on its way: its message, and the newest message of
+# theirs that was on the screen.
+ANSWER: Final = "ai_answer"
+SEEN: Final = "ai_seen"
 WROTE_AGAIN: Final = "They wrote again. Read it first."
 READ_FIRST: Final = "May want no more messages. Read it first."
 # How a firm stop came, on its line of the history.
@@ -532,6 +536,53 @@ async def answered(
     if not await _saw(db, lead, channel, seen_id):
         return False
     how = f"{name or 'Somebody'} answered. Automatic messages may go again"
+    return await ease(db, lead, how, by=by, now=now)
+
+
+async def answers(
+    desk: LeadDesk, lead: Lead, channel: str, message_id: UUID, seen_id: UUID | None
+) -> None:
+    """A teammate's answer is on its way. What rests goes on resting until it reached them
+    (``reached``); kept until then is which message of theirs the teammate had read."""
+    if not await _saw(desk.db, lead, channel, seen_id):
+        return
+    name, place = desk.viewer.name or "Somebody", CHANNEL_WORDS.get(channel, channel)
+    note = f"{name} answered. Automatic messages may go again once it reaches them ({place})"
+    desk._event(
+        lead,
+        LINE,
+        {ANSWER: str(message_id), SEEN: str(seen_id), "channel": channel, "note": note},
+        actor=desk.viewer.person_id,
+    )
+    await desk.db.flush()
+
+
+async def reached(
+    db: AsyncSession, lead: Lead, message_id: UUID, sent: datetime, *, now: datetime
+) -> bool:
+    """A teammate's answer reached them: nothing rests any more, unless they wrote something
+    since that nobody is sure of. Told twice it changes nothing more."""
+    kept = (
+        await db.execute(
+            select(LeadEvent.data, LeadEvent.actor_person_id)
+            .where(
+                LeadEvent.tenant_id == lead.tenant_id,
+                LeadEvent.lead_id.in_(await merging.spoken_on(db, lead.id)),
+                LeadEvent.kind == LINE,
+                LeadEvent.data[ANSWER].as_string() == str(message_id),
+                LeadEvent.created_at >= sent - timedelta(minutes=1),
+            )
+            .limit(1)
+        )
+    ).first()
+    if kept is None:
+        return False
+    data, by = kept
+    # What they write meanwhile is kept under the same lock, so it is seen here.
+    await db.execute(select(Lead.id).where(Lead.id == lead.id).with_for_update())
+    if not await _saw(db, lead, str(data.get("channel")), UUID(str(data.get(SEEN)))):
+        return False
+    how = "The answer reached them. Automatic messages may go again"
     return await ease(db, lead, how, by=by, now=now)
 
 

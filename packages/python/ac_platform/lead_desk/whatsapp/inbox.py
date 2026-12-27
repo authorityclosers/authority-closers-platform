@@ -469,13 +469,28 @@ async def _seen(
     await gate.ease(db, lead, how, written=message.at, now=now)
 
 
-async def _answered_by_hand(desk: LeadDesk, lead: Lead, seen_id: UUID | None) -> None:
-    """A teammate wrote in the app: they have read what may have been a stop, if it was on their
-    screen."""
+async def _reached(db: AsyncSession, wamid: str, now: datetime) -> None:
+    """Meta says that a message reached them: an answer a teammate wrote in the app lifts what
+    may have been a stop, if it was on their screen. Taken by Meta is not enough: it may come
+    back as failed minutes later."""
     from ac_platform.lead_desk.ai_replies import gate
 
-    by, name = desk.viewer.person_id, desk.viewer.name
-    await gate.answered(desk.db, lead, "whatsapp", seen_id, by=by, name=name, now=desk.now)
+    message = await db.scalar(
+        select(LeadWhatsAppMessage).where(
+            LeadWhatsAppMessage.wamid == wamid,
+            LeadWhatsAppMessage.direction == "out",
+            LeadWhatsAppMessage.auto.is_(None),
+            LeadWhatsAppMessage.sent_by_person_id.is_not(None),
+        )
+    )
+    lead = (
+        await db.get(Lead, message.lead_id)
+        if message is not None and message.lead_id is not None
+        else None
+    )
+    if message is not None and lead is not None and lead.tenant_id == message.tenant_id:
+        lead = await merging.live(db, lead)
+        await gate.reached(db, lead, message.id, message.created_at, now=now)
 
 
 async def _fixed_text_fits(db: AsyncSession, message: LeadWhatsAppMessage, now: datetime) -> bool:
@@ -971,7 +986,10 @@ async def receive(db: AsyncSession, delivery: cloud.Delivery, *, now: datetime) 
                 status=status.status, status_at=status.at
             )
         result = await db.execute(query)
-        out.statuses += int(getattr(result, "rowcount", 0) or 0)
+        moved = int(getattr(result, "rowcount", 0) or 0)
+        out.statuses += moved
+        if moved and status.status in ("delivered", "read"):
+            await _reached(db, status.wamid, now)
         if status.error_code == OFFERS_OFF:
             row = await find(status.phone_number_id)
             message_row = await db.scalar(
@@ -2240,7 +2258,9 @@ async def send(
     if not auto and message.status != "failed":
         # A person's WhatsApp is contact: auto-reassign stops (lead_desk/reassign_guard.py).
         lead.first_contact_at = lead.first_contact_at or desk.now
-        await _answered_by_hand(desk, lead, seen_id)
+        from ac_platform.lead_desk.ai_replies import gate
+
+        await gate.answers(desk, lead, "whatsapp", message.id, seen_id)
     await desk.db.flush()
     return message
 
