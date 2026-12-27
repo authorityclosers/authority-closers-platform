@@ -222,6 +222,35 @@ def test_merged_leads_keep_one_sum_and_part_again(
     run(exercise())
 
 
+def test_a_list_after_a_merge_is_kept_on_the_lead_it_names(
+    postgres_harness: Any,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """Only the lead merged in had money. A new bill for the lead that stays is its own, also
+    when the two part again."""
+
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            install(here)
+            one = await here.add("Fictional Asha", "+919811100067")
+            two = await here.add("Fictional Asha", "+919811100068")
+            await owes(here, lead_id=two, amount=500)
+            merge_id = await merge(here, one, two)
+            here.as_admin()
+            data = b"Party,Mobile,Bill No,Pending\nFictional Asha,9811100067,B-9,800\n"
+            seen = await check(here, data)
+            took = await take(here, data, seen["digest"])
+            assert took.status_code == 201 and took.json()["added"] == 1
+            page = await ask(here, "GET", "")
+            assert (page["people"], page["total"]) == (1, 1300)
+            assert (await unmerge(here, merge_id)).status_code == 200
+            here.as_admin()
+            page = await ask(here, "GET", "")
+            assert {row["lead_id"]: row["left"] for row in page["rows"]} == {one: 800, two: 500}
+
+    run(exercise())
+
+
 def test_a_long_list_comes_in_whole_and_in_time(
     postgres_harness: Any,  # noqa: F811
     tmp_path: Path,

@@ -432,9 +432,11 @@ class Book:
             kept = await self.desk._live(lead)
             if kept.binned_at is not None or not (everyone or self._may_see(kept)):
                 continue
-            purse = by.setdefault(kept.id, Purse(kept))
-            at = 0 if lead.id == kept.id else len(purse.homes)
-            purse.homes.insert(at, (lead, read(lead.payload)))
+            # The lead itself is the first home, also when only a merged one has money: what
+            # is new is written there.
+            purse = by.setdefault(kept.id, Purse(kept, [(kept, read(kept.payload))]))
+            if lead.id != kept.id:
+                purse.homes.append((lead, read(lead.payload)))
         return list(by.values())
 
     async def _purse(self, lead_id: UUID, *, lock: bool = False) -> Purse:
