@@ -14,6 +14,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from itertools import combinations
 from typing import Final, Literal
 
 from ac_platform.lead_desk import enquiry_dates
@@ -494,6 +495,13 @@ def _off(header: str) -> bool:
     )
 
 
+_TAX: Final[re.Pattern[str]] = re.compile(r"(?:^|_)(?:[csiu]?gst|vat|tax|cess)(?:_|$)")
+
+
+def _in_net(header: str) -> bool:
+    return any(_IN_NET.search(one) for one in (key(header), header))
+
+
 def _share(header: str) -> bool:
     return "%" in header or re.search(r"(?:^|_)(?:rate|percent\w*)(?:_|$)", key(header)) is not None
 
@@ -625,6 +633,10 @@ class Understood:
     remarks: tuple[str, ...] = ()  # where the same may be said
     when: tuple[str, ...] = ()  # the day or the way it came in, beside a bill
     off: tuple[str, ...] = ()  # TDS, a discount, a credit note: off the bill too
+    # The same between a gross amount and this one: the row's own sums say if they are off it.
+    within: tuple[str, ...] = ()
+    gross: tuple[str, ...] = ()
+    tax: tuple[str, ...] = ()
     seen: tuple[str, ...] = ()  # what was received, beside what is left and no bill
     # The one Dr/Cr column stands behind what came in: it may be the side of that.
     side_behind: bool = False
@@ -798,13 +810,31 @@ def understand(sheet: Sheet, chosen: Mapping[str, str] | None = None) -> Underst
     if said in _WHOLE or (said and whole is None and not _is_left(own)):
         place = sheet.headers.index
         off = [h for h in others if h not in got and _off(h)]
-        # "Amount, Discount, Net Amount": off the last one already.
-        gross = [place(h) for h in others if _said(h) in _WHOLE or _GROSS.search(_said(h))]
-        off = [h for h in off if place(h) > place(own) or not any(at < place(h) for at in gross)]
-        if _NET.search(key(own)):
-            off = [h for h in off if not any(_IN_NET.search(one) for one in (key(h), h))]
+        tax = tuple(h for h in others if h not in off and _TAX.search(key(h)) and sums(h))
+        gross = tuple(
+            h
+            for h in others
+            if h not in (*off, *tax, *got)
+            and (_said(h) in _WHOLE or _GROSS.search(_said(h)))
+            and sums(h)
+        )
+        # "Amount, Discount, Net Amount": off the last one already, as a rule.
+        first = min((place(h) for h in gross), default=len(sheet.headers))
+        within = [h for h in off if first < place(h) < place(own)]
+        off = [h for h in off if h not in within]
         off = [h for h in off if not _share(h)] or off
-        return replace(how, got=tuple(got), when=when, off=tuple(off), bill=True)
+        if _NET.search(key(own)):
+            off = [h for h in off if not _in_net(h)]
+        return replace(
+            how,
+            got=tuple(got),
+            when=when,
+            off=tuple(off),
+            within=tuple(h for h in within if not _share(h)),
+            gross=gross,
+            tax=tax,
+            bill=True,
+        )
     if whole is not None:
         return replace(how, seen=tuple(got), whole=whole)
     # "Last Received", or half of a sale paid: nothing against what is left.
@@ -915,17 +945,35 @@ def _beside_left(
     return None
 
 
-def _taken_off(row: Mapping[str, str], how: Understood) -> dict[str, int] | str:
+def _taken_off(row: Mapping[str, str], how: Understood, value: int) -> dict[str, int] | str:
     """The paise that come off a bill by heading, or the fault: "10%" is no amount."""
     off: dict[str, int] = {}
-    for header in how.off:
+    for header in (*how.off, *how.within):
         cell = row.get(header) or ""
         less = amount(cell, times=_times(header))
         if _NOTHING.fullmatch(cell) or less == 0:
             continue
         if less is None or _share(header):
+            if header in how.within:
+                continue
             return f"{_words(header, 24)} not read: {_words(cell, 24)}"
         off[header] = abs(less)
+    if not off or not how.gross:
+        return off
+    # The row's own sum: 10,000 less 1,000 is the 9,000 that stands here.
+    tax = sum(amount(row.get(h), times=_times(h)) or 0 for h in how.tax)
+    whole = [amount(row.get(h), times=_times(h)) or 0 for h in how.gross]
+    for many in range(len(off), -1, -1):
+        for some in combinations(off, many):
+            left = value + sum(off[h] for h in some)
+            if any(abs(one + more - left) <= PAISE for one in whole if one for more in (0, tax)):
+                return {h: less for h, less in off.items() if h not in some}
+    for header in how.within:
+        if header not in off:
+            continue
+        if not _in_net(header):
+            return f"Is {_words(header, 24)} off already? {_words(row.get(header), 24)}"
+        del off[header]
     return off
 
 
@@ -1146,7 +1194,7 @@ def lines(sheet: Sheet, how: Understood, *, country: str, now: datetime) -> list
         if beside:
             line.fault = f"Is it still to pay? Received: {_words(beside, 24)}"
             continue
-        taken_off = _taken_off(row, how)
+        taken_off = _taken_off(row, how, value)
         if isinstance(taken_off, str):
             line.fault = taken_off
             continue

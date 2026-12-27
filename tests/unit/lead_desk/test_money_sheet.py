@@ -808,3 +808,34 @@ def test_the_only_side_column_is_the_bills_where_nothing_came_in() -> None:
 def test_whose_bill_and_whose_credit_is_found_first(rows: str, amounts: list[int]) -> None:
     found = lines(f"Name,Phone,Ref No,Balance\n{rows}\n")
     assert [left(one) for one in found[: len(amounts)]] == amounts
+
+
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        # The row's own sum says what is off already, in any order of columns.
+        ("Name,Bill Amount,TDS,Net Amount\nAsha,10000,1000,9000\n", 9000),
+        ("Name,Bill Amount,Net Amount,TDS\nAsha,10000,9000,1000\n", 9000),
+        ("Name,Bill Amount,Discount,TDS,Net Amount\nAsha,10000,1000,900,9000\n", 8100),
+        ("Name,Bill Amount,Discount,TDS,Net Amount\nAsha,10000,1000,900,8100\n", 8100),
+        ("Name,Bill Amount,Discount,Net Amount,TDS\nAsha,10000,1000,9000,900\n", 8100),
+        ("Name,Bill Amount,TDS,Net Amount\nAsha,9000,900,9000\n", 8100),
+        ("Name,Taxable Amount,GST,TDS,Net Amount\nAsha,10000,1800,1000,10800\n", 10800),
+        ("Name,Taxable Amount,GST,Net Amount,TDS\nAsha,10000,1800,11800,1000\n", 10800),
+        ("Name,Gross Amount,Credit Note,Net Amount\nAsha,10000,500,9500\n", 9500),
+        ("Name,Bill Amount,TDS,Net Amount\nAsha,10000,-,9000\n", 9000),
+        # Rounded to the rupee.
+        ("Name,Bill Amount,TDS,Net Amount\nAsha,999.50,99.95,900\n", 900),
+    ],
+)
+def test_what_is_off_already_is_seen_in_the_sum(text: str, said: int) -> None:
+    [one] = lines(text)
+    assert (one.fault, left(one)) == (None, said)
+
+
+def test_a_sum_that_does_not_say_it_is_asked() -> None:
+    [one] = lines("Name,Bill Amount,TDS,Net Amount\nAsha,10000,900,9000\n")
+    assert one.fault == "Is TDS off already? 900"
+    # A discount before a net amount is off it, whatever else is in the sum.
+    [one] = lines("Name,Bill Amount,Discount,Net Amount\nAsha,10000,1000,9450\n")
+    assert (one.fault, left(one)) == (None, 9450)
