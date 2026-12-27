@@ -318,7 +318,7 @@ class Understood:
     """Which heading holds what, and how the days are written."""
 
     columns: Mapping[str, str]
-    got: str | None = None  # what was received, taken off a bill's whole amount
+    got: tuple[str, ...] = ()  # what was received, taken off a bill's whole amount
     late: str | None = None  # days late, where there is no due day
 
 
@@ -378,12 +378,10 @@ def understand(sheet: Sheet, chosen: Mapping[str, str] | None = None) -> Underst
     taken = {name for name in (due, late) if name}
     left = next((h for h in pick(_LEFT, taken) if sure(h) or _mostly(cells[h], money(h))), None)
     whole = next((h for h in pick(_WHOLE, taken) if _mostly(cells[h], money(h))), None)
-    got = None
     if left is not None:
         found["amount"] = left
     elif whole is not None:
         found["amount"] = whole
-        got = next((h for h in pick(_GOT, {*taken, whole}) if cells[h]), None)
     taken |= set(found.values())
     for name, aliases in (("phone", _PHONE), ("name", _NAME), ("ref", _REF), ("what", _WHAT)):
         # A column with nothing in it tells nothing: the next that fits does.
@@ -400,13 +398,15 @@ def understand(sheet: Sheet, chosen: Mapping[str, str] | None = None) -> Underst
         elif header in sheet.headers:
             found = {k: v for k, v in found.items() if v != header}
             found[name] = header
-            if name == "amount":
-                got = None
             if name == "due":
                 late = None
     if "due" in found or late in found.values():
         late = None
-    return Understood(found, got, late)
+    got: list[str] = []
+    if _said(found.get("amount", "")) in _WHOLE:
+        paid = [h for h in pick(_GOT, {*found.values(), late or ""}) if cells[h]]
+        got = [h for h in paid if h == paid[0] or _mostly(cells[h], money(h))]
+    return Understood(found, tuple(sorted(got, key=sheet.headers.index)), late)
 
 
 @dataclass(slots=True)
@@ -442,10 +442,25 @@ def _words(cell: str | None, limit: int) -> str | None:
     return text or None
 
 
+def _received(cell: str, bill: int, *, dr_cr: bool) -> int | None:
+    """The paise that came in for a bill. In an accounting program's sheet a receipt is a
+    credit, "4000 Cr"; a minus or brackets can be money given back. None: not clear."""
+    came = amount(cell, dr_cr=dr_cr)
+    if came is None:
+        return None
+    if came > bill and came != amount(cell, dr_cr=True):
+        return None  # "45.00 Cr" for a bill of ten thousand is no 45 crores
+    if came >= 0:
+        return came
+    return -came if re.fullmatch(r"[^-(]*cr\.?\s*", cell, re.IGNORECASE) else None
+
+
 def lines(sheet: Sheet, how: Understood, *, country: str, now: datetime) -> list[Line]:
     """Every row of the list, by its number in the file itself: what Excel shows beside it."""
     at = how.columns
-    dr_cr = accounts(row.get(at.get("amount", ""), "") for row in sheet.rows)
+    dr_cr = accounts(
+        row.get(header, "") for header in (at.get("amount", ""), *how.got) for row in sheet.rows
+    )
     order = enquiry_dates.order_of(row.get(at.get("due", "")) for row in sheet.rows)
     today = now.astimezone(enquiry_dates.IST).date()
     out: list[Line] = []
@@ -462,10 +477,8 @@ def lines(sheet: Sheet, how: Understood, *, country: str, now: datetime) -> list
         line.phone = first_phone(raw_phone, default_country=country) if raw_phone else None
         cell = row.get(at.get("amount", ""))
         value = amount(cell, dr_cr=dr_cr)
-        paid = plain(row.get(how.got) or "").strip() if how.got is not None else ""
-        came = amount(paid, dr_cr=dr_cr)
-        if value is not None:
-            value -= came or 0
+        paid = [plain(row.get(header) or "").strip() for header in how.got]
+        paid = [one for one in paid if not _NOTHING.fullmatch(one) and amount(one) != 0]
         line.ref = _words(row.get(at.get("ref", "")), REF_LIMIT)
         line.what = _words(row.get(at.get("what", "")), WHAT_LIMIT)
         if line.name is None and line.phone is None:
@@ -477,10 +490,17 @@ def lines(sheet: Sheet, how: Understood, *, country: str, now: datetime) -> list
         if value is None:
             line.fault = f"Amount not read: {_words(cell, 24)}"
             continue
-        if came is None and not _NOTHING.fullmatch(paid):
-            # Something came in: the whole bill would ask for money already paid.
-            line.fault = f"Received not read: {_words(paid, 24)}"
+        if len(paid) > 1:
+            # An advance and the rest, or the same money twice: only they know.
+            line.fault = f"Received in {len(paid)} columns: {_words(' and '.join(paid), 40)}"
             continue
+        if paid:
+            came = _received(paid[0], value, dr_cr=dr_cr)
+            if came is None:
+                # Something came in: the whole bill would ask for money already paid.
+                line.fault = f"Received not read: {_words(paid[0], 24)}"
+                continue
+            value -= came
         if value <= 0:
             line.skip = "nothing"
             continue

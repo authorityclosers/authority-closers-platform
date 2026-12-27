@@ -131,6 +131,55 @@ def test_a_received_amount_that_cannot_be_read_never_asks_for_the_whole_bill() -
     assert [left(one) for one in found if not one.fault] == [6000, 10000, 10000, 10000, 10000]
 
 
+@pytest.mark.parametrize(
+    ("bill", "received", "left_", "fault"),
+    [
+        ("10000 Dr", "4000 Cr", 6000, None),
+        ("10000 Dr", "4000 Dr", 6000, None),
+        ("10000 Dr", "45.00 Cr", 9955, None),
+        ("10000", "4000 Cr", 6000, None),
+        ("10000", "45.00 Cr", None, "Received not read: 45.00 Cr"),
+        ("2 Cr", "1.5 Cr", 5000000, None),
+        ("10000", "-4000", None, "Received not read: -4000"),
+        ("10000 Dr", "(4000)", None, "Received not read: (4000)"),
+        ("10000 Dr", "10000 Cr", None, None),
+        ("10000 Dr", "12000 Cr", None, None),
+    ],
+)
+def test_a_receipt_written_as_a_credit_is_money_that_came_in(
+    bill: str, received: str, left_: int | None, fault: str | None
+) -> None:
+    [one] = lines(f"Name,Bill Amount,Received\nAsha,{bill},{received}\n")
+    assert one.fault == fault
+    assert (left(one) or None) == left_
+    assert (one.skip == "nothing") == (left_ is None and fault is None)
+
+
+def test_money_received_in_two_columns_is_asked_about() -> None:
+    found = lines(
+        "Name,Bill Amount,Advance,Received\n"
+        "Asha,10000,2000,\n"
+        "Bala,10000,0,3000\n"
+        "Charu,10000,2000,3000\n"
+        "Deep,10000,,\n"
+    )
+    assert [one.fault for one in found] == [
+        None,
+        None,
+        "Received in 2 columns: 2000 and 3000",
+        None,
+    ]
+    assert [left(one) for one in found if not one.fault] == [8000, 7000, 10000]
+
+
+def test_a_whole_bill_picked_by_hand_still_has_what_came_in_taken_off() -> None:
+    text = "Name,Pending,Bill Amount,Received\nAsha,7,10000,4000\n"
+    [one] = lines(text, {"amount": "Bill Amount"})
+    assert left(one) == 6000
+    [balance] = lines(text, {"amount": "Pending"})
+    assert left(balance) == 7
+
+
 def test_a_due_column_is_a_day_or_an_amount_by_what_stands_in_it() -> None:
     [day] = lines("Name,Amount,Due\nAsha,5000,14/01/2027\n")
     assert (left(day), day.due) == (5000, date(2027, 1, 14))
