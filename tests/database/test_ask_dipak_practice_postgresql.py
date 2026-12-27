@@ -15,8 +15,16 @@ import httpx
 import pytest
 from sqlalchemy import func, select, update
 
-from ac_platform.ask_dipak import coaching, practice_store, role_play, store, training, weekly_test
-from ac_platform.ask_dipak.models import AskDipakConversation
+from ac_platform.ask_dipak import (
+    coaching,
+    library,
+    practice_store,
+    role_play,
+    store,
+    training,
+    weekly_test,
+)
+from ac_platform.ask_dipak.models import AskDipakConversation, SalesXrayAskDipakLibraryVersion
 from ac_platform.ask_dipak.practice_http import install_ask_dipak_practice_http
 from ac_platform.http.routes import RouteContext
 from ac_platform.lead_desk.models import LeadTask
@@ -179,6 +187,62 @@ def test_the_weekly_test_is_one_a_week_marked_at_once_and_only_the_sellers_own(
             async with here.setup.sessions() as db:
                 rows = (await db.scalars(select(PracticeResponse))).all()
                 assert len(rows) == 5 and {tuple(row.feedback) for row in rows} == {("right",)}
+        finally:
+            await here.setup.engine.dispose()
+
+    run(exercise())
+
+
+def test_lessons_brought_in_later_leave_a_started_test_as_it_was(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    async def exercise() -> None:
+        here = await world(postgres_harness, tmp_path)
+        try:
+            _, priya = await here.join("member")
+            begun = (await priya.post(f"{BASE}/test")).json()["test"]
+            codes = [row["lesson_id"] for row in begun["questions"]]
+            one = await priya.post(
+                f"{BASE}/test/answers", json={"lesson_id": codes[0], "choice": "a"}
+            )
+            before = one.json()["test"]
+            async with here.setup.sessions() as db, db.begin():
+                lessons = {
+                    code: {
+                        **lesson,
+                        "scenario": "Another situation.",
+                        "cue": "Another word.",
+                        "options": lesson["options"][::-1],
+                    }
+                    for code, lesson in (await library.served(db)).lessons.items()
+                }
+                db.add(
+                    SalesXrayAskDipakLibraryVersion(
+                        id=uuid4(),
+                        content_sha256="f" * 64,
+                        lessons=lessons,
+                        source={},
+                        lesson_count=len(lessons),
+                        approved_by="test",
+                        issue="test",
+                        created_at=datetime.now(UTC),
+                    )
+                )
+            async with here.setup.sessions() as db:
+                served = (await library.served(db)).lessons[codes[0]]["scenario"]
+                attempt = await db.scalar(select(PracticeAttempt))
+            assert served == "Another situation." and attempt is not None
+            assert (await priya.get(f"{BASE}/test")).json()["test"] == before
+            for code in codes[1:]:
+                fits = weekly_test.order(attempt.id, code).index(weekly_test.key()[code][0])
+                done = await priya.post(
+                    f"{BASE}/test/answers", json={"lesson_id": code, "choice": "abc"[fits]}
+                )
+            test = done.json()["test"]
+            assert test["right"] == 4 + int(before["questions"][0]["result"]["right"])
+            assert [row["situation"] for row in test["questions"]] == [
+                row["situation"] for row in begun["questions"]
+            ]
         finally:
             await here.setup.engine.dispose()
 

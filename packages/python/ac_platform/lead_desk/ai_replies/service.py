@@ -832,7 +832,10 @@ def audit(
         draft=(result.draft or None) if result.outcome in ("drafted", "sent", "handoff") else None,
         sample=offers.dump(result.offer)
         if mode == "suggest"
-        else closing.dump(result.step) or offers.dump(result.offer)
+        else founder_says.keep(
+            closing.dump(result.step) or offers.dump(result.offer),
+            ready.said if result.completion else (),
+        )
         if mode == "auto"
         else None,
         sent_message_id=sent_message_id,

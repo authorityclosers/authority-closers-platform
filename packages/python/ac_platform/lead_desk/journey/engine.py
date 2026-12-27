@@ -513,20 +513,28 @@ async def _record(
 
 
 async def no_by_merge(db: AsyncSession, tenant_id: UUID) -> frozenset[UUID]:
-    """The leads that took in somebody who said no to ads: it is the same person, so their no
-    holds for the lead they went into. Read each time: an unmerge gives each its own again."""
+    """The leads merged with somebody who said no to ads, the one they went into and the others
+    in it: it is the same person, so one no holds for all of them. Read each time: an unmerge
+    gives each its own again."""
+    other = aliased(Lead)
+    merged = select(other.merged_into_id).where(
+        other.tenant_id == tenant_id, other.merged_into_id.is_not(None)
+    )
     query = select(
         Lead.id, Lead.merged_into_id, Lead.payload[("website", "ads_consent")].as_string()
-    ).where(Lead.tenant_id == tenant_id, Lead.merged_into_id.is_not(None))
+    ).where(Lead.tenant_id == tenant_id, or_(Lead.merged_into_id.is_not(None), Lead.id.in_(merged)))
     rows = (await db.execute(query)).tuples().all()
-    into = {gone: kept for gone, kept, _ in rows}
-    found: set[UUID] = set()
-    for gone, _, said in rows:
-        at = into[gone] if said == "denied" else None
-        while at is not None and at not in found:
-            found.add(at)
-            at = into.get(at)
-    return frozenset(found)
+    into = {lead: kept for lead, kept, _ in rows if kept is not None}
+
+    def kept_in(lead: UUID) -> UUID:
+        seen = {lead}
+        while (up := into.get(lead)) is not None and up not in seen:
+            seen.add(up)
+            lead = up
+        return lead
+
+    said_no = {kept_in(lead) for lead, _, said in rows if said == "denied"}
+    return frozenset(lead for lead, _, _ in rows if kept_in(lead) in said_no)
 
 
 async def retry(db: AsyncSession, tenant_id: UUID, conversion_id: UUID, now: datetime) -> bool:

@@ -36,7 +36,7 @@ export const NEWS: readonly NewsEntry[] = [
     id: "what-ai-may-use",
     date: "2026-12-26",
     title: "What the AI remembers",
-    line: "Choose what it may use: the chat, your Founders Brain or facts from phone calls.",
+    line: "Choose what it may use: each customer’s chat, or answers from your Founders Brain.",
     needs: "leads.manage",
   },
   {

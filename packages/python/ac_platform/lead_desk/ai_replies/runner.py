@@ -40,6 +40,7 @@ from ac_platform.lead_desk.ai_replies import (
     booking,
     brain,
     closing,
+    founder_says,
     from_calls,
     gate,
     holding,
@@ -417,11 +418,14 @@ async def _wants_time(db: AsyncSession, row: LeadAiReply) -> bool:
     return message is not None and rules.wants_time(message.body)
 
 
-async def _calls_off(db: AsyncSession, row: LeadAiReply) -> bool:
-    if from_calls.MARK not in (row.usage_ref or ""):
-        return False
+async def _taken_back(db: AsyncSession, row: LeadAiReply) -> bool:
+    """It was written with what a call said or with an answer of the founder, and the company
+    stopped that since, or changed the words."""
     settings = await db.get(LeadDeskSettings, row.tenant_id)
-    return not knows.uses((settings.config if settings else None) or {}, "calls")
+    config = (settings.config if settings else None) or {}
+    if from_calls.MARK in (row.usage_ref or "") and not knows.uses(config, "calls"):
+        return True
+    return not await founder_says.stands(db, row.tenant_id, config, row.sample)
 
 
 async def _send(
@@ -443,8 +447,7 @@ async def _send(
             if closing.books(row.sample):
                 row.draft = None
             return "handoff"
-        if await _calls_off(db, row):
-            # It was written with what a call said, and the company stopped that since.
+        if await _taken_back(db, row):
             row.outcome, row.reason, row.draft = "handoff", "switched", None
             return "handoff"
         late = await gate.closed(db, lead, row.channel, now)

@@ -6,6 +6,9 @@ file says which answer fits in his word on each one, not in a mark, so the key w
 every lesson and is kept in ``practice_key.json`` with a digest of the text it was read from.
 A lesson whose text has changed since is not asked until its key is read again.
 
+A test keeps its five lessons as they stood when it was started, each with the answer that
+fits: lessons brought in later change neither its questions nor how it is marked.
+
 No AI marks anything here, so the test works with the AI off. The first answer counts. A week
 starts on Monday, India time.
 """
@@ -103,6 +106,19 @@ def reason(why: str) -> str:
     return why.split(_EXAMPLE)[0].strip()
 
 
+def _asked(chosen: Sequence[str], lessons: Mapping[str, Any]) -> dict[str, Any]:
+    """The words and the right answer of each question, kept with the test."""
+    return {
+        code: {
+            "scenario": lessons[code]["scenario"],
+            "options": [list(option[:2]) for option in lessons[code]["options"]],
+            "cue": lessons[code]["cue"],
+            "right": right_answer(code, lessons),
+        }
+        for code in chosen
+    }
+
+
 def _codes(snapshot: Mapping[str, Any]) -> list[str]:
     return [str(code) for code in snapshot.get("lessons") or []]
 
@@ -145,8 +161,8 @@ def public(
     attempt: PracticeAttempt,
     snapshot: Mapping[str, Any],
     given: Sequence[PracticeResponse],
-    lessons: Mapping[str, Any],
 ) -> dict[str, Any]:
+    lessons = snapshot.get("asked") or {}
     by_code = {row.item_id: row for row in given}
     items = [
         shown
@@ -182,7 +198,7 @@ async def current(
         return None
     attempt, version = found
     given = (await practice_store.answers(db, [attempt.id])).get(attempt.id, [])
-    return public(attempt, version.snapshot, given, (await library.served(db)).lessons)
+    return public(attempt, version.snapshot, given)
 
 
 async def start(
@@ -222,10 +238,10 @@ async def start(
         person_id=person_id,
         family=WEEKLY_TEST,
         claim=_claim(person_id, now),
-        snapshot={"week": week, "lessons": chosen},
+        snapshot={"week": week, "lessons": chosen, "asked": _asked(chosen, lessons)},
         now=now,
     )
-    return public(attempt, version.snapshot, [], lessons)
+    return public(attempt, version.snapshot, [])
 
 
 async def answer(
@@ -246,15 +262,11 @@ async def answer(
         raise NoTest("not started")
     attempt, version = found
     codes = _codes(version.snapshot)
-    if lesson_id not in codes:
+    asked = (version.snapshot.get("asked") or {}).get(lesson_id)
+    if lesson_id not in codes or asked is None:
         raise NotInTest(lesson_id)
-    lessons = (await library.served(db)).lessons
     given = (await practice_store.answers(db, [attempt.id])).get(attempt.id, [])
     if attempt.state != "completed" and all(row.item_id != lesson_id for row in given):
-        # The key read for the text on screen; a lesson that changed after the test was
-        # started keeps the key it was picked with.
-        right = right_answer(lesson_id, lessons)
-        fits = key()[lesson_id][0] if right is None else right
         picked = order(attempt.id, lesson_id)[LETTERS.index(choice)]
         given = [
             *given,
@@ -264,11 +276,11 @@ async def answer(
                 item=lesson_id,
                 sequence=len(given) + 1,
                 selections=[picked],
-                feedback={"right": fits},
+                feedback={"right": asked["right"]},
                 now=now,
             ),
         ]
         if len(given) == len(codes):
             practice_store.finish(attempt, now)
         await db.flush()
-    return public(attempt, version.snapshot, given, lessons)
+    return public(attempt, version.snapshot, given)

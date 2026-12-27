@@ -147,6 +147,7 @@ def test_amounts_and_discounts_never_go(words: str, left: str) -> None:
         "Take the plan for 2,499.",
         "Ask for a coupon.",
         "Call my own phone, 98765 43210.",
+        "The price is nine hundred only.",
     ],
 )
 def test_a_price_without_a_word_for_it_never_goes(words: str) -> None:

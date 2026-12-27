@@ -253,12 +253,22 @@ def test_a_no_to_ads_stays_with_the_person_after_a_merge(
                         lead.payload = {**lead.payload, "website": {"ads_consent": "denied"}}
             async with here.setup.sessions() as db:
                 found = await engine.no_by_merge(db, here.tenant_id)
-            assert found == {UUID(kept), UUID(between)} and UUID(other) not in found
+            assert found == {UUID(kept), UUID(between), UUID(said_no)} and UUID(other) not in found
             async with here.setup.sessions() as db, db.begin():  # two people after all
                 lead = await db.get(Lead, UUID(between))
                 assert lead is not None
                 lead.merged_into_id = None
             async with here.setup.sessions() as db:
-                assert await engine.no_by_merge(db, here.tenant_id) == {UUID(between)}
+                pair = {UUID(between), UUID(said_no)}
+                assert await engine.no_by_merge(db, here.tenant_id) == pair
+            async with here.setup.sessions() as db, db.begin():  # the one who stays says no
+                for one, said in ((kept, "denied"), (said_no, "granted"), (between, "granted")):
+                    lead = await db.get(Lead, UUID(one))
+                    assert lead is not None
+                    lead.payload = {**lead.payload, "website": {"ads_consent": said}}
+                    lead.merged_into_id = None if one == kept else UUID(kept)
+            async with here.setup.sessions() as db:
+                everyone = {UUID(kept), UUID(between), UUID(said_no)}
+                assert await engine.no_by_merge(db, here.tenant_id) == everyone
 
     run(exercise())

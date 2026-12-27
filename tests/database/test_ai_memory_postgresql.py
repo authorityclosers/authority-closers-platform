@@ -62,6 +62,12 @@ def play(
     return lambda story: live(postgres_harness, tmp_path, monkeypatch, story)
 
 
+@pytest.fixture(autouse=True)
+def calls_offered(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The part made from phone calls isn't offered yet; its own rules are tried here."""
+    monkeypatch.setattr(knows, "OFFERED", frozenset(knows.SOURCES))
+
+
 async def uses(world: Any, **sources: Any) -> None:
     async with world.setup.sessions() as db, db.begin():
         await db.execute(
@@ -591,6 +597,80 @@ def test_the_switches_say_who_set_them(play: Callable[[Story], None]) -> None:
             kept = (await db.scalar(select(LeadDeskSettings))).config
         assert kept[knows.KEY]["set"]["calls"]["by"] == str(world.ids.me)
         assert kept[rules.KEY]["mode"] == "auto"  # everything else stays
+
+    play(story)
+
+
+def test_what_calls_hold_is_not_offered_yet(
+    play: Callable[[Story], None], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(knows, "OFFERED", frozenset({"chats", "brain"}))
+
+    async def story(world: Any) -> None:
+        await uses(world, calls=True)
+        seen = (await world.http.get(KNOWS)).json()
+        assert (seen["calls"], seen["hasCalls"]) == (False, False)
+        await send(world, "PUT", KNOWS, {"source": "calls", "on": True}, 409)
+
+    play(story)
+
+
+@pytest.mark.parametrize("off", ["nothing", "brain", "answer", "changed", "closed"])
+@pytest.mark.parametrize("when", ["thinking", "waiting"])
+def test_an_answer_of_the_founder_taken_back_does_not_go_any_more(
+    play: Callable[[Story], None], monkeypatch: pytest.MonkeyPatch, off: str, when: str
+) -> None:
+    ask, said, mine = "Which wood do you use?", "We use teak from our own mill.", "a" * 32
+
+    async def founder(world: Any, answer: str = said, closed: bool = False) -> None:
+        async with world.setup.sessions() as db, db.begin():
+            await founders_brain.save_own(
+                db, world.ids.tenant, mine, question=ask, answer=answer, owner_only=closed
+            )
+
+    async def story(world: Any) -> None:
+        await uses(world, brain=True)
+        await founder(world)
+        path = f"{KNOWS}/answers/own:{mine}"
+        await send(world, "PUT", path, {"told": True, "seen": said})
+
+        async def stop() -> None:
+            if off == "nothing":
+                return
+            if off == "brain":
+                await send(world, "PUT", KNOWS, {"source": "brain", "on": False})
+            elif off == "answer":
+                await send(world, "PUT", path, {"told": False})
+            else:
+                await founder(
+                    world, *(("We use plywood now.",) if off == "changed" else (said, True))
+                )
+
+        if when == "thinking":
+            kind = type(world.model)
+            before = kind.complete
+
+            async def slow(self: Any, **sent: Any) -> Any:
+                await stop()
+                return await before(self, **sent)
+
+            monkeypatch.setattr(kind, "complete", slow)
+        world.sync()
+        world.model.answer = {**GOOD, "reply": said}
+        await world.writes("whatsapp", ask)
+        world.later(seconds=1)
+        async with httpx.AsyncClient() as client:
+            await runner.tick(world.setup.sessions, client, now=world.now)
+            await cli.thinking_pass(world.setup.sessions, lambda _: world.model, now=world.now)
+            assert said in world.model.asked[-1][1]
+            if when == "waiting":
+                await stop()
+            await runner.tick(world.setup.sessions, client, now=world.now)
+        row = (await world.rows())[-1]
+        if off == "nothing":
+            assert row.outcome == "sent"
+        else:
+            assert (row.outcome, row.reason, row.draft) == ("handoff", "switched", None)
 
     play(story)
 

@@ -44,6 +44,8 @@ export type Knows = Readonly<{
   brain: boolean;
   calls: boolean;
   hasBrain: boolean;
+  /** What calls said: a row only where the server offers it. */
+  hasCalls: boolean;
   answers: readonly FounderAnswer[];
   canChange: boolean;
 }>;

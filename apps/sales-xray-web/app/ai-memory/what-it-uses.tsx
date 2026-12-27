@@ -140,6 +140,7 @@ export function WhatItUses() {
   const still = !knows.canChange;
   const told = knows.answers.filter((one) => first?.has(one.id));
   const others = knows.answers.filter((one) => !first?.has(one.id));
+  const offered = { chats: true, brain: knows.hasBrain, calls: knows.hasCalls };
   const rows = (answers: readonly FounderAnswer[]) =>
     answers.map((one) => (
       <AnswerRow
@@ -153,7 +154,7 @@ export function WhatItUses() {
     <div {...oneGreen(`${flow.page} ${training.hub}`)}>
       <div className={styles.uses}>
         <ul className={styles.sources} data-still={still || undefined}>
-          {SOURCES.filter((one) => one.id !== "brain" || knows.hasBrain).map(
+          {SOURCES.filter((one) => offered[one.id]).map(
             ({ id, name, words, Icon }) => (
               <li key={id}>
                 <label>

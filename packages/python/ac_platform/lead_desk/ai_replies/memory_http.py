@@ -110,6 +110,7 @@ class KnowsView(_View):
     brain: bool
     calls: bool
     has_brain: bool
+    has_calls: bool
     answers: list[AnswerView]
     can_change: bool
 
@@ -171,6 +172,7 @@ async def known(desk: LeadDesk) -> KnowsView:
         brain=has_brain and knows.uses(config, "brain"),
         calls=knows.uses(config, "calls"),
         has_brain=has_brain,
+        has_calls="calls" in knows.OFFERED,
         answers=[
             AnswerView(
                 id=one.id,

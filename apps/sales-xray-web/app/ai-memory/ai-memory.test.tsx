@@ -50,6 +50,7 @@ const knows = (changes: Partial<Knows> = {}): Knows => ({
   brain: true,
   calls: false,
   hasBrain: true,
+  hasCalls: true,
   canChange: true,
   answers: [
     {
@@ -351,6 +352,12 @@ it("hides Founders Brain where the company has none", async () => {
   await show(<WhatItUses />);
   expect(host.textContent).not.toContain("Founders Brain");
   expect(switches()).toHaveLength(2);
+});
+
+it("shows no switch for calls where they are not offered", async () => {
+  answer = () => ({ body: knows({ hasCalls: false }) });
+  await show(<WhatItUses />);
+  expect(host.textContent).not.toContain("Phone calls");
 });
 
 it("lets a sales manager look and change nothing", async () => {

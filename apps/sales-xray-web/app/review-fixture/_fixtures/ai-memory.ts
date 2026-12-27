@@ -61,6 +61,7 @@ let knows: Knows = {
   brain: true,
   calls: false,
   hasBrain: true,
+  hasCalls: false,
   canChange: true,
   answers: [
     {

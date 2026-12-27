@@ -86,6 +86,13 @@ _DEAL: Final = re.compile(
     r"offer price|special (?:price|rate|offer)|(?:diwali|festival|festive) offers?)(?!\w)",
     re.IGNORECASE,
 )
+# An amount in words, beside a word for a price: "the price is nine hundred only".
+_IN_WORDS: Final = re.compile(
+    r"(?<!\w)(?:hundreds?|thousands?|lakhs?|lacs?|crores?|hazaa?r|hajaa?r|sau|shambhar|"
+    r"ten|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?!\w)"
+    r"|सौ|हजार|हज़ार|लाख|शंभर|शे(?!\S)|कोटी|करोड़",
+    re.IGNORECASE,
+)
 _BARE: Final = re.compile(
     r"(?<![\w.,:/-])(?P<n>\d[\d,]*)(?:"
     r"\s?(?:/-|\+)"
@@ -105,6 +112,7 @@ class Said:
     id: str
     question: str
     words: str
+    yes: str = ""  # the yes it goes along under, for these very words
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,7 +150,8 @@ def tellable(words: str) -> str:
         said = rules.one_line(sentence)
         if not said or intent.money(said) or _SHARE.search(said) or intent.bargains(said):
             continue
-        if any(map(str.isdigit, said)) and _PRICE.search(said):
+        number = any(map(str.isdigit, said)) or _IN_WORDS.search(said)
+        if number and _PRICE.search(said):
             continue
         if intent.softens(said, "") or _FOR_THE_TEAM.search(said):
             continue
@@ -212,8 +221,50 @@ def choose(asked: Iterable[str], known: Sequence[Answer]) -> tuple[Said, ...]:
     if any(best[0] for best, _, _ in ranked):
         ranked = [one for one in ranked if one[0][0]]  # the same question: no near ones beside it
     return tuple(
-        Said(one.id, (one.asks or (one.question,))[0], one.words) for _, _, one in ranked[:MOST]
+        Said(
+            one.id,
+            (one.asks or (one.question,))[0],
+            one.words,
+            _yes(one.id, one.question, one.words),
+        )
+        for _, _, one in ranked[:MOST]
     )
+
+
+# ----- until it goes -----------------------------------------------------------------------
+
+SAID: Final[str] = "said"  # in the row's ``sample``, beside what goes along with the words
+
+
+def _mark(yes: str) -> str:
+    return hashlib.sha256(yes.encode()).hexdigest()[:16]
+
+
+def keep(sample: str | None, said: Sequence[Said]) -> str | None:
+    """Which yeses an answer was written under, on its row: marks alone, no words."""
+    if not said:
+        return sample
+    kept = json.loads(sample) if sample else {}
+    return json.dumps({**kept, SAID: [_mark(one.yes) for one in said]})
+
+
+async def stands(
+    db: AsyncSession, tenant_id: UUID, config: Mapping[str, Any], sample: str | None
+) -> bool:
+    """Whether every answer of the founder it was written with may still be told: the brain is
+    on, the answer is open to the team, and the yes holds for the same words."""
+    try:
+        value = json.loads(sample or "{}")
+    except ValueError:
+        return True
+    marks = value.get(SAID) if isinstance(value, Mapping) else None
+    if not marks:
+        return True
+    if not isinstance(marks, list) or not on(config):
+        return False
+    known = await answers(db, tenant_id, config)
+    now = {_mark(_yes(one.id, one.question, one.words)) for one in known if one.told}
+    return set(map(str, marks)) <= now
 
 
 HEAD: Final[str] = (
