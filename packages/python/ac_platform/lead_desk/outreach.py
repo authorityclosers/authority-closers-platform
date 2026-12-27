@@ -42,8 +42,8 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from typing import TYPE_CHECKING, Any, Final, Literal
 from uuid import UUID, uuid4
@@ -52,6 +52,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import and_, distinct, func, or_, select, union_all, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
 
 from ac_platform.audit.service import AuditRepository
 from ac_platform.identity.models import Person
@@ -182,6 +183,11 @@ OVERRIDE_WORDS: Final[dict[str, str]] = {
 # whatsapp/inbox.OPT_IN, so its campaigns and first replies honour a STOP said anywhere).
 OPT_OUT: Final = "outreach_opt_out"
 WHATSAPP_OPT_IN: Final = "whatsapp_opt_in"
+# Beside either marker: they said it inside a longer message (``ai_replies.gate``). For whoever
+# doesn't ask, it is a STOP like any other; a person of the company may still answer them.
+FIRM: Final = "ai_firm"
+# On a line of the history ("suggestion"): a teammate read such a message, and it was no STOP.
+LIFTS: Final = "ai_lifts"
 EVENT_KIND: Final[dict[str, str]] = {"email": "email", "call": "call"}
 
 Sender = Literal["person", "automation"]
@@ -469,6 +475,10 @@ class Facts:
     touches: tuple[Fact, ...] = ()  # live ones: not failed, expired or a lapsed reservation
     last_inbound: Mapping[str, datetime] = field(default_factory=dict)
     opted_out: frozenset[str] = frozenset()
+    # Those of ``opted_out`` a person may still write on (``FIRM``).
+    firm: frozenset[str] = frozenset()
+    # They may want no more messages (``ai_replies.gate``): nothing automatic, on any channel.
+    rests: bool = False
     state: Literal["live", "archived", "history", "bin", "test"] = "live"
     override_id: UUID | None = None
     internal: bool = False
@@ -535,13 +545,20 @@ def guard(
     streak = [fact for fact in counted if last_in is None or fact.sent_at > last_in]
     calls_week = sum(1 for fact in sent if fact.channel == "call" and fact.sent_at > now - WEEK)
     last_touch_at = max((fact.sent_at for fact in sent), default=None)
-    opted = channel in facts.opted_out
+    # Said inside a longer message, it holds all that is automatic, and a person may answer.
+    open_to = facts.firm if sender == "person" else frozenset()
+    stops = facts.opted_out - open_to
+    opted = channel in stops
 
     # 1. A STOP on this channel: nothing overrides it.
     if opted:
         reasons.append(("opted_out", f"Said stop on {CHANNEL_WORDS[channel]}", "block", None))
-    for other in sorted(facts.opted_out - {channel}):
+    for other in sorted(stops - {channel}):
         reasons.append(("opted_out_other", f"Said stop on {CHANNEL_WORDS[other]}", "show", None))
+    held = facts.rests and not opted and sender == "automation"
+    if held or open_to:
+        # Whatever the limits say: only a person may write until it is clear.
+        reasons.append(("may_stop", "May want no more messages", "block" if held else "show", None))
     # 2. Where the lead is.
     if facts.state == "bin":
         reasons.append(("in_bin", "In the Bin", "block", None))
@@ -619,7 +636,7 @@ def guard(
     verdict: Literal["ok", "warn", "block"] = ("ok", "warn", "block")[top]
     override_id: UUID | None = None
     # 8. A manager's "send anyway", never past a STOP.
-    if verdict != "ok" and facts.override_id is not None and not opted:
+    if verdict != "ok" and facts.override_id is not None and not opted and not held:
         verdict, override_id = "ok", facts.override_id
     waits = [
         at
@@ -670,31 +687,76 @@ def _state(lead: Lead) -> Literal["live", "archived", "history", "bin", "test"]:
     return "live"
 
 
-async def opt_outs(db: AsyncSession, tenant_id: UUID, lead_id: UUID) -> frozenset[str]:
-    """The channels this lead said STOP on: its newest word per channel stands. A merged
-    lead's word is also the one said on the lead it went into."""
-    rows = (
-        await db.scalars(
-            select(LeadEvent.data)
-            .where(
-                LeadEvent.tenant_id == tenant_id,
-                LeadEvent.lead_id.in_(await merging.spoken_on(db, lead_id)),
-                LeadEvent.kind == "edited",
-            )
-            .order_by(LeadEvent.created_at.desc())
-            .limit(2000)
-        )
-    ).all()
-    decided: dict[str, bool] = {}
-    for data in rows:
+def said_lines() -> ColumnElement[bool]:
+    """The lines of the history that may hold a STOP, a yes, or a teammate's "Not a stop"."""
+    return or_(
+        LeadEvent.kind == "edited",
+        and_(
+            LeadEvent.kind == "suggestion",
+            LeadEvent.data[LIFTS].as_string().is_not(None),
+        ),
+    )
+
+
+def still_said(
+    lines: Iterable[tuple[Any, datetime]],
+) -> Iterator[tuple[Mapping[str, Any], datetime]]:
+    """These lines, the newest first, without what a teammate found to be no STOP. Only ``FIRM``
+    is ever lifted so."""
+    lifted = False
+    for data, at in lines:
         if not isinstance(data, Mapping):
             continue
-        if isinstance(data.get(WHATSAPP_OPT_IN), bool) and "whatsapp" not in decided:
-            decided["whatsapp"] = data[WHATSAPP_OPT_IN] is False
+        if data.get(LIFTS):
+            lifted = True
+        elif not (lifted and data.get(FIRM)):
+            yield data, at
+
+
+def decided(lines: Iterable[tuple[Any, datetime]]) -> dict[str, bool]:
+    """The channels they said STOP on, and whether it is only ``FIRM`` there. The newest word per
+    channel stands, but a firm one never hides a plain STOP from before it."""
+    firm: set[str] = set()
+    plain: set[str] = set()
+    settled: set[str] = set()
+    for data, _ in still_said(lines):
+        said: dict[str, bool] = {}
+        if isinstance(data.get(WHATSAPP_OPT_IN), bool):
+            said["whatsapp"] = data[WHATSAPP_OPT_IN] is False
         channel = data.get(OPT_OUT)
-        if isinstance(channel, str) and channel in CHANNELS and channel not in decided:
-            decided[channel] = data.get("said", True) is not False
-    return frozenset(channel for channel, said in decided.items() if said)
+        if isinstance(channel, str) and channel in CHANNELS:
+            said[channel] = data.get("said", True) is not False
+        for place, stop in said.items():
+            if place in settled:
+                continue
+            if stop and data.get(FIRM):
+                firm.add(place)  # and what they said before it is looked at too
+                continue
+            settled.add(place)
+            if stop:
+                plain.add(place)
+    return {place: place not in plain for place in firm | plain}
+
+
+async def stops(db: AsyncSession, tenant_id: UUID, lead_id: UUID) -> dict[str, bool]:
+    """``decided`` for one lead. A merged lead's word is also the one said on the lead it went
+    into."""
+    rows = await db.execute(
+        select(LeadEvent.data, LeadEvent.created_at)
+        .where(
+            LeadEvent.tenant_id == tenant_id,
+            LeadEvent.lead_id.in_(await merging.spoken_on(db, lead_id)),
+            said_lines(),
+        )
+        .order_by(LeadEvent.created_at.desc())
+        .limit(2000)
+    )
+    return decided(rows.tuples())
+
+
+async def opt_outs(db: AsyncSession, tenant_id: UUID, lead_id: UUID) -> frozenset[str]:
+    """The channels this lead said STOP on, in whatever words."""
+    return frozenset(await stops(db, tenant_id, lead_id))
 
 
 async def last_inbound(db: AsyncSession, tenant_id: UUID, lead_id: UUID) -> dict[str, datetime]:
@@ -823,6 +885,7 @@ async def facts(
         .order_by(LeadTouchOverride.created_at.desc())
         .limit(1)
     )
+    said = await stops(db, tenant_id, lead.id)
     is_internal = False
     if rules is not None and config is not None:
         is_internal = await internal(
@@ -832,7 +895,8 @@ async def facts(
         lead_id=lead.id,
         touches=tuple(Fact(row[0], row[1], row[2], row[3]) for row in rows),
         last_inbound=await last_inbound(db, tenant_id, lead.id),
-        opted_out=await opt_outs(db, tenant_id, lead.id),
+        opted_out=frozenset(said),
+        firm=frozenset(channel for channel, firm in said.items() if firm),
         state=_state(lead),
         override_id=override,
         internal=is_internal,
@@ -846,11 +910,20 @@ async def check_lead(
     channel: str,
     sender: Sender,
     now: datetime,
+    *,
+    outside: bool = False,
 ) -> tuple[OutreachGuard, Rules, Facts]:
-    """The guard for one lead and channel, read from the database."""
+    """The guard for one lead and channel, read from the database. ``outside``: another tool asks,
+    which can't show a person what they wrote (``FIRM`` holds it whoever it names)."""
     _, config = await _settings(db, tenant_id)
     rules = parse_rules(config)
     found = await facts(db, tenant_id, lead, channel, now, rules=rules, config=config)
+    if outside:
+        found = replace(found, firm=frozenset())
+    if sender == "automation" and channel != "call":
+        from ac_platform.lead_desk.ai_replies import gate
+
+        found = replace(found, rests=await gate.rests(db, lead))
     result = guard(
         found,
         channel=channel,
@@ -896,6 +969,8 @@ async def bulk(desk: LeadDesk, command: BulkGuardCommand) -> BulkGuard:
     rows: list[BulkGuardLead] = []
     for lead in leads:
         found = await facts(desk.db, desk.tenant_id, lead, command.channel, desk.now)
+        # To many at once: whoever asked for no more messages is left out, in whatever words.
+        found = replace(found, firm=frozenset())
         result = guard(
             found,
             channel=command.channel,
@@ -1331,17 +1406,21 @@ async def link_reply(
     return touch
 
 
-async def record_opt_out(desk: LeadDesk, lead: Lead, channel: str, how: str) -> bool:
+async def record_opt_out(
+    desk: LeadDesk, lead: Lead, channel: str, how: str, *, firm: Mapping[str, Any] | None = None
+) -> bool:
     """A STOP on one channel: kept on the lead (an ``edited`` line), so every engine and every
-    send button honours it. WhatsApp uses its own marker, which campaigns already read."""
-    if channel in await opt_outs(desk.db, desk.tenant_id, lead.id):
-        return False
+    send button honours it. WhatsApp uses its own marker, which campaigns already read. ``firm``:
+    said inside a longer message (``FIRM`` and what goes with it)."""
+    stands = (await stops(desk.db, desk.tenant_id, lead.id)).get(channel)
+    if stands is False or (stands and firm):
+        return False  # a plain STOP is written over a firm one, never the other way round
     data: dict[str, Any] = (
         {WHATSAPP_OPT_IN: False, "how": how}
         if channel == "whatsapp"
         else {OPT_OUT: channel, "said": True, "how": how}
     )
-    desk._event(lead, "edited", data, actor=None)
+    desk._event(lead, "edited", {**data, **(firm or {})}, actor=None)
     await desk.db.flush()
     return True
 

@@ -12,7 +12,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import select, update
 
-from ac_platform.lead_desk.ai_replies import closing, rules
+from ac_platform.lead_desk.ai_replies import closing, rules, service
 from ac_platform.lead_desk.hours import IST
 from ac_platform.lead_desk.models import (
     Lead,
@@ -21,7 +21,7 @@ from ac_platform.lead_desk.models import (
     LeadTask,
     LeadWhatsAppMessage,
 )
-from ac_platform.lead_desk.whatsapp import cloud
+from ac_platform.lead_desk.whatsapp import cloud, things
 from ac_platform.lead_desk.whatsapp import inbox as whatsapp
 from tests.database.test_ai_replies_trust_postgresql import NUMBER, World, live
 from tests.database.test_ai_replies_trust_postgresql import (
@@ -275,7 +275,10 @@ def test_no_second_message_after_a_later_a_person_or_in_the_evening(
             _model(world, reply="Of course, thank you. When?", step="ask")
             await world.writes("whatsapp", "I will tell you later")
             await world.tick()
-            assert (await _ours(world))[-1].body == "Of course, thank you."
+            # The one small step, with a day; nothing runs after them behind it.
+            last = (await _ours(world))[-1].body or ""
+            assert last.startswith("Of course, thank you. A short, free call can")
+            assert closing.is_small_step(last)
         if why == "wrote":
             await world.phone_writes("Hello, Priya here.")
         if why == "phoned":
@@ -511,5 +514,112 @@ def test_two_chats_never_get_the_same_hour_of_one_seller(
             await db.execute(update(Lead).values(owner_person_id=world.ids.seller))
         done = await asyncio.gather(one(world.ids.asha), one(world.ids.ravi))
         assert sorted(done) == [False, True]
+
+    live(postgres_harness, tmp_path, monkeypatch, story)
+
+
+def test_a_time_in_their_own_words_stands_on_the_lead(
+    postgres_harness: Fixture, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def story(world: Any) -> None:
+        await _start(world)
+        asked = len(world.model.asked)
+        await world.writes("whatsapp", "udya 12 la call kara")
+        await world.tick()
+        await world.tick()
+        assert len(world.model.asked) == asked  # no model has a part in it
+        noon = (world.now.astimezone(IST) + timedelta(days=1)).replace(
+            hour=12, minute=0, second=0, microsecond=0
+        )
+        tasks = await _all(world, LeadTask)
+        assert [(t.kind, t.starts_at) for t in tasks] == [("call_back", noon.astimezone(UTC))]
+        [sent] = await _ours(world)
+        assert "Aamhi tumhala" in sent.body and "12:00 pm la call karu" in sent.body
+        bell = await world.bell(world.ids.seller)
+        assert [one.title for one in bell] == ["Asha Fictional: a time is set"]
+
+    live(postgres_harness, tmp_path, monkeypatch, story)
+
+
+async def _keeps_pay(world: Any, words: str) -> None:
+    from ac_platform.lead_desk.models import LeadDeskSettings
+
+    async with world.setup.sessions() as db, db.begin():
+        row = await db.scalar(select(LeadDeskSettings))
+        row.config = {**row.config, things.KEY: [{"id": "pay", "text": words}]}
+
+
+def test_a_buyer_who_wants_to_pay_gets_the_way_and_a_person(
+    postgres_harness: Fixture, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def story(world: Any) -> None:
+        await _start(world)
+        await _keeps_pay(world, "UPI: fictional.homes@examplebank")
+        await world.writes("whatsapp", "How do I pay the token?")
+        await world.tick()
+        [sent] = await _ours(world)
+        assert "UPI: fictional.homes@examplebank" in sent.body
+        assert "Our team will write to you here" in sent.body
+        assert (await world.rows())[-1].reason == "promise"
+        assert len(await world.bell(world.ids.seller)) == 1
+        assert world.model.asked == []
+
+    live(postgres_harness, tmp_path, monkeypatch, story)
+
+
+def test_who_wants_to_pay_without_a_ready_way_is_told_and_a_person_called(
+    postgres_harness: Fixture, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def story(world: Any) -> None:
+        await _start(world)
+        await world.writes("whatsapp", "I want to pay the token")
+        await world.tick()
+        [sent] = await _ours(world)
+        assert "will write to you here with the next step" in sent.body
+        titles = [one.title for one in await world.bell(world.ids.seller)]
+        assert "Ready to close: Asha Fictional" in titles
+
+    live(postgres_harness, tmp_path, monkeypatch, story)
+
+
+@pytest.mark.parametrize("who", ["ai", "person"])
+def test_a_hand_over_is_told_once_and_never_after_a_person(
+    postgres_harness: Fixture, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, who: str
+) -> None:
+    async def story(world: Any) -> None:
+        await _start(world)
+        if who == "person":
+            await world.writes("whatsapp", "Hello, is anybody there?")
+            await world.phone_writes("Hello, Priya here.")
+        before = len(await _ours(world))
+        world.model.answer = service.ModelUnavailable("failed", "down")
+        await world.writes("whatsapp", "Which bank do you work with?")
+        await world.tick()
+        ours = await _ours(world)
+        if who == "person":
+            assert len(ours) == before
+            return
+        assert len(ours) == before + 1 and "will read it and write to you here" in ours[-1].body
+        world.later(minutes=2)
+        await world.writes("whatsapp", "And is there a lift?")
+        await world.tick()
+        assert len(await _ours(world)) == before + 1  # not twice
+
+    live(postgres_harness, tmp_path, monkeypatch, story)
+
+
+def test_at_the_cap_they_hear_that_a_person_writes(
+    postgres_harness: Fixture, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def story(world: Any) -> None:
+        await _start(world)
+        await world.admin(cap_inr=0)
+        await world.writes("whatsapp", "Which bank do you work with?")
+        await world.tick()
+        assert await _ours(world) == []
+        world.later(minutes=9)
+        await world.tick()
+        [sent] = await _ours(world)
+        assert "will read it and write to you here" in sent.body
 
     live(postgres_harness, tmp_path, monkeypatch, story)

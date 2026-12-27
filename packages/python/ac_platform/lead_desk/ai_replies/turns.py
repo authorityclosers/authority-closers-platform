@@ -67,6 +67,10 @@ class TurnView(_View):
     waiting_since: datetime | None = Field(default=None, alias="waitingSince")
     newest_id: UUID | None = Field(default=None, alias="newestId")
     count: int = 0
+    # They may want no more messages: read it first. An answer, or one tap, lifts it.
+    rests: bool = False
+    # They wrote so inside a longer message: only their yes, or that tap, lifts it.
+    firm: bool = False
 
 
 class ReadyView(_View):
@@ -163,6 +167,8 @@ def view(turn: brain.Turn, names: Mapping[UUID, str], me: UUID) -> TurnView:
         waiting_since=turn.waiting_since,
         newest_id=turn.newest_id,
         count=turn.count,
+        rests=turn.rests,
+        firm=turn.firm,
     )
 
 
@@ -228,7 +234,7 @@ async def follow_ups(
         return None, None
     asked = await _asked_for(db, lead, channel, now)
     ours = await _held_off(db, lead, channel, now)
-    if ours is None or await gate.standing(db, lead, channel) is not None:
+    if ours is None or await gate.standing(db, lead, channel) not in (None, "rests", "firm"):
         return asked, None
     row = await db.get(LeadDeskSettings, lead.tenant_id)
     hours = work_hours.parse((row.config if row else None) or {}) or USUAL_HOURS
@@ -512,6 +518,7 @@ async def stamp(db: AsyncSession, turn: brain.Turn, channel: str) -> str:
     back = turn.back_at.isoformat(timespec="seconds") if turn.back_at else ""
     parts = (
         *(turn.state, turn.why, turn.by, back, turn.newest_id, turn.writing, turn.keep, draft),
+        "rests" if turn.rests else "",
         f"{ended.id}:{ended.outcome}" if ended is not None else "",
     )
     return "|".join(str(part or "") for part in parts)

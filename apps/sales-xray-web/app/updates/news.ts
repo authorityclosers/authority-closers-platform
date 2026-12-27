@@ -26,6 +26,12 @@ export type NewsEntry = Readonly<{
 
 export const NEWS: readonly NewsEntry[] = [
   {
+    id: "stop-in-any-words",
+    date: "2026-12-27",
+    title: "Stop in any words",
+    line: "Who asks for no more messages gets nothing automatic until they say yes.",
+  },
+  {
     id: "computer-screens",
     date: "2026-12-26",
     title: "Made for computers",

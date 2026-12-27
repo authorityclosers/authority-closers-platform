@@ -6,41 +6,60 @@ there, or has passed, gives nothing.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
+from functools import partial
 from typing import Final
 
 from ac_platform.lead_desk.ai_replies import intent
 from ac_platform.lead_desk.hours import IST, WorkHours, day_spans
 
+# "Mangalvar", "mangalwar", and with an ending: "somvarla", "budhwarchya".
+_VAR: Final = r"[vw]a+r(?:i|la|chy?[aei])?"
 _DAY_NAMES: Final[tuple[str, ...]] = (
-    r"mon(?:day)?|somva+r|सोमवार\S*",
-    r"tue(?:s(?:day)?)?|mangalva+r|मंगलवार|मंगळवार\S*",
-    r"wed(?:nesday)?|budhva+r|बुधवार\S*",
-    r"thu(?:rs(?:day)?)?|guruva+r|गुरुवार\S*|गुरूवार",
-    r"fri(?:day)?|shukrava+r|शुक्रवार\S*",
-    r"sat(?:urday)?|shaniva+r|शनिवार\S*",
-    r"sun(?:day)?|raviva+r|itva+r|रविवार\S*|इतवार",
+    rf"mon(?:day)?|so+m{_VAR}|सोमवार\S*",
+    rf"tue(?:s(?:day)?)?|mangal{_VAR}|मंगलवार\S*|मंगळवार\S*",
+    rf"wed(?:nesday)?|budh{_VAR}|बुधवार\S*",
+    rf"thu(?:rs(?:day)?)?|guru{_VAR}|brihaspati{_VAR}|गुरुवार\S*|गुरूवार\S*|बृहस्पतिवार\S*",
+    rf"fri(?:day)?|shu(?:k|kk)ra?{_VAR}|शुक्रवार\S*",
+    rf"sat(?:urday)?|shani{_VAR}|शनिवार\S*",
+    rf"sun(?:day)?|ravi{_VAR}|it{_VAR}|रविवार\S*|इतवार\S*",
 )
 _TODAY: Final = re.compile(r"(?<!\S)(?:today|tonight|aaj|आज)(?!\S)")
-_TOMORROW: Final = re.compile(r"(?<!\S)(?:tomorrow|tmrw|tmr|tomm?orow|kal|udya|कल|उद्या)(?!\S)")
-_AFTER: Final = re.compile(r"(?<!\S)(?:day after tomorrow|parso|parson|parva|परसों|परवा)(?!\S)")
+_TOMORROW: Final = re.compile(
+    r"(?<!\S)(?:tomorrow|tmrw|tmr|tomm?orow|kal|udh?ya(?:la)?|कल|उद्या(?:ला)?)(?!\S)"
+)
+_AFTER: Final = re.compile(
+    r"(?<!\S)(?:day after tomorrow|parso|parson|parva(?:la)?|परसों|परवा(?:ला)?)(?!\S)"
+)
 _DAYS: Final = tuple(re.compile(rf"(?<!\S)(?:{names})(?!\S)") for names in _DAY_NAMES)
 NIGHT: Final = 20
+SMALL_HOURS: Final = 5  # "raat 2 baje" is no afternoon
 _PART: Final[tuple[tuple[re.Pattern[str], int], ...]] = tuple(
     (re.compile(rf"(?<!\S)(?:{words})(?!\S)"), hour)
     for words, hour in (
-        (r"morning|subah|sakali|सुबह|सकाळी", 10),
-        (r"noon|dopahar|dupari|दोपहर|दुपारी", 12),
+        (r"early morning|dawn|paha?a?te\S*|bhor|tadke|पहाटे\S*|भोर|तड़के|तडके", 7),
+        (r"morning|sub(?:ah?|ha|eh|h)|sa[vwb]ere|sakali?|सुबह|सवेरे|सबेरे|सकाळी?", 10),
+        (r"noon|dopahar|dupari?|दोपहर|दुपारी?", 12),
         (r"afternoon", 15),
-        (r"evening|sha+m|sham|sandhyakali|शाम|संध्याकाळी|सायंकाळी", 18),
-        (r"night|tonight|raat|ratri|रात|रात्री", NIGHT),
+        (r"evening|sha+m|sham|sandhyakali?|शाम|संध्याकाळी?|सायंकाळी?", 18),
+        # "Rat" alone may be the animal: beside an hour, or with an ending, it is the night.
+        (
+            r"night|tonight|raat|raa?tri|raa?tila|rat(?= (?:(?:ke|ko|la|me|mein) )?\d)|"
+            r"rat(?= (?:ko|la|me|mein)(?!\S))|रात|रात्री",
+            NIGHT,
+        ),
     )
 )
 CLOCK: Final = re.compile(
     r"(?<![\w:.])(?P<hour>\d{1,2})(?:[:.](?P<minute>[0-5]\d))? ?"
-    r"(?P<half>a ?m|p ?m)?(?P<word> ?(?:o'?clock|baje|bje|vajta|wajta|बजे|वाजता|वाजले))?"
-    r"(?![\w:%]| ?(?:bhk|rk|lakh|lac|cr|crore|k|sq|people|days?|weeks?|months?|years?|th|st|nd|rd))"
+    r"(?P<half>a ?m|p ?m)?(?P<word> ?(?:o ?'?clock|baje|bje|vajta|wajta|बजे|वाजता|वाजले))?"
+    r"(?![\w:%]| ?(?:bhk|rk|lakhs?|lacs?|cr|crores?|k|sq\w*|people|log|lok|sales\w*|engineers?|"
+    r"agents?|callers?|staff|ladk\w*|members?|employees?|counsell?ors?|सेल्स|इंजिनि|इंजीनि|लोग|लोक|"
+    r"लड़के|लड़कियां|एजंट|एजेंट|काउन्से|काउंस|days?|weeks?|months?|years?|"
+    r"th|st|nd|rd)(?!\w))"
 )
 _IN: Final = re.compile(
     r"(?<!\S)(?:in|after) (?P<n>\d{1,2}|an|half an|one|two) "
@@ -60,6 +79,54 @@ _WISH: Final = re.compile(
 _NUMBER: Final[dict[str, float]] = {
     "an": 1, "one": 1, "ek": 1, "एक": 1, "half an": 0.5, "aadhe": 0.5, "two": 2, "do": 2, "दो": 2,
 }  # fmt: skip
+
+
+# "5 Jan", "Jan 5th", "5 जानेवारी": the twelve months, the first one first.
+_MONTHS: Final[tuple[str, ...]] = (
+    r"jan(?:uary)?|जनवरी|जानेवारी",
+    r"feb(?:ruary)?|फरवरी|फेब्रुवारी",
+    r"mar(?:ch)?|मार्च",
+    r"apr(?:il)?|अप्रैल|एप्रिल",
+    r"may|मई|मे",
+    r"june?|जून",
+    r"july?|जुलाई|जुलै",
+    r"aug(?:ust)?|अगस्त|ऑगस्ट",
+    r"sept?(?:ember)?|सितंबर|सप्टेंबर",
+    r"oct(?:ober)?|अक्टूबर|ऑक्टोबर",
+    r"nov(?:ember)?|नवंबर|नोव्हेंबर",
+    r"dec(?:ember)?|दिसंबर|डिसेंबर",
+)
+_MONTH: Final = "|".join(_MONTHS)
+_DATE: Final = re.compile(
+    rf"(?<!\S)(?:(?P<day>\d{{1,2}})(?:st|nd|rd|th)? ?(?:of )?(?P<month>{_MONTH})(?:ला|la)?|"
+    rf"(?P<month2>{_MONTH}) (?P<day2>\d{{1,2}})(?:st|nd|rd|th)?(?! ?(?:am|pm|baje|vajta|बजे|"
+    rf"वाजता))|"
+    r"(?!24/7)(?P<day3>\d{1,2})/(?P<number>\d{1,2})(?:/(?:20)?\d\d)?(?! ?bhk)|"
+    # "11th" alone may be a class or a floor.
+    r"on (?:the )?(?P<day4>\d{1,2})(?:st|nd|rd|th)|(?P<day5>\d{1,2})(?:st|nd|rd|th)(?= at )|"
+    r"(?P<day6>\d{1,2})(?:st|nd|rd|th)? ?(?:ta+ri?kh|तारीख)\S*)(?!\S)"
+)
+# A number said in letters counts only as an hour: "अकरा वाजता", "gyarah baje".
+_SAID_HOUR: Final[tuple[str, ...]] = (
+    *("one|ek|एक", "two|don|दो|दोन", "three|teen|तीन", "four|cha+r|चार", "five|pa+n?ch|पांच|पाच"),
+    *("six|chhe|saha|छह|छः|सहा", "seven|sa+t|सात", "eight|a+th|आठ", "nine|nau|नौ|नऊ"),
+    *("ten|das|daha|दस|दहा", "eleven|gya+rah|akra|ग्यारह|अकरा", "twelve|ba+rah?|बारह|बारा"),
+)
+_CLOCK_WORD: Final = r"o'clock|baje|bje|va+jta|wa+jta|बजे|वाजता"
+# "The two o'clock one": the hour.
+_OF_THE_HOUR: Final = re.compile(r"(?<!\S)(वाजता|va+jta|wa+jta)(?:च|ch)\S*")
+_IN_LETTERS: Final = tuple(
+    re.compile(rf"(?<!\S)(?:{names})(?= (?:{_CLOCK_WORD})(?!\S))") for names in _SAID_HOUR
+)
+# "Sade 5" is half past five, "sava 5" a quarter past, "paune 5" a quarter to.
+_PARTLY: Final[tuple[tuple[re.Pattern[str], int], ...]] = tuple(
+    (re.compile(rf"(?<!\S)(?:{words}) (\d{{1,2}})(?![\d:])"), minutes)
+    for words, minutes in (
+        (r"sa+d+h?e|साढे|साडे|half past", 30),
+        (r"sa(?:va|wa)|सवा|quarter past", 15),
+        (r"paune|पौने|पावणे|quarter to", -15),
+    )
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,16 +157,52 @@ def words(at: datetime, now: datetime) -> str:
     return f"{day(at, now)} {clock(at)}"
 
 
-def _hour(said: str) -> tuple[int, int] | None:
-    """The clock time they name; a bare 1 to 7 is the afternoon's, as people say it. Twelve at
-    night ends that day: 24."""
+def _set(words: str) -> frozenset[str]:
+    return frozenset(words.split())
+
+
+# What may stand right behind an hour that has no "am" or "baje": "udya 12 la call kara".
+_BEHIND_HOUR: Final = _set(
+    "la ko pe par at on by for and also aur ani please pls plz call phone fon ring visit demo "
+    "meeting me mala mujhe is works work suits ok okay fine good theek thik chalel chalega "
+    "chalegi sharp today tomorrow aaj kal udya ला को पर कॉल फोन मला मुझे और आणि ठीक चालेल "
+    "चलेगा आज कल उद्या book done confirm final pakka nakki hai aahe ahe kar karo kara rakho "
+    "theva chahiye है आहे करो करा ठेवा"
+)
+
+
+def _is_day(word: str) -> bool:
+    every = (_TOMORROW, _TODAY, _AFTER, *_DAYS, _A_MONTH)
+    return bool(word) and any(pattern.fullmatch(word) for pattern in every)
+
+
+_A_MONTH: Final = re.compile(_MONTH)
+
+
+def _beside_a_day(said: str, match: re.Match[str]) -> bool:
+    """ "Tomorrow 11": a bare number right behind a day (or before it: "11 tomorrow") is its hour,
+    unless it counts something."""
+    before = said[: match.start()].split()[-1:] or [""]
+    behind = said[match.end() :].split()[:1] or [""]
+    if behind[0] and behind[0] not in _BEHIND_HOUR and not _is_day(behind[0]):
+        return False
+    return _is_day(before[0]) or (not before[0] and _is_day(behind[0]))
+
+
+def _hours(said: str) -> Iterator[tuple[int, int]]:
+    """The clock times they name; a bare 1 to 7 is the afternoon's, as people say it. Twelve at
+    night ends that day: 24, and "two at night" is two hours later."""
     part = next((hour for pattern, hour in _PART if pattern.search(said)), None)
+    dates = [match.span() for match in _DATE.finditer(said)]
     for match in CLOCK.finditer(said):
         hour, minute = int(match.group("hour")), int(match.group("minute") or 0)
         half = (match.group("half") or "").replace(" ", "")
         before = said[: match.start()].split()[-1:] or [""]
         named = half or match.group("word") or match.group("minute")
-        if not named and part is None and before[0] not in ("at", "by", "around", "after", "@"):
+        if not named and any(low <= match.start() < high for low, high in dates):
+            continue
+        called = before[0] in ("at", "by", "around", "after", "@") or _beside_a_day(said, match)
+        if not named and part is None and not called:
             continue
         if hour > 23 or hour == 0 or (half and hour > 12):
             continue
@@ -109,12 +212,60 @@ def _hour(said: str) -> tuple[int, int] | None:
             hour = 24 if part == NIGHT else 0
         elif not half and hour == 12 and part == NIGHT:
             hour = 24
+        elif part == NIGHT and hour <= SMALL_HOURS and half != "pm":
+            hour += 24
         elif not half and hour < 12:
             late = part is not None and part >= 12
             if late or (part is None and hour <= 7):
                 hour += 12
-        return hour, minute
-    return (part, 0) if part is not None else None
+        yield hour, minute
+    if part is not None:
+        yield part, 0
+
+
+def _hour(said: str) -> tuple[int, int] | None:
+    return next(_hours(said), None)
+
+
+def _spelled(said: str) -> str:
+    """Hours said in letters or in quarters, as a clock shows them."""
+    said = _OF_THE_HOUR.sub(r"\1", said)
+    for number, pattern in enumerate(_IN_LETTERS, 1):
+        said = pattern.sub(str(number), said)
+
+    def exact(match: re.Match[str], more: int) -> str:
+        whole = int(match.group(1)) * 60 + more
+        return f"{whole // 60}:{whole % 60:02d}" if 0 < whole < 24 * 60 else match.group(0)
+
+    for pattern, minutes in _PARTLY:
+        said = pattern.sub(partial(exact, more=minutes), said)
+    return said
+
+
+def _dates(said: str, local: datetime) -> list[date]:
+    """The dates they name, each the next one of its kind."""
+    out: list[date] = []
+    for match in _DATE.finditer(said):
+        found = match.groupdict()
+        number = int(next(value for name, value in found.items() if name[:3] == "day" and value))
+        name = found["month"] or found["month2"]
+        month = (
+            next(at for at, names in enumerate(_MONTHS, 1) if re.fullmatch(names, name))
+            if name
+            else int(found["number"] or 0)
+        )
+        after = (local.year + local.month // 12, local.month % 12 + 1)
+        tries = (
+            [(local.year, month), (local.year + 1, month)]
+            if month
+            else [(local.year, local.month), after]
+        )
+        for year, on in tries:
+            with suppress(ValueError):
+                if (that := date(year, on, number)) >= local.date():
+                    out.append(that)
+                    break
+    return out
 
 
 def flat(text: str) -> str:
@@ -123,6 +274,8 @@ def flat(text: str) -> str:
 
 def _ahead(said: str, local: datetime) -> int | None:
     """How many days ahead the day they name is."""
+    if dates := _dates(said, local):
+        return (dates[0] - local.date()).days
     if _AFTER.search(said):
         return 2
     if _TOMORROW.search(said):
@@ -177,31 +330,32 @@ def named(said: str, now: datetime) -> Named:
 
 def without_time(said: str) -> str:
     """The words beside the day and the hour."""
-    rest = CLOCK.sub(" ", said)
+    rest = CLOCK.sub(" ", _DATE.sub(" ", _spelled(said)))
     for pattern in (_AFTER, _TOMORROW, _TODAY, *_DAYS, *(one for one, _ in _PART)):
         rest = pattern.sub(" ", rest)
     return " ".join(rest.split())
+
+
+def _soon(said: re.Match[str]) -> timedelta:
+    number = said.group("n") or said.group("m")
+    unit = said.group("unit") or said.group("munit")
+    amount = float(number) if number.isdigit() else _NUMBER.get(number, 1)
+    in_minutes = unit.startswith(("min", "मिन"))
+    return timedelta(minutes=amount) if in_minutes else timedelta(hours=amount)
 
 
 def asked(text: str | None, now: datetime) -> Asked | None:
     """When they want to hear from us, from one message."""
     if not text:
         return None
-    said = flat(text)
+    said = _spelled(flat(text))
     if _PAST.search(said):
         return None
     local = now.astimezone(IST)
     wish = intent.wants_call(text) or intent.wants_visit(text) or bool(_WISH.search(said))
     soon = _IN.search(said)
     if soon is not None and wish:
-        number = soon.group("n") or soon.group("m")
-        unit = soon.group("unit") or soon.group("munit")
-        amount = float(number) if number.isdigit() else _NUMBER.get(number, 1)
-        by = (
-            timedelta(minutes=amount)
-            if unit.startswith(("min", "मिन"))
-            else timedelta(hours=amount)
-        )
+        by = _soon(soon)
         at = (now + by).replace(second=0, microsecond=0)
         return Asked(at, words(at, now)) if timedelta(minutes=5) <= by else None
     ahead = _ahead(said, local)
@@ -218,6 +372,156 @@ def asked(text: str | None, now: datetime) -> Asked | None:
             return None
         at += timedelta(days=1)
     return Asked(at.astimezone(now.tzinfo), words(at, now), exact=hour is not None)
+
+
+# ----- a day and an hour that need no question ------------------------------------------------
+
+# Beside a time these leave it open, or say that it does not suit them.
+_OPEN: Final = re.compile(
+    r"(?<!\S)(?:no|not|nope|don'?t|didn'?t|can'?t|cannot|won'?t|never|instead of|except|before|"
+    r"after|"
+    r"between|till|until|busy|cancel\S*|or|either|ya|kinva|kiva|nahi|nhi|nahin|nahiye|nako|naka|"
+    r"mat|"
+    r"maybe|may ?be|perhaps|probably|might|any ?time|if|shayad|kadachit|bahutek|agar|jar|"
+    r"baad|nantar|pehle|pahle|aadhi|tak|paryant|parya?nt|next|agle|agla|pudh\S*|why|kyu|kyun|"
+    r"(?:have|got|has) (?:a |an |my )?(?:class|call|meeting|work)|(?:work|working|kaam)|"
+    r"नहीं|नाही|नको|नका|मत|या|किंवा|शायद|कदाचित|बहुतेक|अगर|जर|बाद|नंतर|पहले|आधी|तक|पर्यंत|"
+    r"अगले|पुढ\S*|क्यों|काम)(?!\S)"
+    r"|\d{1,2}(?::\d\d)? ?(?:am |pm )?(?:-|\u2013|to|te|se|ते|से) ?\d"
+)
+# "2 din baad 11 baje": a day we would have to count is none that they named.
+_COUNTED_DAYS: Final = re.compile(
+    r"(?<!\S)(?:din\S*|diw?v?as\S*|days?|weeks?|month\S*|hafte|hafta|athavd\S*|mahin\S*|"
+    r"दिन\S*|दिवस\S*|हफ्त\S*|आठवड\S*|महीन\S*|महिन\S*)(?!\S)"
+)
+QUARTER: Final = timedelta(minutes=15)
+
+
+def _days_in(said: str, local: datetime) -> set[date]:
+    """Every day they name."""
+    today = local.date()
+    found = set(_dates(said, local))
+    if _AFTER.search(said):
+        found.add(today + timedelta(days=2))
+        said = _AFTER.sub(" ", said)
+    if _TOMORROW.search(said):
+        found.add(today + timedelta(days=1))
+    if _TODAY.search(said):
+        found.add(today)
+    for number, pattern in enumerate(_DAYS):
+        if pattern.search(said):
+            on = today + timedelta(days=(number - local.weekday()) % 7 or 7)
+            # "Monday 28 Dec" is one day said twice.
+            if not any(one.weekday() == number for one in found):
+                found.add(on)
+    return found
+
+
+def names_day(text: str | None, now: datetime) -> bool:
+    return bool(_days_in(_spelled(flat(text or "")), now.astimezone(IST)))
+
+
+def timed(text: str | None, now: datetime) -> bool:
+    """These words speak of a day or an hour."""
+    said = _spelled(flat(text or ""))
+    return any(_hours(said)) or bool(_IN.search(said)) or names_day(text, now)
+
+
+def holds_a_time(text: str) -> bool:
+    """The day or the hour stands in this very thought."""
+    said = flat(text)
+    return without_time(said) != said
+
+
+# "I have 10-15 minutes": how long, not when.
+_HOW_LONG: Final = re.compile(
+    r"\d{1,2} ?(?:-|\u2013|to|te|se|ते|से) ?\d{1,2} ?(?:min\S*|मिनट\S*|मिनिट\S*)(?!\S)"
+)
+
+
+# "If it turns into a lecture": not past, however it is said.
+_IF_SO: Final = re.compile(
+    r"(?<!\S)(?:hu[aei]|jhal[aei]|zal[aei]|gay[aei]|हु[आईए]|झाल[ाेी]) (?:to|toh|tar|तो|तर)(?!\S)"
+)
+
+
+_NEXT_WEEK: Final = re.compile(
+    r"(?<!\S)(?:(?:next|nxt|coming) (?:week|wk)|(?:agle|agale|pudhch\S*) (?:hafte|week|aathva\S*)|"
+    r"(?:अगले|पुढच्या|पुढील) (?:हफ्ते|हफ़्ते|आठवड\S*|वीक))(?!\S)"
+)
+# "At eleven I have patients": the hour that is taken, not the one they want.
+_TAKEN: Final = re.compile(
+    r"(?<!\S)(?:i have|we have|my|mera|mere|meri|mazh?[aei]|majh?[aei]|मेरा|मेरे|मेरी|माझा|माझे|"
+    r"माझी|"
+    r"आमचे|हमारे)(?!\S)(?=.*(?<!\S)(?:patients?|class\S*|customers?|meeting|school|"
+    r"asta\S*|rehte|rahte|rehta|पेशंट\S*|मरीज़|मरीज|क्लास|ग्राहक|मीटिंग|असत\S*|रहत\S*)(?!\S))"
+)
+
+
+def over(said: str) -> bool:
+    """They tell of a time that is over."""
+    return bool(_PAST.search(_IF_SO.sub(" ", said)))
+
+
+def clear(text: str | None, now: datetime) -> datetime | None:
+    """The one moment they plainly name: a day with an hour, an hour still to come today, or "in
+    an hour". Other words beside it change nothing. None: two times, a span, a "maybe" or a "not",
+    or only a day."""
+    text = _HOW_LONG.sub(" ", intent.plain(text or ""))
+    whole = _spelled(flat(text))
+    local = from_ = now.astimezone(IST)
+    parts = [
+        said
+        for part in re.split(r"[,;!?\n\u0964]+|\.(?!\d)", text)
+        if (said := _spelled(flat(part)))
+    ]
+    if over(whole):
+        # "You spoke of a free call, Saturday at 12 please": only what is over is left out, and
+        # it may not hold a time itself.
+        gone = [part for part in parts if over(part)]
+        if any(CLOCK.search(part) or any(_hours(part)) or _days_in(part, local) for part in gone):
+            return None
+        parts = [part for part in parts if part not in gone]
+        whole = " ".join(parts)
+    if not whole or over(whole):
+        return None
+    if _NEXT_WEEK.search(whole):
+        # "Next week, Tuesday": counted from the Sunday between.
+        from_ = local + timedelta(days=6 - local.weekday())
+        parts = [said for part in parts if (said := _NEXT_WEEK.sub(" ", part).strip())]
+    if (soon := _IN.search(whole)) is not None and not any(_hours(whole.replace(soon[0], " "))):
+        by = _soon(soon)
+        behind = (now + by).replace(second=0, microsecond=0)
+        past = timedelta(minutes=behind.minute % 15)
+        return behind - past + QUARTER if past else behind
+    named_: list[str] = []
+    both: list[str] = []
+    loose = False
+    for part in parts:
+        hours, days = any(_hours(part)) or bool(CLOCK.search(part)), _days_in(part, from_)
+        if (not hours and not days) or (_TAKEN.search(part) and not days):
+            continue
+        if _OPEN.search(part):
+            if hours:
+                return None
+            continue  # "Not today, tomorrow at 11"
+        if hours and days:
+            both.append(part)
+        elif hours:
+            loose = True
+        named_.append(part)
+    # "Wednesday at 11. I must report by Friday": the day with the hour is meant.
+    said = both[0] if len(both) == 1 and not loose else " ".join(named_)
+    hours_, days_ = list(_hours(said)), _days_in(said, from_)
+    if any(pattern.search(said) for pattern, _ in _PART):
+        hours_ = hours_[:-1]  # "evening" alone names no hour
+    if len(set(hours_)) != 1 or len(days_) > 1 or (not days_ and _COUNTED_DAYS.search(whole)):
+        return None
+    hour, minute = hours_[0]
+    at = local.replace(hour=hour % 24, minute=minute, second=0, microsecond=0)
+    on = next(iter(days_), local.date()) + timedelta(days=hour // 24)
+    at = datetime.combine(on, at.time(), tzinfo=IST)
+    return at.astimezone(now.tzinfo) if at > now else None
 
 
 # ----- when we write back, as we told them ----------------------------------------------------

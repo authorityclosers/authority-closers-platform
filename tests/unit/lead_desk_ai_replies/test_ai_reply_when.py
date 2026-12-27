@@ -65,3 +65,55 @@ def test_tomorrow_is_indias_tomorrow_around_midnight(minutes: int, heard: str) -
     asked = when.asked("Call me tomorrow at 5", midnight)
     assert asked is not None and asked.words == heard
     assert asked.at.astimezone(IST).day == (26 if minutes < 0 else 27)
+
+
+@pytest.mark.parametrize(
+    ("said", "at"),
+    [
+        ("tomorrow 11, call me", "Sat 26 Dec 11:00"),
+        ("udya 12 la call kara", "Sat 26 Dec 12:00"),
+        ("udya akra vajta", "Sat 26 Dec 11:00"),
+        ("kal sade 5 baje", "Sat 26 Dec 17:30"),
+        ("paune 5 vajta udya", "Sat 26 Dec 16:45"),
+        ("kal 11 baje theek hai", "Sat 26 Dec 11:00"),
+        ("रविवारी सकाळी ११ वाजता", "Sun 27 Dec 11:00"),
+        ("28 dec 11 am", "Mon 28 Dec 11:00"),
+        ("Monday 28 December at 4 pm", "Mon 28 Dec 16:00"),
+        ("Jan 5th at 11 am", "Tue 05 Jan 11:00"),
+        ("5 tarikh la 11 baje", "Tue 05 Jan 11:00"),
+        ("Not today, tomorrow at 11", "Sat 26 Dec 11:00"),
+        ("We are 4, tomorrow 11 is ok", "Sat 26 Dec 11:00"),
+        ("3 BHK, budget 80 lakh, Tuesday 11", "Tue 29 Dec 11:00"),
+        ("Call me in 2 hours", "Fri 25 Dec 13:00"),
+        ("Call me at 5", "Fri 25 Dec 17:00"),
+    ],
+)
+def test_a_clear_day_and_hour(said: str, at: str) -> None:
+    found = when.clear(said, NOW)
+    assert found is not None and f"{found.astimezone(IST):%a %d %b %H:%M}" == at
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "tomorrow",
+        "tomorrow evening",
+        "maybe tomorrow at 11",
+        "tomorrow at 11 or 4",
+        "tomorrow 4 to 5",
+        "kal 4 ya 5 baje",
+        "udya 7 nantar",
+        "2 din baad 11 baje",
+        "next week at 11",
+        "kal 2 log aayenge",
+        "tomorrow 5 people",
+        "Not tomorrow at 11",
+        "at 11 I work",
+        "Call me at 10:30 am today",
+        "He is in 11th",
+        "Open 24/7",
+        None,
+    ],
+)
+def test_what_leaves_the_time_open_is_not_clear(said: str | None) -> None:
+    assert when.clear(said, NOW) is None

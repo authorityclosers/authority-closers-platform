@@ -144,6 +144,89 @@ it("moves the seat at once, and back when the server says no", async () => {
   );
 });
 
+it("says that they may want no more messages, and one tap that it was no stop", async () => {
+  const waits: AiTurnState = {
+    who: "ai",
+    state: "waiting_for_person",
+    why: "may_stop",
+    newestId: "m1",
+    rests: true,
+  };
+  const note =
+    "May want no more messages. Automatic ones wait until you answer.";
+  calls.answerChat.mockResolvedValueOnce(
+    state({ ...waits, why: "unsure", rests: false }),
+  );
+  await show(state(waits));
+  expect([words(), light()]).toEqual([`Needs you${note}`, "needs"]);
+  await tap("okay");
+  expect(calls.answerChat).toHaveBeenCalledExactlyOnceWith(
+    "fictional",
+    "whatsapp",
+    "go_on",
+    "m1",
+  );
+  expect(words()).toBe("Needs youAI doesn't know this");
+  expect(host.querySelector('[data-sx-value="okay"]')).toBeNull();
+  // Whatever else they asked for, and also when nothing waits any more.
+  await show(state({ ...waits, why: "price" }));
+  expect(words()).toBe(`Needs you${note}`);
+  await show(state({ ...waits, state: "quiet", why: null }));
+  expect(words()).toBe(`You answer${note}`);
+  await show(state({ ...waits, why: "opt_out", rests: false }));
+  expect(words()).toBe("Needs youThey said stop");
+  expect(host.querySelector('[data-sx-value="okay"]')).toBeNull();
+});
+
+it("says that a firm stop waits for their yes or the tap, and that a person can answer", async () => {
+  const note =
+    "No automatic messages until they say yes or you tap “Not a stop”. You can still answer.";
+  const firm: AiTurnState = {
+    who: "ai",
+    state: "waiting_for_person",
+    why: "may_stop",
+    newestId: "m1",
+    rests: true,
+    firm: true,
+  };
+  await show(state(firm));
+  expect([words(), light()]).toEqual([`Needs you${note}`, "needs"]);
+  // The words stand in full, and an answer doesn't take them away.
+  expect(host.querySelector("small")?.dataset.whole).toBe("");
+  for (const after of ["quiet", "person", "ai"] as const) {
+    await show(state({ ...firm, state: after, why: null }));
+    expect(words()).toBe(`You answer${note}`);
+    expect(host.querySelector('[data-sx-value="okay"]')).not.toBeNull();
+  }
+  calls.answerChat.mockResolvedValueOnce(
+    state({ ...firm, state: "quiet", why: null, rests: false, firm: false }),
+  );
+  await tap("okay");
+  expect(words()).toBe("AI answers");
+});
+
+it.each([
+  [true, "until they say yes or you tap “Not a stop”"],
+  [false, "until you answer"],
+])(
+  "shows that they want a call, not messages (firm: %s)",
+  async (firm, ends) => {
+    await show(
+      state({
+        who: "ai",
+        state: "waiting_for_person",
+        why: "call_only",
+        rests: true,
+        firm,
+      }),
+    );
+    expect(words()).toBe(
+      `Needs youThey want a call, not messages. Automatic ones wait ${ends}.`,
+    );
+    expect(host.querySelector('[data-sx-value="okay"]')).not.toBeNull();
+  },
+);
+
 it("changes seats with the arrow keys too", async () => {
   calls.setAiTurn.mockResolvedValue(
     state({ who: "person", why: "took_over", state: "quiet" }),

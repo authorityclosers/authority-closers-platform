@@ -60,13 +60,28 @@ export const WAITS_FOR: Record<string, string> = {
   changed: "they changed a message",
   tapped: "what they tapped",
   opt_out: "they said stop",
+  may_stop: "may want no more messages",
+  call_only: "they want a call, not messages",
   not_interested: "they said no",
   window: "more than 24 hours",
   blocked_reply: "read AI's draft",
   chat_cap: "AI wrote enough today",
 };
 
-type Change = "take" | "give" | "keep" | "done";
+/** What a wish for no more messages holds, and what ends it. Firm: they wrote it
+ *  inside a longer message. */
+const heldBack = (why: string | null | undefined, firm?: boolean) => {
+  const ends = firm
+    ? "until they say yes or you tap “Not a stop”"
+    : "until you answer";
+  if (why === "call_only")
+    return `${capital(WAITS_FOR.call_only)}. Automatic ones wait ${ends}.`;
+  return firm
+    ? `No automatic messages ${ends}. You can still answer.`
+    : `${capital(WAITS_FOR.may_stop)}. Automatic ones wait ${ends}.`;
+};
+
+type Change = "take" | "give" | "keep" | "done" | "go_on";
 export type Line = {
   /** What the light says: whose move it is. */
   tone: "ai" | "person" | "waiting";
@@ -77,6 +92,9 @@ export type Line = {
   since?: string;
   /** AI comes back by itself: one tap keeps the chat. */
   keep?: boolean;
+  /** They may want no more messages, so nothing automatic goes (`heldBack`): one
+   *  tap says that this was no stop. */
+  rests?: boolean;
   /** What stands at the right: the two seats, or "No reply needed". */
   change?: "seats" | "done";
 };
@@ -98,17 +116,31 @@ export function lineOf(
   const { name } = turn;
   if (turn.writing)
     return { turn, tone: "person", words: `${turn.writing} is writing` };
+  const rests = turn.rests || undefined;
   if (state === "waiting_for_person") {
     const why = turn.why && WAITS_FOR[turn.why];
     return {
       turn,
       tone: "waiting",
       words: `Needs ${name || "you"}`,
-      note: why ? capital(why) : undefined,
+      note: rests
+        ? heldBack(turn.why, turn.firm)
+        : why
+          ? capital(why)
+          : undefined,
       since: turn.waitingSince ?? undefined,
+      rests,
       change: "done",
     };
   }
+  if (rests && (turn.firm || state !== "ai"))
+    return {
+      turn,
+      tone: "person",
+      words: has(name),
+      note: heldBack(turn.why, turn.firm),
+      rests,
+    };
   if (state === "person" && turn.backAt && auto)
     return {
       turn,
@@ -367,9 +399,12 @@ export function AiTurn({
             {note || line.since ? (
               <small
                 key={note ?? "since"}
-                data-why={note && line.since ? "" : undefined}
+                data-why={note && line.since && !line.rests ? "" : undefined}
+                data-whole={line.rests ? "" : undefined}
               >
-                {note ? (
+                {line.rests ? (
+                  note
+                ) : note ? (
                   <SlideText>
                     {line.keep ? withSpare(note, /(is |at )/) : note}
                   </SlideText>
@@ -380,7 +415,21 @@ export function AiTurn({
               </small>
             ) : null}
           </span>
-          {line.keep ? (
+          {line.rests ? (
+            <button
+              data-sx-feature="chats_ai_turn"
+              data-sx-kind="change"
+              data-sx-value="okay"
+              type="button"
+              className={styles.keep}
+              aria-label="Not a stop: automatic messages may go again"
+              title="Automatic messages may go again"
+              aria-busy={busy}
+              onClick={() => void act("go_on")}
+            >
+              Not a stop
+            </button>
+          ) : line.keep ? (
             <button
               data-sx-feature="chats_ai_turn"
               data-sx-kind="change"

@@ -740,3 +740,9 @@ def test_sentences_put_together_again_are_the_same_text() -> None:
 def test_what_the_fit_check_reads_is_plain_data() -> None:
     asked = fits.read([prompt.Turn("in", "Send details")])
     assert asked.gives and json.dumps(sorted(asked.wants)) == '["details"]'
+
+
+def test_a_person_is_told_when_the_answer_says_a_person_will_write() -> None:
+    said = "That is not in my details, so a person from the business will write the answer here."
+    out, _ = think(chat("Do you take out the old kitchen?"), said, reason="unsure")
+    assert (out.outcome, out.reason) == ("handoff", "unsure")

@@ -166,8 +166,9 @@ def _before(text: str, settings: rules.Settings = HOMES) -> rules.Before:
 
 
 @pytest.mark.parametrize("text", STOPS)
-def test_a_stop_is_a_stop(text: str) -> None:
-    assert _before(text) == rules.Before(False, "opt_out", stop=True)
+def test_nothing_automatic_goes_after_words_of_a_stop(text: str) -> None:
+    plain = rules.opt_out(text)
+    assert _before(text) == rules.Before(False, "opt_out" if plain else "may_stop", stop=plain)
 
 
 @pytest.mark.parametrize("text", NOT_STOPS)

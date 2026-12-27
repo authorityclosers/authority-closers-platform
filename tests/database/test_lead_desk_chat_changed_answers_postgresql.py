@@ -475,7 +475,7 @@ def test_somebody_who_stopped_and_wrote_again_is_said_so(run: Any) -> None:
     run(story)
 
 
-@pytest.mark.parametrize("body", ["STOP", "band karo"])
+@pytest.mark.parametrize("body", ["STOP", "message band karo"])
 def test_an_answered_message_changed_to_stop_is_as_quiet_as_a_stop(run: Any, body: str) -> None:
     async def story(world: World) -> None:
         await phone(world, world.ids.seller)

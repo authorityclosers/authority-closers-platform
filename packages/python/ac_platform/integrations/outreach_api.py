@@ -426,7 +426,13 @@ def _touch_json(touch: LeadTouch) -> dict[str, Any]:
 
 async def _after(call: Call, lead: Lead, channel: str) -> OutreachGuard:
     result, _, _ = await outreach.check_lead(
-        call.reader.session, call.reader.key.tenant_id, lead, channel, call.sender_type, call.now
+        call.reader.session,
+        call.reader.key.tenant_id,
+        lead,
+        channel,
+        call.sender_type,
+        call.now,
+        outside=True,
     )
     return result
 

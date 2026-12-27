@@ -21,7 +21,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
-from ac_platform.lead_desk.ai_replies import holding, intent, offers, wants
+from ac_platform.lead_desk.ai_replies import holding, intent, offers, wants, when
 from ac_platform.lead_desk.ai_replies.holding import Tongue
 
 if TYPE_CHECKING:
@@ -160,6 +160,9 @@ class Asked:
     pushed: bool = False
     # Somebody was promised to them in this chat already.
     promised: bool = False
+    # An automatic answer said so, however long ago: where nobody reads it first that is said
+    # once in a chat.
+    told: bool = False
     # The names of what went to them along with our words.
     gave: frozenset[str] = frozenset()
     # All they wrote since our last message, and all they wrote in this chat.
@@ -211,6 +214,13 @@ def _wish(theirs: Sequence[str], ours: Sequence[str], earlier: Sequence[str]) ->
         *(_things_in(one) for text in ours for one in intent.sentences(text) if asks(one))
     )
     return offered or wants.named(earlier) or frozenset(("details",))
+
+
+def _since_a_person(turns: Sequence[Turn]) -> list[str]:
+    """What we wrote after a person of the business wrote last: what was promised before stands
+    no longer."""
+    place = max((n for n, turn in enumerate(turns) if turn.person), default=0)
+    return [turn.text for turn in turns[place:] if turn.direction == "out"]
 
 
 def read(turns: Sequence[Turn], last: str | None = None) -> Asked:
@@ -265,9 +275,20 @@ def read(turns: Sequence[Turn], last: str | None = None) -> Asked:
         open=tuple(open_),
         before=tuple(every),
         pushed=step and not about_it,
-        promised=any(intent.promises(text) or intent.comes_back(text) for text in out),
+        promised=any(
+            intent.promises(text) or intent.comes_back(text) for text in _since_a_person(turns)
+        ),
+        told=any(
+            # "We call you on Tuesday at 11" is an appointment.
+            intent.promises(sentence) and not when.CLOCK.search(when.flat(sentence))
+            for turn in turns
+            for sentence in intent.sentences(turn.text)
+            if turn.direction == "out" and not turn.person
+        ),
         gave=frozenset(turn.sent for turn in turns if turn.direction == "out" and turn.sent),
-        how=holding.tongue(tells) if tells is not None else None,
+        how=holding.chat_tongue([*theirs, *reversed(earlier)])
+        or (holding.tongue(tells) if tells is not None else None)
+        or ("en" if len(re.findall(r"[A-Za-z]{2,}", " ".join(theirs))) >= 2 else None),
     )
 
 
@@ -487,7 +508,7 @@ def fit(
             theirs = (asked.price and intent.asks_price(sentence)) or _beside(sentence, asked)
             if (
                 (asked.gives and not theirs)
-                or (alone and (asked.promised or promised))
+                or (alone and (asked.promised or asked.told or promised))
                 or _ours_to_drop(sentence, asked)
             ):
                 reason = PROMISES
@@ -660,8 +681,9 @@ _CALLED: Final[dict[str, str]] = {
 }
 
 
-def lines(asked: Asked) -> list[str]:
-    """What stands out in this chat, for the user message. ``open`` is given covered already."""
+def lines(asked: Asked, *, alone: bool = False) -> list[str]:
+    """What stands out in this chat, for the user message. ``open`` is given covered already.
+    ``alone``: nobody reads the answer before it goes."""
     out: list[str] = []
     if asked.wants:
         what = ", ".join(_CALLED[one] for one in _CALLED if one in asked.wants)
@@ -685,6 +707,6 @@ def lines(asked: Asked) -> list[str]:
             "You said this and they did not answer it. It was your question, not theirs: leave it "
             f"and never say it again: {said}"
         )
-    if asked.promised:
+    if asked.promised or (alone and asked.told):
         out.append("They were told already that a person will write: never say it again.")
     return out

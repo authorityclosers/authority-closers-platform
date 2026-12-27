@@ -9,6 +9,7 @@ import {
   BookOpen,
   Brain,
   ChevronRight,
+  MessagesSquare,
   Paperclip,
   SlidersHorizontal,
 } from "lucide-react";
@@ -26,6 +27,7 @@ import { Desk } from "./desk/desk";
 import { useTraining } from "./store";
 import { deskOf } from "./training-frame";
 import { askedBy } from "./asked-screen";
+import { BetterCard } from "./better";
 import { reasonOf } from "./training-flow";
 import styles from "./training.module.css";
 import { comesFromHub, HUB } from "./way";
@@ -241,8 +243,35 @@ export function TrainingHub() {
             ) : null}
           </section>
         ) : null}
+        {view.canEdit && view.better?.cards.length ? (
+          <BetterCard
+            card={view.better.cards[0]}
+            count={view.better.count}
+            onDone={set}
+          />
+        ) : null}
         {view.canEdit ? (
           <ul className={styles.ways}>
+            {view.practice ? (
+              <li>
+                <Link
+                  data-sx-feature="ai_training_hub_practice"
+                  href={`${HUB}/practice`}
+                  onClick={comesFromHub}
+                >
+                  <MessagesSquare
+                    size={21}
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  />
+                  <strong>Training chat</strong>
+                  <span className={styles.score}>
+                    {`${view.practice.can} of ${view.practice.of}`}
+                  </span>
+                  <ChevronRight size={20} aria-hidden="true" />
+                </Link>
+              </li>
+            ) : null}
             {ROWS.map(({ word, href, Icon }) => (
               <li key={word}>
                 <Link

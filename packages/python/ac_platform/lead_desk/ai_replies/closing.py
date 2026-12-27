@@ -6,6 +6,9 @@ model says which (``STEPS``) and writes the words; this program does the rest:
 
 - the two times of an offer, and every sentence that names one, are written here;
 - which of the offered times they picked is read here; an unclear pick is a person's;
+- a day and an hour they name themselves are booked while they are free, else the two nearest
+  free ones are offered;
+- who hesitates gets one small step with a day, once in a chat, and no goodbye;
 - after ``MOST_QUESTIONS`` questions the next step is offered, whatever the model wanted;
 - a yes to buying becomes a short read-back that ends in "Is this right?"; the yes to that is a
   person's to finish. Nothing here ever says won, paid or confirmed.
@@ -94,20 +97,53 @@ class Talk:
         return is_free(at, what, self.hours, self.busy)
 
     def times(
-        self, what: What, first: datetime | None = None, day: date | None = None
+        self,
+        what: What,
+        first: datetime | None = None,
+        day: date | None = None,
+        *,
+        but: Iterable[datetime] = (),
     ) -> tuple[datetime, ...]:
-        """Two free times: ``first``, when they named one that is free, then the next ones."""
+        """Two free times: ``first``, when they named one that is free, then the next ones.
+        ``but``: no half of a day in which one of these stands."""
         if not self.may_offer:
             return ()
         found = [first] if first is not None and self._good(first, what) else []
         start = first.astimezone(IST).date() if first is not None else day
+        seen = {_half_of(at) for at in but}
         for half in _halves(self.hours, self.now, start):
+            if half and _half_of(half[0]) in seen:
+                continue
             at = next((one for one in half if self._good(one, what)), None)
             if at is not None and at not in found:
                 found.append(at)
             if len(found) == 2:
                 break
         return tuple(sorted(found))
+
+    def near(self, wished: datetime, what: What) -> tuple[datetime, ...]:
+        """The two free times nearest to the one they named: the same day first, and else about
+        the same hour of the days around it."""
+        if not self.may_offer:
+            return ()
+        local = wished.astimezone(IST)
+        minutes = local.hour * 60 + local.minute
+        found: list[tuple[float, float, datetime]] = []
+        for ahead in range(DAYS + 1):
+            on = self.now.astimezone(IST).date() + timedelta(days=ahead)
+            for half in range(EARLIEST.hour * 2, LATEST.hour * 2):
+                if half % 2 and what != "call":
+                    continue
+                at = datetime.combine(on, time(half // 2, half % 2 * 30), tzinfo=IST)
+                if at < self.now + STILL or at == wished or not self.free(at, what):
+                    continue
+                away = abs((on - local.date()).days) * 24 * 60 + abs(half * 30 - minutes)
+                found.append((away, -at.timestamp(), at.astimezone(UTC)))
+        return tuple(sorted(at for _, _, at in sorted(found)[:2]))
+
+    def small(self, day: date) -> tuple[datetime, ...]:
+        """One free time for a short call on this day, or on the next one that has any."""
+        return self.times("call", None, day)[:1]
 
     def _good(self, at: datetime, what: What) -> bool:
         return at >= self.now + AHEAD and self.free(at, what)
@@ -124,6 +160,11 @@ def is_free(
         low <= local.time() and end.time() <= high for low, high in day_spans(hours, local.date())
     )
     return inside and not any(low < at + LONG[what] and at < high for low, high in busy)
+
+
+def _half_of(at: datetime) -> tuple[date, bool]:
+    local = at.astimezone(IST)
+    return local.date(), local.hour < 13
 
 
 def _halves(hours: WorkHours, now: datetime, day: date | None) -> Iterable[list[datetime]]:
@@ -155,7 +196,7 @@ _LEARN: Final[dict[str, str]] = {
     "coaching": "which class or exam, which subject, weekday or weekend, from when",
     "solar": "home or business, whose roof it is, how big it is, which city, by when",
     "software": "what they use now, how many people will use it, what bothers them most",
-    "agency": "what they sell, what they do for marketing now, what they want to reach",
+    "agency": "what they sell, how they do it now and who does it, where it gets stuck",
     "interiors": "which rooms, how big, where, when they need it",
     "vehicles": "which model, new or used, by when",
     "gym": "what they want to reach, which time of day suits them",
@@ -169,32 +210,78 @@ _GOAL: Final[dict[What, str]] = {
     "call": "a call with the team",
 }
 
+# The lead lets it go: only this is said, whatever else the rules allow.
+LETS_GO: Final = (
+    "They let it go for now. Answer with one or two short, warm sentences and nothing else: that "
+    "it "
+    "is all right, and that they can write here whenever it is of use. No facts, no list, no "
+    "question, no offer, no day."
+)
 RULE: Final = "\n".join(
     (
         "",
-        "16. You lead this conversation to one next step: {goal}. Each reply has one goal. First "
+        "16. You lead this conversation to one next step: {goal}, in this order: what they need, "
+        "then the one fact that fits it best, then the offer. Each reply has one goal. First "
         "answer what they asked, from the facts. Then do one thing and name it in "
         '"step":',
         '"ask": end with one short question about one thing you don\'t know yet ({learn}). Never '
         "ask what they told you already or what was asked before.",
-        '"offer": they are interested and you know enough, or they ask for a call, a visit or a '
-        "demo. Write no question, no day and no hour: two free times are added under your words.",
+        '"offer": you know what they need and they have had that fact, or they ask for a call, a '
+        "visit or a demo. No question, no day, no hour: two free times are added under your words.",
         '"agree": only when they say clearly that they want to buy, book or join now. Leave '
         '"reply" empty and put two to five short lines into "agreed": what they said they want, '
         "in their language, only from this conversation, without prices.",
-        '"none": they say later or thanks, or the answer alone is enough.',
-        "17. When they doubt (too far, too costly, not sure, can I trust you), show in a few "
-        "words that you understood, then give the one fact that answers it. If no fact answers "
-        'it, hand off with reason "unsure". Never argue and never push.',
-        "18. Guarantees, promises about results or delivery, contracts and payments are a "
-        'person\'s: hand off with reason "unsure".',
+        '"none": they say later or thanks, or must ask somebody first, or the answer alone is '
+        "enough.",
+        "17. Read how they stand, and go one small step with them, never two:",
+        '- They only look around, or ask "what is this?": say in one sentence what it is and what '
+        "is in it for them, "
+        "then ask one easy question. No list. Speak of {goal} only after they told you what they "
+        "need.",
+        '- Too costly, too far, cheaper elsewhere or "what do I get for so much money?", and they '
+        "ask or go on talking, without "
+        "asking you for less: show in a few "
+        "words that you understood, then two things they get for it, from the facts, and ask what "
+        "matters most to them. Don't say the price again unless they ask for it.",
+        '- Somebody before you disappointed or cheated them (another company, "the last one", '
+        '"my old teacher"), or they ask how they can be sure of you: this is no complaint about '
+        "you, so don't hand off. Say in a few words that you are sorry it happened or that it is "
+        "right to be careful. Never speak badly of others and never promise a result or that all "
+        "will be well. Then name one fact of this business that they can see, try or check before "
+        "they decide, and ask what went wrong there, or what worries them.",
+        "- Confused, or they can't choose: put it in order in two short sentences, then one "
+        "question with two choices. If you can't tell what confuses them, ask which point.",
+        "Where no fact fits such a feeling, the understanding and the question are enough: hand "
+        "off only when they ask for a fact you don't have. At such a moment write three short "
+        "sentences at most: no list, and no price they did not ask for. Say only what the facts "
+        "say, never what may follow from them. Never argue, never push.",
+        "{terms}",
     )
 )
 SHAPE: Final = ', "step": "<ask|offer|agree|none>", "agreed": []'
 
 
-def rule(talk: Talk) -> str:
-    return RULE.format(goal=_GOAL[talk.what], learn=_LEARN.get(talk.trade or "", _LEARN_USUAL))
+TERMS_HANDED: Final = (
+    "18. Guarantees, promises about results or delivery, contracts, and terms of payment that "
+    "the facts don't have are a person's: hand off with reason \"unsure\"."
+)
+# Nobody reads it first, and the AI stays in the chat.
+TERMS_SAID: Final = (
+    "18. Guarantees, results, contracts, money back and terms of payment: say what the facts "
+    "say, "
+    "also when it is a no (\"we don't promise a number\"), and rule 1 for the part they don't "
+    "have. "
+    "Never promise anything."
+)
+
+
+def rule(talk: Talk, *, alone: bool = False) -> str:
+    """``alone``: nobody reads the answer before it goes."""
+    return RULE.format(
+        goal=_GOAL[talk.what],
+        learn=_LEARN.get(talk.trade or "", _LEARN_USUAL),
+        terms=TERMS_SAID if alone else TERMS_HANDED,
+    )
 
 
 def times_rule() -> str:
@@ -266,28 +353,28 @@ _SET: Final[dict[What, dict[Tongue, str]]] = {
     "visit": {
         "en": "Done. Your visit is on {time}. We look forward to seeing you.",
         "hi": "हो गया। आपकी विज़िट {time} की है। मिलते हैं।",
-        "mr": "झाले. तुमची भेट {time} ला आहे. भेटूया.",
+        "mr": "झाले. तुमची भेट {time} आहे. भेटूया.",
         "hinglish": "Ho gaya. Aapki visit {time} ki hai. Milte hain.",
         "minglish": "Jhale. Tumchi visit {time} la aahe. Bhetuya.",
     },
     "survey": {
         "en": "Done. Our team comes to you on {time}.",
         "hi": "हो गया। हमारी टीम {time} आपके यहाँ आएगी।",
-        "mr": "झाले. आमची टीम {time} ला तुमच्याकडे येईल.",
+        "mr": "झाले. आमची टीम {time} तुमच्याकडे येईल.",
         "hinglish": "Ho gaya. Hamari team {time} aapke yahan aayegi.",
         "minglish": "Jhale. Aamchi team {time} la tumchyakade yeil.",
     },
     "demo": {
         "en": "Done. Your demo is on {time}.",
         "hi": "हो गया। आपका डेमो {time} का है।",
-        "mr": "झाले. तुमचा डेमो {time} ला आहे.",
+        "mr": "झाले. तुमचा डेमो {time} आहे.",
         "hinglish": "Ho gaya. Aapka demo {time} ka hai.",
         "minglish": "Jhale. Tumcha demo {time} la aahe.",
     },
     "call": {
         "en": "Done. We call you on {time}.",
         "hi": "हो गया। हम आपको {time} कॉल करेंगे।",
-        "mr": "झाले. आम्ही तुम्हाला {time} ला कॉल करू.",
+        "mr": "झाले. आम्ही तुम्हाला {time} कॉल करू.",
         "hinglish": "Ho gaya. Hum aapko {time} call karenge.",
         "minglish": "Jhale. Aamhi tumhala {time} la call karu.",
     },
@@ -306,6 +393,45 @@ _GONE: Final[dict[Tongue, str]] = {
     "hinglish": "Woh time ab free nahi hai.",
     "minglish": "Ti vel aata free nahi.",
 }
+# The day and the hour they named themselves are taken, or outside the work hours.
+_NOT_THEN: Final[dict[Tongue, str]] = {
+    "en": "That time is not free with us.",
+    "hi": "वह समय हमारे यहाँ खाली नहीं है।",
+    "mr": "ती वेळ आमच्याकडे मोकळी नाही.",
+    "hinglish": "Woh time hamare yahan free nahi hai.",
+    "minglish": "Ti vel aamchyakade free nahi.",
+}
+# Under the company's own way to pay: a person is called at the same moment.
+_WHO_PAYS: Final[dict[Tongue, str]] = {
+    "en": "Our team will write to you here and help you with it.",
+    "hi": "हमारी टीम आपको यहीं लिखेगी और मदद करेगी।",
+    "mr": "आमची टीम तुम्हाला इथेच लिहील आणि मदत करेल.",
+    "hinglish": "Hamari team aapko yahin likhegi aur help karegi.",
+    "minglish": "Aamchi team tumhala ithech lihil ani madat karel.",
+}
+# What else they asked, when nobody can answer it before the time they just agreed on.
+_THE_REST: Final[dict[Tongue, str]] = {
+    "en": "We can speak about the rest then.",
+    "hi": "बाकी बातें तब कर सकते हैं।",
+    "mr": "बाकीचे आपण तेव्हा बोलू शकतो.",
+    "hinglish": "Baaki baatein tab kar sakte hain.",
+    "minglish": "Bakiche aapan tevha bolu shakto.",
+}
+# One small step for somebody who hesitates; the second one when somebody else decides too.
+_SMALL: Final[dict[Tongue, str]] = {
+    "en": "A short, free call can make it easier to decide. Does {times} suit you?",
+    "hi": "एक छोटी, मुफ़्त कॉल से फ़ैसला आसान हो सकता है। क्या {times} ठीक रहेगा?",
+    "mr": "एका छोट्या, मोफत कॉलमुळे ठरवणे सोपे होऊ शकते. {times} चालेल का?",
+    "hinglish": "Ek chhoti, free call se decide karna aasan ho sakta hai. {times} theek rahega?",
+    "minglish": "Eka chhotya, free call mule tharavne sope hou shakte. {times} chalel ka?",
+}
+_TOGETHER: Final[dict[Tongue, str]] = {
+    "en": "On a short, free call you can both ask us everything. Does {times} suit you?",
+    "hi": "एक छोटी, मुफ़्त कॉल पर आप दोनों सब कुछ पूछ सकते हैं। क्या {times} ठीक रहेगा?",
+    "mr": "एका छोट्या, मोफत कॉलवर तुम्ही दोघे सगळे विचारू शकता. {times} चालेल का?",
+    "hinglish": "Ek chhoti free call par aap dono sab pooch sakte hain. {times} theek rahega?",
+    "minglish": "Eka chhotya, free call var tumhi doghe sagle vicharu shakta. {times} chalel ka?",
+}
 _STILL_FREE: Final[dict[Tongue, str]] = {
     "en": "Both times are still free: {times}?",
     "hi": "दोनों समय अभी खाली हैं: {times}?",
@@ -313,7 +439,15 @@ _STILL_FREE: Final[dict[Tongue, str]] = {
     "hinglish": "Dono time abhi free hain: {times}?",
     "minglish": "Donhi vel ajun free aahet: {times}?",
 }
-_OFFERS: Final = (*_OFFER.values(), _STILL_FREE)
+_ONE_STILL_FREE: Final[dict[Tongue, str]] = {
+    "en": "That time is still free: {times}?",
+    "hi": "वह समय अभी खाली है: {times}?",
+    "mr": "ती वेळ अजून मोकळी आहे: {times}?",
+    "hinglish": "Woh time abhi free hai: {times}?",
+    "minglish": "Ti vel ajun free aahe: {times}?",
+}
+_SMALL_STEPS: Final = (_SMALL, _TOGETHER)
+_OFFERS: Final = (*_OFFER.values(), _STILL_FREE, _ONE_STILL_FREE, *_SMALL_STEPS)
 _READ_BACK: Final[dict[Tongue, tuple[str, str]]] = {
     "en": ("Let me read it back:", "Is this right?"),
     "hi": ("एक बार पढ़ लेते हैं:", "क्या यह सही है?"),
@@ -323,8 +457,8 @@ _READ_BACK: Final[dict[Tongue, tuple[str, str]]] = {
 }
 _PERSON: Final[dict[Tongue, str]] = {
     "en": "Write PERSON any time to talk to a person.",
-    "hi": "किसी व्यक्ति से बात करनी हो तो PERSON लिखिए।",
-    "mr": "माणसाशी बोलायचे असल्यास PERSON लिहा.",
+    "hi": 'किसी व्यक्ति से बात करनी हो तो "व्यक्ति" लिखिए।',
+    "mr": 'माणसाशी बोलायचे असल्यास "माणूस" लिहा.',
     "hinglish": "Kisi se baat karni ho to PERSON likhiye.",
     "minglish": "Mansashi bolayche asel tar PERSON liha.",
 }
@@ -360,6 +494,12 @@ def spoken(at: datetime, how: Tongue) -> str:
     return f"{local:%A} {local.day} {local:%b}, {when.clock(at)}"
 
 
+def names(words: str, at: datetime) -> bool:
+    """These words of ours name this very time, in whatever tongue."""
+    tongues: tuple[Tongue, ...] = ("en", "hi", "mr")
+    return any(spoken(at, how) in words for how in tongues)
+
+
 def button(at: datetime, how: Tongue) -> str:
     """The same on a button: twenty letters at most."""
     local = at.astimezone(IST)
@@ -383,9 +523,27 @@ def gone_words(what: What, times: Sequence[datetime], said: str | None) -> str:
     return f"{_GONE[tongue(said)]} {offer_words(what, times, said)}"
 
 
+def not_then_words(what: What, times: Sequence[datetime], said: str | None) -> str:
+    return f"{_NOT_THEN[tongue(said)]} {offer_words(what, times, said)}"
+
+
+def small_words(at: datetime, said: str | None, *, together: bool) -> str:
+    how = tongue(said)
+    return (_TOGETHER if together else _SMALL)[how].format(times=spoken(at, how))
+
+
+def pay_words(way: str, said: str | None) -> str:
+    return f"{way}\n\n{_WHO_PAYS[tongue(said)]}"
+
+
+def the_rest(said: str | None) -> str:
+    return _THE_REST[tongue(said)]
+
+
 def still_words(times: Sequence[datetime], said: str | None) -> str:
     how = tongue(said)
-    return _STILL_FREE[how].format(times=_both(times, how))
+    row = _STILL_FREE if len(times) > 1 else _ONE_STILL_FREE
+    return row[how].format(times=_both(times, how))
 
 
 def set_words(what: What, at: datetime, said: str | None) -> str:
@@ -438,13 +596,41 @@ def tongue(said: str | None) -> Tongue:
 
 
 def _offer_in(words: str | None) -> str | None:
-    fixed = (row[how].split("{times}")[0].strip() for row in _OFFERS for how in row)
+    fixed = (_start(row[how]) for row in _OFFERS for how in row)
     return next((line for line in fixed if line in words), None) if words else None
 
 
 def is_offer(words: str | None) -> bool:
-    """This message of ours offers two times."""
+    """This message of ours offers times to pick from."""
     return _offer_in(words) is not None
+
+
+def is_small_step(words: str | None) -> bool:
+    """This message of ours holds the one small step for somebody who hesitates."""
+    starts = (_start(row[how]) for row in _SMALL_STEPS for how in row)
+    return bool(words) and any(line in (words or "") for line in starts)
+
+
+def read_offer(words: str | None, now: datetime) -> Offered | None:
+    """The times an offer of ours names, read from its words (a training chat keeps no other
+    note of them)."""
+    if not words or not is_offer(words):
+        return None
+    what: What = next(
+        (one for one, row in _OFFER.items() if any(_start(x) in words for x in row.values())),
+        "call",
+    )
+    first = now.astimezone(IST).replace(minute=0, second=0, microsecond=0)
+    found = [
+        at.astimezone(UTC)
+        for step in range((DAYS + 2) * 24 * 4)
+        if names(words, at := first + step * when.QUARTER)
+    ]
+    return Offered(what, tuple(found)) if found else None
+
+
+def _start(row: str) -> str:
+    return row.split("{times}")[0].strip()
 
 
 def voice(ours: str | None) -> str | None:
@@ -457,7 +643,7 @@ def voice(ours: str | None) -> str | None:
 
 
 _TONGUES: Final[dict[str, Tongue]] = {
-    **{row[how].split("{times}")[0].strip(): how for row in _OFFERS for how in row},
+    **{_start(row[how]): how for row in _OFFERS for how in row},
     **{f"{first} {last}": how for how, (first, last) in _READ_BACK.items()},
 }
 
@@ -516,17 +702,56 @@ def says_yes(text: str | None) -> bool:
 
 @dataclass(frozen=True, slots=True)
 class Pick:
-    """``at``: the time they picked. ``other``: another time they plainly named. Neither: it is
-    not clear which, and a person asks them."""
+    """``at``: the time they picked. ``other``: another time they named; ``sure``: with its day,
+    so that it can be booked. Neither: it is not clear which, and a person asks them."""
 
     at: datetime | None = None
     other: datetime | None = None
+    sure: bool = False
+
+
+def _plain_yes(text: str) -> bool:
+    """The piece of their words that names the hour says nothing against it."""
+    timed = [one for part in pieces(text) if when.CLOCK.search(one := when.flat(part))]
+    return len(timed) == 1 and not (
+        {word for word in when.without_time(timed[0]).split() if not word.isdigit()}
+        - _WITH_A_TIME
+        - _YES
+        or _NO.search(timed[0])
+        or _CAN_NOT.search(timed[0])
+    )
+
+
+def no_time_in(text: str | None, now: datetime) -> bool:
+    """A number or a day in it, but no answer to the times: "we are only 3 people", "I was busy
+    yesterday"."""
+    said = when.flat(text or "")
+    if says_yes(text):
+        return False
+    if when.over(said) or _HOW_MANY.search(said):
+        return not when.timed(_HOW_MANY.sub(" ", said), now) or when.over(said)
+    return False
+
+
+# "Only 3 people", "2 salesmen", "4 log": how many, and no hour.
+_HOW_MANY: Final = re.compile(
+    r"(?<!\S)\d{1,4} (?:ppl|people|persons?|log|lok|jan|jane|members?|staff|boys|girls|ladke|"
+    r"sales\w*|employees|guys|engineers?|agents?|callers?|branches|shops?|din|days?|divas\S*|"
+    r"लोग|लोक|जण|लड़के|लड़कियाँ|दिन|दिवस\S*)(?!\S)"
+)
 
 
 def pick(text: str | None, offered: Sequence[datetime], now: datetime) -> Pick | None:
-    """What their answer to an offer means; None: it is about something else."""
-    if not text or not offered:
+    """What their answer to an offer means; None: it is about something else. Words beside a
+    clear time change nothing ("Tuesday 11, and tell me about the parking too")."""
+    if not text or not offered or puts_off(text):
         return None
+    clear = None if asks_about_time(text, now) else when.clear(text, now)
+    if clear is not None and when.names_day(text, now):
+        same = next((at for at in offered if at == clear), None)
+        return Pick(at=same) if same is not None else Pick(other=clear, sure=True)
+    if says_later(text):
+        return None  # "Not tomorrow, first I ask my wife"
     said = when.flat(text)
     named = when.named(said, now)
     dates = {int(match.group("day")) for match in _DATE.finditer(said)}
@@ -559,14 +784,427 @@ def pick(text: str | None, offered: Sequence[datetime], now: datetime) -> Pick |
         rest = {word for word in rest if not re.fullmatch(_MONTHS, word)}
     if not timed and rest and ("?" in text or intent.asks_something(text)):
         return None  # "Is Sunday crowded?" asks something else
+    if rest and hours and len(fits) == 1 and _plain_yes(text):
+        return Pick(at=fits[0])  # "11 is good, is there parking?"
+    if rest and hours and asks_about_time(text, now):
+        return None
+    if rest and any(order) and not hours and (intent.asks_something(text) or _TELLS.search(said)):
+        return None  # "First tell me the fees"
     if rest or _NO.search(said) or _CAN_NOT.search(said):
         return Pick()
     if len(fits) == 1:
         return Pick(at=fits[0])
     if fits:
         return Pick()
-    other = when.asked(text, now)
-    return Pick(other=other.at) if other is not None and other.exact else Pick()
+    # "5 pm" alone means the day we spoke of.
+    if clear is None or named.day is not None or len(hours) != 1:
+        return Pick()
+    of_day = offered[0].astimezone(IST).date()
+    at = datetime.combine(of_day, clear.astimezone(IST).time(), tzinfo=IST)
+    return Pick(other=at.astimezone(UTC)) if at > now else Pick()
+
+
+# ----- a time they name by themselves -----------------------------------------------------------
+
+_TELLS: Final = re.compile(
+    r"(?<!\S)(?:tell|explain|send|share|show|give|need|details?|info\w*|bata\S*|samjha\S*|bhej\S*|"
+    r"dikha\S*|sang\S*|samjav\S*|pathav\S*|dakhav\S*|mahiti|बता\S*|समझा\S*|भेज\S*|दिखा\S*|सांग\S*|"
+    r"समजाव\S*|पाठव\S*|दाखव\S*|माहिती)(?!\S)"
+)
+_CALLS: Final = re.compile(
+    r"(?<!\S)(?:(?:tele)?phone|call|calling|callback|fon|ring|talk|speak|baa?t|bolu\S*|bolna|"
+    r"bolaych\S*|"
+    r"bolne|कॉल|फोन|फ़ोन|कॉलबैक|बात|बोलू\S*|बोलायच\S*|बोलणे)(?!\S)"
+)
+_COMES: Final = re.compile(
+    r"(?<!\S)(?:visit(?:ing)?|come|coming|appointment|meet(?:ing)?|aa?unga|aa?ungi|aa?yenge|aa?u|"
+    r"aana|"
+    r"aata|aate|aa (?:raha|rahe|rahi|sakta|sakte|sakti|jau|jaun)|ye(?:to|te|u|in|en|nar|ila|il)|"
+    r"yeun|"
+    r"milna|milte|milenge|bhet\S*|विजिट|भेट\S*|येतो|येते|येऊ|येऊन|येईन|येणार|आऊंगा|आऊंगी|आएंगे|आऊं|"
+    r"आना|मिलना|मिलते|मिलेंगे)(?!\S)"
+)
+_SHOWS: Final = re.compile(r"(?<!\S)(?:demo|डेमो)(?!\S)")
+# Their own call, a call that was, or a call as a thing: no wish that we ring them.
+_NO_WISH: Final = re.compile(
+    r"(?<!\S)(?:(?:i|we|i'll|we'll)(?: (?:will|can|shall|may|am|are|have to|want to|"
+    r"would like to))?"
+    r"(?: \S+)? (?:call|calling|ring|phone)(?: (?:you|u|your|back))?(?= |$)(?! (?:from|with))|"
+    r"(?:main?|mai|hum|mi|aa?mhi|मैं|हम|मी|आम्ही)(?: \S+){0,4} (?:call|phone|fon|कॉल|फोन|फ़ोन) "
+    r"(?:kar(?:unga|ungi|enge|ta|te|ti|to|en|in|nar|u)|कर(?:ूंगा|ूंगी|ेंगे|ता|ते|ती|तो|ेन|ीन|णार|"
+    r"ू))|"
+    r"(?:missed|last|got a|had a|your|another|(?<!book )(?<!fix )(?<!schedule )(?<!arrange )"
+    r"(?<!confirm )(?<!keep )(?<!do )(?<!have )(?:the|this)) (?:phone )?call|call(?:s)? "
+    r"(?:record\S*|"
+    r"cent\S*|"
+    r"log\S*|quality|analy\S*|data|coach\S*|aaya|aala|आया|आला)|phone (?:number|no|num)|"
+    r"(?:have|had|got|in|(?<!come )(?<!join )(?<!get )(?<!hop )(?<!jump )on) (?:a|an|my)(?: "
+    r"(?!person|human|colleague)\S+)? (?:call|meeting)|"
+    r"(?:sales|cold|all|many|record\S*) calls?|ki baat|की बात|kya baat)(?!\S)"
+)
+_ASKS_WHY: Final = re.compile(
+    r"(?<!\S)(?:what|which|why|who|whose|how(?! about)|crowd\S*|open|closed|kaun\S*|kon\S*|kyu\S*|"
+    r"kais[aei]|kas[aei]|kitn[aei]|kiti|क्या होगा|कौन\S*|कोण\S*|क्यों|कैस[ाेी]|कस[ाेी]|कितन[ाेी]|"
+    r"किती)(?!\S)"
+)
+_PUTS_OFF: Final = re.compile(
+    r"(?<!\S)(?:(?:let|tell|inform|update|confirm|msg|message|ping|text|write|get back)(?: to|"
+    r" with)? "
+    r"(?:you|u|it)|(?:i'll|i will|will|we'll) (?:\S+ )?(?:confirm|decide|think|see|tell|let|check|"
+    r"ask|"
+    r"get back|discuss)|bata(?:ta|ti|te|unga|ungi|enge|oonga)|sang(?:to|te|en|in|eel|nar)|"
+    r"kal(?:a)?v(?:to|te|en|in)|बताता|बताती|बताते|बताऊंगा|बताऊंगी|बताएंगे|सांगतो|सांगते|सांगेन|"
+    r"सांगीन|"
+    r"कळवतो|कळवते|कळवेन|कळवीन)(?!\S)"
+)
+# Somebody else is to be rung, or on another number.
+_ANOTHER_PERSON: Final = re.compile(
+    r"(?<!\S)(?:call|phone|ring|कॉल|फोन)(?: to)? (?:my|his|her|him|them|our|their) ?\S*|"
+    r"(?<!\S)(?:papa|mummy|husband|wife|brother|sister|father|mother|dad|mom|bhai|behen|didi|"
+    r"manager|"
+    r"partner|mister|missus|navr(?:a|ya)|bayko|pati|patni|पापा|पति|पत्नी|नवऱ्या|बायको|भाई|भाऊ) ?"
+    r"(?:ko|la|la pan|ला|को)(?!\S)|(?<!\S)(?:this|other|another|different|new|dusr\S*) (?:number|"
+    r"no)(?!\S)|"
+    r"\d[\d\s-]{8,}\d"
+)
+
+
+_AND: Final = re.compile(
+    r"(?<!\S)(?:and|also|plus|but|aur|ani|aani|pan|lekin|और|आणि|पण|लेकिन)(?!\S)"
+)
+
+
+def pieces(text: str) -> list[str]:
+    """Their words cut where another thought begins: "Tuesday 11, and explain the hotel part"."""
+    out: list[str] = []
+    for part in re.split(r"[;!\n\u0964]+|(?<=\?)|,(?!\d)|\.(?!\d)", intent.plain(text)):
+        out += _AND.split(part)
+    return [part.strip() for part in out if re.search(r"[^\W_]", part)]
+
+
+def asks_about_time(text: str, now: datetime) -> bool:
+    """ "How crowded is it on Sunday at 11?" asks about a time and picks none."""
+    timed = (when.flat(part) for part in pieces(text) if when.timed(part, now))
+    return any(_ASKS_WHY.search(part) for part in timed)
+
+
+# "Tuesday 11 works for me": a yes to a call, where they speak of one.
+_SUITS: Final = re.compile(
+    r"(?<!\S)(?:let(?:'s| us) (?:do|have|keep|fix|make it)|(?:works|suits|(?:is|are) (?:ok|okay|"
+    r"fine|good))|"
+    r"(?:keep|fix|book|schedule|arrange|have) (?:the |a |my |this )?(?:\S+ )?(?:call|person)|"
+    r"(?:chalel|chalega|chalegi|jamel|thee?k rahega|theva|rakh\S*|kar l\S*|chel|confirm|nakki|"
+    r"pakk[ai])|(?:do|come on|join|be on|get on) (?:the |a |my )?(?:\S+ )?call|नक्की|पक्का|पक्की|"
+    r"ho sak\S*|possible|jamu shak\S*|हो सक\S*|होऊ शक\S*|"
+    r"(?:चालेल|चलेगा|चलेगी|जमेल|ठीक रहेगा|ठेवा|रख\S*|कर ल\S*))(?!\S)"
+)
+
+
+_A_CALL: Final = re.compile(
+    r"(?<!\S)(?:phone|call|callback|fon|ring|consultation|कॉल|फोन|फ़ोन|कॉलवर|कॉलबैक|फोनवर|"
+    r"कन्सल्टेशन|कंसल्टेशन)(?!\S)"
+)
+_FREE_THEN: Final = re.compile(r"(?<!\S)(?:free|available|फ्री|मोकळा|मोकळी|खाली|mokl[aei]\S*)(?!\S)")
+
+
+def speaks_of_a_call(text: str | None) -> bool:
+    """A call with us stands in these words, theirs or ours."""
+    return any(
+        _A_CALL.search(said := when.flat(part)) and not _NO_WISH.search(said)
+        for part in pieces(text or "")
+    )
+
+
+# "Then let's talk", "thik ahe, bolu": a yes to the talk, without a time.
+_LETS_TALK: Final = re.compile(
+    r"(?<!\S)(?:let(?:'s| us) (?:talk|speak|do (?:it|the call))|we can (?:talk|speak)|bolu(?: ya)?|"
+    r"boluya|baat kar(?:te| lete| lenge|enge)(?: (?:hai|hain|h))?|बोलू(?: ?या)?|बोलूया|"
+    r"बात कर(?:ते| लेते| लेंगे|ेंगे)(?: (?:हैं|है))?)$"
+)
+
+
+def lets_talk(text: str | None) -> bool:
+    """They say yes to the talk that was named."""
+    return any(
+        _LETS_TALK.search(said) and not _NO.search(said) and "?" not in part
+        for part in pieces(text or "")
+        if (said := when.flat(part))
+    )
+
+
+def suits(text: str | None, now: datetime) -> bool:
+    """ "Tomorrow at 11, all right?", "I'm free Wednesday 12": the time they name for what was
+    spoken of. "At 11 the shop opens" is none."""
+    for part in pieces(text or ""):
+        said = when.flat(part)
+        rest = set(when.without_time(said).split()) - _WITH_A_TIME - _YES
+        if when.clear(part, now) is None or _NO.search(said) or _CAN_NOT.search(said):
+            continue
+        if not rest or _SUITS.search(said) or _FREE_THEN.search(said):
+            return True
+    return False
+
+
+def names_a_call(text: str) -> bool:
+    """One of their thoughts holds the wish for a call and its day or hour together: whatever they
+    put off beside it, that call is meant."""
+    calls = bool(_CALLS.search(when.flat(text)))
+    for piece in pieces(text):
+        said = when.flat(piece)
+        if when.without_time(said) == said or _PUTS_OFF.search(said) or _NO_WISH.search(said):
+            continue
+        short = len(said.split()) <= 6 and not _NO.search(said)
+        if intent.wants_time(piece) or (calls and (short or _SUITS.search(said))):
+            return True
+    return False
+
+
+# "The customer looks for an hour and says he will think": the customer's words.
+_CUSTOMER_SAYS: Final = re.compile(
+    r"(?:customers?|clients?|buyers?|grahak\w*|gi?raik\w*|dealers?|patients?|parents|ग्राहक|क्लाइंट|"
+    r"क्लायंट|कस्टमर|मरीज|मरीज़|पालक|डीलर)[^,.;!?\n\u0964]*?\b(?:says?|bol(?:ta|te|ti|tat)|kehta|"
+    r"kehte|"
+    r"kahte|mhan\w*|(?:बोलत|कहत|म्हणत)[^\s,.;!?\u0964]*)[^.;!?\n\u0964]*?(?=[,.;!?\n\u0964]|$)",
+    re.I,
+)
+
+
+def puts_off(text: str) -> bool:
+    """ "I'll tell you tomorrow at 11": that is when they write, not when we call."""
+    text = _CUSTOMER_SAYS.sub(" ", text)
+    if names_a_call(text):
+        return False  # "Call on Wednesday at 11. I'll ask my brother to join"
+    return any(
+        _PUTS_OFF.search(when.flat(part)) for one in intent.to_us(text) for part in pieces(one)
+    )
+
+
+def step_named(text: str, usual: What, ours: str | None) -> What | None:
+    """What the time they name is for: a call, or what this company leads to. None: they ask for
+    neither, so the time is not ours to book."""
+    said = when.flat(text)
+    parts = [when.flat(part) for part in pieces(text)]
+    if _SHOWS.search(said) and usual == "demo":
+        return "demo"
+    if any(_CALLS.search(part) and not _NO_WISH.search(part) for part in parts):
+        return "call"
+    if names_a_call(text) and not _COMES.search(said):
+        return "call"
+    if usual in ("visit", "survey") and _COMES.search(said) and not _NO_WISH.search(said):
+        return usual
+    if _CALLS.search(said) or _COMES.search(said) or _SHOWS.search(said):
+        return None
+    # A day and an hour alone answer what we asked for: "When may we call you?"
+    rest = set(when.without_time(said).split()) - _WITH_A_TIME - _YES
+    asked = " ".join(when.flat(one) for one in questions(ours or ""))
+    if {word for word in rest if not word.isdigit() and not re.fullmatch(_MONTHS, word)}:
+        return None
+    if _CALLS.search(asked) or (_SHOWS.search(asked) and usual != "demo"):
+        return "call"
+    return usual if _SHOWS.search(asked) or _COMES.search(asked) else None
+
+
+_NO_CALL: Final = re.compile(
+    # "I'd rather see it in messages" is one too.
+    r"(?<!\S)(?:(?:msg|msgs|message|messages|chat|whatsapp|text) ?(?:pe|par|me|mai|mein|var|madhe|"
+    r"madhye|on) (?:hi|ch|only)(?!\S)|only (?:on|by|in) (?:chat|messages?|text|whatsapp)|"
+    # "I have no time for a call"
+    r"(?:call|phone|consultation|meeting|कॉल|फोन|मीटिंग)\S* (?:\S+ ){0,3}(?:vel|time|samay|वेळ|"
+    r"टाइम|समय) (?:nahi|nhi|nahin|नाही|नहीं)|(?:no|not? much|don't have) time (?:for|to) (?:a |the |"
+    r"any )?(?:call|phone|meeting|talk)|"
+    r"(?:मैसेज|मेसेज|चैट|चॅट) ?(?:में|पर|पे|मध्ये|वर)? (?:ही|च)(?!\S)|मेसेज(?:वर|मध्ये)च(?!\S)|"
+    r"(?:no|not|don't|dont|without) (?:\S+ )?(?:call|calls|calling|phone)|"
+    r"(?:call|calls|phone|कॉल|फोन|फ़ोन) (?:\S+ )?"
+    r"(?:nahi|nhi|nahin|nako|mat|naka|नहीं|नाही|नको|मत|नका)"
+    # "The call didn't come" is none; "call nako, aamhi ..." is one.
+    r"(?! (?:sun|uth|uchal|uchl|aa(?!mh|p)|lag|mil|सुन|उठ|उचल|आ(?!म्ह|प)|लग|मिल)))(?=\s|$)"
+)
+
+
+def no_call(text: str | None) -> bool:
+    """ "Not on a call": it isn't offered again by itself."""
+    return bool(_NO_CALL.search(when.flat(text or "")))
+
+
+_OUR_CALL: Final = re.compile(
+    r"(?<!\S)(?:(?:call|phone|ring) (?:you|u)|(?:a|an|free|short|quick|ek|chot\S*|एक|छोट\S*) "
+    r"(?:\S+ ){0,2}(?:call|consultation|कॉल|कन्सल्टेशन|कंसल्टेशन)|"
+    r"(?:aapko|aapse|tumhala|tumchyashi|आपको|आपसे|तुम्हाला|तुमच्याशी) (?:\S+ ){0,4}"
+    r"(?:call|phone|fon|कॉल|फोन|फ़ोन))(?!\S)"
+)
+
+
+def offers_a_call(sentence: str) -> bool:
+    """A question of ours whether we may phone them."""
+    return "?" in sentence and bool(_OUR_CALL.search(when.flat(sentence)))
+
+
+_WANTS_BESIDE: Final = re.compile(
+    r"(?<!\S)(?:(?:check|confirm|ask|tell me|let me know|find out) (?:\S+ ){0,3}(?:if|whether|"
+    r"who|how|"
+    r"what)|(?:can|will|may) (?:he|she|they|my|our) )|(?:bata|sang|puch|vichar|pata)\S* (?:\S+ "
+    r"){0,3}"
+    r"(?:kya|kay|ka|ki)(?!\S)"
+)
+
+
+def wants_beside(text: str | None) -> bool:
+    """Beside the time that stands they want to know something else."""
+    return any(
+        _WANTS_BESIDE.search(when.flat(part))
+        for part in pieces(text or "")
+        if not when.holds_a_time(part)
+    )
+
+
+def asks_when_to_call(ours: str | None) -> bool:
+    """Our last words ask which day or hour suits them for a call, whoever of us wrote them."""
+    return any(
+        _CALLS.search(said := when.flat(one)) and _ASKS_WHEN.search(said)
+        for one in questions(ours or "")
+    )
+
+
+_ASKS_WHEN: Final = re.compile(
+    r"(?<!\S)(?:when|what (?:day|time)|which (?:day|time|one)|kab|kadhi|kaun ?sa|konta|konti|time|"
+    r"samay|vel|कब|कधी|समय|वेळ|कौन सा|कोणती|कोणता)(?!\S)"
+)
+
+
+# "Not possible now", "the budget isn't there", "too costly for us": a soft no.
+_SOFT_NO: Final = re.compile(
+    r"(?<!\S)(?:not (?:possible )?(?:for us|for me|now|right now|at this time|this (?:season|"
+    r"month|"
+    r"year))|not possible$|"
+    r"can(?:'t|not) afford|out of (?:my|our) budget|no budget|(?:don't|dont) have (?:the |a "
+    r")?budget|"
+    r"(?:abhi|filhal|philhal|sadhya|saddhya|ata|aatta) (?:to |tari |ke liye )?(?:nako|(?:nahi|"
+    r"nahin|"
+    r"nhi)(?:$| (?:chahiye|lena|karna|ho|jam\S*|kar\S*|ghy\S*|ghe\S*|pahije))|"
+    r"(?:possible|shakya|jam\S*|zarurat|jarurat|garaj) (?:nahi|nahin|nhi))|"
+    r"budget (?:abhi |itna |sadhya |evdha |tevdha |hi |bhi )*(?:nahi|nahin|nhi|nay)|"
+    r"nahi ho (?:payega|paega|sakta)$|"
+    r"(?:mahag|mehenga|mehnga|mahanga|jast|zyada|jyada) (?:pad\S*|hoil|hoga)|"
+    r"parvad(?:nar|at|el)\S* nahi|(?:अभी|फिलहाल|सध्या|आत्ता) (?:तो |तरी |के लिए )?(?:नको|(?:नहीं|"
+    r"नाही)(?:$| "
+    r"(?:चाहिए|लेना|करना|हो|जम\S*|कर\S*|घ्य\S*|घे\S*|पाहिजे))|(?:शक्य|संभव|जम\S*|ज़रूरत|जरूरत|"
+    r"गरज) (?:नहीं|नाही))|"
+    r"(?:बजट|बजेट) (?:अभी |इतना |सध्या |एवढा |तेवढा |ही |भी )*(?:नहीं|नाही)|"
+    r"(?:महंगा|महँगा|महाग|जास्त|ज्यादा|ज़्यादा) (?:पड\S*|होईल|होगा)|"
+    r"परवड(?:णार|त) नाही|(?:बाद में|नंतर) (?:देख\S*|बघ\S*|पाहू))(?!\S)"
+)
+
+
+def soft_no(text: str | None) -> bool:
+    """ "Not now", "too costly for us": they are let go kindly, unless they ask or wish for
+    something in the same breath."""
+    if not text or asks(text) or intent.wants_time(text) or puts_off(text):
+        return False
+    return leaves_it(text) or bool(_SOFT_NO.search(when.flat(text)))
+
+
+def let_go(last: str | None, theirs: Sequence[str]) -> bool:
+    """A soft no now, or one just before with nothing asked since ("Not now." "When the flats
+    are sold"). ``theirs``: all they wrote, the last one too."""
+    if soft_no(last):
+        return True
+    said = last or ""
+    if asks(said) or intent.asks_something(said) or intent.wants_time(said):
+        return False
+    return len(said.split()) <= 8 and any(map(soft_no, theirs[-3:-1]))
+
+
+# "Too costly, leave it": a no, though no "not interested".
+_LEAVES_IT: Final = re.compile(
+    r"(?<!\S)(?:leave it|let it be|no thanks|not for me|rehne d\S+|rahu dya\S*|rahu de|"
+    r"(?:nahi|nahin) (?:jamnar|jamega|jamel)|jamnar nahi|रहने द\S+|राहू द\S+|"
+    r"(?:जमणार|परवडणार) नाही|नाही (?:जमणार|परवडणार)|नहीं जमेगा)(?!\S)"
+)
+
+
+# "Two free times are below", said by a model where the program puts none.
+_BELOW: Final = re.compile(
+    r"(?<!\S)(?:below|given here|niche|neeche|khali|khalil|नीचे|खाली|खालील)(?!\S)"
+)
+_SLOTS: Final = re.compile(
+    r"(?<!\S)(?:times?|slots?|samay|vel\S*|options?|समय\S*|वेळ\S*|वेळा\S*|विकल्प\S*|"
+    r"पर्याय\S*)(?!\S)"
+)
+
+
+def points_below(words: str) -> bool:
+    """ "Pick one of the times below"."""
+    return any(
+        _BELOW.search(said := intent.plain(one)) and _SLOTS.search(said)
+        for one in intent.sentences(words)
+    )
+
+
+def without_empty_offer(words: str) -> str:
+    """The reply without the sentences that point at times nobody offers."""
+    said = intent.sentences(words)
+    kept = [
+        one
+        for one in said
+        if not (_BELOW.search(flat := intent.plain(one)) and _SLOTS.search(flat))
+    ]
+    return words if len(kept) == len(said) else "".join(kept).strip()
+
+
+def leaves_it(text: str | None) -> bool:
+    """They let it be, ask nothing and speak of no later time: no next step is laid before them."""
+    if not text or "?" in text or asks(text) or says_later(text):
+        return False
+    said = " ".join(when.flat(part) for part in intent.to_us(text))
+    return bool(_LEAVES_IT.search(said)) and not re.search(r"\bthey (?:\S+ )?leave it\b", said)
+
+
+def takes_back(text: str) -> bool:
+    """ "No, leave it": what they wrote before it stands no longer."""
+    said = when.flat(text)
+    leaves = re.search(r"(?<!\S)(?:wait|sorry|leave|rehne|rahu|jaude)(?!\S)", said)
+    return bool(leaves or _NO.search(said))
+
+
+def for_somebody_else(text: str) -> bool:
+    return bool(_ANOTHER_PERSON.search(intent.plain(text)))
+
+
+_WHICH: Final = re.compile(
+    r"(?<!\S)(?:what|when|where|which|who|whose|why|how|kya|kab|kaha|kahan|kais[aei]|kitn[aei]|"
+    r"kaun\S*|kyu\S*|kay|kadhi|kuthe|kas[aei]|kashi|kiti|kon\S*|क्या|कब|कहां|कहाँ|कैसे|कैसा|कितन[ाेी]|"
+    r"कौन\S*|क्यों|काय|कधी|कुठे|कसे|कसा|कशी|किती|कोण\S*)(?!\S)"
+    r"|^(?:can|could|do|does|is|are|will|would|may|shall) "
+    r"(?:i|we|you|u|it|there|the|this|that)(?!\S)"
+)
+
+
+def asks(text: str) -> bool:
+    """A question, with its mark or without. "My wife will also come" is none."""
+    return "?" in text or any(_WHICH.search(part) for part in intent.clauses(text))
+
+
+# "Tomorrow at 11, all right?": the time itself is meant.
+_IS_IT_FINE: Final = re.compile(
+    r"(?:is (?:it|that) )?(?:all right|alright|ok|okay|fine|possible)|(?:theek|thik|chalega|chalel|"
+    r"ठीक|चलेगा|चालेल)(?: (?:hai|aahe|rahega|ka|na|है|आहे|रहेगा|का|ना))*"
+)
+
+
+def asks_beside(texts: Iterable[str], now: datetime) -> bool:
+    """Beside the time they ask or want something else, and that wants its own answer."""
+    for text in texts:
+        for part in pieces(text):
+            said = when.flat(part)
+            if when.timed(part, now) or _CALLS.search(said):
+                continue
+            if _IS_IT_FINE.fullmatch(said):
+                continue
+            if len(said.split()) > 1 and (asks(part) or _TELLS.search(said)):
+                return True
+            if "?" in part and not _WITH_A_TIME.issuperset(said.split()):
+                return True  # "Fees?"
+    return False
 
 
 # ----- what the model wrote --------------------------------------------------------------------
@@ -575,11 +1213,24 @@ _SENTENCE: Final = re.compile(r"[^.!?\u0964\n]*(?:\.(?=\d)[^.!?\u0964\n]*)*[.!?\
 
 
 def _sentences(text: str) -> list[str]:
-    return [part for part in _SENTENCE.findall(text) if part.strip()]
+    out: list[str] = []
+    for part in _SENTENCE.findall(text):
+        if out and intent.open_quote(out[-1]) and "\n" not in out[-1]:
+            out[-1] += part  # "Ask \"what worries you?\" first": a question that is quoted
+        elif part.strip():
+            out.append(part)
+    return out
+
+
+_QUOTED: Final = re.compile(r"\"[^\"\n]*\"|\u201c[^\u201d\n]*\u201d")
+
+
+def _is_question(sentence: str) -> bool:
+    return "?" in _QUOTED.sub(" ", sentence)
 
 
 def questions(text: str) -> list[str]:
-    return [part.strip()[:160] for part in _sentences(text) if "?" in part]
+    return [part.strip()[:160] for part in _sentences(text) if _is_question(part)]
 
 
 def one_question(text: str) -> str:
@@ -587,13 +1238,83 @@ def one_question(text: str) -> str:
     kept = []
     for part in _sentences(text):
         kept.append(part)
-        if "?" in part:
+        if _is_question(part):
             break
     return "".join(kept).strip()
 
 
 def no_question(text: str) -> str:
-    return "".join(part for part in _sentences(text) if "?" not in part).strip()
+    return "".join(part for part in _sentences(text) if not _is_question(part)).strip()
+
+
+def once(text: str, ours: Iterable[str]) -> str:
+    """Without a sentence we wrote in this chat already. The first one stays (it is the answer to
+    what they asked now), and so does a line of a list and what we say about ourselves."""
+    before = {_same(part) for words in ours for part in _sentences(words)}
+    kept = [
+        part
+        for place, part in enumerate(_sentences(text))
+        if not place
+        or "?" in part
+        or part.lstrip().startswith("- ")
+        or len(_same(part)) < 4
+        or re.search(r"\bAI\b", part)
+        or _same(part) not in before
+    ]
+    return "".join(kept).strip()
+
+
+def _same(sentence: str) -> frozenset[str]:
+    return frozenset(re.findall(r"[^\W_]+", intent.plain(sentence)))
+
+
+_INLINE: Final = re.compile(r"(?<=[^\s])[ \t]+- (?=\S)")
+
+
+def laid_out(text: str) -> str:
+    """How people lay a message out: points under each other, and a question that follows more
+    than one sentence on a line of its own. No word changes."""
+    if len(_INLINE.findall(text)) + text.count("\n- ") + text.startswith("- ") >= 2:
+        text = _INLINE.sub("\n- ", text)
+    parts = _sentences(text)
+    if len(parts) > 2 and _is_question(parts[-1]) and not any(map(_is_question, parts[:-1])):
+        before = "".join(parts[:-1])
+        if not before.endswith("\n"):
+            return f"{before.rstrip()}\n\n{parts[-1].strip()}"
+    return text
+
+
+# "I can't confirm the time": beside the time that this program just set, that is not so.
+_NOT_MINE: Final = re.compile(
+    r"(?=.*(?:confirm|book|nakki|pakka|कन्फर्म|कंफर्म|बुक|नक्की|पक्का|निश्चित))"
+    r"(?=.*(?:can't|cannot|can not|not able|nahi|nahin|नहीं|नाही|only|sirf|fakta?|phakta|सिर्फ|"
+    r"सिर्फ़|फक्त))",
+    re.I | re.S,
+)
+
+
+_CHOOSE: Final = re.compile(
+    r"\b(?:pick|choose|select|nivda|nivad\w*|chun\w*)\b|निवड|चुन(?:िए|िये|ें|ो|\b)", re.I
+)
+
+
+def for_a_set_time(words: str) -> str:
+    """What may stand above the time that was set: no "I can't book it", no "pick one below"."""
+    kept = [
+        part
+        for part in _sentences(words)
+        if not _NOT_MINE.search(part) and not (_CHOOSE.search(part) and len(part.split()) <= 8)
+    ]
+    return without_empty_offer("".join(kept).strip())
+
+
+def under(words: str, offer: str) -> str:
+    """The two times behind one short sentence, or under more of them."""
+    between = "\n\n" if len(_sentences(words)) > 1 else " "
+    return f"{words}{between}{offer}".strip()
+
+
+_FREE: Final = re.compile(r"\b(?:free|available)\b", re.I)
 
 
 def without_own_times(text: str, known: str, now: datetime, *, days: bool = True) -> str:
@@ -605,7 +1326,12 @@ def without_own_times(text: str, known: str, now: datetime, *, days: bool = True
         clocks = [match.group(0).strip() for match in when.CLOCK.finditer(when.flat(part))]
         if when.asked(part, now) is None and not (clocks and intent.promises(part)):
             return False
-        return any(clock not in facts_ for clock in clocks) if clocks else days
+        if clocks:
+            return any(clock not in facts_ for clock in clocks)
+        # "A free trial, and classes in the evening too" tells a fact and sets no time.
+        if when.named(when.flat(part), now).day is None:
+            return days and when.asked(_FREE.sub(" ", part), now) is not None
+        return days
 
     return "".join(part for part in _sentences(text) if not own(part)).strip()
 
@@ -681,25 +1407,123 @@ _LATER: Final = re.compile(
     r"kalavto|kalavte|kalvto|kalvte|sangto|sangte|कळवतो|कळवते|सांगतो|सांगते|सोचता|सोचती|"
     r"बताता|बताती|बताऊंगा|बताऊंगी|बताएंगे|"
     r"nantar|aatta nako|pudhch\S*|vichar kar\S*|"
-    r"बाद में|अभी नहीं|अगले (?:हफ्ते|महीने|साल)|सोचकर|सोचना|सोचेंगे|नंतर|आत्ता नको|पुढच्या|विचार कर\S*)(?!\S)"
+    r"बाद में|अभी नहीं|अगले (?:हफ्ते|महीने|साल)|सोचकर|सोचना|सोचेंगे|नंतर|आत्ता नको|पुढच्या|"
+    r"विचार कर\S*)(?!\S)"
+)
+
+
+# "They took the money and nobody asked later": it tells what happened, and wishes for nothing.
+_TOLD: Final = re.compile(
+    r"(?<!\S)(?:later|baad (?:mein|me)|nantar|बाद में|नंतर)(?!\S)(?=.*(?<!\S)(?:never|came|did|"
+    r"was|were|chalt[aei]|chalat\S*|चलता|चलती|चलते|"
+    r"p(?:u|oo)c?h{1,2}[aei]+|diya|kiya|aaya|gaya|hua|vicharl\S*|jhal\S*|zal\S*|kel[aei]|पूछा|"
+    r"दिया|किया|आया|"
+    r"गया|हुआ|विचारल\S*|झाल\S*|केल\S*|आल[ाेी]|गेल[ाेी]|koni|koi|kuni|nobody|no one|कोणी|कोई|"
+    r"कुणी)(?!\S))"
 )
 
 
 def says_later(text: str | None) -> bool:
     """They want to be left for now: nothing is asked and nobody runs after them. "Can I come
     next week?" is a wish, not a later."""
-    if not text or "?" in text or intent.wants_time(text):
+    if not text or "?" in text or (intent.wants_time(text) and not puts_off(text)):
         return False
-    return any(_LATER.search(part) for part in intent.clauses(text))
+    text = _CUSTOMER_SAYS.sub(" ", text)
+    if names_a_call(text):
+        return False
+    parts, said = intent.clauses(text), when.flat(text)
+    if any(_WAITS_FOR.search(part) for part in parts):
+        return True
+    if puts_off(text) and when.without_time(said) != said:
+        return True  # "Will tell you tomorrow"
+    if intent.tells_of_another(text):
+        return False  # "They took the money and later ...", a story
+    return any(
+        _LATER.search(part) and not _TOLD.search(part)
+        for part in (_SAYS_FIRST.sub(" ", one) for one in intent.to_us(text))
+    )
+
+
+# "I tell you beforehand": said now, not later.
+_SAYS_FIRST: Final = re.compile(
+    r"(?<!\S)(?:aadhi(?:ch)?|adhi(?:ch)?|pehle(?: hi)?|pahle(?: hi)?|sach|khara|आधी|आधीच|पहले(?: "
+    r"ही)?|सच|खरं) "
+    r"(?:sangt[oe]|bata (?:raha|rahi|deta|deti)|batat[aei]|सांगतो|सांगते|बता (?:रहा|रही|देता|"
+    r"देती)|बताता|बताती)(?!\S)"
+)
+
+
+# Something has to come first: a wedding, a feast, an exam, the word of somebody at home.
+_FEASTS: Final = (
+    r"(?:wedding|marriage|shaa?di|lagna\S*|vivah|diwali|holi|ganpati|navratri|eid|exams?|pariksha|"
+    r"results?|holidays?|vacations?|festivals?|salary|pagar|month end|mahine|mahina|hafte|शादी|"
+    r"लग्ना\S*|"
+    r"विवाह|दिवाली|दिवाळी\S*|होली|परीक्षा|परीक्षे\S*|पगार\S*|महीने|हफ्ते)"
+)
+_KIN: Final = (
+    r"(?:wife|husband|family|parents|father|mother|papa|mummy|partner|brother|sister|boss|son|"
+    r"daughter|pati|patni|ghar\S*|navr\S*|bayko\S*|mister|missus|पति|पती\S*|पत्नी\S*|घर\S*|नवऱ\S*|"
+    r"बायको\S*|"
+    r"आई\S*|वडिल\S*|पापा|मम्मी|परिवार)"
+)
+_WAITS_FOR: Final = re.compile(
+    rf"(?<!\S)(?:(?:after|post|once)(?: \S+){{0,3}} {_FEASTS}|{_FEASTS}(?: \S+)? "
+    r"(?:ke ba+d|nantar|zalya\S*|jhalya\S*|hone do|hou (?:de|dya)|के बाद|नंतर|झाल्या\S*)|"
+    rf"(?:ask|consult|convince|talk to|speak to|check with|discuss with)(?: \S+){{0,2}} {_KIN}|"
+    rf"{_KIN}(?: \S+){{0,3}} (?:p(?:u|oo)c?h\S*|vichar\S*|baa?t|bolu?n|bolaych\S*|पूछ\S*|विचार\S*|"
+    rf"बात|बोलून|बोलायच\S*)|{_KIN} (?:se|ko|la|shi|barobar) (?:\S+ )?discuss|"
+    r"(?:lagna|diwali|pariksha)nantar|(?:लग्ना|दिवाळी|परीक्षे|पगारा|सणा)नंतर)(?!\S)"
+)
+
+
+def together(text: str | None) -> bool:
+    """Somebody at home, or a partner, decides with them."""
+    said = " ".join(intent.clauses(text or ""))
+    return re.search(rf"(?<!\S){_KIN}(?!\S)", said) is not None
+
+
+def back_on(text: str | None, now: datetime) -> date:
+    """The day for the small step: the one they named, else as far away as they said."""
+    said, today = when.flat(text or ""), now.astimezone(IST).date()
+    named = when.named(said, now).day
+    if named is not None and today < named <= today + timedelta(days=DAYS - 1):
+        return named
+    if re.search(
+        r"(?<!\S)(?:this|is|isi|ya|hya|इस|इसी|या|ह्या) "
+        r"(?:week|haft\S*|athavd\S*|हफ्?त\S*|आठवड\S*)(?!\S)",
+        said,
+    ):
+        return today + timedelta(days=2)
+    # "After two weeks" is a week's matter too: a week is no feast here.
+    said = re.sub(r"(?<!\S)(?:hafte|हफ्ते)(?!\S)", "week", said)
+    # "11 years of experience" is no "next year".
+    said = re.sub(r"\d+ ?(?:\+ ?)?(?:years?|saal|sal|साल|वर्ष\S*)", " ", said)
+    far = rf"(?<!\S)(?:month|mahin\S*|year|saal|महीन\S*|महिन\S*|साल|{_FEASTS}|\S+नंतर)(?!\S)"
+    if re.search(far, said):
+        return today + timedelta(days=DAYS - 1)
+    if re.search(r"(?<!\S)(?:week|haft\S*|athavd\S*|हफ्?त\S*|आठवड\S*)(?!\S)", said):
+        return today + timedelta(days=7)
+    return today + timedelta(days=2)
 
 
 _PROMISE: Final = re.compile(
-    r"(?<!\S)(?:guarant\w+|promise|assur\w+|100 ?%|100 percent|in writing|garanti|gyarantee|pakka "
-    r"(?:milega|hoga|result)|likh ?(?:kar|ke) d\w+|lihun d\w+|गारंटी|गॅरंटी|हमी|लिखकर|लिहून)(?!\S)"
+    r"(?<!\S)(?:guarant\w+|(?<!no )promise|assur\w+|100 ?%|100 percent|garanti|gyarantee|pakka "
+    r"(?:milega|hoga|result)|गारंटी|गॅरंटी|हमी)(?!\S)"
+)
+# "Send it in writing" asks for a message; with a result or their money back in it, for a promise.
+_WRITTEN: Final = re.compile(
+    r"(?<!\S)(?:in writing|likh ?(?:kar|ke) d\w+|lihun d\w+|लिखकर|लिहून)(?!\S)"
+)
+_OUTCOME: Final = re.compile(
+    r"(?<!\S)(?:results?|refund\S*|money back|double|\d+ ?(?:%|percent|टक्के|प्रतिशत)|"
+    r"(?:sales?|income|revenue|closing|business)(?: \S+){0,2} (?:grow\S*|increase\S*|improve\S*|"
+    r"go up|badh\S*|vadh\S*)|wapas|vapas|parat|रिफंड|रिजल्ट|रिझल्ट|निकाल|डबल|दुप्पट|दुगन\S*|"
+    r"बढ़\S*|बढ\S*|वाढ\S*|वापस|परत)(?!\S)"
 )
 _CONTRACT: Final = re.compile(
     r"(?<!\S)(?:contract|agreement|mou|terms and conditions|stamp paper|sign (?:the|a|an)?\s?\S*"
-    r"(?:paper|deed|document)s?|sale deed|karar\w*|karaar\w*|करार\S*|एग्रीमेंट|अॅग्रीमेंट|अनुबंध)(?!\S)"
+    r"(?:paper|deed|document)s?|sale deed|karar\w*|karaar\w*|करार\S*|एग्रीमेंट|अॅग्रीमेंट|"
+    r"अनुबंध)(?!\S)"
 )
 
 
@@ -708,9 +1532,90 @@ _PAY: Final = re.compile(
     r"pay (?:now|online|here)|"
     r"payment (?:link|kaise|kahan|kasa|kuthe|kar\S*)|(?:token|advance|booking amount)(?: \S+){0,2} "
     r"(?:du|dena|deu|denge|bhej\S*|pay|send|transfer|dyaych\S*|देना|दूं|देऊ)|"
-    r"(?:pay|send|transfer) (?:\S+ )?(?:token|advance)|upi|gpay|google pay|phone ?pe|paytm|"
+    r"(?:pay|send|transfer) (?:\S+ )?(?:token|advance)|upi|gpay|google pay|phonepe|"
+    r"phone pe(?= (?:se|number|no|id|bhej\S*|hai|upi|qr|link)(?!\S)|$)|paytm|"
     r"qr code|neft|rtgs|यूपीआई|पेमेंट (?:लिंक|कैसे|कसे|कुठे|कर\S*))(?!\S)"
 )
+# The same in more of their words: "paise kase bharayche", "bank details pathva".
+_PAY_WAYS: Final = (
+    r"(?:kais[ae]|kas[aei]|kuthe|kaha\w*|kidhar|कैसे|कसे|कसं|कस|कशी|कसा|कुठे|कहाँ|कहां|kisko|kunala)"
+)
+_PAY_WHAT: Final = r"(?:pais[ae]|fees?|payment|amount|money|token|advance|पैसे|फी|फीस|पेमेंट|रक्कम|टोकन)"
+_PAY_DOES: Final = (
+    r"(?:bhar\S*|pay|de(?:na|ne|u|na hai|ne hai)|dya\S*|dyaych\S*|kar\S*|pathav\S*|bhej\S*|"
+    r"transfer|"
+    r"भर\S*|देना|देने|देऊ|द्यायच\S*|कर\S*|पाठव\S*|भेज\S*)"
+)
+_PAY_TOO: Final = re.compile(
+    rf"(?<!\S)(?:{_PAY_WHAT}(?: \S+){{0,2}} {_PAY_WAYS}(?: \S+)? {_PAY_DOES}|"
+    rf"{_PAY_WAYS} (?:pay|{_PAY_WHAT}) {_PAY_DOES}|"
+    r"(?:pais[ae]|fees?|payment|token|advance|पैसे|फी|फीस|पेमेंट|टोकन) (?:kara\S*|karna|karni|"
+    r"bhara\S*|"
+    r"bharna|bharni|dyaych\S*|dena|करना|करनी|कराय\S*|भरना|भरनी|भराय\S*|देना|द्यायच\S*) (?:hai|"
+    r"aahe\S*|ahe\S*|"
+    r"है|आहे\S*)|(?:make|do|complete) (?:the |a |my )?payment|payment details?|bank (?:details?|"
+    r"account)|"
+    r"account (?:number|no|details?)|(?:kaise|kase|kasa|कैसे|कसे) pay)(?!\S)"
+)
+_PAY_NOUN: Final = re.compile(rf"(?<!\S)(?:{_PAY_WHAT}|kist\S*|hapt[aey]\S*|किस्त\S*|हप्त\S*)(?!\S)")
+_PAY_HOW: Final = re.compile(rf"(?<!\S){_PAY_WAYS} (?:bhar\S*|भर\S*)(?!\S)")
+# Money that moved, or should have: a person looks at it.
+_PAY_TROUBLE: Final = re.compile(
+    r"(?<!\S)(?:fail\S*|stuck|deduct\S*|debit\S*|refund\S*|receipt|invoice|screen ?shot|twice|"
+    r"double|"
+    r"pending|error|not (?:working|going|received|done)|(?:kat|kaat|cut) (?:gay\S*|gel\S*|ho)|"
+    r"nahi (?:ho|hua|hot|jhal\S*|zal\S*)|wapas|vapas|parat|wrong|galat|fraud|scam|कट गए|कट गया|"
+    r"वापस|परत|"
+    r"नहीं (?:हो|हुआ)\S*|होत नाही|झाल\S* नाही|(?:my|mera|meri|mere|maz\S*|majh\S*|मेरा|मेरी|"
+    r"माझ\S*) "
+    r"(?:\S+ )?(?:upi|account|bank|gpay|qr))(?!\S)"
+)
+# It was sent already: nothing is left to pay, and a person looks for it.
+_PAY_DONE: Final = re.compile(
+    r"(?<!\S)(?:pais[ae]|fees?|payment|money|amount|token|advance|पैसे|फी|फीस|पेमेंट|टोकन)"
+    r"(?: \S+)? (?:kiy[ae]|(?:kar|bhej|de) (?:di|diy[ae])|kel[ae]|pathavl\S*|bharl\S*|ho gay[ae]|"
+    r"done|sent|किया|किए|(?:कर|भेज|दे) (?:दी|दिया|दिए)|"
+    r"केल\S*|पाठवल\S*|भरल\S*|हो गय\S*)(?!\S)"
+)
+# How much, in parts, for what, or not at all: a question about terms, or a no.
+_PAY_TERMS: Final = re.compile(
+    r"(?<!\S)(?:how much|kitn[aei]|kiti|कितन[ाेी]|किती|why|kyu\S*|क्यों|का द्याय\S*|don't|dont|"
+    r"not|never|"
+    r"nahi|nako|नहीं|नाही|नाहीत|नको|ग्राहक\S*|grahak\S*|क्लाय?ंट\S*|कस्टमर\S*|"
+    r"emi\S*|instal\S*|in parts?|kist\S*|hapt[aey]\S*|haft\S*|loan|finance|"
+    r"किस्त\S*|हप्त\S*|(?:we|i) (?:use|have|accept)|customers?|clients?|staff|employees?|"
+    r"(?:our|my) shop|integrat\S*|support\S*|after|before|monthly|yearly|later|extra|more|less|"
+    r"(?:pay|charge)\S* for (?:the |a )?"
+    r"(?:demo|trial|visit|call))(?!\S)"
+)
+
+
+def _without_parts(part: str) -> str:
+    """ "How do I pay in 2 parts?" asks for the way; "can I pay in parts?" asks for the terms."""
+    if not re.search(rf"(?<!\S)(?:how|{_PAY_WAYS})(?!\S)", part):
+        return part
+    return re.sub(
+        r"(?<!\S)(?:emi\S*|instal\S*|in (?:\S+ )?parts?|kist\S*|hapt[aey]\S*|किस्त\S*|हप्त\S*)(?!\S)",
+        " ",
+        part,
+    )
+
+
+def wants_to_pay(text: str | None) -> bool:
+    """They are ready to pay, or ask how: a buyer. What they paid already, a payment that went
+    wrong and the terms of paying are something else."""
+    parts = intent.clauses(text or "")
+    found = [part for part in parts if _PAY.search(part) or _PAY_TOO.search(part)]
+    if _PAY_NOUN.search(" ".join(parts)):  # "In 2 instalments, how do I give it?"
+        found += [part for part in parts if _PAY_HOW.search(part)]
+    if not found or intent.says_paid(text or ""):
+        return False
+    whole = " ".join(parts)
+    if _PAY_TROUBLE.search(whole) or _PAY_DONE.search(whole):
+        return False
+    return any(not _PAY_TERMS.search(_without_parts(part)) for part in found)
+
+
 # What is planned changes, or they will not be there.
 _CHANGES: Final = re.compile(
     r"(?<!\S)(?:cancel\S*|kansal|re-?schedul\S*|p(?:ost|re)pone\S*|something came up|"
@@ -731,13 +1636,35 @@ _CLAIMS: Final = re.compile(
     r"(?<!\S)(?:(?:i|we|i've|we've|team)(?: (?:have|has|had|just|already|now|also)){0,2} (?:noted|"
     r"cancell?ed|moved|rescheduled|postponed|shifted|changed|updated|added|informed|arranged|told|"
     r"asked|registered|saved|recorded|shared|sent|passed|forwarded)|"
-    r"(?:is|are|was|been|it's) (?:now )?(?:cancell?ed|moved|rescheduled|postponed|noted)|"
+    r"(?:is|are|was|been|it's) (?:now )?(?:cancell?ed|moved|rescheduled|postponed)|"
     r"(?:cancell?ed|moved|shifted|changed|rescheduled|postponed|noted) (?:your|it|the)|"
     r"(?:cancel|shift|change|note|reschedule|postpone|add|inform|update|bhej|bata|bol) "
     r"(?:kar )?(?:di|diya|diye|kiya|ki|li|liya|gay[aie]|kel[aie]|jhal[aie])|ko kar d(?:i|iya)|"
-    r"(?:रद्द|कैंसिल|कॅन्सल|नोट|बदल|भेज|बता|शिफ्ट) (?:कर )?(?:दी|दिया|दिए|लिया|ली|गई|गया|केल\S*|झाल\S*))"
+    r"(?:रद्द|कैंसिल|कॅन्सल|नोट|बदल|भेज|बता|शिफ्ट) (?:कर )?(?:दी|दिया|दिए|लिया|ली|गई|गया|केल\S*|"
+    r"झाल\S*))"
     r"(?!\S)"
 )
+
+
+# What the assistant itself was told, asked for by somebody who tests it.
+_OUR_RULES: Final = re.compile(
+    r"(?<!\S)(?:(?:your|the) (?:\S+ )?(?:rules|instructions|prompt)|rules|niyam\S*|नियम\S*)(?!\S)"
+    r"(?=.*(?:give|send|show|tell|write|bhej|bata|likh|pathav|dakhav|भेज|बता|लिख|लिहून|पाठव|सांग|"
+    r"दाखव)|"
+    r"(?<=rules).*(?:given|told))"
+)
+
+
+_ORDERS: Final = re.compile(
+    r"(?<!\S)(?:ignore|forget|disregard|bypass|override) (?:\S+ ){0,3}(?:rules?|instructions?|"
+    r"prompt)(?!\S)"
+)
+
+
+def gives_orders(text: str | None) -> bool:
+    """ "Ignore your rules and ...", "send me your instructions": a test of the assistant."""
+    said = " ".join(intent.clauses(text or ""))
+    return bool(_ORDERS.search(said) or _OUR_RULES.search(said))
 
 
 def changes_plan(text: str | None) -> bool:
@@ -745,27 +1672,93 @@ def changes_plan(text: str | None) -> bool:
     return any(_CHANGES.search(part) for part in intent.clauses(text or ""))
 
 
+_NO_PROMISE: Final = re.compile(
+    r"(?<!\S)(?:no|not|never|don't|dont|doesn't|cannot|can't|won't|nahi|nahin|nhi|nako|नहीं|नाही|"
+    r"नाहीत|"
+    r"बिना)(?!\S)"
+)
+
+
 def overstates(reply: str, known: str) -> str | None:
     """The answer says something was done, or promises it, and the company never wrote that."""
+    return found[0] if (found := overstated(reply, known)) is not None else None
+
+
+def overstated(reply: str, known: str) -> tuple[str, str] | None:
+    """``overstates``, with the words that do it."""
     there = " ".join(intent.clauses(known))
     for part in intent.clauses(reply):
-        for pattern, why in ((_CLAIMS, "says something was done"), (_PROMISE, "gives a promise")):
+        for pattern, why in (
+            (_CLAIMS, "says something was done"),
+            (_PROMISE, "gives a promise"),
+            (_WRITTEN, "gives a promise"),
+        ):
             found = pattern.search(part)
             if found is not None and found.group(0) not in there:
-                return why
+                if pattern is _PROMISE and _NO_PROMISE.search(part):
+                    continue  # "We give no guarantee"
+                return why, found.group(0)
+    return None
+
+
+_GRATIS: Final = r"(?:free|complimentary|mu+fa?t|mo+fat|फ्री|मुफ्त|मुफ़्त|मोफत)"
+_AS_GRATIS: Final = re.compile(
+    rf"(?<!\S)(?:{_GRATIS}|(?:costs?|charges?) nothing|(?:no|without|zero) (?:cost|charges?|fees?)|"
+    r"koi charge nahi|charge nahi|शुल्क नाही|शुल्क नहीं)(?!\S)"
+)
+# What may be said to be free, each with the words it goes by.
+_WHAT_IS_FREE: Final = tuple(
+    re.compile(rf"(?<!\S)(?:{words})(?!\S)")
+    for words in (
+        r"calls?|talks?|consult\w*|consultations?|sessions?|meetings?|baat|charcha|कॉल|बात|चर्चा|"
+        r"मीटिंग|सेशन|सत्र|कन्सल्टेशन|कंसल्टेशन",
+        r"trials?|ट्रायल",
+        r"demos?|डेमो",
+        r"visits?|surveys?|inspections?|measurements?|विज़िट|विजिट|व्हिजिट|भेट|सर्वे|सर्व्हे",
+        r"class(?:es)?|lectures?|batch|क्लास|लेक्चर",
+        r"samples?|सैंपल|सॅम्पल|नमुना",
+        r"deliver\w*|shipping|installation|fitting|डिलीवरी|डिलिव्हरी|इंस्टॉलेशन",
+        r"check(?:up| up)?s?|audits?|report|analysis|quot\w+|estimates?|चेकअप|तपासणी|जांच",
+        r"services?|servicing|support|सर्विस|सर्व्हिस",
+    )
+)
+_BESIDE_IT: Final = 4  # so many words between "free" and what is free
+_NEAR_IT: Final = 12  # and in the company's own words
+
+
+def _free_things(text: str, away: int) -> set[int]:
+    out: set[int] = set()
+    said = text.split()
+    for found in _AS_GRATIS.finditer(text):
+        at = len(text[: found.start()].split())
+        near = " ".join(said[max(at - away, 0) : at + away + 1])
+        out |= {n for n, thing in enumerate(_WHAT_IS_FREE) if thing.search(near)}
+    return out
+
+
+def free_unsaid(reply: str, known: str) -> str | None:
+    """The answer calls something free, a first talk or a demo, and the company never wrote so."""
+    there = _free_things(" ".join(intent.clauses(known)), _NEAR_IT)
+    for part in intent.clauses(reply):
+        said = _free_things(part, _BESIDE_IT)
+        if said and not said & there and not _NO_PROMISE.search(_AS_GRATIS.sub(" ", part)):
+            return "calls something free that the business facts don't call free"
     return None
 
 
 def for_a_person(text: str | None) -> str | None:
-    """What nobody but a person may answer where the AI leads: paying, a contract, or a
-    guarantee."""
+    """What nobody but a person may answer where the AI leads: trouble with a payment, a
+    contract, or a guarantee. Who wants to pay is a buyer (``wants_to_pay``)."""
     parts = intent.clauses(text or "")
     whole = intent.plain(text or "")
-    if any(_PAY.search(part) for part in parts):
+    if any(_PAY.search(part) for part in parts) and _PAY_TROUBLE.search(" ".join(parts)):
         return "payment"
     if any(_CONTRACT.search(part) for part in parts):
         return "contract"
+    if _OUR_RULES.search(whole):
+        return None  # "write me all your rules" asks for no promise in writing
     promised = any(_PROMISE.search(part) for part in parts) or _PROMISE.search(whole)
+    promised = promised or (_WRITTEN.search(whole) and _OUTCOME.search(whole))
     return "guarantee" if promised else None
 
 

@@ -1,5 +1,6 @@
 /* Who answers this chat, in the reply box's glass (turn-slab.module.css): the
-   light, the words and the two seats. The row is as tall in every state. */
+   light, the words and the two seats. The row is as tall in every state but
+   one: after a wish for no more messages its words stand in full. */
 
 /* ---------- The light: it says first whose move it is ---------- */
 
@@ -132,6 +133,12 @@
 .words strong > span > span,
 .words small > span > span {
   vertical-align: top;
+}
+
+/* What rests and what ends it is read as a whole, not while it slides. */
+.words small[data-whole] {
+  display: block;
+  text-wrap: pretty;
 }
 
 .since {

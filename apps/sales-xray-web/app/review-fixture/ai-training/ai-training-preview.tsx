@@ -4,7 +4,7 @@
  * Teaching the AI with a made-up company, for screenshots: `?known=` is where
  * it begins (ai-training/examples.json: nothing_known, found_things, two_to_go,
  * ready, auto …), `&scene=` another kind of business, `&screen=` one of
- * hub|train|things|try|asked|uses, `&card=` the card to open. `&off=1`: AI answers
+ * hub|train|things|try|asked|practice|uses, `&card=` the card to open. `&off=1`: AI answers
  * are not switched on; `&unread=1`: the website can't be read. The whole flow
  * can be tapped through; nothing leaves the browser.
  */
@@ -14,6 +14,7 @@ import { Suspense, useState } from "react";
 import { WhatItUses } from "../../ai-memory/what-it-uses";
 import { AskedScreen } from "../../ai-training/asked-screen";
 import examples from "../../ai-training/examples.json";
+import { PracticeScreen } from "../../ai-training/practice";
 import { SingleScreen } from "../../ai-training/single-screens";
 import { TrainingServer, type Known } from "../../ai-training/test-server";
 import { FullScreen } from "../../ai-training/training-frame";
@@ -138,6 +139,8 @@ function Preview({ trades }: { trades: Trades }) {
     <FullScreen path={PATH}>
       {screen === "asked" ? (
         <AskedScreen />
+      ) : screen === "practice" ? (
+        <PracticeScreen />
       ) : screen === "things" || screen === "try" ? (
         <SingleScreen screen={screen} />
       ) : (

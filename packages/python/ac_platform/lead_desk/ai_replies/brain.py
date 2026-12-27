@@ -34,7 +34,7 @@ from sqlalchemy import and_, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.lead_desk import hours as work_hours
-from ac_platform.lead_desk import merging
+from ac_platform.lead_desk import merging, outreach
 from ac_platform.lead_desk.ai_replies import admin_settings, here, intent, rules
 from ac_platform.lead_desk.chats.models import LeadChatRead
 from ac_platform.lead_desk.models import Lead, LeadAiReply, LeadDeskSettings, LeadEvent
@@ -50,6 +50,15 @@ TURN: Final = "ai_turn"  # "person" or "ai", with the line's "channel"
 KEEP: Final = "ai_keep"  # with TURN "person": the AI never comes back by itself
 WHY: Final = "ai_why"  # with TURN "person": one of ``STAYS``, when what they wrote says so
 DONE: Final = "chat_done"  # "No reply needed" for all that came in before the line
+TALK: Final = "ai_talk"  # what they said about being written to: "not_interested" or "open"
+# With TALK "not_interested": they may want no more messages, and nobody is sure. What is
+# automatic rests until they write something else, a person answers or lifts it (``gate``). A
+# server that doesn't know the mark reads a plain no. It holds the message's id.
+RESTS: Final = "ai_rests"
+# Such a chat waits for a person under this word.
+MAY_STOP: Final = "may_stop"
+# The reasons of a hand-over after such words: nothing is said to them, a person reads it.
+DOUBTS: Final[tuple[str, ...]] = (MAY_STOP, "call_only")
 FIXED: Final[tuple[str, ...]] = ("first_reply", "out_of_hours")
 INTERRUPTED: Final = "interrupted"  # whatsapp.INTERRUPTED: it may well have arrived
 # What went out to many people, or on a plan, answers nobody's question.
@@ -112,6 +121,10 @@ class Turn:
     said: str | None = None
     kind: str | None = None
     count: int = 0
+    # They may want no more messages: nothing automatic goes, and a person reads it first.
+    rests: bool = False
+    # They wrote so inside a longer message: only their yes or one tap lifts it (``gate``).
+    firm: bool = False
 
     @property
     def ai_may(self) -> bool:
@@ -168,6 +181,8 @@ class Facts:
     opened_at: datetime | None = None
     touched_at: datetime | None = None  # the last sign of somebody typing
     writing: UUID | None = None
+    rests: bool = False  # their newest word may be a wish for no more messages (``RESTS``)
+    firm: bool = False  # and it is one that an ordinary message doesn't lift (``outreach.FIRM``)
 
     def about(self, turn: Turn) -> Sequence[Message]:
         """The messages this turn is about; never empty while ``turn.newest_id`` is set."""
@@ -186,6 +201,7 @@ class Company:
     hours: work_hours.WorkHours | None = None
     # Who works here now: a hold ends with the person's last day. None: not known, all do.
     people: frozenset[UUID] | None = None
+    leads: bool = False  # it leads the whole chat, and reads a doubtful stop itself, twice
 
     def back(self, at: datetime) -> timedelta:
         return self.back_in if work_hours.inside(self.hours, at) else self.back_out
@@ -263,7 +279,7 @@ def _owing(holder: Turn, facts: Facts) -> Turn:
 
 def decide(facts: Facts, company: Company, now: datetime) -> Turn:
     at, holder = _holder(facts, company)
-    holder = replace(holder, since=at, writing=facts.writing)
+    holder = replace(holder, since=at, writing=facts.writing, rests=facts.rests, firm=facts.firm)
     waiting = [m for m in facts.waiting if facts.done_at is None or m.arrived > facts.done_at]
     if not waiting:
         return _owing(holder, facts)
@@ -287,13 +303,19 @@ def decide(facts: Facts, company: Company, now: datetime) -> Turn:
         topic = TAPPED
     row = facts.row
     stopped = newest.stop or rules.opt_out(newest.text)
-    if stopped or (row is not None and row.outcome == "opted_out"):
+    gone = row is not None and row.outcome == "opted_out"
+    if gone and row is not None and row.reason == "call_only":
+        topic, gone = topic or "human", False  # no messages, but somebody calls them
+    if stopped or gone:
         return replace(turn, why="opt_out", state="quiet")
     if topic is not None:
         return replace(turn, why=topic, state="waiting_for_person")
+    doubt = "call_only" if rules.call_only(newest.text) else MAY_STOP
+    asks = doubt if facts.rests else _asks(newest)
     if turn.who == "person":
         if turn.keep or not company.on:
-            why = turn.why if turn.why in STAYS else "keep" if turn.keep else _asks(newest)
+            kept = "keep" if turn.keep and not facts.rests else asks
+            why = turn.why if turn.why in STAYS else kept
             return replace(turn, why=why, state="waiting_for_person")
         moments = (talk[0].arrived, at, facts.opened_at, facts.touched_at)
         base = max(moment for moment in moments if moment is not None)
@@ -306,14 +328,17 @@ def decide(facts: Facts, company: Company, now: datetime) -> Turn:
             late = now > back_at + FRESH
             return replace(turn, state="waiting_for_person" if late else "ai")
     if not company.on:
-        return replace(turn, why=_asks(newest), state="waiting_for_person")
+        return replace(turn, why=asks, state="waiting_for_person")
     if row is None:
         if now - newest.arrived > FRESH + timedelta(minutes=1):
             return replace(turn, why="late", state="waiting_for_person")
     elif (row.outcome, row.reason) == ("handoff", THANKS):
         if all(intent.acknowledges(m.text) for m in talk):
             return replace(turn, why=THANKS, state="quiet")
-        return replace(turn, why=_asks(newest), state="waiting_for_person")
+        return replace(turn, why=asks, state="waiting_for_person")
+    elif row.reason == MAY_STOP and not facts.rests:
+        # A person lifted it since: what they asked for is what waits.
+        return replace(turn, why=asks, state="waiting_for_person")
     elif row.outcome in ("handoff", "waiting", "paused"):
         return replace(turn, why=row.reason or "unsure", state="waiting_for_person")
     elif row.outcome == "sent":
@@ -332,7 +357,8 @@ def decide(facts: Facts, company: Company, now: datetime) -> Turn:
 
 # One shape for both message tables. An answer counts from when it left; a message of theirs
 # from when it reached us, so that one Meta brings late still waits (an import keeps its date).
-# The line that says "a person will write to you" answers nothing: it counts as a fixed text.
+# The line that says "a person will write to you" answers nothing: it counts as a fixed text. So
+# does the goodbye that went after a stop until 27 December 2026.
 _MESSAGES = """
     SELECT {lead} AS lead_id, {channel} AS channel, x.id, x.direction, x.kind, x.body,
            {person} AS person, {tapped} AS tapped, {stop} AS stop, {again} AS again, {was} AS was,
@@ -379,7 +405,7 @@ _SOCIAL = _MESSAGES.format(
 _READ = f"""
     WITH told AS (
       SELECT sent_message_id AS id FROM lead_desk_ai_replies
-      WHERE tenant_id = :tenant AND lead_id = ANY(:leads) AND outcome = 'handoff'
+      WHERE tenant_id = :tenant AND lead_id = ANY(:leads) AND outcome IN ('handoff', 'opted_out')
         AND sent_message_id IS NOT NULL
     ),
     m AS MATERIALIZED ({_WHATSAPP} UNION ALL {_SOCIAL}),
@@ -436,6 +462,7 @@ async def company(
             back_out=timedelta(minutes=value.back_out),
             hours=work_hours.parse(config),
             people=people,
+            leads=on and channel in value.channels and value.leads,
         )
         for channel in rules.CHANNELS
     }
@@ -537,6 +564,67 @@ def _changed(facts: Facts) -> None:
         facts.waiting = sorted(waiting, key=lambda one: (one.arrived, one.at, one.id))
 
 
+Word = Literal["stop", "firm", "rests", "not_interested", "open"]
+
+
+def spoken(data: Any) -> Word | None:
+    """What a history line says about writing to them; None: nothing."""
+    if not isinstance(data, Mapping):
+        return None
+    talk = data.get(TALK)
+    if talk in ("not_interested", "open"):
+        if talk == "open":
+            return "open"
+        return "rests" if data.get(RESTS) else "not_interested"
+    stop: Word = "firm" if data.get(outreach.FIRM) else "stop"
+    agreed = data.get(outreach.WHATSAPP_OPT_IN)
+    if isinstance(agreed, bool):
+        return "open" if agreed else stop
+    channel = data.get(outreach.OPT_OUT)
+    if isinstance(channel, str) and channel != "call":  # "don't call" is not "don't write"
+        return stop if data.get("said", True) is not False else "open"
+    return None
+
+
+Said = tuple[Any, datetime]  # a line's data, and when it was made
+
+
+def newest(lines: Iterable[Said]) -> tuple[Word | None, Mapping[str, Any], datetime | None]:
+    """The word that stands, with its line, from these lines, the newest first. A stop inside a
+    longer message gives way only to a plain one from before it, and a doubt to either of the
+    same moment."""
+    found: tuple[Word, Mapping[str, Any], datetime] | None = None
+    for data, when in lines:
+        if found is not None and found[0] == "rests" and when < found[2] - timedelta(seconds=1):
+            break
+        word = spoken(data)
+        if word is None:
+            continue
+        if word == "stop" or found is None:
+            found = (word, data, when)
+            if word not in ("firm", "rests"):
+                break
+        elif found[0] == "rests" and word == "firm":
+            found = (word, data, when)
+        elif found[0] == "firm" and word not in ("firm", "rests"):
+            break
+    return found or (None, {}, None)
+
+
+def stands(
+    lines: Sequence[Said], channel: str | None = None
+) -> tuple[Word | None, Mapping[str, Any], datetime | None]:
+    """The same for one channel: a yes on another doesn't undo the stop they said here."""
+    word, data, at = newest(lines)
+    if channel is not None and word != "stop":
+        firm = outreach.decided(lines).get(channel)
+        if firm is False:
+            return "stop", {}, at
+        if firm and word != "firm":
+            return "firm", {}, at
+    return word, data, at
+
+
 async def _lines(
     db: AsyncSession, tenant_id: UUID, every: Mapping[UUID, Lead], facts: dict[Chat, Facts]
 ) -> None:
@@ -550,16 +638,31 @@ async def _lines(
         .where(
             LeadEvent.tenant_id == tenant_id,
             LeadEvent.lead_id.in_(list(whose)),
-            LeadEvent.kind == LINE,
             or_(
-                LeadEvent.data[TURN].as_string().is_not(None),
-                LeadEvent.data[DONE].as_string().is_not(None),
+                and_(
+                    LeadEvent.kind == LINE,
+                    or_(
+                        *(LeadEvent.data[key].as_string().is_not(None) for key in (TURN, DONE)),
+                        LeadEvent.data[TALK].as_string().is_not(None),
+                    ),
+                ),
+                and_(
+                    LeadEvent.kind == "edited",
+                    or_(
+                        LeadEvent.data[outreach.WHATSAPP_OPT_IN].as_string().is_not(None),
+                        LeadEvent.data[outreach.OPT_OUT].as_string().is_not(None),
+                    ),
+                ),
             ),
         )
         .order_by(LeadEvent.created_at)
     )
+    words: dict[UUID, list[Said]] = defaultdict(list)
     for lead_id, data, at, by in lines.tuples():
         if lead_id is None:
+            continue
+        words[whose[lead_id]].append((data, at))
+        if data.get(TURN) is None and data.get(DONE) is None:
             continue
         channel = str(data.get("channel"))
         if channel not in rules.CHANNELS:
@@ -573,6 +676,9 @@ async def _lines(
             why = data.get(WHY)
             why = str(why) if why in STAYS else "took_over"
             found.holds.append((at, "person", why, by, bool(data.get(KEEP))))
+    for (lead_id, channel), found in facts.items():
+        word = stands(words[lead_id][::-1], channel)[0] if lead_id in words else None
+        found.rests, found.firm = word in ("rests", "firm"), word == "firm"
 
 
 async def _replies(db: AsyncSession, ids: Sequence[UUID], facts: dict[Chat, Facts]) -> None:
@@ -629,10 +735,11 @@ OWED_FOR: Final = timedelta(days=14)
 
 
 def told(lead_id: UUID) -> Any:
-    """The messages to this lead that only say a person will write: they answer nothing."""
+    """The messages to this lead that only say a person will write (or, until 27 December 2026,
+    goodbye): they answer nothing."""
     return select(LeadAiReply.sent_message_id).where(
         LeadAiReply.lead_id == lead_id,
-        LeadAiReply.outcome == "handoff",
+        LeadAiReply.outcome.in_(("handoff", "opted_out")),
         LeadAiReply.sent_message_id.is_not(None),
     )
 

@@ -5,12 +5,16 @@ organisation wrote down about itself. It never acts as a general assistant (Meta
 does not allow general-purpose AI chat on WhatsApp). These checks run on every
 message, in English, Hindi, Marathi and the Hinglish leads write:
 
-- A person asks to stop (STOP, unsubscribe, "band karo", "बंद करो", "थांबवा"): no
-  reply, and no more automatic messages to them.
+- A person asks for no more messages (``gate`` holds it): nothing is sent, also no goodbye. One
+  plain command ("STOP") closes the chat until their yes. The same inside a longer message
+  (``firm_stop``) holds everything automatic until their yes or a teammate's tap; a person may
+  answer. What only may be one (``may_stop``), or what a model takes for one, holds it until
+  somebody has read it. "Don't message, call me": a person is told to call.
 - A plain "not interested" ends the talk: no reply, no new offer.
 - A person asks for a human, complains, writes about a payment, or asks the price while
   the organisation hasn't allowed price answers, or bargains at all: no AI reply; the
-  lead's seller is told. How the words are read: ``intent``.
+  lead's seller is told. How the words are read: ``intent``. Words that can mean two things
+  (their own customers, another seller, "are you a robot?") are left to the model.
 - A drafted reply that names a price while price answers are off, an amount, phone number,
   email or link the organisation didn't write down, or that says something is booked,
   confirmed or paid, is not offered or sent.
@@ -42,6 +46,8 @@ PlaceKind = Literal["", "here", "we_come", "online"]
 Tell = Literal["hours", "place"]
 Reason = Literal[
     "opt_out",
+    "may_stop",
+    "call_only",
     "not_interested",
     "human",
     "complaint",
@@ -61,6 +67,8 @@ Reason = Literal[
     "guarantee",
 ]
 KEY: Final[str] = "ai_replies"
+# The model's own word for a stop, and the reason it is kept under: as if the rules had read it.
+STOPS: Final[dict[str, Reason]] = {"stop": "opt_out", "call_only": "call_only"}
 CHANNELS: Final[tuple[str, ...]] = ("whatsapp", "messenger", "instagram")
 MAX_FAQS: Final[int] = 40
 MAX_TEXT: Final[int] = 4000
@@ -71,6 +79,18 @@ MAX_AREAS: Final[int] = 200
 # Questions the company keeps for a person.
 MAX_PERSON: Final[int] = 30
 PERSON_LIMIT: Final[int] = 160
+# The hard moments of a sale a company may teach its own words for (``practice``), and what
+# each is to the model. Anger is not one of them: a person answers it.
+Moment = Literal["cold", "price", "burnt", "confused", "twisted"]
+MOMENTS: Final[dict[Moment, str]] = {
+    "cold": "They only look around, or don't see what is in it for them",
+    "price": "It feels too costly, or somebody else is cheaper",
+    "burnt": "Another company disappointed them, or they don't trust us yet",
+    "confused": "They are confused, or can't choose",
+    "twisted": "They test the assistant, or ask a long mixed-up question",
+}
+MOST_WAYS: Final[int] = 2  # for one moment
+WAY_LIMIT: Final[int] = 400
 
 _PHONE: Final[re.Pattern[str]] = re.compile(r"\+?\d[\d\s-]{7,}\d")
 _EMAIL: Final[re.Pattern[str]] = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
@@ -87,10 +107,16 @@ _ADDRESS: Final[re.Pattern[str]] = re.compile(
 
 
 def opt_out(text: str | None) -> bool:
-    """They asked to stop: the whole message is a stop word, or it says so plainly."""
-    return intent.stop(text)
+    """They asked for no more messages: the whole message is a plain command, so it ends them for
+    everybody. Everything that only sounds like it is ``may_stop``."""
+    return intent.asked_to_stop(text)
 
 
+call_only = intent.call_only
+# It may be a wish for no more messages: what is automatic rests, and a person reads it.
+may_stop = intent.may_stop
+# One of those that says it in so many words: no ordinary message or answer lifts it.
+firm_stop = intent.firm_stop
 not_interested = intent.not_interested
 says_yes = intent.says_yes
 wants_time = intent.wants_time
@@ -124,6 +150,8 @@ class Settings:
     place_kind: PlaceKind = ""
     areas: str = ""
     asks_person: tuple[str, ...] = ()
+    # How the company itself answers a hard moment: its own words, taught in a practice talk.
+    ways: tuple[tuple[Moment, str], ...] = ()
     # Read each time from the work hours and the things to send, never saved with these.
     open_words: str = ""
     place_words: str = ""
@@ -207,11 +235,29 @@ def read(config: Mapping[str, Any], today: date | None = None) -> Settings:
             for one in (kept if isinstance(kept, list) else [])[:MAX_PERSON]
             if isinstance(one, str) and (said := one_line(one)[:PERSON_LIMIT])
         ),
+        ways=_ways(value.get("ways")),
         open_words=opening(config, today or datetime.now(work_hours.IST).date())
         if "hours" in tells
         else "",
         place_words=whereabouts(config, kind, areas) if "place" in tells else "",
     )
+
+
+def _ways(raw: Any) -> tuple[tuple[Moment, str], ...]:
+    out: list[tuple[Moment, str]] = []
+    for one in raw if isinstance(raw, list) else []:
+        if not isinstance(one, Mapping):
+            continue
+        moment = next((name for name in MOMENTS if name == one.get("moment")), None)
+        words = one_line(one.get("words"))[:WAY_LIMIT]
+        if moment and words and sum(name == moment for name, _ in out) < MOST_WAYS:
+            out.append((moment, words))
+    return tuple(out)
+
+
+def has_contact(words: str) -> bool:
+    """A phone number, a mail, a link or an address of a page stands in it."""
+    return any(kind.search(words) for kind in (_PHONE, _EMAIL, _LINK, _ADDRESS))
 
 
 def one_line(value: Any) -> str:
@@ -269,7 +315,7 @@ def _trade(config: Mapping[str, Any]) -> str:
     if trade.id != told.OTHER:
         return f"{trade.name} ({branch.label})" if branch else trade.name
     words = " ".join(re.sub(r"[<>\x00-\x1f]+", " ", told.own_words(config)).split())
-    private = any(kind.search(words) for kind in (_PHONE, _EMAIL, _LINK, _ADDRESS))
+    private = has_contact(words)
     return "" if private or intent.unknown_amounts(words, "") else f'"{words}"' if words else ""
 
 
@@ -286,6 +332,7 @@ def as_config(settings: Settings) -> dict[str, Any]:
         "place_kind": settings.place_kind,
         "areas": settings.areas,
         "asks_person": list(settings.asks_person),
+        "ways": [{"moment": moment, "words": words} for moment, words in settings.ways],
     }
     return {
         "mode": settings.mode,
@@ -312,19 +359,20 @@ class Before:
     stop: bool = False  # they opted out: no automatic message to them again
 
 
-def for_a_person(text: str | None) -> Reason | None:
+def for_a_person(text: str | None, *, named: bool = False, told: bool = False) -> Reason | None:
     """What only a person can answer, whatever the settings: a complaint or anger, somebody
     under eighteen, a wish to talk to somebody, money or bank details, health or the law, ID
-    papers."""
+    papers. ``named``: the wish has the time of a call in it, and is that call. ``told``: they
+    are in the middle of a story about somebody else, and only what names us is about us."""
     if not text or opt_out(text):
         return None
-    if intent.complains(text):
-        return "complaint"
-    if intent.angry(text):
+    if call_only(text):
+        return "human"
+    if (intent.complains(text) or intent.angry(text)) and (not told or intent.names_us(text)):
         return "complaint"
     if intent.is_child(text):
         return "child"
-    if intent.asks_person(text):
+    if not named and intent.asks_person(text):
         return "human"
     if intent.says_paid(text) or intent.names_bank(text):
         return "payment"
@@ -345,25 +393,43 @@ def for_this_person(text: str, questions: Sequence[str]) -> bool:
     )
 
 
-def before(text: str | None, settings: Settings, *, window_open: bool) -> Before:
+def before(
+    text: str | None,
+    settings: Settings,
+    *,
+    window_open: bool,
+    named: bool = False,
+    told: bool = False,
+    read: bool = False,
+) -> Before:
+    """``named``: they ask for a call at a clear day and hour. "Have a person ring me at 11" is
+    that call, and no wish for somebody in this chat. ``told``: see ``for_a_person``. ``read``: a
+    model or a person reads whether they want no more messages."""
     if not text or not text.strip():
         return Before(False, "not_text")
     if opt_out(text):
         return Before(False, "opt_out", stop=True)
+    if not read and may_stop(text):
+        return Before(False, "call_only" if call_only(text) else "may_stop")
     if not window_open:
         return Before(False, "window")
     if not settings.has_profile:
         return Before(False, "no_profile")
     if intent.not_interested(text):
         return Before(False, "not_interested")
-    if (why := for_a_person(text)) is not None:
+    if (why := for_a_person(text, named=named, told=told)) is not None:
         return Before(False, why)
     if intent.bargains(text):
         return Before(False, "discount")
     if for_this_person(text, settings.asks_person):
         return Before(False, "unsure")
     # The other half of "Price for 6 people? And a demo?" can be answered.
-    if not settings.quote_prices and intent.asks_price(text) and not intent.asks_more(text):
+    if (
+        not settings.quote_prices
+        and intent.asks_price(text)
+        and not intent.asks_more(text)
+        and not intent.only_costly(text)
+    ):
         return Before(False, "price")
     return Before(True)
 
@@ -433,6 +499,8 @@ def after(
     ``by_person``: a person reads and sends it, so nobody else has to confirm a time.
     ``links``: what the company has ready to send may be written out too."""
     if model_handoff:
+        if model_reason in STOPS:
+            return After(False, reason=STOPS[model_reason])
         reason: Reason = (
             model_reason  # type: ignore[assignment]
             if model_reason in ("human", "complaint", "price", "discount", "unsure", "off_topic")

@@ -409,11 +409,13 @@ def test_the_after_hours_text_and_the_ai_share_the_messages(
             await world.writes(channel, "Hello")
             assert await world.fixed() == 0
             assert (await world.tick())["sent"] == 1
-            assert sent.pop()["text"] == "Yes, every day 10am to 7pm."
-            # A stop gets no after-hours text either.
+            assert sent[-1]["text"] == "Yes, every day 10am to 7pm."
+            # A stop gets no after-hours text either, and no goodbye.
             world.later(hours=13)
             await world.writes(channel, "STOP")
-            assert await world.fixed() == 0 and len(sent) == 2
+            assert await world.fixed() == 0 and len(sent) == 3
+            assert (await world.tick())["sent"] == 0
+            assert await world.fixed() == 0 and len(sent) == 3
 
     live(postgres_harness, tmp_path, monkeypatch, story)
 
@@ -823,7 +825,7 @@ def test_private_numbers_and_meta_lead_names_stay_out_of_the_prompt(
     [
         ("whatsapp", "STOP 🙏"),
         ("whatsapp", "मुझे मैसेज मत भेजो"),
-        ("messenger", "bandh karo"),
+        ("messenger", "msg bandh karo"),
         ("instagram", "मला मेसेज पाठवू नका"),
     ],
 )

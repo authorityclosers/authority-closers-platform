@@ -51,7 +51,11 @@ NOUNS: Final[Mapping[str, re.Pattern[str]]] = {
         r"(?:वीडियो|विडियो|व्हिडिओ|व्हिडीओ|विडिओ|व्हीडिओ)\S*(?! (?:कॉल|मीटिंग))"
     ),
     "place": _words(
-        r"locations?|address|addres|maps?|patt?a|directions?|पत्ता|पता|लोकेशन|मॅप|मैप|ऍड्रेस|"
+        # "Ye bhi nahi pata" is not known, and no address.
+        r"locations?|address|addres|maps?|(?<!nahi )(?<!nhi )(?<!nahin )(?<!kya )(?<!kuch )"
+        r"(?<!kise )patt?a(?! (?:chal|lag|nahi|nhi|hai|tha|kar))|directions?|"
+        r"पत्ता|(?<!नहीं )(?<!नही )(?<!नहि )(?<!क्या )(?<!कुछ )(?<!किसे )"
+        r"पता(?! (?:चल|लग|नहीं|नही|नहि|है|था|कर))|लोकेशन|मॅप|मैप|ऍड्रेस|"
         r"एड्रेस|अॅड्रेस|"
         r"(?:office|shop|showroom|branch|cent(?:er|re)|class|hall|ऑफिस|दुकान|ब्रांच|शाखा|सेंटर) "
         r"(?:\S+ )?(?:kuthe|kuthay|kaha|kahan|कुठे|कहां|कहाँ)|"
@@ -83,6 +87,14 @@ _DETAILS: Final = _words(
     r"(?:kahi|kahe|kay|je)(?: ?tari)?(?: \S+){0,3} (?:pathv\S*|pathav\S*|dya)|"
     r"(?:kuch|kuchh|kuch bhi)(?: \S+){0,2} (?:bhej\S*|dikha\S*|do|de do)",
     r"काही(?:तरी)?(?: \S+){0,3} (?:पाठव\S*|द्या)|कुछ(?: \S+){0,2} (?:भेज\S*|दिखा\S*)",
+)
+# "I am only collecting information", "what is this about?": somebody looks around, and a
+# list of everything is no answer to that.
+_LOOKS: Final = _words(
+    r"(?:info|information|details?|m[ae]+hiti|jaa?nkaa?ri) (?:\S+ )?"
+    r"(?:ghet\S*|le rah\S*|leta|leti)",
+    r"(?:माहिती|जानकारी) (?:\S+ )?(?:घेत\S*|ले रह\S*|लेता|लेती)",
+    r"what (?:is|was) (?:this|that|it)(?: all)?(?: about)?$",
 )
 _GIVE: Final = _words(
     r"send|share|give|show|forward|provide|need|want|get|see|have|any|please|pls|plz|got|is there",
@@ -151,9 +163,21 @@ _WORK: Final = _words(
     r"kart[aei]|bana(?:na|ni|ne|t[aei]|o|do|wa\S*)|ban[vw]\S*|vadh[av]\S*|badh[a]\S*|"
     r"करता|करते|बनव\S*|बना\S*|वाढव\S*|बढ़ा\S*",
 )
+# "People ask me for photos": what their customers want of them.
+_OF_THEM_BY_OTHERS: Final = _words(
+    r"(?:mang|maang)(?:te|ti|ta)(?! (?:hu|hun|hoon|hum))|mag(?:tat|to|te)|puch(?:te|hte)|"
+    r"(?<!i )(?<!we )(?:asks?|asking|asked) (?:\S+ ){0,2}for",
+    r"(?:मांग|माँग)(?:ते|ती|ता)(?! (?:हूं|हूँ|हम))|माग(?:तात|तो|ते)|पूछते",
+)
 _NOT_WANTED: Final = _words(
     r"(?:don't|dont|do not|no) (?:\S+ )?(?:need|want|send|share)|nako(?:t)?|naka|mat|nahi chahiye|"
-    r"नको|नका|मत|नहीं चाहिए"
+    r"नको|नका|मत|नहीं चाहिए",
+)
+# "It is not about sending the catalogue"
+_NOT_ABOUT: Final = _words(
+    r"(?:pa+th?a?[vw]\S*|de)nya(?:cha|chi|che|cha prashna) (?:nahi|navhe|naahi)|"
+    r"(?:bhejne|dene|भेजने|देने) (?:ka|ki|ke|का|की|के) (?:\S+ )?(?:nahi|nhi|nahin|नहीं)",
+    r"(?:पाठव\S*|दे)ण्या(?:चा|ची|चे|चं) (?:\S+ )?(?:नाही|नव्हे)|not (?:about )?(?:sending|sharing)",
 )
 
 
@@ -164,7 +188,10 @@ def kinds(text: str | None, *, asked_for: bool = False) -> frozenset[str]:
         return frozenset()
     found: set[str] = set()
     asks = "?" in text
-    for clause in intent.clauses(text):
+    # "Builders bolte hain video bhej do": that one is wanted of them, not of us.
+    for clause in intent.said_to_us(text):
+        if _NOT_ABOUT.search(clause):
+            continue
         named = {kind for kind, noun in NOUNS.items() if noun.search(clause)}
         if _NOT_CAME.search(clause) and (named or _DETAILS.search(clause)):
             found |= named or {"details"}
@@ -173,7 +200,7 @@ def kinds(text: str | None, *, asked_for: bool = False) -> frozenset[str]:
         if unclear and not asked_for:
             found |= named
             continue
-        if any(one.search(clause) for one in (_THEIRS, _NOT_WANTED, _WE_NEED)):
+        if any(one.search(clause) for one in (_THEIRS, _NOT_WANTED, _WE_NEED, _OF_THEM_BY_OTHERS)):
             continue
         if _A_FILE.search(clause) and not _HAND.search(clause):
             named.discard("brochure")
@@ -183,7 +210,7 @@ def kinds(text: str | None, *, asked_for: bool = False) -> frozenset[str]:
             named = set()  # "do you make videos?" asks about the work, not for one
         if named and (_GIVE.search(clause) or few <= (6 if asks else 3)):
             found |= named
-        if _DETAILS.search(clause):
+        if _DETAILS.search(clause) and not _LOOKS.search(clause):
             found.add("details")
     return frozenset(found)
 

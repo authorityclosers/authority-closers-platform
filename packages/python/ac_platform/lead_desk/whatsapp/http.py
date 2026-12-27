@@ -2087,6 +2087,8 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
                 own = LeadDesk(database, viewer)
                 try:
                     lead = await own._lead(lead_id)
+                    if await inbox.may_stop(database, lead):
+                        raise DeskError(409, "They may want no more messages.")
                     await inbox.send(
                         own,
                         cfg,

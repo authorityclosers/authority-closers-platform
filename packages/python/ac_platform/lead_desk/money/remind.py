@@ -384,7 +384,7 @@ async def prepare(
         return no("phone", "Add their WhatsApp number on the lead first.")
     numbers = await inbox.numbers(desk.db, desk.tenant_id)
     row = await inbox.answering(desk.db, lead, numbers, desk.now)
-    if await inbox.said_no(desk.db, lead):
+    if await inbox.said_no(desk.db, lead, by_hand=True):
         return no("stop", "They asked you to stop on WhatsApp. Call them instead.")
     guard = await outreach.for_lead(desk, lead, "whatsapp")
     if guard.verdict == "block":
@@ -441,7 +441,9 @@ async def prepare(
         template, filled = by[wanted]
         values = tuple(filled)
         text = cloud.fill(cloud.template_text(template.components), filled)
-        agreed, _ = await inbox.opt_in_state(desk.db, lead, inbox.number_config(row)["first_reply"])
+        agreed, _ = await inbox.opt_in_state(
+            desk.db, lead, inbox.number_config(row)["first_reply"], by_hand=True
+        )
         needs_yes = not agreed
     return Ready(
         AskView(
@@ -750,7 +752,7 @@ async def _one(
     step, asked = found
     numbers = await inbox.numbers(db, tenant_id)
     row = await inbox.answering(db, lead, numbers, now)
-    if row is None or await inbox.said_no(db, lead):
+    if row is None or await inbox.said_no(db, lead) or await inbox.may_stop(db, lead):
         return False
     agreed, _ = await inbox.opt_in_state(db, lead, inbox.number_config(row)["first_reply"])
     if not agreed:

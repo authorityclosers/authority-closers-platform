@@ -15,8 +15,9 @@ import pytest
 from sqlalchemy import select
 
 from ac_platform.http.routes import RouteContext
+from ac_platform.lead_desk.ai_replies import gate
 from ac_platform.lead_desk.enquiry_dates import IST
-from ac_platform.lead_desk.models import LeadWhatsAppMessage
+from ac_platform.lead_desk.models import Lead, LeadWhatsAppMessage
 from ac_platform.lead_desk.money import remind
 from ac_platform.lead_desk.money.http import install_money_http
 from ac_platform.lead_desk.whatsapp import cloud
@@ -216,6 +217,53 @@ def test_outside_a_chat_only_the_approved_template_after_a_yes_and_never_after_s
                 "POST", f"/money/{stopped}/remind", 409, command_id=str(uuid4()), agreed=True
             )
             assert FakeCloud.sent == []
+
+    run(exercise())
+
+
+def test_the_ladder_rests_while_they_may_want_no_more_messages(
+    postgres_harness: Any,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    async def exercise() -> None:
+        async with company(postgres_harness, tmp_path) as at:
+            noon = datetime.combine(day(0), time(12), tzinfo=IST)
+            cfg = cloud.config()
+            assert cfg is not None
+            api = cast(cloud.Cloud, Shop(cfg))
+            one, other, firm = [await at.person(n) for n in (61, 62, 63)]
+            for lead in (one, other, firm):
+                await owe(at, lead, 900, day(0))
+                await at.call(
+                    "POST",
+                    f"/leads/{lead}/whatsapp/opt-in",
+                    commandId=str(uuid4()),
+                    agreed=True,
+                    how="Said yes on a call",
+                )
+            await set_up(at, ladder=True)
+            wrote = datetime.now(UTC) + timedelta(minutes=1)
+            async with at.setup.sessions() as db, db.begin():
+                for lead in (one, other):
+                    said = await db.get(Lead, UUID(str(lead)))
+                    assert said is not None
+                    await gate.rest(db, said, "whatsapp", uuid4(), now=wrote)
+            for number, text in enumerate(("Not now, please stop messaging me", "ok thanks")):
+                await at.webhook(
+                    _inbound(f"wamid.firm{number}", text, datetime.now(UTC), sender="919811100063")
+                )
+            # Said inside a longer message, it holds the ladder; a person may still remind them.
+            view = await at.call("GET", f"/money/{firm}/remind")
+            assert view["why"] != "stop" and view["text"]
+            FakeCloud.sent.clear()
+            assert await remind.ladder_pass(at.setup.sessions, cfg, api, now=noon) == 0
+            async with at.setup.sessions() as db, db.begin():
+                said = await db.get(Lead, UUID(str(other)))
+                assert said is not None
+                await gate.heard(db, said, "whatsapp", "Ok, tomorrow", now=wrote)
+            later = noon + timedelta(minutes=5)
+            assert await remind.ladder_pass(at.setup.sessions, cfg, api, now=later) == 1
+            assert [sent["to"] for sent in FakeCloud.sent] == ["919811100062"]
 
     run(exercise())
 

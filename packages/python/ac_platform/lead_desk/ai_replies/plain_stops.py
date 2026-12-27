@@ -1,0 +1,301 @@
+"""A stop that needs no reading: the whole message is one plain command.
+
+Such a stop ends the chat's messages for everybody, also for the seller, until the person says
+yes again. So this list is short and closed on purpose, and the whole message has to be on it:
+"STOP", "unsubscribe", "don't message me", "mala message karu naka", "message band karo", with a
+please, a thanks or a picture around it. What only sounds like it ("no offers?", "don't send it
+today", "stop my ads for two days") rests what is automatic and nothing else (``intent.may_stop``).
+A new way of saying it belongs there, never here.
+
+``spoke_of_it`` is the older, wider reading: also in the middle of a message. It ends nothing any
+more; it only helps to rest what is automatic.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Sequence
+from typing import Final
+
+
+def _set(words: str) -> frozenset[str]:
+    return frozenset(words.split())
+
+
+def _one_of(*patterns: str) -> re.Pattern[str]:
+    return re.compile("|".join(f"(?:{pattern})" for pattern in patterns))
+
+
+# As people type them; read the same in a stop.
+_SPELLED: Final[dict[str, str]] = {
+    "bandh": "band",
+    "bnd": "band",
+    "बन्द": "बंद",
+    "kro": "karo",
+    "krna": "karna",
+    "kr": "kar",
+    "krdo": "kar do",
+    "kardo": "kar do",
+    "karwa": "kar",
+    "mt": "mat",
+    "agian": "again",
+    "agin": "again",
+}
+# Nothing is said by these around a command. An "ok" may answer something we asked, so it is
+# none of them.
+_AROUND: Final = _set(
+    "please pls plz kindly hi hello hey ji sir madam mam bhai bhaiya bhau dada yaar yar thanks "
+    "thankyou kripya krupaya dhanyavad "
+    "कृपया प्लीज जी सर मैडम मॅडम भाई भाऊ धन्यवाद नमस्ते नमस्कार"
+)
+
+_MSG: Final = r"(?:messages?|msgs?|mesej|sms|texts?)"
+_MSG_D: Final = r"(?:मैसेज|मेसेज|मॅसेज|मेसेजेस|मैसेजेस|संदेश|एसएमएस)"
+_AGAIN: Final = r"(?: (?:again|anymore|any more|ever|ever again|from now on))?"
+_DONT: Final = r"(?:do not|dont|don't|dnt|never)(?: ever)?"
+_LISTS: Final = (
+    r"(?:your|this) (?:(?:broadcast|whatsapp|contact|mailing|marketing|calling) )?"
+    r"(?:lists?|database)"
+)
+# "ab": from now on. "abhi", "aata", "aaj" are for now only, so they are not here.
+_HI: Final = (
+    r"(?:(?:mujhe|muje|mujhko|mereko|mere ko|hume|hame|humko|ab|aap|aage se|phir se|phir|fir se|"
+    r"fir|dobara|kabhi|kabhi bhi|koi|koi bhi|aur) )*"
+)
+_HI_DO: Final = (
+    r"(?:karo|karna|kare|karein|kijiye|kijiyega|kariye|kariyega|bhejo|bhejna|bheje|bhejein|"
+    r"bhejiye|bhejiyega)"
+)
+_HI_END: Final = (
+    r"band (?:karo|kar do|kare|karein|kijiye|kariye|karna|kar dijiye|kar dena|kara|karun taka)"
+)
+_THESE: Final = r"(?:(?:ye|yeh|ye sab|yeh sab|he|apne|aapke|tumche|sab|sagle|saare) )?"
+_MR: Final = (
+    r"(?:(?:mala|aamhala|amhala|parat|punha|kadhi|kadhich|konta|kontahi|kontehi|ankhi|pudhe|"
+    r"yapudhe) )*"
+)
+_HI_D: Final = (
+    r"(?:(?:मुझे|मुझको|हमें|हमको|अब|आप|आगे से|फिर से|फिर|दोबारा|दुबारा|कभी|कभी भी|कोई|कोई भी|और) )*"
+)
+_HI_DO_D: Final = r"(?:करो|करना|करें|कीजिए|कीजिये|करिए|करिये|भेजो|भेजना|भेजें|भेजिए|भेजिये|भेजिएगा)"
+_HI_END_D: Final = r"बंद (?:करो|करें|कर दो|कीजिए|कीजिये|करिए|करिये|करना|कर दीजिए|कर दीजिये|करा|करून टाका)"
+_THESE_D: Final = r"(?:(?:ये|यह|ये सब|यह सब|हे|अपने|आपके|तुमचे|सब|सगळे|सारे) )?"
+_MR_D: Final = r"(?:(?:मला|आम्हाला|परत|पुन्हा|कधी|कधीही|कधीच|कोणताही|कोणतेही|आणखी|पुढे|यापुढे) )*"
+
+_COMMAND: Final = _one_of(
+    r"(?:st[o0]+p+)(?: st[o0]+p+)*",
+    r"स्टॉप",
+    r"unsub(?:scribe|cribe|scibe)?(?: me| us)?|unsuscribe(?: me| us)?",
+    r"opt (?:me )?out",
+    rf"stop (?:messaging|msging|texting|spamming|contacting)(?: me| us)?{_AGAIN}",
+    rf"stop (?:sending )?(?:me |us )?(?:(?:all|any|more|these|your|the|promotional|marketing) )*"
+    rf"{_MSG}(?: to (?:me|us))?{_AGAIN}",
+    rf"{_DONT} (?:message|msg|text|sms|contact) (?:me|us)(?: here)?{_AGAIN}",
+    rf"{_DONT} (?:message|msg|text|sms|contact) (?:again|anymore|any more)",
+    rf"{_DONT} send (?:me|us) (?:(?:any|more|these|such|your|promotional|marketing) )*{_MSG}"
+    rf"{_AGAIN}",
+    rf"{_DONT} send (?:(?:any|more|these|such|promotional|marketing) )+{_MSG}"
+    rf"(?: to (?:me|us))?{_AGAIN}",
+    r"stop (?:(?:these|the|your|all) )?promotions?",
+    r"no more (?:(?:promotional|marketing|such|of these) )?(?:messages|msgs|texts|sms)",
+    rf"no more {_MSG}",
+    rf"i (?:do not|dont|don't) want (?:to (?:get|receive) )?"
+    rf"(?:(?:any|more|these|your|such|promotional|marketing) )*{_MSG}(?: from you)?{_AGAIN}",
+    rf"(?:remove|delete|take) (?:me|my number|my contact)(?: off| out)?(?: from| of)? {_LISTS}",
+    # Hindi, in both scripts. "Band karo" and "stop karo" alone may be about anything we wrote of.
+    rf"{_HI}{_MSG} {_HI}mat {_HI_DO}(?: (?:mujhe|muje|dobara|phir se|aage se))?",
+    rf"{_HI}mat {_HI_DO} {_MSG}(?: mujhe| muje)?",
+    rf"{_HI}{_THESE}{_MSG} (?:karna |bhejna )?{_HI_END}",
+    rf"{_HI_END} {_THESE}{_MSG}(?: karna| bhejna)?",
+    rf"(?:mujhe|muje|mereko|hume|hame|koi|aur|ab) "
+    rf"(?:(?:koi|koi bhi|aur|ab|aapke|ye|yeh|aise) )*{_MSG} "
+    r"(?:nahi|nahin|nhi|nai) (?:chahiye|chahie|chaiye)",
+    rf"{_HI_D}{_MSG_D} {_HI_D}मत {_HI_DO_D}(?: (?:मुझे|दोबारा|फिर से|आगे से))?",
+    rf"{_HI_D}मत {_HI_DO_D} {_MSG_D}(?: मुझे)?",
+    rf"{_HI_D}{_THESE_D}{_MSG_D} (?:करना |भेजना )?{_HI_END_D}",
+    rf"{_HI_END_D} {_THESE_D}{_MSG_D}(?: करना| भेजना)?",
+    rf"(?:मुझे|हमें|कोई|और|अब) (?:(?:कोई|कोई भी|और|अब|आपके|ये|ऐसे) )*{_MSG_D} "
+    r"(?:नहीं|नही) (?:चाहिए|चाहिये)",
+    # Marathi, in both scripts.
+    rf"{_MR}{_MSG} {_MR}(?:karu|karun|pathvu|pathavu|pathau|pathvun) (?:naka|nako|nakos)",
+    rf"{_MR}{_MSG} (?:naka|nako|nakos) (?:karu|pathvu|pathavu|pathau)",
+    rf"{_MR}(?:naka|nako|nakos) (?:karu|pathvu|pathavu|pathau) {_MSG}",
+    rf"(?:mala|aamhala|amhala) (?:(?:konta|kontahi|kontehi|parat|punha|tumche|he) )*{_MSG} "
+    r"(?:nako|nakot|nakoy|nakoyt|nakoyat)",
+    rf"{_MR}{_THESE}{_MSG} (?:karne |karna |pathvane |pathavne )?"
+    r"(?:band kara|band karun taka|tha+mb(?:va|ava))",
+    rf"{_MR_D}{_MSG_D} {_MR_D}(?:करू|करु|पाठवू|पाठवु) (?:नका|नको|नकोस)",
+    rf"{_MR_D}{_MSG_D} (?:नका|नको|नकोस) (?:करू|करु|पाठवू|पाठवु)",
+    rf"(?:मला|आम्हाला) (?:(?:कोणताही|कोणतेही|परत|पुन्हा|तुमचे|हे) )*{_MSG_D} (?:नको|नकोत|नकोय)",
+    rf"{_MR_D}{_THESE_D}{_MSG_D} (?:करणे |पाठवणे |करणं |पाठवणं )?(?:बंद करा|बंद करून टाका|थांबवा)",
+    # Gujarati, Bengali, Punjabi, Tamil, Telugu, Kannada: "stop the messages".
+    r"(?:મેસેજ|মেসেজ|ਮੈਸੇਜ|மெசேஜ்?|మెసేజ్|ಮೆಸೇಜ್) "
+    r"(?:બંધ કરો|বন্ধ করুন|বন্ধ করো|ਬੰਦ ਕਰੋ|நிறுத்து|நிறுத்துங்கள்|ఆపండి|ನಿಲ್ಲಿಸಿ)",
+)
+_AND: Final = re.compile(r"(?<!\S)(?:and|aur|ani|aani|और|आणि)(?!\S)")
+
+
+def _spelled(clause: str) -> str:
+    return " ".join(_SPELLED.get(word, word) for word in clause.split())
+
+
+_IN_LETTERS: Final = re.compile(r"s t [o0] p")
+_THANK_YOU: Final = re.compile(r"(?<!\S)thank (?:you|u)(?!\S)")
+
+
+def command(clauses: Sequence[str], *, asked: bool) -> bool:
+    """Every part of the message is a plain stop, and nothing else stands in it."""
+    if asked:
+        return False
+    pieces = [
+        " ".join(
+            word for word in _THANK_YOU.sub(" ", _spelled(clause)).split() if word not in _AROUND
+        )
+        for clause in clauses
+    ]
+    said = [piece for piece in pieces if piece]
+    if _IN_LETTERS.fullmatch(" ".join(said)):  # "S T O P", "s.t.o.p"
+        return True
+    return bool(said) and all(
+        _COMMAND.fullmatch(piece) is not None
+        or all(_COMMAND.fullmatch(half.strip()) is not None for half in _AND.split(piece))
+        for piece in said
+    )
+
+
+# ----- the older reading ----------------------------------------------------------------------
+
+
+def _words(*patterns: str) -> re.Pattern[str]:
+    return re.compile(r"(?<!\S)(?:" + "|".join(patterns) + r")(?!\S)")
+
+
+_POLITE: Final = _set(
+    "please pls plz ji yaar sir madam bhai now all it this ab bas sab ye yeh kripya ok okay "
+    "mujhe muje mereko hume humko hame mala aamhala again thanks thank you sab kuch kuchh "
+    "कृपया अब सब ये यह हे आता जी मुझे हमें मला आम्हाला धन्यवाद प्लीज"
+)
+_STOP_ALONE: Final = frozenset(
+    (
+        "stop",
+        "stopp",
+        "स्टॉप",
+        "stop karo",
+        "stop kar do",
+        "no message",
+        "no messages",
+        "unsubscribe",
+        "opt out",
+        "band",
+        "band karo",
+        "band kar do",
+        "band kijiye",
+        "band kare",
+        "band kariye",
+        "band kara",
+        "mat bhejo",
+        "mat bhejiye",
+        "mat bhejna",
+        "thambva",
+        "बंद",
+        "बंद करो",
+        "बंद करें",
+        "बंद कर दो",
+        "बंद कीजिए",
+        "बंद कर दीजिए",
+        "बंद कर दीजिये",
+        "बंद करा",
+        "मत भेजो",
+        "मत भेजिए",
+        "थांबवा",
+        "पाठवू नका",
+        # Gujarati, Bengali, Punjabi, Tamil, Telugu, Kannada
+        "બંધ કરો",
+        "বন্ধ করুন",
+        "বন্ধ করো",
+        "ਬੰਦ ਕਰੋ",
+        "நிறுத்து",
+        "நிறுத்துங்கள்",
+        "ఆపండి",
+        "ನಿಲ್ಲಿಸಿ",
+    )
+)
+# These counted also as one sentence of a longer message ("Not interested. Stop.").
+_STOP_IN_PART: Final = frozenset(
+    words
+    for words in _STOP_ALONE
+    if words.startswith(("stop", "unsub", "opt", "band ", "बंद ", "थांबवा"))
+)
+_WRITES: Final = r"(?:message|messages|msg|msgs|mesej|sms|whatsapp)"
+_WRITES_D: Final = r"(?:[मम]ैसेज|मेसेज|मॅसेज|मेसेजेस|संदेश|एसएमएस|व्हाट्सएप|व्हाट्सअप)"
+_STOP_SAID: Final = _words(
+    r"unsubscribe",
+    r"(?:said|told|asked|asking|saying)(?: (?:you|u|them|already|to|please))* stop$",
+    r"(?:don't|dont|do not|no longer) (?:want|wish)(?: (?:to|get|receive|have|any|more|your|"
+    r"these|such|further|promotional|marketing|whatsapp))* (?:messages?|msgs?|sms|texts?)",
+    r"(?:disturb|pareshan|tang|spam) (?:mat|na) (?:karo|kare|karein|karna|kijiye|kariye)",
+    r"(?:परेशान|डिस्टर्ब|तंग) (?:मत|ना|न) (?:करो|करें|करना|कीजिए|कीजिये)",
+    r"त्रास (?:देऊ|देउ) (?:नका|नकोस)",
+    r"(?:મેસેજ|মেসেজ|ਮੈਸੇਜ|மெசேஜ்?|మెసేజ్|ಮೆಸೇಜ್)\S* (?:\S+ ){0,3}(?:બંધ કરો|বন্ধ করুন|বন্ধ করো|"
+    r"ਬੰਦ ਕਰੋ|நிறுத்து|நிறுத்துங்கள்|ఆపండి|ನಿಲ್ಲಿಸಿ)",
+    r"tras (?:deu|deau|dyu) (?:naka|nako|nakos)",
+    r"opt (?:me )?out",
+    r"leave me alone",
+    r"(?:remove|delete) (?:me|my (?:number|name|contact))",
+    r"no more (?:messages|msgs|texts|sms|whatsapp)",
+    r"(?:don't|dont|do not|never) (?:ever )?(?:message|msg|text|contact|disturb|bother|spam|"
+    r"whatsapp|sms)(?: (?:me|us|again|here|anymore|any more).*)?",
+    r"(?:don't|dont|do not|never) (?:ever )?send (?:\S+ ){0,5}(?:messages?|msgs?|sms|texts?|"
+    r"anything|whatsapps?)",
+    rf"{_WRITES} (?:\S+ ){{0,2}}(?:mat|nahi|nhi|nahin|na)(?: (?:karo|kare|karein|karna|kijiye|"
+    r"kariye|bhejo|bheje|bhejna|bhejiye|bhejiyega))",
+    rf"{_WRITES} (?:mat|nahi chahiye|nhi chahiye|nahin chahiye)",
+    rf"(?:mat|na) (?:bhejo|bhejna|bhejiye|karo) (?:\S+ )?{_WRITES}",
+    rf"{_WRITES} (?:\S+ ){{0,3}}band (?:kar|karo|kare|karein|karna|kijiye|kariye|kara)",
+    rf"band (?:karo|kare|karein|kijiye|kariye|kara|kar do) (?:\S+ ){{0,2}}{_WRITES}",
+    rf"बंद (?:करो|करें|कीजिए|कीजिये|करा|कर दो) (?:\S+ ){{0,2}}{_WRITES_D}",
+    rf"{_WRITES} (?:\S+ ){{0,2}}(?:naka|nako|nakos|thambva|thambava)",
+    rf"{_WRITES_D} (?:\S+ ){{0,2}}(?:मत|ना|न|नहीं) (?:भेजो|भेजिए|भेजिये|भेजना|भेजें|करो|करें|"
+    r"कीजिए|कीजिये|करना)",
+    rf"मत (?:भेजो|भेजिए|भेजिये|भेजना|भेजें) (?:\S+ )?{_WRITES_D}",
+    rf"{_WRITES_D} (?:\S+ ){{0,3}}बंद (?:कर|करो|करें|करना|कीजिए|कीजिये|करा)",
+    rf"{_WRITES_D} (?:\S+ ){{0,2}}(?:नका|नको|नकोस|नये|थांबवा|नहीं चाहिए)",
+)
+_STOP_DOING: Final = _words(
+    r"stop (?:\S+ ){0,2}(?:messaging|messages|message|msgs?|msging|texting|texts|sending|sms|"
+    r"spam|spamming|contacting|disturbing|bothering|whatsapp|promotions?|promotional|marketing)"
+)
+# "Why do you never message me": they miss our messages.
+_MISSES_US: Final = re.compile(
+    r"(?:(?<!\S)why(?!\S).*|(?<!\S)(?:you|i|we) )(?:don't|dont|do not|never|do you never)"
+    r"(?! (?:want|wish))(?!\S)"
+)
+_NO_MORE: Final = _words(r"again|anymore|any more|ever")
+_ABOUT_STOPPING: Final = _set("why when did have has don't dont not never didn't")
+
+
+def _bare(clause: str) -> str:
+    return " ".join(word for word in clause.split() if word not in _POLITE)
+
+
+def short_for_it(clauses: Sequence[str]) -> bool:
+    """ "DND", and nothing else: "do not disturb", or the setting of a phone."""
+    said = " ".join(clauses).split()
+    return "dnd" in said and all(word == "dnd" or word in _AROUND for word in said)
+
+
+def spoke_of_it(clauses: Sequence[str], *, asked: bool) -> bool:
+    """The message, or a part of it, sounds like no more messages by the older word list."""
+    parts = [_spelled(part) for part in clauses]
+    whole = _bare(" ".join(parts))
+    if whole in _STOP_ALONE and not (asked and whole not in ("stop", "unsubscribe")):
+        return True
+    for part in parts:
+        if not asked and _bare(part) in _STOP_IN_PART:
+            return True
+        if _STOP_SAID.search(part) and (not _MISSES_US.search(part) or _NO_MORE.search(part)):
+            return True
+        doing = _STOP_DOING.search(part)
+        if doing and not _ABOUT_STOPPING & set(part[: doing.start()].split()):
+            return True
+    return False
