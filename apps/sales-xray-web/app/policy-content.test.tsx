@@ -127,7 +127,17 @@ it("names Google (Gemini) for AI-drafted replies, and what is never sent", () =>
   );
   // Dated 28 Oct 2026: a new version naming Microsoft Clarity (usage analytics notice v3).
   // Before it, 27 Oct 2026: what a connected AI assistant can read (the owner approved it).
-  expect(markup).toContain('dateTime="2026-12-25"');
+  expect(markup).toContain('dateTime="2026-12-26"');
+});
+
+it("says what AI replies remember, and who gets facts from calls", () => {
+  const markup = renderToStaticMarkup(<PolicyPage slug="privacy" />);
+  expect(markup).toContain(
+    "The business can see, correct and delete each note, and all of them are deleted with the person&#x27;s record.",
+  );
+  expect(markup).toContain(
+    "Anthropic never gets them, and they are never used for a person who came from a Facebook or Instagram lead form.",
+  );
 });
 
 it("names every company the server may send a chat to for AI replies", () => {

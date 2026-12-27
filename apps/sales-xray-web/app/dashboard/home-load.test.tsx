@@ -20,8 +20,14 @@ vi.mock("../notice-center", () => ({
   dismissNotice: (id: string) => mocks.dismissed.push(id),
 }));
 
-const { HomeLoadWatch, homeKept, resetHomeReads, retryHome, useHomeRead } =
-  await import("./home-load");
+const {
+  HomeLoadWatch,
+  homeKept,
+  resetHomeReads,
+  retryHome,
+  useHomeBefore,
+  useHomeRead,
+} = await import("./home-load");
 const { announceWorkspaceChange } = await import("../workspace-change");
 const { setKeptStoreForTests } = await import("../shell/kept-data");
 type KeptStore = import("../shell/kept-data").KeptStore;
@@ -331,6 +337,70 @@ describe("a new start of the app", () => {
     restart();
     await open(ASHA, onItsWay);
     expect(host.textContent).toBe("…");
+  });
+
+  // 25 Dec 2026: the morning's first start drew outlines over all of Home.
+  it("opens a new day with what is not about today, and says from when it is", async () => {
+    vi.setSystemTime(new Date("2026-12-23T18:40:00+05:30"));
+    const Part = ({ at, read }: { at: string; read: typeof onItsWay }) => {
+      const { value } = useHomeRead<number>(at, read);
+      return <i>{`${at}=${value ?? "…"} `}</i>;
+    };
+    const home = (reads: Record<string, () => Promise<unknown>>) =>
+      act(async () =>
+        root.render(
+          <WorkspaceAccessContext.Provider
+            value={{
+              status: "ready",
+              authenticated: true,
+              context: ASHA,
+              retry: () => undefined,
+            }}
+          >
+            <Before />
+            {Object.entries(reads).map(([at, read]) => (
+              <Part key={at} at={at} read={read as typeof onItsWay} />
+            ))}
+          </WorkspaceAccessContext.Provider>,
+        ),
+      );
+    function Before() {
+      const at = useHomeBefore();
+      return <b>{at === null ? "now " : `${new Date(at).toISOString()} `}</b>;
+    }
+    await home({
+      "money:all": async () => 40,
+      "revenue:team": async () => 9,
+      "effort:1": async () => 12,
+    });
+    await close();
+    restart();
+    vi.setSystemTime(new Date("2026-12-24T09:00:00+05:30"));
+    let land: (value: number) => void = () => undefined;
+    const waits = () => new Promise<number>((resolve) => (land = resolve));
+    await home({
+      "money:all": waits,
+      "revenue:team": async () => 10,
+      "effort:1": onItsWay,
+    });
+    // The money open stands; yesterday's calls are never today's.
+    expect(host.textContent).toBe(
+      "2026-12-23T13:10:00.000Z money:all=40 revenue:team=10 effort:1=… ",
+    );
+    await act(async () => land(41));
+    expect(host.textContent).toBe(
+      "now money:all=41 revenue:team=10 effort:1=… ",
+    );
+    await close();
+    restart();
+    // Another month's revenue is never this month's.
+    vi.setSystemTime(new Date("2026-12-31T23:00:00+05:30"));
+    await home({ "revenue:team": async () => 11 });
+    await close();
+    restart();
+    vi.setSystemTime(new Date("2027-01-01T08:00:00+05:30"));
+    await home({ "revenue:team": onItsWay });
+    expect(host.textContent).toBe("now revenue:team=… ");
   });
 
   it("puts them away once the server says they are no longer theirs to see", async () => {

@@ -45,6 +45,10 @@ AUTH: Final[str] = "https://accounts.google.com/o/oauth2/v2/auth"
 EXCHANGE: Final[str] = "https://oauth2.googleapis.com/token"
 ADS: Final[str] = "https://googleads.googleapis.com"
 SCOPE: Final[str] = "https://www.googleapis.com/auth/adwords"
+# Sending stages back needs Google's Data Manager API (journey/providers/google_ads.py).
+# Google's consent page lets a person leave one of the two out: leads and spend work
+# without this one, sending says what to allow.
+SEND_SCOPE: Final[str] = "https://www.googleapis.com/auth/datamanager"
 CONNECTOR: Final[str] = "google_ads"
 PAYLOAD_SCHEMA: Final[int] = 3
 MAX_ACCOUNTS: Final[int] = 50
@@ -182,7 +186,7 @@ def consent_url(cfg: GoogleAdsConfig, *, redirect_uri: str, state: str) -> str:
             "client_id": cfg.client_id,
             "redirect_uri": redirect_uri,
             "response_type": "code",
-            "scope": SCOPE,
+            "scope": f"{SCOPE} {SEND_SCOPE}",
             "access_type": "offline",
             "prompt": "consent",
             "state": state,
@@ -243,6 +247,14 @@ class Account:
     name: str
     login_customer_id: str | None
     test: bool
+
+
+@dataclass(frozen=True, slots=True)
+class Grant:
+    """What the person allowed: lasting access, and whether stages may be sent back."""
+
+    refresh_token: str
+    sends: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -308,6 +320,9 @@ class Ads:
         return body
 
     async def refresh_token(self, *, code: str, redirect_uri: str) -> str:
+        return (await self.grant(code=code, redirect_uri=redirect_uri)).refresh_token
+
+    async def grant(self, *, code: str, redirect_uri: str) -> Grant:
         body = await self._token(
             grant_type="authorization_code", code=code, redirect_uri=redirect_uri
         )
@@ -316,9 +331,10 @@ class Ads:
             raise GoogleAdsApiError(
                 "Google didn't give lasting access. Continue with Google again."
             )
-        if SCOPE not in str(body.get("scope") or SCOPE).split():
+        allowed = str(body.get("scope") or SCOPE).split()
+        if SCOPE not in allowed:
             raise GoogleAdsApiError("Allow Sales XRay to see your Google Ads, then try again.")
-        return token
+        return Grant(token, sends=SEND_SCOPE in allowed)
 
     async def access_token(self, refresh_token: str) -> str:
         body = await self._token(grant_type="refresh_token", refresh_token=refresh_token)
@@ -347,6 +363,10 @@ class Ads:
             payload = {}
         if response.status_code >= 400:
             text = response.text
+            if "SERVICE_DISABLED" in text:
+                raise GoogleAdsApiError(
+                    "The Google Ads API is switched off in Sales XRay's Google project."
+                )
             if "DEVELOPER_TOKEN_NOT_APPROVED" in text or "DEVELOPER_TOKEN_PROHIBITED" in text:
                 raise GoogleAdsApiError(
                     "Google hasn't approved Sales XRay's Google Ads access for live accounts yet."

@@ -98,7 +98,7 @@ def platform_in(html: str) -> str | None:
     return None
 
 
-def _without_comments(html: str) -> str:
+def without_comments(html: str) -> str:
     """Plain searches, never a pattern: a page made to be slow to read costs nothing extra."""
     kept: list[str] = []
     at = 0
@@ -126,7 +126,7 @@ def _metas(html: str) -> list[dict[str, str]]:
     return found
 
 
-def _allows(policy: str, directives: tuple[str, ...], origin: str) -> bool:
+def allows(policy: str, directives: tuple[str, ...], origin: str) -> bool:
     """Whether one content policy lets the page use ``origin`` for the first directive it has."""
     rules: dict[str, list[str]] = {}
     for part in policy.split(";"):
@@ -148,13 +148,9 @@ def _allows(policy: str, directives: tuple[str, ...], origin: str) -> bool:
     return False
 
 
-def read(page: Page, *, host: str, key: str | None, script_url: str) -> SiteCheck:
-    """What the page says about the line."""
-    html = _without_comments(page.html)
-    keys = set(_KEY.findall(html))
-    script = urlsplit(script_url)
-    origin = f"{script.scheme}://{script.netloc}"
-    policies = [
+def policies_of(page: Page, html: str) -> list[str]:
+    """Every content policy of the page: the ones sent with it and the ones written in it."""
+    return [
         *page.policies,
         *(
             tag.get("content", "")
@@ -162,11 +158,20 @@ def read(page: Page, *, host: str, key: str | None, script_url: str) -> SiteChec
             if tag.get("http-equiv", "").lower() == "content-security-policy"
         ),
     ]
+
+
+def read(page: Page, *, host: str, key: str | None, script_url: str) -> SiteCheck:
+    """What the page says about the line."""
+    html = without_comments(page.html)
+    keys = set(_KEY.findall(html))
+    script = urlsplit(script_url)
+    origin = f"{script.scheme}://{script.netloc}"
+    policies = policies_of(page, html)
     state: State
     if key is not None and key in keys:
         open_ = all(
-            _allows(policy, ("script-src-elem", "script-src", "default-src"), origin)
-            and _allows(policy, ("connect-src", "default-src"), origin)
+            allows(policy, ("script-src-elem", "script-src", "default-src"), origin)
+            and allows(policy, ("connect-src", "default-src"), origin)
             for policy in policies
         )
         state = "found" if open_ else "blocked"
@@ -312,4 +317,14 @@ async def check(
     return await asyncio.to_thread(read, page, host=host, key=key, script_url=script_url)
 
 
-__all__ = ["Page", "SiteCheck", "check", "open_page", "platform_in", "read"]
+__all__ = [
+    "Page",
+    "SiteCheck",
+    "allows",
+    "check",
+    "open_page",
+    "platform_in",
+    "policies_of",
+    "read",
+    "without_comments",
+]

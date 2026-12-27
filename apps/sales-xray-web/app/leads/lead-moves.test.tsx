@@ -13,6 +13,7 @@ import {
   type Moves,
 } from "./lead-moves";
 import type { Desk, LeadPage, LeadRow } from "./leads-client";
+import { RELEASE } from "../shell/release";
 import { LEADS_CACHE_SLOT } from "./list-cache-slot";
 // What the device keeps follows moves once the list cache is loaded.
 import "./list-cache";
@@ -132,6 +133,7 @@ it("noting a move tells the lists, patches what the device keeps, and a workspac
     LEADS_CACHE_SLOT,
     JSON.stringify({
       identity: JSON.stringify(["person", "session", "workspace"]),
+      release: RELEASE,
       entries: {
         [question("new")]: {
           at: 1,

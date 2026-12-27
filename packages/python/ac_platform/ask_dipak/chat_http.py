@@ -97,7 +97,8 @@ def public(row: Conversation, *, messages: bool = True) -> dict[str, Any]:
         visible_messages = rendered(row.messages)
         result["pending"] = bool(visible_messages and "_pending" in visible_messages[-1])
         result["messages"] = [
-            {k: v for k, v in message.items() if k != "_pending"} for message in visible_messages
+            {k: v for k, v in message.items() if not k.startswith("_")}
+            for message in visible_messages
         ]
     return result
 

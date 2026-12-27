@@ -11,7 +11,13 @@ import pytest
 
 from ac_platform.call_data import provider as text_models
 from ac_platform.call_data import settings as model_menu
-from ac_platform.lead_desk.ai_replies import admin_settings, companies, registry, service
+from ac_platform.lead_desk.ai_replies import (
+    admin_settings,
+    companies,
+    from_calls,
+    registry,
+    service,
+)
 
 PACKAGE = Path(registry.__file__).parent
 
@@ -161,3 +167,14 @@ def test_the_privacy_page_names_every_company_a_chat_may_go_to() -> None:
     }
     for company in companies.ON_THE_PRIVACY_PAGE:
         assert makers[company] in section, company
+
+
+def test_the_privacy_page_says_what_the_ai_remembers_and_who_gets_facts_from_calls() -> None:
+    page = Path(__file__).parents[3] / "apps/sales-xray-web/app/policy-content.tsx"
+    text = page.read_text(encoding="utf-8")
+    section = text.split('title: "AI replies to messages"')[1].split("title:")[0]
+    assert "keeps short notes of what a person wrote in these chats" in section
+    assert "Google also gets a few short facts" in section
+    assert "Anthropic never gets them" in section
+    assert not from_calls.may_read("anthropic")
+    assert from_calls.may_read("gemini")

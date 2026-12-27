@@ -8,7 +8,10 @@
  *   shows what was there before, not grey boxes. The next start of the app
  *   draws it too, from this device (kept-data.ts), and reads again behind it.
  * - Home says "today": a number belongs to the India day it was read on, and
- *   an earlier day's is no answer.
+ *   an earlier day's is no answer. Only what is not about today (the month's
+ *   money, what is open, the team: CARRIES) opens a new day with its last
+ *   answer, and Home says from when that is until the new ones are in
+ *   (useHomeBefore).
  * - After 8 s with a read still missing or failed, one calm corner card says
  *   so with Retry, which reads everything again; it goes once all is in.
  * - A workspace switch forgets every answer (workspace-change.ts).
@@ -29,8 +32,8 @@ import { indiaToday } from "./home-day";
 
 type Health = "pending" | "ok" | "failed";
 
-/** An answer and the India day it was asked on. */
-type Answer = { day: string; value: unknown };
+/** An answer, the India day it was asked on, and when it came. */
+type Answer = { day: string; value: unknown; at?: number };
 
 const kept = new Map<string, Answer>();
 /** Whose they are, once the app knows, and those that came before it did. */
@@ -126,6 +129,7 @@ function toDevice(key: string) {
   const keep = () =>
     keepData<Answer>(who, name, {
       day: answer.day,
+      at: answer.at,
       value: forDevice(answer.value),
     });
   if (answer.value !== null) return keep();
@@ -151,27 +155,92 @@ function openedFor(who: string | null) {
 const ofToday = (answer: Answer | null | undefined): Answer | null =>
   answer?.day === indiaToday() ? answer : null;
 
+/** Not about today: money won and waiting, open leads, the team. */
+const CARRIES = /^(?:revenue|money|counts|team):/;
+/** The month's own: last month's is never drawn as this month's. */
+const OF_MONTH = /^revenue:/;
+
+/** An earlier day's answer that may stand until today's is here. */
+const carried = (
+  key: string,
+  answer: Answer | null | undefined,
+): Answer | null =>
+  answer &&
+  answer.value !== null &&
+  typeof answer.at === "number" &&
+  CARRIES.test(key) &&
+  (!OF_MONTH.test(key) || answer.day?.slice(0, 7) === indiaToday().slice(0, 7))
+    ? answer
+    : null;
+
+/** When each earlier day's answer on screen came. */
+const before = new Map<symbol, number>();
+
+/** From when the oldest of what Home shows is, or null once all is today's. */
+export function useHomeBefore(): number | null {
+  return useSyncExternalStore(
+    subscribe,
+    () => (before.size ? Math.min(...before.values()) : null),
+    () => null,
+  );
+}
+
 /** What Home showed last today, for this person here alone: from this visit,
  *  else from this device, a moment after the app starts. */
-function useLast(key: string): Answer | null {
+function useLast(key: string, carries = true): Answer | null {
+  const { visit, device } = useAnswers(key);
+  const today = ofToday(visit) ?? ofToday(device);
+  const earlier =
+    today || !carries ? null : (carried(key, visit) ?? carried(key, device));
+  const at = earlier?.at ?? null;
+  useEffect(() => {
+    if (at === null) return;
+    const mark = Symbol(key);
+    before.set(mark, at);
+    emit();
+    return () => {
+      before.delete(mark);
+      emit();
+    };
+  }, [at, key]);
+  return today ?? earlier;
+}
+
+/** The last answer whatever its day, for what a day doesn't change (who they
+ *  are here, the stages): never to be shown as a number of today. */
+export function useHomeAnyDay<T>(key: string): T | null {
+  const { visit, device } = useAnswers(key);
+  return ((visit ?? device)?.value as T | undefined) ?? null;
+}
+
+function useAnswers(key: string) {
   const who = identityOf(useWorkspaceAccess()?.context);
   useEffect(() => openedFor(who), [who]);
   const device = useKept<Answer>(who, deviceName(key));
   const visit = owner === null || owner === who ? kept.get(key) : null;
-  return ofToday(visit) ?? ofToday(device);
+  return { visit, device };
 }
 
 /** The answer a block that reads on its own showed last in this workspace,
  *  kept with Home's other reads and forgotten with them on a switch: a return
  *  to Home draws it at once, at its size, and its read only refreshes it (QA
  *  robot 27a7dd88, 9 Nov 2026). */
-export function useHomeKept<T>(key: string): T | null {
-  return (useLast(key)?.value as T | undefined) ?? null;
+export function useHomeKept<T>(key: string, carries = true): T | null {
+  return (useLast(key, carries)?.value as T | undefined) ?? null;
+}
+
+/** The same, with when it came. */
+export function useHomeKeptSince<T>(
+  key: string,
+): { value: T; at: number } | null {
+  const last = useLast(key);
+  if (!last || last.value === null || last.value === undefined) return null;
+  return { value: last.value as T, at: last.at ?? 0 };
 }
 
 /** `day`: the India day it was asked on, when the answer came later. */
 export function keepHome<T>(key: string, value: T, day = indiaToday()) {
-  kept.set(key, { day, value });
+  kept.set(key, { day, value, at: Date.now() });
   toDevice(key);
 }
 
@@ -245,13 +314,22 @@ type Got = { key: string; answer: Answer | null; failed: boolean };
 export function useHomeRead<T>(
   key: string,
   read: (signal: AbortSignal) => Promise<T>,
-): { value: T | null; failed: boolean } {
+  /** False: an earlier day's answer never stands here (a screen without
+   *  Home's "Yesterday, 6:40 pm"). */
+  carries = true,
+): {
+  value: T | null;
+  failed: boolean;
+  /** From when `value` is, once its new read failed. */
+  before: number | null;
+  answered: boolean;
+} {
   const tick = useSyncExternalStore(
     subscribe,
     () => round,
     () => 0,
   );
-  const last = useLast(key);
+  const last = useLast(key, carries);
   // A page left open past midnight in India reads the new day's number.
   const today = indiaToday();
   const [got, setGot] = useState<Got>({ key, answer: null, failed: false });
@@ -296,6 +374,9 @@ export function useHomeRead<T>(
   return {
     value: (answer?.value as T | undefined) ?? null,
     failed: mine?.failed ?? false,
+    before: mine?.failed && answer?.value != null ? (answer.at ?? null) : null,
+    // This visit asked and was answered: the value is not the last visit's.
+    answered: Boolean(mine && (mine.answer || mine.failed)),
   };
 }
 

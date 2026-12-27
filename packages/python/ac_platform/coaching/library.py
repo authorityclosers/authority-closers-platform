@@ -5,6 +5,7 @@ projection does not renew a claim, write progress, charge credits or call AI.
 """
 
 from collections.abc import Mapping
+from datetime import datetime, timedelta
 from typing import Any, Literal
 from uuid import UUID
 
@@ -207,6 +208,72 @@ class CoachingLibrary:
         view = await self._learner(actor, rep_person_id, rows, organisation=True)
         name = await member_name(self.database, person_id=rep_person_id)
         return view.model_copy(update={"person_id": rep_person_id, "person_name": name})
+
+    async def finished_reports(
+        self, actor: ActorContext, *, window: timedelta, person_id: UUID | None = None
+    ) -> list[tuple[UUID, str, datetime, Mapping[str, Any]]]:
+        """The finished reports of this window, newest first: (call, its name, when, report).
+
+        Your own by default. ``person_id`` is a teammate's, for a current owner or admin
+        only, through the same access as opening that report. Read only: nothing is written,
+        renewed or sent to an AI, and a report that may not be shown now is left out.
+        """
+        now = await self.ownership.sessions._admit()
+        await self.ownership.sessions._owner(None, actor, now, shared_identity_locks=True)
+        organisation = person_id is not None and person_id != actor.person_id
+        if organisation and not await self.ownership.organisation_call_reader(actor):
+            raise ConversationDenied("Only owners and admins open a teammate's calls.")
+        has_report, state = _report_columns()
+        from ac_platform.conversation_intelligence.acquisition_models import (
+            ConversationAcquisitionUsage as Usage,
+        )
+        from ac_platform.conversation_intelligence.acquisition_models import (
+            ConversationVisitorClaim as Claim,
+        )
+
+        query = _account_library_query(actor, now, every_owner=organisation)
+        if organisation:
+            query = query.where(func.coalesce(Usage.person_id, Claim.person_id) == person_id)
+        rows = (
+            await self.database.execute(
+                query.where(Usage.created_at >= now - window)
+                .add_columns(has_report, state)
+                .order_by(Usage.created_at.desc(), Usage.submission_id.desc())
+                .limit(HISTORY_LIMIT)
+            )
+        ).all()
+        ready = [usage for usage, done, _ in rows if done]
+        if not ready:
+            return []
+        reports = AcquisitionReports(self.ownership)
+        names = await self._display_names([usage.submission_id for usage in ready])
+        allowed = await reports.readable_recordings(
+            [usage.submission_id for usage in ready],
+            actor=actor,
+            shared_identity_locks=True,
+            allow_organisation_read=organisation,
+        )
+        out: list[tuple[UUID, str, datetime, Mapping[str, Any]]] = []
+        for usage in ready:
+            found = allowed.get(usage.submission_id)
+            if found is None:
+                continue
+            scope, recording = found
+            try:
+                envelope = await reports.render_report(
+                    recording,
+                    submission_id=usage.submission_id,
+                    access=ReportAccess.ACCOUNT if scope.claimed_account else ReportAccess.GUEST,
+                    actor=actor if scope.claimed_account else None,
+                    previous_context=False,
+                )
+                content = envelope["report"]["content"]
+            except (ConversationError, ValueError, KeyError):
+                continue
+            if isinstance(content, Mapping):
+                name = names.get(usage.submission_id) or call_name(envelope, usage.created_at)
+                out.append((usage.submission_id, name, usage.created_at, content))
+        return out
 
     async def _learner(
         self,

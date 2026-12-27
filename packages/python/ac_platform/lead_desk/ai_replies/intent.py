@@ -974,6 +974,11 @@ def money(text: str) -> list[str]:
     return named + _IN_WORDS.findall(" ".join(plain(text).split()))
 
 
+def amounts(text: str) -> set[str]:
+    """Every figure as one plain number: "1.5 cr" and "1,50,00,000" are the same."""
+    return {value for value, _ in _found(text)}
+
+
 def unknown_amounts(text: str, known: str) -> list[str]:
     """The amounts, and any number from a thousand up, that ``known`` doesn't state."""
     there, stated = {value for value, _ in _found(known)}, _stated(known)

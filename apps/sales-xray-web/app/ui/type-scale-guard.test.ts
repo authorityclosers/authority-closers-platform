@@ -24,6 +24,9 @@ const KIT = join(process.cwd(), "../../packages/typescript/ui/src");
 const ALLOWED = new Set([
   // Dipak's 2 Nov 2026 target for the Today tiles: a 24 px number (orchestrator, 3 Nov 2026).
   "app/dashboard/seller-home.module.css | font-size: 24px",
+  // Money to collect's payment screen, held out to the customer: the amount over the QR is
+  // read from across a table (the plan's drawing of 26 Dec 2026), and never cut.
+  "app/leads/money/qr-screen.module.css | font-size: min(calc(var(--sx-text-3xl) * 2), var(--fit))",
   // The page header and footer a printed Report carries.
   "app/report-modes.module.css | font: 8pt sans-serif",
   // A phone bar's page name: its step, capped to fit its room on one line by its length

@@ -27,7 +27,14 @@ type Page = Window & {
 const page = window as unknown as Page;
 type Added = Parameters<Document["addEventListener"]>;
 let added: Added[] = [];
-let leads: { eid?: string }[] = [];
+const routes = {
+  pushState: window.history.pushState,
+  replaceState: window.history.replaceState,
+};
+type News = { s: string; id?: string; l?: number };
+let leads: { eid?: string; px?: News; cs?: string }[] = [];
+/** What the line said about the Meta pixel on its own, apart from a lead. */
+let news: News[] = [];
 
 function clean() {
   for (const name of [
@@ -46,6 +53,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   localStorage.clear();
   leads = [];
+  news = [];
   // A visitor's browser, not the test's own (which says it is driven); nothing is fetched.
   vi.spyOn(navigator, "webdriver", "get").mockReturnValue(false);
   (
@@ -67,6 +75,8 @@ afterEach(() => {
   for (const [type, listener, options] of added)
     document.removeEventListener(type, listener, options);
   added = [];
+  // A page has one copy of the line; the last test's must not go on listening here.
+  Object.assign(window.history, routes);
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -83,7 +93,9 @@ async function open(
     "fetch",
     vi.fn(async (url: string, init: RequestInit) => {
       const lead = url.endsWith("/lead");
-      if (lead) leads.push(JSON.parse(String(init.body)));
+      const body = JSON.parse(String(init.body));
+      if (lead) leads.push(body);
+      else if (body.px) news.push(body.px);
       return new Response(
         JSON.stringify(
           lead ? { received: true } : { ok: true, site, ...(tags && { tags }) },
@@ -344,6 +356,117 @@ it("one event per lead also where the browser keeps nothing", async () => {
   expect(events()).toHaveLength(3);
 });
 
+it("says whether the company's pixel really started, a few times a day at most", async () => {
+  await open(ALL);
+  await vi.advanceTimersByTimeAsync(5000);
+  // Meta's own file never ran here: a blocker does the same.
+  expect(news).toEqual([{ s: "blocked" }]);
+  Object.assign(page.fbq!, { callMethod: () => undefined });
+  await submit();
+  expect(leads[0].px).toEqual({ s: "ours" });
+  window.history.pushState(null, "", "/thanks");
+  await vi.advanceTimersByTimeAsync(6000);
+  const said = news.length;
+  window.history.pushState(null, "", "/again");
+  await vi.advanceTimersByTimeAsync(6000);
+  expect(news).toHaveLength(said);
+});
+
+it("names the page's own pixel, so two can be told apart", async () => {
+  page.fbq = Object.assign(vi.fn(), {
+    queue: [],
+    callMethod: () => undefined,
+    getState: () => ({ pixels: [{ id: "999888777666555" }] }),
+  }) as unknown as Page["fbq"];
+  await open(undefined);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(news).toEqual([{ s: "own", id: "999888777666555" }]);
+});
+
+it("tells whether the page's own pixel counts leads, or only visits", async () => {
+  let seen: (names: string[]) => void = () => undefined;
+  vi.stubGlobal(
+    "PerformanceObserver",
+    class {
+      constructor(hear: (list: unknown) => void) {
+        seen = (names) =>
+          hear({ getEntries: () => names.map((name) => ({ name })) });
+      }
+      observe() {}
+    },
+  );
+  page.fbq = Object.assign(vi.fn(), {
+    queue: [],
+    callMethod: () => undefined,
+    getState: () => ({ pixels: [{ id: "999888777666555" }] }),
+  }) as unknown as Page["fbq"];
+  await open(undefined);
+  seen(["https://www.facebook.com/tr/?id=999888777666555&ev=PageView&dl=x"]);
+  await vi.advanceTimersByTimeAsync(5000);
+  await submit();
+  expect(leads[0].px).toEqual({ s: "own", id: "999888777666555" });
+  seen(["https://www.facebook.com/tr/?id=999888777666555&ev=Lead&dl=x"]);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(news.at(-1)).toEqual({ s: "own", id: "999888777666555", l: 1 });
+});
+
+it("hears the page's own pixel tell of a lead at once, before the page is left", async () => {
+  const call = vi.fn();
+  page.fbq = Object.assign(vi.fn(), {
+    queue: [],
+    callMethod: call,
+    getState: () => ({ pixels: [{ id: "999888777666555" }] }),
+  }) as unknown as Page["fbq"];
+  await open(undefined);
+  const pixel = page.fbq as unknown as {
+    callMethod: (...args: unknown[]) => void;
+  };
+  pixel.callMethod("track", "PageView");
+  pixel.callMethod("trackSingle", "999888777666555", "ViewContent");
+  expect(news).toEqual([]);
+  pixel.callMethod("track", "Lead", { value: 1 });
+  expect(news).toEqual([{ s: "own", id: "999888777666555", l: 1 }]);
+  // The page's own calls go on as they were, and the same news isn't said twice.
+  pixel.callMethod("trackSingle", "999888777666555", "Lead");
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(call.mock.calls.map((args) => args[0])).toEqual([
+    "track",
+    "trackSingle",
+    "track",
+    "trackSingle",
+  ]);
+  expect(call.mock.calls[2]).toEqual(["track", "Lead", { value: 1 }]);
+  expect(news).toHaveLength(1);
+});
+
+it("says nothing about a pixel where there is none", async () => {
+  await open(undefined);
+  await vi.advanceTimersByTimeAsync(5000);
+  await submit();
+  expect(news).toEqual([]);
+  expect(leads[0]).not.toHaveProperty("px");
+  expect(leads[0]).not.toHaveProperty("cs");
+});
+
+it("carries the visitor's no with the lead, so no ad platform is told", async () => {
+  page.dataLayer = [
+    ["consent", "default", { ad_storage: "denied", ad_user_data: "denied" }],
+  ];
+  await open(ALL);
+  await submit();
+  expect(leads[0].cs).toBe("no");
+  page.dataLayer.push([
+    "consent",
+    "update",
+    { ad_storage: "granted", ad_user_data: "granted" },
+  ]);
+  (document.querySelector("[name=phone]") as HTMLInputElement).value =
+    "98765 00042";
+  await vi.advanceTimersByTimeAsync(20_000);
+  await submit();
+  expect(leads[1]).not.toHaveProperty("cs");
+});
+
 it("stays small", () => {
-  expect(gzipSync(SOURCE).length).toBeLessThan(10_000);
+  expect(gzipSync(SOURCE).length).toBeLessThan(13_000);
 });

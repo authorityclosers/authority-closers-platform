@@ -5222,6 +5222,7 @@
    ],
    "ui": "Home › Monthly revenue bar",
    "session_routes": [
+    "GET /v1/lead-desk/home/now",
     "GET /v1/lead-desk/revenue",
     "GET /v1/lead-desk/revenue/breakdown"
    ],
@@ -16171,6 +16172,7 @@
     "POST /v1/lead-desk/websites",
     "POST /v1/lead-desk/websites/{site_id}/status",
     "PUT /v1/lead-desk/websites/{site_id}/tags",
+    "POST /v1/lead-desk/websites/{site_id}/tags/look",
     "POST /v1/lead-desk/websites/check",
     "DELETE /v1/lead-desk/websites/{site_id}",
     "POST /v1/lead-desk/websites/key",

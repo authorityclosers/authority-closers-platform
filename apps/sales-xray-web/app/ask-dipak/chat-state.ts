@@ -24,6 +24,8 @@ export type ChatMessage = Readonly<{
   other?: string;
   label?: string;
   saved?: boolean;
+  /** A made-up buyer's line in a role play. */
+  practice?: boolean;
 }>;
 export type Conversation = Readonly<{
   id: string;
@@ -176,6 +178,10 @@ async function readAnswerStream(
     reader.releaseLock();
   }
 }
+
+/** What the list of chats is kept under on this device (shell/ahead-steps.ts
+ *  reads it before Ask Dipak is opened). */
+export const LAST_CHATS = "ask:chats";
 
 export async function chatRequest<T>(
   path = "",

@@ -72,13 +72,13 @@ def test_sealed_secrets_open_only_for_their_account_and_kind() -> None:
         api.unseal(cfg().token_key, None, customer_id="111", what="token")
 
 
-def test_consent_asks_only_for_google_ads_with_lasting_access() -> None:
+def test_consent_asks_only_for_google_ads_and_sending_with_lasting_access() -> None:
     url = api.consent_url(
         cfg(), redirect_uri="https://x.test/v1/lead-desk/google/callback", state="s"
     )
     query = parse_qs(urlsplit(url).query)
     assert url.startswith(api.AUTH)
-    assert query["scope"] == [api.SCOPE]
+    assert query["scope"] == [f"{api.SCOPE} {api.SEND_SCOPE}"]
     assert query["access_type"] == ["offline"] and query["prompt"] == ["consent"]
     assert query["client_id"] == [ENV["AC_GOOGLE_ADS_CLIENT_ID"]]
 
@@ -106,6 +106,17 @@ def test_the_code_becomes_a_refresh_token_and_a_lost_grant_says_connect_again() 
     assert asyncio.run(client.refresh_token(code="c", redirect_uri="https://x.test/cb")) == "r1"
     with pytest.raises(api.GoogleAdsApiError, match="Continue with Google again"):
         asyncio.run(client.access_token("r1"))
+
+
+def test_a_sign_in_says_whether_stages_may_go_back() -> None:
+    def signed(scope: str) -> api.Grant:
+        client = ads(
+            lambda request: httpx.Response(200, json={"refresh_token": "r1", "scope": scope})
+        )
+        return asyncio.run(client.grant(code="c", redirect_uri="https://x.test/cb"))
+
+    assert signed(f"{api.SCOPE} {api.SEND_SCOPE}").sends is True
+    assert signed(api.SCOPE).sends is False  # the second box was left empty
 
 
 def test_without_lasting_access_the_sign_in_is_refused() -> None:

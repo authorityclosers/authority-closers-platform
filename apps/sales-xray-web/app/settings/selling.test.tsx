@@ -7,6 +7,7 @@ import {
   WorkspaceAccessContext,
   type WorkspaceAccessValue,
 } from "../workspace-access";
+import { RowsOnDesk } from "./phone-rows";
 import { SellingSettings } from "./selling";
 
 vi.mock("../leads/leads-client", () => ({ readMe: vi.fn() }));
@@ -42,7 +43,11 @@ async function render(manager: boolean) {
   document.body.append(host);
   root = createRoot(host);
   await act(async () => {
-    root?.render(<SellingSettings />);
+    root?.render(
+      <RowsOnDesk>
+        <SellingSettings />
+      </RowsOnDesk>,
+    );
   });
 }
 
@@ -57,30 +62,29 @@ it("tells an owner where seller limits are set, with the way there", async () =>
   // Phone personas ph1-37 (1 Nov 2026): "Leads → Team" doesn't exist.
   expect(host.textContent).not.toContain("Leads → Team");
   // A green row by the name of the page it opens, not a breadcrumb link (v1.96).
-  expect(host.textContent).toContain("Who gets new leads");
   expect(host.textContent).not.toContain("Leads setup → Lead rules");
   const link = host.querySelector<HTMLAnchorElement>(
     'a[href="/settings/lead-rules"]',
   );
-  expect(link?.textContent).toBe("Open");
+  expect(link?.textContent).toBe("Who gets new leads");
 });
 
 it("tells a seller their owner or admin sets them, with no path they can't open", async () => {
   await render(false);
   expect(host.textContent).toContain(
-    "how many open leads you hold are set by your owner or admin.",
+    "Your areas and lead limitYour owner or admin sets these",
   );
   expect(host.querySelector('a[href^="/organisation"]')).toBeNull();
 });
 
-it("opens the one setup panel from Phone setup's Set up, from the top", async () => {
+it("opens the one setup panel from Phone setup's row, from the top", async () => {
   await render(false);
   const asked: unknown[] = [];
   const listen = (event: Event) =>
     asked.push((event as CustomEvent<unknown>).detail);
   window.addEventListener("sx-permissions-open", listen);
-  const button = [...host.querySelectorAll("button")].find(
-    (item) => item.textContent === "Set up",
+  const button = [...host.querySelectorAll("button")].find((item) =>
+    item.textContent?.startsWith("Phone setup"),
   );
   await act(async () => button?.click());
   window.removeEventListener("sx-permissions-open", listen);

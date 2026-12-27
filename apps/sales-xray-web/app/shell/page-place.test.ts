@@ -37,6 +37,7 @@ it("names the pages under Leads, one step above each", () => {
       "/leads/shelf",
       "/leads/summary",
       "/leads/alerts",
+      "/leads/money",
       "/prospects",
       "/outreach",
     ].map((path) => {
@@ -48,6 +49,7 @@ it("names the pages under Leads, one step above each", () => {
     ["Archived", "/leads"],
     ["Today’s summary", "/leads"],
     ["Alerts", "/leads"],
+    ["Money to collect", "/leads"],
     ["Prospects", "/leads"],
     ["Outreach", "/leads"],
   ]);
@@ -68,6 +70,14 @@ it("takes the closest address: a page under another goes up to that one", () => 
   expect(pagePlaceOf("/reports/leakage")).toMatchObject({
     title: "Revenue leakage",
     up: "/reports",
+  });
+  expect(pagePlaceOf("/reports/campaigns")).toMatchObject({
+    title: "Campaigns",
+    up: "/reports",
+  });
+  expect(pagePlaceOf("/reports/campaigns/tracking")).toMatchObject({
+    title: "Is tracking working?",
+    up: "/reports/campaigns",
   });
   // A name that only starts the same is another place.
   expect(pagePlaceOf("/reports-old")).toBeNull();

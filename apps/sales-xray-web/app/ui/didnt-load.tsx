@@ -36,11 +36,14 @@ export function useLoadDeadline(
 export function DidntLoad({
   what,
   note = "What's already on screen is safe.",
+  busy = false,
   onRetry,
 }: {
   /** What didn't load, as the card's title says it: "Your plan". */
   what: string;
   note?: string;
+  /** It is being read again: the card stays until that has answered. */
+  busy?: boolean;
   onRetry?: () => void;
 }) {
   return (
@@ -57,9 +60,11 @@ export function DidntLoad({
           data-sx-feature="ui_didnt_load_try_again"
           type="button"
           className={styles.retry}
+          disabled={busy}
           onClick={onRetry}
         >
-          <RefreshCw size={15} aria-hidden="true" /> Try again
+          <RefreshCw size={15} aria-hidden="true" />{" "}
+          {busy ? "Trying again" : "Try again"}
         </button>
       ) : null}
     </section>

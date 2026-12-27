@@ -433,7 +433,7 @@ META_CARDS: tuple[str, ...] = ("meta_leads",)
 # The last Meta return this workspace finished (state nonce and result): a replay of it
 # is answered, not swapped again.
 CALLBACK_DONE = "meta_callback_done"
-GOOGLE_CARDS: tuple[str, ...] = ("google_ads", google_files.CARD)
+GOOGLE_CARDS: tuple[str, ...] = ("google_ads", google_files.CARD, "campaigns")
 
 
 def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
@@ -686,19 +686,29 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
             return False
 
     def hand_off(
-        provider: app_return.Provider, key: bytes, request: Request, *, hub_sources: bool = False
+        provider: app_return.Provider,
+        key: bytes,
+        request: Request,
+        *,
+        hub_sources: bool = False,
+        card: str | None = None,
     ) -> Response:
         """The provider came back in the phone's browser: hand the result to the app."""
         params = request.query_params
         if params.get("error"):
-            return app_return.return_page(provider, result="cancelled", hub_sources=hub_sources)
+            return app_return.return_page(
+                provider, result="cancelled", hub_sources=hub_sources, card=card
+            )
         code, state = params.get("code", ""), params.get("state", "")
         if not code:
-            return app_return.return_page(provider, result="failed", hub_sources=hub_sources)
+            return app_return.return_page(
+                provider, result="failed", hub_sources=hub_sources, card=card
+            )
         return app_return.return_page(
             provider,
             handoff=app_return.seal(key, provider=provider, code=code[:2048], state=state),
             hub_sources=hub_sources,
+            card=card,
         )
 
     def handed_off(
@@ -1762,6 +1772,9 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
                 accounts=[account_view(source) for source in await google_sources(desk)],
             )
 
+    # The Campaigns page's own start: no return address to pass, so the phone app's
+    # hand-off (which adds its own query) starts it as the browser does.
+    @router.get("/google/connect-campaigns", response_model=None)
     @router.get("/google/connect", response_model=None)
     async def google_connect(
         request: Request,
@@ -1773,7 +1786,11 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
     ) -> Response:
         cfg = google_config()
         challenge = app_challenge(app_challenge_value)
-        settings_card = back_card(return_to, card, GOOGLE_CARDS)
+        settings_card = (
+            "campaigns"
+            if request.url.path.endswith("/connect-campaigns")
+            else back_card(return_to, card, GOOGLE_CARDS)
+        )
         async with desk_for(request, response) as desk:
             desk._require_manager()
             state = gads.make_state(
@@ -1791,9 +1808,9 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
     async def google_callback(request: Request, response: Response) -> Response:
         cfg = google_config()
         state = request.query_params.get("state", "")
-        if from_app(lambda: gads.peek_state(cfg, state)):
-            return hand_off("google", cfg.token_key, request)
         card = returning(lambda: gads.peek_state(cfg, state), GOOGLE_CARDS)
+        if from_app(lambda: gads.peek_state(cfg, state)):
+            return hand_off("google", cfg.token_key, request, card=card)
         back = f"{app_url(request)}/leads?tab=sources"
 
         def done(outcome: str) -> Response:
@@ -2047,7 +2064,8 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
         """Swap Google's code and keep each Ads account it can see (off until turned on)."""
         ads = gads.Ads(cfg)
         try:
-            refresh = await ads.refresh_token(code=code, redirect_uri=redirect_uri)
+            grant = await ads.grant(code=code, redirect_uri=redirect_uri)
+            refresh = grant.refresh_token
             accounts = await ads.accounts(await ads.access_token(refresh))
         except gads.GoogleAdsApiError as error:
             log.warning("google ads connect failed: %s", error)
@@ -2064,6 +2082,7 @@ def install_connectors_http(application: FastAPI, ctx: RouteContext) -> None:
                 "account_name": account.name,
                 "login_customer_id": account.login_customer_id,
                 "test": account.test,
+                "sends": grant.sends,
                 "token": gads.seal(
                     cfg.token_key, refresh, customer_id=account.customer_id, what="token"
                 ),

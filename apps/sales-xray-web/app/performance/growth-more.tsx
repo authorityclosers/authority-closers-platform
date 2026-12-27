@@ -1,8 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
-
-import { shiftDay } from "../dashboard/home-day";
+import { indiaToday, shiftDay } from "../dashboard/home-day";
 import { FigureCard, share, type More } from "../dashboard/metric-pager";
 import { OutcomeTiles, TILE_SETS } from "../dashboard/outcome-tiles";
 import { leadsHref } from "../dashboard/seller-home";
@@ -12,6 +10,8 @@ import {
   type Period as TilesPeriod,
 } from "../leads/leads-client";
 import { isPastMonth, monthName, movedHref } from "./growth-months";
+import { isPerformance } from "./is-performance";
+import { PartBefore, useKeptRead } from "./kept-read";
 import type { Effort } from "./performance-client";
 import styles from "./growth-more.module.css";
 
@@ -105,48 +105,28 @@ export function GrowthOutcomes({
   /** The phone's look. */
   waves?: boolean;
 }) {
-  const [read, setRead] = useState<{
-    key: string;
-    value: Performance | null;
-    failed: boolean;
-  } | null>(null);
-  const key = of ?? String(days);
-  useEffect(() => {
-    const controller = new AbortController();
-    readPerformance(days, controller.signal, of).then(
-      (value) => setRead({ key, value, failed: false }),
-      (reason: unknown) => {
-        if (reason instanceof DOMException && reason.name === "AbortError")
-          return;
-        // Numbers already shown stay when reading them again fails.
-        setRead((now) =>
-          now?.key === key && now.value
-            ? now
-            : { key, value: null, failed: true },
-        );
-      },
-    );
-    return () => controller.abort();
-  }, [days, of, key]);
-  // One day has no shape of its own: its tiles stand on the last 7 days.
-  const [week, setWeek] = useState<Performance | null>(null);
+  const read = useKeptRead<Performance>(
+    `growth:sales:${of ?? days}:${indiaToday()}`,
+    isPerformance,
+    (signal) => readPerformance(days, signal, of),
+  );
+  const { value } = read;
+  // One day has no shape of its own: its tiles stand on the last 7 days. Not
+  // on older ones once those didn't come.
   const oneDay = waves && days === 1;
-  useEffect(() => {
-    if (!oneDay) return;
-    const controller = new AbortController();
-    readPerformance(7, controller.signal).then(setWeek, () => undefined);
-    return () => controller.abort();
-  }, [oneDay]);
-  const current = read?.key === key ? read : null;
-  const value = current?.value;
+  const week = useKeptRead<Performance>(
+    oneDay ? "results:performance" : null,
+    isPerformance,
+    (signal) => readPerformance(7, signal),
+  );
   const span = value?.start ? { from: value.start, to: value.end } : null;
   return (
     <section className={styles.block} aria-labelledby="outcomes-title">
       <h2 id="outcomes-title">How sales are going</h2>
       <OutcomeTiles
         period={days}
-        performance={current?.value ?? null}
-        failed={current?.failed ?? false}
+        performance={value}
+        failed={read.failed && !read.busy && value === null}
         tiles={TILE_SETS.outcomes}
         layout={waves ? "waves" : "grid"}
         words={of ? monthWords(of) : undefined}
@@ -164,8 +144,13 @@ export function GrowthOutcomes({
               }
             : undefined
         }
-        shape={oneDay ? (week?.daily ?? []) : undefined}
+        shape={
+          oneDay
+            ? ((week.before === null ? week.value : null)?.daily ?? [])
+            : undefined
+        }
       />
+      <PartBefore read={read} />
     </section>
   );
 }

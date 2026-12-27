@@ -234,6 +234,18 @@ it("shows read failure and a working retry, then the on-leave banner", async () 
   expect(host.textContent).toContain("Annual leave");
 });
 
+it("says your leave and its reason on one line of the Settings row", async () => {
+  vi.mocked(readMyAvailability).mockResolvedValue({
+    ...available,
+    state: "scheduled",
+    starts_on: "2026-12-05",
+    ends_on: "2026-12-07",
+    reason: "Family wedding",
+  });
+  await act(async () => root.render(<MyLeave row />));
+  expect(host.textContent).toBe("LeaveFrom 5 Dec to 7 Dec · Family wedding");
+});
+
 it("keeps a teammate read-only and shows future dates without calling them away today", async () => {
   const value = {
     ...available,

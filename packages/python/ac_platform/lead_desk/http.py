@@ -47,6 +47,7 @@ from ac_platform.lead_desk import (
     due_soon,
     duplicate_queue,
     finder,
+    home_now,
     leave,
     list_tools,
     load,
@@ -1178,6 +1179,13 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         no_query(request, frozenset({"days"}))
         async with desk_for(request, response) as lead_desk:
             return await revenue_engine.breakdown(lead_desk, days)
+
+    @router.get("/home/now", response_model=home_now.HomeNow, response_model_by_alias=True)
+    async def read_home_now(request: Request, response: Response) -> home_now.HomeNow:
+        """What the company has right now, for the picture the team's Home opens on."""
+        no_query(request)
+        async with in_time(REPORT_SECONDS), desk_for(request, response) as lead_desk:
+            return await home_now.home_now(lead_desk)
 
     # ----- revenue leakage (owner, 22 Dec 2026) -----------------------------------------
 

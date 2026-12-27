@@ -8,10 +8,11 @@ import type { ComponentType, ReactNode } from "react";
 import type { Color, PerspectiveCamera, Scene, WebGLRenderer } from "three";
 
 import type { LeadRow } from "../leads/leads-client";
+import type { HomeNow } from "./hero-now";
 import type { FloorSide } from "./home-side";
 import type { Money } from "./money-math";
 
-export type HeroKey = "month" | "closest" | "late";
+export type HeroKey = "month" | "closest" | "late" | "week" | "fresh" | "path";
 
 /** The month against its target (revenue-client.ts, team). Whole rupees. */
 export type HeroMonth = {
@@ -60,12 +61,16 @@ export type HeroData = {
   money: Money | null;
   /** The amounts are the workspace's own, not our guess. */
   moneyKnown: boolean;
-  /** Interested and Follow-up leads, test leads out, as the server sends
-   *  them. hero-closest.ts ranks them. */
+  /** New, Interested and Follow-up leads, test leads out, as the server sends
+   *  them. hero-closest-rule.ts and hero-fresh.tsx choose from them. */
   near: readonly LeadRow[];
   late: HeroLate | null;
   /** Today's calls, tried and picked up; null: not read. */
   calls: { tried: number; connected: number } | null;
+  /** All the leads nobody has called yet, however many of them are in `near`. */
+  waiting: number;
+  /** What the company has at all; null: not read (an older server). */
+  company: HomeNow | null;
 };
 
 /** What a picture's buttons ask for. The deck does it and counts it. */

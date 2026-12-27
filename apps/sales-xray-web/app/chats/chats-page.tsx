@@ -22,7 +22,7 @@ import {
 import { AcquisitionShell } from "../acquisition-shell";
 import { requestWorkspace } from "../call-ownership";
 import { displayName } from "../display-name";
-import { hashWords, lastHash, tidyHash } from "../last-hash";
+import { hashWords, isLeftOver, lastHash, tidyHash } from "../last-hash";
 import { readLead } from "../leads/leads-client";
 import { notify, dismissNotice } from "../notice-center";
 import { SignedOutWelcome } from "../shell/signed-out-welcome";
@@ -53,7 +53,6 @@ import {
   ChatListSkeleton,
   ChatsFrame,
   ChatsSkeleton,
-  PickHint,
   useManagesChats,
 } from "./chats-skeleton";
 import { ThreadList } from "./thread-list";
@@ -63,7 +62,10 @@ import {
   NO_INBOX_FILTER,
   type InboxFilter,
 } from "./inbox-phone";
-import { LeadPanel, LeadSheetDialog } from "./lead-panel";
+import { useDeskKeys, type DeskPlaces } from "../ui/desk-keys";
+import { DeskNext } from "./desk-next";
+import { DeskWho } from "./desk-who";
+import { LeadSheetDialog } from "./lead-panel";
 import { readPanelChoice, savePanelChoice, useMedia } from "./media";
 import { NewChat } from "./new-chat";
 import { noteChats } from "./none-yet";
@@ -75,12 +77,25 @@ const CLOCK_EVERY_MS = 30 * 1000;
 /* ---------- The open chat, after "#" ---------- */
 
 const readHash = () => lastHash(window.location.hash);
+/** Every change of the address: the router's own steps on this page (Chats
+ *  pressed again in the menu) raise no "hashchange". */
 const onHash = (change: () => void) => {
+  const steps = (window as { navigation?: EventTarget }).navigation;
   window.addEventListener("hashchange", change);
-  return () => window.removeEventListener("hashchange", change);
+  steps?.addEventListener("currententrychange", change);
+  return () => {
+    window.removeEventListener("hashchange", change);
+    steps?.removeEventListener("currententrychange", change);
+  };
 };
 
 type Opened = Pick<ChatThread, "key" | "channel" | "leadId" | "accountId">;
+
+/** Where "/" and R go. */
+const KEYS: DeskPlaces = {
+  search: '[data-sx-feature="chats_filter_search"]',
+  write: 'section[aria-label^="Chat"] textarea',
+};
 
 /** The hash holds a lead address or the WhatsApp number and opaque contact key. */
 export function openedFromHash(hash: string): Opened | null {
@@ -149,6 +164,17 @@ function closeChat() {
  * page before. Once per arrival; a refresh finds it done.
  */
 function putListUnder() {
+  // A plain link to Chats: the chats, not the one this page was loaded with.
+  if (isLeftOver(!!window.history.state?.sxChatOverList)) {
+    pushedHash = null;
+    window.history.replaceState(
+      window.history.state,
+      "",
+      window.location.pathname + window.location.search,
+    );
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    return;
+  }
   const hash = tidyHash();
   const { pathname, search } = window.location;
   if (!openedFromHash(hash)) return;
@@ -217,11 +243,16 @@ export function ChatsRoute() {
   const mine = useOutgoing();
   // One shared reader: every 15 s while this screen is open and in view,
   // paused while hidden, again on coming back and right after a send.
-  const { list, error } = useChats({ live: authenticated, screen: true });
+  const { list, error, version } = useChats({
+    live: authenticated,
+    screen: true,
+  });
   const [now, setNow] = useState(() => new Date());
   // The lead beside the chat: open by default on wide screens, then as the
   // person last left it; on phones a sheet, opened on demand per chat.
   const narrow = useMedia("(max-width: 899.98px)");
+  // "/" to search, R to write, Esc a step out (J, K and Enter: the list's own).
+  useDeskKeys(opened ? closeChat : null, KEYS, !narrow);
   const wide = useMedia("(min-width: 1200px)");
   const [panelChoice, setPanelChoice] = useState<boolean | null>(
     readPanelChoice,
@@ -361,7 +392,8 @@ export function ChatsRoute() {
               ? ""
               : undefined,
         unnamed: openThread?.unnamed ?? (!!unlisted && isNumber(unlisted)),
-        unread: openThread?.unread,
+        // As the list counts them now: the last visit's count was read since.
+        unread: version ? openThread?.unread : undefined,
         lastId: openThread?.lastId,
         lastAt: openThread?.lastAt,
         place: openThread?.place,
@@ -400,14 +432,15 @@ export function ChatsRoute() {
       authenticated
       active="chats"
       mobileFit
-      immersive={narrow || !!opened}
+      immersive
       pageName={waiting ? `Chats (${waiting})` : "Chats"}
     >
       <ChatsFrame
         open={!!opened}
+        none={ready && !threads.length}
         panel={
           panelShown && leadId ? (
-            <LeadPanel
+            <DeskWho
               key={leadId}
               leadId={leadId}
               onClose={() => {
@@ -481,9 +514,13 @@ export function ChatsRoute() {
                   rememberSeen(personId, openThread, at, accountId);
               }}
             />
-          ) : (
-            <PickHint />
-          )
+          ) : ready && !narrow && threads.length ? (
+            <DeskNext
+              threads={phoneInbox.shown}
+              now={now}
+              onOpen={(thread) => openChat(thread, false)}
+            />
+          ) : null
         }
       />
       <NewChat

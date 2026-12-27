@@ -18,7 +18,7 @@ from typing import Any, Final
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ac_platform.lead_desk.ai_replies import brain, gate, notices, rules
+from ac_platform.lead_desk.ai_replies import brain, gate, memory_store, notices, rules
 from ac_platform.lead_desk.models import Lead, LeadAiReply, LeadWhatsAppMessage
 from ac_platform.lead_desk.whatsapp import counts
 
@@ -103,6 +103,7 @@ async def heard(
         if same(before, message.body):
             return
         await _mark(db, lead, message, before, now=now)
+    await memory_store.tidy(db, lead)
     await _take_back(db, lead, rows, now=now)
 
 

@@ -513,6 +513,25 @@ async def came_with(desk: LeadDesk, named: Mapping[str, Lead]) -> dict[str, UUID
     return {number: lead_id for number, lead_id in found.items() if lead_id is not None}
 
 
+async def sale_from(desk: LeadDesk, kept: Lead) -> UUID:
+    """The lead whose sale this lead's Won is: its own, or that of a lead merged into it, which
+    has it back after an unmerge."""
+    merges = await _merges_into(desk, {kept.id})
+    found, at = kept.id, kept.stage_at
+    while row := next(
+        (
+            one
+            for one in merges.get(found, ())
+            if one.moved["gone_stage"][0] == "won"
+            and one.moved["kept_stage"][0] != "won"
+            and (at is None or at <= one.created_at)  # else moved there itself since
+        ),
+        None,
+    ):
+        found = row.merged_lead_id
+    return found
+
+
 async def live(db: AsyncSession, lead: Lead) -> Lead:
     """Where a message from this person goes: the lead itself, or the one it was merged into."""
     seen = {lead.id}
@@ -1153,6 +1172,15 @@ async def _next_calls_back(
         await _give_next_call(desk, kept, {"at": None, "note": None, "task": True})
 
 
+async def _money_parts(desk: LeadDesk, leads: Sequence[Lead], command_id: UUID) -> None:
+    """Each lead's day to pay goes on as its own (money/book.py)."""
+    from ac_platform.lead_desk.money.book import Book
+
+    was = desk.revives, desk.made_too
+    await Book(desk).parted(leads, command_id)
+    desk.revives, desk.made_too = was
+
+
 async def unmerge(desk: LeadDesk, merge_id: UUID, command: UndoMerge) -> MergeView:
     """Put a merge back within 30 days: every moved row returns, with the calls made since with
     the merged lead's number, and what the merge changed on the kept lead is undone where
@@ -1338,6 +1366,8 @@ async def unmerge(desk: LeadDesk, merge_id: UUID, command: UndoMerge) -> MergeVi
         )
     )
     await desk.db.flush()
+    if any("_money" in lead.payload for lead in (kept, gone)):
+        await _money_parts(desk, (kept, gone), command.command_id)
     await append_audit_event(
         desk.db,
         tenant_id=desk.tenant_id,

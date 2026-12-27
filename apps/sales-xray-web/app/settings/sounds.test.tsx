@@ -61,6 +61,7 @@ vi.mock("../sounds/prefs", async (original) => ({
 }));
 
 import { SX_EVENTS } from "../sounds/library";
+import { RowsOnDesk } from "./phone-rows";
 import { MySounds, TeamSounds } from "./sounds";
 
 (
@@ -106,10 +107,18 @@ const button = (name: string) =>
 
 it("lists every moment in one card, the library's order, the team's or mine", async () => {
   mocks.view = view();
-  await act(async () => root.render(<MySounds />));
-  const list = host.querySelector('ul[aria-label="Your sounds"]')!;
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <MySounds />
+      </RowsOnDesk>,
+    ),
+  );
+  const list = host.querySelector('[aria-label="Your sounds"]')!;
   expect(
-    [...list.querySelectorAll("strong")].map((name) => name.textContent),
+    [...list.querySelectorAll("small")].map(
+      (sound) => sound.parentElement!.firstChild!.textContent,
+    ),
   ).toEqual([
     "Incoming call",
     "New lead",
@@ -120,13 +129,11 @@ it("lists every moment in one card, the library's order, the team's or mine", as
   ]);
   expect(host.textContent).toContain("Warm V2 · Ringtone");
   expect(host.textContent).toContain("Warm V1 · Success");
-  // One word for it on a computer and on a phone.
+  // One word where it is yours; nothing where it is the team's.
   expect(host.textContent).toContain("Yours");
-  expect(host.textContent).toContain("Team default");
-  // The phone note is a card with a heading, not small print (sx-redesign).
-  expect(
-    host.querySelector('aside[aria-label="Sound not what you picked?"]'),
-  ).not.toBeNull();
+  expect(host.textContent).not.toContain("Team default");
+  // Why a phone may play another sound is a row of its own.
+  expect(host.textContent).toContain("Hear a different sound?");
   // Every row is a 44 px tap that opens its picker, with a telemetry name.
   const rows = host.querySelectorAll('button[data-sx-feature="sound_open"]');
   expect(rows).toHaveLength(6);
@@ -134,7 +141,13 @@ it("lists every moment in one card, the library's order, the team's or mine", as
 
 it("picks from the sheet: hear it, pick it, Done saves mine and says when it plays", async () => {
   mocks.view = view();
-  await act(async () => root.render(<MySounds />));
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <MySounds />
+      </RowsOnDesk>,
+    ),
+  );
   const lead = [
     ...host.querySelectorAll<HTMLButtonElement>(
       'button[data-sx-feature="sound_open"]',
@@ -169,7 +182,13 @@ it("picks from the sheet: hear it, pick it, Done saves mine and says when it pla
 
 it("goes back to the team's sound, and locks the rows when sellers can't pick", async () => {
   mocks.view = view();
-  await act(async () => root.render(<MySounds />));
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <MySounds />
+      </RowsOnDesk>,
+    ),
+  );
   const report = [
     ...host.querySelectorAll<HTMLButtonElement>(
       'button[data-sx-feature="sound_open"]',
@@ -181,26 +200,43 @@ it("goes back to the team's sound, and locks the rows when sellers can't pick", 
   await act(async () => root.unmount());
   root = createRoot(host);
   mocks.view = view({ sellers_pick: false });
-  await act(async () => root.render(<MySounds />));
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <MySounds />
+      </RowsOnDesk>,
+    ),
+  );
   expect(
     host.querySelectorAll('button[data-sx-feature="sound_open"]'),
   ).toHaveLength(0);
-  expect(host.textContent).toContain("set by your owner");
+  expect(host.textContent).toContain("Your owner sets these");
 });
 
 it("lets the owner set the team's sound per moment, who may pick their own, and reset", async () => {
   const given = view({ manager: true });
   mocks.view = given;
-  await act(async () => root.render(<TeamSounds />));
-  // One status line that follows the switch, in the top card (sx-redesign).
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <TeamSounds />
+      </RowsOnDesk>,
+    ),
+  );
+  // One status line that follows the switch.
   expect(
     host.querySelector('section[aria-label="Who picks"]')?.textContent,
-  ).toContain(
-    "On: 1 person picked sounds of their own. The rest hear the sounds below.",
-  );
+  ).toContain("1 person has");
+  const rows = [
+    ...host.querySelectorAll<HTMLButtonElement>(
+      '[aria-label="Sounds for everyone"] button[aria-expanded]',
+    ),
+  ];
+  expect(rows).toHaveLength(6);
+  await act(async () => rows[0]!.click());
   expect(
     host.querySelectorAll('[data-sx-feature="team_sound_pick"]'),
-  ).toHaveLength(6);
+  ).toHaveLength(1);
   await act(async () => button("Play Warm V2 · Ringtone")?.click());
   expect(mocks.played).toEqual(["warm-v2.ringtone"]);
   await act(async () =>
@@ -231,7 +267,13 @@ it("lets the owner set the team's sound per moment, who may pick their own, and 
 it("says so when the team's sounds can't be saved, and stays on the page", async () => {
   mocks.view = view({ manager: true });
   mocks.refuse = new Error("offline");
-  await act(async () => root.render(<TeamSounds />));
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <TeamSounds />
+      </RowsOnDesk>,
+    ),
+  );
   await act(async () =>
     host.querySelector<HTMLButtonElement>('button[role="switch"]')?.click(),
   );
@@ -246,15 +288,15 @@ it("says so when the team's sounds can't be saved, and stays on the page", async
 });
 
 it("says what the switch does now, and shows short one-line names", async () => {
-  const { teamStatus } = await import("./sounds");
-  expect(teamStatus({ sellers_pick: false, own_picks: 3 })).toBe(
-    "Off: everyone hears the sounds below.",
+  mocks.view = view({ manager: true, sellers_pick: false, own_picks: 3 });
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <TeamSounds />
+      </RowsOnDesk>,
+    ),
   );
-  expect(teamStatus({ sellers_pick: true, own_picks: 0 })).toBe(
-    "On: No one has picked their own yet. The rest hear the sounds below.",
-  );
-  mocks.view = view({ manager: true });
-  await act(async () => root.render(<TeamSounds />));
+  expect(host.textContent).toContain("Everyone hears the sounds below");
   expect(host.textContent).toContain("New lead");
   expect(host.textContent).not.toContain("given to me");
 });
@@ -264,7 +306,13 @@ it.each([
   ["The team’s sounds", TeamSounds],
 ])("offers Try again when %s can't be read", async (what, Page) => {
   mocks.view = new Error("offline");
-  await act(async () => root.render(<Page />));
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <Page />
+      </RowsOnDesk>,
+    ),
+  );
   const card = host.querySelector("[data-didnt-load]")!;
   expect(card.textContent).toContain(`${what} didn't load`);
   mocks.view = view({ manager: true });
@@ -275,7 +323,13 @@ it.each([
 
 it("sends a seller to their own sounds from the team's page", async () => {
   mocks.view = view();
-  await act(async () => root.render(<TeamSounds />));
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <TeamSounds />
+      </RowsOnDesk>,
+    ),
+  );
   expect(host.textContent).toContain(
     "Your owner or an admin sets the team’s sounds.",
   );

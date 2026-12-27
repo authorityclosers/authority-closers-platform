@@ -14,6 +14,8 @@ vi.mock("next/link", () => ({
   ),
 }));
 
+import { setKeptStoreForTests } from "../../shell/kept-data";
+import { WorkspaceAccessContext } from "../../workspace-access";
 import { takeHandedLead } from "../lead-handoff";
 import { AlertsView } from "./alerts-page";
 import { SummaryView, talk } from "../summary/summary-page";
@@ -216,4 +218,87 @@ it("gives every seller the same figures, and says when a seller has none yet", a
   expect(rows[1].querySelector("a")).toBeNull();
   expect(rows[0].textContent).not.toContain("Nothing yet");
   expect(rows[1].textContent).toContain("Nothing yet");
+});
+
+it("keeps the last list when it can't be read again, says from when, and reads it again on a tap", async () => {
+  setKeptStoreForTests({
+    all: async () => [],
+    put: async () => undefined,
+    drop: async () => undefined,
+    clear: async () => undefined,
+  });
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-21T18:40:00+05:30"));
+  const list = (name: string) => ({
+    kind: "missed_call",
+    title: "Missed calls",
+    items: [
+      {
+        lead_id: "lead-1",
+        person_id: null,
+        name,
+        seller: null,
+        since: "2026-12-21T10:30:00Z",
+      },
+    ],
+    more: 0,
+  });
+  const show = async () => {
+    await act(async () =>
+      root.render(
+        <WorkspaceAccessContext.Provider
+          value={{
+            status: "ready",
+            authenticated: true,
+            context: {
+              personId: "asha",
+              sessionId: "s1",
+              tenantId: "demo-homes",
+            },
+            retry: () => undefined,
+          }}
+        >
+          <AlertsView initialKind="missed_call" />
+        </WorkspaceAccessContext.Provider>,
+      ),
+    );
+    await act(async () => Promise.resolve());
+  };
+  const again = () =>
+    [...host.querySelectorAll("button")].find((item) =>
+      item.textContent?.includes("Try again"),
+    );
+  try {
+    vi.stubGlobal("fetch", answer(list("meera fictional")));
+    await show();
+    expect(again()).toBeUndefined();
+    await act(async () => root.render(null));
+    vi.setSystemTime(new Date("2026-12-22T09:00:00+05:30"));
+    vi.stubGlobal("fetch", answer({}, 500));
+    await show();
+    expect(host.textContent).toContain("Meera Fictional");
+    expect(host.textContent).toContain("The new list didn't load");
+    expect(host.textContent).toContain(
+      "What you see is from yesterday, 6:40\u00a0pm.",
+    );
+    // It fails again: the same words, the same rows.
+    await act(async () => again()!.click());
+    await act(async () => Promise.resolve());
+    expect(host.textContent).toContain("Meera Fictional");
+    expect(host.textContent).toContain("from yesterday, 6:40\u00a0pm.");
+    vi.stubGlobal("fetch", answer(list("karan example")));
+    await act(async () => again()!.click());
+    await act(async () => Promise.resolve());
+    expect(host.textContent).toContain("Karan Example");
+    expect(host.textContent).not.toContain("didn't load");
+    // No longer theirs to see: the rows go, with no line about before.
+    await act(async () => root.render(null));
+    vi.stubGlobal("fetch", answer({}, 403));
+    await show();
+    expect(host.textContent).not.toContain("Karan Example");
+    expect(host.textContent).not.toContain("What you see is from");
+  } finally {
+    setKeptStoreForTests(null);
+    vi.useRealTimers();
+  }
 });

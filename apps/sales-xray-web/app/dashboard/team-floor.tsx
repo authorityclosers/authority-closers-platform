@@ -85,7 +85,7 @@ import { useDesktopUi } from "../shell/calm/desktop-ui";
 import { OlderNotice } from "../shell/calm/older/older-notice";
 import { shortCount } from "../performance/short-count";
 import { NeedsNow, clearWords } from "./needs-now";
-import { keepHome, useHomeKept, useHomeRead } from "./home-load";
+import { keepHome, useHomeBefore, useHomeKept, useHomeRead } from "./home-load";
 import { dayName, indiaToday, shiftDay, useHomeDay } from "./home-day";
 import { noteHomeQuiet } from "./home-shape";
 import { COUNT_ONLY, LATE_LEADS } from "./overdue";
@@ -100,12 +100,43 @@ const everyHalfMinute = (onChange: () => void) => {
   const timer = window.setInterval(onChange, 30_000);
   return () => window.clearInterval(timer);
 };
+const WEEKDAY = new Intl.DateTimeFormat("en-IN", {
+  weekday: "short",
+  timeZone: "Asia/Kolkata",
+});
 const nowMinute = () => Math.floor(Date.now() / 60_000);
 const noMinute = () => 0;
 
 /** How fresh today's numbers are (critique 01): "just now" for a minute, then
  *  "4 min ago", then the time. It changes when the numbers are read again. */
-function Freshness({ at }: { at: number }) {
+function Freshness({ at }: { at: number | null }) {
+  // What stands here from an earlier day says so, until today's is in.
+  const before = useHomeBefore();
+  if (before !== null)
+    return (
+      <span className={styles.updated} title={`From ${beforeWords(before)}`}>
+        <RefreshCw
+          className={styles.syncGlyph}
+          size={14}
+          strokeWidth={2}
+          aria-hidden="true"
+        />
+        <span className={styles.updatedWord}>Updated </span>
+        {beforeWords(before)}
+      </span>
+    );
+  return at === null ? null : <Updated at={at} />;
+}
+
+/** "Yesterday, 6:40 pm", or "Fri, 6:40 pm" after a weekend. */
+export function beforeWords(at: number): string {
+  const day = indiaToday(new Date(at));
+  const name =
+    day === shiftDay(indiaToday(), -1) ? "Yesterday" : WEEKDAY.format(at);
+  return `${name}, ${CLOCK.format(at)}`;
+}
+
+function Updated({ at }: { at: number }) {
   const minute = useSyncExternalStore(everyHalfMinute, nowMinute, noMinute);
   const ago = minute ? minute - Math.floor(at / 60_000) : null;
   const words =
@@ -2987,7 +3018,7 @@ function FloorBody({
                 right edge before the numbers arrive too. */}
               {calm ? (
                 <span className={styles.calmFresh}>
-                  {at && !chosenDay ? <Freshness at={at} /> : null}
+                  {chosenDay ? null : <Freshness at={at || null} />}
                 </span>
               ) : null}
             </div>
@@ -3021,7 +3052,7 @@ function FloorBody({
                   label="The team's numbers"
                   // Its place is there from the start, so the two names beside it
                   // never step aside for it.
-                  aside={chosenDay ? null : at ? <Freshness at={at} /> : <></>}
+                  aside={chosenDay ? null : <Freshness at={at || null} />}
                   panels={[
                     {
                       key: "today",

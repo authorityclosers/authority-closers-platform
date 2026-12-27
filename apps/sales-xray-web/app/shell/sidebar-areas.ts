@@ -6,6 +6,7 @@ import {
   GraduationCap,
   LayoutGrid,
   LineChart,
+  Megaphone,
   MessageCircleQuestion,
   MessagesSquare,
   TrendingUp,
@@ -14,6 +15,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { CAMPAIGNS_HREF } from "../campaigns/campaigns-href";
 import { LEAKAGE_HREF, LeakyPipe } from "../leakage/leaky-pipe";
 import { HUB_PATH, HUB_TABS, hubHref } from "../organisation/hub-tabs";
 import { SETUP_TABS } from "../organisation/setup-tabs";
@@ -215,6 +217,17 @@ export function sidebarAreas({
             },
           ]
         : []),
+      // What the company pays for its ads: those who manage its leads.
+      ...(organisation && manages
+        ? [
+            {
+              key: "campaigns",
+              label: "Campaigns",
+              href: CAMPAIGNS_HREF,
+              icon: Megaphone,
+            },
+          ]
+        : []),
       // Two of the phone's five tabs had no row here (22 Dec 2026): Growth
       // lit nothing and Ask Dipak lit Coaching.
       { key: "growth", label: "Growth", href: "/growth", icon: TrendingUp },
@@ -274,8 +287,8 @@ export function areaFor(
 }
 
 /** The place whose row a page lights in the panel: a person's page belongs to
- *  Team, not to the group's first row; Revenue leakage has a row of its own
- *  under Results. */
+ *  Team, not to the group's first row; Revenue leakage and Campaigns have rows
+ *  of their own under Results. */
 export const rowPlaceFor = (
   place: string | undefined,
   pathname: string | null | undefined,
@@ -285,7 +298,9 @@ export const rowPlaceFor = (
     ? "team"
     : pathname && `${pathname}/`.startsWith(`${LEAKAGE_HREF}/`)
       ? "leakage"
-      : place;
+      : pathname && `${pathname}/`.startsWith(`${CAMPAIGNS_HREF}/`)
+        ? "campaigns"
+        : place;
 
 /** Whether a page's row is lit: Reports sits on Home's place in the shell;
  *  the hub's sections light by the ?tab= the hub shows (`tab`). */
@@ -297,7 +312,7 @@ export function pageHere(
 ): boolean {
   if (hub)
     return place === "organisation" && (hub.tab ?? "overview") === hub.section;
-  if (place === "leakage") return key === "leakage";
+  if (place === "leakage" || place === "campaigns") return key === place;
   if (key === "reports") return reports;
   return place === key && !reports;
 }

@@ -13,12 +13,21 @@ export function OnOff({
   on,
   onChange,
   disabled = false,
+  busy = false,
+  describedBy,
+  managed = false,
   feature,
 }: {
   label: string;
   on: boolean;
   onChange: (on: boolean) => void;
   disabled?: boolean;
+  /** The last tap is being saved. */
+  busy?: boolean;
+  /** The id of the words that say what it does now. */
+  describedBy?: string;
+  /** The page counts its changes itself. */
+  managed?: boolean;
   /** data-sx-feature for the product's usage count. */
   feature?: string;
 }) {
@@ -28,9 +37,12 @@ export function OnOff({
       role="switch"
       aria-checked={on}
       aria-label={label}
+      aria-busy={busy || undefined}
+      aria-describedby={describedBy}
       className={styles.switch}
       disabled={disabled}
       data-sx-feature={feature}
+      data-sx-kind={managed ? "managed" : undefined}
       onClick={() => onChange(!on)}
     >
       <span data-lit={on ? undefined : ""}>Off</span>

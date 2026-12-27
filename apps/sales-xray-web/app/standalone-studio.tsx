@@ -48,13 +48,12 @@ import type { InitialSession } from "./server-reads";
 import { ConnectionNotice, retryDelay } from "./connection-notice";
 import {
   LAST_ACCESS_KEY,
-  forgetAccess,
   keptAccess,
   openingAccess,
   openingAnswered,
   rememberAccess,
 } from "./last-access";
-import { forgetKept } from "./shell/kept-data";
+import { forgetPerson } from "./shell/forget-device";
 import {
   WorkspaceAccessProvider,
   type WorkspaceAccessValue,
@@ -325,12 +324,21 @@ async function readWorkspaceChoices(
 
 const noChanges = () => () => {};
 
-/** The same person, in the same session and workspace. */
+/** Their role in the workspace they are in, where the directory said it. */
+const roleIn = (choices: WorkspaceChoices): string | undefined =>
+  choices.salesXrayWorkspaces?.find(
+    (item) => item.tenant_id === choices.selected_tenant_id,
+  )?.role ?? undefined;
+
+/** The same person, in the same session and workspace, with the same role. */
 function sameAccess(a: WorkspaceChoices, b: WorkspaceChoices): boolean {
   return (
     a.person_id === b.person_id &&
     a.session_id === b.session_id &&
-    a.selected_tenant_id === b.selected_tenant_id
+    a.selected_tenant_id === b.selected_tenant_id &&
+    // Not said by one of them: nothing to compare (their answers are kept
+    // apart all the same, identityOf).
+    (roleIn(a) ?? roleIn(b)) === (roleIn(b) ?? roleIn(a))
   );
 }
 
@@ -530,6 +538,9 @@ function StandaloneStudioView({
     const seeded = seededChoices(initialSession);
     return seeded ? { kind: "ready", choices: seeded } : { kind: "loading" };
   });
+  // Whether the server has said in this start who is here: chats, notes, call
+  // reports and the team show nothing kept before that (last-answer.ts).
+  const [confirmed, setConfirmed] = useState(checked.kind === "ready");
   // The app opens on what this device last confirmed, and the check below
   // runs behind it: what each screen kept shows at once, not after a round
   // trip (the server's own page can't know it, so it shows after hydrating).
@@ -601,8 +612,7 @@ function StandaloneStudioView({
           : (openingAccess<WorkspaceChoices>() ?? onScreen.current);
         openingAnswered();
         if (read === null) {
-          forgetAccess();
-          void forgetKept();
+          void forgetPerson();
           // Signed out, yet the app opened on what it kept: every screen
           // starts again without it.
           if (opened) setFrameRound((round) => round + 1);
@@ -631,13 +641,15 @@ function StandaloneStudioView({
           announceWorkspaceChange("arrived");
           setFrameRound((round) => round + 1);
         }
+        setConfirmed(true);
         if (choices.selected_tenant_id !== null) {
           if (!embedded) rememberAccess(choices);
           setView({ kind: "ready", choices });
           return;
         }
-        // No workspace chosen: the next start waits for the check.
-        forgetAccess();
+        // No workspace chosen: the next start waits for the check, and what
+        // was kept for the last one is no longer theirs.
+        void forgetPerson();
         setView(
           choices.workspaces.length
             ? { kind: "chooser", choices }
@@ -652,7 +664,7 @@ function StandaloneStudioView({
           setFailures((count) => count + 1);
           // A definite no is never covered by a kept frame.
           if (problem instanceof WorkspaceRefused) {
-            forgetAccess();
+            void forgetPerson();
             setView({ kind: "unavailable", message: GENERIC_LOAD_ERROR });
             return;
           }
@@ -799,6 +811,7 @@ function StandaloneStudioView({
       if (!now?.selected_tenant_id) return;
       if (now.person_id !== person) {
         openingAnswered();
+        setConfirmed(false);
         setView({ kind: "loading" });
         setFrameRound((round) => round + 1);
         setAttempt((value) => value + 1);
@@ -975,6 +988,7 @@ function StandaloneStudioView({
           ? false
           : null,
     retry,
+    confirmed,
     ...(view.kind === "ready" ? { switched } : {}),
     workspaces: accountChoices?.salesXrayWorkspaces,
     ...(review.readOnly === false && !review.fixtureRequested
@@ -986,6 +1000,7 @@ function StandaloneStudioView({
             personId: view.choices.person_id,
             sessionId: view.choices.session_id,
             tenantId: view.choices.selected_tenant_id,
+            role: roleIn(view.choices),
           }
         : null,
   };

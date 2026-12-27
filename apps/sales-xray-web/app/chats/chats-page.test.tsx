@@ -4,7 +4,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { WorkspaceAccessValue } from "../workspace-access";
 import { ChatsRoute } from "./chats-page";
-import { lookBack, resetChatsStore } from "./chats-store";
+import { KEPT_CHATS, lookBack, resetChatsStore } from "./chats-store";
+import { identityOf } from "../calls-cache";
+import { keepAnswer, keptNow, setKeptStoreForTests } from "../shell/kept-data";
+import type { ChatList } from "./chats-client";
+import { loadedWith } from "../last-hash";
 import { resetOutbox } from "./outbox";
 
 vi.mock("next/navigation", () => ({
@@ -41,6 +45,10 @@ let calls: { url: string; method: string; body?: Record<string, unknown> }[];
 let messages: Record<string, unknown>[];
 /** What the list counted as new in the first chat. */
 let counted: number | null;
+/** The WhatsApp chats, once it is set up. */
+let whatsapp: Record<string, unknown>[] | null;
+/** The list waits for this. */
+let hold: Promise<void> | null;
 
 const json = (body: unknown, code = 200) =>
   new Response(JSON.stringify(body), {
@@ -67,6 +75,9 @@ const conversation = () => ({
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now });
   resetChatsStore();
+  setKeptStoreForTests(null);
+  whatsapp = null;
+  hold = null;
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   window.history.replaceState(null, "", "/chats");
   mocks.access = {
@@ -129,7 +140,8 @@ beforeEach(() => {
           alertManagers: false,
           targets: [],
         });
-      if (url.endsWith("/social/inbox"))
+      if (url.endsWith("/social/inbox")) {
+        await hold;
         return json([
           {
             leadId: LEAD,
@@ -151,8 +163,11 @@ beforeEach(() => {
             windowOpen: true,
           },
         ]);
+      }
       if (url.endsWith("/whatsapp/inbox"))
-        return json({ detail: "WhatsApp isn't set up." }, 409);
+        return whatsapp
+          ? json(whatsapp)
+          : json({ detail: "WhatsApp isn't set up." }, 409);
       if (url.endsWith(`/leads/${LEAD}/social`) && method === "POST") {
         messages = [
           ...messages,
@@ -526,4 +541,113 @@ it("counts what came after the list was read as new too", async () => {
   await act(async () => root.render(<ChatsRoute />));
   await settle();
   expect(host.textContent).toContain("2 new messages");
+});
+
+const mine = () => identityOf(mocks.access!.context);
+
+it("keeps the list for the next start, without the chats whose address is a whole number", async () => {
+  const number = "910000000000";
+  whatsapp = [
+    {
+      key: `whatsapp:${ACCOUNT}:${number}`,
+      leadId: null,
+      leadName: "",
+      profile: "Partner Example",
+      accountId: ACCOUNT,
+      waId: number,
+      lastText: "See you at the site",
+      lastAt: minutesAgo(2),
+      waiting: false,
+      windowOpen: true,
+    },
+  ];
+  await act(async () => root.render(<ChatsRoute />));
+  await settle();
+  // On screen it is there; in what is kept it is not.
+  expect(host.textContent).toContain("Partner Example");
+  const kept = keptNow<ChatList>(mine(), KEPT_CHATS);
+  expect(kept?.threads.map((thread) => thread.leadName)).toEqual([
+    "Asha Rao",
+    "Ravi Iyer",
+  ]);
+  expect(JSON.stringify(kept)).not.toContain(number);
+});
+
+it("says how many messages are new by the list as it is now, not as it stood last", async () => {
+  await act(async () => root.render(<ChatsRoute />));
+  await settle();
+  const last = keptNow<ChatList>(mine(), KEPT_CHATS)!;
+  await act(async () => root.render(null));
+  resetChatsStore();
+  // Three were new when the list was kept; they were read since.
+  keepAnswer(mine(), KEPT_CHATS, {
+    ...last,
+    threads: last.threads.map((thread) => ({ ...thread, unread: 3 })),
+  });
+  counted = 0;
+  let come = () => {};
+  hold = new Promise((done) => {
+    come = done;
+  });
+  window.history.replaceState(null, "", `/chats#chat=messenger:${LEAD}`);
+  await act(async () => root.render(<ChatsRoute />));
+  await settle();
+  expect(host.textContent).toContain("Is the 2BHK still free?");
+  expect(host.textContent).not.toMatch(/\d new message/);
+  await act(async () => come());
+  await settle();
+  expect(host.textContent).not.toMatch(/\d new message/);
+});
+
+it("shows the chats on a plain link, not the one the page was loaded with", async () => {
+  window.history.replaceState(null, "", `/chats#chat=messenger:${LEAD}`);
+  await act(async () => root.render(<ChatsRoute />));
+  await settle();
+  loadedWith(`#chat=messenger:${LEAD}`);
+  const open = () =>
+    host.querySelector("section[aria-label='Chat with Asha Rao']");
+  expect(open()).not.toBeNull();
+  // Its own entry, as Back brings it: the chat is still there.
+  await act(async () => root.render(null));
+  await act(async () => root.render(<ChatsRoute />));
+  await settle();
+  expect(open()).not.toBeNull();
+  // A link to Chats itself: the router writes the first "#..." behind it.
+  const arrive = async (href: string) => {
+    await act(async () => root.render(null));
+    const link = document.body.appendChild(document.createElement("a"));
+    link.href = href;
+    link.addEventListener("click", (event) => event.preventDefault());
+    link.click();
+    link.remove();
+    window.history.replaceState(null, "", `/chats#chat=messenger:${LEAD}`);
+    await act(async () => root.render(<ChatsRoute />));
+    await settle();
+  };
+  await arrive("/chats");
+  expect(open()).toBeNull();
+  expect(window.location.hash).toBe("");
+  // A lead's page names the very chat the page was loaded with: it opens.
+  await arrive(`/chats#chat=messenger:${LEAD}`);
+  expect(open()).not.toBeNull();
+  // The phone app ends its addresses with a slash: the same plain link.
+  await arrive("/chats/");
+  expect(open()).toBeNull();
+  // An alert presses no link: it opens the chat it names.
+  await act(async () => root.render(null));
+  window.history.replaceState(null, "", `/chats#chat=messenger:${LEAD}`);
+  await act(async () => root.render(<ChatsRoute />));
+  await settle();
+  expect(open()).not.toBeNull();
+  // The same chat asked for by name opens.
+  await act(async () => root.render(null));
+  window.history.replaceState(
+    null,
+    "",
+    `/chats#chat=messenger:${LEAD}#chat=messenger:${LEAD}`,
+  );
+  await act(async () => root.render(<ChatsRoute />));
+  await settle();
+  expect(open()).not.toBeNull();
+  loadedWith("");
 });

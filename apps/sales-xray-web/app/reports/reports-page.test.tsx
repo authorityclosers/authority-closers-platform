@@ -105,8 +105,29 @@ it.each([
     role.here = here;
     await overdue();
     expect(host.querySelector('a[href="/reports/leakage"]') !== null).toBe(has);
+    expect(host.querySelector('a[href="/reports/campaigns"]') !== null).toBe(
+      here === "owner",
+    );
+    expect(asked.some((url) => url.includes("/v1/lead-desk/campaigns"))).toBe(
+      here === "owner",
+    );
     expect(asked.some((url) => url.includes("/v1/lead-desk/leakage"))).toBe(
       has,
     );
   },
 );
+
+it("says that Campaigns didn't load, and reads it again", async () => {
+  role.now = "manager";
+  role.here = "owner";
+  await overdue();
+  const row = host.querySelector('a[href="/reports/campaigns"]')!;
+  expect(row.textContent).toContain("Didn't load");
+  const reads = () =>
+    asked.filter((url) => url.includes("/v1/lead-desk/campaigns")).length;
+  const before = reads();
+  const card = host.querySelector("[data-didnt-load]")!;
+  expect(card.textContent).toContain("Campaigns didn't load");
+  await act(async () => card.querySelector("button")!.click());
+  expect(reads()).toBe(before + 1);
+});

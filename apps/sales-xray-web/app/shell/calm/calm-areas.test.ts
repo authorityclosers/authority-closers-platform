@@ -146,6 +146,7 @@ describe("the side panel's pages", () => {
       "Follow-ups today",
       "Interested",
       "All leads",
+      "Money to collect",
       "Board",
       "Prospects",
       "Notes",
@@ -195,8 +196,16 @@ describe("the side panel's pages", () => {
       "Ask Dipak",
       "All lessons",
       "Pinned skills",
+      "Practice",
       "My learning",
     ]);
+    expect(rows("ask", SELLER)).not.toContain("Team training");
+    expect(rows("ask", MANAGER)).toEqual(
+      expect.arrayContaining(["Practice", "Team training"]),
+    );
+    // An owner sees the team's page; they don't practise here.
+    expect(rows("ask", OWNER)).toContain("Team training");
+    expect(rows("ask", OWNER)).not.toContain("Practice");
   });
 
   it.each([
@@ -206,6 +215,7 @@ describe("the side panel's pages", () => {
       [
         "Results",
         "Revenue leakage",
+        "Campaigns",
         "Growth",
         "Coaching",
         "Insights",
@@ -219,6 +229,7 @@ describe("the side panel's pages", () => {
       [
         "Results",
         "Revenue leakage",
+        "Campaigns",
         "Growth",
         "Coaching",
         "Insights",

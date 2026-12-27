@@ -1,26 +1,104 @@
 "use client";
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useEffect, useState } from "react";
-import { notify } from "../../notice-center";
+import { ChevronLeft, Megaphone } from "lucide-react";
+import { useEffect, useState, type CSSProperties } from "react";
+import { LeadsError } from "../../leads/leads-client";
 import { useBackClose } from "../../ui/back-close";
-import { Skeleton } from "../../ui/kit";
 import { Picker } from "../../ui/picker";
-import { AdPlatforms } from "../../leads/journey/ad-platforms";
+import { AppLogo } from "../../leads/app-card";
+import { Door, Family, Fault, Part, Soft } from "../../settings/family";
 import {
+  readAds,
   readJourney,
   readPipelines,
   readTemplates,
   type JourneyView,
   type PipelinesView,
+  type ProviderView,
   type TemplateView,
 } from "../../leads/journey/journey-client";
 import { StageEditor } from "./stage-editor";
+import { AdPlaces } from "./ad-places";
+import { isLearning, isSending, nameList, placeState } from "./ad-places-model";
+import roadStyles from "./stage-road.module.css";
 import editorStyles from "./stage-editor.module.css";
 import styles from "./setup.module.css";
 
-/** Lead stages (owner + Dipak, 31 Oct 2026): the title, one line, the editor. Every
- *  way here (Leads setup, More → Lead stages, Settings) shows this one screen; `bare`
- *  leaves the title to a page that has its own (lead-stages-screen.tsx). */
+/** The road's own shape while it is on its way: nothing moves when it comes. */
+function RoadGhost() {
+  return (
+    <div role="status" aria-busy="true" aria-label="Loading lead stages">
+      <Family>
+        <div className={roadStyles.ghostSay} />
+        <div
+          className={roadStyles.road}
+          style={{ "--top": 5 } as CSSProperties}
+          data-ghost=""
+        >
+          {[5, 4, 3, 2, 1, 0].map((up) => (
+            <div
+              key={up}
+              className={roadStyles.step}
+              data-foot={up ? undefined : ""}
+              style={{ "--up": up, zIndex: 6 - up } as CSSProperties}
+            >
+              <div className={roadStyles.face} />
+            </div>
+          ))}
+        </div>
+      </Family>
+    </div>
+  );
+}
+
+/** The way to "Where your stages go", saying how it stands. */
+function AdsDoor({
+  providers,
+  onOpen,
+}: {
+  providers: ProviderView[] | null;
+  onOpen: () => void;
+}) {
+  const states = (providers ?? []).map((provider) => ({
+    provider,
+    state: placeState(provider),
+  }));
+  const wrong = states.find(({ state }) => state === "fault");
+  const on = states.filter(({ provider }) => isLearning(provider));
+  const asking = states.find(({ state }) => isSending(state));
+  return (
+    <Part>
+      <Door
+        feature="org_setup_stages_ad_platforms"
+        mark={
+          on.length ? (
+            <AppLogo
+              brands={on.slice(0, 2).map(({ provider }) => provider.brand)}
+              size={40}
+            />
+          ) : undefined
+        }
+        icon={Megaphone}
+        name="Where your stages go"
+        tone={
+          wrong ? "problem" : on.length ? "good" : asking ? "action" : undefined
+        }
+        said={
+          wrong
+            ? `${wrong.provider.name} needs you`
+            : on.length
+              ? `${nameList(on.map(({ provider }) => provider.name))} ${on.length > 1 ? "hear" : "hears"} them`
+              : asking
+                ? `${asking.provider.name} waits for your yes`
+                : "Tell your ads who became a customer"
+        }
+        onClick={onOpen}
+      />
+    </Part>
+  );
+}
+
+/** Lead stages: every way here (Leads setup, More, Settings) shows this one
+ *  screen; `bare` leaves the title to a page that has its own. */
 export function OrganisationStages({ bare = false }: { bare?: boolean }) {
   const [view, setView] = useState<JourneyView | null>(null);
   const [pipes, setPipes] = useState<PipelinesView | null>(null);
@@ -81,13 +159,11 @@ export function OrganisationStages({ bare = false }: { bare?: boolean }) {
       },
       (reason) => {
         if (live) {
-          setError("Stages didn't load.");
-          notify({
-            id: "org-stage",
-            tone: "error",
-            title: "Stages didn't load",
-            message: reason instanceof Error ? reason.message : "Try again.",
-          });
+          setError(
+            reason instanceof LeadsError && reason.status < 500
+              ? reason.message
+              : "Your stages didn't load.",
+          );
         }
       },
     );
@@ -95,6 +171,26 @@ export function OrganisationStages({ bare = false }: { bare?: boolean }) {
       live = false;
     };
   }, [pipeline, attempt]);
+  // What the ad platforms are sent: the first list's stages, for a manager.
+  const [providers, setProviders] = useState<ProviderView[] | null>(null);
+  const canEdit = view?.canEdit === true;
+  const version = view?.version;
+  useEffect(() => {
+    if (!canEdit || ads) return;
+    let live = true;
+    readAds().then(
+      (next) => {
+        if (live)
+          setProviders(
+            next.providers.filter((item) => item.available && item.configured),
+          );
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [canEdit, ads, version]);
   const choosePipeline = (next: string) => {
     setPipeline(next);
     setView(null);
@@ -106,28 +202,27 @@ export function OrganisationStages({ bare = false }: { bare?: boolean }) {
     return (
       <div className={styles.stack}>
         {error ? (
-          <button
-            data-sx-feature="org_setup_stages_try_loading_stages_again"
-            className={styles.button}
-            onClick={() => setAttempt((value) => value + 1)}
-          >
-            Try loading stages again
-          </button>
+          <Family>
+            <Fault
+              act={
+                <Soft
+                  feature="org_setup_stages_try_loading_stages_again"
+                  onClick={() => {
+                    setError(null);
+                    setAttempt((value) => value + 1);
+                  }}
+                >
+                  Try again
+                </Soft>
+              }
+            >
+              {error}
+            </Fault>
+          </Family>
         ) : (
           // A status, as the other loaders are: a label on a plain div has no
-          // role to carry it (QA robot a6cd56b0, 8 Nov 2026, axe
-          // aria-prohibited-attr at 1920).
-          // In the page's own shape, the preview's row and then the list, so
-          // nothing moves when they come.
-          <div
-            role="status"
-            aria-busy="true"
-            aria-label="Loading lead stages"
-            className={editorStyles.editor}
-          >
-            <Skeleton height={48} />
-            <Skeleton height={440} />
-          </div>
+          // role to carry it (axe aria-prohibited-attr, 8 Nov 2026).
+          <RoadGhost />
         )}
       </div>
     );
@@ -144,7 +239,7 @@ export function OrganisationStages({ bare = false }: { bare?: boolean }) {
           <ChevronLeft size={18} aria-hidden="true" />
           Lead stages
         </button>
-        <AdPlatforms version={view.version} />
+        <AdPlaces version={view.version} />
       </div>
     );
   return (
@@ -153,7 +248,6 @@ export function OrganisationStages({ bare = false }: { bare?: boolean }) {
         <header className={styles.head}>
           <div>
             <h2>Lead stages</h2>
-            <p>What your sellers see</p>
           </div>
         </header>
       )}
@@ -178,18 +272,18 @@ export function OrganisationStages({ bare = false }: { bare?: boolean }) {
         view={view}
         pipeline={pipeline}
         templates={templates}
+        ads={
+          pipeline === "main" && providers
+            ? providers.filter((item) => item.on && item.destination)
+            : null
+        }
+        onAds={() => setAds(true)}
         onSaved={setView}
       />
       {pipeline === "main" && view.canEdit ? (
-        <button
-          data-sx-feature="org_setup_stages_ad_platforms"
-          type="button"
-          className={editorStyles.linkRow}
-          onClick={() => setAds(true)}
-        >
-          Ad platforms
-          <ChevronRight size={18} aria-hidden="true" />
-        </button>
+        <Family>
+          <AdsDoor providers={providers} onOpen={() => setAds(true)} />
+        </Family>
       ) : null}
     </div>
   );

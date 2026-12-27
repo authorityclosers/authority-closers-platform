@@ -1247,7 +1247,8 @@
 .chat .header .modeSwitch button {
   min-height: 36px;
   min-width: 0;
-  padding: 0 16px;
+  /* Large text takes its room from here, so New chat stays whole at 360 px. */
+  padding: 0 max(8px, 16px - (1rem - 16px) * 1.4);
   border-radius: var(--sx-radius-pill);
   font-size: var(--sx-text-sm);
   font-weight: 600;
@@ -1407,6 +1408,7 @@
 .chat .error,
 .drawer .error {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin: 0;
@@ -1419,7 +1421,7 @@
   line-height: var(--sx-leading-20);
 }
 .chat .error p {
-  flex: 1;
+  flex: 1 1 160px;
   margin: 0;
 }
 .chat .error button {

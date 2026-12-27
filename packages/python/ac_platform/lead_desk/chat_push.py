@@ -4,8 +4,9 @@
 
 - it needs a person: their phone rings, or, while they are in the app, a line on top of the
   screen they are on; the line goes by itself once the chat is answered.
-- the AI answered: nothing rings. While it still tries, the chat is remembered, so that
-  somebody hears it when no answer comes after all.
+- the AI answers: one quiet word that it does, when a buyer starts to write, and one more when
+  it has set a time with them (the last part below). While it still tries, the chat is
+  remembered, so that somebody hears it when no answer comes after all.
 - they are looking at that very chat: nothing at all.
 
 One notice per chat, which says the newest message, whatever was told before:
@@ -28,6 +29,17 @@ One notice per chat, which says the newest message, whatever was told before:
 - Nothing older than ten minutes rings first, so a deploy or a late pass floods nobody.
 - A lead this message made is told as a new lead.
 
+What the AI does by itself is told once, not again after five minutes nor to a manager later:
+
+- a chat starts with their first message after a day of silence (``brain.SILENCE``). It is told
+  once the AI's first answer to it stands, never for the messages after it;
+- to the same people as above, by the same rules: not while they look at the chat or once they
+  opened it, not on a call, not outside the working hours unless it is urgent, and many at once
+  are one notice, ten minutes apart. Who was given the lead meanwhile hears of a new lead only.
+  It never holds back a chat that needs a person, and says nothing of a chat that needs one by
+  then;
+- each person's own choice for it is ``ai_chats`` (``notify_prefs``).
+
 The push carries ids only, like every lead alert; the app reads the words on the person's own
 session (``/leads/{id}/alert``), so they are true at that moment. What was told is kept in the
 workspace's Lead Desk settings under ``chat_push`` (ids and times only, the row locked, merged,
@@ -41,7 +53,7 @@ from collections import defaultdict
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Any, Final, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -53,7 +65,15 @@ from ac_platform.lead_desk import hours as work_hours
 from ac_platform.lead_desk import notify_prefs
 from ac_platform.lead_desk.chats.models import LeadChatRead
 from ac_platform.lead_desk.contracts import AlertText
-from ac_platform.lead_desk.models import Lead, LeadAiReply, LeadDeskSettings, LeadDevice
+from ac_platform.lead_desk.models import (
+    Lead,
+    LeadAiReply,
+    LeadDeskSettings,
+    LeadDevice,
+    LeadEvent,
+    LeadSocialMessage,
+    LeadWhatsAppMessage,
+)
 from ac_platform.lead_desk.whatsapp import counts
 from ac_platform.tenancy.models import Membership
 
@@ -90,6 +110,15 @@ KEEP: Final = 300
 AT_ONCE: Final = 3
 CROWD: Final = timedelta(minutes=5)
 CROWD_PAUSE: Final = timedelta(minutes=2)
+# What the AI did is told once its answer stood this long: one that could not be delivered, or a
+# next question for a person, comes back within seconds, and then only that is told.
+STANDS: Final = timedelta(seconds=20)
+# After this long it is old news; what waited for the morning is not.
+AI_NEWS_FOR: Final = timedelta(minutes=20)
+# It asks nothing of them, so a stream of it (many answer one round) rings seldom. A time that
+# was set waits no longer than a chat that needs them.
+AI_CROWD: Final = timedelta(minutes=15)
+AI_PAUSE: Final = timedelta(minutes=10)
 SHOWN: Final = 140
 CHANNELS: Final = ("whatsapp", "messenger", "instagram")
 
@@ -102,6 +131,9 @@ _KINDS: Final[dict[str, str]] = {
     "location": "Location",
     "contacts": "Contact card",
 }
+
+
+Did = Literal["start", "set"]
 
 
 def url(lead_id: object, channel: str = "whatsapp") -> str:
@@ -122,6 +154,8 @@ class ChatAlert:
     lead_id: UUID
     tokens: list[str] = field(default_factory=list)
     channel: str = "whatsapp"
+    # What the AI did by itself ("start" or "set"); None: the chat needs a person.
+    did: Did | None = None
 
     def data(self) -> dict[str, str]:
         return {
@@ -133,6 +167,8 @@ class ChatAlert:
             "tenant": str(self.tenant_id),
             "alerts": "1",
             "count": "0",
+            # For an iPhone, which shows the push's own plain words.
+            **({"ai": self.did} if self.did else {}),
         }
 
 
@@ -164,10 +200,11 @@ def _when(value: Any) -> datetime | None:
     return parsed if parsed.tzinfo else None
 
 
-def told(config: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
-    """Each chat's last notice, by ``key_of``: {"message", "at", "people", "heard", ...}."""
+def told(config: Mapping[str, Any], part: str = "leads") -> dict[str, dict[str, Any]]:
+    """Each chat's last notice, by ``key_of``: {"message", "at", "people", "heard", ...}.
+    ``part`` "ai": what the AI did there, with "did", "since", "said" and "passed" too."""
     raw = config.get(KEY)
-    leads = raw.get("leads") if isinstance(raw, Mapping) else None
+    leads = raw.get(part) if isinstance(raw, Mapping) else None
     if not isinstance(leads, Mapping):
         return {}
     return {
@@ -180,6 +217,14 @@ def told(config: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
 def _open(entry: Mapping[str, Any], now: datetime) -> bool:
     at = _when(entry.get("at"))
     return at is not None and now - at <= (HELD_FOR if entry.get("held") else OPEN_FOR)
+
+
+def _is_news(entry: Mapping[str, Any], now: datetime) -> bool:
+    """What the AI did here may still be told to somebody."""
+    at = _when(entry.get("at"))
+    if at is None or entry.get("passed"):
+        return False
+    return now - at <= (HELD_FOR if entry.get("held") else AI_NEWS_FOR)
 
 
 # ----- which chats to look at -----------------------------------------------------------------
@@ -210,14 +255,15 @@ async def _chats(db: AsyncSession, now: datetime) -> dict[UUID, set[UUID]]:
         for tenant_id, lead_id in rows.tuples():
             found[tenant_id].add(lead_id)
     kept = await db.execute(
-        select(LeadDeskSettings.tenant_id, LeadDeskSettings.config[KEY]["leads"]).where(
+        select(LeadDeskSettings.tenant_id, LeadDeskSettings.config[KEY]).where(
             LeadDeskSettings.config[KEY]["leads"].as_string().is_not(None)
         )
     )
-    for tenant_id, leads in kept.tuples():
-        for key, entry in leads.items() if isinstance(leads, Mapping) else ():
-            if isinstance(entry, Mapping) and _open(entry, now):
-                found[tenant_id].add(UUID(str(key).split(":")[0]))
+    for tenant_id, ledger in kept.tuples():
+        config = {KEY: ledger}
+        waits = [key for key, entry in told(config).items() if _open(entry, now)]
+        waits += [key for key, entry in told(config, "ai").items() if _is_news(entry, now)]
+        found[tenant_id].update(UUID(key.split(":")[0]) for key in waits)
     return found
 
 
@@ -304,6 +350,181 @@ async def _drafts(
     return frozenset(ready), frozenset(settled)
 
 
+# ----- what the AI did by itself --------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class _News:
+    did: Did
+    id: str  # of the conversation or of the time that was set: each is told once
+    said: UUID  # the message the AI answered
+    since: datetime  # who opened the chat after this knows it already
+    at: datetime  # when the AI answered
+
+
+# The newest answer of the AI in each chat, when the conversation it belongs to began (their
+# first message after a day of silence) and when the AI first answered in it.
+_THEIRS: Final = """
+      SELECT a.lead_id, a.channel, x.id,
+             CASE WHEN x.created_at - x.meta_time > interval '1 day' THEN x.meta_time
+                  ELSE x.created_at END AS at
+      FROM answers a {join}
+      WHERE x.direction = 'in' AND x.kind NOT IN ('reaction', 'comment') AND {counts}
+"""
+_THEIRS_HERE: Final = _THEIRS.format(
+    join="JOIN lead_desk_whatsapp_messages o ON a.channel = 'whatsapp' AND o.id = a.message_id"
+    " JOIN lead_desk_whatsapp_messages x ON x.tenant_id = :tenant AND (x.lead_id = a.lead_id"
+    " OR (x.number_id = o.number_id AND x.wa_id = o.wa_id))",
+    counts=counts.came("x"),
+)
+_THEIRS_SOCIAL: Final = _THEIRS.format(
+    join="JOIN lead_desk_social_messages x ON x.tenant_id = :tenant"
+    " AND x.lead_id = a.lead_id AND x.channel = a.channel",
+    counts="TRUE",
+)
+_ANSWERS: Final = f"""
+    WITH sent AS (
+      SELECT lead_id, channel, message_id, settled_at FROM lead_desk_ai_replies
+      WHERE tenant_id = :tenant AND lead_id = ANY(:leads) AND mode = 'auto' AND outcome = 'sent'
+        AND message_id IS NOT NULL AND settled_at IS NOT NULL
+    ),
+    answers AS (
+      SELECT DISTINCT ON (lead_id, channel) * FROM sent
+      WHERE settled_at > :since AND settled_at <= :now
+      ORDER BY lead_id, channel, settled_at DESC
+    ),
+    theirs AS ({_THEIRS_HERE} UNION ALL {_THEIRS_SOCIAL}),
+    gaps AS (
+      SELECT *, at - LAG(at) OVER (PARTITION BY lead_id, channel ORDER BY at, id) AS gap
+      FROM theirs
+    ),
+    began AS (
+      SELECT DISTINCT ON (lead_id, channel) lead_id, channel, at FROM gaps
+      WHERE gap IS NULL OR gap >= :silence ORDER BY lead_id, channel, at DESC
+    )
+    SELECT a.lead_id, a.channel, a.message_id, a.settled_at, b.at AS began,
+           (SELECT MIN(s.settled_at) FROM sent s WHERE s.lead_id = a.lead_id
+              AND s.channel = a.channel AND s.settled_at >= b.at) AS first_at
+    FROM answers a JOIN began b ON b.lead_id = a.lead_id AND b.channel = a.channel
+"""  # noqa: S608 - names from here and counts.py, nothing from outside
+
+
+async def _ai_news(
+    db: AsyncSession, tenant_id: UUID, leads: Collection[UUID], now: datetime
+) -> dict[brain.Chat, _News]:
+    """The chats in which the AI set a time, or answered a new conversation, just now."""
+    from ac_platform.lead_desk.ai_replies import booking, brain
+
+    if not leads:
+        return {}
+    since = now - WINDOW
+    found: dict[brain.Chat, _News] = {}
+    rows = await db.execute(
+        text(_ANSWERS),
+        {
+            "tenant": tenant_id,
+            "leads": list(leads),
+            "since": since,
+            "now": now,
+            "silence": brain.SILENCE,
+        },
+    )
+    answered: dict[brain.Chat, UUID] = {}
+    for row in rows.all():
+        chat = (row.lead_id, row.channel)
+        answered[chat] = row.message_id
+        if row.first_at is not None and row.first_at > since:
+            found[chat] = _News(
+                "start", row.began.isoformat(), row.message_id, row.began, row.first_at
+            )
+    if not answered:
+        return {}
+    times = await db.execute(
+        select(LeadEvent.lead_id, LeadEvent.data["channel"].as_string(), LeadEvent)
+        .where(
+            LeadEvent.tenant_id == tenant_id,
+            LeadEvent.lead_id.in_(list({lead_id for lead_id, _ in answered})),
+            LeadEvent.kind == brain.LINE,
+            LeadEvent.data[booking.STEP].as_string() == booking.SET,
+            LeadEvent.created_at > since,
+        )
+        .order_by(LeadEvent.created_at)
+    )
+    for lead_id, channel, event in times.tuples():
+        if lead_id is not None and (lead_id, channel) in answered:
+            chat = (lead_id, channel)
+            at = event.created_at
+            found[chat] = _News("set", str(event.id), answered[chat], at, at)
+    return found
+
+
+def _is_known(known: Mapping[str, Any], one: _News) -> bool:
+    """This is noted already. The start of another conversation is not, also while the last one
+    is still kept; but a time that waits to be told goes before it."""
+    if known.get("message") == one.id:
+        return True
+    if one.did == "set":
+        return False
+    if known.get("did") == "set" and known.get("held") and not known.get("passed"):
+        return True
+    from ac_platform.lead_desk.ai_replies import brain
+
+    since = _when(known.get("since"))
+    return since is not None and one.since - since < brain.SILENCE / 2
+
+
+def _noted(
+    was: Mapping[str, dict[str, Any]],
+    news: Mapping[brain.Chat, _News],
+    before: Mapping[str, dict[str, Any]],
+    leads: Mapping[UUID, Lead],
+    now: datetime,
+) -> dict[str, dict[str, Any]]:
+    """The ledger of what the AI did, with what is new in it."""
+    out = dict(was)
+    for chat, one in news.items():
+        key = key_of(*chat)
+        known = was.get(key)
+        if known is not None and _is_known(known, one):
+            continue
+        rang = [_rang(known, UUID(person)) for person in (known or {}).get("heard") or {}]
+        if any(at is not None and now - at < AGAIN_AFTER for at in rang):
+            continue  # their phone rang for this chat a moment ago: at the next look
+        # Who heard of this conversation as one that needs them knows of it.
+        knows = {
+            person: {"at": mine["at"], "rings": 1, "seen": True}
+            for person, mine in ((before.get(key) or {}).get("heard") or {}).items()
+            if (_when(mine.get("at")) or one.since) > one.since
+        }
+        made_it = leads[chat[0]].created_at >= one.since - NEW_LEAD
+        out[key] = {
+            "did": one.did,
+            "message": one.id,
+            "said": str(one.said),
+            "since": one.since.isoformat(),
+            "stood": one.at.isoformat(),
+            "at": now.isoformat(),
+            "people": [],
+            "heard": knows,
+            **({"passed": True} if one.did == "start" and made_it else {}),
+        }
+    return out
+
+
+async def _message(
+    db: AsyncSession, channel: str, message_id: object
+) -> tuple[str | None, str | None]:
+    """The words and the kind of one message of theirs; nothing once they took it back."""
+    table: Any = LeadWhatsAppMessage if channel == "whatsapp" else LeadSocialMessage
+    try:
+        found = await db.get(table, UUID(str(message_id)))
+    except ValueError:
+        return None, None
+    if found is None or (channel == "whatsapp" and (found.media or {}).get("deleted")):
+        return None, None
+    return found.body, found.kind
+
+
 # ----- the rule -------------------------------------------------------------------------------
 
 
@@ -335,6 +556,15 @@ def _only_in_line(entry: Mapping[str, Any] | None, person_id: UUID) -> bool:
     raw = (entry or {}).get("heard")
     mine = raw.get(str(person_id)) if isinstance(raw, Mapping) else None
     return isinstance(mine, Mapping) and mine.get("line") is True
+
+
+def _rang(entry: Mapping[str, Any] | None, person_id: UUID) -> datetime | None:
+    """When this person's phone last rang for this."""
+    raw = (entry or {}).get("heard")
+    mine = raw.get(str(person_id)) if isinstance(raw, Mapping) else None
+    if not isinstance(mine, Mapping) or mine.get("line") is True or mine.get("seen") is True:
+        return None
+    return _when(mine.get("at"))
 
 
 def on_the_phone(
@@ -439,10 +669,19 @@ async def _workspace(
         elif came > now - WINDOW and leads[chat[0]].created_at < came - NEW_LEAD:
             kept[key_of(*chat)] = {"at": now.isoformat(), "people": [], "heard": {}}
     out: list[ChatAlert] = []
-    if open_:
+    ai_was = {key: entry for key, entry in told(config, "ai").items() if _open(entry, now)}
+    ai_did = _noted(ai_was, await _ai_news(db, tenant_id, leads, now), before, leads, now)
+    news = {chat: ai_did[key] for chat in turns if (key := key_of(*chat)) in ai_did}
+    for chat, entry in news.items():
+        turn = turns[chat]
+        if chat in open_ or turn.who == "person" or turn.why == "opt_out":
+            # It needs a person, or has one, or they want no more: that is what counts now.
+            ai_did[key_of(*chat)] = {**entry, "passed": True}
+    news = {chat: ai_did[key_of(*chat)] for chat in news if _is_news(ai_did[key_of(*chat)], now)}
+    if open_ or news:
         team = await _team(db, tenant_id)
         signs = here.read(config)
-        looks = await _looks(db, tenant_id, {lead for lead, _ in open_}, now - HELD_FOR)
+        looks = await _looks(db, tenant_id, {lead for lead, _ in (*open_, *news)}, now - HELD_FOR)
         _, settled = await _drafts(db, open_.values())
         hours = work_hours.parse(config)
         at_work = work_hours.inside(hours, now)
@@ -451,6 +690,7 @@ async def _workspace(
         if suggests:
             suggests = bool((await admin_settings.read(db))[0]["enabled"])
         due: dict[UUID, list[_Due]] = defaultdict(list)
+        overnight: list[tuple[dict[str, Any], UUID]] = []
         for chat, turn in open_.items():
             lead_id, channel = chat
             lead, key = leads[lead_id], key_of(*chat)
@@ -479,12 +719,7 @@ async def _workspace(
                 kept[key] = {**entry, "held": True}
                 continue
             kept[key] = entry
-            seller = lead.owner_person_id
-            first = (
-                [seller]
-                if seller is not None and seller in team
-                else [who for who, person in team.items() if person.manager]
-            )
+            first = _first(lead, team)
             hearing = list(first)
             asked_at = talk[0].arrived
             waited = (
@@ -509,6 +744,8 @@ async def _workspace(
                 entry.pop("held", None)  # somebody saw it before the day began
             for person_id in hearing:
                 if not notify_prefs.allows(config, person_id, "chats", now):
+                    if not at_work and not opened:
+                        overnight.append((entry, person_id))
                     continue
                 sign = signs.get(person_id)
                 look = looks.get(chat, {}).get(person_id)
@@ -531,6 +768,9 @@ async def _workspace(
                     now=now,
                     most=1 if only_changed else MOST_RINGS,
                 )
+                rang = _rang(ai_did.get(key), person_id)
+                if rang is not None and now - rang < AGAIN_AFTER and not urgent:
+                    continue  # their phone just said that the AI answers here
                 if rings:
                     due[person_id].append(
                         _Due(
@@ -544,10 +784,77 @@ async def _workspace(
                             phone=on_the_phone(entry, person_id, ears, now=now),
                         )
                     )
+        for chat, entry in news.items():
+            lead_id, channel = chat
+            key = key_of(*chat)
+            lead = leads[lead_id]
+            said, _ = await _message(db, channel, entry.get("said"))
+            # It asks nothing of anybody: a meeting later today is no reason to wake them.
+            urgent = intent.urgent(said) or _meets_soon(lead, now)
+            since = _when(entry.get("since")) or now
+            stood = _when(entry.get("stood")) or now
+            entry = ai_did[key] = dict(entry)
+            later = False
+            for person_id in _first(lead, team):
+                if entry.get("did") == "start" and _just_got(config, lead, person_id, since):
+                    continue
+                if not at_work:
+                    overnight.append((entry, person_id))
+                if not notify_prefs.allows(config, person_id, "ai_chats", now):
+                    continue
+                sign = signs.get(person_id)
+                look = looks.get(chat, {}).get(person_id)
+                ears = Ears(
+                    looking=here.looks_at(sign, lead_id, channel, now),
+                    in_front=here.in_front(sign, now),
+                    on_call=here.on_call(sign, now),
+                    phone=bool(team[person_id].tokens),
+                )
+                if ears.looking or (look is not None and look[0] >= since):
+                    if not _knows(entry, person_id):
+                        entry["heard"] = {
+                            **entry["heard"],
+                            str(person_id): {"at": now.isoformat(), "rings": 1, "seen": True},
+                        }
+                    continue
+                if now - stood < STANDS or (not at_work and not urgent):
+                    continue
+                if not ears.phone and not ears.in_front:
+                    continue
+                later = later or ears.on_call
+                if rings_now(
+                    entry,
+                    person_id,
+                    ears,
+                    message_id=str(entry.get("message")),
+                    message_at=stood,
+                    now=now,
+                    most=1,
+                )[0]:
+                    due[person_id].append(
+                        _Due(
+                            arrived=stood,
+                            chat=chat,
+                            message_id=str(entry.get("message")),
+                            count=1,
+                            late=False,
+                            held=bool(entry.get("held")),
+                            urgent=urgent,
+                            phone=on_the_phone(entry, person_id, ears, now=now),
+                            did=entry.get("did"),
+                        )
+                    )
+                    later = True
+            if not later:
+                entry.pop("held", None)
         for person_id, chats in due.items():
-            out += _tell(tenant_id, person_id, team[person_id].tokens, chats, kept, now)
+            out += _tell(tenant_id, person_id, team[person_id].tokens, chats, kept, ai_did, now)
+        for entry, person_id in overnight:
+            # Whoever did not hear it by now, also for their own quiet, hears it in the morning.
+            if _still_to_hear(entry, person_id):
+                entry["held"] = True
     signs_kept = here.swept(config, now)
-    if kept == before and signs_kept is None:
+    if kept == before and ai_did == ai_was and signs_kept is None:
         return out
     # One that wrote just now is never forgotten: it would ring as new at every look.
     just_now = {
@@ -555,8 +862,37 @@ async def _workspace(
         for chat, turn in turns.items()
         if turn.newest_id is not None and facts[chat].about(turn)[-1].arrived > now - WINDOW
     }
-    await _keep(db, tenant_id, kept, now, always=just_now)
+    await _keep(db, tenant_id, kept, ai_did, now, always=just_now)
     return out
+
+
+def _first(lead: Lead, team: Mapping[UUID, _Person]) -> list[UUID]:
+    """The lead's seller; the owners and admins for one nobody has, or whose seller left."""
+    seller = lead.owner_person_id
+    if seller is not None and seller in team:
+        return [seller]
+    return [who for who, person in team.items() if person.manager]
+
+
+def _just_got(config: Mapping[str, Any], lead: Lead, person_id: UUID, since: datetime) -> bool:
+    """The lead was given to them in this very conversation: that alert says it."""
+    given = lead.alerted_assigned_at
+    return (
+        person_id == lead.owner_person_id
+        and given is not None
+        and given >= since - NEW_LEAD
+        and notify_prefs.read(config, person_id).on["new_enquiry"]
+    )
+
+
+def _still_to_hear(entry: Mapping[str, Any], person_id: UUID) -> bool:
+    return heard(entry, person_id)[0] is None or _only_in_line(entry, person_id)
+
+
+def _knows(entry: Mapping[str, Any], person_id: UUID) -> bool:
+    """They saw it in the chat itself."""
+    mine = (entry.get("heard") or {}).get(str(person_id))
+    return isinstance(mine, Mapping) and mine.get("seen") is True
 
 
 @dataclass(frozen=True, slots=True)
@@ -571,6 +907,7 @@ class _Due:
     held: bool  # it waited for the day to begin
     urgent: bool
     phone: bool  # their phone rings; else the line in the app says it (``in_app``)
+    did: Did | None = None  # what the AI did; None: the chat needs a person
 
 
 def _tell(
@@ -579,34 +916,17 @@ def _tell(
     tokens: list[str],
     chats: list[_Due],
     kept: dict[str, dict[str, Any]],
+    ai_did: dict[str, dict[str, Any]],
     now: datetime,
 ) -> list[ChatAlert]:
-    """What one person hears in this pass, noted in ``kept``: a notice per chat, or a single
-    one for all of them when they are many or waited for the day to begin."""
+    """What one person hears in this pass, noted in ``kept`` and ``ai_did``: a notice per chat,
+    or a single one for all of them when they are many or waited for the day to begin. What the
+    AI did never makes a chat that needs them wait: it joins that notice, or comes after it."""
     me = str(person_id)
-    ringing = [one for one in chats if one.phone]
-    lately = [
-        at
-        for entry in kept.values()
-        if (at := heard(entry, person_id)[0]) is not None
-        and now - at < CROWD
-        and not _only_in_line(entry, person_id)
-    ]
-    crowd = len(ringing) + len(lately) > AT_ONCE
-    if crowd and lately and now - max(lately) < CROWD_PAUSE:
-        # They just heard of others: these come together, in a moment.
-        ringing = [one for one in ringing if one.urgent]
-    together = [one for one in ringing if crowd or one.held]
-    if len(together) < 2:
-        together = []
-    # The newest is the one that is named, and what is urgent before all others.
-    named = max(together, key=lambda one: (one.urgent, one.arrived), default=None)
-    out = []
-    for one in chats:
-        if one.phone and one not in ringing:
-            continue
-        key = key_of(*one.chat)
-        entry = kept[key]
+    out: list[ChatAlert] = []
+
+    def note(one: _Due, **more: int) -> None:
+        entry = (ai_did if one.did else kept)[key_of(*one.chat)]
         entry.pop("held", None)
         entry["heard"] = {
             **(entry.get("heard") or {}),
@@ -615,14 +935,62 @@ def _tell(
                 "rings": one.count,
                 **({"late": True} if one.late else {}),
                 **({} if one.phone else {"line": True}),
-                **({"more": len(together) - 1} if one is named else {}),
+                **{name: count for name, count in more.items() if count},
             },
         }
         entry["message"] = one.message_id
         entry["at"] = now.isoformat()
         entry["people"] = sorted({me, *(entry.get("people") or ())})
-        if one.phone and (one is named or one not in together):
-            out.append(ChatAlert(tenant_id, person_id, one.chat[0], tokens, one.chat[1]))
+
+    def ring(one: _Due) -> None:
+        lead_id, channel = one.chat
+        out.append(ChatAlert(tenant_id, person_id, lead_id, tokens, channel, one.did))
+
+    def lately(within: timedelta, *ledgers: Mapping[str, dict[str, Any]]) -> list[datetime]:
+        rang = (_rang(entry, person_id) for ledger in ledgers for entry in ledger.values())
+        return [at for at in rang if at is not None and now - at < within]
+
+    heard_of, both = lately(CROWD, kept), lately(AI_CROWD, kept, ai_did)
+    ringing = [one for one in chats if one.phone and one.did is None]
+    crowd = len(ringing) + len(heard_of) > AT_ONCE
+    if crowd and heard_of and now - max(heard_of) < CROWD_PAUSE:
+        # They just heard of others: these come together, in a moment.
+        ringing = [one for one in ringing if one.urgent]
+    together = [one for one in ringing if crowd or one.held]
+    if len(together) < 2:
+        together = []
+
+    ai = [one for one in chats if one.phone and one.did is not None]
+    ai_crowd = len(ringing) + len(ai) + len(both) > AT_ONCE
+    joined = [one for one in ai if ai_crowd or one.held]
+    if not ringing:
+        pause = CROWD_PAUSE if any(one.did == "set" for one in ai) else AI_PAUSE
+        if ai_crowd and both and now - max(both) < pause:
+            ai = [one for one in ai if one.urgent]
+        joined = [one for one in ai if one in joined]
+        if len(joined) < 2:
+            joined = []
+
+    # The newest is the one that is named, and what is urgent before all others.
+    named = max(together, key=lambda one: (one.urgent, one.arrived), default=None)
+    carries = named or max(ringing, key=lambda one: (one.urgent, one.arrived), default=None)
+    ai_named = max(joined, key=lambda one: (one.did == "set", one.arrived), default=None)
+    for one in chats:
+        if not one.phone:
+            note(one)
+        elif one.did is None and one in ringing:
+            note(
+                one,
+                more=len(together) - 1 if one is named else 0,
+                ai=len(joined) if one is carries else 0,
+            )
+            if one is named or one not in together:
+                ring(one)
+        elif one.did is not None and one in ai:
+            first = one is ai_named and carries is None
+            note(one, more=len(joined) - 1 if first else 0)
+            if first or one not in joined:
+                ring(one)
     return out
 
 
@@ -630,6 +998,7 @@ async def _keep(
     db: AsyncSession,
     tenant_id: UUID,
     kept: dict[str, dict[str, Any]],
+    ai_did: dict[str, dict[str, Any]],
     now: datetime,
     *,
     always: Collection[str],
@@ -644,18 +1013,27 @@ async def _keep(
     row = await db.get(LeadDeskSettings, tenant_id, with_for_update=True, populate_existing=True)
     if row is None:
         return
-    newest = sorted(kept.items(), key=lambda item: str(item[1].get("at")))
-    leads = {
-        key: entry
-        for place, (key, entry) in enumerate(newest, start=KEEP - len(newest))
-        if place >= 0 or key in always
-    }
-    config = {**(row.config or {}), KEY: {"leads": leads}}
+    ledger = {"leads": _newest(kept, always)}
+    if ai_did:
+        just_told = {key for key, one in ai_did.items() if now - (_when(one["at"]) or now) < WINDOW}
+        ledger["ai"] = _newest(ai_did, just_told)
+    config = {**(row.config or {}), KEY: ledger}
     signs = here.swept(config, now)
     if signs is not None:
         config[here.KEY] = signs
     row.config = config
     await db.flush()
+
+
+def _newest(
+    entries: Mapping[str, dict[str, Any]], always: Collection[str]
+) -> dict[str, dict[str, Any]]:
+    newest = sorted(entries.items(), key=lambda item: str(item[1].get("at")))
+    return {
+        key: entry
+        for place, (key, entry) in enumerate(newest, start=KEEP - len(newest))
+        if place >= 0 or key in always
+    }
 
 
 async def _meets_today(db: AsyncSession, lead: Lead, now: datetime) -> bool:
@@ -666,7 +1044,12 @@ async def _meets_today(db: AsyncSession, lead: Lead, now: datetime) -> bool:
         return False
     local = now.astimezone(work_hours.IST)
     same_day = at.astimezone(work_hours.IST).date() == local.date()
-    return at - now <= MEETS_SOON or (same_day and local.hour >= DAY_BEGINS)
+    return _meets_soon(lead, now) or (same_day and local.hour >= DAY_BEGINS)
+
+
+def _meets_soon(lead: Lead, now: datetime) -> bool:
+    at = lead.next_action_at
+    return at is not None and timedelta(0) < at - now <= MEETS_SOON
 
 
 # ----- the words ------------------------------------------------------------------------------
@@ -759,33 +1142,94 @@ async def _alert(
     )
 
 
+# What the AI set, in the line that says so.
+_SET: Final[dict[str, str]] = {
+    "visit": "a visit",
+    "survey": "a visit at their place",
+    "demo": "a demo",
+    "call": "a call",
+}
+AI_ANSWERS: Final = "AI is answering"
+
+
+async def _ai_note(db: AsyncSession, entry: Mapping[str, Any]) -> str:
+    """What the AI did: "AI set a visit on Sunday 27 Dec, 11:00 am"."""
+    from ac_platform.lead_desk.ai_replies import closing
+
+    if entry.get("did") != "set":
+        return AI_ANSWERS
+    line = await db.get(LeadEvent, UUID(str(entry.get("message"))))
+    step = closing.load({**line.data, "does": "book"}) if line is not None else None
+    if step is None:
+        return "AI set a time with them"
+    return f"AI set {_SET[step.what]} on {closing.spoken(step.times[0], 'en')}"
+
+
+async def _ai_alert(
+    desk: LeadDesk, lead: Lead, channel: str, entry: Mapping[str, Any], now: datetime
+) -> InApp | None:
+    """The line about what the AI did here; None once the chat needs a person, or has one."""
+    from ac_platform.lead_desk.ai_replies import gate
+
+    turn = await gate.turn(desk.db, lead, channel, now)
+    if turn.state in ("person", "waiting_for_person") or turn.who == "person":
+        return None
+    key = key_of(lead.id, channel)
+    return InApp(
+        key=key,
+        lead_id=lead.id,
+        channel=channel,
+        name=await _names(desk.db, lead),
+        said=_said(*await _message(desk.db, channel, entry.get("said"))),
+        note=await _ai_note(desk.db, entry),
+        mark=f"{key}:ai:{entry.get('message')}",
+    )
+
+
 async def in_app(desk: LeadDesk, config: Mapping[str, Any], now: datetime) -> list[InApp]:
-    """The chats this person was told of and that still wait, the newest notice first; at most
-    three, as the line on top shows one and how many more."""
-    me = str(desk.viewer.person_id)
-    mine = sorted(
-        (
-            (str(entry["heard"][me].get("at")), key, entry)
-            for key, entry in told(config).items()
-            if isinstance(entry.get("heard"), Mapping)
-            and isinstance(entry["heard"].get(me), Mapping)
-            and now - (_when(entry["heard"][me].get("at")) or now) <= WORDS_FOR
-        ),
-        key=lambda item: item[0],
-        reverse=True,
-    )[:3]
-    out = []
-    for _, key, entry in mine:
+    """The chats this person was told of and that still wait, the newest notice first, then for
+    five minutes those the AI answers; at most three, as the line on top shows one and how many
+    more."""
+    me = desk.viewer.person_id
+
+    def mine(part: str, for_: timedelta) -> list[tuple[str, dict[str, Any]]]:
+        found = [
+            (at, key, entry)
+            for key, entry in told(config, part).items()
+            if (at := heard(entry, me)[0]) is not None
+            and now - at <= for_
+            and not _knows(entry, me)
+        ]
+        found.sort(key=lambda item: item[0], reverse=True)
+        return [(key, entry) for _, key, entry in found]
+
+    needs, ai_did = mine("leads", WORDS_FOR), mine("ai", SECOND)
+    out: list[InApp] = []
+    for place, (key, entry) in enumerate([*needs[:3], *ai_did[:3]]):
         lead_id, _, channel = key.partition(":")
         lead = await desk.db.get(Lead, UUID(lead_id))
         if lead is None or lead.tenant_id != desk.tenant_id or lead.binned_at is not None:
             continue
         if not desk.viewer.can_manage and lead.owner_person_id != desk.viewer.person_id:
             continue  # it went to somebody else since
-        alert = await _alert(desk, lead, channel or "whatsapp", entry, now)
-        if alert is not None:
+        if place < len(needs[:3]):
+            alert = await _alert(desk, lead, channel or "whatsapp", entry, now)
+        else:
+            alert = await _ai_line(desk, lead, channel or "whatsapp", entry, now)
+        if alert is not None and all(alert.key != other.key for other in out):
             out.append(alert)
-    return out
+    return out[:3]
+
+
+async def _ai_line(
+    desk: LeadDesk, lead: Lead, channel: str, entry: Mapping[str, Any], now: datetime
+) -> InApp | None:
+    """``_ai_alert`` for the open app: gone once this person opened the chat, on any screen."""
+    since = _when(entry.get("since")) or now
+    looks = await _looks(desk.db, desk.tenant_id, [lead.id], since)
+    if desk.viewer.person_id in looks.get((lead.id, channel), {}):
+        return None
+    return await _ai_alert(desk, lead, channel, entry, now)
 
 
 async def words(desk: LeadDesk, lead_id: UUID, *, now: datetime | None = None) -> AlertText | None:
@@ -796,18 +1240,19 @@ async def words(desk: LeadDesk, lead_id: UUID, *, now: datetime | None = None) -
     now = now or desk.now
     _, config = await desk.settings()
     me = str(desk.viewer.person_id)
-    found: list[tuple[datetime, str, dict[str, Any]]] = []
-    ledger = told(config)
-    for channel in CHANNELS:
-        entry = ledger.get(key_of(lead_id, channel))
-        raw = (entry or {}).get("heard")
-        mine = raw.get(me) if isinstance(raw, Mapping) else None
-        at = _when(mine.get("at")) if isinstance(mine, Mapping) else None
-        if entry is not None and at is not None and timedelta(0) <= now - at <= WORDS_FOR:
-            found.append((at, channel, entry))
+    found: list[tuple[datetime, bool, str, dict[str, Any]]] = []
+    for part in ("ai", "leads"):
+        ledger = told(config, part)
+        for channel in CHANNELS:
+            entry = ledger.get(key_of(lead_id, channel))
+            at, _ = heard(entry, desk.viewer.person_id)
+            if entry is None or at is None or _knows(entry, desk.viewer.person_id):
+                continue
+            if timedelta(0) <= now - at <= WORDS_FOR:
+                found.append((at, part == "leads", channel, entry))
     if not found:
         return None
-    at, channel, entry = max(found, key=lambda item: item[0])
+    at, needs, channel, entry = max(found, key=lambda item: item[:2])
     lead = await desk.db.scalar(
         select(Lead).where(Lead.tenant_id == desk.tenant_id, Lead.id == lead_id)
     )
@@ -822,7 +1267,10 @@ async def words(desk: LeadDesk, lead_id: UUID, *, now: datetime | None = None) -
     later = [lead.alerted_due_at, lead.alerted_assigned_at, *(one[0] for one in calls if one)]
     if any(moment is not None and moment > at for moment in later):
         return None
-    alert = await _alert(desk, lead, channel, entry, now)
+    alert = None if needs else await _ai_alert(desk, lead, channel, entry, now)
+    if alert is None:
+        # Also what the AI answered and a person has to go on with by now.
+        alert = await _alert(desk, lead, channel, entry, now)
     if alert is None:
         # Answered in the moment between the push and this read.
         name = await _names(desk.db, lead)
@@ -832,14 +1280,16 @@ async def words(desk: LeadDesk, lead_id: UUID, *, now: datetime | None = None) -
             lead_id=lead.id,
             url=url(lead.id, channel),
         )
-    more = entry["heard"][me].get("more")
+    more, with_ai = (entry["heard"][me].get(name) for name in ("more", "ai"))
     title = alert.name or "New message"
     if isinstance(more, int) and more > 0:
-        title = f"{title} and {more} more wait for you"
-    quoted = f"“{alert.said}”"
+        title = f"{title} and {more} more" + (" wait for you" if needs else "")
+    parts = [f"“{alert.said}”", alert.note]
+    if isinstance(with_ai, int) and with_ai > 0:
+        parts.append(f"AI is answering {with_ai} more")
     return AlertText(
         title=title,
-        body=f"{quoted} · {alert.note}" if alert.note else quoted,
+        body=" · ".join(part for part in parts if part),
         lead_id=lead.id,
         url=url(lead.id, channel),
     )

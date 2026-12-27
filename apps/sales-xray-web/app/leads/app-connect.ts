@@ -9,11 +9,13 @@
  * this page with the hand-off in the address fragment and the page finishes the
  * Connect on its own session with the verifier (lead_desk/connectors/app_return.py).
  *
+ * The Mac and Windows app does the same with the computer's own browser.
  * In a browser none of this runs: Connect stays an ordinary link.
  */
 
 import { useCallback, useEffect, useRef } from "react";
 
+import { desktopApp } from "../shell/desktop-app";
 import { inPhoneApp, openConnect, phoneStatus } from "./native-phone";
 
 export type ConnectProvider = "meta" | "google" | "whatsapp" | "messaging";
@@ -125,13 +127,14 @@ async function detail(response: Response): Promise<string | undefined> {
   }
 }
 
-/** Starts a Connect in the phone's browser. Null once the browser is open. */
+/** Starts a Connect in the person's own browser. Null once it is open. */
 export async function startConnect(
   provider: ConnectProvider,
   start: string = STARTS[provider],
 ): Promise<ConnectOutcome | null> {
-  const app = await phoneStatus();
-  if (!app?.connect) return { result: "update_app", message: UPDATE_APP };
+  const computer = desktopApp();
+  if (!computer && !(await phoneStatus())?.connect)
+    return { result: "update_app", message: UPDATE_APP };
   try {
     const verifier = newVerifier();
     const challenge = await challengeOf(verifier);
@@ -148,7 +151,10 @@ export async function startConnect(
     const { url } = (await response.json()) as { url?: unknown };
     if (typeof url !== "string" || !keep(provider, verifier))
       return { result: "failed" };
-    if (!(await openConnect(url)))
+    const opened = computer
+      ? (await computer.signIn(url)) === true
+      : await openConnect(url);
+    if (!opened)
       return {
         result: "failed",
         message: "Sales XRay couldn't open your browser. Try again.",
@@ -222,7 +228,7 @@ export function useAppConnect(
   }, [provider]);
   return useCallback(
     (event) => {
-      if (!inPhoneApp()) return;
+      if (!inPhoneApp() && !desktopApp()) return;
       event.preventDefault();
       void startConnect(provider, start).then(
         (outcome) => outcome && latest.current(outcome),

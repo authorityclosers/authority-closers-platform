@@ -77,6 +77,7 @@ import { useWorkspaceAccess } from "../workspace-access";
 import { useCanHere } from "../workspace-role";
 import { useBranding } from "../shell/branding-store";
 import { useInvites } from "../shell/invites-store";
+import { useLastAnswer } from "../shell/last-answer";
 import { CREATE_ORGANISATION_EVENT } from "../shell/shell-store";
 import { OrgLogo } from "../shell/org-logo";
 import {
@@ -210,7 +211,11 @@ function useLive<T>(
   enabled: boolean,
   /** The value the server read for this page (dev): no first read here. */
   seeded?: T,
+  /** What the last answer is kept under, for the next opening. */
+  name: string | null = null,
+  is?: (value: unknown) => boolean,
 ): [Live<T>, () => void, () => void] {
+  const { last, keep, refused } = useLastAnswer<T>(enabled ? name : null, is);
   const [state, setState] = useState<Live<T>>(() =>
     seeded === undefined
       ? { status: "loading" }
@@ -225,10 +230,13 @@ function useLive<T>(
     const controller = new AbortController();
     read(controller.signal)
       .then((value) => {
-        if (!controller.signal.aborted) setState({ status: "ready", value });
+        if (controller.signal.aborted) return;
+        keep(value);
+        setState({ status: "ready", value });
       })
       .catch((error) => {
         if (controller.signal.aborted) return;
+        refused(error);
         setState({
           status: noOrganisationSelected(error)
             ? "missing"
@@ -238,9 +246,16 @@ function useLive<T>(
         });
       });
     return () => controller.abort();
-  }, [read, enabled, attempt, seededRead]);
+  }, [read, enabled, attempt, seededRead, keep, refused]);
+  // The last copy opens the page only: after a change or a retry it is the new
+  // answer that counts.
+  const opening = attempt === 0 && state.status === "loading" && last !== null;
+  const shown = useMemo<Live<T>>(
+    () => (opening && last ? { status: "ready", value: last } : state),
+    [opening, last, state],
+  );
   return [
-    state,
+    shown,
     useCallback(() => {
       setState({ status: "loading" });
       setAttempt((count) => count + 1);
@@ -385,16 +400,22 @@ export function OrganisationView({
     readCurrentOrganisation,
     isOrganisation && tenantId !== null,
     seed.organisation?.tenantId === tenantId ? seed.organisation : undefined,
+    "settings:organisation",
+    (value) => (value as Organisation).tenantId === tenantId,
   );
   const [members, reloadMembers] = useLive(
     readMembers,
     isOrganisation,
     isOrganisation ? seed.members : undefined,
+    "settings:members",
+    Array.isArray,
   );
   const [readActivityState, reloadActivity] = useLive(
     readActivity,
     isOrganisation,
     isOrganisation ? seed.activity : undefined,
+    "settings:activity",
+    (value) => Array.isArray((value as OrgActivity).calls),
   );
   // A rename in the sidebar or a report shows here at once.
   const [renamed, setRenamed] = useState(

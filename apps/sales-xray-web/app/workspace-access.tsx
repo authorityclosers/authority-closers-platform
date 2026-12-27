@@ -25,7 +25,15 @@ export type WorkspaceAccessValue = Readonly<{
     personId: string;
     sessionId: string;
     tenantId: string;
+    /** Their role in it, as the directory last said. */
+    role?: string;
   }> | null;
+  /**
+   * False while the app stands on what this device last confirmed and the
+   * server has not said in this start who is here. Absent where nothing opens
+   * before that.
+   */
+  confirmed?: boolean;
   retry: () => void;
   /**
    * The server has selected this workspace (its POST /v1/context answered

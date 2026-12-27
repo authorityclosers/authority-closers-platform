@@ -54,10 +54,10 @@ class FakeAds:
     def __init__(self, cfg: gads.GoogleAdsConfig, client: Any = None) -> None:
         self.cfg = cfg
 
-    async def refresh_token(self, *, code: str, redirect_uri: str) -> str:
+    async def grant(self, *, code: str, redirect_uri: str) -> gads.Grant:
         assert code == "google-code"
         assert redirect_uri.endswith("/v1/lead-desk/google/callback")
-        return "fake-refresh-token"
+        return gads.Grant("fake-refresh-token", True)
 
     async def access_token(self, refresh_token: str) -> str:
         assert refresh_token == "fake-refresh-token"  # noqa: S105 - the fake's own token

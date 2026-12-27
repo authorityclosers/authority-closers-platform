@@ -12,15 +12,21 @@
 
 import {
   useEffect,
+  useMemo,
   useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
 
-import { dayName, useHomeDay } from "../dashboard/home-day";
+import { dayName, indiaToday, useHomeDay } from "../dashboard/home-day";
+import { useHomeKeptSince } from "../dashboard/home-load";
 import { BreakRow, breakLength } from "../dashboard/home-today";
 import { inr } from "../dashboard/revenue-client";
+import { noLongerTheirs } from "../shell/kept-safe";
+import { drawable, useLastAnswer } from "../shell/last-answer";
 import { useOnPhone } from "../ui/desk";
+import { DidntLoad } from "../ui/didnt-load";
+import { beforeNote } from "../ui/from-before";
 import { one } from "../ui/one/one";
 import { Segmented, SkeletonRow } from "../ui/kit";
 import { SectionBoundary } from "../ui/section-boundary";
@@ -59,6 +65,7 @@ import {
   GrowthPhoneWait,
   SideGlass,
 } from "./growth-phone";
+import { GrowthReads } from "./kept-read";
 import { RevenueSplit } from "./revenue-split";
 import { SellerDay } from "./seller-day";
 import { ExportSellers, SellerTable } from "./seller-table";
@@ -297,8 +304,43 @@ function SellerCard({
  *  stand under this one's name. */
 type State =
   | { status: "loading" }
-  | { status: "error"; of: string }
-  | { status: "ready"; of: string; effort: Effort };
+  | {
+      status: "error";
+      of: string;
+      /** The try that failed. */
+      attempt: number;
+      /** The server says they are not theirs to see, or gone. */
+      gone: boolean;
+    }
+  | {
+      status: "ready";
+      of: string;
+      effort: Effort;
+      /** When these numbers were read. */
+      at: number;
+      /** The try that failed to read them again: they are from before. */
+      failed?: number;
+    };
+
+/** What the numbers of a period are kept under: a day's belong to that India
+ *  day, a month's to that month. */
+export const keptGrowth = (period: Period, day: string | null) =>
+  `growth:${period}${
+    period === "1"
+      ? `:${day ?? indiaToday()}`
+      : period === "month"
+        ? `:${thisMonth()}`
+        : ""
+  }`;
+const isEffort = (value: unknown) => {
+  const effort = value as Effort;
+  return (
+    Array.isArray(effort.sellers) &&
+    typeof effort.start === "string" &&
+    typeof effort.inbound.attempted === "number" &&
+    typeof effort.cold.attempted === "number"
+  );
+};
 
 /**
  * The view's shape while its numbers load: about a screen tall where the
@@ -388,11 +430,35 @@ export function PerformanceView({
   const [pickedDay, pickDay] = useHomeDay();
   const day = phone && period === "1" ? pickedDay : null;
   const of = `${period} ${day ?? ""}`;
+  // What this period showed last stands until its own read lands.
+  const kept = useLastAnswer<Effort>(keptGrowth(period, day), isEffort);
+  // Today's are Home's own read too, which every start makes: the newer of the
+  // two stands, so Growth never says less than Home does.
+  const home = useHomeKeptSince<Effort>("effort:1");
+  const { keep, refused } = kept;
+  const own =
+    kept.last && kept.at !== null ? { value: kept.last, at: kept.at } : null;
+  const homes =
+    period === "1" && !day && home && drawable(isEffort, home.value)
+      ? home
+      : null;
+  const before = own && homes && homes.at > own.at ? homes : (own ?? homes);
+  const failed = answer.status === "error" && answer.of === of ? answer : null;
   // The day can change without a tap here: Back, or coming back to this tab.
   const state: State =
-    answer.status !== "loading" && answer.of !== of
-      ? { status: "loading" }
-      : answer;
+    answer.status === "ready" && answer.of === of
+      ? answer
+      : before && !failed?.gone
+        ? {
+            status: "ready",
+            of,
+            effort: before.value,
+            at: before.at,
+            failed: failed?.attempt,
+          }
+        : answer.status !== "loading" && answer.of !== of
+          ? { status: "loading" }
+          : answer;
   // The last numbers and what they count: on screen, stepped back and under
   // their own words, while another day or period is read.
   const [last, setLast] = useState<{
@@ -411,23 +477,30 @@ export function PerformanceView({
       asked.of,
     ).then(
       (effort) => {
+        keep(effort);
         setLast({ effort, period, day });
-        setState({ status: "ready", of, effort });
+        setState({ status: "ready", of, effort, at: Date.now() });
       },
       (reason: unknown) => {
         if (reason instanceof DOMException && reason.name === "AbortError")
           return;
+        refused(reason);
+        const gone = noLongerTheirs(reason);
         // Numbers already on screen stay when reading them again fails.
         setState((now) =>
-          now.status === "ready" && now.of === of
-            ? now
-            : { status: "error", of },
+          now.status === "ready" && now.of === of && !gone
+            ? { ...now, failed: attempt }
+            : { status: "error", of, attempt, gone },
         );
       },
     );
     return () => controller.abort();
-  }, [period, attempt, day, of]);
+  }, [period, attempt, day, of, keep, refused]);
 
+  /** From when the numbers on screen are, once their new read failed. */
+  const from =
+    state.status === "ready" && state.failed !== undefined ? state.at : null;
+  const reads = useMemo(() => ({ round: attempt, from }), [attempt, from]);
   const effort =
     state.status === "ready"
       ? state.effort
@@ -466,13 +539,13 @@ export function PerformanceView({
     seller.breaks.some((gap) => gap.approximate),
   );
   return (
-    <>
+    <GrowthReads.Provider value={reads}>
       <div {...one(styles.page)} data-growth-page="">
         {phone ? (
           <GrowthDays
             period={period}
             day={day}
-            team={last?.effort.team ?? null}
+            team={(last?.effort ?? before?.value)?.team ?? null}
             months={months}
             // A chosen day stays in the address under 7 days or the month: a
             // second tap on those goes back to it.
@@ -500,6 +573,14 @@ export function PerformanceView({
             ) : null}
           </>
         )}
+        {from !== null ? (
+          <DidntLoad
+            what="The new numbers"
+            note={beforeNote(from)}
+            busy={state.status === "ready" && state.failed !== attempt}
+            onRetry={() => setAttempt((value) => value + 1)}
+          />
+        ) : null}
         {state.status === "loading" && !effort ? (
           <PerformanceLoading visual={visual} />
         ) : state.status === "error" || !effort ? (
@@ -678,6 +759,6 @@ export function PerformanceView({
             beside each name above instead. */}
         {effort?.team && visual && !phone ? null : foot}
       </div>
-    </>
+    </GrowthReads.Provider>
   );
 }

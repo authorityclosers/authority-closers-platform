@@ -70,15 +70,19 @@ export async function serverLeads(
   ]);
   const scope = listScope(desk.me);
   // The side and view this person's Leads opens on, where the browser says
-  // them; an address that names either is a list of its own. Without them the
-  // opening list is read ahead, and the browser says whether it is theirs.
+  // them; an address that names either is a list of its own, and never said to
+  // be theirs. Without them the opening list is read ahead, and the browser
+  // says whether it is theirs.
   const own = openingFrom(await cookies(), `${person.person_id}:${tenant}`);
-  const side = params.side !== undefined ? "inbound" : own?.side;
   const named = ["tab", "side", "view"].some((key) => params[key]);
-  const kept: Opening | null = side
-    ? { side, view: named || !own ? "to_call" : own.view }
-    : null;
-  const ask: Opening = kept ?? { side: "inbound", view: "to_call" };
+  const kept: Opening | null = own && {
+    side: own.side,
+    view: named ? "to_call" : own.view,
+  };
+  const ask: Opening = {
+    side: params.side === undefined && kept ? kept.side : "inbound",
+    view: kept?.view ?? "to_call",
+  };
   const path = `/v1/lead-desk/leads?scope=${scope}${
     ask.side === "all" ? "" : `&side=${ask.side}`
   }&view=${ask.view}`;
@@ -101,7 +105,6 @@ export async function serverLeads(
         ? { scope, page: withDisplayNames(page, NAMES), ask }
         : null,
     kept,
-    linked: params.side !== undefined,
     sides: numbers ? { scope, numbers } : null,
   };
 }

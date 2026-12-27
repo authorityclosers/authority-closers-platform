@@ -114,10 +114,20 @@
   font-size: var(--sx-text-xs);
 }
 
+/* A settings page's plate while the sites are read: one site and Add. */
+.plateGhost {
+  height: 128px;
+}
+
 /* ---------- Sheets ---------- */
 
 .sheet {
   min-width: 0;
+}
+
+/* A long address breaks before it reaches the close button. */
+.sheet h2 {
+  overflow-wrap: anywhere;
 }
 
 .flow {
@@ -192,7 +202,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 36px;
+  min-height: 44px;
   padding: 0 12px;
   border: 1px solid var(--sx-line);
   border-radius: var(--sx-radius-pill);
@@ -267,7 +277,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 36px;
+  min-height: 44px;
   padding: 0 12px;
   border: 1px solid var(--sx-line);
   border-radius: var(--sx-radius-pill);
@@ -401,43 +411,6 @@
   .waiting {
     animation: none;
   }
-}
-
-/* ---------- Tracking codes ---------- */
-
-.codes {
-  display: grid;
-  min-width: 0;
-  gap: 12px;
-}
-
-.codeRow {
-  display: grid;
-  min-width: 0;
-  gap: 8px;
-}
-
-.codeName {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--sx-text-sm);
-  font-weight: 600;
-}
-
-.codeBox {
-  display: grid;
-  min-width: 0;
-  gap: 4px;
-}
-
-.codeWrong {
-  color: var(--sx-bad);
-  font-size: var(--sx-text-xs);
-}
-
-.input[aria-invalid="true"] {
-  border-color: var(--sx-bad);
 }
 
 .stats {

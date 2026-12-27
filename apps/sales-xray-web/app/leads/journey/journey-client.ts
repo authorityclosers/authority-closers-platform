@@ -38,6 +38,8 @@ export type StageView = {
   visible?: boolean;
   color?: StageColor | null;
   coldLabel?: string | null;
+  /** What the team is asked for before a lead comes in here (transitions.py). */
+  mustGive?: string[];
 };
 
 /** The stage editor's colour dots, each its own hue; the server keeps exactly these. */

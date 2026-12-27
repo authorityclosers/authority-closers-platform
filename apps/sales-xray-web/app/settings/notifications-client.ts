@@ -11,6 +11,8 @@ export type NotifyPrefs = {
   new_enquiry: boolean;
   /** A chat needs you; an older server has it with New enquiry. */
   chats?: boolean;
+  /** The AI answers somebody, or set a time with them; an older server has none. */
+  ai_chats?: boolean;
   follow_up_due: boolean;
   missed_follow_up: boolean;
   team_alerts: boolean;
@@ -20,6 +22,8 @@ export type NotifyPrefs = {
   quiet: boolean;
   /** "10:30–7:00, Mon–Sat", or null when the team has none. */
   working_hours: string | null;
+  /** Whether a chat may ring this minute: the choice, the hours, the days off. */
+  chats_now?: boolean;
   /** Owners and admins also choose team alerts and the day's summary. */
   manager: boolean;
   phones: number;
@@ -71,6 +75,7 @@ export const saveNotify = (
     NotifyPrefs,
     | "new_enquiry"
     | "chats"
+    | "ai_chats"
     | "follow_up_due"
     | "missed_follow_up"
     | "team_alerts"

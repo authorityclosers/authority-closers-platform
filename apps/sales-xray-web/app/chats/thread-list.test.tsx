@@ -265,6 +265,12 @@ it("puts who needs a person first, then what AI has in hand, each with a word", 
   ]);
   // The same number on Chats, the tab and Home: read or not, two people wait.
   expect(countWaiting(threads, {})).toBe(2);
+  // A phone; a computer says it once over the rows (desk-chat.test.tsx).
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("max-width"),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
   await act(async () =>
     root.render(
       <ThreadList
@@ -284,4 +290,5 @@ it("puts who needs a person first, then what AI has in hand, each with a word", 
   expect(rows[1]).toContain("PriceWaiting for your answer");
   expect(rows[2]).toContain("AI is answering");
   expect(rows[3]).not.toMatch(/Waiting|AI/);
+  vi.unstubAllGlobals();
 });

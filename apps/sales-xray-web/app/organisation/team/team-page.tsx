@@ -195,8 +195,12 @@ export function TeamDay({
   useHomeAutoRefresh();
   // Home's own keys where Home reads the same, so the page opens with them.
   const effort = useHomeRead("effort:1", (signal) => readEffort(1, signal));
-  const team = useHomeRead("team:reps", (signal) => readTeam(signal));
-  const aims = useHomeRead("team:targets", (signal) => readTeamTargets(signal));
+  const team = useHomeRead("team:reps", (signal) => readTeam(signal), false);
+  const aims = useHomeRead(
+    "team:targets",
+    (signal) => readTeamTargets(signal),
+    false,
+  );
   // What was just saved stands until the next read brings it.
   const [saved, setSaved] = useState<{
     over: unknown;

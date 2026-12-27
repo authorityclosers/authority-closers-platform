@@ -4,8 +4,8 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { OrganisationStages } from "./stages";
-import editorStyles from "./stage-editor.module.css";
 import { notify } from "../../notice-center";
+import { LeadsError } from "../../leads/leads-client";
 import {
   OVERLAY_DEPTH_KEY,
   OVERLAY_FORWARD_EVENT,
@@ -14,21 +14,24 @@ import {
 import {
   applyTemplate,
   previewTemplate,
+  readAds,
   readJourney,
   readPipelines,
   readTemplates,
   saveStages,
+  type AdsView,
   type TemplatePreview,
 } from "../../leads/journey/journey-client";
 vi.mock("../../notice-center", () => ({ notify: vi.fn() }));
-vi.mock("../../leads/journey/ad-platforms", () => ({
-  AdPlatforms: () => <div>Ad platform settings</div>,
+vi.mock("./ad-places", () => ({
+  AdPlaces: () => <div>Ad platform settings</div>,
 }));
 vi.mock("../../leads/journey/journey-client", async (original) => ({
   ...(await original<typeof import("../../leads/journey/journey-client")>()),
   readJourney: vi.fn(),
   readPipelines: vi.fn(),
   readTemplates: vi.fn(),
+  readAds: vi.fn(),
   saveStages: vi.fn(),
   previewTemplate: vi.fn(),
   applyTemplate: vi.fn(),
@@ -76,6 +79,50 @@ const view = {
     stage("lost", "Lost", "lost", "lost", 1),
   ],
 };
+/** Meta, connected and on, hearing "Qualified" for Visit. */
+const adsWith = (change: object = {}) =>
+  ({
+    version: 3,
+    settling: 0,
+    sendsAt: null,
+    recent: [],
+    providers: [
+      {
+        id: "meta",
+        name: "Meta",
+        brand: "meta",
+        naming: "stage",
+        learns: "",
+        reaches: "",
+        destinationWords: "dataset",
+        available: true,
+        configured: true,
+        connected: true,
+        destination: { id: "1", name: "Homes" },
+        on: true,
+        testCode: null,
+        since: null,
+        needsCheck: 0,
+        confirmedAt: null,
+        counts: {},
+        lastDeliveredAt: null,
+        waitingOn: null,
+        matches: [
+          {
+            stageKey: "visit",
+            stageLabel: "Visit",
+            kind: "interested",
+            milestone: "appointment_booked",
+            suggested: "Visit",
+            saved: "Qualified",
+            state: "on",
+            words: null,
+          },
+        ],
+        ...change,
+      },
+    ],
+  }) as AdsView;
 const copy = () => JSON.parse(JSON.stringify(view));
 const recommended = (labels: string[]) => [
   {
@@ -90,7 +137,16 @@ const recommended = (labels: string[]) => [
     })),
   },
 ];
+/** A phone, unless a test asks for a computer. */
+const width = (desk: boolean) =>
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("min-width: 900px") ? desk : !desk,
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
 beforeEach(() => {
+  width(false);
   resetBackCloseForTests();
   window.history.replaceState(null, "", "/organisation?tab=leads&part=stages");
   localStorage.clear();
@@ -105,10 +161,12 @@ beforeEach(() => {
   });
   vi.mocked(readTemplates).mockResolvedValue(recommended(["New Lead"]));
   vi.mocked(saveStages).mockResolvedValue({ ...copy(), version: 4 });
+  vi.mocked(readAds).mockResolvedValue(adsWith());
 });
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
 const button = (name: string) =>
@@ -126,22 +184,49 @@ async function tap(name: string, item = button(name)) {
   await act(async () => item!.click());
   await settle();
 }
-async function enter(input: HTMLInputElement, value: string) {
+async function enter(
+  input: HTMLInputElement | HTMLTextAreaElement,
+  value: string,
+) {
   await act(async () => {
     Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype,
+      (input instanceof HTMLTextAreaElement
+        ? HTMLTextAreaElement
+        : HTMLInputElement
+      ).prototype,
       "value",
     )!.set!.call(input, value);
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
-async function leave(input: HTMLInputElement) {
-  await act(async () => {
-    input.focus();
-    input.blur();
-  });
-  await settle();
-}
+/** A stage on the road or beside it, by its name. */
+const step = (name: string) =>
+  [...host.querySelectorAll<HTMLButtonElement>("ol button, ul button")].find(
+    (item) =>
+      item.getAttribute("aria-haspopup") === "dialog" &&
+      item.getAttribute("aria-label")?.split(", ")[0] === name,
+  );
+const open = (name: string) => tap(name, step(name));
+const door = () =>
+  [...host.querySelectorAll("button")].find(
+    (item) => item.querySelector("b")?.textContent === "Where your stages go",
+  );
+const road = () =>
+  [
+    ...host.querySelectorAll(
+      '[aria-label="Your lead stages"] > li > [aria-haspopup]',
+    ),
+  ]
+    .map((item) => item.getAttribute("aria-label")!)
+    .reverse();
+const coldField = () =>
+  [...host.querySelectorAll("label")]
+    .find((item) => item.textContent?.startsWith("Name on cold leads"))!
+    .querySelector("input")!;
+const nameField = () =>
+  host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Stage name"]')!;
+const shows = () =>
+  host.querySelector<HTMLInputElement>('input[role="switch"]')!;
 const sent = () => vi.mocked(saveStages).mock.calls.at(-1)!;
 const byKey = (key: string) => sent()[1].find((item) => item.key === key);
 const render = async () => {
@@ -149,24 +234,19 @@ const render = async () => {
   await settle();
 };
 
-it("says it is loading as a status, so the label has a role to carry it", async () => {
-  // The QA robot, 8 Nov 2026 (a6cd56b0): axe aria-prohibited-attr on the
-  // loader, a label on a plain div.
+it("says it is loading as a status, in the road's own shape", async () => {
+  // axe aria-prohibited-attr, 8 Nov 2026: a label on a plain div.
   vi.mocked(readJourney).mockReturnValue(new Promise<never>(() => {}));
   await render();
   const loader = host.querySelector('[aria-label="Loading lead stages"]');
   expect(loader?.getAttribute("role")).toBe("status");
   expect(loader?.getAttribute("aria-busy")).toBe("true");
-  // In the page's own shape: the preview's one row, then the list.
-  expect(loader?.classList.contains(editorStyles.editor)).toBe(true);
-  expect(
-    [...loader!.children].map((block) => (block as HTMLElement).style.height),
-  ).toEqual(["48px", "440px"]);
+  expect(loader?.querySelectorAll("[data-ghost] > div")).toHaveLength(6);
 });
 
 it("comes back from Ad platforms to the stages, not out of the page", async () => {
   await render();
-  await tap("Ad platforms");
+  await tap("Where your stages go", door());
   expect(host.textContent).toContain("Ad platform settings");
   // The phone's Back lands on the entry under it.
   expect(window.history.state?.[OVERLAY_DEPTH_KEY]).toBe(1);
@@ -182,38 +262,93 @@ it("comes back from Ad platforms to the stages, not out of the page", async () =
   expect(new URLSearchParams(window.location.search).has("ads")).toBe(false);
 });
 
-it("keeps the screen to a title, one line, the preview and plain rows", async () => {
+it("draws one road with the people on it, the closed stages beside it", async () => {
   await render();
   expect(host.querySelector("h2")?.textContent).toBe("Lead stages");
-  expect(host.textContent).toContain("What your sellers see");
-  for (const word of [
-    "journey",
-    "pipeline",
-    "meaning",
-    "kind",
-    "template",
-    "step",
-  ])
+  for (const word of ["journey", "pipeline", "milestone", "template"])
     expect(host.textContent?.toLowerCase()).not.toContain(word);
-  // No counts, chips or help on the rows: the name, and the Cold name beside the first.
-  const rows = host.querySelectorAll('[aria-label="Your lead stages"] > li');
-  expect(rows).toHaveLength(6);
-  expect(button("Rename Enquiry")?.textContent).toBe("EnquiryFresh list");
-  expect(button("Rename Talking")?.textContent).toBe("Talking");
-  expect(host.textContent).not.toMatch(/\d+ leads?/);
+  // From the new lead at the foot to the sale on top.
+  expect(road()).toEqual([
+    "Enquiry, 1 person",
+    "Talking, 2 people",
+    "Visit, 0 people",
+    "Won, 3 people",
+  ]);
+  expect(
+    [...host.querySelectorAll('[aria-label="Off the road"] button')].map(
+      (item) => item.getAttribute("aria-label"),
+    ),
+  ).toEqual(["No answer, 0 people", "Lost, 1 person"]);
+  // Those who bought are not on the way any more.
+  expect(host.textContent).toContain("3 people on the way");
+  expect(host.textContent).toContain("3 became customers");
+  // One figure on the step for each person.
+  expect(step("Talking")!.querySelectorAll("circle")).not.toHaveLength(0);
+  expect(step("Visit")!.querySelector("ellipse")).toBeNull();
+});
+
+it("draws at most nine on a step; the number says the rest", async () => {
+  const many = copy();
+  many.stages[1].leads = 1240;
+  vi.mocked(readJourney).mockResolvedValue(many);
+  await render();
+  expect(step("Talking")!.querySelectorAll("ellipse")).toHaveLength(9);
+  expect(step("Talking")!.textContent).toContain("1,240");
+});
+
+it("shows a seller the road without the company's numbers, and nothing to change", async () => {
+  vi.mocked(readJourney).mockResolvedValue({ ...copy(), canEdit: false });
+  await render();
+  expect(road()).toEqual(["Enquiry", "Talking", "Visit", "Won"]);
+  expect(host.textContent).not.toMatch(/\d/);
+  expect(readAds).not.toHaveBeenCalled();
+  expect(button("Add a stage")).toBeUndefined();
+  expect(door()).toBeUndefined();
+  await open("Visit");
+  expect(host.textContent).toContain("appointment_booked");
+  expect(nameField()).toBeNull();
+  expect(button("Remove this stage")).toBeUndefined();
+  expect(host.querySelector('input[role="switch"]')).toBeNull();
+});
+
+it("says what the team fills in, what each platform hears, and opens the people", async () => {
+  const asked = copy();
+  asked.stages[3].mustGive = ["meeting"];
+  asked.stages[3].leads = 4;
+  vi.mocked(readJourney).mockResolvedValue(asked);
+  await render();
+  expect(door()?.textContent).toContain("Meta hears them");
+  await open("Visit");
+  expect(host.textContent).toContain("The meeting's date, time and type");
+  expect(host.textContent).toContain("Meta hears“Qualified”");
+  expect(
+    host
+      .querySelector('[data-sx-feature="org_stages_people_open"]')
+      ?.getAttribute("href"),
+  ).toBe("/leads?tab=all&stage=visit&side=all");
+});
+
+it("leads to the ads from a stage when none hears it", async () => {
+  vi.mocked(readAds).mockResolvedValue(adsWith({ on: false }));
+  await render();
+  expect(door()?.textContent).toContain("Tell your ads who became a customer");
+  await open("Visit");
+  await tap(
+    "Tell your ads",
+    [...host.querySelectorAll("button")].find((item) =>
+      item.textContent?.startsWith("Tell your ads"),
+    ),
+  );
+  expect(host.textContent).toContain("Ad platform settings");
 });
 
 it("saves a new name only on Save and offers Undo", async () => {
   await render();
-  await tap("Rename Talking");
-  const input = host.querySelector<HTMLInputElement>(
-    'input[aria-label="Stage name"]',
-  )!;
-  await enter(input, "Visit booked");
-  await leave(input);
+  await open("Talking");
+  await enter(nameField(), "Visit booked");
   // Nothing reaches the server before Save (production 151).
   expect(saveStages).not.toHaveBeenCalled();
-  expect(button("Rename Visit booked")).toBeDefined();
+  expect(step("Visit booked")).toBeDefined();
   await tap("Save");
   expect(saveStages).toHaveBeenCalledTimes(1);
   expect(sent()[0]).toBe(3);
@@ -236,77 +371,163 @@ it("saves a new name only on Save and offers Undo", async () => {
   expect(byKey("talk")?.label).toBe("Talking");
 });
 
+it("keeps the changes when they could not be saved, and saves them on the next tap", async () => {
+  await render();
+  await open("Talking");
+  await enter(nameField(), "Visit booked");
+  vi.mocked(saveStages).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  await tap("Save");
+  expect(vi.mocked(notify).mock.calls.at(-1)![0]).toMatchObject({
+    title: "Not saved",
+    message: "Check your connection and press Save again.",
+  });
+  expect(step("Visit booked")).toBeDefined();
+  await tap("Save");
+  expect(saveStages).toHaveBeenCalledTimes(2);
+  expect(byKey("talk")?.label).toBe("Visit booked");
+});
+
+it("shows the newest list when somebody else saved it first", async () => {
+  await render();
+  await open("Talking");
+  await enter(nameField(), "Visit booked");
+  vi.mocked(saveStages).mockRejectedValueOnce(
+    new LeadsError("Someone changed the stages just now.", 422),
+  );
+  const theirs = { ...copy(), version: 9 };
+  theirs.stages[3].label = "Site visit";
+  vi.mocked(readJourney).mockResolvedValue(theirs);
+  await tap("Save");
+  expect(vi.mocked(notify).mock.calls.at(-1)![0].message).toContain(
+    "Someone else changed the stages just now",
+  );
+  expect(step("Site visit")).toBeDefined();
+  expect(step("Talking")).toBeDefined();
+  // The next change is made on their list, so it can be saved.
+  await open("Talking");
+  await enter(nameField(), "Visit booked");
+  await tap("Save");
+  expect(sent()[0]).toBe(9);
+  expect(byKey("visit")?.label).toBe("Site visit");
+});
+
+it("says a name nobody agreed to is not heard yet", async () => {
+  const [match] = adsWith().providers[0].matches;
+  vi.mocked(readAds).mockResolvedValue(
+    adsWith({
+      needsCheck: 1,
+      matches: [{ ...match, saved: null, state: "new" }],
+    }),
+  );
+  await render();
+  expect(door()?.textContent).toContain("Meta waits for your yes");
+  await open("Visit");
+  expect(host.textContent).toContain("Meta will hear, once you agree“Visit”");
+});
+
+it("says why a name can't be used, and keeps the stage's own", async () => {
+  await render();
+  await open("Talking");
+  await enter(nameField(), "Visit");
+  expect(host.textContent).toContain("Two stages have the same name");
+  expect(step("Talking")).toBeDefined();
+  expect(button("Save")).toBeUndefined();
+  await enter(nameField(), "");
+  expect(host.textContent).toContain("Give each stage a name.");
+  expect(step("Talking")).toBeDefined();
+});
+
+it("never saves the letters before a name that is refused", async () => {
+  await render();
+  await open("Talking");
+  for (const typed of ["Visi", "Visit"]) await enter(nameField(), typed);
+  expect(host.textContent).toContain("Two stages have the same name");
+  expect(nameField().value).toBe("Visit");
+  expect(step("Talking")).toBeDefined();
+  expect(button("Save")).toBeUndefined();
+  for (const typed of ["Tal", "T", ""]) await enter(nameField(), typed);
+  expect(host.textContent).toContain("Give each stage a name.");
+  // Another change beside it is saved, with the stage's own name.
+  await act(async () => shows().click());
+  await tap("Save");
+  expect(byKey("talk")).toMatchObject({ label: "Talking", visible: false });
+});
+
 it("Discard puts every change back without saving", async () => {
   await render();
   expect(button("Save")).toBeUndefined();
-  await tap("Sellers see Talking");
-  await tap("More for Visit");
-  await tap("Move up");
+  await open("Talking");
+  await act(async () => shows().click());
+  await open("Visit");
+  await tap("Put it before Talking");
+  expect(road().map((item) => item.split(", ")[0])).toEqual([
+    "Enquiry",
+    "Visit",
+    "Talking",
+    "Won",
+  ]);
   await tap("Discard");
   expect(saveStages).not.toHaveBeenCalled();
   expect(button("Save")).toBeUndefined();
-  expect(button("Sellers see Talking")?.getAttribute("aria-pressed")).toBe(
-    "true",
-  );
-  expect(
-    [...host.querySelectorAll('[aria-label="Your lead stages"] > li')].map(
-      (row) => row.querySelector('[aria-label^="Rename"]')?.textContent,
-    ),
-  ).toEqual([
-    "EnquiryFresh list",
-    "Talking",
-    "No answer",
-    "Visit",
-    "Won",
-    "Lost",
+  expect(road()).toEqual([
+    "Enquiry, 1 person",
+    "Talking, 2 people",
+    "Visit, 0 people",
+    "Won, 3 people",
   ]);
 });
 
-it("moves a stage from More, never past the first, and saves the order on Save", async () => {
+it("moves a stage along the road, never past the first, and the others keep their places", async () => {
   await render();
-  await tap("More for Talking");
-  expect(button("Move up")?.disabled).toBe(true);
-  await tap("Move down");
-  await tap("Move down");
+  await open("Talking");
+  // The new leads stay at the foot.
+  expect(button("Put it before Enquiry")).toBeUndefined();
+  await tap("Put it after Visit");
   await tap("Save");
   expect(saveStages).toHaveBeenCalledTimes(1);
   expect(sent()[1].map((item) => item.key)).toEqual([
     "new",
-    "nc",
     "visit",
+    "nc",
     "talk",
     "won",
     "lost",
   ]);
 });
 
-it("previews either side and names the first stage on Cold from More", async () => {
-  // A phone: the preview starts folded, so the stages come first; one tap opens it.
-  const phone = vi
-    .spyOn(window, "matchMedia")
-    .mockReturnValue({ matches: false } as MediaQueryList);
+it("moves a stage beside the road through the whole list", async () => {
   await render();
-  phone.mockRestore();
-  expect(host.querySelector('[aria-label^="What sellers see"]')).toBeNull();
-  await tap("Preview what sellers see");
+  await open("No answer");
+  await tap("Put it before Talking");
+  await tap("Save");
+  expect(sent()[1].map((item) => item.key)).toEqual([
+    "new",
+    "nc",
+    "talk",
+    "visit",
+    "won",
+    "lost",
+  ]);
+});
+
+it("previews either side and names the first stage on Cold", async () => {
+  await render();
+  // A phone: folded, so the road comes first; one tap opens it.
+  expect(host.querySelector('[aria-label^="What sellers see on"]')).toBeNull();
+  await tap("What sellers see");
   const preview = () =>
-    host.querySelector('[aria-label^="What sellers see"]')!.textContent;
+    host.querySelector('[aria-label^="What sellers see on"]')!.textContent;
   expect(preview()).toContain("Enquiry");
-  // The row says its stage as Leads does: the stage's own icon, then its name.
   expect(
     host.querySelector(
-      '[aria-label^="What sellers see"] small [data-stage-mark]',
+      '[aria-label^="What sellers see on"] small [data-stage-mark]',
     )?.nextElementSibling?.textContent,
   ).toContain("Enquiry");
   await tap("Cold");
   expect(preview()).toContain("Fresh list");
   expect(preview()).not.toContain("Enquiry");
-  await tap("More for Enquiry");
-  const cold = [...host.querySelectorAll("label")]
-    .find((item) => item.textContent?.startsWith("Name on Cold Leads"))!
-    .querySelector("input")!;
-  await enter(cold, "Unworked");
-  await leave(cold);
+  await open("Enquiry");
+  await enter(coldField(), "Unworked");
   await tap("Save");
   expect(byKey("new")).toMatchObject({
     label: "Enquiry",
@@ -317,27 +538,28 @@ it("previews either side and names the first stage on Cold from More", async () 
 it("keeps unsaved changes on this device until Save or Discard", async () => {
   // The QA robot, 8 Nov 2026: a refresh lost what had been changed.
   await render();
-  await tap("Sellers see Talking");
+  await open("Talking");
+  await act(async () => shows().click());
   await act(async () => root.unmount());
+  window.history.replaceState(null, "", "/organisation?tab=leads&part=stages");
   root = createRoot(host);
   await render();
   expect(button("Save")).toBeDefined();
-  expect(button("Sellers see Talking")?.getAttribute("aria-pressed")).toBe(
-    "false",
+  expect(step("Talking")?.getAttribute("aria-label")).toBe(
+    "Talking, 2 people, hidden from sellers",
   );
   await tap("Discard");
   await act(async () => root.unmount());
   root = createRoot(host);
   await render();
   expect(button("Save")).toBeUndefined();
-  expect(button("Sellers see Talking")?.getAttribute("aria-pressed")).toBe(
-    "true",
-  );
+  expect(step("Talking")?.getAttribute("aria-label")).toBe("Talking, 2 people");
 });
 
 it("drops kept changes made on a list that has been saved since", async () => {
   await render();
-  await tap("Sellers see Talking");
+  await open("Talking");
+  await act(async () => shows().click());
   await act(async () => root.unmount());
   vi.mocked(readJourney).mockResolvedValue({ ...copy(), version: 9 });
   root = createRoot(host);
@@ -347,26 +569,22 @@ it("drops kept changes made on a list that has been saved since", async () => {
 
 it("keeps the Cold name as it is typed, when the sheet closes without leaving the field", async () => {
   await render();
-  await tap("More for Enquiry");
-  const cold = [...document.querySelectorAll("label")]
-    .find((item) => item.textContent?.startsWith("Name on Cold Leads"))!
-    .querySelector("input")!;
-  await enter(cold, "Walk-ins");
+  await open("Enquiry");
+  await enter(coldField(), "Walk-ins");
   // Back or Escape closes the sheet with the field still focused: no blur comes.
-  const sheet = [...document.querySelectorAll("dialog")].find(
-    (item) => item.querySelector("h2")?.textContent === "Enquiry",
-  )!;
+  const sheet = coldField().closest("dialog")!;
   await act(async () =>
     sheet.dispatchEvent(new Event("cancel", { cancelable: true })),
   );
   await settle();
-  expect(button("Rename Enquiry")?.textContent).toBe("EnquiryWalk-ins");
+  await open("Enquiry");
+  expect(coldField().value).toBe("Walk-ins");
   expect(button("Save")).toBeDefined();
 });
 
 it("puts the open sheet in the address and opens the one named there", async () => {
   await render();
-  await tap("More for Visit");
+  await open("Visit");
   // Written once the sheet's own Back entry is there.
   for (let i = 0; i < 10 && !window.location.search.includes("stage="); i++)
     await settle();
@@ -375,7 +593,7 @@ it("puts the open sheet in the address and opens the one named there", async () 
   );
   await act(async () => root.unmount());
   await settle();
-  // A refresh, or a link, with ?stage= opens that stage's More.
+  // A refresh, or a link, with ?stage= opens that stage.
   window.history.replaceState(
     null,
     "",
@@ -383,17 +601,12 @@ it("puts the open sheet in the address and opens the one named there", async () 
   );
   root = createRoot(host);
   await render();
-  expect(document.body.textContent).toContain("Move down");
-  expect(
-    [...document.querySelectorAll("h2")].some(
-      (item) => item.textContent === "Talking",
-    ),
-  ).toBe(true);
+  expect(nameField().value).toBe("Talking");
 });
 
 it("opens the sheet again when Forward lands on its entry", async () => {
   await render();
-  expect(document.body.textContent).not.toContain("Move down");
+  expect(nameField()).toBeNull();
   window.history.replaceState(
     null,
     "",
@@ -403,10 +616,10 @@ it("opens the sheet again when Forward lands on its entry", async () => {
   await act(async () => window.dispatchEvent(forward));
   await settle();
   expect(forward.defaultPrevented).toBe(true);
-  expect(document.body.textContent).toContain("Move down");
+  expect(nameField().value).toBe("Visit");
 });
 
-it("opens the More of a stage whose id is new, not the New stage sheet", async () => {
+it("opens a stage whose id is new, not the New stage sheet", async () => {
   // Dev's first stage is keyed "new" (the robot's flow, 8 Nov 2026).
   window.history.replaceState(
     null,
@@ -414,11 +627,7 @@ it("opens the More of a stage whose id is new, not the New stage sheet", async (
     "/organisation?tab=leads&part=stages&stage=new",
   );
   await render();
-  expect(
-    [...document.querySelectorAll("h2")].some(
-      (item) => item.textContent === "Enquiry",
-    ),
-  ).toBe(true);
+  expect(nameField().value).toBe("Enquiry");
   expect(
     document.querySelector('input[aria-label="New stage name"]'),
   ).toBeNull();
@@ -426,7 +635,8 @@ it("opens the More of a stage whose id is new, not the New stage sheet", async (
 
 it("keeps a new stage's name as typed", async () => {
   await render();
-  await tap("Custom");
+  await tap("Add a stage");
+  await tap("Your own");
   const name = document.querySelector<HTMLInputElement>(
     'input[aria-label="New stage name"]',
   )!;
@@ -448,8 +658,10 @@ it("keeps a new stage's name as typed", async () => {
 
 it("hides a stage from sellers, never the first one", async () => {
   await render();
-  expect(button("Sellers see Enquiry")?.disabled).toBe(true);
-  await tap("Sellers see Talking");
+  await open("Enquiry");
+  expect(shows()).toBeNull();
+  await open("Talking");
+  await act(async () => shows().click());
   await tap("Save");
   expect(byKey("talk")?.visible).toBe(false);
   expect(byKey("new")?.visible).toBe(true);
@@ -457,37 +669,59 @@ it("hides a stage from sellers, never the first one", async () => {
 
 it("moves a stage with the keyboard and keeps the first stage first", async () => {
   await render();
-  expect(button("Enquiry stays first")?.disabled).toBe(true);
-  const grip = button("Move Visit")!;
-  await act(async () => {
-    grip.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }),
-    );
-  });
-  await settle();
+  expect(button("Move Enquiry")).toBeUndefined();
+  const press = async (key: string) => {
+    await act(async () => {
+      button("Move Visit")!.dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true }),
+      );
+    });
+    await settle();
+  };
+  // Down the road is towards the new leads.
+  await press("ArrowDown");
+  await press("ArrowDown");
   await tap("Save");
   expect(sent()[1].map((item) => item.key)).toEqual([
     "new",
-    "talk",
     "visit",
     "nc",
+    "talk",
     "won",
     "lost",
   ]);
 });
 
+it("a finger never drags a stage", async () => {
+  await render();
+  const grip = button("Move Visit")!;
+  const pointer = (type: string, y: number) =>
+    Object.assign(new Event(type, { bubbles: true }), {
+      pointerType: "touch",
+      button: 0,
+      clientY: y,
+      pointerId: 1,
+    });
+  await act(async () => {
+    grip.dispatchEvent(pointer("pointerdown", 100));
+    grip.dispatchEvent(pointer("pointermove", 400));
+    grip.dispatchEvent(pointer("pointerup", 400));
+  });
+  expect(button("Save")).toBeUndefined();
+});
+
 it("removing a stage with leads asks where they go and moves them there", async () => {
   await render();
-  await tap("More for Talking");
-  await tap("Remove stage");
+  await open("Talking");
+  await tap("Remove this stage");
   expect(saveStages).not.toHaveBeenCalled();
-  expect(host.textContent).toContain("Move 2 leads to");
+  expect(host.textContent).toContain("Where do 2 people go?");
   // Never back into the first stage.
-  const choices = [...host.querySelectorAll("button")].filter(
-    (item) =>
-      !item.getAttribute("aria-label") &&
-      ["No answer", "Visit", "Enquiry"].includes(item.textContent ?? ""),
-  );
+  const choices = [
+    ...host.querySelectorAll<HTMLButtonElement>(
+      '[data-sx-feature="org_setup_stage_editor_remove_to"]',
+    ),
+  ];
   expect(choices.map((item) => item.textContent)).toEqual([
     "No answer",
     "Visit",
@@ -497,10 +731,11 @@ it("removing a stage with leads asks where they go and moves them there", async 
   expect(sent()[3]).toEqual({ talk: "visit" });
 });
 
-it("changes what a stage counts as and adds a ready stage before Won", async () => {
+it("changes what a stage means and adds a ready stage before Won", async () => {
   await render();
-  await tap("More for Visit");
+  await open("Visit");
   await tap("Interested");
+  await tap("Add a stage");
   await tap("Payment pending");
   await tap("Save");
   expect(saveStages).toHaveBeenCalledTimes(1);
@@ -513,6 +748,30 @@ it("changes what a stage counts as and adds a ready stage before Won", async () 
   expect(
     sent()[1].find((item) => item.label === "Payment pending"),
   ).toMatchObject({ kind: "interested", milestone: "negotiation" });
+});
+
+it("takes a stage that was never saved off again without a trace", async () => {
+  await render();
+  await tap("Add a stage");
+  await tap("Documents");
+  await open("Documents");
+  await tap("Remove this stage");
+  // The list is as it was: nothing waits.
+  expect(button("Save")).toBeUndefined();
+  await open("Talking");
+  await act(async () => shows().click());
+  await tap("Save");
+  expect(sent()[1].some((item) => item.label === "Documents")).toBe(false);
+});
+
+it("offers only the meanings a stage with people may take", async () => {
+  await render();
+  await open("Talking");
+  // Two people stand there and talking has no twin: nothing to choose.
+  expect(host.textContent).not.toContain("What it means");
+  await open("No answer");
+  expect(host.textContent).toContain("Every list keeps one Not reached.");
+  expect(button("Remove this stage")).toBeUndefined();
 });
 
 it("offers the recommended stages only when the list differs, by matching stage", async () => {
@@ -545,11 +804,8 @@ it("offers the recommended stages only when the list differs, by matching stage"
   // Before confirming: where today's leads go (phone personas, 1 Nov 2026).
   expect(
     document.querySelector('[aria-label="What moves where"]')?.textContent,
-  ).toBe("Talking · 2 leads → Open Leads");
-  const confirm = [...host.querySelectorAll("button")].filter(
-    (item) => item.textContent === "Use recommended",
-  );
-  await tap("Use recommended", confirm.at(-1));
+  ).toBe("2 people from Talking go to Open Leads");
+  await tap("Use these stages");
   expect(applyTemplate).toHaveBeenCalledWith(3, "recommended", "main", {
     talk: "open_leads",
   });
@@ -563,35 +819,13 @@ it("hides Use recommended when the list is the recommended one", async () => {
   expect(button("Use recommended")).toBeUndefined();
 });
 
-it("starts the preview level with the list beside it on a computer", () => {
-  const css = readFileSync(
-    join(process.cwd(), "app/organisation/setup/stage-editor.module.css"),
-    "utf8",
-  );
-  // The page leaves this much over both; a lower stop pushed only the preview down.
-  const over = Number(css.match(/\n\.screen \{[^}]*padding: (\d+)px/)?.[1]);
-  const stop = Number(css.match(/\.previewPane \{[^}]*top: (\d+)px/)?.[1]);
-  expect(over).toBeGreaterThan(0);
-  expect(stop).toBeLessThanOrEqual(over);
-});
-
-it("gives the stages their room first, the preview under them where both don't fit", () => {
+it("gives the road its room first, the preview under it where both don't fit", () => {
   // At 1280 px, beside the side lists, a name broke inside a word.
   const css = readFileSync(
     join(process.cwd(), "app/organisation/setup/stage-editor.module.css"),
     "utf8",
   );
-  expect(css).toMatch(/\.editor \{[^}]*flex-wrap: wrap-reverse;/);
-  const room = Number(css.match(/\.listPane \{\s*flex: \d+ 1 (\d+)px;/)?.[1]);
+  expect(css).toMatch(/\.editor \{\s*display: flex;\s*flex-wrap: wrap;/);
+  const room = Number(css.match(/\.main \{\s*flex: \d+ 1 (\d+)px;/)?.[1]);
   expect(room).toBeGreaterThanOrEqual(340);
-});
-
-it("puts the Cold Leads name under a stage's name when both don't fit", () => {
-  // 130% text, 10 Nov 2026: "New Lead" took two lines beside "Unworked".
-  const css = readFileSync(
-    join(process.cwd(), "app/organisation/setup/stage-editor.module.css"),
-    "utf8",
-  );
-  expect(css).toMatch(/\n\.name \{\s*flex-wrap: wrap;/);
-  expect(css).toMatch(/\.previewToggle span \{\s*text-wrap: balance;/);
 });

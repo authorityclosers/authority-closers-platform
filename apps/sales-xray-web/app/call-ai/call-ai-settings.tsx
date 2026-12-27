@@ -33,7 +33,7 @@ import { useDesk } from "../ui/desk";
 import { trackControlChange } from "../telemetry-controls";
 import { haptic, tick } from "../ui/haptics";
 import { Badge, Button, Empty, Panel, Skeleton } from "../ui/kit";
-import switchStyles from "../ui/state-switch.module.css";
+import switchStyles from "./short-calls.module.css";
 import {
   CallAiError,
   LEVEL_NAMES,

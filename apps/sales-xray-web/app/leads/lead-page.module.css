@@ -26,6 +26,8 @@
 @media (min-width: 900px) {
   .page {
     z-index: 55;
+    /* No tab bar here: the menu under it never shows below the page. */
+    bottom: 0;
   }
 }
 

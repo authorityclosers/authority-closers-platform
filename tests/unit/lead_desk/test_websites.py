@@ -74,6 +74,7 @@ def test_where_the_visit_came_from_keeps_only_well_formed_tags_and_ids() -> None
             "utm_medium": "cpc",
             "utm_campaign": "Diwali offer",
             "gclid": "Cj0KCQjw-fictional_click.id",
+            "gad_campaignid": "21345678901",
             "fbclid": "bad value with spaces",
             "fbc": "fb.1.1730280000000.IwAR-fictional",
             "fbp": "fb.1.1730280000000.1234567890",
@@ -87,6 +88,8 @@ def test_where_the_visit_came_from_keeps_only_well_formed_tags_and_ids() -> None
     found = websites.clean_attribution(raw, page="https://fictionalclinic.in/book", title="Book")
     assert found["utm_campaign"] == "Diwali offer"
     assert found["gclid"] == "Cj0KCQjw-fictional_click.id"
+    assert found["gad_campaignid"] == "21345678901"
+    assert "gad_campaignid" not in websites.clean_touch({"gad_campaignid": "1 or 2"})
     assert "evil" not in found
     # A malformed fbclid is dropped; Meta's cookie gives the click id instead.
     assert found["fbclid"] == "IwAR-fictional"
@@ -350,6 +353,20 @@ def test_a_sites_codes_come_out_only_for_that_site_and_only_well_shaped() -> Non
     assert websites.tags_of(config, "c.in") == {}
     assert websites.tags_of({"website": {"key": "sxw_x"}}, "a.in") == {}
     assert websites.tags_of(None, "a.in") == {}
+
+
+def test_the_later_tags_are_kept_apart_and_read_as_one() -> None:
+    config = {
+        "website": {
+            "key": "sxw_x",
+            "tags": {"a.in": {"meta_pixel": "123456789012345"}},
+            "more_tags": {"a.in": {"clarity": "ab12cd34ef", "google_tag_manager": "<b>"}},
+        }
+    }
+    assert websites.tags_of(config, "a.in") == {
+        "meta_pixel": "123456789012345",
+        "clarity": "ab12cd34ef",
+    }
 
 
 def test_the_pages_event_id_is_kept_only_when_it_is_one() -> None:

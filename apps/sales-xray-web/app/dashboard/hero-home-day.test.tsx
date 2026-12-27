@@ -28,16 +28,18 @@ vi.mock("../telemetry", () => ({
 vi.mock("../telemetry-controls", () => ({ trackControlGesture: vi.fn() }));
 
 const NOW = Date.parse("2026-12-14T15:00:00+05:30");
-const none = {
+const none: HeroData = {
   now: NOW,
   side: "all",
   month: null,
   money: null,
   moneyKnown: false,
   near: [],
+  waiting: 0,
   late: null,
   calls: null,
-} as HeroData;
+  company: null,
+};
 const month: HeroData = {
   ...none,
   month: {

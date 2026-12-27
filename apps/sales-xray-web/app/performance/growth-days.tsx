@@ -23,7 +23,8 @@ import { tick } from "../ui/haptics";
 import styles from "./growth-days.module.css";
 import { MonthRail } from "./growth-month-rail";
 import { isPastMonth, monthName, type MonthSeen } from "./growth-months";
-import { readDailyCalls, type GrowthPeriod } from "./growth-visual";
+import { PartBefore, useKeptRead } from "./kept-read";
+import { readDailyCalls, type GrowthPeriod, type Slot } from "./growth-visual";
 
 const RAIL = 30;
 const part = (options: Intl.DateTimeFormatOptions) =>
@@ -35,18 +36,18 @@ const FULL = part({ weekday: "long", day: "numeric", month: "long" });
 
 /** Calls made each day, newest reads kept; empty until they arrive. */
 function useDailyCalls(team: boolean | null, days: number) {
-  const [calls, setCalls] = useState<ReadonlyMap<string, number>>(new Map());
-  useEffect(() => {
-    if (team === null) return;
-    const controller = new AbortController();
-    readDailyCalls(days, team, controller.signal).then(
-      (slots) => setCalls(new Map(slots.map((slot) => [slot.key, slot.calls]))),
-      // Without counts the days can still be picked.
-      () => {},
-    );
-    return () => controller.abort();
-  }, [team, days]);
-  return calls;
+  // Without counts the days can still be picked.
+  const read = useKeptRead<readonly Slot[]>(
+    team === null ? null : `growth:days:${team}:${days}`,
+    Array.isArray,
+    (signal) => readDailyCalls(days, team === true, signal),
+  );
+  const slots = read.value;
+  const calls = useMemo(
+    () => new Map((slots ?? []).map((slot) => [slot.key, slot.calls])),
+    [slots],
+  );
+  return { calls, read };
 }
 
 export function GrowthDays({
@@ -68,7 +69,7 @@ export function GrowthDays({
   onDay: (day: string | null) => void;
 }) {
   const [picking, setPicking] = useState(false);
-  const calls = useDailyCalls(team, picking ? 90 : RAIL);
+  const { calls, read } = useDailyCalls(team, picking ? 90 : RAIL);
   const today = indiaToday();
   const chosen = day ?? today;
   const days = useMemo(
@@ -184,6 +185,7 @@ export function GrowthDays({
           );
         })}
       </div>
+      {byMonth ? null : <PartBefore read={read} />}
       <DaySheet
         open={picking}
         onClose={() => setPicking(false)}

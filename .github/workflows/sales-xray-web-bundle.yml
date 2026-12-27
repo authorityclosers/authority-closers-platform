@@ -84,4 +84,4 @@ jobs:
           name: sx-web-bundle
           path: ${{ runner.temp }}/sx-web-bundle
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 3

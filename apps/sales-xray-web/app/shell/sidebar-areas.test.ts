@@ -63,6 +63,7 @@ it("adds Team for an organisation, with every hub section by role", () => {
       [
         ["Results"],
         ["Revenue leakage"],
+        ["Campaigns"],
         ["Growth"],
         ["Coaching"],
         ["Ask Dipak"],
@@ -242,6 +243,24 @@ it("has Revenue leakage under Results for those who see the team, lit alone on i
   };
   expect(lit("/reports/leakage")).toEqual(["leakage"]);
   expect(lit("/reports")).toEqual(["reports"]);
+});
+
+// What the company pays: for those who may change how leads work.
+it("has Campaigns under Results for those who manage leads, lit alone on its pages", () => {
+  const keys = (manages: boolean) =>
+    sidebarAreas({ organisation: true, team: true, manager: true, manages })
+      .find((area) => area.key === "results")!
+      .pages.map((page) => page.key);
+  expect(keys(true)).toContain("campaigns");
+  expect(keys(false)).not.toContain("campaigns");
+  for (const path of ["/reports/campaigns", "/reports/campaigns/tracking"]) {
+    const place = rowPlaceFor("dashboard", path);
+    expect(
+      ["dashboard", "reports", "leakage", "campaigns"].filter((key) =>
+        pageHere(key, place, true),
+      ),
+    ).toEqual(["campaigns"]);
+  }
 });
 
 it("has Founders Brain right below Ask Dipak, only where the company has it", () => {

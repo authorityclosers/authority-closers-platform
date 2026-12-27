@@ -129,8 +129,9 @@ export function useTeamRead(
   const effort = useHomeRead(
     ...day("effort:1", (signal) => readEffort(1, signal)),
   );
-  const team = useHomeRead(...day("team:reps", readTeam));
-  const aims = useHomeRead(...day("team:targets", readTeamTargets));
+  // Never an earlier day's: nothing here says from when they are, as Home does.
+  const team = useHomeRead(...day("team:reps", readTeam), false);
+  const aims = useHomeRead(...day("team:targets", readTeamTargets), false);
   const members = useHomeRead("steps:members", readMembers);
   const photos = useHomeRead("steps:photos", readMemberPhotos);
   const away = useHomeRead("steps:away", may(leads, readAvailability));

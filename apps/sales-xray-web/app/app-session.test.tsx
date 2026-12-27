@@ -356,6 +356,9 @@ it.each([
   "/settings/group/calls-phones/",
   "/settings/apps/whatsapp",
   "/settings/apps/whatsapp/replies",
+  "/leads/money",
+  "/reports/campaigns",
+  "/reports/campaigns/tracking/",
   "/outreach",
 ])("keeps %s inside the existing authenticated app boundary", async (route) => {
   pathname = route;
@@ -399,6 +402,7 @@ it("keeps login and fixture routes outside both session boundaries", async () =>
 // 2026) are app pages: otherwise they never get their workspace.
 it("counts the alert list and the day's summary as app pages", () => {
   expect(isShellRoute("/leads/alerts")).toBe(true);
+  expect(isShellRoute("/leads/money")).toBe(true);
   expect(isShellRoute("/leads/summary/")).toBe(true);
 });
 

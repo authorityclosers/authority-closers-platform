@@ -866,8 +866,12 @@ async def view(
 # ----- saving ---------------------------------------------------------------------------
 
 
+def may_teach(desk: LeadDesk) -> bool:
+    return can(desk.viewer.role, "org.manage")
+
+
 def teaches(desk: LeadDesk) -> None:
-    if not can(desk.viewer.role, "org.manage"):
+    if not may_teach(desk):
         raise DeskError(403, NOT_YOU)
 
 

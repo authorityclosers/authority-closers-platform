@@ -4,10 +4,11 @@
  * the same name (home-load.ts), so the two can never differ and nothing is
  * asked twice: the month from the revenue bar's, the money from the money
  * panel's sum, late follow-ups and new leads from Needs you now's, today's
- * calls from the team's day. Only two lists are read besides: the first late
- * leads and the leads nearest to buying, on the same terms as their counts.
+ * calls from the team's day. Read besides: the first late leads, those nearest
+ * to buying and the new ones, on the same terms as their counts, and what the
+ * company has at all (hero-now.ts), which says which picture is worth showing.
  */
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { displayName } from "../display-name";
 import {
@@ -17,6 +18,7 @@ import {
 } from "../leads/leads-client";
 import type { Effort } from "../performance/performance-client";
 import { useDesktopUi } from "../shell/calm/desktop-ui";
+import { readHomeNow } from "./hero-now";
 import type { HeroData, HeroLate, HeroMonth } from "./hero-types";
 import { indiaClock } from "./hero-order";
 import { retryHome, useHomeRead } from "./home-load";
@@ -109,6 +111,8 @@ export type HeroRead = {
   /** Every picture's own answer is in, or did not come: the deck can say
    *  which picture is first. */
   settled: boolean;
+  /** All of them are this visit's own, none is what the last one kept. */
+  answered: boolean;
   jobs: Need[];
   jobsKnown: boolean;
   effort: Effort | null;
@@ -119,6 +123,22 @@ export type HeroRead = {
 };
 
 const NONE: readonly LeadRow[] = [];
+/** So long Home waits for the company's own numbers when all others are in. */
+export const COMPANY_MS = 2_500;
+const isIn = ({ value, failed }: { value: unknown; failed: boolean }) =>
+  value !== null || failed;
+
+/** Everything Home opens on is there. The company's own numbers only say which
+ *  picture is first: slow, they do not hold the page. */
+export function useSettled(others: boolean, company: boolean): boolean {
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    if (!others) return;
+    const timer = window.setTimeout(() => setWaited(true), COMPANY_MS);
+    return () => window.clearTimeout(timer);
+  }, [others]);
+  return others && (company || waited);
+}
 
 export function useHeroData(
   stages: StageKeys | undefined,
@@ -153,6 +173,13 @@ export function useHeroData(
     const lists = await Promise.all([read("interested"), read("follow_up")]);
     return lists.flat();
   });
+  const waits = useHomeRead(`late:new${name}`, (signal) =>
+    deskRequest<LeadPage>(
+      `/leads?scope=team&stage=new&sort=created&test=none${tail}`,
+      { signal },
+    ),
+  );
+  const company = useHomeRead("panel:home-now", readHomeNow);
   // A target or a sale's worth saved anywhere here: the month is read again.
   useEffect(() => {
     window.addEventListener(REVENUE_CHANGED, retryHome);
@@ -175,7 +202,11 @@ export function useHeroData(
         : null,
       money,
       moneyKnown: known,
-      near: near.value ?? NONE,
+      near: waits.value
+        ? [...waits.value.leads, ...(near.value ?? NONE)]
+        : (near.value ?? NONE),
+      waiting: waits.value?.total ?? 0,
+      company: company.value,
       late: late.value ? lateOf(late.value, money, known, effort.value) : null,
       calls: day ? { tried: day.attempted, connected: day.connected } : null,
     };
@@ -186,12 +217,15 @@ export function useHeroData(
     effort.value,
     late.value,
     near.value,
+    waits.value,
+    company.value,
   ]);
-  const reads = [revenue, targets, counts, late, near];
+  const figures = [revenue, targets, counts, late, near, waits];
+  const settled = useSettled(figures.every(isIn), isIn(company));
   return {
     data,
-    settled:
-      ready && reads.every(({ value, failed }) => value !== null || failed),
+    settled: ready && settled,
+    answered: [...figures, company].every((read) => read.answered),
     jobs: needs("all", side.value, effort.value, stages, null),
     jobsKnown:
       (effort.value !== null || effort.failed) &&

@@ -22,7 +22,11 @@ Google Cloud project has OAuth credentials and API access.
   | Standard | yes | unlimited | about 10 business days |
 
 - **Known bug:** upgrades after 9 Sep sometimes weren't honoured (AUTHORIZATION_ERROR). Google's workaround is a new Cloud project.
-- **Code follow-up:** `AC_GOOGLE_ADS_DEVELOPER_TOKEN` is still a required setting in `google_ads_api.config()`. Make it optional (one small api-lane task) before switching the connector on.
+- **Conversions moved (checked 26 Dec 2026).** `UploadClickConversions` takes nothing from a project that sent
+  no conversion between 17 Dec 2025 and 15 Jun 2026. Stages go through the **Data Manager API**
+  (`datamanager.googleapis.com/v1/events:ingest`): it needs its own scope and to be enabled in the project, no
+  access level. Everything else here stays on the Google Ads API.
+- No developer token is read any more.
 
 Cloud project: `ac-sales-xray-ads`.
 
@@ -41,16 +45,19 @@ From then on:
 1. Leads from that account's **lead form assets** arrive in the business's Sales Xray lead
    list within seconds, so the sales team calls them back quickly.
 2. Optionally, the business confirms which of its sales stages count as a qualified lead or a
-   sale. Sales Xray then uploads those moments as **offline click conversions**, so Google
-   Ads learns which leads turned into customers.
+   sale. Sales Xray then sends those moments to that account as conversions (Data Manager API),
+   so Google Ads learns which leads turned into customers.
+3. **Campaigns** (Results → Campaigns) shows the business what its campaigns cost beside the leads and
+   sales they brought.
 
-We are not an agency. We don't create, edit, bid on or report on campaigns, and we never
+We are not an agency. We don't create, edit or bid on campaigns, and we never
 touch an account the business didn't connect.
 
 **Users:** owners and admins of a Sales Xray organisation (each business is its own
 organisation). Sellers never see the connection or its tokens.
 
-**Authentication:** OAuth 2.0 web flow, scope `https://www.googleapis.com/auth/adwords`, with
+**Authentication:** OAuth 2.0 web flow, scopes `https://www.googleapis.com/auth/adwords` and
+`https://www.googleapis.com/auth/datamanager`, with
 `access_type=offline`, `prompt=consent` and a signed state bound to the organisation and the person.
 - The refresh token is sealed with AES-256-GCM and stored with that organisation's lead source. It is never shown or logged.
 - A person can disconnect at any time.
@@ -65,7 +72,9 @@ organisation). Sellers never see the connection or its tokens.
 | Turn an account on | `AssetService.MutateAssets` | adds Sales Xray's webhook to `lead_form_asset.delivery_methods`, only on forms with no other webhook |
 | Every 10 minutes, per account | `GoogleAdsService.Search` | `lead_form_submission_data`, newest submissions: the safety net for a missed webhook |
 | The business confirms its stages | `GoogleAdsService.Search` + `ConversionActionService.MutateConversionActions` | finds or creates UPLOAD_CLICKS actions named "Sales Xray · …" |
-| A lead reaches a confirmed stage | `ConversionUploadService.UploadClickConversions` | gclid, conversion action and time; nothing else |
+| Every hour, per account | `GoogleAdsService.Search` | `campaign`: name, day, `metrics.cost_micros` of the last 35 days |
+| A lead reaches a confirmed stage | Data Manager API `events:ingest` | click id, hashed email and phone, conversion action, time, and that the person agreed; no name, answer or amount |
+| 30 minutes later, until it is known | Data Manager API `requestStatus:retrieve` | whether Google counted it |
 
 **Volume:**
 - per connected account: about 150 searches a day (the 10-minute pull), plus one call per lead stage reached;
@@ -95,6 +104,12 @@ Google lead form ── webhook (per-source key) ─────────▶ 
 
 ---
 
+**Consent.** Nothing goes to Google until an owner or admin confirmed that the people who fill the
+company's forms are told and agree; who confirmed and when is kept with the setting. A visitor's no in the
+website's own banner stops that lead's events for every ad platform.
+
+---
+
 ## Part 2: OAuth consent screen and verification (project `ac-sales-xray-ads`)
 
 | Field | Value |
@@ -108,7 +123,7 @@ Google lead form ── webhook (per-source key) ─────────▶ 
 | Terms of service | https://app.salesxray.in/terms |
 | Authorised domains | authorityclosers.com (verified in Google Search Console by the owner) |
 | Developer contact | admin@authorityclosers.com |
-| Scopes | `openid`, `email` (non-sensitive) and `https://www.googleapis.com/auth/adwords` (**sensitive**) |
+| Scopes | `openid`, `email` (non-sensitive), `https://www.googleapis.com/auth/adwords` and `https://www.googleapis.com/auth/datamanager` (both **sensitive**) |
 | Redirect URIs (Web client) | `https://app.salesxray.in/v1/lead-desk/google/callback`, plus the `salesxray-staging` and `salesxray-dev` equivalents |
 
 **Scope justification (adwords):**
@@ -123,6 +138,11 @@ Google lead form ── webhook (per-source key) ─────────▶ 
 - Add one paragraph (owner or legal):
   > When you connect Google Ads, Sales Xray reads your lead form assets and lead form submissions and uploads the conversions you choose. We use this data only to run these features for your organisation, we don't use it for advertising or sell it, and our use follows the Google API Services User Data Policy, including the Limited Use requirements.
 - It's a declaration, so the owner approves the wording.
+
+**Second scope (datamanager):**
+> When a lead becomes a good lead or a customer, we send that conversion to the business's own Google Ads
+> account: the ad click id, the time, and a hashed email or phone number, after the business confirmed that the
+> person agreed. Google takes conversions from new projects only through this API.
 
 **Demo video script** (unlisted YouTube, about 2 minutes, English captions, production site, test account):
 1. Title card: "Sales Xray · Google Ads lead forms · OAuth demo".
@@ -141,7 +161,7 @@ Google lead form ── webhook (per-source key) ─────────▶ 
    1. **Google Search Console:** verify authorityclosers.com. Cloudflare DNS TXT: the owner adds it, or the orchestrator adds it with his yes.
    2. **OAuth consent screen:** enter Part 2's values, then **Publish app**, then **Prepare for verification**. Add the demo video link and the scope justification, then **Submit**.
 2. **Google Ads API overview page** (Cloud Console → APIs & Services → Google Ads API):
-   1. Enable the API.
+   1. Enable the API, and the **Data Manager API** beside it.
    2. Apply for **Explorer** (no review).
    3. Then apply for **Basic** with Part 1's answers. The orchestrator fills this in his Chrome once he's signed in.
 3. **A Google Ads test account:** an optional manager account with one test client account, for the dev proof and the demo video. This is his sign-in.

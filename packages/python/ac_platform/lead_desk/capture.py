@@ -13,10 +13,11 @@ from __future__ import annotations
 
 import csv
 import io
+import itertools
 import json
 import re
 import zipfile
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from typing import Any, Final
@@ -498,11 +499,48 @@ class Sheet:
     # An .xlsx file's worksheets in order, and the one read; empty for a CSV.
     tabs: tuple[Tab, ...] = ()
     tab: str | None = None
+    # Each row's number in the file itself, as Excel shows it.
+    numbers: tuple[int, ...] = field(default=(), compare=False)
 
 
-def _rows_to_sheet(raw_rows: Iterable[list[str]], max_rows: int | None = None) -> Sheet:
+# Where a file's own headings stand, for a reader who knows what they are looking for: an
+# accounting program prints the business's name and the days above them.
+Headings = Callable[[Sequence[Sequence[str]]], int]
+HEADINGS_WITHIN: Final[int] = 15
+
+
+class _Row(list[str]):
+    """A file's row that knows its place in it."""
+
+    at: int = 0
+
+
+def _placed(raw_rows: Iterable[list[str]], numbers: Sequence[int] | None) -> Iterable[_Row]:
+    for index, cells in enumerate(raw_rows):
+        row = _Row(cells)
+        row.at = numbers[index] if numbers else index + 1
+        yield row
+
+
+def _from_headings(raw_rows: Iterable[list[str]], find: Headings) -> Iterable[list[str]]:
+    """The rows from the headings on, those as wide as the widest row near them."""
+    rows = iter(raw_rows)
+    top = list(itertools.islice(rows, HEADINGS_WITHIN))
+    top = top[find(top) :]
+    if top:
+        top[0] = top[0] + [""] * (max(len(row) for row in top) - len(top[0]))
+    return itertools.chain(top, rows)
+
+
+def _rows_to_sheet(
+    raw_rows: Iterable[list[str]],
+    max_rows: int | None = None,
+    find: Headings | None = None,
+    numbers: Sequence[int] | None = None,
+) -> Sheet:
     limit = MAX_ROWS if max_rows is None else max_rows
-    rows_iter = iter(raw_rows)
+    placed = _placed(raw_rows, numbers)
+    rows_iter = iter(placed if find is None else _from_headings(placed, find))
     headers: list[str] | None = None
     for row in rows_iter:
         if any(cell.strip() for cell in row):
@@ -517,6 +555,7 @@ def _rows_to_sheet(raw_rows: Iterable[list[str]], max_rows: int | None = None) -
         seen[name] = seen.get(name, 0) + 1
         unique.append(name if seen[name] == 1 else f"{name} ({seen[name]})")
     rows: list[dict[str, str]] = []
+    places: list[int] = []
     truncated = False
     for row in rows_iter:
         if not any(cell.strip() for cell in row):
@@ -527,12 +566,13 @@ def _rows_to_sheet(raw_rows: Iterable[list[str]], max_rows: int | None = None) -
         rows.append(
             {unique[i]: cell.strip() for i, cell in enumerate(row[: len(unique)]) if cell.strip()}
         )
+        places.append(row.at if isinstance(row, _Row) else 0)
     if not rows:
         raise CaptureError("The file has a header row but no leads under it.")
-    return Sheet(tuple(unique), tuple(rows), truncated)
+    return Sheet(tuple(unique), tuple(rows), truncated, numbers=tuple(places))
 
 
-def read_csv(data: bytes, max_rows: int | None = None) -> Sheet:
+def read_csv(data: bytes, max_rows: int | None = None, find: Headings | None = None) -> Sheet:
     """A CSV file's leads, the first ``max_rows`` of them (none: ``MAX_ROWS``);
     ``truncated`` says there are more."""
     for encoding in ("utf-8-sig", "cp1252"):
@@ -548,7 +588,7 @@ def read_csv(data: bytes, max_rows: int | None = None) -> Sheet:
         dialect: type[csv.Dialect] | csv.Dialect = csv.Sniffer().sniff(sample, ",;\t|")
     except csv.Error:
         dialect = csv.excel
-    return _rows_to_sheet(csv.reader(io.StringIO(text), dialect), max_rows)
+    return _rows_to_sheet(csv.reader(io.StringIO(text), dialect), max_rows, find)
 
 
 _MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
@@ -766,7 +806,7 @@ def _cell_text(kind: str | None, text: str, shared: list[str]) -> str:
     return _number(text)
 
 
-def _sheet_rows(raw: bytes, shared: list[str]) -> list[list[str]]:
+def _sheet_rows(raw: bytes, shared: list[str], numbers: list[int] | None = None) -> list[list[str]]:
     """The worksheet's rows of text, read as a stream and bounded as it goes.
 
     Each row is built from the cells it actually has, after every one of them
@@ -780,14 +820,18 @@ def _sheet_rows(raw: bytes, shared: list[str]) -> list[list[str]]:
     text: _Text | None = None  # the open cell's value, once it has one
     reading = 0
     elements = 0
+    place = 0  # the open row's number
 
     def start(name: str, attrib: dict[str, str]) -> None:
-        nonlocal cell, text, reading, elements
+        nonlocal cell, text, reading, elements, place
         elements += 1
         if elements > _MAX_SHEET_ELEMENTS:
             raise CaptureError(_TOO_LARGE)
         if name == row_tag:
             cells.clear()
+            # A row may leave its number out: it is the next one then.
+            said = attrib.get("r", "")
+            place = int(said) if said.isdecimal() and len(said) < 8 else place + 1
         elif name == cell_tag:
             cell, text, reading = attrib, None, 0
         elif cell is not None and (
@@ -817,6 +861,8 @@ def _sheet_rows(raw: bytes, shared: list[str]) -> list[list[str]]:
         elif name == row_tag:
             if cells:
                 rows.append([cells.get(i, "") for i in range(max(cells) + 1)])
+                if numbers is not None:
+                    numbers.append(place)
                 cells.clear()
             if len(rows) > MAX_ROWS + 1:
                 raise _Enough
@@ -833,7 +879,7 @@ def _sheet_rows(raw: bytes, shared: list[str]) -> list[list[str]]:
     return rows
 
 
-def read_xlsx(data: bytes, tab: str | None = None) -> Sheet:
+def read_xlsx(data: bytes, tab: str | None = None, find: Headings | None = None) -> Sheet:
     """An .xlsx file's worksheet as text cells: the one named ``tab``, else the first that
     has leads; every worksheet is listed with its rows and columns (lead import I1-B)."""
     try:
@@ -863,7 +909,9 @@ def read_xlsx(data: bytes, tab: str | None = None) -> Sheet:
                 unpacked += len(sheet_xml)
                 if unpacked > _MAX_BOOK:
                     raise CaptureError(_TOO_LARGE)
-                read.append((name, _rows_to_sheet(_sheet_rows(sheet_xml, shared)), None))
+                numbers: list[int] = []
+                rows = _sheet_rows(sheet_xml, shared, numbers)
+                read.append((name, _rows_to_sheet(rows, find=find, numbers=numbers), None))
             except CaptureError as error:
                 # A sheet that can't be read shows with no leads; picking it says why.
                 read.append((name, None, error))
@@ -894,13 +942,17 @@ def read_xlsx(data: bytes, tab: str | None = None) -> Sheet:
     name, found, problem = chosen
     if found is None:
         raise problem or CaptureError("The spreadsheet's first sheet is missing.")
-    return Sheet(found.headers, found.rows, found.truncated, tabs=tabs, tab=name)
+    return Sheet(
+        found.headers, found.rows, found.truncated, tabs=tabs, tab=name, numbers=found.numbers
+    )
 
 
-def read_file(name: str, data: bytes, tab: str | None = None) -> Sheet:
+def read_file(
+    name: str, data: bytes, tab: str | None = None, find: Headings | None = None
+) -> Sheet:
     lowered = name.lower()
     if lowered.endswith(".xlsx") or data[:4] == b"PK\x03\x04":
-        return read_xlsx(data, tab)
+        return read_xlsx(data, tab, find)
     if lowered.endswith(".xls"):
         raise CaptureError("Old .xls files aren't supported. Save it as .xlsx or .csv.")
-    return read_csv(data)
+    return read_csv(data, find=find)

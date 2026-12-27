@@ -973,7 +973,7 @@ function LeadAds({
                 <Link
                   data-sx-feature="settings_leadads_choose_pages"
                   className={styles.primary}
-                  href="/settings/sources"
+                  href="/settings/sources?from=facebook"
                 >
                   Choose Pages
                 </Link>
@@ -1011,7 +1011,7 @@ function LeadAds({
                     ? formsWords(on[0])
                     : on[0].name
               }
-              href="/settings/sources"
+              href="/settings/sources?from=facebook"
             />
             {on.length ? (
               <PhoneAction
@@ -1032,7 +1032,7 @@ function LeadAds({
             <PhoneLink
               icon={History}
               title="Older leads and ad spend"
-              href="/settings/sources"
+              href="/settings/sources?from=facebook"
             />
             {anotherRow(app, "Connect another Page")}
           </PhoneRows>

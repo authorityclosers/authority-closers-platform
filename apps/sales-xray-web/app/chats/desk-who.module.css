@@ -1,0 +1,226 @@
+/* Who this is, beside the chat on a computer (desk-who.tsx): large words on
+   the page's own ground, and one glass plate for the last call. */
+.who {
+  position: relative;
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: 22px;
+  min-width: 0;
+  min-height: 0;
+  padding: 14px 6px 24px 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--sx-ink);
+  scrollbar-width: thin;
+  scrollbar-color: var(--sx-fill-strong) transparent;
+  /* What lies under the pane's end fades out; it is never cut. */
+  mask-image: linear-gradient(to bottom, black calc(100% - 28px), transparent);
+}
+
+.close {
+  position: absolute;
+  z-index: 1;
+  top: 2px;
+  right: 0;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--sx-ink-3);
+  cursor: pointer;
+}
+
+.close:hover {
+  background: var(--sx-fill-soft);
+  color: var(--sx-ink);
+}
+
+.stage {
+  margin: 0;
+  padding-right: 48px;
+  color: var(--sx-tone-calls);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+.stage[data-stage="won"] {
+  color: var(--sx-tone-good);
+}
+
+.stage[data-stage="lost"] {
+  color: var(--sx-ink-3);
+}
+
+.lines {
+  display: grid;
+  gap: 18px;
+  margin: 0;
+}
+
+.lines > div,
+.small > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.lines dt,
+.small dt {
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-sm);
+  font-weight: 550;
+  line-height: var(--sx-leading-20);
+}
+
+.lines dd {
+  min-width: 0;
+  margin: 0;
+  font-size: var(--sx-text-xl);
+  font-weight: 700;
+  line-height: var(--sx-leading-28);
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.lines dd > small {
+  display: block;
+  margin-top: 2px;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 550;
+  line-height: var(--sx-leading-20);
+  letter-spacing: 0;
+}
+
+.lines > [data-tone="late"] dd {
+  color: var(--sx-tone-action);
+}
+
+/* The seller's own row: a face and a name, no box until it is opened. */
+.lines [data-sx-feature="chats_owner_picker_open"] {
+  gap: 10px;
+  min-height: 44px;
+  margin-inline: -8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  font-size: var(--sx-text-xl);
+  font-weight: 700;
+  line-height: var(--sx-leading-28);
+}
+
+.lines [data-sx-feature="chats_owner_picker_open"]:hover {
+  background: var(--sx-fill-soft);
+}
+
+.small {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+
+.small dd {
+  min-width: 0;
+  margin: 0;
+  font-size: var(--sx-text-md);
+  font-weight: 600;
+  line-height: var(--sx-leading-24);
+  overflow-wrap: anywhere;
+}
+
+.small a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.small a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.call {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 18px 20px 20px;
+  border-radius: 24px;
+  background: var(--sx-tile-fill);
+  box-shadow: var(--sx-tile-depth);
+}
+
+:global(:root[data-theme="dark"]) .call {
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, white 9%, var(--lx-sunken)),
+    color-mix(in oklab, white 4%, var(--lx-sunken))
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, white 12%, transparent),
+    0 18px 30px -20px black;
+}
+
+.call h3 {
+  margin: 0;
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+}
+
+.call p {
+  margin: 0;
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-24);
+  overflow-wrap: anywhere;
+}
+
+.report,
+.full {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.report {
+  padding: 0 16px;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-fill);
+}
+
+.report:hover {
+  background: var(--sx-fill-strong);
+}
+
+.full:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.notes li {
+  padding: 8px 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.close:focus-visible,
+.report:focus-visible,
+.full:focus-visible,
+.small a:focus-visible {
+  outline: 2px solid transparent;
+  border-radius: var(--sx-radius-pill);
+  box-shadow: var(--sx-focus-ring);
+}

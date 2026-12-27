@@ -5,7 +5,6 @@ import { useEffect, useId, useRef, useState } from "react";
 import { CalendarOff } from "lucide-react";
 import { everyWhileSeen } from "../ui/while-seen";
 import { PhoneAction, PhoneLink, PhoneSlot } from "../settings/phone-rows";
-import { useDesk } from "../ui/desk";
 import { Button, Field, Panel } from "../ui/kit";
 import { Sheet } from "../ui/sheet";
 import { DidntLoad, useLoadDeadline } from "../ui/didnt-load";
@@ -261,10 +260,9 @@ export function MyLeave({
 }: {
   onChanged?: () => void;
   onAvailability?: (value: Availability) => void;
-  /** One of a phone's Settings rows: it opens the same sheet. */
+  /** One of the Settings rows: it opens the same sheet. */
   row?: boolean;
 }) {
-  const desk = useDesk();
   const [editing, setEditing] = useState<Availability | null>(null);
   const [value, setValue] = useState<Availability | null>(null);
   const [failed, setFailed] = useState(false);
@@ -296,7 +294,7 @@ export function MyLeave({
     onAvailability?.(answer);
     onChanged?.();
   };
-  if (row && !desk) {
+  if (row) {
     if (failed || late)
       return (
         <PhoneSlot>
@@ -315,6 +313,7 @@ export function MyLeave({
           value={value ? leaveShort(value) : null}
         />
       );
+    const away = value.state === "scheduled" || value.state === "on_leave";
     return (
       <>
         <PhoneAction
@@ -322,7 +321,12 @@ export function MyLeave({
           icon={CalendarOff}
           tone="me"
           title="Leave"
-          value={leaveShort(value)}
+          sub={
+            away
+              ? [leaveShort(value), value.reason].filter(Boolean).join(" · ")
+              : undefined
+          }
+          value={away ? null : leaveShort(value)}
           label={`Manage leave for yourself: ${leaveWords(value)}`}
           onTap={() => setEditing(value)}
         />

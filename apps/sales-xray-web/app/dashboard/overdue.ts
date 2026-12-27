@@ -28,8 +28,16 @@ const TEAM: Whose = { who: "team", side: "all" };
  *  for or didn't come. */
 export function useOverdue(
   asked: boolean,
-  { who, side }: Whose = TEAM,
+  whose: Whose = TEAM,
 ): number | "wait" | null {
+  return useOverdueRead(asked, whose).count;
+}
+
+/** The same, and from when it is once reading it again failed. */
+export function useOverdueRead(
+  asked: boolean,
+  { who, side }: Whose = TEAM,
+): { count: number | "wait" | null; before: number | null } {
   // The New layout's lists on a computer leave older leads out: so does this.
   const fresh = useDesktopUi();
   const scope = who === "team" || who === "mine" ? who : `team&owner=${who}`;
@@ -39,8 +47,11 @@ export function useOverdue(
     async (signal) =>
       asked ? (await deskRequest<LeadPage>(path, { signal })).total : null,
   );
-  if (!asked) return null;
-  return read.value ?? (read.failed ? null : "wait");
+  if (!asked) return { count: null, before: null };
+  return {
+    count: read.value ?? (read.failed ? null : "wait"),
+    before: read.before,
+  };
 }
 
 /** Your own open leads with a next step planned, on one lead type: the length

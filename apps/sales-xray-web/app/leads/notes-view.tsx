@@ -21,6 +21,7 @@ import {
   onEntry,
   useBackAtRow,
 } from "./notes/left-at";
+import { useLastAnswer } from "../shell/last-answer";
 import styles from "./notes.module.css";
 
 type Loaded = {
@@ -76,6 +77,12 @@ export function NotesView({
   const [q, setQ] = useState("");
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [older, setOlder] = useState(false);
+  // The newest notes as they stood last. What was searched for is not kept.
+  const { last, keep, refused } = useLastAnswer<Loaded>(
+    q ? null : "notes",
+    (value) => Array.isArray((value as Loaded).items),
+  );
+  const [gone, setGone] = useState(false);
   // Back from a lead finds the search as it was left (after the first render,
   // so the server's page and this one are the same).
   const hydrated = useSyncExternalStore(
@@ -105,10 +112,15 @@ export function NotesView({
   useEffect(() => {
     const controller = new AbortController();
     readNotes(q || null, null, controller.signal).then(
-      (page) => setLoaded({ q, items: page.items, next: page.next_before }),
+      (page) => {
+        const read = { q, items: page.items, next: page.next_before };
+        keep(read);
+        setLoaded(read);
+      },
       (reason: unknown) => {
         if (reason instanceof DOMException && reason.name === "AbortError")
           return;
+        if (refused(reason)) setGone(true);
         notify({
           id: "notes-failed",
           tone: "error",
@@ -118,24 +130,25 @@ export function NotesView({
       },
     );
     return () => controller.abort();
-  }, [q]);
+  }, [q, keep, refused]);
 
-  const shown = loaded && loaded.q === q ? loaded : null;
+  const shown = loaded && loaded.q === q ? loaded : q || gone ? null : last;
 
   const showOlder = async () => {
     if (!shown?.next) return;
     setOlder(true);
     try {
       const page = await readNotes(q || null, shown.next);
-      setLoaded((value) =>
-        value && value.q === q
-          ? {
-              ...value,
-              items: [...value.items, ...page.items],
-              next: page.next_before,
-            }
-          : value,
-      );
+      setLoaded((value) => {
+        // The newest page came meanwhile: these are not the ones after it.
+        if (value && (value.q !== q || value.next !== shown.next)) return value;
+        const above = value ?? shown;
+        return {
+          ...above,
+          items: [...above.items, ...page.items],
+          next: page.next_before,
+        };
+      });
     } catch (reason) {
       notify({
         id: "notes-older-failed",

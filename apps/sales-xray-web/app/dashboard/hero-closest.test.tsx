@@ -74,6 +74,8 @@ const data = (near: LeadRow[], more: Partial<HeroData> = {}): HeroData => ({
   near,
   late: null,
   calls: null,
+  waiting: 0,
+  company: null,
   ...more,
 });
 
@@ -240,6 +242,24 @@ describe("the arc", () => {
       expect(front.x - card.w / 2).toBeGreaterThan(40);
       expect(front.x + card.w / 2).toBeLessThan(width - 40);
       expect(dragOf(arcLook(width, 360, false))).toBeGreaterThan(card.w / 2);
+    }
+  });
+
+  it("on a computer everyone seen stands whole, at any width", () => {
+    for (let width = 300; width <= 1200; width += 20) {
+      const look = arcLook(width, 440, true);
+      // Never so small that its words are not read.
+      expect(look.card.h).toBeGreaterThanOrEqual(250);
+      for (let place = 0; place < 5; place += 1) {
+        const spot = spotOf(place, 6, look);
+        if (!spot.seen) continue;
+        const near = look.far / (look.far - spot.z);
+        const middle =
+          look.eye.x + (spot.x - (look.eye.x - look.front.x)) * near;
+        const half = (look.card.w / 2) * Math.cos(spot.ry) * near;
+        // The arc runs on into the page's own margin, 36 px or more.
+        if (place <= 2) expect(middle + half).toBeLessThan(width + 36);
+      }
     }
   });
 

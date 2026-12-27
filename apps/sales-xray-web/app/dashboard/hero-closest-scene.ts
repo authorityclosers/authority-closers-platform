@@ -20,8 +20,8 @@ import {
 
 import { arcLook, placeOf, spotOf, type ArcLook } from "./hero-closest-arc";
 import { cardInks, paintCard } from "./hero-closest-card";
-import { closestOf, personOf } from "./hero-closest-rule";
-import type { HeroBuild } from "./hero-types";
+import { closestOf, personOf, type ClosePerson } from "./hero-closest-rule";
+import type { HeroBuild, HeroScene, HeroStage, HeroTheme } from "./hero-types";
 
 /** One of the scene's units: a card is this high. */
 const HIGH = 2.35;
@@ -45,11 +45,22 @@ function outline(w: number, h: number): Shape {
   return shape;
 }
 
-export const build: HeroBuild = async (stage, data, theme) => {
+export const build: HeroBuild = (stage, data, theme) => {
+  const now = new Date(data.now);
+  return buildPeople(
+    stage,
+    closestOf(data.near, now).map((row) => personOf(row, now)),
+    theme,
+  );
+};
+
+export async function buildPeople(
+  stage: HeroStage,
+  people: readonly ClosePerson[],
+  theme: HeroTheme,
+): Promise<HeroScene> {
   const { scene, camera, renderer } = stage;
   const dark = theme === "dark";
-  const now = new Date(data.now);
-  const people = closestOf(data.near, now).map((row) => personOf(row, now));
   await document.fonts?.ready;
 
   let look: ArcLook = arcLook(stage.width, stage.height, stage.wide);
@@ -162,7 +173,7 @@ export const build: HeroBuild = async (stage, data, theme) => {
   place();
 
   return {
-    resize(width, height) {
+    resize(width: number, height: number) {
       look = arcLook(width, height, stage.wide);
       aim();
       place();
@@ -180,7 +191,7 @@ export const build: HeroBuild = async (stage, data, theme) => {
       sway = 0;
       place();
     },
-    told(word) {
+    told(word: number) {
       pos = word;
       place();
       stage.draw();
@@ -197,4 +208,4 @@ export const build: HeroBuild = async (stage, data, theme) => {
       }
     },
   };
-};
+}

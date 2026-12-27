@@ -1,4 +1,8 @@
-"""Google Ads: offline conversion import with enhanced conversions for leads.
+"""Google Ads: offline conversions with enhanced conversions for leads, through Google's
+Data Manager API.
+
+(The Google Ads API's own upload is closed to every project that did not use it between
+December 2025 and June 2026: developers.google.com/google-ads/api/docs/conversions/upload-offline.)
 
 Google learns best from a few moments that matter: a qualified lead and a customer
 (and, for businesses that book meetings or send quotes, those too). Sales XRay makes
@@ -8,9 +12,15 @@ business's stages to them by meaning.
 
 A lead goes when Google can match it: the Google click id (gclid, gbraid or wbraid)
 from a lead form or a website form, and/or the email and phone as SHA-256 (enhanced
-conversions for leads). Nothing else leaves Sales XRay. The connection is the
+conversions for leads). Nothing else leaves Sales XRay, and nothing at all until the
+business has said that the people on its forms are told (``CONSENT``): each event then
+carries Google's own field for that, ``adUserData: CONSENT_GRANTED``. A visitor who said
+no on the website itself is never sent (``providers.refused``). The connection is the
 account's own Continue with Google (``connectors/google_ads_api.py``): its refresh
 token, sealed on the account's CRM source.
+
+Google answers "accepted" at once and works afterwards, so what it really did with an
+event is asked again later (``receipt``).
 """
 
 from __future__ import annotations
@@ -73,24 +83,35 @@ DESTINATION: Final[re.Pattern[str]] = re.compile(r"^[0-9]{6,12}$")
 # Google has no test code: "test" here checks each upload without counting it.
 TEST_CODE: Final[re.Pattern[str]] = re.compile(r"^(check)$")
 TIMEOUT: Final[float] = 15.0
-# Google's errors worth trying again later, and those only the business can fix.
+DATA_MANAGER: Final[str] = "https://datamanager.googleapis.com/v1"
+CONSENT: Final[str] = "consent"  # in the settings' extra: {"at": epoch, "by": person}
+MADE_AT: Final[str] = "made_at"  # when this account's newest conversion action was made
+# Google drops what comes for a conversion action it made only just now.
+NEW_ACTION: Final[int] = 6 * 3600
+# Google's reasons worth trying again later, and those only the business can fix.
 _RETRY: Final[tuple[str, ...]] = (
-    "TOO_RECENT_CONVERSION_ACTION",
-    "CONCURRENT_MODIFICATION",
-    "INTERNAL_ERROR",
-    "RESOURCE_TEMPORARILY_EXHAUSTED",
-    "TRANSIENT_ERROR",
+    "CONVERSION_ACTION_TOO_RECENTLY_CREATED",
+    "DESTINATION_TOO_RECENTLY_CREATED",
     "TOO_RECENT_CLICK",
+    "TOO_RECENT_CALL",
+    "RESOURCE_EXHAUSTED",
+    "DEADLINE_EXCEEDED",
+    "INTERNAL_ERROR",
 )
 _CUSTOMER: Final[tuple[str, ...]] = (
-    "CUSTOMER_NOT_ACCEPTED_CUSTOMER_DATA_TERMS",
-    "CUSTOMER_NOT_ENABLED_ENHANCED_CONVERSIONS_FOR_LEADS",
-    "DEVELOPER_TOKEN_NOT_APPROVED",
-    "USER_PERMISSION_DENIED",
-    "CUSTOMER_NOT_ENABLED",
-    "INVALID_CONVERSION_ACTION",
-    "CONVERSION_ACTION_NOT_ENABLED",
+    "ENHANCED_CONVERSIONS_TERMS_NOT_SIGNED",
+    "TERMS_AND_CONDITIONS_NOT_SIGNED",
+    "NOT_ENABLED_ENHANCED_CONVERSIONS_FOR_LEADS",
+    "PROHIBITS_ENHANCED_CONVERSIONS",
+    "ACCESS_TOKEN_SCOPE_INSUFFICIENT",
+    "SERVICE_DISABLED",
+    "INVALID_CONVERSION_ACTION_ID",
+    "INVALID_CONVERSION_ACTION_TYPE",
+    "DENIED_CONSENT",
+    "PERMISSION_DENIED",
 )
+# An event Google already holds is an event that arrived.
+_ALREADY: Final[tuple[str, ...]] = ("DUPLICATE_TRANSACTION_ID", "DUPLICATE_GCLID")
 
 
 def configured() -> bool:
@@ -173,11 +194,6 @@ def identity(lead: Lead) -> dict[str, Any] | None:
     return who if len(who) > 1 else None
 
 
-def conversion_time(at: datetime) -> str:
-    """Google's format: "yyyy-mm-dd hh:mm:ss+00:00"."""
-    return at.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S+00:00")
-
-
 def body(
     who: Mapping[str, Any],
     *,
@@ -185,44 +201,112 @@ def body(
     at: datetime,
     settings: Any = None,
 ) -> dict[str, Any]:
-    """One ClickConversion. The conversion action is this business's own (made when
-    sending was switched on)."""
+    """One event for Google's Data Manager, and the conversion action it counts for (this
+    business's own, made when sending was switched on)."""
     actions = (getattr(settings, "extra", None) or {}).get("actions") or {}
-    conversion: dict[str, Any] = {
-        "conversionAction": str(actions.get(event_name) or ""),
-        "conversionDateTime": conversion_time(at),
-        "orderId": event_id("google_ads", str(who["lead_ref"]), event_name),
+    event: dict[str, Any] = {
+        "eventTimestamp": at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "transactionId": event_id("google_ads", str(who["lead_ref"]), event_name),
+        "eventSource": "OTHER",
     }
-    for name in ("gclid", "gbraid", "wbraid"):
-        if who.get(name):
-            conversion[name] = who[name]
-    identifiers = []
-    if who.get("em"):
-        identifiers.append({"hashedEmail": who["em"], "userIdentifierSource": "FIRST_PARTY"})
-    if who.get("ph"):
-        identifiers.append({"hashedPhoneNumber": who["ph"], "userIdentifierSource": "FIRST_PARTY"})
-    if identifiers:
-        conversion["userIdentifiers"] = identifiers
-    return conversion
+    # Google matches one click id; it reads contact details only beside a gclid or alone.
+    click = next((name for name in ("gclid", "wbraid", "gbraid") if who.get(name)), None)
+    if click:
+        event["adIdentifiers"] = {click: who[click]}
+    if click in (None, "gclid"):
+        identifiers = []
+        if who.get("em"):
+            identifiers.append({"emailAddress": who["em"]})
+        if who.get("ph"):
+            identifiers.append({"phoneNumber": who["ph"]})
+        if identifiers:
+            event["userData"] = {"userIdentifiers": identifiers}
+    return {"action": str(actions.get(event_name) or ""), "event": event}
+
+
+def as_event(payload: Mapping[str, Any]) -> tuple[str, dict[str, Any]]:
+    """The conversion action's own number and the event. One kept before the Data Manager
+    API (a ClickConversion) says the same thing in Google's older words."""
+    if isinstance(payload.get("event"), Mapping):
+        action, event = str(payload.get("action") or ""), dict(payload["event"])
+    else:
+        action = str(payload.get("conversionAction") or "")
+        people = [item for item in payload.get("userIdentifiers") or [] if isinstance(item, dict)]
+        who: dict[str, Any] = {
+            "lead_ref": "",
+            "em": next((i["hashedEmail"] for i in people if i.get("hashedEmail")), None),
+            "ph": next(
+                (i["hashedPhoneNumber"] for i in people if i.get("hashedPhoneNumber")), None
+            ),
+            **{name: payload.get(name) for name in ("gclid", "gbraid", "wbraid")},
+        }
+        try:
+            at = datetime.fromisoformat(str(payload.get("conversionDateTime")))
+        except ValueError:
+            return "", {}
+        event = body(who, event_name="", at=at)["event"]
+        event["transactionId"] = str(payload.get("orderId") or "")
+    return action.rsplit("/", 1)[-1], event
+
+
+def _code(name: str) -> str:
+    return f"google_{name.lower()}"[:64]
+
+
+def _reason(text: str) -> tuple[str | None, str]:
+    """Google's own reason in an answer, and what it asks of us (retry, customer, never)."""
+    for wait, names in (("customer", _CUSTOMER), ("retry", _RETRY)):
+        found = next((name for name in names if name in text), None)
+        if found:
+            return found, wait
+    return None, "never"
 
 
 def read_answer(status: int, data: Any, duration_ms: int) -> Answer:
-    """Google's answer to one upload (partial failure on: errors come per row)."""
-    text = str(data)[:4000]
+    """Google's answer to one event: a request id, or an error with its reasons."""
     trace = data.get("requestId") if isinstance(data, Mapping) else None
-    if status == 200 and isinstance(data, Mapping):
-        failure = data.get("partialFailureError")
-        if not failure:
-            return Answer(status, None, duration_ms, trace)
-        text = str(failure)[:4000]
-    code = next((name for name in _RETRY + _CUSTOMER if name in text), None)
-    found = re.search(r"\b([A-Z][A-Z_]{5,60})\b", text) if code is None else None
-    name = f"google_{(code or (found.group(1) if found else str(status))).lower()}"[:64]
-    if status >= 500 or status == 429 or code in _RETRY:
-        return Answer(status, name, duration_ms, trace, "retry")
-    if status in (401, 403) or code in _CUSTOMER:
-        return Answer(status, name, duration_ms, trace, "customer")
-    return Answer(status, name, duration_ms, trace, "never")
+    if status == 200:
+        return Answer(status, None, duration_ms, str(trace)[:64] if trace else None)
+    found, wait = _reason(str(data)[:8000])
+    if found is None:
+        error = data.get("error") if isinstance(data, Mapping) else None
+        details = error.get("details") if isinstance(error, Mapping) else None
+        said = [
+            violation.get("reason")
+            for item in (details or [])
+            if isinstance(item, Mapping)
+            for violation in item.get("fieldViolations") or []
+            if isinstance(violation, Mapping)
+        ]
+        reason = next((item for item in said if isinstance(item, str) and item), None)
+        name = reason or (error.get("status") if isinstance(error, Mapping) else None)
+        found = str(name) if name else str(status)
+    if status >= 500 or status == 429:
+        wait = "retry"
+    elif status in (401, 403):
+        wait = "customer"
+    return Answer(status, _code(found), duration_ms, None, wait)
+
+
+def read_receipt(data: Any) -> Answer | None:
+    """What became of an accepted event: counted, refused with Google's reason, or None
+    while Google still works on it."""
+    rows = data.get("requestStatusPerDestination") if isinstance(data, Mapping) else None
+    row = rows[0] if isinstance(rows, list) and rows and isinstance(rows[0], Mapping) else {}
+    state = str(row.get("requestStatus") or "")
+    if state == "SUCCESS":
+        return Answer(200, None, 0)
+    if state not in ("FAILED", "PARTIAL_SUCCESS"):
+        return None
+    counts = (row.get("errorInfo") or {}).get("errorCounts") or []
+    text = " ".join(str(item.get("reason")) for item in counts if isinstance(item, Mapping))
+    if any(name in text for name in _ALREADY):
+        return Answer(200, None, 0)
+    found, wait = _reason(text)
+    name = found or (text.split(" ")[0] if text else state)
+    for prefix in ("PROCESSING_ERROR_REASON_", "PROCESSING_ERROR_"):
+        name = name.removeprefix(prefix)
+    return Answer(200, _code(name), 0, None, wait)
 
 
 async def _access(
@@ -245,15 +329,8 @@ async def _access(
     return access, account.login_customer_id
 
 
-def _headers(access: str, login: str | None) -> dict[str, str]:
-    cfg = gads.config()
-    headers = {"Authorization": f"Bearer {access}", "Accept": "application/json"}
-    # Retired by Google on 9 Sep 2026 (google_ads_api.config): sent only while set.
-    if cfg and cfg.developer_token:
-        headers["developer-token"] = cfg.developer_token
-    if login:
-        headers["login-customer-id"] = login
-    return headers
+def _data_headers(access: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {access}", "Accept": "application/json"}
 
 
 async def send(
@@ -268,14 +345,20 @@ async def send(
 ) -> Answer:
     if db is None:
         return Answer(None, "not_configured", 0, wait="customer")
-    if not payload.get("conversionAction"):
+    action, event = as_event(payload)
+    if not action.isdigit() or not event:
         return Answer(None, "google_no_action", 0, wait="customer")
+    extra = _saved_extra(config)
+    if not isinstance(extra.get(CONSENT), Mapping):
+        return Answer(None, "google_consent", 0, wait="customer")
+    checking = test_code == "check"
+    made_at = extra.get(MADE_AT)
+    if not checking and isinstance(made_at, int) and time.time() - made_at < NEW_ACTION:
+        return Answer(None, "google_new_action", 0, wait="customer")
     got = await _access(db, tenant_id, destination, client)
     if isinstance(got, Answer):
         return got
     access, login = got
-    cfg = gads.config()
-    assert cfg is not None
     started = time.monotonic()
 
     def elapsed() -> int:
@@ -283,12 +366,23 @@ async def send(
 
     try:
         response = await client.post(
-            f"{cfg.api}/customers/{destination}:uploadClickConversions",
-            headers=_headers(access, login),
+            f"{DATA_MANAGER}/events:ingest",
+            headers=_data_headers(access),
             json={
-                "conversions": [dict(payload)],
-                "partialFailure": True,
-                "validateOnly": test_code == "check",
+                "destinations": [
+                    {
+                        "operatingAccount": {"accountType": "GOOGLE_ADS", "accountId": destination},
+                        "loginAccount": {
+                            "accountType": "GOOGLE_ADS",
+                            "accountId": login or destination,
+                        },
+                        "productDestinationId": action,
+                    }
+                ],
+                "encoding": "HEX",
+                "consent": {"adUserData": "CONSENT_GRANTED"},
+                "events": [event],
+                "validateOnly": checking,
             },
             timeout=TIMEOUT,
         )
@@ -303,6 +397,31 @@ async def send(
     return read_answer(int(response.status_code), data, elapsed())
 
 
+def _saved_extra(config: Mapping[str, Any]) -> Mapping[str, Any]:
+    from ac_platform.lead_desk.journey import mapping  # it reads this module
+
+    return mapping.read(config, "google_ads").extra
+
+
+async def receipt(
+    client: httpx.AsyncClient, *, db: AsyncSession, tenant_id: UUID, destination: str, trace: str
+) -> Answer | None:
+    """Ask Google what became of one accepted event. None: still working, or no answer."""
+    got = await _access(db, tenant_id, destination, client)
+    if isinstance(got, Answer):
+        return None
+    try:
+        response = await client.get(
+            f"{DATA_MANAGER}/requestStatus:retrieve",
+            headers=_data_headers(got[0]),
+            params={"requestId": trace},
+            timeout=TIMEOUT,
+        )
+        return read_receipt(response.json()) if response.status_code == 200 else None
+    except (httpx.HTTPError, ValueError):
+        return None
+
+
 async def prepare(
     db: AsyncSession,
     tenant_id: UUID,
@@ -310,7 +429,8 @@ async def prepare(
     client: httpx.AsyncClient,
 ) -> dict[str, Any]:
     """Find or make this business's Sales XRay conversion actions in the account.
-    Returns {"actions": {option: resource name}}; raises GoogleAdsApiError in words."""
+    Returns {"actions": {option: resource name}}, and when any was made just now, since
+    when Google knows it ("made_at"); raises GoogleAdsApiError in words."""
     got = await _access(db, tenant_id, destination, client)
     if isinstance(got, Answer):
         raise gads.GoogleAdsApiError("Continue with Google again to send stages to this account.")
@@ -353,6 +473,9 @@ async def prepare(
                             "type": "UPLOAD_CLICKS",
                             "category": category,
                             "status": "ENABLED",
+                            # Each lead's stage has its own id, so nothing counts twice;
+                            # "one per click" refuses the click ids of iPhones.
+                            "countingType": "MANY_PER_CLICK",
                         }
                     }
                     for _, name, category in missing
@@ -363,4 +486,5 @@ async def prepare(
         for (option, _, _), result in zip(missing, results, strict=False):
             if isinstance(result, Mapping) and result.get("resourceName"):
                 actions[option] = str(result["resourceName"])
+        return {"actions": actions, MADE_AT: int(time.time())}
     return {"actions": actions}

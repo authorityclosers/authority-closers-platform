@@ -2,29 +2,20 @@
 
 /**
  * "₹9.1 L to go in 7 days": the month as stairs, one step a day (owner, 25 Dec
- * 2026: "the month climbs"). Solid green is money that came, bright glass can
+ * 2026: "the month climbs"). With few sales each of them is a step with its own
+ * amount (26 Dec 2026: "on a small scale that would look just empty"). Solid green is money that came, bright glass can
  * still come, orange is slipping away. The three figures stand under their own
  * part of the stairs and open what they are made of. The flat drawing stands
  * where the 3D will (hero-month-math.ts), so nothing moves when it comes.
  */
 import { Check, Target } from "lucide-react";
-import {
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-} from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 
-import {
-  facesOf,
-  monthSays,
-  placesOf,
-  stairsOf,
-  viewOf,
-} from "./hero-month-math";
+import { displayName } from "../display-name";
+import { firstName } from "./hero-closest-rule";
+import { monthSays, monthStairs, saleStairs } from "./hero-month-math";
 import styles from "./hero-month.module.css";
+import { OnStep, StairsScene, useDrawn } from "./hero-stairs";
 import {
   heroAct,
   type HeroData,
@@ -37,11 +28,27 @@ import { inr, monthName } from "./revenue-client";
 
 export type MonthWords = { head: string; more: string; reached: boolean };
 
+/** The month's few sales, each of them a step; none where its days are. */
+export const fewSales = (data: HeroData) => {
+  const sales = data.company?.sales ?? [];
+  return data.month && saleStairs(sales, data.month, data.money) ? sales : [];
+};
+
 /** The bar's own words (revenue-bar.tsx), larger. */
 export function monthWords(data: HeroData): MonthWords | null {
   const { month } = data;
   if (!month) return null;
   const { target, won, left } = month;
+  const few = fewSales(data).length;
+  if (few && (target === null || won < target))
+    return {
+      head: few === 1 ? "1 sale" : `${few} sales`,
+      more:
+        target === null
+          ? `${inr(won)} won in ${monthName(month.month)}`
+          : `${inr(won)} won, ${inr(target - won)} to go`,
+      reached: false,
+    };
   if (target === null)
     return {
       head: inr(won),
@@ -55,32 +62,6 @@ export function monthWords(data: HeroData): MonthWords | null {
     more: left <= 1 ? "to go, last day" : `to go in ${left} days`,
     reached: false,
   };
-}
-
-function useSize() {
-  const box = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState<{ width: number; height: number } | null>(
-    null,
-  );
-  useLayoutEffect(() => {
-    const node = box.current;
-    if (!node) return;
-    const read = () => {
-      const { clientWidth: width, clientHeight: height } = node;
-      if (width && height)
-        setSize((was) =>
-          was?.width === width && was.height === height
-            ? was
-            : { width, height },
-        );
-    };
-    read();
-    if (typeof ResizeObserver !== "function") return;
-    const watch = new ResizeObserver(read);
-    watch.observe(node);
-    return () => watch.disconnect();
-  }, []);
-  return [box, size] as const;
 }
 
 /** The three figures side by side: each under its own part, never over the
@@ -107,47 +88,32 @@ export function standAt(
 }
 
 function Picture({ data, active, onAct, stage, live }: HeroPictureProps) {
-  const id = useId().replace(/\W/g, "");
-  const [box, size] = useSize();
   const parts = useRef<HTMLUListElement>(null);
   const flag = useRef<HTMLSpanElement>(null);
   const { month, money } = data;
-  const stairs = useMemo(
-    () => (month ? stairsOf(month, money) : null),
-    [month, money],
-  );
-  const drawn = useMemo(() => {
-    if (!stairs || !size) return null;
-    const { width, height } = size;
-    // The wide deck is a computer's (hero-deck.module.css).
-    const wide = width >= 700;
-    const view = viewOf(stairs.steps.length, width, height, wide, stairs.past);
-    return {
-      wide,
-      faces: facesOf(stairs, view, width, height),
-      places: placesOf(stairs, view, width, height),
-    };
-  }, [stairs, size]);
+  const stairs = useMemo(() => monthStairs(data), [data]);
+  const [box, drawn] = useDrawn(stairs);
+  const few = fewSales(data);
   // The figures move under their parts before anything is painted.
   useLayoutEffect(() => {
     const list = parts.current;
-    if (!list || !drawn || !size) return;
+    if (!list || !drawn) return;
     const place = () => {
       const items = [...list.children] as HTMLElement[];
       // The page's own margin: the stairs run past it, the words don't.
-      const side = (size.width - (list.parentElement?.clientWidth ?? 0)) / 2;
+      const side = (drawn.width - (list.parentElement?.clientWidth ?? 0)) / 2;
       const want = items.map((item) =>
         item.dataset.part === "coming"
-          ? (drawn.places.coming ?? size.width * 0.5)
+          ? (drawn.places.coming ?? drawn.width * 0.5)
           : item.dataset.part === "slipping"
-            ? (drawn.places.slipping ?? size.width)
+            ? (drawn.places.slipping ?? drawn.width)
             : side,
       );
       const at = standAt(
         want,
         items.map((item) => item.offsetWidth),
         side,
-        size.width - side,
+        drawn.width - side,
         drawn.wide ? 28 : 12,
       );
       items.forEach((item, index) => {
@@ -156,7 +122,7 @@ function Picture({ data, active, onAct, stage, live }: HeroPictureProps) {
       const mark = flag.current;
       if (mark) {
         const half = mark.offsetWidth / 2;
-        const x = Math.min(size.width - 16 - half, drawn.places.top.x);
+        const x = Math.min(drawn.width - 16 - half, drawn.places.top.x);
         mark.style.transform = `translate(${Math.round(x - half)}px, ${Math.round(Math.max(0, drawn.places.top.y - mark.offsetHeight - 6))}px)`;
       }
     };
@@ -178,66 +144,50 @@ function Picture({ data, active, onAct, stage, live }: HeroPictureProps) {
       : money[half].leads
         ? amount(money[half].worth)
         : noneWord(half, money);
+  // The target's flag stands on the last step only where it takes one there.
+  const nextReaches =
+    (month.salesToGo ?? 99) <= (stairs?.steps.length ?? 0) - few.length;
   const coming = figure("coming");
   const slipping = figure("slipping");
   return (
     <div className={styles.month} data-live={live ? "" : undefined}>
-      <div ref={box} className={styles.scene} aria-hidden="true">
-        <div className={styles.fade}>
-          {drawn && size ? (
-            <svg
-              className={styles.flat}
-              width={size.width}
-              height={size.height}
-              viewBox={`0 0 ${size.width} ${size.height}`}
-            >
-              <defs>
-                {(["won", "coming", "slipping", "open"] as const).map(
-                  (kind) => (
-                    <linearGradient
-                      key={kind}
-                      id={`${id}-${kind}`}
-                      x1="0"
-                      y1="0"
-                      x2="0"
-                      y2="1"
-                      data-kind={kind}
-                    >
-                      <stop offset="0" data-stop="lit" />
-                      <stop offset="0.42" data-stop="body" />
-                      <stop offset="1" data-stop="low" />
-                    </linearGradient>
-                  ),
-                )}
-              </defs>
-              {drawn.faces.map((face) => (
-                <polygon
-                  key={face.key}
-                  points={face.points}
-                  data-kind={face.kind}
-                  data-side={face.side}
-                  fill={
-                    face.side === "front"
-                      ? `url(#${id}-${face.kind})`
-                      : undefined
-                  }
-                  style={{ "--along": face.along.toFixed(2) } as CSSProperties}
-                />
-              ))}
-            </svg>
+      <StairsScene box={box} drawn={drawn} stage={stage} />
+      {drawn && few.length ? (
+        <ol className={styles.steps} aria-label="Sales this month">
+          {few.map((sale, index) => {
+            const at = drawn.steps[index];
+            const name = displayName(sale.name);
+            return at ? (
+              <OnStep key={sale.lead_id} at={at} kind="won">
+                <b>{amount(sale.amount)}</b>
+                {/* Six side by side have room for the amount alone. */}
+                {few.length < 5 && firstName(name) ? (
+                  <span>{firstName(name)}</span>
+                ) : null}
+              </OnStep>
+            ) : null;
+          })}
+          {drawn.steps[few.length] && few.length < 5 ? (
+            <OnStep at={drawn.steps[few.length]} kind="next">
+              <span>Next</span>
+            </OnStep>
           ) : null}
-          {stage}
-        </div>
-      </div>
+        </ol>
+      ) : null}
       {drawn ? (
         month.target !== null ? (
-          words.reached ? null : (
+          words.reached || (few.length && !nextReaches) ? null : (
             <span ref={flag} className={styles.flag}>
               <b>{inr(month.target)}</b>
             </span>
           )
         ) : month.sets ? (
-          <span ref={flag} className={styles.flag}>
+          <span
+            ref={few.length ? undefined : flag}
+            className={styles.flag}
+            // Few steps are wide: it stands beside the head, not over them.
+            data-beside={few.length ? "" : undefined}
+          >
             <button
               type="button"
               className={styles.set}
@@ -269,7 +219,7 @@ function Picture({ data, active, onAct, stage, live }: HeroPictureProps) {
         </span>
       </button>
       <ul ref={parts} className={styles.parts}>
-        {month.target === null || words.reached ? null : (
+        {month.target === null || words.reached || few.length ? null : (
           <li data-part="won">
             <button
               type="button"

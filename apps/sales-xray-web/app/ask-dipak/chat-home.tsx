@@ -24,6 +24,7 @@ import { ChatWelcome } from "./chat-welcome";
 import { Segmented, Skeleton } from "../ui/kit";
 import { LearningHome } from "./learning-home";
 import { ChatHistory } from "./chat-history";
+import { useLastAnswer } from "../shell/last-answer";
 import { DsScope } from "../ds/scope";
 import { useWorkspaceAccess } from "../workspace-access";
 import { identityOf, readCallsList } from "../calls-cache";
@@ -36,6 +37,7 @@ import { ChatMessage } from "./chat-message";
 import { FounderReply } from "./founder-reply";
 import {
   EMPTY_CHAT_STATE,
+  LAST_CHATS,
   chatRequest,
   ChatRequestError,
   readState,
@@ -51,7 +53,8 @@ import {
 import { reconciledState, recoveryCopy } from "./chat-recovery";
 import { COPY } from "./copy";
 import { lessonOfDay } from "./library";
-import { go, handedAsk, takeAsk } from "./nav";
+import { go, handedAsk, handedFrom, takeAsk } from "./nav";
+import { answersGiven, ScoreDoor } from "./practice/score-door";
 import css from "./chat.module.css";
 import styles from "./places.module.css";
 
@@ -65,6 +68,8 @@ const SHORT = 520;
 const LAST_CHAT = "ask:last";
 /** The pinned skills as they stood last. */
 const LAST_PINS = "ask:pins";
+
+const NO_CHATS: readonly Summary[] = [];
 
 export function ChatHome({
   personId,
@@ -91,12 +96,13 @@ export function ChatHome({
     [key],
   );
   const [thread, setThread] = useState<Conversation | null>(null);
-  const [history, setHistory] = useState<readonly Summary[]>([]);
+  const [read, setHistory] = useState<readonly Summary[]>(NO_CHATS);
   const [savedHistory, setSavedHistory] = useState<readonly Summary[]>([]);
   const [savedOnly, setSavedOnly] = useState(false);
   const [chatMode, setChatMode] = useState(false);
-  /** This chat was opened by Founders Brain's "Try it": Back goes there. */
-  const [handed, setHanded] = useState(false);
+  /** This chat was opened by another screen (Founders Brain's "Try it", a buyer
+   *  to practise with): its name, and Back goes there. */
+  const [handed, setHanded] = useState("");
   const [historyOpen, setHistoryOpen] = useState(showHistory);
   const [historyRoute, setHistoryRoute] = useState(showHistory);
   if (historyRoute !== showHistory) {
@@ -136,15 +142,25 @@ export function ChatHome({
   const owner = identityOf(access?.context);
   const lastChat = useKept<Pick<Summary, "id" | "title">>(owner, LAST_CHAT);
   const [listed, setListed] = useState(false);
+  const { last: lastChats, keep: keepChats } = useLastAnswer<
+    readonly Summary[]
+  >(
+    LAST_CHATS,
+    (value) =>
+      Array.isArray(value) &&
+      value.every((chat: Summary) => typeof chat.title === "string"),
+  );
+  const history = listed || read.length ? read : (lastChats ?? NO_CHATS);
   useEffect(() => {
     if (!listed) return;
+    keepChats(history);
     const [first] = history;
     keepData(
       owner,
       LAST_CHAT,
       first ? { id: first.id, title: first.title } : null,
     );
-  }, [listed, owner, history]);
+  }, [listed, owner, history, keepChats]);
   // So do the pinned skills. Until they are known their place waits: "Pin a
   // skill" is never said to someone who has one.
   const lastPins = useKept<Pins>(owner, LAST_PINS);
@@ -627,7 +643,7 @@ export function ChatHome({
     if (!question) return;
     if (stateRef.current.pending) update({ draft: question });
     else {
-      setHanded(true);
+      setHanded(handedFrom());
       void ask.current(question);
     }
   }, [restoredKey, key, update]);
@@ -669,7 +685,7 @@ export function ChatHome({
     ++viewEpoch.current;
     update({ screen: "home" });
     setChatMode(false);
-    setHanded(false);
+    setHanded("");
     if (scroll.current) scroll.current.scrollTop = 0;
     setHistoryOpen(false);
     setRevealing(null);
@@ -722,6 +738,7 @@ export function ChatHome({
       <MentorComposer
         compact
         start={start}
+        toBuyer={answersGiven(messages) !== null}
         // Sent: the box empties at once, like ChatGPT, while the saved
         // draft stays for a retry and comes back if the send fails
         // (owner, 12 Dec 2026).
@@ -753,11 +770,11 @@ export function ChatHome({
               className={css.homeBack}
               onClick={handed ? () => window.history.back() : home}
               aria-label={
-                handed ? "Back to Founders Brain" : "Back to Ask Dipak home"
+                handed ? `Back to ${handed}` : "Back to Ask Dipak home"
               }
             >
               <ArrowLeft size={20} aria-hidden="true" />
-              <span>{handed ? "Founders Brain" : "Ask Dipak"}</span>
+              <span>{handed || "Ask Dipak"}</span>
             </button>
           ) : (
             <button
@@ -1128,7 +1145,14 @@ export function ChatHome({
             </button>
           </div>
         ) : (
-          composer
+          <>
+            <ScoreDoor
+              chat={thread?.id}
+              messages={messages}
+              waiting={busy || waiting}
+            />
+            {composer}
+          </>
         )}
         {consent.sheet}
       </section>

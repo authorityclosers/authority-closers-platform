@@ -1,0 +1,368 @@
+/* Switches that matter (state-switch.tsx). On is teal; off and paused are
+   amber, because both mean the work isn't coming to you; the words under the
+   label say which. Only --sx-* and --lx-* tokens. */
+
+.place {
+  display: grid;
+  gap: 10px;
+}
+
+/* Straight inside a kit card (data-panel) the switch takes the card head's
+   14 px, so its icon and toggle never touch the card's edges (production
+   reports 148 and 116, 3 Nov 2026). */
+:global([data-panel]) > .place {
+  padding-inline: 14px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--sx-row-h);
+}
+
+.icon {
+  display: inline-grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: var(--sx-radius-sm);
+  background: var(--sx-accent);
+  color: var(--lx-on-teal);
+  transition: background-color var(--sx-dur-base) var(--sx-ease-out);
+}
+
+.row[data-tone="off"] .icon,
+.row[data-tone="held"] .icon {
+  background: color-mix(in oklab, var(--sx-warn) 16%, transparent);
+  color: var(--lx-focus-ink);
+}
+
+.words {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.words strong {
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+}
+
+.words small {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.words small.reason {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+}
+
+.dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-inline-end: 6px;
+  border-radius: 50%;
+  background: var(--sx-good);
+  vertical-align: 1px;
+}
+
+[data-tone="off"] .dot,
+[data-tone="held"] .dot {
+  background: var(--sx-warn);
+}
+
+/* The icon and the switch show the state already: no dot before the words on a
+   computer, as in a phone's Settings. */
+@media (min-width: 900px) {
+  .row .dot {
+    display: none;
+  }
+
+  :global([data-panel]) > .place {
+    padding-block: 8px;
+  }
+}
+
+/* The switch itself: iOS's 51 x 31, inside a 44 px target. */
+.switch {
+  position: relative;
+  display: inline-grid;
+  width: 51px;
+  height: 44px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.switch > span {
+  position: relative;
+  width: 51px;
+  height: 31px;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-fill-strong);
+  transition:
+    background-color var(--sx-dur-base) var(--sx-ease-out),
+    transform var(--sx-dur-fast, 120ms) var(--sx-ease-out);
+}
+
+.switch > span::after {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  background: white;
+  box-shadow:
+    0 3px 8px color-mix(in oklab, black 15%, transparent),
+    0 1px 1px color-mix(in oklab, black 16%, transparent);
+  content: "";
+  transition: transform var(--sx-dur-base) var(--sx-spring);
+}
+
+.switch[aria-checked="true"] > span {
+  background: var(--sx-good);
+}
+
+.switch[aria-checked="true"] > span::after {
+  transform: translateX(20px);
+}
+
+.switch:focus-visible {
+  outline: none;
+}
+
+/* The focus ring is a shadow token, never an outline colour: as an outline it
+   drew nothing (robot 2c14cb32, 1 Nov 2026: "Taking new leads" had no ring). */
+.switch:focus-visible > span {
+  box-shadow: var(--sx-focus-ring);
+}
+
+.switch:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+/* A tap answers at once: pressed, then the new state while it saves (25 Oct 2026). */
+.switch:active:not(:disabled) > span {
+  transform: scale(0.94);
+}
+
+.switch[aria-busy="true"] {
+  cursor: progress;
+}
+
+/* The way past an automatic pause, or who can lift it. */
+.override {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  padding-inline-start: 52px;
+}
+
+.override small,
+.who {
+  margin: 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+}
+
+.who {
+  padding-inline-start: 52px;
+}
+
+/* The chip in a page header: it opens the sheet, it never flips. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  /* 44 px: the header's gear and the view switch beside it are (25 Oct 2026). */
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: color-mix(in oklab, var(--sx-good) 12%, transparent);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform var(--sx-dur-fast, 120ms) var(--sx-ease-out);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.chip[data-tone="off"],
+.chip[data-tone="held"] {
+  background: color-mix(in oklab, var(--sx-warn) 16%, transparent);
+  color: var(--lx-focus-ink);
+}
+
+.chip:active:not(:disabled) {
+  transform: scale(0.96);
+  filter: brightness(0.94);
+}
+
+.chip:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+/* The sheet: what ON means, the row, the override; or the question. */
+.status {
+  display: grid;
+  gap: 14px;
+}
+
+.meaning {
+  margin: 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+}
+
+.points {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.points li {
+  position: relative;
+  padding-inline-start: 18px;
+  font-size: var(--sx-text-md);
+  line-height: var(--sx-leading-24);
+}
+
+.points li::before {
+  position: absolute;
+  top: 0.55em;
+  left: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--sx-warn);
+  content: "";
+}
+
+/* Paused by something else while switched on (work hours): the track turns
+   amber with the icon and the dot, so nothing on the row reads "on" (Redmi
+   check, 23 Oct 2026). The knob stays right: it is still the person's own
+   choice, and it takes over again when the pause ends. */
+.row[data-tone="held"] .switch[aria-checked="true"] > span {
+  background: var(--sx-warn);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .icon,
+  .switch > span,
+  .switch > span::after {
+    transition: none;
+  }
+}
+
+/* ---------- In a phone's Settings (owner, 18 Dec 2026) ---------- */
+
+@media (max-width: 899.98px) {
+  :global([data-settings-layer]) .place {
+    gap: 6px;
+    padding: 6px 14px;
+  }
+
+  :global([data-settings-layer]) .row {
+    gap: 11px;
+    min-height: 40px;
+  }
+
+  :global([data-settings-layer]) .row .icon {
+    --tile: color-mix(in oklab, var(--lx-ink) 62%, var(--lx-paper));
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    background: var(--tile);
+    color: white;
+  }
+
+  :global([data-settings-layer]) .row[data-tone="on"] .icon {
+    --tile: var(--sx-tone-good);
+  }
+
+  :global([data-settings-layer]) .row[data-tone="off"] .icon,
+  :global([data-settings-layer]) .row[data-tone="held"] .icon {
+    --tile: var(--sx-tone-action);
+  }
+
+  :global([data-settings-layer]) .icon svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  :global([data-settings-layer]) .words {
+    gap: 0;
+  }
+
+  :global([data-settings-layer]) .words strong {
+    font-weight: 600;
+    line-height: var(--sx-leading-20);
+  }
+
+  :global([data-settings-layer]) .words small {
+    color: var(--sx-muted);
+    font-weight: 500;
+  }
+
+  :global([data-settings-layer]) .row[data-tone="off"] .words small,
+  :global([data-settings-layer]) .row[data-tone="held"] .words small {
+    color: var(--sx-tone-action);
+    font-weight: 600;
+  }
+
+  :global([data-settings-layer]) .words small.reason {
+    color: var(--sx-muted);
+    font-size: var(--sx-text-sm);
+    font-weight: 500;
+  }
+
+  :global([data-settings-layer]) .dot {
+    display: none;
+  }
+
+  :global([data-settings-layer]) .switch {
+    height: 40px;
+  }
+
+  :global([data-settings-layer]) .switch > span {
+    width: 50px;
+    height: 30px;
+    background: color-mix(in oklab, var(--lx-ink) 18%, transparent);
+  }
+
+  :global([data-settings-layer]) .switch > span::after {
+    width: 26px;
+    height: 26px;
+  }
+
+  :global([data-settings-layer]) .switch[aria-checked="true"] > span {
+    background: var(--lx-home-primary);
+  }
+
+  :global([data-settings-layer]) .override,
+  :global([data-settings-layer]) .who {
+    padding-inline-start: 41px;
+  }
+
+  :global(:root[data-theme="dark"] [data-settings-layer]) .row .icon {
+    background: color-mix(in oklab, var(--tile) 20%, transparent);
+    color: var(--tile);
+  }
+}
+
+/* ---------- end of a phone's Settings ---------- */

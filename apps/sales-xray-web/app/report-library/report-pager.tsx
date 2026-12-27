@@ -48,7 +48,7 @@ const FIND_PAGES = 3;
 
 const nameOf = (row: ReportRow) => row.prospect ?? row.topic;
 
-function useCallPlace(id: string) {
+export function useCallPlace(id: string) {
   const { context, identity } = useIdentity();
   const shelf = useSyncExternalStore(
     watchShelves,
@@ -112,8 +112,11 @@ function OpenedCall({ Part }: { Part: (props: { id: string }) => ReactNode }) {
   return id ? <Part key={id} id={id} /> : null;
 }
 
-function PagerRow({ id }: { id: string }) {
-  const { address, context, identity, place, shelf } = useCallPlace(id);
+/** A report opened from elsewhere reads the list around it, once it is quiet. */
+function useListAround(
+  id: string,
+  { context, identity, place, shelf }: ReturnType<typeof useCallPlace>,
+) {
   const { timeZone } = useDisplayDates();
   const viewerId = context?.personId ?? null;
   // The last call read so far may have more after it.
@@ -146,6 +149,12 @@ function PagerRow({ id }: { id: string }) {
       controller.abort();
     };
   }, [id, identity, reading, timeZone, viewerId]);
+}
+
+function PagerRow({ id }: { id: string }) {
+  const found = useCallPlace(id);
+  const { address, place, shelf } = found;
+  useListAround(id, found);
   // The browser's own Back leads to the same place in the list.
   useEffect(() => {
     const back = () => {

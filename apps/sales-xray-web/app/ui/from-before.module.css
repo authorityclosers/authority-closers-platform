@@ -1,0 +1,38 @@
+/* from-before.tsx: one quiet line under a part whose new read failed. */
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  min-width: 0;
+  margin: 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.line > span {
+  min-width: 0;
+}
+
+.again {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--sx-accent);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.again:disabled {
+  color: var(--sx-muted);
+  cursor: default;
+}
+
+.again:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}

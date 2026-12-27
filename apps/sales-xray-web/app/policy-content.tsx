@@ -29,8 +29,8 @@ const TITLES: Record<PolicySlug, string> = {
 const UPDATED: Record<PolicySlug, [string, string]> = {
   pricing: ["2026-10-03", "3 October 2026"],
   terms: ["2026-10-03", "3 October 2026"],
-  // Anthropic for AI replies to messages, beside Google.
-  privacy: ["2026-12-25", "25 December 2026"],
+  // What AI replies may remember and use beside the chat.
+  privacy: ["2026-12-26", "26 December 2026"],
   refunds: ["2026-10-16", "16 October 2026"],
   delivery: ["2026-10-03", "3 October 2026"],
   contact: ["2026-10-16", "16 October 2026"],
@@ -343,6 +343,9 @@ const SECTIONS: Partial<Record<PolicySlug, Section[]>> = {
         "Sales XRay does not send Google the answers given in Facebook or Instagram lead forms, or the phone number or email address saved with a lead.",
         // Named here before anything is sent: lead_desk/ai_replies/companies.py (a test holds them together).
         "Anthropic (the Claude API, provided by Anthropic PBC, USA) can draft the reply in place of Google. It gets the same as Google and never more: no lead form answers, no saved phone number or email address, and no call recording or transcript. If one of the two does not answer in time, Sales XRay asks the other.",
+        // lead_desk/ai_replies/memory.py, founder_says.py and from_calls.py; each has a switch of its own.
+        "The business can let the AI remember. Sales XRay then keeps short notes of what a person wrote in these chats, such as what they want, their budget and what was promised, and sends them with the person's next message to the company that drafts the reply. The business can see, correct and delete each note, and all of them are deleted with the person's record. The business can also let the AI use answers its founder has opened to the team.",
+        "If the business switches it on, Google also gets a few short facts that Sales XRay already took from the business's own calls with that person. Anthropic never gets them, and they are never used for a person who came from a Facebook or Instagram lead form.",
         "Under Anthropic's commercial terms it may not train its models on this data. Anthropic keeps it for up to 30 days, or longer if it was flagged for breaking Anthropic's usage policy (up to 2 years; safety scores about it for up to 7 years) or if the law requires it. It may process the data outside India.",
         "The business chooses whether a person at the business reads each draft before it is sent, or whether replies are sent automatically. AI replies answer only about the business, hand the conversation to a person on complaints, on anything they cannot answer from the business's own description, or when you ask for a person, and stop when you reply STOP.",
       ],

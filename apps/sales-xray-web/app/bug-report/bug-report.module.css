@@ -600,7 +600,8 @@
   .corner {
     position: fixed;
     z-index: 40;
-    right: 15px;
+    /* In the page's own margin: it stands on no row and no number. */
+    right: 6px;
     bottom: 16px;
     display: block;
   }

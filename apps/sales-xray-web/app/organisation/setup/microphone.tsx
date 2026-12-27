@@ -143,6 +143,9 @@ export function MicrophoneAccess({
         >
           Check microphone
         </button>
+        <p className={styles.help}>
+          Used when you speak a question to Ask Dipak or record a voice note.
+        </p>
       </PhoneFold>
     );
   return (
@@ -171,14 +174,5 @@ export function MicrophoneAccess({
         {native ? <PhoneSetupPanel /> : null}
       </div>
     </details>
-  );
-}
-
-/** The microphone check in a card of its own (Apps & devices, v1.96). */
-export function MicrophoneCard() {
-  return (
-    <div className={styles.more}>
-      <MicrophoneAccess />
-    </div>
   );
 }

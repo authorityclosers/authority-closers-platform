@@ -1,15 +1,14 @@
 "use client";
 
 /**
- * Leads setup → Sources → Campaigns (owner, 2-3 Nov 2026: "live, paused and old
- * campaigns managed so the app isn't cluttered"; design cleared by ux-audit). One
- * folded row like the other sources; inside, each campaign with one Live, Paused or
- * Ended chip, the ended ones folded under "Ended (n)". The status sorts campaigns in
+ * Leads setup → Sources → Campaign labels (owner, 2-3 Nov 2026: "live, paused and old
+ * campaigns managed so the app isn't cluttered"; design cleared by ux-audit). Each
+ * campaign with one Live, Paused or Ended chip, the ended ones folded under
+ * "Ended (n)". The status sorts campaigns in
  * Analytics; a form, sheet or website is switched off where it is listed, and a real
  * enquiry is never dropped. A file of old leads starts Ended.
  */
 
-import { Megaphone } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { SOURCE_WORDS } from "../../leads/lead-filters";
@@ -21,9 +20,9 @@ import {
   type CampaignStatus,
 } from "../../leads/pipeline/pipeline-client";
 import { notify } from "../../notice-center";
+import { DidntLoad } from "../../ui/didnt-load";
 import { Picker } from "../../ui/picker";
 import own from "./campaigns.module.css";
-import styles from "./setup.module.css";
 
 const STATUSES: { key: CampaignStatus; label: string }[] = [
   { key: "live", label: "Live" },
@@ -78,32 +77,26 @@ function CampaignLine({
 }
 
 export function CampaignStatuses() {
-  const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<CampaignRow[] | null>(null);
   const [revision, setRevision] = useState(0);
   const [attempt, setAttempt] = useState(0);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
-    if (!open) return;
     const controller = new AbortController();
     readPipelineReport({ days: 0 }, controller.signal).then(
       (report) => {
         setRows(report.campaigns ?? []);
         setRevision(report.revision ?? 0);
+        setFailed(false);
       },
       (reason: unknown) => {
         if (reason instanceof DOMException && reason.name === "AbortError")
           return;
-        setRows([]);
-        notify({
-          id: "campaigns",
-          tone: "error",
-          title: "Campaigns didn't load",
-          message: reason instanceof LeadsError ? reason.message : "Try again.",
-        });
+        setFailed(true);
       },
     );
     return () => controller.abort();
-  }, [open, attempt]);
+  }, [attempt]);
 
   const change = async (row: CampaignRow, status: CampaignStatus) => {
     if (status === row.status) return;
@@ -130,65 +123,56 @@ export function CampaignStatuses() {
   const ended = rows?.filter((row) => row.status === "ended") ?? [];
 
   return (
-    <details
-      className={styles.details}
-      onToggle={(event) => setOpen(event.currentTarget.open)}
-    >
-      <summary data-sx-feature="org_setup_campaigns">
-        <span className={styles.moreTile} aria-hidden="true">
-          <Megaphone size={20} />
-        </span>
-        <span className={styles.moreText}>
-          <strong>Campaigns</strong>
-          <small>Which ad brought each lead</small>
-        </span>
-      </summary>
-      {open ? (
-        <div className={own.campaigns}>
-          {rows === null ? (
-            <p className={own.note}>Reading your campaigns…</p>
-          ) : !rows.length ? (
-            <p className={own.note}>
-              No campaigns yet: an ad&apos;s campaign and each imported file
-              show here.
-            </p>
-          ) : (
-            <>
-              {working.length ? (
-                <ul className={own.rows} aria-label="Live and paused campaigns">
-                  {working.map((row) => (
-                    <CampaignLine
-                      key={row.key}
-                      row={row}
-                      onChange={(status) => void change(row, status)}
-                    />
-                  ))}
-                </ul>
-              ) : null}
-              {ended.length ? (
-                <details className={own.ended}>
-                  <summary data-sx-feature="org_setup_campaigns_ended">
-                    Ended ({ended.length})
-                  </summary>
-                  <ul className={own.rows} aria-label="Ended campaigns">
-                    {ended.map((row) => (
-                      <CampaignLine
-                        key={row.key}
-                        row={row}
-                        onChange={(status) => void change(row, status)}
-                      />
-                    ))}
-                  </ul>
-                </details>
-              ) : null}
-              <p className={own.note}>
-                A real enquiry is never dropped, whatever a campaign&apos;s
-                status.
-              </p>
-            </>
-          )}
-        </div>
-      ) : null}
-    </details>
+    <div className={own.campaigns}>
+      <p className={own.note}>
+        This does not stop the ad. Stop it in Meta or Google.
+      </p>
+      {failed ? (
+        <DidntLoad
+          what="Your campaigns"
+          onRetry={() => setAttempt((value) => value + 1)}
+        />
+      ) : rows === null ? (
+        <p className={own.note}>Reading your campaigns…</p>
+      ) : !rows.length ? (
+        <p className={own.note}>
+          No campaigns yet: an ad&apos;s campaign and each imported file show
+          here.
+        </p>
+      ) : (
+        <>
+          {working.length ? (
+            <ul className={own.rows} aria-label="Live and paused campaigns">
+              {working.map((row) => (
+                <CampaignLine
+                  key={row.key}
+                  row={row}
+                  onChange={(status) => void change(row, status)}
+                />
+              ))}
+            </ul>
+          ) : null}
+          {ended.length ? (
+            <details className={own.ended}>
+              <summary data-sx-feature="org_setup_campaigns_ended">
+                Ended ({ended.length})
+              </summary>
+              <ul className={own.rows} aria-label="Ended campaigns">
+                {ended.map((row) => (
+                  <CampaignLine
+                    key={row.key}
+                    row={row}
+                    onChange={(status) => void change(row, status)}
+                  />
+                ))}
+              </ul>
+            </details>
+          ) : null}
+          <p className={own.note}>
+            A real enquiry is never dropped, whatever a campaign&apos;s status.
+          </p>
+        </>
+      )}
+    </div>
   );
 }

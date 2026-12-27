@@ -556,6 +556,7 @@ it("retains the same selected File through sign-in refresh and workspace choice"
     personId,
     sessionId,
     tenantId: firstTenantId,
+    role: "member",
   });
   expect(createUrl).toHaveBeenCalledOnce();
   expect(revokeUrl).not.toHaveBeenCalled();
@@ -955,6 +956,9 @@ describe("the one signed-out page", () => {
     "/dashboard/",
     "/analysis/calls",
     "/leads",
+    "/leads/money",
+    "/reports/campaigns",
+    "/reports/campaigns/tracking/",
     "/ask-dipak",
     "/chats",
     "/settings/team",
@@ -1061,6 +1065,45 @@ it("starts every screen again when the check finds another workspace than it ope
   await flush();
   expect(drawn).toEqual([firstTenantId, secondTenantId]);
   expect(keptAccess()).toMatchObject({ selected_tenant_id: secondTenantId });
+});
+
+it("tells its screens who is here is confirmed only once the server has said so", async () => {
+  pathname = "/chats";
+  rememberAccess(workspaceChoices(firstTenantId));
+  startAgainForTests();
+  const said: string[] = [];
+  function Screen() {
+    const access = useWorkspaceAccess();
+    const now = `${access?.context?.tenantId ?? "nobody"} ${access?.confirmed}`;
+    useEffect(() => {
+      said.push(now);
+    }, [now]);
+    return null;
+  }
+  const screen = () =>
+    act(async () =>
+      root.render(
+        <StandaloneStudio>
+          <Screen />
+        </StandaloneStudio>,
+      ),
+    );
+  // The server can't say: the frame stands, still not confirmed.
+  fetchMock.mockResolvedValueOnce(response({}, 502));
+  await screen();
+  await flush();
+  expect(said).toEqual([`${firstTenantId} false`]);
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  said.length = 0;
+  const check = deferred<Response>();
+  fetchMock.mockReturnValueOnce(check.promise);
+  await screen();
+  await flush();
+  expect(said).toEqual([`${firstTenantId} false`]);
+  check.resolve(response(workspaceChoices(firstTenantId)));
+  await flush();
+  expect(said).toEqual([`${firstTenantId} false`, `${firstTenantId} true`]);
 });
 
 // The test robot (0320c84e, 2 Nov 2026): each automatic retry dropped Home to

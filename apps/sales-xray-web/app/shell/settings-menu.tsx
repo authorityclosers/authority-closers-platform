@@ -21,6 +21,7 @@
  * 6. the phone app download (website only) and the first-call guide.
  */
 import {
+  Banknote,
   BarChart3,
   Bell,
   Bug,
@@ -32,6 +33,7 @@ import {
   GraduationCap,
   LifeBuoy,
   LineChart,
+  Megaphone,
   ListChecks,
   LogOut,
   MailOpen,
@@ -111,6 +113,7 @@ import {
 } from "./profile-store";
 import styles from "./settings-menu.module.css";
 import { useBackClose } from "../ui/back-close";
+import { CAMPAIGNS_HREF } from "../campaigns/campaigns-href";
 import { LEAKAGE_HREF, LeakyPipe } from "../leakage/leaky-pipe";
 import { useCanHere } from "../workspace-role";
 
@@ -321,6 +324,8 @@ export function SettingsMenu({
   const managesLeads = useCanHere()("leads.manage") === true && organisation;
   // Revenue leakage counts everybody's leads: for those who see the team.
   const seesTeam = useCanHere()("team.view") === true && organisation;
+  // What customers still have to pay: whoever works leads, or reads them.
+  const worksLeads = useCanHere()("leads.work") === true && organisation;
   const splitNote = useLeadSplitLine(open && managesLeads);
   // The phone app's own setup checklist (calls, alerts, recordings), once its
   // first run has taken the bar off Leads (owner, 19 Oct). Read after
@@ -438,6 +443,15 @@ export function SettingsMenu({
           },
         ]
       : []),
+    ...(worksLeads || seesTeam
+      ? [
+          {
+            href: "/leads/money",
+            label: "Money to collect",
+            icon: <Banknote size={20} />,
+          },
+        ]
+      : []),
     { href: "/prospects", label: "Prospects", icon: <Users size={20} /> },
     { href: "/coaching", label: "Coaching", icon: <GraduationCap size={20} /> },
     // Every kind of report in one place (owner, 25 Oct 2026).
@@ -448,6 +462,15 @@ export function SettingsMenu({
             href: LEAKAGE_HREF,
             label: "Revenue leakage",
             icon: <LeakyPipe size={20} />,
+          },
+        ]
+      : []),
+    ...(managesLeads
+      ? [
+          {
+            href: CAMPAIGNS_HREF,
+            label: "Campaigns",
+            icon: <Megaphone size={20} />,
           },
         ]
       : []),

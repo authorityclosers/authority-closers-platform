@@ -144,6 +144,22 @@ def choose(
     return runtime_for(settings) if settings.ask_dipak_gemini_enabled else None
 
 
+def choose_for_task(settings: Any, database: Any) -> features.Runtime | None:
+    """Who does a ``task``. A role play is a talk with a buyer in it, which Claude's guard
+    cannot tell from a pasted call, so it never goes there; None where only Claude is on."""
+    tenant = settings.operations_tenant_id
+    if tenant is None:
+        return None
+    if settings.ask_dipak_gemini_enabled:
+        return runtime_for(settings)
+    route = features.latest(database, tenant, settings.environment, "ask_dipak")
+    if route is None or not route.targets:
+        return None
+    if mentor_claude.provider_of(database, route, tenant) == mentor_claude.COMPANY:
+        return None
+    return runtime_for(settings)
+
+
 def prepare(
     runtime: features.Runtime,
     database: Any,
@@ -154,7 +170,10 @@ def prepare(
     lessons: dict[str, Any],
     version: str,
     history: list[dict[str, Any]] | None = None,
+    task: Request | None = None,
 ) -> tuple[tuple[plans.Plan, plans.Authorize], Request] | None:
+    """``task``: another piece of Ask Dipak's own work than an answer in the chat (marking a
+    role play), on the same route, limits and money cap; its system words replace the chat's."""
     from sqlalchemy import func, select
 
     from ac_platform.ai_spend import guard
@@ -172,7 +191,9 @@ def prepare(
         on_claude = (
             mentor_claude.provider_of(database, selected, runtime.tenant) == mentor_claude.COMPANY
         )
-    request = request_for(question, lessons, history=history)
+        if on_claude and task is not None:
+            return None
+    request = task or request_for(question, lessons, history=history)
     prefer = None
     if on_claude:
         model = str(selected.targets[0].get("model"))
@@ -246,6 +267,15 @@ def prepare(
     hold_inr = hold_usd * FX_USD_TO_INR
     check(database)
     return prepared, request
+
+
+def run_task(runtime: Any, prepared: tuple[tuple[plans.Plan, plans.Authorize], Request]) -> str:
+    """The raw answer of a prepared ``task``; its owner checks it before anybody sees it."""
+    plan, request = prepared
+    result = runtime.execute(plan, request)
+    text = result.answer.text
+    validate(text)
+    return str(text)
 
 
 def reply(

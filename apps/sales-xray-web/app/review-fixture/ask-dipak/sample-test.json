@@ -1,0 +1,122 @@
+{
+  "PB03": {
+    "scenario": "Customer कहता है, “₹60,000 बहुत expensive है।” आपको उसके budget, competitor और value perception की जानकारी नहीं।\n\nआप क्या बोलेंगे?",
+    "cue": "“Expensive” सुनते ही discount नहीं; पहले पूछिए “किसके comparison में?”",
+    "options": [
+      [
+        "मैं buyer को fee में included support और expected practical outcomes समझाऊँगा, फिर पूछूँगा कि value clearer हुई या नहीं।",
+        "Value clarification important हो सकती है।\nलेकिन buyer ने expensive किस comparison में कहा, वह अभी unknown। अगर true budget cap है तो explanation main issue नहीं।\nछोटा example: Buyer competitor के cheaper quote से compare कर रहा हो।",
+        "Value explain करने से पहले price concern समझें।",
+        "Better सोच"
+      ],
+      [
+        "मैं पूछूँगा, “₹60,000 आपको किस comparison में ज्यादा लग रहा है—planned budget, दूसरा offer, या कोई और बात?” फिर actual answer के हिसाब से जवाब दूँगा।",
+        "एक objection के अलग meanings खुले रहे।\nआपने अपनी guess पर discount नहीं दिया। Buyer की comparison से scope, affordability या payment timing का next step चुनेंगे।\nछोटा example: Competitor ₹40,000 quote दे, तो real inclusions compare कर सकते हैं।",
+        "Expensive का meaning buyer से पूछें।",
+        "Better सोच"
+      ],
+      [
+        "मैं politely पूछूँगा कि fee एक साथ देना मुश्किल है या installments helpful होंगी, ताकि suitable payment plan discuss कर सकें।",
+        "Payment timing genuine concern हो सकती है।\nलेकिन buyer ने total affordability या payment schedule को issue नहीं कहा। Installments भी only if approved।\nछोटा example: Buyer पैसा दे सकता हो, लेकिन product's value unclear हो।",
+        "Payment option से पहले exact objection diagnose करें।",
+        "Better सोच"
+      ]
+    ]
+  },
+  "OB03": {
+    "scenario": "एक hour की detailed conversation के बाद buyer कहता है, “Program समझ आया है, लेकिन मुझे 24 hours अकेले सोचने दो।”\n\nआप क्या बोलेंगे?",
+    "cue": "“सोचूँगा” पर एक बार clarity पूछिए; genuine time माँगे तो time दीजिए।",
+    "options": [
+      [
+        "मैं पूछूँगा कि उन्हें program का कौन-सा part फिर से देखना है, और updated summary भेज दूँगा ताकि 24 hours में decide कर सकें।",
+        "Information उपलब्ध कराना ठीक है।\nलेकिन buyer ने अकेले thinking time माँगा; हर pause को missing info मानकर extra content भेजना जरूरी नहीं।\nछोटा example: Buyer के पास सारे documents already हों।",
+        "Processing space को भी valid मानें।",
+        "Better सोच"
+      ],
+      [
+        "मैं कहूँगा, “बिल्कुल। कोई specific detail unclear है जिसे मैं अभी clear कर दूँ, या आपको सिर्फ time चाहिए? दोनों ठीक हैं।” फिर उनकी choice respect करूँगा।",
+        "एक polite check और genuine space का संतुलन।\nBuyer को तुरंत yes देने की मजबूरी नहीं। Follow-up date भी केवल agreement से बनेगी।\nछोटा example: Buyer बोले “कल खुद message करूँगा,” तो call schedule assumed नहीं होगा।",
+        "'Think' का meaning पूछें, response force नहीं।",
+        "Better सोच"
+      ],
+      [
+        "मैं buyer को 24 hours की planning checklist दूँगा: budget, team time और trainer fit evaluate कर लें; फिर reply कर दीजिए।",
+        "Decision checklist कभी मदद कर सकती है।\nलेकिन उसने checklist नहीं माँगी; extra tasks देना उसकी personal processing need पर दबाव लग सकता है।\nछोटा example: Buyer बस partner से private बातचीत करना चाहता हो।",
+        "Help तभी offer करें जब buyer चाहे।",
+        "Better सोच"
+      ]
+    ]
+  },
+  "DM02": {
+    "scenario": "एक customer ₹60,000 के program को suitable कहता है, फिर बोलता है “Wife से बात करके बताऊँगा।” Seller क्या करे?\n\nआप क्या बोलेंगे?",
+    "cue": "Partner से पूछना जरूरी हो सकता है; उसे बहाना मानकर दबाव मत बनाइए।",
+    "options": [
+      [
+        "मैं short written program summary भेजने का offer करूँगा ताकि buyer partner के साथ calmly discuss कर सके।",
+        "Discussion के लिए accurate details helpful हैं।\nलेकिन partner co-decision-maker है या बस informed, यह समझे बिना next review plan अस्पष्ट रहेगा।\nछोटा example: Buyer spouse को केवल बता रहा हो, approval actually उसका own हो।",
+        "Summary के साथ shared-decision role clear करें।",
+        "Better सोच"
+      ],
+      [
+        "मैं कहूँगा, “ठीक है, आप दोनों आराम से बात करिए। किसी question के लिए joint call useful लगे तो available हूँ।”",
+        "Autonomy और zero pressure सही हैं।\nलेकिन buyer का next process और किस detail पर decision बाकी है, यह हल्का clarify हो सकता था।\nछोटा example: Partner budget decide करता हो, जबकि seller सिर्फ product features भेजे।",
+        "Respect के साथ meaningful next step पूछ सकते हैं।",
+        "Better सोच"
+      ],
+      [
+        "मैं कहूँगा, “बिल्कुल। आप दोनों मिलकर decide करते हैं या details share करनी हैं? चाहें तो short summary भेजूँ; follow-up तभी रखेंगे जब आप agree करें।”",
+        "Role और permission दोनों सही संभले।\nPartner को obstacle नहीं माना। Buyer की choice के अनुसार information और next step बदलेंगे।\nछोटा example: Spouse co-decision-maker हो तो genuinely joint discussion helpful हो सकती है।",
+        "Shared decision को respect और clarify करें।",
+        "Better सोच"
+      ]
+    ]
+  },
+  "NX02": {
+    "scenario": "Buyer कहता है, “Co-founder से Wednesday evening program discuss करूँगा।” Seller next step कैसे propose करे?\n\nआप क्या बोलेंगे?",
+    "cue": "Follow-up तारीख नहीं, decision बदलने वाले event से जोड़िए।",
+    "options": [
+      [
+        "मैं Wednesday से पहले co-founder के questions की short summary भेज दूँगा ताकि buyer prepared रहे।",
+        "Decision support useful है।\nलेकिन next review का purpose/date agreed नहीं और buyer को वह summary चाहिए या नहीं, unclear।\nछोटा example: Co-founder को cost breakup चाहिए, generic brochure नहीं।",
+        "Useful info buyer के actual need से मिलाएँ।",
+        "Better सोच"
+      ],
+      [
+        "मैं पूछूँगा, “Wednesday discussion के बाद Thursday short review रखना ठीक रहेगा? कौन-सी बात clear करने के लिए बात होगी?” Buyer agree करे तभी note करूँगा।",
+        "Real event + purpose + permission।\nRandom follow-up नहीं बनाया; co-founder discussion का result आने के बाद meaningful contact होगा।\nछोटा example: Buyer Thursday 5 PM confirm करे तो real appointment बनेगी।",
+        "Next step तारीख नहीं, decision event है।",
+        "Better सोच"
+      ],
+      [
+        "मैं Wednesday शाम को follow-up reminder schedule कर दूँगा ताकि co-founder discussion का outcome जल्दी पता चले।",
+        "Event-tied timing useful लग सकती है।\nलेकिन Wednesday evening co-founder meeting उसी समय होगी; permission या buyer readiness unclear है।\nछोटा example: Decision late-night हो और buyer Thursday ही free हो।",
+        "Timing buyer के agreement से।",
+        "Better सोच"
+      ]
+    ]
+  },
+  "CL01": {
+    "scenario": "Buyer ने team की problem, training format और fee समझ ली है। वह पूछता है, “अगर join करें, तो first session कब होगा?”\n\nआप क्या बोलेंगे?",
+    "cue": "जब decision के लिए clarity हो, तो respectfully decision पूछिए।",
+    "options": [
+      [
+        "मैं available first-session dates बताऊँगा और पूछूँगा किस date पर उनकी team attend कर सकती है।",
+        "Scheduling buyer की real concern है।\nलेकिन date चुनना program purchase का confirmed agreement नहीं; decision बाकी हो सकता है।\nछोटा example: Buyer session date सिर्फ budget committee को बताना चाहता हो।",
+        "Timing के साथ actual buying decision clarify करें।",
+        "Better सोच"
+      ],
+      [
+        "मैं verified start-date answer करके पूछूँगा, “बाकी बात clear है? क्या आप इस program के साथ आगे बढ़ना चाहते हैं, या कुछ approval बाकी है?”",
+        "Buying signal पर right decision question।\nBuyer को date मिली और genuine readiness clarify हुई; payment assume नहीं की।\nछोटा example: Owner बोले 'Finance approval बाकी है', तो उसी process का next step तय होगा।",
+        "Signal → accurate answer → permission-based ask।",
+        "Better सोच"
+      ],
+      [
+        "मैं program's key outcomes और training activities दोबारा summarize करूँगा ताकि buyer before commitment confident हो।",
+        "Short summary कभी helpful है।\nलेकिन buyer already fit समझ चुका हो और start-date पूछ रहा है; extra pitch direct decision delay कर सकती है।\nछोटा example: Buyer कहे 'बस starting date confirm करनी थी'।",
+        "Ready moment पर unnecessary features न बढ़ाएँ।",
+        "Better सोच"
+      ]
+    ]
+  }
+}

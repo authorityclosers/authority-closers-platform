@@ -1,204 +1,70 @@
-/* Notifications, one place (competitor teardown 26). */
-
-/* The alerts sit straight in their card: the card head's 14 px at each side
-   (production reports 148 and 116, 3 Nov 2026). */
-.list {
-  display: grid;
-  margin: 0;
-  padding: 0 14px;
-  list-style: none;
-}
-
-.row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: 60px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--sx-hairline);
-}
-
-.row:last-child {
-  border-bottom: 0;
-}
-
-.text {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-
-.text strong {
-  font-size: var(--sx-text-md);
-}
-
-.text small {
-  color: var(--sx-muted);
-  font-size: var(--sx-text-xs);
-  line-height: var(--sx-leading-16);
-}
+/* Notifications (notification-prefs.tsx): the family's plates and switches; here
+   only the follow-up's three times and the page while it reads. Tokens only. */
 
 .chips {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
-  margin-top: 2px;
+  padding: 2px 0 14px;
 }
 
 .chip {
-  min-height: 32px;
-  padding: 0 12px;
-  border: 1px solid var(--sx-hairline);
-  border-radius: 999px;
-  background: var(--sx-surface);
-  color: var(--sx-ink);
-  font: inherit;
-  font-size: var(--sx-text-xs);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.chip[aria-checked="true"] {
-  border-color: transparent;
-  background: var(--sx-accent);
-  color: var(--sx-accent-ink);
-}
-
-.chip:focus-visible,
-.toggle:focus-visible,
-.test:focus-visible {
-  outline: 2px solid var(--sx-accent);
-  outline-offset: 2px;
-}
-
-.toggle {
-  position: relative;
-  flex: none;
-  width: 52px;
-  height: 32px;
-  padding: 0;
+  min-height: 44px;
+  padding: 4px 6px;
   border: 0;
   border-radius: 999px;
   background: var(--sx-fill);
-  cursor: pointer;
-  transition: background var(--sx-dur-fast) var(--sx-ease-out);
-}
-
-.toggle > span {
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: var(--sx-elevated);
-  box-shadow: 0 1px 3px color-mix(in oklab, var(--lx-film) 20%, transparent);
-  transition: transform var(--sx-dur-base) var(--sx-spring);
-}
-
-.toggle[aria-checked="true"] {
-  background: var(--sx-accent);
-}
-
-.toggle[aria-checked="true"] > span {
-  transform: translateX(20px);
-}
-
-/* The switch's place while the panel reads. */
-.bone {
-  display: flex;
-  flex: none;
-}
-
-.toggle:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-
-.foot {
-  display: grid;
-  justify-items: start;
-  gap: 8px;
-  margin-top: 12px;
-  padding: 0 14px 14px;
-}
-
-.foot small {
-  color: var(--sx-muted);
-  font-size: var(--sx-text-xs);
-}
-
-.test {
-  min-height: 44px;
-  padding: 0 18px;
-  border: 1px solid var(--sx-hairline);
-  border-radius: 999px;
-  background: var(--sx-surface);
-  color: var(--sx-ink);
+  color: var(--sx-ink-2);
   font: inherit;
   font-size: var(--sx-text-sm);
-  font-weight: 650;
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  text-wrap: balance;
   cursor: pointer;
+  transition: background-color 200ms;
 }
 
-.test:disabled {
-  opacity: 0.6;
+.chip[aria-checked="true"] {
+  background: var(--team-chosen);
+  box-shadow: inset 0 0 0 2px var(--sx-tone-good);
+  color: var(--sx-ink);
+}
+
+.chip:focus-visible {
+  outline: 2px solid var(--sx-tone-good);
+  outline-offset: 2px;
+}
+
+.chip:disabled {
   cursor: default;
 }
 
-/* A finger-sized target on touch screens. */
-@media (pointer: coarse) {
-  .chip,
-  .toggle {
-    position: relative;
-  }
-  .chip::after,
-  .toggle::after {
-    position: absolute;
-    inset: -8px -2px;
-    content: "";
-  }
+.ghost {
+  display: grid;
+  gap: 22px;
+}
+
+.ghost > i {
+  width: 82%;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--sx-fill);
+}
+
+.ghost > div {
+  display: grid;
+  gap: 1px;
+  overflow: hidden;
+  border-radius: 24px;
+}
+
+.ghost > div > span {
+  height: 60px;
+  background: var(--sx-fill);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .toggle,
-  .toggle > span {
+  .chip {
     transition: none;
-  }
-}
-
-/* ---------- In a phone's Settings (owner, 18 Dec 2026) ---------- */
-
-@media (max-width: 899.98px) {
-  /* The three share the line, each a little wider than its words; only when
-     the words alone don't fit does the last go under it. None is cut. */
-  :global([data-settings-layer]) .chips {
-    margin-top: 0;
-  }
-
-  :global([data-settings-layer]) .chip {
-    flex: 1 1 auto;
-    min-height: 36px;
-    padding: 0 4px;
-    white-space: nowrap;
-  }
-}
-
-/* ---------- end of a phone's Settings ---------- */
-
-/* A computer's switch is the one of the other screens: its knob white in the
-   dark too, and its track seen while it is off. */
-@media (min-width: 900px) {
-  .toggle {
-    background: color-mix(in oklab, var(--lx-ink) 18%, transparent);
-  }
-
-  .toggle[aria-checked="true"] {
-    background: var(--lx-home-primary);
-  }
-
-  .toggle > span {
-    background: white;
   }
 }

@@ -93,6 +93,11 @@
   transform: scale(0.97);
 }
 
+.go:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .go:focus-visible,
 .whatsapp:focus-visible {
   outline: none;

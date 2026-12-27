@@ -210,6 +210,63 @@ def install_coaching_http(application: FastAPI, ctx: RouteContext) -> None:
                 view.model_copy(update={"session_id": actor.session_id, "sandbox_reps": reps})
             )
 
+    async def heard_in_calls(
+        library: CoachingLibrary, actor: ActorContext, person_id: UUID
+    ) -> dict[str, Any]:
+        """Which of this person's pinned lessons their finished reports heard (ask_dipak/
+        heard.py), beside their own word on their calls in this workspace."""
+        from ac_platform.ask_dipak import coaching as pins
+        from ac_platform.ask_dipak import heard
+
+        tenant_id = library.ownership.tenant_id
+        growth = await pins.my_growth(library.database, person_id=person_id, tenant_id=tenant_id)
+        own = {
+            row["question_id"]: {
+                "yes": row["done_calls"],
+                "partly": row["partly_calls"],
+                "not_yet": row["not_done_calls"],
+                "no_opportunity": row["no_opportunity_calls"],
+            }
+            for row in growth["missions"]
+        }
+        calls = []
+        if any(heard.ear(code).label for code in growth["active"]):
+            calls = [
+                heard.Call(str(call), name, at, report)
+                for call, name, at, report in await library.finished_reports(
+                    actor, window=heard.WINDOW, person_id=person_id
+                )
+            ]
+        return heard.fold(growth["active"], calls, own, with_words=person_id == actor.person_id)
+
+    @router.get("/heard")
+    async def my_heard(request: Request, response: Response) -> dict[str, Any]:
+        """My pinned lessons: heard in my calls or not yet, the call and the second."""
+        async with account_library(request, response) as (library, actor):
+            return await heard_in_calls(library, actor, actor.person_id)
+
+    @router.get("/heard/{person_id}")
+    async def teammate_heard(
+        person_id: UUID, request: Request, response: Response
+    ) -> dict[str, Any]:
+        """The same for a teammate, for who may open their calls: owners and admins."""
+        async with account_library(request, response) as (library, actor):
+            if not await library.ownership.organisation_call_reader(actor):
+                raise HTTPException(
+                    403, "Only owners and admins open a teammate's calls.", headers=PRIVATE
+                )
+            member = await library.database.scalar(
+                select(Membership.person_id).where(
+                    Membership.tenant_id == library.ownership.tenant_id,
+                    Membership.person_id == person_id,
+                    Membership.status == "active",
+                    Membership.ended_at.is_(None),
+                )
+            )
+            if member is None:
+                raise HTTPException(404, "Nobody here by that name.", headers=PRIVATE)
+            return await heard_in_calls(library, actor, person_id)
+
     @router.get(
         "/calls/{submission_id}", response_model=CallCoachingView, response_model_by_alias=True
     )

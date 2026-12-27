@@ -12285,3 +12285,11 @@ fieldset.form {
     color: var(--sx-ink-3);
   }
 }
+
+/* Beside the card on a small computer a row is narrow, and the card has the
+   lead's WhatsApp: the row leaves it to the card, so the owner's name is whole. */
+@media (min-width: 1100px) and (max-width: 1439.98px) {
+  [data-beside-card] .leadFace .quickAct[data-channel="whatsapp"] {
+    display: none;
+  }
+}

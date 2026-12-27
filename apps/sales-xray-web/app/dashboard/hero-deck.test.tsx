@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { ArrangeHome } from "./hero-arrange";
+import type { HomeNow } from "./hero-now";
 import { HeroDeck, staysFlat } from "./hero-deck";
 import {
   keepArrangement,
@@ -170,24 +171,115 @@ it("stays flat without a 3D canvas", () => {
   expect(staysFlat()).toBe(true);
 });
 
+const named = (name: string) =>
+  document.querySelector<HTMLElement>(`[aria-label="${name}"]`)!;
+const word = (text: string) =>
+  [...document.querySelectorAll("button")].find((button) =>
+    button.textContent?.includes(text),
+  )!;
+const week = (calls: number) =>
+  ({
+    week: [{ day: "2026-12-14", calls, connected: 0, won: 0, leads: 0 }],
+  }) as unknown as HomeNow;
+const arrange = async (
+  can: HeroKey[],
+  shown: HeroKey[],
+  company: HomeNow | null = week(3),
+  alone = false,
+) =>
+  act(async () =>
+    root.render(
+      <ArrangeHome
+        open
+        onClose={() => {}}
+        can={can}
+        shown={shown}
+        company={company}
+        alone={alone}
+      />,
+    ),
+  );
+
+it("says only what is true of a picture that is not there", async () => {
+  const row = (name: string) =>
+    [...document.querySelectorAll("li")].find((item) =>
+      item.textContent?.startsWith(name),
+    )?.textContent;
+  await arrange([], [], week(0));
+  expect(row("This week")).toBe("This weekNo call in 7 days");
+  expect(row("The month")).toBe("The monthAfter a sale this month");
+  expect(row("Team today")).toBeDefined();
+  // A team with too many calls to count, and an answer that did not come.
+  await arrange([], [], { week: [] } as unknown as HomeNow);
+  expect(row("This week")).toBe("This weekToo many calls for one picture");
+  await arrange([], [], null, true);
+  expect(row("This week")).toBe("This weekNot loaded now");
+  expect(row("First steps")).toBe("First stepsNot loaded now");
+  // As Home calls it for one person alone.
+  expect(row("Team today")).toBeUndefined();
+  expect(row("Today")).toBe("Today");
+});
+
+it("pins one picture first, and says why another is not there", async () => {
+  await arrange(["closest", "month", "week"], ["closest", "month"]);
+  const rows = () =>
+    [...document.querySelectorAll("li[data-pins]")].map(
+      (row) => row.textContent,
+    );
+  expect(rows()).toEqual([
+    "Closest to buying",
+    "The month",
+    "Call these firstNo follow-up is late",
+    "This weekNot needed now",
+    "New peopleNobody waits for a first call",
+    "First stepsAll five are done",
+  ]);
+  await act(async () => named("Keep The month first").click());
+  expect(readArrangement(keptArrangement(null))).toMatchObject({
+    mode: "smart",
+    pin: "month",
+  });
+  // Nothing moves under the finger.
+  expect(rows()[0]).toBe("Closest to buying");
+  // Hidden, it is not kept first either; kept first, it is shown.
+  await act(async () => named("Show The month").click());
+  expect(readArrangement(keptArrangement(null))).toMatchObject({
+    pin: null,
+    hidden: ["month"],
+  });
+  await act(async () => named("Keep The month first").click());
+  expect(readArrangement(keptArrangement(null))).toMatchObject({
+    pin: "month",
+    hidden: [],
+  });
+  await act(async () => named("Keep The month first").click());
+  expect(readArrangement(keptArrangement(null)).pin).toBeNull();
+});
+
 it("arranges Home, and goes back to how it was", async () => {
-  await act(async () => root.render(<ArrangeHome open onClose={() => {}} />));
-  const at = (name: string) =>
-    document.querySelector<HTMLElement>(`[aria-label="${name}"]`)!;
-  await act(async () => at("Move The month down").click());
+  await arrange(["month", "closest", "late"], ["closest", "month", "late"]);
+  // One's own order begins with what Home shows now.
+  await act(async () => word("My order").click());
   expect(readArrangement(keptArrangement(null))).toMatchObject({
     mode: "mine",
-    pictures: ["closest", "month", "late"],
+    pictures: ["closest", "month", "late", "week", "fresh", "path"],
   });
+  await act(async () => named("Move The month down").click());
+  expect(readArrangement(keptArrangement(null)).pictures.slice(0, 3)).toEqual([
+    "closest",
+    "late",
+    "month",
+  ]);
   // The keyboard stays on the row that moved.
-  expect(document.activeElement).toBe(at("Move The month down"));
-  await act(async () => at("Show Call these first").click());
+  expect(document.activeElement).toBe(named("Move The month down"));
+  await act(async () => named("Show Call these first").click());
   expect(readArrangement(keptArrangement(null)).hidden).toEqual(["late"]);
-  expect(at("Show Team today")).toBeNull();
-  const back = [...document.querySelectorAll("button")].find((button) =>
-    button.textContent?.includes("Back to how it was"),
-  );
-  await act(async () => back?.click());
+  // To Smart and back: the own order is as it was left.
+  await act(async () => word("Smart").click());
+  await act(async () => word("My order").click());
+  expect(readArrangement(keptArrangement(null)).pictures[1]).toBe("late");
+  expect(named("Show Team today")).toBeNull();
+  await act(async () => word("Back to how it was").click());
   expect(keptArrangement(null)).toBeNull();
   await act(async () => keepArrangement(null, null));
 });

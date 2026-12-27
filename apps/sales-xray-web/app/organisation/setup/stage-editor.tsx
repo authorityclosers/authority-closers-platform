@@ -1,27 +1,12 @@
 "use client";
-import { controlChoiceValue } from "../../ui/kit";
 import {
-  ArrowDown,
-  ArrowUp,
-  Ban,
-  CalendarCheck,
+  Check,
   ChevronDown,
-  CircleDashed,
-  CircleX,
-  Ellipsis,
-  Eye,
-  EyeOff,
-  GripVertical,
-  MessagesSquare,
   Phone,
-  PhoneMissed,
   Plus,
   Smartphone,
   Sparkles,
-  Star,
-  Trash2,
-  Trophy,
-  type LucideIcon,
+  X,
 } from "lucide-react";
 import {
   useEffect,
@@ -29,35 +14,35 @@ import {
   useRef,
   useState,
   type CSSProperties,
-  type KeyboardEvent,
-  type PointerEvent,
 } from "react";
 import { notify } from "../../notice-center";
 import { keepDraft, readDraft } from "../../leads/drafts";
+import { LeadsError } from "../../leads/leads-client";
 import { OVERLAY_DEPTH_KEY, OVERLAY_FORWARD_EVENT } from "../../ui/back-close";
-import { Button } from "../../ui/kit";
+import { controlChoiceValue } from "../../ui/kit";
 import { Sheet } from "../../ui/sheet";
 import { useWorkspaceAccess } from "../../workspace-access";
 import {
-  STAGE_COLORS,
+  MAIN_PIPELINE,
   applyTemplate,
   drafts,
+  inPipeline,
   previewTemplate,
   problem,
+  readJourney,
   saveStages,
   type Draft,
   type JourneyView,
+  type ProviderView,
   type TemplateView,
 } from "../../leads/journey/journey-client";
 import {
-  COLOR_WORDS,
-  colorTone,
-  stageColor,
   stageName,
   stageTone,
   type Side,
 } from "../../leads/journey/stage-look";
 import { StageGlyph } from "../../leads/journey/stage-glyph";
+import { Family, Go, Say, Soft } from "../../settings/family";
 import { useDesk } from "../../ui/desk";
 import {
   MAX_STAGES,
@@ -65,29 +50,18 @@ import {
   addStage,
   destinations,
   live,
-  meaningBlock,
   meaningLabel,
   meaningOf,
-  moveTo,
   readyLeft,
   recommendedMap,
   removeBlock,
   removed,
-  withMeaning,
+  road,
   type Meaning,
 } from "./stage-editor-model";
+import { StageOne } from "./stage-one";
+import { StageRoad, inWords, peopleWords } from "./stage-road";
 import styles from "./stage-editor.module.css";
-
-const ICONS: Record<Meaning, LucideIcon> = {
-  untouched: CircleDashed,
-  not_reached: PhoneMissed,
-  in_talks: MessagesSquare,
-  interested: Star,
-  meeting: CalendarCheck,
-  won: Trophy,
-  lost: CircleX,
-  junk: Ban,
-};
 
 // What a stage of your own may count as (the first stage and Not Connected are one each).
 const ADDABLE: Meaning[] = [
@@ -100,18 +74,16 @@ const ADDABLE: Meaning[] = [
 ];
 
 const tone = (value: string) => ({ "--stage": value }) as CSSProperties;
-const leadsWords = (count: number) =>
-  `${count} ${count === 1 ? "lead" : "leads"}`;
 const same = (a: string, b: string) =>
   a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
 
 type Open =
   | { kind: "more"; id: string }
   | { kind: "move"; id: string }
+  | { kind: "add" }
   | { kind: "custom" }
   | { kind: "recommend" }
   | null;
-type Drag = { id: string; from: number; to: number; dy: number; step: number };
 
 /**
  * The open sheet in the address: ?stage=<stage id> for that stage's More,
@@ -171,21 +143,25 @@ function keptDraft(key: string, version: number, ids: string): Draft[] | null {
 }
 
 /**
- * Lead stages, as the owner and Dipak want them (31 Oct 2026): a small live preview of the
- * seller's Leads screen, then one plain row per stage (drag, colour, name, sellers see it,
- * more). Changes wait until Save, with Undo in the corner after it (owner, production
- * reports 151 and 133, 3 Nov 2026: a swipe moved and saved real stages). A finger never
- * drags or removes: the mouse drags by the grip, a phone moves from More.
+ * Lead stages as one road (26 Dec 2026): a new lead at the foot, a customer on
+ * top, and the people who stand at each stage. One tap opens a stage. Changes
+ * wait until Save, with Undo in the corner after it (owner, production reports
+ * 151 and 133, 3 Nov 2026: a swipe moved and saved real stages).
  */
 export function StageEditor({
   view,
   pipeline,
   templates,
+  ads,
+  onAds,
   onSaved,
 }: {
   view: JourneyView;
   pipeline: string;
   templates: TemplateView[] | null;
+  /** The platforms that are sent stages; null: not this list, or not read yet. */
+  ads: ProviderView[] | null;
+  onAds: () => void;
   onSaved: (next: JourneyView) => void;
 }) {
   const desk = useDesk();
@@ -213,13 +189,10 @@ export function StageEditor({
   const order = live(list);
   const canEdit = view.canEdit;
   const [side, setSide] = useState<Side>("inbound");
-  const [open, setOpen] = useState<Open>(() =>
-    canEdit ? sheetInAddress() : null,
-  );
-  const [renaming, setRenaming] = useState<{
-    id: string;
-    label: string;
-  } | null>(null);
+  const [open, setOpen] = useState<Open>(() => {
+    const asked = sheetInAddress();
+    return canEdit || asked?.kind === "more" ? asked : null;
+  });
   // A stage of your own: its name is kept as typed, like the list.
   const customKey = `${draftKey}:new`;
   const [custom, setCustomNow] = useState<{ label: string; meaning: Meaning }>(
@@ -230,13 +203,10 @@ export function StageEditor({
     keepDraft(customKey, next.label);
   };
   const [busy, setBusy] = useState(false);
-  const [drag, setDrag] = useState<Drag | null>(null);
   const version = useRef(view.version);
   const stages = useRef(view.stages);
   const queue = useRef<Promise<void>>(Promise.resolve());
   const ticket = useRef(0);
-  const rows = useRef(new Map<string, HTMLLIElement>());
-  const grabbed = useRef<{ y: number; centers: number[] } | null>(null);
   useEffect(() => {
     version.current = view.version;
     stages.current = view.stages;
@@ -275,6 +245,12 @@ export function StageEditor({
         : addressName === "stage" && addressValue
           ? (["stage", addressValue] as SheetAddress)
           : null;
+    // Beside the road on a computer nothing opens over the page: the address
+    // says it at once.
+    if (desk && addressName !== "add") {
+      if (!onSheetEntry()) writeSheetAddress(sheet);
+      return;
+    }
     if (!sheet) {
       // A refresh with a sheet open left it on the page's own entry.
       if (!onSheetEntry()) writeSheetAddress(null);
@@ -289,12 +265,11 @@ export function StageEditor({
     };
     timer = window.setTimeout(write, 0);
     return () => window.clearTimeout(timer);
-  }, [addressName, addressValue]);
+  }, [addressName, addressValue, desk]);
   useEffect(() => {
-    if (!canEdit) return;
     const claim = (event: Event) => {
       const again = sheetInAddress();
-      if (!again) return;
+      if (!again || (!canEdit && again.kind !== "more")) return;
       event.preventDefault();
       setOpen(again);
     };
@@ -310,6 +285,8 @@ export function StageEditor({
       undo?: Draft[];
       map?: Record<string, string>;
       message?: string;
+      /** The changes that wait again when this isn't saved. */
+      keep?: Draft[] | null;
     } = {},
   ) {
     const issue = problem(next);
@@ -343,12 +320,32 @@ export function StageEditor({
             : {}),
         });
       } catch (reason) {
-        if (mine === ticket.current) setPending(null);
+        // Somebody else saved the list meanwhile: a change made on the old one
+        // can never be saved, so the newest one shows, ready to change.
+        const fresh =
+          reason instanceof LeadsError && reason.status === 422
+            ? await readJourney(pipeline).catch(() => null)
+            : null;
+        const newer = !!fresh && fresh.version !== version.current;
+        if (mine === ticket.current) {
+          setPending(null);
+          // No net, or the server said no: the changes stay, ready to save.
+          if (!newer && options.keep) setDraft(options.keep);
+        }
+        if (fresh && newer) {
+          version.current = fresh.version;
+          stages.current = fresh.stages;
+          onSaved(fresh);
+        }
         notify({
           id: "org-stage",
           tone: "error",
           title: "Not saved",
-          message: reason instanceof Error ? reason.message : "Try again.",
+          message: newer
+            ? "Someone else changed the stages just now. You see the newest: make your change again."
+            : reason instanceof LeadsError
+              ? reason.message
+              : "Check your connection and press Save again.",
         });
       }
     });
@@ -356,30 +353,22 @@ export function StageEditor({
 
   /** Keeps a change on screen until Save; a list that can't be saved says why now. */
   function edit(next: Draft[]) {
+    // One save at a time: a stage just added has no key until it comes back.
+    if (pending) return;
     const issue = problem(next);
     if (issue) {
       notify({ id: "org-stage", tone: "error", title: issue });
       return;
     }
-    setDraft(next);
+    // All put back as it was: nothing waits for Save.
+    setDraft(JSON.stringify(next) === JSON.stringify(saved) ? null : next);
   }
 
   const save = () => {
-    if (draft) commit(draft, "Stages saved", { undo: saved });
+    if (!draft) return;
+    setOpen(null);
+    commit(draft, "Stages saved", { undo: saved, keep: draft });
   };
-
-  const change = (id: string, patch: Partial<Draft>) =>
-    list.map((stage) => (stage.id === id ? { ...stage, ...patch } : stage));
-
-  function finishRename() {
-    const editing = renaming;
-    setRenaming(null);
-    const stage = editing && list.find((item) => item.id === editing.id);
-    if (!editing || !stage) return;
-    const label = editing.label.trim();
-    if (!label || label === stage.label) return;
-    edit(change(stage.id, { label }));
-  }
 
   function remove(stage: Draft) {
     if (removeBlock(list, stage)) {
@@ -395,7 +384,12 @@ export function StageEditor({
       return;
     }
     setOpen(null);
-    edit(removed(list, stage.id));
+    // One that was never saved leaves nothing behind.
+    edit(
+      stage.key
+        ? removed(list, stage.id)
+        : list.filter((each) => each.id !== stage.id),
+    );
   }
 
   // Moving a stage's leads is confirmed in its own sheet, so it saves there,
@@ -405,7 +399,8 @@ export function StageEditor({
     if (!stage.key || !target.key) return;
     commit(removed(list, stage.id), `Removed ${stage.label}`, {
       map: { [stage.key]: target.key },
-      message: `${leadsWords(stage.leads)} moved to ${target.label}.`,
+      message: `${peopleWords(stage.leads)} moved to ${target.label}.`,
+      keep: draft,
     });
   }
 
@@ -487,224 +482,91 @@ export function StageEditor({
     }
   }
 
-  /* ----- drag to reorder (the grip, by mouse); arrow keys and More do the same ----- */
-
-  function grab(
-    event: PointerEvent<HTMLButtonElement>,
-    stage: Draft,
-    index: number,
-  ) {
-    // A finger on the grip is someone scrolling the list, never a drag.
-    if (event.pointerType !== "mouse") return;
-    if (!canEdit || index === 0 || event.button !== 0) return;
-    event.preventDefault();
-    event.stopPropagation();
-    event.currentTarget.setPointerCapture(event.pointerId);
-    const boxes = order.map((item) =>
-      rows.current.get(item.id)?.getBoundingClientRect(),
-    );
-    grabbed.current = {
-      y: event.clientY,
-      centers: boxes.map((box) => (box ? box.top + box.height / 2 : 0)),
-    };
-    setRenaming(null);
-    setDrag({
-      id: stage.id,
-      from: index,
-      to: index,
-      dy: 0,
-      step: boxes[index]?.height ?? 48,
-    });
-  }
-
-  function drift(event: PointerEvent<HTMLButtonElement>) {
-    const start = grabbed.current;
-    if (!drag || !start) return;
-    const dy = event.clientY - start.y;
-    const center = start.centers[drag.from] + dy;
-    const above = start.centers.filter(
-      (value, index) => index !== drag.from && value < center,
-    ).length;
-    setDrag({ ...drag, dy, to: Math.max(1, above) });
-  }
-
-  function drop() {
-    const done = drag;
-    setDrag(null);
-    grabbed.current = null;
-    if (!done || done.to === done.from) return;
-    edit(moveTo(list, done.id, done.to));
-  }
-
-  /** One place up or down; the list itself when the stage can't go there. */
-  const moved = (stage: Draft, by: number) =>
-    moveTo(list, stage.id, order.indexOf(stage) + by);
-
-  function nudge(event: KeyboardEvent<HTMLButtonElement>, stage: Draft) {
-    const by = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
-    if (!by) return;
-    event.preventDefault();
-    const next = moved(stage, by);
-    if (next !== list) edit(next);
-  }
-
-  function shift(index: number): number {
-    if (!drag || index === drag.from) return 0;
-    if (drag.from < drag.to && index > drag.from && index <= drag.to)
-      return -drag.step;
-    if (drag.to < drag.from && index >= drag.to && index < drag.from)
-      return drag.step;
-    return 0;
-  }
-
   const customTaken = order.some((stage) => same(stage.label, custom.label));
   const hasJunk = order.some((stage) => stage.kind === "junk");
 
-  return (
-    <div className={styles.editor}>
-      <section className={styles.previewPane} aria-label="Preview">
-        <Preview list={list} side={side} onSide={setSide} />
-      </section>
+  const saving = pending !== null;
+  const steps = road(list);
+  const won = steps
+    .filter((stage) => stage.kind === "won")
+    .reduce((sum, stage) => sum + stage.leads, 0);
+  const walking = steps.reduce((sum, stage) => sum + stage.leads, 0) - won;
+  const place = pipeline === MAIN_PIPELINE ? "" : inPipeline(pipeline).slice(1);
+  const one = sheetStage ? (
+    <StageOne
+      // Its own typed name goes with it.
+      key={sheetStage.id}
+      stage={sheetStage}
+      saved={view.stages.find((stage) => stage.key === sheetStage.key)}
+      list={list}
+      first={order[0]?.id === sheetStage.id}
+      canEdit={canEdit}
+      busy={saving}
+      peopleHref={
+        sheetStage.key
+          ? `/leads?tab=all&stage=${encodeURIComponent(sheetStage.key)}&side=all${place ? `&${place}` : ""}`
+          : null
+      }
+      ads={ads}
+      onAds={onAds}
+      onChange={edit}
+      onRemove={() => remove(sheetStage)}
+    />
+  ) : null;
+  const beside = desk && open?.kind === "more" && one;
 
-      <section className={styles.listPane} aria-label="Stages">
-        <ol className={styles.rows} aria-label="Your lead stages">
-          {order.map((stage, index) => {
-            const first = index === 0;
-            // A stage just added has no key until its save comes back: it waits.
-            const editable = canEdit && !!stage.key;
-            const dragged = drag?.id === stage.id;
-            const visible = stage.visible !== false;
-            const offset = dragged && drag ? drag.dy : shift(index);
-            return (
-              <li
-                key={stage.id}
-                ref={(node) => {
-                  if (node) rows.current.set(stage.id, node);
-                  else rows.current.delete(stage.id);
-                }}
-                className={styles.row}
-                data-dragged={dragged || undefined}
-                data-hidden={!visible || undefined}
-                style={{
-                  ...tone(stageTone(stage)),
-                  transform: offset ? `translateY(${offset}px)` : undefined,
-                }}
-              >
-                <div className={styles.rowFront}>
-                  {canEdit ? (
-                    <button
-                      data-sx-feature="org_setup_stage_editor_grip"
-                      type="button"
-                      className={styles.grip}
-                      aria-label={
-                        first
-                          ? `${stage.label} stays first`
-                          : `Move ${stage.label}`
-                      }
-                      aria-describedby={first ? undefined : "stage-move-help"}
-                      disabled={first || !editable}
-                      onPointerDown={(event) => grab(event, stage, index)}
-                      onPointerMove={drift}
-                      onPointerUp={drop}
-                      onPointerCancel={() => {
-                        setDrag(null);
-                        grabbed.current = null;
-                      }}
-                      onKeyDown={(event) => nudge(event, stage)}
-                    >
-                      <GripVertical size={18} aria-hidden="true" />
-                    </button>
-                  ) : null}
-                  <button
-                    data-sx-feature="org_stages_colour_open"
-                    type="button"
-                    className={styles.dot}
-                    aria-label={`Colour of ${stage.label}: ${COLOR_WORDS[stageColor(stage)]}`}
-                    disabled={!editable}
-                    onClick={() => setOpen({ kind: "more", id: stage.id })}
-                  >
-                    {/* The stage's own icon in its colour (owner, 11 Dec 2026:
-                        "no dots, proper SVGs"). */}
-                    <StageGlyph
-                      kind={stage.kind}
-                      milestone={stage.milestone ?? undefined}
-                      color="var(--stage)"
-                      size={desk ? 26 : 30}
-                    />
-                  </button>
-                  {renaming?.id === stage.id ? (
-                    <input
-                      data-sx-feature="org_setup_stage_editor_stage_name"
-                      className={styles.nameInput}
-                      aria-label="Stage name"
-                      maxLength={40}
-                      autoFocus
-                      value={renaming.label}
-                      onChange={(event) =>
-                        setRenaming({ ...renaming, label: event.target.value })
-                      }
-                      onBlur={finishRename}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter") event.currentTarget.blur();
-                        if (event.key === "Escape") setRenaming(null);
-                      }}
-                    />
-                  ) : (
-                    <button
-                      data-sx-feature="org_setup_stage_editor_renaming"
-                      type="button"
-                      className={styles.name}
-                      disabled={!editable}
-                      aria-label={`Rename ${stage.label}`}
-                      onClick={() =>
-                        setRenaming({ id: stage.id, label: stage.label })
-                      }
-                    >
-                      <span>{stage.label}</span>
-                      {first && stage.coldLabel ? (
-                        <small>{stage.coldLabel}</small>
-                      ) : null}
-                    </button>
-                  )}
-                  <button
-                    data-sx-feature="org_setup_stage_editor_edit"
-                    type="button"
-                    className={styles.iconButton}
-                    aria-pressed={visible}
-                    aria-label={`Sellers see ${stage.label}`}
-                    disabled={!editable || first}
-                    onClick={() =>
-                      edit(change(stage.id, { visible: !visible }))
-                    }
-                  >
-                    {visible ? (
-                      <Eye size={18} aria-hidden="true" />
-                    ) : (
-                      <EyeOff size={18} aria-hidden="true" />
-                    )}
-                  </button>
-                  {canEdit ? (
-                    <button
-                      data-sx-feature="org_stages_menu_open"
-                      type="button"
-                      className={styles.iconButton}
-                      aria-label={`More for ${stage.label}`}
-                      aria-haspopup="dialog"
-                      disabled={!editable}
-                      onClick={() => setOpen({ kind: "more", id: stage.id })}
-                    >
-                      <Ellipsis size={18} aria-hidden="true" />
-                    </button>
-                  ) : null}
-                </div>
-              </li>
-            );
-          })}
-        </ol>
+  return (
+    <Family className={styles.editor}>
+      <section className={styles.main} aria-label="Stages">
         {canEdit ? (
-          <p className={styles.srOnly} id="stage-move-help">
-            Drag to move, or use the up and down arrow keys.
-          </p>
+          <Say
+            sub={
+              won
+                ? `${inWords(won)} became ${won === 1 ? "a customer" : "customers"}`
+                : walking
+                  ? "No customers yet"
+                  : "New leads start at the bottom"
+            }
+            tone={won ? "good" : undefined}
+          >
+            {walking
+              ? `${peopleWords(walking)} on the way`
+              : "Nobody on the way"}
+          </Say>
+        ) : null}
+        <StageRoad
+          list={list}
+          picked={beside ? sheetStage!.id : null}
+          numbers={canEdit}
+          movable={canEdit && !saving}
+          onOpen={(stage) => setOpen({ kind: "more", id: stage.id })}
+          onMoved={edit}
+        />
+        {canEdit ? (
+          <div className={styles.under}>
+            {order.length < MAX_STAGES ? (
+              <Soft
+                feature="org_stages_add_open"
+                icon={<Plus aria-hidden="true" />}
+                disabled={saving}
+                onClick={() => setOpen({ kind: "add" })}
+              >
+                Add a stage
+              </Soft>
+            ) : null}
+            {differs ? (
+              <button
+                data-sx-feature="org_stages_recommended_open"
+                type="button"
+                className={styles.quiet}
+                disabled={busy || saving}
+                onClick={() => void openRecommended()}
+              >
+                <Sparkles aria-hidden="true" />
+                Use recommended
+              </button>
+            ) : null}
+          </div>
         ) : null}
         {draft ? (
           <div
@@ -712,104 +574,62 @@ export function StageEditor({
             role="group"
             aria-label="Unsaved changes"
           >
-            <span>Not saved yet</span>
-            <Button
+            <button
               data-sx-feature="org_setup_stage_editor_discard"
-              variant="ghost"
-              onClick={() => setDraft(null)}
+              type="button"
+              className={styles.discard}
+              onClick={() => {
+                setOpen(null);
+                setDraft(null);
+              }}
             >
               Discard
-            </Button>
-            <Button
-              data-sx-feature="org_setup_stage_editor_save"
-              variant="primary"
-              onClick={save}
-            >
+            </button>
+            <Go feature="org_setup_stage_editor_save" onClick={save}>
               Save
-            </Button>
+            </Go>
           </div>
-        ) : null}
-
-        {canEdit && order.length < MAX_STAGES ? (
-          <div className={styles.addStage} role="group" aria-label="Add stage">
-            <span className={styles.addLabel}>Add stage</span>
-            <div className={styles.chips}>
-              {readyLeft(list).map((item) => (
-                <button
-                  data-sx-feature="org_setup_stage_editor_add"
-                  key={item.label}
-                  type="button"
-                  className={styles.chip}
-                  onClick={() =>
-                    add({
-                      label: item.label,
-                      meaning: meaningOf({
-                        kind: "interested",
-                        milestone: item.milestone,
-                      }),
-                      milestone: item.milestone,
-                    })
-                  }
-                >
-                  <Plus size={14} aria-hidden="true" />
-                  {item.label}
-                </button>
-              ))}
-              <button
-                data-sx-feature="org_stages_custom_open"
-                type="button"
-                className={styles.chip}
-                onClick={() => setOpen({ kind: "custom" })}
-              >
-                <Plus size={14} aria-hidden="true" />
-                Custom
-              </button>
-            </div>
-          </div>
-        ) : null}
-
-        {canEdit && differs ? (
-          <button
-            data-sx-feature="org_stages_recommended_open"
-            type="button"
-            className={styles.quiet}
-            disabled={busy}
-            onClick={() => void openRecommended()}
-          >
-            <Sparkles size={16} aria-hidden="true" />
-            Use recommended
-          </button>
         ) : null}
       </section>
 
-      {/* More: what the stage counts as, its colour, the Cold name, remove. */}
+      <section
+        className={styles.side}
+        aria-label={beside ? sheetStage!.label : "Preview"}
+      >
+        {beside ? (
+          <div className={styles.panel}>
+            <button
+              data-sx-feature="org_stages_panel_close"
+              type="button"
+              className={styles.close}
+              aria-label="Close"
+              onClick={() => setOpen(null)}
+            >
+              <X aria-hidden="true" />
+            </button>
+            {one}
+          </div>
+        ) : (
+          <Preview list={list} side={side} onSide={setSide} />
+        )}
+      </section>
+
       <Sheet
         data-sx-feature="org_setup_stage_editor_sheet"
-        open={open?.kind === "more" && !!sheetStage}
+        open={!desk && open?.kind === "more" && !!sheetStage}
         onClose={() => setOpen(null)}
         title={sheetStage?.label ?? ""}
+        hideTitle
+        className={styles.oneSheet}
+        footer={
+          draft ? (
+            <Go feature="org_setup_stage_editor_save" onClick={save}>
+              Save
+            </Go>
+          ) : undefined
+        }
       >
-        {open?.kind === "more" && sheetStage ? (
-          <MoreSheet
-            stage={sheetStage}
-            first={order[0]?.id === sheetStage.id}
-            list={list}
-            onMove={(by) => edit(moved(sheetStage, by))}
-            canMove={(by) => moved(sheetStage, by) !== list}
-            onCountsAs={(meaning) =>
-              edit(
-                list.map((each) =>
-                  each.id === sheetStage.id ? withMeaning(each, meaning) : each,
-                ),
-              )
-            }
-            onColor={(color) => edit(change(sheetStage.id, { color }))}
-            onColdName={(coldLabel) =>
-              edit(change(sheetStage.id, { coldLabel }))
-            }
-            onRemove={() => remove(sheetStage)}
-          />
-        ) : null}
+        {!desk && open?.kind === "more" ? one : null}
       </Sheet>
 
       <Sheet
@@ -818,12 +638,13 @@ export function StageEditor({
         onClose={() => setOpen(null)}
         title={
           sheetStage
-            ? `Move ${leadsWords(sheetStage.leads)} to`
-            : "Move leads to"
+            ? `Where do ${peopleWords(sheetStage.leads)} go?`
+            : "Where do they go?"
         }
+        wide="center"
       >
         {open?.kind === "move" && sheetStage ? (
-          <div className={styles.sheetList}>
+          <div className={styles.rows}>
             {destinations(list, sheetStage)
               .filter((stage) => stage.key)
               .map((stage) => (
@@ -831,15 +652,13 @@ export function StageEditor({
                   data-sx-feature="org_setup_stage_editor_remove_to"
                   key={stage.id}
                   type="button"
-                  className={styles.sheetRow}
-                  style={tone(stageTone(stage))}
                   onClick={() => removeTo(sheetStage, stage)}
                 >
                   <StageGlyph
                     kind={stage.kind}
                     milestone={stage.milestone ?? undefined}
-                    color="var(--stage)"
-                    size={26}
+                    color={stageTone(stage)}
+                    size={32}
                   />
                   {stage.label}
                 </button>
@@ -850,13 +669,60 @@ export function StageEditor({
 
       <Sheet
         data-sx-feature="org_setup_stage_editor_new_stage_sheet"
+        open={open?.kind === "add"}
+        onClose={() => setOpen(null)}
+        title="Add a stage"
+        wide="center"
+      >
+        {open?.kind === "add" ? (
+          <div className={styles.rows}>
+            {readyLeft(list).map((item) => (
+              <button
+                data-sx-feature="org_setup_stage_editor_add"
+                key={item.label}
+                type="button"
+                onClick={() =>
+                  add({
+                    label: item.label,
+                    meaning: meaningOf({
+                      kind: "interested",
+                      milestone: item.milestone,
+                    }),
+                    milestone: item.milestone,
+                  })
+                }
+              >
+                <StageGlyph
+                  kind="interested"
+                  milestone={item.milestone}
+                  size={32}
+                />
+                {item.label}
+              </button>
+            ))}
+            <button
+              data-sx-feature="org_stages_custom_open"
+              type="button"
+              onClick={() => setOpen({ kind: "custom" })}
+            >
+              <span className={styles.plus}>
+                <Plus aria-hidden="true" />
+              </span>
+              Your own
+            </button>
+          </div>
+        ) : null}
+      </Sheet>
+
+      <Sheet
+        data-sx-feature="org_setup_stage_editor_new_stage_sheet"
         open={open?.kind === "custom"}
         onClose={() => setOpen(null)}
-        title="New stage"
+        title="Your own stage"
+        wide="center"
         footer={
-          <Button
-            data-sx-feature="org_setup_stage_editor_add_stage"
-            variant="primary"
+          <Go
+            feature="org_setup_stage_editor_add_stage"
             disabled={
               !custom.label.trim() ||
               customTaken ||
@@ -865,16 +731,17 @@ export function StageEditor({
             onClick={() => add(custom)}
           >
             Add stage
-          </Button>
+          </Go>
         }
       >
         {open?.kind === "custom" ? (
-          <div className={styles.sheetBody}>
+          <div className={styles.one}>
             <input
               data-sx-feature="org_setup_stage_editor_new_stage_name"
               className={styles.field}
               aria-label="New stage name"
-              placeholder="Stage name"
+              placeholder="Name it"
+              autoComplete="off"
               maxLength={40}
               autoFocus
               value={custom.label}
@@ -882,38 +749,50 @@ export function StageEditor({
                 setCustom({ ...custom, label: event.target.value })
               }
             />
-            <span className={styles.sheetLabel}>Counts as</span>
-            <div className={styles.choices}>
-              {ADDABLE.map((key) => {
-                const Icon = ICONS[key];
-                return (
-                  <button
-                    data-sx-feature="org_setup_stage_editor_custom"
-                    data-sx-kind="change"
-                    data-sx-value={controlChoiceValue(
-                      [
-                        "new",
-                        "not_connected",
-                        "follow_up",
-                        "interested",
-                        "won",
-                        "lost",
-                        "junk",
-                      ],
-                      key,
-                    )}
-                    key={key}
-                    type="button"
-                    className={styles.choice}
-                    aria-pressed={custom.meaning === key}
-                    disabled={key === "junk" && hasJunk}
-                    onClick={() => setCustom({ ...custom, meaning: key })}
-                  >
-                    <Icon size={18} aria-hidden="true" />
-                    {meaningLabel(key)}
-                  </button>
-                );
-              })}
+            {customTaken ? (
+              <p className={styles.help} role="status">
+                You have one with this name.
+              </p>
+            ) : null}
+            <div
+              className={styles.means}
+              role="group"
+              aria-label="What it means"
+            >
+              {ADDABLE.filter((key) => key !== "junk" || !hasJunk).map(
+                (key) => {
+                  const item = MEANINGS.find((each) => each.key === key)!;
+                  return (
+                    <button
+                      data-sx-feature="org_setup_stage_editor_custom"
+                      data-sx-kind="change"
+                      data-sx-value={controlChoiceValue(
+                        [
+                          "new",
+                          "not_connected",
+                          "follow_up",
+                          "interested",
+                          "won",
+                          "lost",
+                          "junk",
+                        ],
+                        key,
+                      )}
+                      key={key}
+                      type="button"
+                      aria-pressed={custom.meaning === key}
+                      onClick={() => setCustom({ ...custom, meaning: key })}
+                    >
+                      <StageGlyph
+                        kind={item.kind}
+                        milestone={item.milestone}
+                        size={26}
+                      />
+                      {meaningLabel(key)}
+                    </button>
+                  );
+                },
+              )}
             </div>
           </div>
         ) : null}
@@ -924,218 +803,47 @@ export function StageEditor({
         open={open?.kind === "recommend"}
         onClose={() => setOpen(null)}
         title="Use recommended"
+        wide="center"
         footer={
-          <Button
-            data-sx-feature="org_stages_recommended_apply"
-            variant="primary"
-            disabled={busy}
+          <Go
+            feature="org_stages_recommended_apply"
+            icon={<Check aria-hidden="true" />}
+            busy={busy}
             onClick={() => void adoptRecommended()}
           >
-            Use recommended
-          </Button>
+            Use these stages
+          </Go>
         }
       >
         {open?.kind === "recommend" ? (
-          <div className={styles.sheetBody}>
+          <div className={styles.one}>
             <ol className={styles.recommended}>
-              {recommended?.stages.map((stage, index) => (
+              {recommended?.stages.map((stage) => (
                 <li key={stage.label}>
+                  <StageGlyph
+                    kind={stage.kind}
+                    milestone={stage.milestone}
+                    size={28}
+                  />
                   {stage.label}
-                  {index === 0 ? <small> · Unworked</small> : null}
                 </li>
               ))}
             </ol>
             {moves === null ? (
               <p className={styles.help}>Checking where your leads go…</p>
             ) : moves.length ? (
-              <>
-                <p className={styles.help}>Where today&apos;s leads go</p>
-                <ul
-                  className={styles.recommended}
-                  aria-label="What moves where"
-                >
-                  {moves.map((move) => (
-                    <li key={move.from}>
-                      {move.from} · {move.leads}{" "}
-                      {move.leads === 1 ? "lead" : "leads"} → {move.to}
-                    </li>
-                  ))}
-                </ul>
-              </>
+              <ul className={styles.moves} aria-label="What moves where">
+                {moves.map((move) => (
+                  <li key={move.from}>
+                    {peopleWords(move.leads)} from {move.from} go to {move.to}
+                  </li>
+                ))}
+              </ul>
             ) : null}
-            <p className={styles.help}>
-              Each lead moves to its matching stage.
-            </p>
           </div>
         ) : null}
       </Sheet>
-    </div>
-  );
-}
-
-/** A stage's other settings: its place, what it counts as, its colour, the Cold name, remove. */
-function MoreSheet({
-  stage,
-  first,
-  list,
-  onMove,
-  canMove,
-  onCountsAs,
-  onColor,
-  onColdName,
-  onRemove,
-}: {
-  stage: Draft;
-  first: boolean;
-  list: Draft[];
-  onMove: (by: -1 | 1) => void;
-  canMove: (by: -1 | 1) => boolean;
-  onCountsAs: (meaning: Meaning) => void;
-  onColor: (color: Draft["color"]) => void;
-  onColdName: (name: string | null) => void;
-  onRemove: () => void;
-}) {
-  const meaning = meaningOf(stage);
-  const locked = stage.kind === "new" || stage.kind === "not_connected";
-  const [cold, setCold] = useState(stage.coldLabel ?? "");
-  const blocked = removeBlock(list, stage);
-  return (
-    <div className={styles.sheetBody}>
-      {first ? (
-        <label className={styles.sheetLabel}>
-          Name on Cold Leads
-          <input
-            data-sx-feature="org_setup_stage_editor_cold"
-            className={styles.field}
-            maxLength={40}
-            placeholder={stage.label}
-            value={cold}
-            onChange={(event) => {
-              // Into the unsaved list as it is typed: Back closing the sheet
-              // keeps it (QA robot, 8 Nov 2026).
-              setCold(event.target.value);
-              const next = event.target.value.trim() || null;
-              if (next !== (stage.coldLabel ?? null)) onColdName(next);
-            }}
-          />
-        </label>
-      ) : (
-        // A phone moves a stage here, never by a swipe (production 151).
-        <div
-          className={styles.chips}
-          role="group"
-          aria-label="Place in the list"
-        >
-          <button
-            data-sx-feature="org_setup_stage_editor_move_up"
-            type="button"
-            className={styles.chip}
-            disabled={!canMove(-1)}
-            onClick={() => onMove(-1)}
-          >
-            <ArrowUp size={14} aria-hidden="true" />
-            Move up
-          </button>
-          <button
-            data-sx-feature="org_setup_stage_editor_move_down"
-            type="button"
-            className={styles.chip}
-            disabled={!canMove(1)}
-            onClick={() => onMove(1)}
-          >
-            <ArrowDown size={14} aria-hidden="true" />
-            Move down
-          </button>
-        </div>
-      )}
-
-      <span className={styles.sheetLabel}>Counts as</span>
-      <div className={styles.choices}>
-        {MEANINGS.map((item) => {
-          const Icon = ICONS[item.key];
-          const block = locked
-            ? item.key === meaning
-              ? null
-              : "locked"
-            : meaningBlock(list, stage, item.key);
-          return (
-            <button
-              data-sx-feature="org_stage_editor_kind_select"
-              data-sx-kind="change"
-              data-sx-value={controlChoiceValue(
-                [
-                  "new",
-                  "not_connected",
-                  "follow_up",
-                  "interested",
-                  "won",
-                  "lost",
-                  "junk",
-                ],
-                item.key,
-              )}
-              key={item.key}
-              type="button"
-              className={styles.choice}
-              aria-pressed={meaning === item.key}
-              disabled={!!block}
-              onClick={() => {
-                if (meaning !== item.key) onCountsAs(item.key);
-              }}
-            >
-              <Icon size={16} aria-hidden="true" />
-              {item.label}
-            </button>
-          );
-        })}
-      </div>
-      {stage.leads > 0 && !locked ? (
-        <p className={styles.help}>
-          It has leads: only Interested and Meeting swap.
-        </p>
-      ) : null}
-
-      <span className={styles.sheetLabel}>Colour</span>
-      <div className={styles.swatches}>
-        {STAGE_COLORS.map((color) => (
-          <button
-            data-sx-feature="org_setup_stage_editor_swatch"
-            key={color}
-            type="button"
-            className={styles.swatch}
-            style={tone(colorTone(color))}
-            aria-label={COLOR_WORDS[color]}
-            aria-pressed={stage.color === color}
-            onClick={() => {
-              if (stage.color !== color) onColor(color);
-            }}
-          />
-        ))}
-        <button
-          data-sx-feature="org_setup_stage_editor_auto"
-          type="button"
-          className={styles.auto}
-          aria-pressed={!stage.color}
-          onClick={() => {
-            if (stage.color) onColor(null);
-          }}
-        >
-          Auto
-        </button>
-      </div>
-
-      <button
-        data-sx-feature="org_setup_stage_editor_remove_stage"
-        type="button"
-        className={styles.danger}
-        disabled={!!blocked}
-        onClick={onRemove}
-      >
-        <Trash2 size={16} aria-hidden="true" />
-        Remove stage
-      </button>
-      {blocked ? <p className={styles.help}>{blocked}</p> : null}
-    </div>
+    </Family>
   );
 }
 
@@ -1170,7 +878,7 @@ function Preview({
         onClick={() => setOpen(!open)}
       >
         <Smartphone size={18} aria-hidden="true" />
-        <span>Preview what sellers see</span>
+        <span>What sellers see</span>
         <ChevronDown
           size={18}
           aria-hidden="true"
@@ -1241,7 +949,7 @@ function Preview({
               </small>
             </span>
             <span className={styles.call}>
-              <Phone size={16} />
+              <Phone size={16} aria-hidden="true" />
             </span>
           </div>
         </div>

@@ -1,0 +1,272 @@
+/* Where your stages go: the platforms in one plate, and one opened from it. */
+.sheet {
+  gap: 18px;
+}
+
+.quiet {
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.lead {
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-24);
+  text-wrap: pretty;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 62px;
+  box-sizing: border-box;
+  padding: 10px 0;
+}
+
+.row > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.row small,
+.line small {
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+}
+
+.row small[data-tone="good"] {
+  color: var(--sx-tone-good);
+}
+
+.row small[data-tone="problem"] {
+  color: var(--sx-tone-problem);
+}
+
+.row b {
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.took {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  color: var(--sx-tone-good);
+}
+
+/* ---------- What it hears ---------- */
+.names {
+  display: grid;
+  padding: 4px 16px;
+  border-radius: 24px;
+  background: var(--team-plate);
+  box-shadow: var(--team-depth);
+  list-style: none;
+}
+
+.names li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.names li + li {
+  border-top: 1px solid var(--sx-hairline);
+}
+
+.names li > span:nth-child(2) {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.names b {
+  font-weight: 750;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.names [data-off] b {
+  color: var(--sx-ink-3);
+  font-weight: 600;
+}
+
+.names em {
+  margin-left: 6px;
+  color: var(--sx-tone-action);
+  font-style: normal;
+}
+
+.names input,
+.code input,
+.line input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--sx-well-fill);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: max(16px, var(--sx-text-md));
+  font-weight: 700;
+}
+
+:is(.names, .code, .line) input:focus-visible {
+  outline: 2px solid var(--sx-tone-good);
+}
+
+/* ---------- Folds ---------- */
+.fold summary {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 4px;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  cursor: pointer;
+  list-style: none;
+}
+
+.fold summary::-webkit-details-marker {
+  display: none;
+}
+
+.fold summary::after {
+  width: 9px;
+  height: 9px;
+  margin: 0 4px 0 auto;
+  border: solid var(--sx-muted);
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+  content: "";
+  transition: rotate 200ms;
+}
+
+.fold[open] summary::after {
+  rotate: 225deg;
+}
+
+.fold + .fold {
+  margin-top: -14px;
+}
+
+.fold summary:focus-visible,
+.cancel:focus-visible {
+  outline: 2px solid var(--sx-tone-good);
+  border-radius: 12px;
+}
+
+.words {
+  display: grid;
+  gap: 10px;
+  padding: 0 4px 8px;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 550;
+  line-height: var(--sx-leading-20);
+}
+
+.code {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+/* ---------- Choosing ---------- */
+.choose {
+  display: grid;
+  gap: 14px;
+}
+
+.choose h3 {
+  font-size: var(--sx-text-xl);
+  font-weight: 800;
+  line-height: var(--sx-leading-28);
+  letter-spacing: -0.02em;
+}
+
+.line {
+  display: grid;
+  gap: 6px;
+  padding: 12px 0;
+}
+
+.cancel {
+  min-height: 48px;
+  border: 0;
+  background: none;
+  color: var(--sx-ink-2);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* ---------- On its way ---------- */
+.ghost {
+  display: grid;
+  gap: 22px;
+  animation: breathe 1600ms ease-in-out infinite alternate;
+}
+
+.ghost i,
+.ghost span,
+.waiting {
+  display: block;
+  border-radius: 14px;
+  background: var(--sx-fill-soft);
+}
+
+.ghost i {
+  width: 78%;
+  height: 64px;
+}
+
+.ghost > div {
+  display: grid;
+  gap: 8px;
+}
+
+.ghost span,
+.waiting {
+  height: 62px;
+}
+
+@keyframes breathe {
+  from {
+    opacity: 0.55;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ghost {
+    animation: none;
+  }
+
+  .fold summary::after {
+    transition: none;
+  }
+}

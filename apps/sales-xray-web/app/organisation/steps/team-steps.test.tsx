@@ -3,9 +3,9 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { resetHomeReads } from "../../dashboard/home-load";
+import { keepHome, resetHomeReads } from "../../dashboard/home-load";
 import { setKeptStoreForTests } from "../../shell/kept-data";
-import { justDone } from "./team-data";
+import { justDone, useTeamRead } from "./team-data";
 import { TeamPreview } from "./team-preview";
 
 let query = new URLSearchParams();
@@ -274,4 +274,32 @@ it("lets a manager see the owners but make none", async () => {
   await open(`do=owner&who=${ROHIT}&as=manager`);
   expect(host.textContent).not.toContain("Type the company");
   expect(press("Make Rohit an owner")).toBeUndefined();
+});
+
+it("never opens on an earlier day's team or targets as if they were today's", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => new Promise(() => undefined)),
+  );
+  const Known = () => {
+    const known = useTeamRead({
+      personId: id(1),
+      tenantId: id(90),
+      company: "Nandadeep Solar",
+      role: "owner",
+    });
+    return `${known.team ? "team" : "no team"}, ${known.targets.length} targets`;
+  };
+  const keep = (day: string) => {
+    keepHome("team:reps", { reps: [] }, day);
+    keepHome("team:targets", { sellers: [{ person_id: ROHIT }] }, day);
+  };
+  keep("2026-12-25");
+  await act(async () => root.render(<Known />));
+  expect(host.textContent).toBe("no team, 0 targets");
+  await act(async () => root.render(null));
+  // Today's stand at once, as before.
+  keep("2026-12-26");
+  await act(async () => root.render(<Known />));
+  expect(host.textContent).toBe("team, 1 targets");
 });

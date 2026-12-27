@@ -12,9 +12,14 @@ Exactly these go to the model, nothing else:
 - the words of this conversation's last 10 messages, from that channel only, without
   filled-in WhatsApp templates;
 - the lead's first name, only when the lead didn't come from Meta lead ads;
+- where the company switched it on (``knows``): what this lead said earlier in the chat, what
+  went to them and how they write (``memory``), and at most three of the founder's own answers
+  that are open to the team and fit the question (``founder_says``);
 - where the company lets the AI lead to the next step (``closing``): the day and the hour in
   India, what was asked already and, unless the lead came from Meta lead ads, whether they are
   new, in talks or a customer, and the time of a visit that is planned.
+
+What a phone call's report holds never stands here: it goes only through ``from_calls``.
 
 Never sent: what one sale is usually worth to the business, the names of its lead stages,
 phone, card, Aadhaar and PAN numbers and emails, also when somebody types one in the chat
@@ -34,7 +39,9 @@ import json
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
+from datetime import datetime
 from typing import Final
+from uuid import UUID
 
 from ac_platform.lead_desk.ai_replies import closing, fits, intent, offers
 from ac_platform.lead_desk.ai_replies.rules import Settings, script_of
@@ -108,13 +115,13 @@ SYSTEM: Final[str] = "\n".join(
         "that is under way never greet or introduce yourself again.",
         "14. If an earlier question of theirs in this conversation has no answer yet, answer it "
         "too when the facts have it; else say in one short sentence that a person will write "
-        "the answer here.{offers}{leads}",
+        "the answer here.{offers}{leads}{memory}",
         "",
         "Answer with one JSON object and nothing else:",
         '{{"reply": "<your reply>", "handoff": false, "reason": "ok"{shape}}}',
         "or, when a person should answer instead:",
         '{{"reply": "", "handoff": true, '
-        '"reason": "<human|complaint|price|discount|unsure|off_topic>"}}',
+        '"reason": "<human|complaint|price|discount|unsure|off_topic>"{heard}}}',
         "",
         "Business facts:",
         "<<<",
@@ -157,7 +164,22 @@ class Turn:
     text: str
     person: bool = False  # somebody of the business wrote it themselves
     sent: str = ""  # the name of what went along with it, as the shelf calls it
+    id: UUID | None = None
+    at: datetime | None = None
+    channel: str = "whatsapp"
 
+
+# Only where the company lets the AI remember what a customer said (``memory``).
+REMEMBER: Final[str] = (
+    '\n15. In "heard" note what this conversation tells about the lead that isn\'t noted yet, also '
+    "when a person should answer: what they want (wants), their budget (budget), by when "
+    "(by_when), who decides (decides), what holds them back (doubt), what the business promised "
+    "them (we_owe) and what they promised (they_owe). One line each: about | value | words. The "
+    "value is two to eight of the words they wrote, never translated and never your own; words "
+    "is the piece of one message it stands in, copied letter by letter. Only what is written "
+    "there: no guess, nothing about health, faith, papers or an account. Nothing new: []."
+)
+HEARD: Final[str] = ', "heard": ["<about | value | words>"]'
 
 _TONGUES: Final[dict[str, str]] = {
     "en": "English",
@@ -165,6 +187,13 @@ _TONGUES: Final[dict[str, str]] = {
     "mr": "Marathi in Devanagari",
     "hinglish": "Hindi in Latin letters, with everyday English words",
     "minglish": "Marathi in Latin letters, with everyday English words",
+}
+TONGUE_NAMES: Final[dict[str, str]] = {
+    "en": "English",
+    "hi": "Hindi",
+    "mr": "Marathi",
+    "hinglish": "Hinglish",
+    "minglish": "Marathi in English letters",
 }
 _EMAIL: Final = re.compile(
     r"[\w.+-]+\s?@\s?[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}"
@@ -216,10 +245,13 @@ def build(
     by_person: bool = False,
     talk: closing.Talk | None = None,
     asked: fits.Asked | None = None,
+    known: Sequence[str] = (),
+    remember: bool = False,
 ) -> tuple[str, str]:
     """The system and user messages for one reply. ``by_person``: a person reads and sends it;
     ``shelf``: what may go along with it. ``talk``: it leads the chat to the next step.
-    ``asked``: what they want now, where it was read already."""
+    ``asked``: what they want now, where it was read already. ``known``: what is known about this
+    lead and this question beside the business facts; ``remember``: it says what it heard."""
     asked = asked or fits.read(turns)
     extra = offers.rule(shelf, by_person=by_person)
     shape = offers.SHAPE if by_person else offers.SHAPE_ALONE
@@ -241,7 +273,11 @@ def build(
         knowledge=settings.knowledge() or "(none)",
         offers=extra,
         leads=closing.rule(talk) if talk is not None else "",
-        shape=(shape if extra else "") + (closing.SHAPE if talk is not None else ""),
+        shape=(shape if extra else "")
+        + (closing.SHAPE if talk is not None else "")
+        + (HEARD if remember else ""),
+        memory=REMEMBER if remember else "",
+        heard=HEARD if remember else "",
     )
     words = (lead_name or "").strip().split()
     # A lead saved under a number or an address has no name to say.
@@ -250,6 +286,7 @@ def build(
     lines = [f"Lead's first name: {first}"]
     if talk is not None:
         lines += closing.facts(talk, [cover(t.text) for t in turns if t.direction == "out"])
+    lines += known
     lines.append("The conversation so far, oldest first:")
     for turn in list(turns)[-HISTORY:]:
         who = "Lead" if turn.direction == "in" else "Teammate" if turn.person else "Business"
@@ -274,6 +311,7 @@ class Answer:
     buttons: object = None
     step: closing.Goal = "none"
     agreed: tuple[str, ...] = ()
+    heard: tuple[str, ...] = ()  # what ``memory.hear`` checks
 
 
 def read_answer(text: str | None) -> Answer:
@@ -294,8 +332,17 @@ def read_answer(text: str | None) -> Answer:
     reply = raw_reply if isinstance(raw_reply, str) else ""
     reason = raw_reason if isinstance(raw_reason, str) else None
     step, agreed = closing.goal_of(value.get("step")), tuple(closing.lines_of(value.get("agreed")))
+    said = value.get("heard")
+    heard = tuple(one for one in said if isinstance(one, str)) if isinstance(said, list) else ()
     if not handoff and not reply.strip() and not (step == "agree" and agreed):
         return Answer("", True, "unsure")
     return Answer(
-        reply.strip(), handoff, reason, value.get("send"), value.get("buttons"), step, agreed
+        reply.strip(),
+        handoff,
+        reason,
+        value.get("send"),
+        value.get("buttons"),
+        step,
+        agreed,
+        heard,
     )

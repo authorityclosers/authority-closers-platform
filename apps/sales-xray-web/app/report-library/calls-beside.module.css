@@ -1,0 +1,134 @@
+/* The calls beside an open call (calls-beside.tsx), in the side panel's own
+   232 px: faces and names on the panel's ground, the open one on a plate. */
+.beside {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 10px 0 6px;
+  border-radius: 12px;
+  color: var(--sx-ink);
+  font: var(--sx-text-panel);
+  text-decoration: none;
+}
+
+.back:hover {
+  background: var(--sx-fill-soft);
+}
+
+.list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  min-height: 56px;
+  padding: 6px 8px;
+  border-radius: 16px;
+  color: var(--sx-ink);
+  text-decoration: none;
+  transition: background-color 140ms ease-out;
+}
+
+.row:hover {
+  background: var(--sx-fill-soft);
+}
+
+.row[aria-current] {
+  background: var(--sx-tile-fill);
+  box-shadow: var(--sx-tile-depth);
+}
+
+.back:focus-visible,
+.row:focus-visible {
+  outline: 2px solid transparent;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.face {
+  --tone: var(--sx-tone-calls);
+
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--tone) 20%, transparent);
+  color: color-mix(in oklab, var(--tone) 55%, var(--sx-ink));
+  font-size: var(--sx-text-xs);
+  font-weight: 750;
+  line-height: 1;
+}
+
+.face[data-tone="good"] {
+  --tone: var(--sx-tone-good);
+}
+
+.face[data-tone="info"] {
+  --tone: var(--sx-tone-info);
+}
+
+.face[data-tone="action"] {
+  --tone: var(--sx-tone-action);
+}
+
+.face[data-tone="problem"] {
+  --tone: var(--sx-tone-problem);
+}
+
+.face[data-tone="muted"] {
+  --tone: var(--sx-ink-3);
+}
+
+.words {
+  display: grid;
+  min-width: 0;
+}
+
+/* Two lines for a long name, never a cut one. */
+.words strong {
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.words small {
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+  line-height: var(--sx-leading-16);
+}
+
+.words small > [data-tone="action"] {
+  color: var(--sx-tone-action);
+}
+
+.words small > [data-tone="calls"] {
+  color: var(--sx-tone-calls);
+}
+
+.words small > [data-tone="good"] {
+  color: var(--sx-tone-good);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row {
+    transition: none;
+  }
+}

@@ -13,6 +13,7 @@ from ac_platform.ask_dipak.coaching_http import install_ask_dipak_coaching_http
 from ac_platform.ask_dipak.founders_brain_http import install_founders_brain_http
 from ac_platform.ask_dipak.http import install_ask_dipak_http
 from ac_platform.ask_dipak.integration import install_ask_dipak_api
+from ac_platform.ask_dipak.practice_http import install_ask_dipak_practice_http
 from ac_platform.http.question_limits import QuestionLimits, kept_questions, limited
 from ac_platform.http.routes import RouteContext
 
@@ -30,5 +31,6 @@ def install(app: FastAPI, ctx: RouteContext) -> None:
     asking = replace(ctx, require_actor=limited(ctx.require_actor, limits))
     install_ask_dipak_chat_http(app, asking)
     install_ask_dipak_coaching_http(app, asking)
+    install_ask_dipak_practice_http(app, ctx)
     install_ask_dipak_api(app, ctx)
     install_founders_brain_http(app, ctx)

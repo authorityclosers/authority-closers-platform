@@ -4,11 +4,14 @@ import {
   cachedLeadData,
   rememberLeadData,
   cachedLeadPage,
+  lastListAsked,
+  listOpened,
+  listQuestion,
   readFirstLeads,
   preloadFirstLeads,
 } from "./list-cache";
 import { readLeads, type LeadPage } from "./leads-client";
-import { forgetLeadData } from "./list-cache-slot";
+import { forgetLeadData, LEADS_CACHE_SLOT } from "./list-cache-slot";
 vi.mock("./leads-client", () => ({ readLeads: vi.fn() }));
 const identity = JSON.stringify([
   "fictional-person",
@@ -97,4 +100,55 @@ it("revalidates an abandoned warm-up instead of serving it on a later visit", as
   vi.mocked(Date.now).mockReturnValue(11001);
   await readFirstLeads(identity, ask);
   expect(readLeads).toHaveBeenCalledTimes(2);
+});
+
+it("keeps no search, whatever was found", async () => {
+  vi.mocked(readLeads).mockResolvedValue(page);
+  await readFirstLeads(identity, { ...ask, search: "ravi" });
+  expect(cachedLeadPage(identity, { ...ask, search: "ravi" })).toBeNull();
+  expect(localStorage.length).toBe(0);
+});
+it("lets one list go when it is no longer theirs, not on a bad line", async () => {
+  vi.mocked(readLeads).mockResolvedValue(page);
+  await readFirstLeads(identity, ask);
+  vi.mocked(readLeads).mockRejectedValue({ status: 503 });
+  await expect(readFirstLeads(identity, ask)).rejects.toBeTruthy();
+  expect(cachedLeadPage(identity, ask)).toEqual(page);
+  vi.mocked(readLeads).mockRejectedValue({ status: 403 });
+  await expect(readFirstLeads(identity, ask)).rejects.toBeTruthy();
+  expect(cachedLeadPage(identity, ask)).toBeNull();
+});
+it("has one place for the same list, however it was asked for", () => {
+  const more = { side: "inbound", view: "all" } as const;
+  expect(
+    listQuestion({
+      ...ask,
+      more: { step: null, view: "all", side: "inbound" },
+    }),
+  ).toBe(listQuestion({ ...ask, more }));
+  expect(listQuestion({ ...ask, more: { ...more, view: "to_call" } })).not.toBe(
+    listQuestion({ ...ask, more }),
+  );
+});
+it("knows the list opened last, and none opened from elsewhere", async () => {
+  vi.mocked(readLeads).mockResolvedValue(page);
+  const more = { side: "cold", view: "follow_ups" } as const;
+  expect(lastListAsked(identity)).toBeNull();
+  listOpened(identity, { scope: "team", more });
+  await readFirstLeads(identity, { scope: "team", more });
+  expect(lastListAsked(identity)).toEqual({ scope: "team", more });
+  // Read by the app, not opened by the person; a search is kept nowhere.
+  vi.spyOn(Date, "now").mockReturnValue(Date.now() + 1_000);
+  await readFirstLeads(identity, {
+    scope: "team",
+    more: { ...more, view: "all" },
+  });
+  listOpened(identity, { scope: "team", more, search: "ravi" });
+  expect(lastListAsked(identity)).toEqual({ scope: "team", more });
+  expect(localStorage.getItem(LEADS_CACHE_SLOT)).not.toContain("ravi");
+  // Nor is it the one to go when others need the room.
+  for (let n = 0; n < 8; n++) rememberLeadData(identity, `question-${n}`, n);
+  expect(cachedLeadPage(identity, { scope: "team", more })).toEqual(page);
+  listOpened(identity, { scope: "team", owner: "ravi", more });
+  expect(lastListAsked(identity)).toBeNull();
 });

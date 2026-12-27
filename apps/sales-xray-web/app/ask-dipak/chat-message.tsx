@@ -218,9 +218,9 @@ export function ChatMessage({
           data-diagnosis={message.source === "diagnosis" || undefined}
           aria-label="Optional next questions"
         >
-          {mode === "mentor" && (
+          {mode === "mentor" && message.suggestions?.length ? (
             <p className={css.suggestionLabel}>You could also ask</p>
-          )}
+          ) : null}
           {message.suggestions?.map((suggestion, index) => (
             <button
               data-sx-feature="askdipak_chat_message_suggestion"

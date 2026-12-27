@@ -28,7 +28,27 @@ export type AskView =
   /** The coaching loop's minimal screen (13 Nov 2026 meeting, section 5). */
   | Readonly<{ kind: "missions" }>
   /** Founders Brain v0: the owner's interview (founders-brain.tsx). */
-  | Readonly<{ kind: "brain" }>;
+  | Readonly<{ kind: "brain" }>
+  /** Practice (practice/): the weekly test, a role play's score, what was heard
+   *  in calls, and the team's training. `id` is a chat or a teammate. */
+  | Readonly<{ kind: "practice"; screen: PracticeScreen; id?: string }>;
+
+export const PRACTICE_SCREENS = [
+  "today",
+  /** An owner's own practice: their "today" is the team's page. */
+  "mine",
+  "test",
+  "buyers",
+  "score",
+  "heard",
+  "team",
+  "person",
+  "give",
+] as const;
+export type PracticeScreen = (typeof PRACTICE_SCREENS)[number];
+/** These mean nothing without whose or which. */
+const NEEDS_ID: readonly PracticeScreen[] = ["score", "person", "give"];
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export const HOME: AskView = { kind: "home" };
 
@@ -49,6 +69,18 @@ export function parseView(
   if (category) return { kind: "category", id: category };
   const topic = id("topic");
   if (topic) return { kind: "topic", id: topic };
+  const practice = PRACTICE_SCREENS.find(
+    (screen) => screen === params.get("practice"),
+  );
+  if (practice) {
+    const whose = params.get("id");
+    if (whose && UUID.test(whose))
+      return { kind: "practice", screen: practice, id: whose };
+    return {
+      kind: "practice",
+      screen: NEEDS_ID.includes(practice) ? "today" : practice,
+    };
+  }
   const view = params.get("view");
   if (
     view === "history" ||
@@ -73,6 +105,8 @@ export function viewHref(view: AskView): string {
     case "missions":
     case "brain":
       return `${ASK_PATH}?view=${view.kind}`;
+    case "practice":
+      return `${ASK_PATH}?practice=${view.screen}${view.id ? `&id=${view.id}` : ""}`;
     case "topic":
     case "category":
     case "lesson":
@@ -82,7 +116,21 @@ export function viewHref(view: AskView): string {
 
 /** One step up, for a screen with nothing behind it (a link, a notification). */
 export const parentOf = (view: AskView): AskView =>
-  view.kind === "category" ? { kind: "topics" } : HOME;
+  view.kind === "category"
+    ? { kind: "topics" }
+    : view.kind !== "practice" ||
+        view.screen === "today" ||
+        view.screen === "team"
+      ? HOME
+      : {
+          kind: "practice",
+          screen:
+            view.screen === "person" ||
+            view.screen === "give" ||
+            (view.screen === "heard" && view.id)
+              ? "team"
+              : "today",
+        };
 
 export type Move = "load" | "push" | "replace" | "pop";
 
@@ -237,12 +285,16 @@ export function restart() {
 /** A question another screen hands to the chat: asked there as it opens. An
     empty one only opens Chat, ready to be asked. */
 let toAsk: string | null = null;
-export function askInChat(question: string) {
+let askedFrom = "";
+export function askInChat(question: string, from = "Founders Brain") {
   toAsk = question;
+  askedFrom = from;
   go(HOME);
 }
 /** Whether one waits, without taking it. */
 export const handedAsk = (): boolean => toAsk !== null;
+/** The screen it was handed over from, for Back's name. */
+export const handedFrom = (): string => askedFrom;
 export function takeAsk(): string | null {
   const question = toAsk;
   toAsk = null;

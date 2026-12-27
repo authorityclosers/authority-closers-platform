@@ -56,6 +56,8 @@ RETURN_PATHS: Final[dict[str, str]] = {
     "whatsapp": "/settings/apps",
     "messaging": "/settings/apps",
 }
+# A connect started on a page of its own comes back to it, not to Connected apps.
+OWN_PAGES: Final[dict[str, str]] = {"campaigns": "/reports/campaigns"}
 
 
 class HandoffError(ValueError):
@@ -133,6 +135,7 @@ def return_page(
     handoff: str | None = None,
     result: str | None = None,
     hub_sources: bool = False,
+    card: str | None = None,
 ) -> HTMLResponse:
     """A small page that sends the browser back to the app with the outcome.
 
@@ -144,7 +147,7 @@ def return_page(
     path = (
         "/organisation?tab=leads&part=sources"
         if provider == "meta" and hub_sources
-        else RETURN_PATHS[provider]
+        else OWN_PAGES.get(card or "", RETURN_PATHS[provider])
     )
     parts: dict[str, Any] = {"provider": provider, "path": path}
     if handoff is not None:
@@ -209,7 +212,10 @@ def settings_card(
 
 
 def settings_url(app_url: str, card: str, outcome: str) -> str:
-    """``?connected=<card>``, or ``?connect_error=<code>``, on the Connected apps page."""
+    """``?connected=<card>``, or ``?connect_error=<code>``, on the Connected apps page;
+    a page of its own (``OWN_PAGES``) reads ``?google=<outcome>``."""
+    if card in OWN_PAGES:
+        return f"{app_url}{OWN_PAGES[card]}?google={outcome}"
     if outcome == "connected":
         return f"{app_url}{SETTINGS_APPS}?connected={card}"
     return f"{app_url}{SETTINGS_APPS}?connect_error={_CONNECT_ERRORS.get(outcome, 'failed')}"

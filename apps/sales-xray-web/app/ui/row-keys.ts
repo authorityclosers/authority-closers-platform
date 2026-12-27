@@ -64,6 +64,8 @@ export function useRowKeys(
   list: RefObject<HTMLElement | null>,
   actions: RowKeyActions,
   enabled = true,
+  /** The list stands beside a page to read: outside it the arrows scroll that. */
+  beside = false,
 ) {
   // The latest actions, without re-binding the listener on every render.
   const latest = useRef(actions);
@@ -89,16 +91,27 @@ export function useRowKeys(
       const at = here && root.contains(here) ? rows.indexOf(here) : -1;
       if (step === "next" || step === "previous") {
         // Arrow keys belong to whatever has focus outside the list.
-        if (at < 0 && event.key.startsWith("Arrow") && target !== document.body)
+        if (
+          at < 0 &&
+          event.key.startsWith("Arrow") &&
+          (beside || target !== document.body)
+        )
           return;
-        const next =
+        // From outside the list: on from the row that is open, if one is.
+        const open =
           at < 0
+            ? rows.findIndex(
+                (row) => row.getAttribute("aria-current") === "true",
+              )
+            : at;
+        const next =
+          open < 0
             ? step === "next"
               ? 0
               : rows.length - 1
             : Math.min(
                 rows.length - 1,
-                Math.max(0, at + (step === "next" ? 1 : -1)),
+                Math.max(0, open + (step === "next" ? 1 : -1)),
               );
         const row = rows[next];
         if (!row.hasAttribute("tabindex") && row.tabIndex < 0)
@@ -120,5 +133,5 @@ export function useRowKeys(
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [enabled, list]);
+  }, [beside, enabled, list]);
 }

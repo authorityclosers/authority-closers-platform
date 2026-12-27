@@ -650,6 +650,15 @@ class FieldValue(Model):
     value: str
 
 
+class MoneyLine(Model):
+    """What happened to the money a customer owes, on one line of their history: "added",
+    "changed", "paid", "undone", "promised", "removed", "back" or "reminded" (money/book.py)."""
+
+    did: str
+    amount: int | float | None = None  # rupees
+    day: date | None = None
+
+
 class PriceView(Model):
     """What was said about a price: "none", "budget", "quoted" or "removed" (taken off the
     lead), with whole rupees, or the words typed instead."""
@@ -744,6 +753,8 @@ class LeadEventView(Model):
     # A price that came up: with an after-call answer, or added or corrected later
     # (price_talk.py). Left out of the JSON while there is none.
     price: PriceView | None = None
+    # Money they owe: put in, paid, promised. Left out of the JSON while there is none.
+    money: MoneyLine | None = None
     # A meeting's history: scheduled, rescheduled, done, missed or cancelled.
     meeting_action: str | None = None
     starts_at: datetime | None = None
@@ -779,6 +790,8 @@ class LeadEventView(Model):
             out.pop("mistake", None)
         if out.get("price") is None:
             out.pop("price", None)
+        if out.get("money") is None:
+            out.pop("money", None)
         return out
 
 

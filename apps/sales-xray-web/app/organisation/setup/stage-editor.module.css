@@ -1,106 +1,561 @@
 /*
- * Lead stages (owner + Dipak, 31 Oct 2026): a small live preview of the seller's Leads
- * screen, then one plain 48px row per stage in a single grouped list. Tokens only, one
- * accent; a stage's own colour shows only in its icon (--stage, from stage-look.ts).
+ * Lead stages: the road (stage-road.module.css), one stage opened from it, and
+ * what sellers see. A stage's own colour shows only in its icon.
  */
-
 .editor {
+  align-items: start;
+}
+
+.main,
+.side {
   display: grid;
-  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
   min-width: 0;
 }
 
-.editor :is(p, ol, ul) {
-  margin: 0;
+/* Beside each other where both have their room; the stages first. */
+@media (min-width: 900px) {
+  .editor {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 28px;
+  }
+
+  .main {
+    flex: 999 1 400px;
+    max-width: 640px;
+  }
+
+  .side {
+    position: sticky;
+    top: 8px;
+    flex: 1 1 330px;
+    max-width: 440px;
+  }
+}
+
+/* ---------- Under the road ---------- */
+.under {
+  display: grid;
+  justify-items: stretch;
+  gap: 4px;
+}
+
+.quiet,
+.danger,
+.discard {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 4px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--sx-ink-2);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.quiet > svg,
+.danger > svg {
+  width: 19px;
+  height: 19px;
+}
+
+.quiet > svg {
+  color: var(--sx-tone-good);
+}
+
+.danger {
+  color: var(--sx-tone-problem);
+}
+
+.quiet:disabled,
+.danger:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Changes wait here until Save, above the tab bar. */
+.saveBar {
+  position: sticky;
+  z-index: 50;
+  bottom: calc(
+    var(--lx-bottom-nav-h, 78px) + env(safe-area-inset-bottom, 0px) + 8px
+  );
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 999px;
+  background: var(--lx-elevated);
+  box-shadow:
+    0 0 0 0.5px color-mix(in oklab, var(--sx-ink) 16%, transparent),
+    0 18px 34px -10px color-mix(in srgb, black 46%, transparent);
+  animation: bar 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @media (min-width: 900px) {
-  /* Side by side where both have their room. In less (1280 px beside the side
-     lists) the stages come first, their names whole, the preview under them. */
-  .editor {
-    display: flex;
-    flex-wrap: wrap-reverse;
-    align-items: flex-end;
-    gap: 24px;
-  }
-
-  .listPane {
-    flex: 999 1 360px;
-  }
-
-  /* It stops where the page starts, so its card is level with the list's. */
-  .previewPane {
-    flex: 1 1 320px;
-    position: sticky;
-    top: 8px;
-    order: 0;
-  }
-
-  /* The list is a card with round corners, like the preview beside it; its
-     menus open over the page, so the corners are the rows' own. */
-  .rows {
-    border-radius: var(--sx-radius-lg);
-    box-shadow: var(--sx-shadow-1);
-  }
-
-  .rows > .row:first-child,
-  .rows > .row:first-child .rowFront {
-    border-start-start-radius: var(--sx-radius-lg);
-    border-start-end-radius: var(--sx-radius-lg);
-  }
-
-  .rows > .row:last-child,
-  .rows > .row:last-child .rowFront {
-    border-end-start-radius: var(--sx-radius-lg);
-    border-end-end-radius: var(--sx-radius-lg);
+  .saveBar {
+    bottom: 16px;
   }
 }
 
-.previewPane,
-.listPane {
+@keyframes bar {
+  from {
+    opacity: 0;
+    translate: 0 24px;
+  }
+}
+
+/* ---------- One stage ---------- */
+.panel {
+  position: relative;
+  padding: 20px;
+  border-radius: 28px;
+  background: var(--team-plate);
+  box-shadow: var(--team-depth);
+  animation: bar 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.close {
+  position: absolute;
+  z-index: 1;
+  top: 12px;
+  right: 12px;
   display: grid;
-  gap: 12px;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--sx-ink-3);
+  cursor: pointer;
+}
+
+.close > svg {
+  width: 22px;
+  height: 22px;
+}
+
+/* The stage's own name is the sheet's first line: the way out stands beside it. */
+.oneSheet header {
+  position: absolute;
+  z-index: 2;
+  top: 14px;
+  right: 0;
+  padding: 0 14px;
+}
+
+.oneSheet header > button {
+  background: color-mix(in oklab, var(--sx-ink) 9%, var(--lx-elevated));
+}
+
+.oneSheet :global([data-sheet-body]) {
+  padding-top: 14px;
+}
+
+.oneSheet .top {
+  padding-right: 52px;
+}
+
+.one {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
   min-width: 0;
 }
 
-/* ---------- the preview: Dipak's Leads screen, small; folded on a phone ---------- */
+.one p,
+.one h3 {
+  margin: 0;
+}
 
+.top {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 14px;
+}
+
+.panel .top {
+  padding-right: 40px;
+}
+
+.top h3,
+.rename > :is(span, textarea) {
+  font-size: var(--sx-text-xl);
+  font-weight: 800;
+  line-height: var(--sx-leading-28);
+  letter-spacing: -0.025em;
+}
+
+.top p {
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+}
+
+.top p[data-wrong] {
+  color: var(--sx-tone-problem);
+}
+
+/* The name, changed where it stands. */
+.rename {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-top: -8px;
+  border-bottom: 2px solid transparent;
+  cursor: text;
+}
+
+.rename:focus-within {
+  border-bottom-color: var(--sx-tone-good);
+}
+
+.rename > :is(span, textarea) {
+  grid-area: 1 / 1;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 7px 0;
+  border: 0;
+  font-family: inherit;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.rename > span {
+  visibility: hidden;
+}
+
+.rename > textarea {
+  height: 100%;
+  overflow: hidden;
+  outline: none;
+  background: none;
+  color: var(--sx-ink);
+  resize: none;
+}
+
+.rename > svg {
+  width: 18px;
+  height: 18px;
+  color: var(--sx-ink-3);
+}
+
+.fact {
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  min-height: 60px;
+  box-sizing: border-box;
+  padding: 10px 0;
+}
+
+.fact[data-logo] {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+
+.fact > span {
+  display: grid;
+  min-width: 0;
+}
+
+.fact small,
+.place small {
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+}
+
+.fact b,
+.place b {
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.fact b[data-none] {
+  color: var(--sx-ink-3);
+}
+
+.means {
+  display: grid;
+  /* Two beside each other while a word fits; one at larger text. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.6rem), 1fr));
+  gap: 8px;
+}
+
+.means button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 54px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--team-plate, var(--sx-fill-soft));
+  box-shadow: var(--team-depth, none);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.means button[aria-pressed="true"],
+.colours button[aria-pressed="true"] {
+  background: var(--team-chosen, var(--sx-fill-soft));
+  box-shadow: inset 0 0 0 2px var(--sx-tone-good);
+}
+
+.place {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 60px;
+}
+
+.place > span {
+  display: grid;
+  min-width: 0;
+}
+
+.place button {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--team-tint, var(--sx-fill-soft));
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 750;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.place button > svg {
+  width: 17px;
+  height: 17px;
+}
+
+.cold {
+  display: grid;
+  gap: 2px;
+  padding: 12px 0;
+}
+
+.cold > span {
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+}
+
+.cold input {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: max(16px, var(--sx-text-md));
+  font-weight: 700;
+  line-height: var(--sx-leading-24);
+}
+
+.cold:focus-within > span {
+  color: var(--sx-tone-good);
+}
+
+.colours {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(50px, 1fr));
+  gap: 6px;
+}
+
+.colours button {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 52px;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  background: none;
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.help {
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- The other sheets ---------- */
+.field {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 60px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--sx-fill-soft);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-xl);
+  font-weight: 750;
+}
+
+.field:focus-visible {
+  outline: 2px solid var(--sx-tone-good);
+}
+
+.rows {
+  display: grid;
+  min-width: 0;
+}
+
+.rows button {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  min-height: 60px;
+  padding: 8px 2px;
+  border: 0;
+  background: none;
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  text-align: left;
+  cursor: pointer;
+}
+
+.rows button + button {
+  border-top: 1px solid var(--sx-hairline);
+}
+
+.plus {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--sx-tone-good-soft);
+  color: var(--sx-tone-good);
+}
+
+.plus > svg {
+  width: 19px;
+  height: 19px;
+}
+
+.recommended,
+.moves {
+  display: grid;
+  gap: 10px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+.recommended li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.moves {
+  gap: 6px;
+  color: var(--sx-ink-2);
+  font-weight: 600;
+}
+
+/* ---------- What sellers see ---------- */
 .previewBox {
   display: grid;
-  gap: 8px;
+  gap: 12px;
   min-width: 0;
 }
 
 .previewToggle {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 48px;
+  gap: 12px;
+  min-height: 60px;
   padding: 0 16px;
-  border: 1px solid var(--sx-line);
-  border-radius: var(--sx-radius-lg);
-  background: var(--sx-surface);
+  border: 0;
+  border-radius: 22px;
+  background: var(--team-plate);
+  box-shadow: var(--team-depth);
   color: var(--sx-ink);
   font: inherit;
   font-size: var(--sx-text-md);
-  font-weight: 600;
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
   text-align: left;
   cursor: pointer;
 }
 
-.previewToggle > svg:first-child {
+.previewToggle > svg {
   flex: none;
-  color: var(--sx-primary-ink);
+  color: var(--sx-ink-3);
 }
 
 .previewToggle span {
   flex: 1;
   min-width: 0;
+  text-wrap: balance;
 }
 
 .previewChevron {
-  flex: none;
-  color: var(--sx-muted);
   transition: transform var(--sx-dur-fast) var(--sx-ease-out);
 }
 
@@ -114,10 +569,10 @@
   justify-self: center;
   box-sizing: border-box;
   width: min(100%, 320px);
-  padding: 10px;
-  border: 1px solid var(--sx-line);
-  border-radius: var(--sx-radius-xl);
+  padding: 12px;
+  border-radius: 28px;
   background: var(--sx-paper);
+  box-shadow: var(--team-depth);
 }
 
 .selector {
@@ -219,12 +674,9 @@
 }
 
 .leadLines strong {
-  overflow: hidden;
   color: var(--sx-ink);
   font-size: var(--sx-text-sm);
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .leadLines small {
@@ -238,16 +690,7 @@
 
 .leadLines small span {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.bar {
-  width: 62%;
-  height: 8px;
-  border-radius: var(--sx-radius-pill);
-  background: var(--sx-fill);
+  overflow-wrap: anywhere;
 }
 
 .call {
@@ -261,487 +704,7 @@
   color: var(--sx-primary-ink);
 }
 
-/* ---------- the rows ---------- */
-
-.rows {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-/* A phone never drags a row, so the list can close its own corners. */
-@media (max-width: 899.98px) {
-  .rows {
-    overflow: hidden;
-    border-radius: var(--sx-tile-radius);
-  }
-}
-
-.row {
-  position: relative;
-  min-width: 0;
-  background: var(--sx-surface);
-  transition: transform var(--sx-dur-fast) var(--sx-ease-out);
-}
-
-.row + .row {
-  border-top: 1px solid var(--sx-line);
-}
-
-.row[data-dragged] {
-  z-index: 1;
-  box-shadow: var(--sx-shadow-float);
-  transition: none;
-}
-
-.rowFront {
-  position: relative;
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  min-height: 48px;
-  padding: 0 4px;
-  background: var(--sx-surface);
-  transition: transform var(--sx-dur-fast) var(--sx-ease-out);
-}
-
-@media (max-width: 899.98px) {
-  .rowFront {
-    padding-left: 8px;
-  }
-}
-
-.grip,
-.iconButton,
-.dot {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--sx-ink-2);
-  cursor: pointer;
-  touch-action: manipulation;
-}
-
-.grip {
-  width: 32px;
-  color: var(--sx-muted);
-  cursor: grab;
-}
-
-.grip:disabled {
-  visibility: hidden;
-}
-
-/* A finger never drags (production 151): phones move a stage from More. */
-@media (pointer: coarse) {
-  .grip {
-    display: none;
-  }
-}
-
-/* Changes wait here until Save, above the tab bar (as Setup's own bar). */
-.saveBar {
-  position: sticky;
-  bottom: calc(
-    var(--lx-bottom-nav-h, 78px) + env(safe-area-inset-bottom, 0px) + 8px
-  );
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 6px 6px 6px 16px;
-  border-radius: var(--sx-radius-pill);
-  background: var(--sx-elevated, var(--sx-surface));
-  box-shadow: var(--sx-shadow-float, var(--sx-shadow-2));
-  box-sizing: border-box;
-}
-
-.saveBar > span {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--sx-text-sm);
-  font-weight: 600;
-}
-
-@media (min-width: 900px) {
-  .saveBar {
-    bottom: 16px;
-  }
-}
-
-.row[data-dragged] .grip {
-  cursor: grabbing;
-}
-
-.dot {
-  width: 38px;
-  border-radius: 9px;
-}
-
-.iconButton[aria-pressed="false"] {
-  color: var(--sx-muted);
-}
-
-.iconButton:disabled,
-.dot:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.name {
-  display: flex;
-  flex: 1;
-  align-items: baseline;
-  gap: 8px;
-  min-width: 0;
-  min-height: 44px;
-  padding: 0 2px;
-  border: 0;
-  background: none;
-  color: var(--sx-ink);
-  font: inherit;
-  font-size: var(--sx-text-md);
-  font-weight: 600;
-  text-align: left;
-  line-height: var(--sx-leading-24);
-  cursor: text;
-}
-
-.name:disabled {
-  cursor: default;
-}
-
-.name span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.name small {
-  flex: none;
-  color: var(--sx-muted);
-  font-size: var(--sx-text-xs);
-  font-weight: 500;
-}
-
-.row[data-hidden] .name {
-  color: var(--sx-muted);
-}
-
-.nameInput {
-  box-sizing: border-box;
-  flex: 1;
-  min-width: 0;
-  height: 36px;
-  margin: 0 4px;
-  padding: 0 10px;
-  border: 1px solid var(--sx-accent);
-  border-radius: var(--sx-radius-sm);
-  background: var(--sx-surface);
-  color: var(--sx-ink);
-  font: inherit;
-  font-size: var(--sx-text-md);
-  font-weight: 600;
-}
-
-/* ---------- add stage and recommended ---------- */
-
-.addStage {
-  display: grid;
-  gap: 8px;
-  min-width: 0;
-}
-
-.addLabel {
-  color: var(--sx-muted);
-  font-size: var(--sx-text-sm);
-  font-weight: 600;
-}
-
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  min-width: 0;
-}
-
-.chip {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 36px;
-  padding: 0 12px;
-  border: 1px solid var(--sx-line);
-  border-radius: var(--sx-radius-pill);
-  background: var(--sx-surface);
-  color: var(--sx-ink);
-  font: inherit;
-  font-size: var(--sx-text-sm);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.chip::after {
-  content: "";
-  position: absolute;
-  inset: -4px 0;
-}
-
-.chip svg {
-  color: var(--sx-primary-ink);
-}
-
-.quiet {
-  display: inline-flex;
-  align-items: center;
-  justify-self: start;
-  gap: 6px;
-  min-height: 44px;
-  padding: 0 4px;
-  border: 0;
-  background: none;
-  color: var(--sx-primary-ink);
-  font: inherit;
-  font-size: var(--sx-text-sm);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.quiet:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-/* ---------- the sheets ---------- */
-
-.sheetBody {
-  display: grid;
-  gap: 10px;
-  min-width: 0;
-}
-
-.sheetLabel {
-  display: grid;
-  gap: 6px;
-  color: var(--sx-muted);
-  font-size: var(--sx-text-sm);
-  font-weight: 600;
-}
-
-.field {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  min-height: 44px;
-  padding: 0 12px;
-  border: 1px solid var(--sx-line-strong);
-  border-radius: var(--sx-radius-md);
-  background: var(--sx-surface);
-  color: var(--sx-ink);
-  font: inherit;
-  font-size: var(--sx-text-md);
-}
-
-/* "Counts as": a compact two-column list of small chips (owner, 31 Oct 2026). */
-.choices {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-  min-width: 0;
-}
-
-.choice {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  min-height: 36px;
-  padding: 0 12px;
-  border: 1px solid var(--sx-line);
-  border-radius: var(--sx-radius-pill);
-  background: var(--sx-surface);
-  color: var(--sx-ink);
-  font: inherit;
-  font-size: var(--sx-text-sm);
-  font-weight: 600;
-  text-align: left;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.choice::after {
-  content: "";
-  position: absolute;
-  inset: -3px 0;
-}
-
-.choice[aria-pressed="true"] {
-  border-color: var(--sx-accent);
-  background: var(--sx-accent-soft);
-}
-
-.choice:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.swatches {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-}
-
-.swatch {
-  display: grid;
-  place-items: center;
-  width: 38px;
-  height: 40px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  cursor: pointer;
-}
-
-.swatch::before {
-  content: "";
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--stage);
-}
-
-.swatch[aria-pressed="true"]::before {
-  box-shadow:
-    0 0 0 2px var(--sx-surface),
-    0 0 0 4px var(--stage);
-}
-
-.auto {
-  min-height: 44px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--sx-radius-pill);
-  background: none;
-  color: var(--sx-muted);
-  font: inherit;
-  font-size: var(--sx-text-sm);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.auto[aria-pressed="true"] {
-  background: var(--sx-fill-soft);
-  color: var(--sx-ink);
-}
-
-.danger {
-  display: inline-flex;
-  align-items: center;
-  justify-self: start;
-  gap: 6px;
-  min-height: 44px;
-  padding: 0 4px;
-  border: 0;
-  background: none;
-  color: var(--sx-bad);
-  font: inherit;
-  font-size: var(--sx-text-sm);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.danger:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.sheetList {
-  display: grid;
-  min-width: 0;
-}
-
-.sheetRow {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 52px;
-  padding: 0 16px;
-  border: 0;
-  background: var(--sx-surface);
-  color: var(--sx-ink);
-  font: inherit;
-  font-size: var(--sx-text-md);
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-}
-
-.sheetRow + .sheetRow {
-  border-top: 1px solid var(--sx-line);
-}
-
-.recommended {
-  display: grid;
-  gap: 6px;
-  padding-left: 22px;
-  color: var(--sx-ink);
-  font-size: var(--sx-text-md);
-}
-
-.recommended small {
-  color: var(--sx-muted);
-  font-size: var(--sx-text-sm);
-}
-
-.help {
-  color: var(--sx-muted);
-  font-size: var(--sx-text-sm);
-  overflow-wrap: anywhere;
-}
-
-.srOnly {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-/* The page around the editor: its title line and the quiet link to the ad platforms. */
-.linkRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 48px;
-  padding: 0 16px;
-  border: 1px solid var(--sx-line);
-  border-radius: var(--sx-radius-lg);
-  background: var(--sx-surface);
-  color: var(--sx-ink);
-  font: inherit;
-  font-size: var(--sx-text-md);
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-}
-
-.linkRow svg {
-  color: var(--sx-muted);
-}
-
+/* The way back from "Where your stages go", where the page has none. */
 .back {
   display: inline-flex;
   align-items: center;
@@ -751,10 +714,11 @@
   padding: 0 4px;
   border: 0;
   background: none;
-  color: var(--sx-primary-ink);
+  color: var(--sx-ink-2);
   font: inherit;
   font-size: var(--sx-text-sm);
-  font-weight: 600;
+  font-weight: 700;
+  line-height: 1;
   cursor: pointer;
 }
 
@@ -766,15 +730,15 @@
   }
 }
 
-/* Lead stages as its own page (More → Lead stages, Settings → Lead stages): on a phone the
-   whole screen, its own header leading back. */
+/* Lead stages as its own page: on a phone the whole screen, its own header
+   leading back. */
 .screen {
   display: grid;
   gap: 16px;
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  /* The app frame gives the side gutters; a second pair would clip the names. */
+  /* The app frame gives the side gutters. */
   padding: 8px 0 32px;
 }
 
@@ -796,15 +760,9 @@
 .screenHead h1 {
   margin: 0;
   color: var(--sx-ink);
-  font-size: var(--sx-text-title);
-  font-weight: 700;
-  line-height: 1.2;
-}
-
-.screenHead p {
-  margin: 2px 0 0;
-  color: var(--sx-muted);
-  font-size: var(--sx-text-sm);
+  font-size: var(--sx-text-xl);
+  font-weight: 750;
+  line-height: var(--sx-leading-28);
 }
 
 .screenBack {
@@ -823,157 +781,27 @@
 }
 
 :is(
-  .grip,
-  .iconButton,
-  .dot,
-  .name,
-  .chip,
   .quiet,
-  .choice,
-  .swatch,
-  .auto,
   .danger,
-  .sheetRow,
-  .linkRow,
-  .back,
+  .discard,
+  .close,
   .previewToggle,
-  .screenBack,
-  .selector button
-):focus-visible {
-  outline: 2px solid var(--sx-accent);
-  outline-offset: 2px;
+  .back,
+  .screenBack
+):focus-visible,
+.one button:focus-visible,
+.rows button:focus-visible {
+  outline: 2px solid var(--sx-tone-good);
+  outline-offset: 1px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .row,
-  .rowFront {
+  .saveBar,
+  .panel {
+    animation: none;
+  }
+
+  .previewChevron {
     transition: none;
   }
 }
-
-/* A stage's whole name, on two lines when it needs them (phone personas,
-   1 Nov 2026: the old eight stages' names were cut). */
-.name {
-  align-items: center;
-  padding-block: 10px;
-  line-height: var(--sx-leading-24);
-}
-
-.name span {
-  overflow: visible;
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-
-/* The first stage's Cold Leads name goes under its name when the two don't
-   fit side by side, instead of squeezing the name to a word a line (130%
-   text, 10 Nov 2026: "New / Lead" beside "Unworked"). A name on two lines
-   breaks evenly. */
-.name {
-  flex-wrap: wrap;
-  row-gap: 0;
-}
-
-.name span,
-.previewToggle span {
-  text-wrap: balance;
-}
-
-/* ---------- In a phone's Settings (owner, 18 Dec 2026) ---------- */
-
-@media (max-width: 899.98px) {
-  :global([data-settings-layer]) .rows {
-    overflow: hidden;
-    border: var(--sx-tile-edge);
-    border-radius: var(--sx-tile-radius);
-    background: var(--sx-tile-fill);
-    box-shadow: var(--sx-tile-depth);
-  }
-
-  :global([data-settings-layer]) .row,
-  :global([data-settings-layer]) .rowFront {
-    background: transparent;
-  }
-
-  :global([data-settings-layer]) .row[data-dragged] {
-    background: var(--sx-elevated);
-  }
-
-  :global([data-settings-layer]) .row + .row {
-    border-top: 0;
-  }
-
-  :global([data-settings-layer]) .row + .row::before {
-    position: absolute;
-    top: 0;
-    right: 0;
-    left: 55px;
-    border-top: 1px solid var(--sx-hairline);
-    content: "";
-  }
-
-  :global([data-settings-layer]) .rowFront {
-    min-height: 52px;
-    padding: 0 4px 0 14px;
-    gap: 11px;
-  }
-
-  :global([data-settings-layer]) .dot {
-    width: 30px;
-    height: 52px;
-    border-radius: 9px;
-  }
-
-  :global([data-settings-layer]) .dot:disabled {
-    opacity: 1;
-  }
-
-  :global([data-settings-layer]) .iconButton {
-    margin-left: -11px;
-  }
-
-  :global([data-settings-layer]) .name {
-    padding: 10px 0;
-    line-height: var(--sx-leading-20);
-  }
-
-  :global([data-settings-layer]) .name span {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-
-  :global([data-settings-layer]) .nameInput {
-    height: 44px;
-    margin: 0;
-    border-color: transparent;
-    border-radius: 12px;
-    background: var(--sx-fill);
-  }
-
-  :global([data-settings-layer]) .previewToggle,
-  :global([data-settings-layer]) .linkRow {
-    min-height: 52px;
-    padding: 0 14px;
-    border: var(--sx-tile-edge);
-    border-radius: var(--sx-tile-radius);
-    background: var(--sx-tile-fill);
-    box-shadow: var(--sx-tile-depth);
-  }
-
-  :global([data-settings-layer]) .linkRow {
-    width: 100%;
-    box-sizing: border-box;
-  }
-
-  :global([data-settings-layer]) .chip {
-    min-height: 40px;
-    border-color: transparent;
-    background: var(--sx-fill);
-  }
-
-  :global([data-settings-layer]) .addLabel {
-    margin-left: 14px;
-  }
-}
-
-/* ---------- end of a phone's Settings ---------- */

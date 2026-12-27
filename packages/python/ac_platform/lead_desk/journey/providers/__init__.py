@@ -138,7 +138,7 @@ def click_ids(payload: Any) -> dict[str, str]:
     if not isinstance(payload, Mapping):
         return found
     places: list[Mapping[str, Any]] = [payload]
-    for nested in ("tracking", "utm", "attribution", "details", "meta", "google"):
+    for nested in ("tracking", "utm", "attribution", "details", "meta", "google", "google_ads"):
         value = payload.get(nested)
         if isinstance(value, Mapping):
             places.append(value)
@@ -149,3 +149,10 @@ def click_ids(payload: Any) -> dict[str, str]:
                 found[name] = value.strip()
                 break
     return found
+
+
+def refused(payload: Any) -> bool:
+    """The visitor said no to ad tracking in the website's own banner (``sx.js`` says so
+    with the form), so no ad platform hears about this lead."""
+    website = payload.get("website") if isinstance(payload, Mapping) else None
+    return isinstance(website, Mapping) and website.get("ads_consent") == "denied"

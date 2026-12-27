@@ -23,6 +23,7 @@ import {
 } from "../../dashboard/owner-alerts-client";
 import { displayName } from "../../display-name";
 import { SlideText } from "../../report-library/call-parts";
+import { useLastAnswer } from "../../shell/last-answer";
 import { SignedOutWelcome } from "../../shell/signed-out-welcome";
 import { STEP_KEY } from "../../shell/step-back";
 import {
@@ -32,6 +33,8 @@ import {
   Skeleton,
   SkeletonRow,
 } from "../../ui/kit";
+import { DidntLoad } from "../../ui/didnt-load";
+import { beforeNote } from "../../ui/from-before";
 import { useWorkspaceAccess } from "../../workspace-access";
 import { handOverLead } from "../lead-handoff";
 import { leaveAtRow, useBackAtRow } from "../notes/left-at";
@@ -132,19 +135,37 @@ export function AlertsView({ initialKind }: { initialKind: AlertKind }) {
   // An answer belongs to the kind and try it was read for; any other shows
   // as loading, so a switch never shows the last kind's rows.
   const asked = `${kind}:${round}`;
-  const [answer, setAnswer] = useState<{ asked: string; read: Read } | null>(
-    null,
+  const [answer, setAnswer] = useState<{
+    asked: string;
+    kind: AlertKind;
+    read: Read;
+  } | null>(null);
+  // This kind's rows as they stood last, until they are read again.
+  const { last, at, keep, refused } = useLastAnswer<AlertList>(
+    `alerts:${kind}`,
+    (value) => Array.isArray((value as AlertList).items),
   );
+  const own: Read | null = answer?.asked === asked ? answer.read : null;
   const read: Read =
-    answer?.asked === asked ? answer.read : { state: "loading" };
+    last && (own === null || own.state === "failed")
+      ? { state: "ready", list: last }
+      : (own ?? { state: "loading" });
+  // They stay when reading them again failed, and say from when they are.
+  const before =
+    last && answer?.kind === kind && answer.read.state === "failed" ? at : null;
   useEffect(() => {
     const controller = new AbortController();
     readAlertList(kind, controller.signal).then(
-      (list) => setAnswer({ asked, read: { state: "ready", list } }),
+      (list) => {
+        keep(list);
+        setAnswer({ asked, kind, read: { state: "ready", list } });
+      },
       (error) => {
         if (controller.signal.aborted) return;
+        refused(error);
         setAnswer({
           asked,
+          kind,
           read:
             error instanceof OwnerAlertsError && error.status === 403
               ? { state: "denied" }
@@ -153,7 +174,7 @@ export function AlertsView({ initialKind }: { initialKind: AlertKind }) {
       },
     );
     return () => controller.abort();
-  }, [asked, kind]);
+  }, [asked, kind, keep, refused]);
   const list = useRef<HTMLUListElement>(null);
   useBackAtRow(list, read.state === "ready" && read.list.items.length > 0);
   const choose = (next: AlertKind) => {
@@ -190,6 +211,14 @@ export function AlertsView({ initialKind }: { initialKind: AlertKind }) {
         </div>
       ) : (
         <>
+          {before !== null ? (
+            <DidntLoad
+              what="The new list"
+              note={beforeNote(before)}
+              busy={own === null}
+              onRetry={() => setRound((value) => value + 1)}
+            />
+          ) : null}
           <h2 className={styles.title}>{read.list.title}</h2>
           {read.list.items.length ? (
             <ul className={styles.list} ref={list}>

@@ -17,7 +17,8 @@ import { identityOf } from "../calls-cache";
 import { inr } from "../dashboard/revenue-client";
 import { deskRequest } from "../leads/leads-client";
 import { readReport } from "../reports/report-read";
-import { keepData, useKept } from "../shell/kept-data";
+import { keepData, refusedKept, useKeptSince } from "../shell/kept-data";
+import { useLastAnswer } from "../shell/last-answer";
 import { STEP_KEY } from "../shell/step-back";
 import { useWorkspaceAccess } from "../workspace-access";
 import { LEAKAGE_CHANGED } from "./leakage-settings-client";
@@ -597,6 +598,9 @@ export function parseLeakageLeads(value: unknown): LeakageLeads {
 
 /** What an earlier build kept is not read by this one. */
 const KEPT = "leakage:1";
+/** The report as it opens, with no filter on (shell/ahead-steps.ts reads it
+ *  before the page is opened). */
+export const KEPT_LEAKAGE = `${KEPT}:`;
 /** How often the rules changed in this visit: what was kept under the old ones
  *  is not shown again. */
 let rules = 0;
@@ -606,6 +610,8 @@ export type LeakageRead = {
   report: LeakageReport | null;
   /** This read failed. A report still on screen is the last one that worked. */
   failed: boolean;
+  /** From when `report` is, once its new read failed. */
+  before: number | null;
   /** A read is under way. */
   busy: boolean;
   /** Only owners and managers see it, and this person is neither. */
@@ -634,13 +640,16 @@ export function useLeakage(filters: LeakageFilterValues): LeakageRead {
   const query = leakageQuery(filters);
   const name = `${KEPT}:${query}`;
   const keptAs = rules ? `${name}:${rules}` : name;
-  const kept = useKept<unknown>(owner, keptAs);
+  const since = useKeptSince<unknown>(owner, keptAs);
+  const kept = since?.value ?? null;
   const [round, setRound] = useState(0);
   const asked = JSON.stringify([owner, query, round]);
   const [answer, setAnswer] = useState<{
     key: string;
     asked: string;
     report: LeakageReport | null;
+    /** When that report was read. */
+    at: number;
     status: number | null;
   } | null>(null);
   useEffect(() => {
@@ -658,15 +667,18 @@ export function useLeakage(filters: LeakageFilterValues): LeakageRead {
           key: name,
           asked,
           report: parseLeakage(value),
+          at: Date.now(),
           status: 200,
         });
       },
       (error: { status?: number }) => {
         if (controller.signal.aborted) return;
+        refusedKept(owner, keptAs, error);
         setAnswer((last) => ({
           key: name,
           asked,
           report: last?.key === name ? last.report : null,
+          at: last?.key === name ? last.at : 0,
           status: error?.status ?? 0,
         }));
       },
@@ -680,12 +692,28 @@ export function useLeakage(filters: LeakageFilterValues): LeakageRead {
     again();
   });
   const mine = answer?.key === name ? answer : null;
-  const last = useMemo(() => (kept ? parseLeakage(kept) : null), [kept]);
+  const last = useMemo(() => {
+    try {
+      return kept ? parseLeakage(kept) : null;
+    } catch {
+      // Damaged: the page opens as if nothing were kept.
+      return null;
+    }
+  }, [kept]);
   const settled = answer?.asked === asked;
   const denied = settled && answer?.status === 403;
+  const report = denied ? null : (mine?.report ?? last);
+  const failed = settled && answer?.status !== 200;
   return {
-    report: denied ? null : (mine?.report ?? last),
-    failed: settled && answer?.status !== 200,
+    report,
+    failed,
+    // It stands while they are read again, too.
+    before:
+      mine && mine.status !== 200 && report
+        ? mine.report
+          ? mine.at
+          : (since?.at ?? null)
+        : null,
     busy: !settled,
     denied,
     unknown: settled && answer?.status === 404 && filters.person !== null,
@@ -724,6 +752,17 @@ export function useLeakageLeads(
     failed: boolean;
     busy: boolean;
   } | null>(null);
+  // The first page as it stood last under these rules.
+  const {
+    last: kept,
+    keep,
+    refused,
+  } = useLastAnswer<unknown>(
+    key ? `${KEPT}:leads:${rules}:${query}` : null,
+    (value) => !!parseLeakageLeads(value),
+  );
+  const last = useMemo(() => (kept ? [parseLeakageLeads(kept)] : NONE), [kept]);
+  const [gone, setGone] = useState<string | null>(null);
   const live = useRef<AbortController | null>(null);
   const load = useCallback(
     (before: LeakageLeads[]) => {
@@ -741,6 +780,7 @@ export function useLeakageLeads(
       ).then(
         (value) => {
           if (controller.signal.aborted) return;
+          if (!before.length) keep(value);
           setRead({
             name,
             pages: [...before, parseLeakageLeads(value)],
@@ -748,13 +788,14 @@ export function useLeakageLeads(
             busy: false,
           });
         },
-        () => {
+        (error: unknown) => {
           if (controller.signal.aborted) return;
+          if (refused(error)) setGone(name);
           setRead({ name, pages: before, failed: true, busy: false });
         },
       );
     },
-    [name, query],
+    [name, query, keep, refused],
   );
   useEffect(() => {
     if (!owner || !key) return;
@@ -767,7 +808,7 @@ export function useLeakageLeads(
     setRound((value) => value + 1);
   });
   const mine = read?.name === name ? read : null;
-  const pages = mine?.pages ?? NONE;
+  const pages = mine?.pages.length ? mine.pages : gone === name ? NONE : last;
   const seen = useMemo(() => {
     // A lead that moved between two pages is listed once.
     const byId = new Map<string, LeakageLead>();

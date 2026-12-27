@@ -26,6 +26,7 @@ import { useCanHere } from "../workspace-role";
 import { notify } from "../notice-center";
 import glass from "../dashboard/needs-now.module.css";
 import { SlideText } from "../report-library/call-parts";
+import { useLastAnswer } from "../shell/last-answer";
 import { tick } from "../ui/haptics";
 import { Button, Empty } from "../ui/kit";
 import { late } from "../ui/late";
@@ -49,6 +50,7 @@ import {
   dueWords,
   forWhom,
   fromWhom,
+  keptTasks,
   kindOf,
 } from "./task-words";
 import {
@@ -99,7 +101,15 @@ export function TasksView({
   // Who works no leads (a viewer) can't call from here: the lead only opened.
   const calls = useCanHere()("leads.work") === true;
   const [round, setRound] = useState(0);
-  const [lists, setLists] = useState<Lists | null>(null);
+  const [read, setLists] = useState<Lists | null>(null);
+  // Today's lists as they stood last; yesterday's are never drawn as today's.
+  const { last, keep, refused } = useLastAnswer<Lists>(
+    keptTasks(now()),
+    (value) =>
+      BUCKETS.every(({ key }) => Array.isArray((value as Lists)[key].tasks)),
+  );
+  const [denied, setDenied] = useState(false);
+  const lists = read ?? (denied ? null : last);
   // A read that failed: its words, for the page's own Try again.
   const [failed, setFailed] = useState<{
     round: number;
@@ -120,10 +130,18 @@ export function TasksView({
     Promise.all(
       BUCKETS.map(({ key }) => readTasks(key, controller.signal)),
     ).then(
-      ([overdue, today, upcoming]) => setLists({ overdue, today, upcoming }),
+      ([overdue, today, upcoming]) => {
+        const lists = { overdue, today, upcoming };
+        keep(lists);
+        setLists(lists);
+      },
       (reason: unknown) => {
         if (reason instanceof DOMException && reason.name === "AbortError")
           return;
+        if (refused(reason)) {
+          setDenied(true);
+          setLists(null);
+        }
         setFailed({
           round,
           message:
@@ -134,7 +152,7 @@ export function TasksView({
       },
     );
     return () => controller.abort();
-  }, [round]);
+  }, [round, keep, refused]);
 
   const failure = failed && failed.round === round ? failed : null;
   // Never loading boxes for ever (simplify pass, 2 Nov 2026): a slow or failed

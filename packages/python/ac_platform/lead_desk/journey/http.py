@@ -79,6 +79,7 @@ from ac_platform.lead_desk.journey.templates import (
     TEMPLATES,
     guess_milestone,
 )
+from ac_platform.lead_desk.journey.transitions import needs_of
 from ac_platform.lead_desk.models import LeadDeskSettings, LeadJourneyVersion, LeadMeeting
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer, owner_names, person_name
 from ac_platform.lead_desk.vocabulary import Reason
@@ -125,6 +126,9 @@ class StageView(_View):
     visible: bool = True
     color: str | None = None
     cold_label: str | None = Field(default=None, alias="coldLabel")
+    # What the team is asked for before a lead comes in here, the usual rules counted in
+    # (``needs`` is only what this list said itself).
+    must_give: list[str] = Field(default_factory=list, alias="mustGive")
 
 
 class JourneyView(_View):
@@ -403,6 +407,8 @@ class DestinationCommand(_Command):
     destination_name: str = Field(alias="destinationName", min_length=1, max_length=120)
     on: bool
     test_code: str | None = Field(default=None, alias="testCode", max_length=32)
+    # Google: "people who fill our forms are told" (kept with who said so and when).
+    consent: bool = False
 
 
 class QualityView(_View):
@@ -477,15 +483,25 @@ def waiting_words(provider: str, code: str | None) -> str | None:
                 "your ad account and dataset."
             )
     if provider == "google_ads":
-        if "customer_data_terms" in code or "enhanced_conversions" in code:
+        if "terms_not_signed" in code or "conditions_not_signed" in code:
+            return "In Google Ads, open Goals, then Settings, and accept the customer data terms."
+        if "enhanced_conversions" in code:
             return (
-                "In Google Ads, open Goals → Settings, accept the customer data terms and "
-                "turn on enhanced conversions for leads."
+                "In Google Ads, open Goals, then Settings, and turn on enhanced conversions "
+                "for leads."
             )
-        if code in ("not_connected", "google_no_action") or "permission" in code:
+        if "denied_consent" in code:
+            return "Google says ad consent is denied in this Google Ads account. Check it there."
+        if code == "google_consent":
+            return "Say that the people on your forms are told, then your stages can go to Google."
+        if "service_disabled" in code:
+            return "Sending to Google is switched off in Sales XRay's Google project."
+        if "invalid_conversion_action" in code or code == "google_no_action":
+            return "Switch Google off and on again: its conversion actions are made anew."
+        if code == "google_new_action":
+            return None  # nobody has to do anything: Google needs a few hours (tracking.py)
+        if code == "not_connected" or "permission" in code or "scope" in code:
             return "Continue with Google again and allow Sales XRay to manage conversions."
-        if "developer_token" in code:
-            return "Google hasn't approved Sales XRay for live accounts yet. Test accounts work."
     if code == "not_connected":
         return "Connect it again to keep sending stages."
     return None
@@ -521,6 +537,7 @@ def journey_view(journey: Journey, counts: dict[str, int], can_edit: bool) -> Jo
                 visible=not stage.hidden,
                 color=stage.color,
                 cold_label=stage.cold_label,
+                must_give=list(needs_of(stage)[0]),
             )
             for stage in journey.stages
         ],
@@ -1261,6 +1278,26 @@ def install_journey_http(application: FastAPI, ctx: RouteContext) -> None:
             if command.test_code and not adapter.TEST_CODE.fullmatch(command.test_code):
                 raise DeskError(422, "Copy the test code exactly as the platform shows it.")
             extra: dict[str, Any] = {}
+            if command.on and hasattr(adapter, "CONSENT"):
+                # Only read here: the row itself is taken under its lock further down.
+                before = await desk.db.scalar(
+                    select(LeadDeskSettings.config).where(
+                        LeadDeskSettings.tenant_id == desk.tenant_id
+                    )
+                )
+                saved = mapping.read(dict(before or {}), provider)
+                kept = saved.extra.get(adapter.CONSENT)
+                if command.consent:
+                    kept = {"at": mapping.epoch(desk.now), "by": str(desk.viewer.person_id)}
+                if not isinstance(kept, dict):
+                    raise DeskError(
+                        422, "First say that the people who fill your forms are told about this."
+                    )
+                extra[adapter.CONSENT] = kept
+                made_at = saved.extra.get(adapter.MADE_AT)
+                if saved.destination_id == command.destination_id and made_at:
+                    # Off and on again: Google's new conversion actions are no older for it.
+                    extra[adapter.MADE_AT] = made_at
             prepare = getattr(adapter, "prepare", None)
             if command.on and prepare is not None:
                 # Before any lock: this asks the platform (Google makes its conversion
@@ -1269,7 +1306,7 @@ def install_journey_http(application: FastAPI, ctx: RouteContext) -> None:
                     async with httpx.AsyncClient(
                         timeout=20, verify=await outbound.trusted()
                     ) as client:
-                        extra = await prepare(
+                        extra |= await prepare(
                             desk.db, desk.tenant_id, command.destination_id, client
                         )
                 except ValueError as error:

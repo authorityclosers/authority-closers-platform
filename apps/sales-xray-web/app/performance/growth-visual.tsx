@@ -26,13 +26,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import {
-  useEffect,
-  useId,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-} from "react";
+import { useId, type CSSProperties, type ReactNode } from "react";
 
 import { indiaToday, noonOf, shiftDay } from "../dashboard/home-day";
 import { breakLength } from "../dashboard/home-today";
@@ -51,6 +45,7 @@ import {
   movedHref,
   type MonthKey,
 } from "./growth-months";
+import { PartBefore, useKeptRead, type KeptRead } from "./kept-read";
 import type { Effort, SellerEffort, SideEffort } from "./performance-client";
 import styles from "./growth-visual.module.css";
 
@@ -774,7 +769,13 @@ const PAGES = 12;
 export type Rhythm =
   | { status: "loading" }
   | { status: "error" }
-  | { status: "ready"; slots: Slot[]; byHour: boolean; partial: boolean };
+  | ({
+      status: "ready";
+      /** Its read, for the line that says these are from before. */
+      read?: Pick<KeptRead<unknown>, "before" | "busy" | "again">;
+    } & ReadyRhythm);
+
+type ReadyRhythm = { slots: Slot[]; byHour: boolean; partial: boolean };
 
 /** The days since the 1st, today included (India time): this month so far. */
 const monthDays = () =>
@@ -807,7 +808,10 @@ export async function readDailyCalls(
     signal,
     headers: { accept: "application/json" },
   });
-  if (!response.ok) throw new Error("Calls by day could not load");
+  if (!response.ok)
+    throw Object.assign(new Error("Calls by day could not load"), {
+      status: response.status,
+    });
   const summary = (await response.json()) as {
     start: string;
     today: string;
@@ -870,32 +874,15 @@ export function useRhythm(
   day: RhythmDay = "today",
 ): Rhythm {
   // Each answer is kept with the read it is for, so a new period reads as
-  // loading until its own answer lands, with no reset inside the effect.
-  const key = `${period}:${team}:${day}`;
-  const [rhythm, setRhythm] = useState<{ key: string; value: Rhythm }>({
-    key,
-    value: { status: "loading" },
-  });
-  useEffect(() => {
-    const controller = new AbortController();
-    const asked = `${period}:${team}:${day}`;
-    readRhythm(period, team, controller.signal, day).then(
-      (ready) =>
-        setRhythm({ key: asked, value: { status: "ready", ...ready } }),
-      (reason: unknown) => {
-        if (reason instanceof DOMException && reason.name === "AbortError")
-          return;
-        // Hours already drawn stay when reading them again fails.
-        setRhythm((now) =>
-          now.key === asked && now.value.status === "ready"
-            ? now
-            : { key: asked, value: { status: "error" } },
-        );
-      },
-    );
-    return () => controller.abort();
-  }, [period, team, day]);
-  return rhythm.key === key ? rhythm.value : { status: "loading" };
+  // loading until its own answer lands. Hours belong to the India day they were
+  // read on.
+  const read = useKeptRead<ReadyRhythm>(
+    `growth:hours:${period}:${team}:${day}:${indiaToday()}`,
+    (value) => Array.isArray((value as ReadyRhythm).slots),
+    (signal) => readRhythm(period, team, signal, day),
+  );
+  if (read.value) return { status: "ready", ...read.value, read };
+  return { status: read.failed && !read.busy ? "error" : "loading" };
 }
 
 /** The busiest slot's words, or null with no calls. */
@@ -1045,6 +1032,9 @@ export function DayRhythm({
               : "No calls yet"}
         </strong>
         <RhythmBars rhythm={rhythm} />
+        {rhythm.status === "ready" && rhythm.read ? (
+          <PartBefore read={rhythm.read} />
+        ) : null}
         {rhythm.status === "ready" && rhythm.partial ? (
           <p className={styles.meta}>
             Only the day&apos;s latest calls are counted here.

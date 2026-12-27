@@ -1126,7 +1126,7 @@ async def _lead(desk: LeadDesk, lead_id: UUID) -> Lead:
     lead = await desk.db.get(Lead, lead_id)
     if lead is None or lead.tenant_id != desk.tenant_id:
         raise DeskError(404, "That lead isn't here.")
-    if not (desk.viewer.can_manage or lead.owner_person_id == desk.viewer.person_id):
+    if not desk.works(lead):
         raise DeskError(403, "Only the lead's owner or a manager can see their WhatsApp.")
     return lead
 

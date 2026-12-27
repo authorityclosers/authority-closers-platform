@@ -5,16 +5,8 @@
  * screens already exist; Settings gathers them (owner, 20 Oct), each in its own
  * section, and adds what had no home (notifications, apps and devices).
  */
-import Link from "next/link";
 import { EmailSettingsPanel } from "../email/email-settings";
-import type { ReactNode } from "react";
-import {
-  Download,
-  Monitor,
-  Palette,
-  RefreshCw,
-  Smartphone,
-} from "lucide-react";
+import { Monitor, Palette, RefreshCw, Smartphone } from "lucide-react";
 
 import {
   AccountSettings,
@@ -35,7 +27,7 @@ import { OrganisationSources } from "../organisation/setup/sources";
 import { OrganisationStages } from "../organisation/setup/stages";
 import { PulsePanel } from "../organisation/pulse/pulse-panel";
 import { BILLING_WITH_OWNER, useApkLinksAllowed } from "../purchase-policy";
-import { Panel } from "../ui/kit";
+import { WhatItUses } from "../ai-memory/what-it-uses";
 import { TrainingHub } from "../ai-training/training-hub";
 import { TrainingScreen } from "../ai-training/training-screens";
 import { AiAppsSection } from "./ai-apps";
@@ -45,18 +37,16 @@ import { CompanyNumberScreen } from "./company-number";
 import { ConnectedApps } from "./connected-apps";
 import { DevelopersSection } from "./developers";
 import { DuplicatesSection } from "./duplicates/duplicates";
+import { family } from "./family";
 import { NotificationPrefs } from "./notification-prefs";
-import {
-  MicrophoneAccess,
-  MicrophoneCard,
-} from "../organisation/setup/microphone";
-import { useDesk } from "../ui/desk";
+import { MicrophoneAccess } from "../organisation/setup/microphone";
 import {
   PhoneAction,
   PhoneFold,
   PhoneLink,
   PhoneRows,
   RowIcon,
+  RowsOnDesk,
 } from "./phone-rows";
 import { PhoneSetupPanel, VibrationPanel } from "./phone-panel";
 import { PrivacySettings } from "./privacy";
@@ -72,41 +62,6 @@ import type { SettingsSectionId } from "./settings-sections";
 import { useCanHere } from "../workspace-role";
 import styles from "./sections.module.css";
 
-function Note({
-  icon,
-  title,
-  children,
-  href,
-  action,
-}: {
-  icon: ReactNode;
-  title: string;
-  children: ReactNode;
-  href?: string;
-  action?: string;
-}) {
-  return (
-    <div className={styles.note}>
-      <span className={styles.noteIcon} aria-hidden="true">
-        {icon}
-      </span>
-      <span className={styles.noteText}>
-        <strong>{title}</strong>
-        <span>{children}</span>
-      </span>
-      {href && action ? (
-        <Link
-          data-sx-feature="settings_sections_note"
-          href={href}
-          className={styles.noteAction}
-        >
-          {action}
-        </Link>
-      ) : null}
-    </div>
-  );
-}
-
 /**
  * The app on this phone: from Google Play, or the download link; and on a
  * computer, its own window (Apps, /apps). That page offers the app file too,
@@ -116,98 +71,27 @@ function AppPanel() {
   // The Google Play app updates only through Play: no APK link there (Play policy).
   const apkLinks = useApkLinksAllowed();
   const iPhone = useIPhoneApp();
-  const desk = useDesk();
-  if (!desk)
-    return (
-      <PhoneRows name="The app on your phone">
-        {iPhone ? (
-          <PhoneLink
-            icon={Smartphone}
-            tone="leads"
-            title="iPhone app"
-            sub={IPHONE_APP_LINE}
-          />
-        ) : apkLinks ? (
-          <PhoneFold
-            icon={Smartphone}
-            tone="leads"
-            title="Android app"
-            value="Get it"
-            adds
-          >
-            <p className={styles.rowWords}>
-              {PLAY.switching}
-              <UnsentBeforeSwitch />
-            </p>
-            <a
-              data-sx-feature="settings_sections_download"
-              className={styles.download}
-              href={PLAY.url}
-              rel="noopener"
-            >
-              {PLAY.get}
-            </a>
-            <a
-              data-sx-feature="settings_sections_file"
-              className={styles.fileLink}
-              href={ANDROID_APK_URL}
-              rel="noopener"
-            >
-              {PLAY.file}
-            </a>
-          </PhoneFold>
-        ) : (
-          <PhoneLink
-            icon={Smartphone}
-            tone="leads"
-            title="Android app"
-            value="From Google Play"
-          />
-        )}
-        {apkLinks && !iPhone ? (
-          <PhoneLink
-            feature="settings_apps_open"
-            icon={Monitor}
-            tone="calls"
-            title="On your computer"
-            value="Install"
-            href="/apps"
-          />
-        ) : null}
-        <PhoneAction
-          feature="settings_sections_refresh_app_data"
-          icon={RefreshCw}
-          tone="me"
-          title="Refresh app data"
-          sub="If a screen hangs. You stay signed in."
-          onTap={() => void refreshAppData()}
-        />
-      </PhoneRows>
-    );
   return (
-    <Panel title="Sales XRay on your devices">
-      {apkLinks && !iPhone ? (
-        <Note
-          icon={<Monitor size={18} />}
-          title="This computer"
-          href="/apps"
-          action="Install"
-        >
-          Its own window and icon, always the newest version.
-        </Note>
-      ) : null}
+    <PhoneRows name="The app on your phone">
       {iPhone ? (
-        <Note icon={<Smartphone size={18} />} title="iPhone app">
-          {IPHONE_APP_LINE}
-        </Note>
+        <PhoneLink
+          icon={Smartphone}
+          tone="leads"
+          title="iPhone app"
+          sub={IPHONE_APP_LINE}
+        />
       ) : apkLinks ? (
-        <>
-          <Note icon={<Download size={18} />} title="Android app">
-            Calls, leads and alerts on your phone. {PLAY.switching}
+        <PhoneFold
+          icon={Smartphone}
+          tone="leads"
+          title="Android app"
+          value="Get it"
+          adds
+        >
+          <p className={styles.rowWords}>
+            {PLAY.switching}
             <UnsentBeforeSwitch />
-          </Note>
-          {/* Google Play first (24 Oct 2026); the file stays for people
-              without a Play invite. */}
+          </p>
           <a
             data-sx-feature="settings_sections_download"
             className={styles.download}
@@ -224,27 +108,34 @@ function AppPanel() {
           >
             {PLAY.file}
           </a>
-        </>
+        </PhoneFold>
       ) : (
-        <Note icon={<Smartphone size={18} />} title="Android app">
-          You&apos;re using Sales XRay from Google Play. Updates come from
-          Google Play.
-        </Note>
+        <PhoneLink
+          icon={Smartphone}
+          tone="leads"
+          title="Android app"
+          value="From Google Play"
+        />
       )}
-      {/* Orchestrator, 24 Oct 2026: never reinstall to recover. */}
-      <Note icon={<RefreshCw size={18} />} title="Refresh app data">
-        If a screen hangs, this starts Sales XRay afresh. You stay signed in,
-        and changes not sent yet are kept.
-      </Note>
-      <button
-        data-sx-feature="settings_sections_refresh_app_data"
-        type="button"
-        className={styles.textButton}
-        onClick={() => void refreshAppData()}
-      >
-        Refresh app data
-      </button>
-    </Panel>
+      {apkLinks && !iPhone ? (
+        <PhoneLink
+          feature="settings_apps_open"
+          icon={Monitor}
+          tone="calls"
+          title="On your computer"
+          value="Install"
+          href="/apps"
+        />
+      ) : null}
+      <PhoneAction
+        feature="settings_sections_refresh_app_data"
+        icon={RefreshCw}
+        tone="me"
+        title="Refresh app data"
+        sub="If a screen hangs. You stay signed in."
+        onTap={() => void refreshAppData()}
+      />
+    </PhoneRows>
   );
 }
 
@@ -257,9 +148,8 @@ function AppPanel() {
 function PhoneAndAlerts() {
   return (
     <div className={styles.stack}>
-      <AlertsCard />
       {/* What reaches this phone and when (competitor teardown 26). */}
-      <NotificationPrefs />
+      <NotificationPrefs first={<AlertsCard />} />
       <VibrationPanel />
       <PrivacySettings />
       <p className={styles.hint} data-explain="">
@@ -276,33 +166,18 @@ function PhoneAndAlerts() {
  * same Appearance and Notifications as Phone & alerts).
  */
 function AppsAndDevices() {
-  const desk = useDesk();
-  if (!desk)
-    return (
-      <div className={styles.stack}>
-        <AppPanel />
-        <PhoneSetupPanel />
-        <PhoneRows name="This device">
-          <li className={styles.lookRow}>
-            <RowIcon icon={Palette} tone="me" />
-            <span id="device-look">Look</span>
-            <ThemePills labelledBy="device-look" />
-          </li>
-          <MicrophoneAccess row />
-        </PhoneRows>
-      </div>
-    );
   return (
     <div className={styles.stack}>
       <AppPanel />
       <PhoneSetupPanel />
-      <Panel title="Look on this device">
-        <div className={styles.look}>
-          <span id="device-look">Light or dark, on this device only.</span>
+      <PhoneRows name="This device">
+        <li className={styles.lookRow}>
+          <RowIcon icon={Palette} tone="me" />
+          <span id="device-look">Look</span>
           <ThemePills labelledBy="device-look" />
-        </div>
-      </Panel>
-      <MicrophoneCard />
+        </li>
+        <MicrophoneAccess row />
+      </PhoneRows>
     </div>
   );
 }
@@ -323,12 +198,7 @@ function PlanSection({ billing }: { billing?: SettingsBillingProps }) {
   return <AccountSettings only={["billing"]} billing={billing} />;
 }
 
-export function SettingsSectionView({
-  id,
-  billing,
-  screen,
-  headless = false,
-}: {
+type SectionProps = {
   id: SettingsSectionId;
   /** A screen inside the section, by its slug (settings-subscreens.ts). */
   screen?: string;
@@ -336,7 +206,49 @@ export function SettingsSectionView({
   headless?: boolean;
   /** Plan & usage's billing from elsewhere (review pages); else it reads its own. */
   billing?: SettingsBillingProps;
-}) {
+};
+
+/** Sections with a look of their own: the profile's banner, the team, the road,
+ *  the places leads come from and teaching the AI. */
+const OWN_LOOK: ReadonlySet<SettingsSectionId> = new Set([
+  "profile",
+  "team",
+  "stages",
+  "sources",
+  "ai-replies",
+]);
+
+/** Sections made of rows alone: the same rows on a phone and on a computer. */
+const ROWS: ReadonlySet<SettingsSectionId> = new Set([
+  "selling",
+  "ai-apps",
+  "analysis-time",
+  "privacy",
+  "sounds",
+  "team-sounds",
+  "call-ai",
+  "devices",
+  "notifications",
+]);
+
+/** One Settings page. The others wear one family's plates (family.module.css). */
+export function SettingsSectionView(props: SectionProps) {
+  if (OWN_LOOK.has(props.id)) return <Section {...props} />;
+  const rows = ROWS.has(props.id);
+  return (
+    <div className={family.look} data-rows={rows ? "" : undefined}>
+      {rows ? (
+        <RowsOnDesk>
+          <Section {...props} />
+        </RowsOnDesk>
+      ) : (
+        <Section {...props} />
+      )}
+    </div>
+  );
+}
+
+function Section({ id, billing, screen, headless = false }: SectionProps) {
   switch (id) {
     case "email":
       return <EmailSettingsPanel />;
@@ -407,6 +319,7 @@ export function SettingsSectionView({
       return screen ? <AppScreen slug={screen} /> : <ConnectedApps />;
     case "ai-replies":
       if (!screen) return <TrainingHub />;
+      if (screen === "uses") return <WhatItUses />;
       // Every field as it always was, for whoever wants to read them all.
       if (screen === "details")
         return (

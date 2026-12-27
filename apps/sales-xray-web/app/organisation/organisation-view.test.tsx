@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import type { SalesXrayWorkspace } from "../sales-xray-workspaces";
 import { resetInvitesForTests } from "../shell/invites-store";
+import { setKeptStoreForTests } from "../shell/kept-data";
 import { CREATE_ORGANISATION_EVENT } from "../shell/shell-store";
 import { WorkspaceAccessContext } from "../workspace-access";
 import type { OrgMember } from "./organisation-api";
@@ -50,6 +51,7 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status });
 beforeEach(() => {
   resetInvitesForTests();
+  setKeptStoreForTests(null);
   window.history.replaceState(null, "", "/organisation");
   notices.notify.mockClear();
   host = document.createElement("div");

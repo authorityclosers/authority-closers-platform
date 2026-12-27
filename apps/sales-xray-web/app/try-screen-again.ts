@@ -8,7 +8,7 @@ export const TRY_AGAIN_MS = 60_000;
 let triedAt = -Infinity;
 
 /** A release replaced the files this screen was still to load. */
-const filesReplaced = (error: unknown) =>
+export const filesReplaced = (error: unknown) =>
   error instanceof Error &&
   (error.name === "ChunkLoadError" ||
     /load(ing)? (css )?chunk|dynamically imported module|importing a module script/i.test(

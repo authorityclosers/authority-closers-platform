@@ -160,6 +160,8 @@ export function inr(value: number): string {
   const short = (amount: number, unit: string) =>
     `₹${Number(amount.toFixed(amount >= 100 ? 0 : 1))} ${unit}`;
   if (value >= 10_000_000) return short(value / 10_000_000, "Cr");
+  // 99.96 L would say "₹100 L".
+  if (value >= 9_995_000) return "₹1 Cr";
   if (value >= 100_000) return short(value / 100_000, "L");
   return `₹${WHOLE.format(value)}`;
 }

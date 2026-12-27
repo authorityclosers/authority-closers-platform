@@ -5,15 +5,6 @@
   gap: 12px;
 }
 
-.card {
-  display: grid;
-  gap: 4px;
-  padding: 16px;
-  border: 1px solid var(--sx-line);
-  border-radius: var(--sx-radius-lg);
-  background: var(--sx-surface);
-}
-
 .left {
   margin: 0;
   color: var(--sx-ink);
@@ -30,10 +21,6 @@
   margin: 0;
   color: var(--sx-muted);
   font: var(--sx-text-meta);
-}
-
-.link {
-  color: var(--sx-primary-ink);
 }
 
 .people {

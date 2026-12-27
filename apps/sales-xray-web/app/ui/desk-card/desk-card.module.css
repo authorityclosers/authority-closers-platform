@@ -1,0 +1,300 @@
+/* The big card beside a computer's list (desk-card.tsx). One glass plate with
+   the page's one light in its corner; nothing in it has a box of its own. */
+.card {
+  --card-plate:
+    radial-gradient(
+      110% 80% at 100% 112%,
+      color-mix(in oklab, var(--sx-tone-good) 26%, transparent),
+      transparent 64%
+    ),
+    var(--sx-tile-fill);
+  --card-depth:
+    inset 0 0 0 1px color-mix(in oklab, var(--sx-tone-good) 26%, transparent),
+    var(--sx-tile-depth);
+
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 32px;
+  box-sizing: border-box;
+  container-type: inline-size;
+  min-width: 0;
+  /* Down to the window's end where a pane says where it starts (WorkSplit). */
+  min-height: min(600px, calc(100dvh - var(--pane-top, 216px) - 40px));
+  padding: clamp(22px, 2.4vw, 36px);
+  border-radius: 32px;
+  background: var(--card-plate);
+  box-shadow: var(--card-depth);
+  color: var(--sx-ink);
+  animation: desk-card-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+:global(:root[data-theme="dark"]) .card {
+  --card-plate:
+    radial-gradient(
+      120% 86% at 100% 114%,
+      color-mix(in oklab, var(--sx-tone-good) 46%, transparent),
+      transparent 66%
+    ),
+    radial-gradient(
+      80% 60% at 0 0,
+      color-mix(in oklab, var(--sx-tone-good) 13%, transparent),
+      transparent
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in oklab, white 8%, var(--lx-sunken)),
+      color-mix(in oklab, white 3%, var(--lx-sunken))
+    );
+  --card-depth:
+    inset 0 0 0 1px color-mix(in oklab, var(--sx-tone-good) 34%, transparent),
+    inset 0 1px 0 color-mix(in oklab, white 26%, transparent),
+    0 30px 60px -36px black;
+}
+
+.top,
+.foot {
+  display: grid;
+  min-width: 0;
+}
+
+.top {
+  gap: 12px;
+}
+
+.foot {
+  gap: 20px;
+}
+
+/* As big as its longest word lets it be: no word breaks, none is cut. */
+.name {
+  --size: min(
+    clamp(2.25rem, 1.3rem + 1.7vw, 3.5rem),
+    calc(168cqi / var(--letters, 8))
+  );
+
+  margin: 0;
+  font-size: calc(var(--size) * 1);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+
+.name[data-long] {
+  --size: min(
+    clamp(1.75rem, 1.2rem + 1.2vw, 2.75rem),
+    calc(168cqi / var(--letters, 8))
+  );
+}
+
+/* The slab above a table: name, what happened, the button, in one low row. */
+.card[data-wide] {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 4fr) auto;
+  align-items: center;
+  gap: 28px;
+  min-height: 116px;
+  margin-bottom: 16px;
+  padding: 18px 24px 18px 28px;
+  border-radius: 28px;
+}
+
+.card[data-wide] .top {
+  gap: 6px;
+}
+
+/* The longest word fits its own column (5 of 9 parts beside the button). */
+.card[data-wide] .name {
+  --size: min(
+    clamp(1.75rem, 1.2rem + 1.3vw, 2.75rem),
+    calc((100cqi - 21rem) * 0.9 / var(--letters, 8))
+  );
+
+  overflow-wrap: anywhere;
+}
+
+.card[data-wide] .name[data-long] {
+  --size: min(1.5rem, calc((100cqi - 21rem) * 0.9 / var(--letters, 8)));
+}
+
+.card[data-wide] .foot {
+  display: contents;
+}
+
+.card[data-wide] .main {
+  flex: none;
+  min-width: 168px;
+}
+
+/* A button, not a bar across the whole desk. */
+.card:not([data-wide]) .main {
+  max-width: 420px;
+}
+
+.wait {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 4fr) 168px;
+  align-items: center;
+  gap: 28px;
+  box-sizing: border-box;
+  min-height: 116px;
+  margin-bottom: 16px;
+  padding: 18px 24px 18px 28px;
+  border-radius: 28px;
+  background: var(--sx-tile-fill);
+}
+
+.wait > i {
+  width: 62%;
+  height: 34px;
+  border-radius: 12px;
+  background: var(--sx-fill-soft);
+}
+
+.wait > i:last-child {
+  width: 100%;
+  height: 56px;
+  border-radius: var(--sx-radius-pill);
+}
+
+.about {
+  margin: 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-md);
+  font-weight: 550;
+  line-height: var(--sx-leading-24);
+  overflow-wrap: anywhere;
+}
+
+.said {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--sx-text-xl);
+  font-weight: 700;
+  line-height: var(--sx-leading-28);
+  letter-spacing: -0.02em;
+}
+
+/* In the tall card what happened is the headline: it fills the card's height
+   with words read across the desk. */
+.card:not([data-wide]) .said {
+  --size: clamp(1.75rem, 6.6cqi, 3.5rem);
+
+  gap: 8px;
+  font-size: calc(var(--size) * 1);
+  font-weight: 750;
+  /* The letters' own: Hindi and Marathi signs stand over and under the line. */
+  line-height: normal;
+  letter-spacing: -0.04em;
+}
+
+.card:not([data-wide]) .said[data-long] {
+  --size: clamp(1.5rem, 4.4cqi, 2.25rem);
+}
+
+.said > span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow-wrap: anywhere;
+}
+
+.said > strong {
+  color: var(--sx-tone-action);
+  font-weight: 750;
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-md);
+  font-weight: 600;
+  line-height: var(--sx-leading-24);
+}
+
+.acts {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 56px;
+  padding: 8px 22px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-gloss);
+  box-shadow: var(--sx-gloss-depth);
+  color: var(--sx-gloss-ink);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 750;
+  line-height: var(--sx-leading-24);
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    filter 180ms ease-out,
+    transform 140ms ease-out;
+}
+
+.main:hover {
+  filter: brightness(1.08);
+}
+
+.main:active,
+.mark:active {
+  transform: scale(0.98);
+}
+
+.mark {
+  display: grid;
+  flex: none;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--sx-ink);
+  cursor: pointer;
+}
+
+.main:focus-visible,
+.mark:focus-visible {
+  outline: 2px solid transparent;
+  box-shadow: var(--sx-focus-ring);
+}
+
+@keyframes desk-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    animation: none;
+  }
+
+  .main,
+  .mark {
+    transition: none;
+  }
+}

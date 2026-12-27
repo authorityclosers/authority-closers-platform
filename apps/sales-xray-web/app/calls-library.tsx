@@ -56,6 +56,7 @@ import {
   cachedCallsPage,
   readCallsList,
   rememberCallsPage,
+  identityOf,
 } from "./calls-cache";
 import { useServerSeedAllowed } from "./initial-session";
 import type { ServerRead } from "./server-reads";
@@ -342,11 +343,7 @@ export function CallsLibrary({
   const identityKey =
     access?.authenticated === true
       ? access.context
-        ? JSON.stringify([
-            access.context.personId,
-            access.context.sessionId,
-            access.context.tenantId,
-          ])
+        ? identityOf(access.context)!
         : "authenticated-context-pending"
       : `authentication:${String(access?.authenticated ?? "unknown")}`;
   // The server read the list for one identity (person, session, workspace)

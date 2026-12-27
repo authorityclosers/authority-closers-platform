@@ -1,15 +1,18 @@
 /**
  * The month as stairs, in numbers: one step a day, how high each stands, what
- * it is made of, and where it falls on the screen. The flat drawing
- * (hero-month.tsx) and the 3D (hero-month-scene.ts) both stand on this, so one
- * can take the other's place without anything moving.
+ * it is made of, and where it falls on the screen. A month with few sales has
+ * one step for each of them, so three sales are three real steps and not an
+ * empty mountain. The flat drawing (hero-stairs.tsx) and the 3D
+ * (hero-stairs-scene.ts) both stand on this, so one can take the other's place
+ * without anything moving. The week and the first steps are such stairs too.
  */
 import type { HeroData, HeroMonth } from "./hero-types";
+import type { HeroSale } from "./hero-now";
 import type { Money } from "./money-math";
 
 /** won: money that came. coming, slipping: what can carry the day up to its
  *  line. open: nobody can yet. */
-export type StepKind = "won" | "coming" | "slipping" | "open";
+export type StepKind = "won" | "coming" | "slipping" | "open" | "rest";
 
 export type Step = {
   /** The day of the month. */
@@ -27,7 +30,21 @@ export type Stairs = {
   firstComing: number | null;
   firstSlipping: number | null;
   reached: boolean;
+  /** A few wide ones across the whole picture, not a day each: how far one is
+   *  from the next, and how much of that it fills. */
+  pitch?: number;
+  fill?: number;
+  /** They stand on a floor at this height, so nothing is no height at all;
+   *  without one they rise out of the dark. */
+  floor?: number;
+  /** How far back they go, where not as far as a step of the month. */
+  depth?: number;
 };
+
+/** So many steps' room is across a phone. */
+const ACROSS = 13.4;
+/** One step is never wider than a third of it. */
+export const pitchOf = (steps: number) => ACROSS / Math.max(3, steps);
 
 export function stairsOf(month: HeroMonth, money: Money | null): Stairs | null {
   const { won, target, days, today } = month;
@@ -116,6 +133,56 @@ export function stairsOf(month: HeroMonth, money: Money | null): Stairs | null {
   };
 }
 
+/** The month's few sales, a step each: as high as all the money so far. After
+ *  them the next one or two in glass: bright where somebody is near to buying,
+ *  clear where nobody is yet. Null where the days say it better. */
+export function saleStairs(
+  sales: readonly HeroSale[],
+  month: HeroMonth,
+  money: Money | null,
+): Stairs | null {
+  const sum = sales.reduce((all, { amount }) => all + amount, 0);
+  // Sales that are not all of what is shown would be another month.
+  if (!sales.length || sum !== month.won) return null;
+  const usual = sum / sales.length;
+  const reached = month.target !== null && month.won >= month.target;
+  const next = reached
+    ? 0
+    : Math.min(month.salesToGo || 9, Math.max(1, 3 - sales.length));
+  const near = Math.min(next, money?.coming.leads ?? 0);
+  // A very small sale is still a step one can see; its amount is written on it.
+  let at = 0;
+  const steps: Step[] = sales.map(({ amount }, index) => ({
+    day: index + 1,
+    parts: [{ kind: "won", to: (at += Math.max(amount, usual * 0.35)) }],
+  }));
+  for (let index = 0; index < next; index += 1)
+    steps.push({
+      day: sales.length + index + 1,
+      parts: [
+        { kind: index < near ? "rest" : "open", to: (at += usual * 0.8) },
+      ],
+    });
+  return {
+    steps,
+    top: at,
+    past: sales.length,
+    firstComing: near ? sales.length : null,
+    firstSlipping: null,
+    reached,
+    pitch: pitchOf(steps.length),
+  };
+}
+
+/** The month as it is drawn: by its few sales, else by its days. */
+export function monthStairs(data: HeroData): Stairs | null {
+  const { month, money, company } = data;
+  if (!month) return null;
+  return (
+    saleStairs(company?.sales ?? [], month, money) ?? stairsOf(month, money)
+  );
+}
+
 /** Whether the month has anything to say. */
 export const monthSays = (data: HeroData): boolean =>
   data.month !== null &&
@@ -189,9 +256,15 @@ export function viewOf(
   wide: boolean,
   /** The days behind us. */
   past = steps,
+  /** A few wide steps: as far apart as this, on a phone. */
+  few?: number,
 ): View {
   const seen = steps - Math.max(0, past - BEFORE_TODAY);
-  const pitch = wide ? 1 : Math.min(1, ON_PHONE / seen);
+  const pitch = few
+    ? few * (wide ? 1.42 : 1)
+    : wide
+      ? 1
+      : Math.min(1, ON_PHONE / seen);
   const edgeAt = steps - 1 + (STEP_WIDE * pitch) / 2;
   const meant = wide ? 1360 / 552 : 390 / 376;
   const aspect = width / height;
@@ -243,7 +316,55 @@ export function viewOf(
 
 /** How high an amount stands. */
 export const heightOf = (value: number, stairs: Stairs, view: View) =>
-  (Math.max(0, value) / stairs.top) * view.up;
+  (stairs.floor ?? 0) +
+  (Math.max(0, value) / stairs.top) * (view.up - (stairs.floor ?? 0));
+
+/** The view of these stairs, whatever they show. */
+export const viewFor = (
+  stairs: Stairs,
+  width: number,
+  height: number,
+  wide: boolean,
+): View => {
+  const { steps, past, pitch, depth } = stairs;
+  const view = viewOf(steps.length, width, height, wide, past, pitch);
+  return depth ? { ...view, depth } : view;
+};
+
+/** Half a step's width. */
+const halfOf = (stairs: Stairs, view: View) =>
+  ((stairs.fill ?? STEP_WIDE) * view.pitch) / 2;
+
+export type StepPlace = {
+  /** Its front, from the left, and the front's upper edge. */
+  left: number;
+  right: number;
+  top: number;
+  /** The far edge of its tread: words over it stand clear of it. */
+  over: number;
+};
+
+/** Where each step's front is, for the words on it. */
+export function stepPlaces(
+  stairs: Stairs,
+  view: View,
+  width: number,
+  height: number,
+): StepPlace[] {
+  const half = halfOf(stairs, view);
+  const z = view.depth / 2;
+  return stairs.steps.map((step, index) => {
+    const at = stepAt(index, stairs.steps.length, view);
+    const top = heightOf(step.parts.at(-1)?.to ?? 0, stairs, view) + 0.12;
+    const left = onScreen(view, width, height, [at - half, top, z]);
+    return {
+      left: left.x,
+      right: onScreen(view, width, height, [at + half, top, z]).x,
+      top: left.y,
+      over: onScreen(view, width, height, [at, top, -z]).y,
+    };
+  });
+}
 
 export type Places = {
   /** Where the first step of each kind begins, from the left. */
@@ -295,7 +416,7 @@ export function facesOf(
   width: number,
   height: number,
 ): Face[] {
-  const half = (STEP_WIDE * view.pitch) / 2;
+  const half = halfOf(stairs, view);
   const z = view.depth / 2;
   const count = stairs.steps.length;
   const order = stairs.steps
@@ -311,7 +432,7 @@ export function facesOf(
       })
       .join(" ");
   return order.flatMap(({ step, index, at }) => {
-    let from = GROUND;
+    let from = stairs.floor ?? GROUND;
     return step.parts.flatMap(({ kind, to }, part) => {
       const top = heightOf(to, stairs, view) + 0.12;
       const low = from;

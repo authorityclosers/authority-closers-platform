@@ -281,6 +281,9 @@ export type LeadEvent = {
   amount?: number | null;
   /** A price that came up, with an after-call answer or corrected later. */
   price?: PriceSaid | null;
+  /** Money still to pay (leads/money): added, changed, paid, undone, promised,
+   *  removed or back; whole rupees, and the day it is due or promised. */
+  money?: { did: string; amount: number | null; day: string | null } | null;
   /** A meeting's history: scheduled, rescheduled, done, missed, cancelled. */
   meeting_action?: string | null;
   starts_at?: string | null;

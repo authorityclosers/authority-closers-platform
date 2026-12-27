@@ -3,7 +3,8 @@
  * and a reply to any question sent: with &founder=1 (and always from Founders
  * Brain's "Try it") the founder's own answer with Dipak's tip, else a sample
  * of guidance. &chat=none shows a person's first visit; &card=quiz (or any
- * other card) answers every question with that card.
+ * other card) answers every question with that card. &talk=1 opens a practice
+ * talk with a made-up buyer, long enough for a score.
  */
 import { sampleBrain } from "./sample-brain";
 import { sampleCards } from "./sample-cards";
@@ -34,8 +35,42 @@ const LIST: readonly (readonly [string, number])[] = [
 
 let threads: Thread[] | null = null;
 
+const TALK: readonly (readonly [string, string])[] = [
+  [
+    "Practise with me. Be a buyer who likes it but finds the price too high. You start.",
+    "This is too costly for us.",
+  ],
+  ["Compared with what?", "Another company quoted half of it."],
+  ["What did they include for that?", "Only the setup, I think."],
+  ["Who trains your people after that?", "Hmm. We would do it ourselves."],
+  ["Shall I show you what that takes in a week?", "Fine, but keep it short."],
+];
+
+function talk(): Thread {
+  return {
+    id: "00000000-0000-4000-9000-0000000000f1",
+    title: "Practice with a buyer",
+    created_at: ago(0.2),
+    updated_at: ago(0.1),
+    messages: TALK.flatMap(([mine, theirs], at) => [
+      { id: `m${at}`, role: "user", text: mine },
+      {
+        id: `t${at}`,
+        role: "assistant",
+        source: "ai",
+        practice: true,
+        label: "Practice buyer",
+        text: theirs,
+        language: "en",
+      },
+    ]),
+  };
+}
+
 function begin(): Thread[] {
-  return LIST.map(([title, hours], at) => ({
+  const practice =
+    new URLSearchParams(window.location.search).get("talk") === "1";
+  const list: Thread[] = LIST.map(([title, hours], at) => ({
     id: `00000000-0000-4000-9000-00000000000${at}`,
     title,
     created_at: ago(hours),
@@ -53,6 +88,7 @@ function begin(): Thread[] {
       },
     ],
   }));
+  return practice ? [talk(), ...list] : list;
 }
 
 let made = 0;

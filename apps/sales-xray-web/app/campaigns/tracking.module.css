@@ -1,0 +1,302 @@
+/* Is tracking working? (tracking-page.tsx, tracking-sheets.tsx). */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  min-width: 0;
+  padding-top: 16px;
+}
+
+.answer {
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-2xl);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: var(--sx-leading-36);
+  text-wrap: balance;
+}
+
+.answer[data-tone="good"] {
+  color: var(--lx-home-emerald);
+}
+
+.answer[data-tone="fault"] {
+  color: var(--lx-home-orange);
+}
+
+.rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rows > li {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-content: start;
+  gap: 4px 12px;
+  min-width: 0;
+  padding: 14px;
+  border: var(--sx-tile-edge);
+  border-radius: 24px;
+  background: var(--sx-tile-fill);
+  box-shadow: var(--sx-tile-depth);
+}
+
+.rows > li[data-state="fault"] {
+  background: linear-gradient(
+    160deg,
+    var(--lx-home-orange-soft),
+    color-mix(in oklab, var(--lx-home-orange-soft) 45%, var(--sx-elevated))
+  );
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  background: color-mix(in oklab, var(--sx-ink) 7%, var(--sx-elevated));
+  color: var(--sx-ink-2);
+}
+
+li[data-state="working"] .icon {
+  background: var(--lx-home-emerald-soft);
+  color: var(--lx-home-emerald);
+}
+
+li[data-state="fault"] .icon {
+  background: color-mix(
+    in oklab,
+    var(--lx-home-orange) 16%,
+    var(--sx-elevated)
+  );
+  color: var(--lx-home-orange);
+}
+
+.words {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.words h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  line-height: var(--sx-leading-24);
+}
+
+.words h3 svg {
+  flex: none;
+  color: var(--lx-home-emerald);
+}
+
+li[data-state="fault"] .words h3 svg {
+  color: var(--lx-home-orange);
+}
+
+.words p {
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 500;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.words .fault {
+  color: var(--sx-ink-2);
+}
+
+.words small {
+  margin-top: 2px;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  font-weight: 550;
+  line-height: var(--sx-leading-16);
+}
+
+.acts {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  /* A line of words keeps its room to tap; the card doesn't show it. */
+  margin-block-end: -6px;
+}
+
+li[data-state="fault"] .acts,
+li[data-state="off"] .acts {
+  margin-top: 8px;
+}
+
+.repair,
+.test {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 22px;
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.repair {
+  padding: 0 18px;
+  background: var(--sx-gloss);
+  box-shadow: var(--sx-gloss-depth);
+  color: var(--sx-gloss-ink);
+}
+
+/* Quiet beside a repair, and one line under a row that works. */
+.test {
+  background: none;
+  color: var(--sx-primary-ink);
+}
+
+.repair:disabled,
+.test:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.waiting {
+  grid-column: 2;
+  margin: 4px 0 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  font-weight: 550;
+  line-height: var(--sx-leading-16);
+}
+
+.fine {
+  margin: 0 4px;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  font-weight: 500;
+  line-height: var(--sx-leading-16);
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+}
+
+.field input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 16px;
+  border: 1px solid var(--sx-line);
+  border-radius: 18px;
+  background: var(--sx-elevated);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: max(16px, var(--sx-text-md));
+  font-weight: 600;
+  line-height: var(--sx-leading-24);
+  font-variant-numeric: tabular-nums;
+}
+
+.field input:focus-visible {
+  outline: 2px solid var(--sx-primary-ink);
+  outline-offset: 1px;
+}
+
+.outside {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 6px;
+  min-height: 44px;
+  color: var(--sx-primary-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-24);
+  text-decoration: none;
+}
+
+.off {
+  justify-self: start;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--lx-home-orange);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+  cursor: pointer;
+}
+
+@media (min-width: 900px) {
+  .page {
+    gap: 24px;
+    max-width: 1120px;
+  }
+
+  .answer {
+    font-size: var(--sx-text-3xl);
+  }
+
+  .rows {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .rows > li {
+    grid-template-rows: auto minmax(0, 1fr);
+    padding: 18px;
+  }
+
+  .rows > li:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+  }
+
+  .acts {
+    align-self: end;
+  }
+
+  /* The card on a line of its own: its button at the far end, not under the words. */
+  .rows > li:last-child:nth-child(odd) .acts {
+    grid-column: 3;
+    grid-row: 1;
+    align-self: center;
+    margin-block: 0;
+  }
+}

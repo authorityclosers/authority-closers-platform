@@ -37,6 +37,7 @@
  */
 
 import type { LeadRow } from "../../leads/leads-client";
+import { aiMemoryAnswer } from "../_fixtures/ai-memory";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 
 import { rememberCall } from "../../leads/leads-client";
@@ -1344,7 +1345,16 @@ function install() {
         JSON.stringify(sharePlan(JSON.parse(String(init?.body)))),
         { status: 200, headers: { "content-type": "application/json" } },
       );
-    const body = path.startsWith("/v1/") ? answers(Date.now(), path) : null;
+    // `&memory=1`: what the AI knows about each lead.
+    const known = asked("memory")
+      ? aiMemoryAnswer(
+          init?.method ?? "GET",
+          path.replace("/v1/lead-desk", ""),
+          init?.body ? JSON.parse(String(init.body)) : {},
+        )
+      : null;
+    const body =
+      known ?? (path.startsWith("/v1/") ? answers(Date.now(), path) : null);
     if (body !== null)
       return new Response(JSON.stringify(body), {
         status: 200,

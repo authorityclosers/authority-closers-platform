@@ -732,7 +732,7 @@ it("sends you to choose Pages when Facebook is connected and none is on", async 
     [...host.querySelectorAll("a")]
       .find((link) => link.textContent === "Choose Pages")
       ?.getAttribute("href"),
-  ).toBe("/settings/sources");
+  ).toBe("/settings/sources?from=facebook");
   expect(host.querySelector('[aria-label="Set up lead ads"]')).toBeNull();
 });
 

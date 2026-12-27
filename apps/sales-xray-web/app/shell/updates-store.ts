@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { useWorkspaceAccess } from "../workspace-access";
 import { afterFirstPaint } from "./after-first-paint";
+import { useLastAnswer } from "./last-answer";
 import {
   readUpdates,
   readNotifications,
@@ -168,6 +169,8 @@ function bindUpdatesStore(key: string | null) {
   }
   return shared;
 }
+/** The lines kept last: every reader of the bell sees the same ones. */
+let lastKept: UpdateNotification[] | null = null;
 const FIRST_LOAD_AT_MS = 3_000;
 /** How long until the page is 3 s old (none under test, where the shell reads nothing). */
 const startWait = () =>
@@ -220,6 +223,21 @@ export function useShellUpdates(authenticated = true, enabled = true) {
       window.clearInterval(interval);
     };
   }, [key, enabled]);
+  // The bell opens with the lines it had last; how many are new is only said
+  // once they are read.
+  const { last, keep } = useLastAnswer<UpdateNotification[]>(
+    key === null ? null : "updates:lines",
+    (value) =>
+      Array.isArray(value) &&
+      value.every((line: UpdateNotification) => typeof line.id === "string"),
+  );
+  const { notifications, notifications_status: read } = state;
+  useEffect(() => {
+    if (read === "ready" && notifications !== lastKept) {
+      lastKept = notifications;
+      keep(notifications);
+    }
+  }, [read, notifications, keep]);
   const actions = useMemo(
     () => ({
       /** Reads both lists again, now. */
@@ -238,6 +256,9 @@ export function useShellUpdates(authenticated = true, enabled = true) {
   );
   return {
     ...state,
+    ...(read === "loading" && last
+      ? { notifications: last, notifications_status: "ready" as const }
+      : {}),
     ...actions,
   };
 }

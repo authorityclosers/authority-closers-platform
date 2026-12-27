@@ -32,6 +32,7 @@ vi.mock("../sales-xray-workspaces", () => ({
 
 import { WorkspaceAccessContext } from "../workspace-access";
 import { AiAppsSection } from "./ai-apps";
+import { RowsOnDesk } from "./phone-rows";
 import {
   accessWords,
   dayWords,
@@ -126,37 +127,61 @@ afterEach(async () => {
 
 const settle = () =>
   act(async () => new Promise((done) => setTimeout(done, 0)));
+/** A row to open, by its name. */
+const rowOf = (name: string) =>
+  [...host.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")].find(
+    // An app's letter stands before its name.
+    (item) => new RegExp(`^.{0,2}${name}`).test(item.textContent ?? ""),
+  )!;
 const button = (label: string) =>
   [...host.querySelectorAll("button")].filter(
     (item) => item.textContent?.trim() === label,
   );
 
 it("lists the live AI apps with what each may do, and the checked mark", async () => {
-  await act(async () => root.render(<AiAppsSection />));
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <AiAppsSection />
+      </RowsOnDesk>,
+    ),
+  );
   await settle();
   const rows = [
-    ...host.querySelectorAll('ul[aria-label="Connected AI apps"] li'),
+    ...host.querySelectorAll('[aria-label="Connected AI apps"] li'),
   ];
+  expect(rows).toHaveLength(3); // two and the way to add one, none revoked
+  // Who made it, when it was used and where: under its row, by a tap.
+  await act(async () => rows[0]!.querySelector("button")!.click());
+  await act(async () => rows[1]!.querySelector("button")!.click());
   const text = rows.map((item) => item.textContent ?? "");
-  expect(text).toHaveLength(2); // the revoked one is history, not shown
   expect(text[0]).toContain("Pulse");
   expect(text[0]).toContain("Reads calls and leads");
   expect(text[0]).toContain("Not used yet");
   expect(text[0]).toContain("Fictional Homes"); // more than one workspace: named
-  expect(
-    host.querySelector('[aria-label="Checked: made by Estate Autopilots"]'),
-  ).not.toBeNull();
+  expect(text[0]).toContain("Checked: made by Estate Autopilots");
   expect(text[1]).toContain("ChatGPT");
   expect(text[1]).toContain("Reads calls, reports and leads · adds leads");
   expect(text[1]).toContain("Used today");
   expect(text[1]).toContain("Personal");
-  expect(host.querySelectorAll('[aria-label^="Checked"]')).toHaveLength(1);
+  expect(text[1]).not.toContain("Checked");
 });
 
 it("disconnects only after the person confirms", async () => {
-  await act(async () => root.render(<AiAppsSection />));
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <AiAppsSection />
+      </RowsOnDesk>,
+    ),
+  );
   await settle();
-  await act(async () => button("Disconnect")[1].click());
+  await act(async () => rowOf("ChatGPT").click());
+  await act(async () =>
+    host
+      .querySelector<HTMLButtonElement>('[aria-label="Disconnect ChatGPT"]')!
+      .click(),
+  );
   expect(host.querySelector("dialog")?.textContent).toContain(
     "Disconnect ChatGPT?",
   );
@@ -167,8 +192,8 @@ it("disconnects only after the person confirms", async () => {
   expect(calls.filter((call) => call.method === "POST")).toEqual([
     { url: `/v1/me/connected-apps/${HOST}/revoke`, method: "POST" },
   ]);
-  const left = host.querySelectorAll('ul[aria-label="Connected AI apps"] li');
-  expect(left).toHaveLength(1);
+  expect(rowOf("Pulse")).toBeDefined();
+  expect(rowOf("ChatGPT")).toBeUndefined();
   expect(notices.notify).toHaveBeenCalledWith(
     expect.objectContaining({
       tone: "success",
@@ -179,34 +204,48 @@ it("disconnects only after the person confirms", async () => {
 
 it("says how to start when nothing is connected", async () => {
   apps = [];
-  await act(async () => root.render(<AiAppsSection />));
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <AiAppsSection />
+      </RowsOnDesk>,
+    ),
+  );
   await settle();
-  expect(host.textContent).toContain("No AI apps connected");
-  // One row with the one way on (v1.96).
-  expect(host.textContent).toContain(
-    "Ask ChatGPT or Claude about your calls and leads.",
-  );
-  const connect = [...host.querySelectorAll("button")].find(
-    (button) => button.textContent === "Connect an AI app",
-  );
-  expect(connect).toBeDefined();
+  // One row with the one way on, which opens the steps under itself.
+  const connect = rowOf("Connect an AI app");
+  expect(connect.textContent).toContain("ChatGPT, Claude and others");
+  await act(async () => connect.click());
   expect(host.querySelector("#connect-ai-app")).not.toBeNull();
 });
 
 it("keeps the outline and a corner card when the list does not load", async () => {
   fail = true;
-  await act(async () => root.render(<AiAppsSection />));
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <AiAppsSection />
+      </RowsOnDesk>,
+    ),
+  );
   await settle();
   expect(host.querySelector('[aria-busy="true"]')).not.toBeNull();
-  expect(host.textContent).not.toContain("No AI apps connected");
+  expect(host.textContent).not.toContain("Connect an AI app");
   expect(notices.notify).toHaveBeenCalledWith(
     expect.objectContaining({ tone: "error", id: "ai-apps" }),
   );
 });
 
 it("gives the address to copy and the steps for each app", async () => {
-  await act(async () => root.render(<AiAppsSection />));
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <AiAppsSection />
+      </RowsOnDesk>,
+    ),
+  );
   await settle();
+  await act(async () => rowOf("Connect an AI app").click());
   expect(host.querySelector("code")?.textContent).toBe(
     `${window.location.origin}/v1/mcp`,
   );
@@ -284,9 +323,15 @@ it("shows what the plan includes, naming the plan that adds the rest", async () 
       });
     }),
   );
-  await act(async () => root.render(<AiAppsSection />));
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <AiAppsSection />
+      </RowsOnDesk>,
+    ),
+  );
   await settle();
-  expect(host.textContent).toContain("What your plan includes");
+  await act(async () => rowOf("In your plan").click());
   // A tick says "included"; only a locked line has words under it.
   expect(host.textContent).not.toContain("Included");
   expect(host.textContent).toContain("Comes with Organisation");
@@ -346,11 +391,14 @@ it("points a Seller of an organisation to its owner, not to the plans", async ()
           retry: () => {},
         }}
       >
-        <AiAppsSection />
+        <RowsOnDesk>
+          <AiAppsSection />
+        </RowsOnDesk>
       </WorkspaceAccessContext.Provider>,
     ),
   );
   await settle();
+  await act(async () => rowOf("In your plan").click());
   expect(host.textContent).toContain("Comes with Organisation");
   expect(host.textContent).toContain(
     "Ask your workspace owner about the plan.",
@@ -360,7 +408,13 @@ it("points a Seller of an organisation to its owner, not to the plans", async ()
 });
 
 it("leaves the plan out while plans don't apply", async () => {
-  await act(async () => root.render(<AiAppsSection />));
+  await act(async () =>
+    root.render(
+      <RowsOnDesk>
+        <AiAppsSection />
+      </RowsOnDesk>,
+    ),
+  );
   await settle();
-  expect(host.textContent).not.toContain("What your plan includes");
+  expect(rowOf("In your plan")).toBeUndefined();
 });

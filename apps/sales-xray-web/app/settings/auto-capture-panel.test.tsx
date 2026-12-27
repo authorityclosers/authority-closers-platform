@@ -35,6 +35,7 @@ vi.mock("../leads/native-phone", async (original) => ({
 }));
 
 import { AutoAnalysisPanel } from "./auto-analysis-panel";
+import { AutoCapturePanel } from "./auto-capture-panel";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -133,6 +134,15 @@ const open = async (next: AutoAnalysis) => {
   await act(async () => root.render(<AutoAnalysisPanel />));
   await settle();
 };
+/** The whole card about uploads, with its own way to turn them on. */
+const openCard = async (next: AutoAnalysis) => {
+  await act(async () =>
+    root.render(
+      <AutoCapturePanel consentOn={next.can_start} choice={next.state} />,
+    ),
+  );
+  await settle();
+};
 const press = async (button: HTMLElement) => {
   await act(async () => button.click());
   await settle();
@@ -165,10 +175,9 @@ describe.each([
   });
 });
 
-it("on a wide screen says calls wait while something is missing, and that they upload once nothing is", async () => {
-  width(true);
+it("the card says calls wait while something is missing, and that they upload once nothing is", async () => {
   phone.status = { ...phone.status!, callLogMatch: false };
-  await open(view({}));
+  await openCard(view({}));
   expect(host.textContent).toContain("Allow call history");
   expect(host.textContent).toContain(
     "On, but lead calls wait on this phone. The check above says why.",
@@ -177,7 +186,7 @@ it("on a wide screen says calls wait while something is missing, and that they u
   await act(async () => root.unmount());
   root = createRoot(host);
   phone.status = { ...phone.status!, callLogMatch: true };
-  await open(view({}));
+  await openCard(view({}));
   expect(host.textContent).toContain(
     "On: matched lead calls upload in the background",
   );
@@ -206,9 +215,8 @@ it.each([
   ["private", "private", "This phone can't send calls by itself."],
   ["folder", "off", "On, but lead calls wait on this phone."],
 ] as const)(
-  "on a wide screen promises no uploads while the Phone app's recordings are %s, %s",
+  "the card promises no uploads while the Phone app's recordings are %s, %s",
   async (kind, recording, says) => {
-    width(true);
     phone.checklist = {
       checks: {},
       recorder: {
@@ -220,7 +228,7 @@ it.each([
         switchTo: null,
       },
     };
-    await open(view({}));
+    await openCard(view({}));
     expect(host.textContent).toContain(says);
     expect(host.textContent).not.toContain("upload in the background");
   },
@@ -241,9 +249,8 @@ it("agreeing to the new terms leaves uploads on and sends the waiting calls at o
 });
 
 it("after a sign-out, the button the check names is there and turns uploads on", async () => {
-  width(true);
   phone.status = { ...phone.status!, health: "signed_out", healthCalls: 2 };
-  await open(view({}));
+  await openCard(view({}));
   expect(host.textContent).toContain("Turn uploads on below");
   const button = host.querySelector<HTMLElement>(
     '[data-sx-feature="settings_auto_capture_save"]',

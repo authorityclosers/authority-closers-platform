@@ -9,8 +9,11 @@
  */
 
 import { ArrowRight, Pencil, RotateCw, Sparkles } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
+import { GOOGLE_SETUP_HREF } from "../../campaigns/campaigns-href";
 import { everyWhileSeen } from "../../ui/while-seen";
 import { notify } from "../../notice-center";
 import { Button, Skeleton } from "../../ui/kit";
@@ -253,6 +256,7 @@ function ProviderCard({
   onChange: (next: AdsView) => void;
   reload: () => void;
 }) {
+  const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
   const [quality, setQuality] = useState<Quality | null>(null);
@@ -287,8 +291,18 @@ function ProviderCard({
     }
   };
 
+  const destination = provider.destination;
+  // Google asks for more than a place to send to: its account and the statement
+  // about consent are asked together, once, on Campaigns.
+  const inCampaigns = provider.id === "google_ads";
   const connectLink =
-    provider.connectPath && provider.configured && !provider.connected ? (
+    inCampaigns &&
+    provider.configured &&
+    !(provider.connected && destination) ? (
+      <Link className={cardStyles.primary} href={GOOGLE_SETUP_HREF}>
+        {provider.connected ? "Pick your account" : `Connect ${provider.name}`}
+      </Link>
+    ) : provider.connectPath && provider.configured && !provider.connected ? (
       <a
         className={cardStyles.primary}
         href={provider.connectPath}
@@ -298,8 +312,8 @@ function ProviderCard({
       </a>
     ) : null;
 
-  const destination = provider.destination;
-  const showChooser = provider.connected && (choosing || !destination);
+  const showChooser =
+    provider.connected && !inCampaigns && (choosing || !destination);
   return (
     <AppCard
       title={provider.name}
@@ -342,16 +356,18 @@ function ProviderCard({
               checked={provider.on}
               disabled={busy}
               onChange={(on) =>
-                void run(
-                  () =>
-                    saveDestination(provider.id, {
-                      destinationId: destination.id,
-                      destinationName: destination.name,
-                      on,
-                      testCode: provider.testCode,
-                    }),
-                  on ? "Sending didn't start" : "Sending didn't stop",
-                )
+                inCampaigns && on
+                  ? router.push(GOOGLE_SETUP_HREF)
+                  : void run(
+                      () =>
+                        saveDestination(provider.id, {
+                          destinationId: destination.id,
+                          destinationName: destination.name,
+                          on,
+                          testCode: provider.testCode,
+                        }),
+                      on ? "Sending didn't start" : "Sending didn't stop",
+                    )
               }
             />
           ) : null}
@@ -412,7 +428,9 @@ function ProviderCard({
                   "The test code wasn't saved",
                 )
               }
-              onChange={() => setChoosing(true)}
+              onChange={() =>
+                inCampaigns ? router.push(GOOGLE_SETUP_HREF) : setChoosing(true)
+              }
             />
           ) : null}
           <Recent

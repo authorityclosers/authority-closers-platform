@@ -20,6 +20,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -31,6 +32,8 @@ import { displayName } from "../display-name";
 import { editLead, LeadsError, readLead } from "../leads/leads-client";
 import { useLeadLink } from "../leads/use-lead-link";
 import { dismissNotice, notify } from "../notice-center";
+import { keepNewest } from "../shell/kept-data";
+import { useLastAnswer } from "../shell/last-answer";
 import { Slide } from "../ui/one/one";
 import { useOnPhone } from "../ui/desk";
 import { Skeleton } from "../ui/kit";
@@ -198,6 +201,20 @@ function hold(before: Held | null, next: ChatDetail): Held {
   };
 }
 
+const KEPT_CHAT = "chat:";
+/** The last chats opened, each with its newest messages. */
+const KEPT_CHATS_MOST = 10;
+const isDetail = (value: unknown) => {
+  const detail = value as ChatDetail;
+  return (
+    Array.isArray(detail.others) &&
+    detail.messages.every(
+      (message) =>
+        typeof message.id === "string" && !Number.isNaN(Date.parse(message.at)),
+    )
+  );
+};
+
 export function ThreadView({
   thread,
   leadShown = false,
@@ -239,8 +256,7 @@ export function ThreadView({
   const manages = useManagesChats() === true;
   // The Not leads list is the owners' and admins'.
   const setsUp = useManagesChats("org.manage") === true;
-  const [held, setHeld] = useState<Held | null>(null);
-  const detail = held?.detail ?? null;
+  const [read, setHeld] = useState<Held | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   /** Said by the server (given to somebody else, gone), not by a bad line. */
   const [told, setTold] = useState(false);
@@ -251,10 +267,27 @@ export function ThreadView({
   // Messenger and Instagram: the Page the server answered for; WhatsApp: the
   // number of the list's row, for a server that doesn't pick it itself.
   const answersAs =
-    channel === "whatsapp" ? accountId : (detail?.accountId ?? accountId);
+    channel === "whatsapp" ? accountId : (read?.detail.accountId ?? accountId);
   const to: ThreadAddress = { channel, leadId, accountId: answersAs, waId };
   const chat = chatOf(to);
   const mine = useOutgoing(chat);
+  // The chat as it stood last, until it is read again: its words, without the
+  // files' own addresses once the app was closed.
+  const { last, keep, refused, owner } = useLastAnswer<ChatDetail>(
+    leadId ? `${KEPT_CHAT}${channel}:${leadId}:${accountId ?? ""}` : null,
+    isDetail,
+  );
+  const before = useMemo(
+    () =>
+      last
+        ? // Ready messages are not kept on the device.
+          hold(null, { ...last, templates: last.templates ?? [] })
+        : null,
+    [last],
+  );
+  const held = read ?? (told ? null : before);
+  const detail = held?.detail ?? null;
+  const here = read !== null;
 
   const [menu, setMenu] = useState<ChatMessage | null>(null);
   const [quote, setQuote] = useState<ChatMessage | null>(null);
@@ -274,8 +307,8 @@ export function ThreadView({
   // Opened from an alert, the chat may be here before the list is.
   const unread = thread.unread ?? null;
   const [mark, setMark] = useState<UnreadFrom | null | undefined>(undefined);
-  if (mark === undefined && detail && unread !== null)
-    setMark(unreadFrom(detail, unread, thread));
+  if (mark === undefined && read && unread !== null)
+    setMark(unreadFrom(read.detail, unread, thread));
 
   // Who waits for the read on its way (live.ts): told once it is on the screen.
   const waiting = useRef<((came: boolean) => void)[]>([]);
@@ -292,10 +325,13 @@ export function ThreadView({
         setTold(!next);
         if (!next || started !== epoch.current) return;
         came = true;
+        keep(next);
+        keepNewest(owner, KEPT_CHAT, KEPT_CHATS_MOST);
         setDetail(next);
       })
       .catch((reason: unknown) => {
         if (controller.signal.aborted) return;
+        if (refused(reason)) setHeld(null);
         setTold(
           reason instanceof LeadsError && [403, 404].includes(reason.status),
         );
@@ -311,12 +347,24 @@ export function ThreadView({
         for (const tell of waiting.current.splice(0)) tell(came);
       });
     return () => controller.abort();
-  }, [channel, leadId, accountId, waId, findingTeamChat, round, setDetail]);
+  }, [
+    channel,
+    leadId,
+    accountId,
+    waId,
+    findingTeamChat,
+    round,
+    setDetail,
+    keep,
+    refused,
+    owner,
+  ]);
 
+  // Only what was read now: the last visit's copy is no answer to "is it here".
   const known = useRef<ChatMessage[]>([]);
   useEffect(() => {
-    known.current = detail?.messages ?? [];
-  }, [detail]);
+    known.current = read?.detail.messages ?? [];
+  }, [read]);
   const writing = useLiveChat(leadId, channel, !thread.binned, {
     read: () =>
       new Promise((done) => {
@@ -433,22 +481,23 @@ export function ThreadView({
   });
   const shownAccount = detail?.accountId ?? null;
   useEffect(() => {
-    if (!newest || away || document.visibilityState !== "visible") return;
+    if (!here || !newest || away || document.visibilityState !== "visible")
+      return;
     seenRef.current?.(newest, shownAccount);
     queueMicrotask(() => setSeenTo(newest));
-  }, [newest, away, shownAccount, round]);
+  }, [here, newest, away, shownAccount, round]);
 
   // Theirs is the newest: only then an answer can still be on its way.
-  const theirsLast = messages.at(-1)?.direction === "in";
+  const theirsLast = here && messages.at(-1)?.direction === "in";
   const writes =
     detail && writing.typing
       ? `${writing.typing} is typing`
       : detail && writing.ai && theirsLast
         ? "AI is typing"
         : null;
-  // What comes after the chat stood here rises into its place.
+  // What comes after the chat was read here rises into its place.
   const [stoodTo, setStoodTo] = useState<number | null>(null);
-  if (stoodTo === null && detail) setStoodTo(Date.parse(newest ?? "") || 0);
+  if (stoodTo === null && here) setStoodTo(Date.parse(newest ?? "") || 0);
   const count = messages.length;
   // Earlier messages came in above: what is being read stays where it is.
   const above = useRef<number | null>(null);
@@ -466,7 +515,11 @@ export function ThreadView({
       return;
     }
     if (!placed.current && count) {
-      placed.current = true;
+      // The last visit's copy stands at its end; the unread ones are found
+      // once the chat itself is here.
+      placed.current = here;
+      // They read further up in the copy already: what they read stays.
+      if (!stick.current) return;
       const line = markLine.current;
       box.scrollTop = box.scrollHeight;
       // Unread ones that don't fit: start at the first of them.
@@ -486,7 +539,7 @@ export function ThreadView({
     if (!stick.current) return;
     box.scrollTop = box.scrollHeight;
     glide(box, grew);
-  }, [count, writes]);
+  }, [count, here, writes]);
 
   const [earlier, setEarlier] = useState<"idle" | "reading" | "failed">("idle");
   const readBefore = async () => {
@@ -846,7 +899,7 @@ export function ThreadView({
         >
           {detail ? (
             <>
-              {held?.older && leadId && channel === "whatsapp" ? (
+              {here && held?.older && leadId && channel === "whatsapp" ? (
                 <button
                   data-sx-feature="chats_thread_earlier"
                   type="button"

@@ -7,7 +7,6 @@
  */
 
 import { can } from "../organisation/roles";
-import { MessagesSquare } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { AcquisitionShell } from "../acquisition-shell";
@@ -23,11 +22,14 @@ export function ChatsFrame({
   list,
   thread,
   open,
+  none = false,
   panel,
 }: {
   list: ReactNode;
   thread: ReactNode;
   open: boolean;
+  /** No chat exists yet: a computer says so in the middle of the page. */
+  none?: boolean;
   /** The lead beside the chat (computers only; phones use a sheet). */
   panel?: ReactNode;
 }) {
@@ -35,6 +37,7 @@ export function ChatsFrame({
     <div
       {...oneGreen(styles.root)}
       data-open={open ? "thread" : "list"}
+      data-none={none && !open ? "" : undefined}
       data-panel={panel ? "open" : undefined}
     >
       <aside className={styles.listPane} aria-label="Chats list">
@@ -46,20 +49,6 @@ export function ChatsFrame({
           {panel}
         </aside>
       ) : null}
-    </div>
-  );
-}
-
-export function PickHint() {
-  return (
-    <div className={styles.pickHint}>
-      <span className={styles.emptyMark} aria-hidden="true">
-        <MessagesSquare size={20} />
-      </span>
-      <p className={styles.emptyTitle}>Pick a chat</p>
-      <p className={styles.emptyText}>
-        Your messages from WhatsApp, Messenger and Instagram open here.
-      </p>
     </div>
   );
 }
@@ -120,7 +109,7 @@ export function ChatsSkeleton() {
       <ChatsFrame
         open={false}
         list={<ChatListSkeleton manages={manages !== false} />}
-        thread={<PickHint />}
+        thread={null}
       />
     </AcquisitionShell>
   );

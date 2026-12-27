@@ -64,6 +64,7 @@ export const SUB_SCREENS: readonly SubScreen[] = [
   { section: "ai-replies", slug: "things", title: "Things to send" },
   { section: "ai-replies", slug: "try", title: "Try it" },
   { section: "ai-replies", slug: "asked", title: "New questions" },
+  { section: "ai-replies", slug: "uses", title: "What the AI may use" },
   { section: "ai-replies", slug: "details", title: "All details" },
 ];
 

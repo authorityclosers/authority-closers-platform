@@ -5,7 +5,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-type Shown = { title: string; action?: { label: string } };
+type Shown = { title: string; action?: { label: string; run: () => void } };
 const notices = vi.hoisted(() => ({ shown: [] as Shown[] }));
 vi.mock("next/link", () => ({
   default: ({ children }: { children: unknown }) => children,
@@ -27,6 +27,7 @@ import {
   setWriteIdentity,
   unsentWrites,
 } from "../sync/write-queue";
+import { setKeptStoreForTests } from "../shell/kept-data";
 import { resetBackCloseForTests } from "../ui/back-close";
 import { keepDraft, readDraft } from "./drafts";
 import { LeadSheet, NoteBox } from "./lead-sheet";
@@ -91,6 +92,7 @@ let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
   localStorage.clear();
+  setKeptStoreForTests(null);
   leadOpened(LEAD);
   resetWrites();
   setWriteIdentity("person-1:tenant-1");
@@ -213,6 +215,42 @@ it("lets the seller go while the called lead doesn't open, and asks by itself on
   expect(document.body.textContent).toContain("How did the call with");
   // On screen, it holds the seller as always.
   expect(leadStaysShut(call, Date.now() + 60_000)).toBe(false);
+});
+
+// 25 Dec 2026: every screen opens ready, without internet too.
+it("opens a lead opened before in this visit when it can't be read again, and reads it once it can", async () => {
+  await open();
+  await act(async () => root.render(null));
+  const answer = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockRejectedValue(new TypeError("Failed to fetch"));
+  await open();
+  expect(document.body.textContent).toContain("StageNew");
+  expect(document.body.textContent).not.toContain("This lead didn't open");
+  // It says so, and Try again reads it: still no luck, said once more.
+  const said = () =>
+    notices.shown.filter(({ title }) => title === "This lead didn't refresh");
+  expect(said()).toHaveLength(1);
+  await act(async () => said()[0].action!.run());
+  await flush();
+  expect(said()).toHaveLength(2);
+  onServer = lead(4, {
+    stage: "not_connected",
+    stage_label: "Not Connected",
+  });
+  vi.mocked(fetch).mockImplementation(answer);
+  await act(async () => window.dispatchEvent(new Event("online")));
+  await flush();
+  expect(document.body.textContent).toContain("StageNot Connected");
+});
+
+it("takes a lead away once the server says it is gone", async () => {
+  await open();
+  await act(async () => root.render(null));
+  vi.mocked(fetch).mockImplementation(async () =>
+    Response.json({ detail: "Not found" }, { status: 404 }),
+  );
+  await open();
+  expect(document.body.textContent).not.toContain("StageNew");
 });
 
 it("opens the question after a call at its top, with the lead's name in view", async () => {

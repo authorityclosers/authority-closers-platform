@@ -399,6 +399,10 @@ class Runtime:
                 result = service.Outcome("failed", late or "lead_gone")
             else:
                 result = service.decide(ready)
+                if result is None and ready.private.sealed:
+                    # Words made from a phone call stand in this chat, and a route may lead to a
+                    # company that may not read them (``from_calls``): a person answers.
+                    result = service.Outcome("handoff", "unsure")
             if result is None and ready is not None:
                 config, revision = await admin_settings.read(db)
                 system, user = prompt.build(

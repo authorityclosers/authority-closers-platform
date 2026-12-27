@@ -39,6 +39,7 @@ import { LessonScreen } from "./lesson-screen";
 import { MissionsScreen } from "./missions-screen";
 import { FoundersBrainRow, FoundersBrainScreen } from "./founders-brain";
 import { ChatHome } from "./chat-home";
+import { Practice } from "./practice/practice";
 import {
   CATEGORIES,
   CATEGORY_LABELS,
@@ -93,6 +94,10 @@ function nameOf(view: AskView | null): string {
       return COPY.learningTitle;
     case "missions":
       return COPY.myMissions;
+    case "practice":
+      return view.screen === "team" || view.screen === "person"
+        ? "Training"
+        : "Practice";
     default:
       return COPY.title;
   }
@@ -722,6 +727,9 @@ export function AskDipakView({
         );
       break;
     }
+    case "practice":
+      screen = <Practice view={view} back={back} />;
+      break;
     case "missions":
       screen = (
         <>
@@ -762,7 +770,8 @@ export function AskDipakView({
     <div ref={rootRef} className={styles.root} data-ask-view={view.kind}>
       {view.kind !== "home" &&
         view.kind !== "history" &&
-        view.kind !== "brain" && <Tools view={view} open={open} />}
+        view.kind !== "brain" &&
+        view.kind !== "practice" && <Tools view={view} open={open} />}
       {screen}
     </div>
   );

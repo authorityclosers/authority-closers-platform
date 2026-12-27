@@ -419,14 +419,20 @@ export function SetupStart({
   desk,
   manager,
   sample = SAMPLE_REPORT_READY,
+  rest = false,
 }: {
   desk: StartDesk;
   manager: boolean;
   /** Whether to offer the sample report (the fixture shows it for review). */
   sample?: boolean;
+  /** The first lead and the first call stand above it (hero-path.tsx): only
+   *  what else can be set up. */
+  rest?: boolean;
 }) {
   const phone = usePhoneLogging();
-  const steps = startSteps(desk, phone, manager, useIPhoneApp());
+  const steps = startSteps(desk, phone, manager, useIPhoneApp()).filter(
+    ({ key }) => !rest || (key !== "leads" && key !== "call"),
+  );
   // Your face is a step too, the last one (22 Dec 2026: its sheet covered this
   // list before anyone had read it).
   const face = useFaceAsk();
@@ -434,11 +440,17 @@ export function SetupStart({
   const done = steps.filter((step) => step.done).length + (face.has ? 1 : 0);
   return (
     <div className={styles.start}>
-      <section className={styles.steps} aria-labelledby="start-title">
-        <header className={styles.startHead}>
-          <h2 id="start-title">Let&apos;s get you calling</h2>
-          <StartRing done={done} total={total} />
-        </header>
+      <section
+        className={styles.steps}
+        aria-labelledby={rest ? undefined : "start-title"}
+        aria-label={rest ? "Also to set up" : undefined}
+      >
+        {rest ? null : (
+          <header className={styles.startHead}>
+            <h2 id="start-title">Let&apos;s get you calling</h2>
+            <StartRing done={done} total={total} />
+          </header>
+        )}
         <ol>
           {steps.map((step) => {
             const Icon = step.icon;
@@ -508,14 +520,16 @@ export function SetupStart({
           <ChevronRight size={18} aria-hidden="true" />
         </Link>
       ) : null}
-      <Link
-        data-sx-feature="home_v2_add_your_first_lead"
-        className={homeStyles.primary}
-        href="/leads#add=lead"
-      >
-        <UserPlus size={18} aria-hidden="true" />
-        Add your first lead
-      </Link>
+      {rest ? null : (
+        <Link
+          data-sx-feature="home_v2_add_your_first_lead"
+          className={homeStyles.primary}
+          href="/leads#add=lead"
+        >
+          <UserPlus size={18} aria-hidden="true" />
+          Add your first lead
+        </Link>
+      )}
     </div>
   );
 }

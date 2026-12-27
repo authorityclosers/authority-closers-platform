@@ -34,7 +34,7 @@ import { useLeadLink } from "../leads/use-lead-link";
 
 const NOTES_SHOWN = 5;
 
-function PanelSkeleton() {
+export function PanelSkeleton() {
   return (
     <div className={styles.panelBody} aria-hidden="true">
       <div className={styles.panelHead}>
@@ -78,7 +78,7 @@ function Face({ id, name }: { id: string; name: string }) {
  * Who has the lead, and for managers a seller picker that finds by name
  * (orchestrator's dev pass, 20 Oct: 60+ names in a plain list).
  */
-function Owner({
+export function Owner({
   detail,
   onChanged,
 }: {
@@ -204,7 +204,7 @@ function Owner({
   );
 }
 
-function Notes({
+export function Notes({
   detail,
   onChanged,
 }: {
@@ -297,14 +297,8 @@ function Notes({
   );
 }
 
-export function LeadPanel({
-  leadId,
-  onClose,
-}: {
-  leadId: string;
-  onClose: () => void;
-}) {
-  const leadLink = useLeadLink();
+/** The lead beside a chat, read once; `again` after it failed. */
+export function useLead(leadId: string) {
   const [detail, setDetail] = useState<LeadDetail | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [round, setRound] = useState(0);
@@ -326,6 +320,19 @@ export function LeadPanel({
       });
     return () => controller.abort();
   }, [leadId, round]);
+  const again = () => setRound((value) => value + 1);
+  return { detail, setDetail, failed, again };
+}
+
+export function LeadPanel({
+  leadId,
+  onClose,
+}: {
+  leadId: string;
+  onClose: () => void;
+}) {
+  const leadLink = useLeadLink();
+  const { detail, setDetail, failed, again } = useLead(leadId);
 
   const close = (
     <button
@@ -351,7 +358,7 @@ export function LeadPanel({
               data-sx-feature="chats_lead_try_again"
               type="button"
               className={styles.linkButton}
-              onClick={() => setRound((value) => value + 1)}
+              onClick={again}
             >
               Try again
             </button>

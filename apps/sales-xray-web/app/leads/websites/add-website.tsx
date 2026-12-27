@@ -470,7 +470,7 @@ export function AddSheet({
                   onClick={() => onOpenSite(seen.site_id)}
                 >
                   <Code2 size={15} aria-hidden="true" />
-                  Meta pixel, Google tag
+                  Add your tags
                 </Button>
               ) : null}
             </div>

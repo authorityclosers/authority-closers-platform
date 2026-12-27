@@ -6,6 +6,7 @@
 import { inr } from "../dashboard/revenue-client";
 import { lengthWords } from "../report-library/call-words";
 import { FIELD_LABELS, when, type LeadEvent } from "./leads-client";
+import { dayWords, rupees } from "./money/money-words";
 import { ownerNote } from "./owner-words";
 import { phoneCallText } from "./phone-call-text";
 import { priceLine } from "./price-talk";
@@ -17,6 +18,46 @@ export const upperFirst = (text: string) =>
 /** A changed field in the history, as words: "next_step" → "next step". */
 const changedWord = (name: string) =>
   (FIELD_LABELS[name] ?? name.replaceAll("_", " ")).toLowerCase();
+
+/** "Asha marked ₹20,000 paid" (leads/money). */
+function moneyText(
+  who: string,
+  { did, amount, day }: NonNullable<LeadEvent["money"]>,
+): { title: string; detail?: string } {
+  const sum = amount === null ? "money" : rupees(amount);
+  switch (did) {
+    case "added":
+      return {
+        title: `${who} put in ${sum} to pay`,
+        detail: day ? `By ${dayWords(day)}` : undefined,
+      };
+    case "paid":
+      return { title: `${who} marked ${sum} paid` };
+    case "undone":
+      return { title: `${who} took back ${sum} marked paid` };
+    case "promised":
+      return day
+        ? {
+            title: `They promised to pay on ${dayWords(day)}`,
+            detail: `${who} wrote it down`,
+          }
+        : { title: `${who} took the promised day off` };
+    case "reminded":
+      return {
+        title: `${who} reminded them of ${sum}`,
+        detail: "From their own WhatsApp",
+      };
+    case "removed":
+      return { title: `${who} removed ${sum} to pay` };
+    case "back":
+      return { title: `${who} put ${sum} to pay back` };
+    default:
+      return {
+        title: `${who} changed what is to pay to ${sum}`,
+        detail: day ? `By ${dayWords(day)}` : undefined,
+      };
+  }
+}
 
 export function eventText(event: LeadEvent): {
   title: string;
@@ -135,6 +176,7 @@ export function eventText(event: LeadEvent): {
               title: `${who} changed the price`,
               detail: priceLine(event.price) ?? undefined,
             };
+      if (event.money) return moneyText(who, event.money);
       return {
         title: `${who} changed ${(event.changed ?? [])
           .map((name) => changedWord(name))

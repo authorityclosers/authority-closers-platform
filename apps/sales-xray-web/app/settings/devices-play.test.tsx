@@ -52,6 +52,12 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
+const openRow = (name: string) =>
+  act(async () =>
+    [...host.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")]
+      .find((row) => row.textContent?.startsWith(name))!
+      .click(),
+  );
 const apkLinks = () =>
   Array.from(host.querySelectorAll("a")).filter(
     (link) =>
@@ -62,6 +68,7 @@ const apkLinks = () =>
 it("offers Google Play's tester link, then the app file, on the web and in the download-link app", async () => {
   store.apkLinks = true;
   await act(async () => root.render(<SettingsSectionView id="devices" />));
+  await openRow("Android app");
   const links = Array.from(host.querySelectorAll("a"));
   const play = links.findIndex(
     (link) => link.getAttribute("href") === PLAY_OPT_IN_URL,
@@ -71,19 +78,17 @@ it("offers Google Play's tester link, then the app file, on the web and in the d
   expect(
     apkLinks().map((link) => [link.textContent, link.getAttribute("href")]),
   ).toEqual([
-    ["Install", "/apps"],
     ["No Play invite? Download the app", ANDROID_APK_URL],
+    ["On your computerInstall", "/apps"],
   ]);
-  expect(links.indexOf(apkLinks()[1])).toBeGreaterThan(play);
+  expect(links.indexOf(apkLinks()[0])).toBeGreaterThan(play);
 });
 
 it("links to no APK inside the Google Play app", async () => {
   store.apkLinks = false;
   await act(async () => root.render(<SettingsSectionView id="devices" />));
   expect(apkLinks()).toEqual([]);
-  expect(host.textContent).toContain(
-    "You're using Sales XRay from Google Play. Updates come from Google Play.",
-  );
+  expect(host.textContent).toContain("Android appFrom Google Play");
   // Phone setup is on the same screen inside the app (phone-panel.test.tsx).
 });
 
@@ -96,6 +101,7 @@ it("says iPhone and the App Store inside the iPhone app, nothing of Android", as
   expect(host.textContent).toContain(
     "You're using Sales XRay for iPhone. Updates come from the App Store.",
   );
+  await openRow("Microphone");
   expect(host.textContent).toContain(
     "Used when you speak a question to Ask Dipak or record a voice note.",
   );
