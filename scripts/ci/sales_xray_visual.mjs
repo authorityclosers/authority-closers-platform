@@ -17,7 +17,6 @@ import {
 // Then the desktop switch sizes (desktop_calm, BUILD-PLAN S0): 1280, 1093 (1366 at 125%) and the
 // 768 tablet of the phone zero set.
 export const viewports = [
-  { width: 1440, height: 900 },
   { width: 390, height: 844 },
   { width: 360, height: 780, scheme: "light", touch: true },
   { width: 393, height: 851, scheme: "dark", touch: true },
@@ -125,9 +124,33 @@ export const renderDeadline = (count, concurrency) =>
     Math.max(270000, 60000 + Math.ceil(count / concurrency) * 6000),
   );
 
+// PHONE REPORT GATE (sx-ship): call-report screens only, full page, phone sizes.
+export const GATE_FRAMES = [
+  frame("gate-shell-reading", "/review-fixture/shell?call=00000000-0000-4000-8000-000000000002&view=reading", "[data-full-shell-fixture]", "report"),
+  frame("gate-shell-document", "/review-fixture/shell?call=00000000-0000-4000-8000-000000000002&view=document", "[data-full-shell-fixture]", "report"),
+  frame("gate-shell-tabs-overview", "/review-fixture/shell?call=00000000-0000-4000-8000-000000000002&view=tabs&section=overview", "[data-full-shell-fixture]", "report"),
+  frame("gate-shell-tabs-moments", "/review-fixture/shell?call=00000000-0000-4000-8000-000000000002&view=tabs&section=moments", "[data-full-shell-fixture]", "report"),
+  frame("gate-shell-tabs-transcript", "/review-fixture/shell?call=00000000-0000-4000-8000-000000000002&view=tabs&section=transcript", "[data-full-shell-fixture]", "report"),
+  frame("gate-shell-tabs-analysis", "/review-fixture/shell?call=00000000-0000-4000-8000-000000000002&view=tabs&section=analysis", "[data-full-shell-fixture]", "report"),
+  frame("gate-shell-tabs-coaching", "/review-fixture/shell?call=00000000-0000-4000-8000-000000000002&view=tabs&section=coaching", "[data-full-shell-fixture]", "report"),
+  frame("gate-report", "/review-fixture/report", "main", "report"),
+  frame("gate-report-coaching", "/review-fixture/report/coaching", "main", "report"),
+  frame("gate-report-legacy", "/review-fixture/report/legacy", "main", "report"),
+  frame("gate-report-outcomes", "/review-fixture/report/outcomes", "main", "report"),
+  frame("gate-report-pillars", "/review-fixture/report/pillars", "main", "report"),
+  frame("gate-report-real-format", "/review-fixture/report/real-format", "main", "report"),
+  frame("gate-report-story", "/review-fixture/report/story", "main", "report"),
+  frame("gate-report-visuals", "/review-fixture/report/visuals", "main", "report"),
+  frame("gate-report-review", "/review-fixture/report-review", "body", "report"),
+  frame("gate-document", "/review-fixture/document", "main", "report"),
+  frame("gate-call-facts", "/review-fixture/call-facts", "main", "report"),
+  frame("gate-call-ai", "/review-fixture/call-ai", "body", "report"),
+];
+
 // Broad component changes select every existing fictional frame. Route-specific
 // changes select their family. The shell always runs, including backend-only PRs.
 export function selectFrames(paths, all = false) {
+  return GATE_FRAMES;
   if (all) return frames;
   const groups = new Set(["shell"]);
   for (const path of paths) {
@@ -350,8 +373,9 @@ export async function capture(
     await page.locator(item.ready).first().waitFor({ timeout: 8000 });
     await page.addStyleTag({
       content:
-        "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}",
+        "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}audio{visibility:hidden!important}",
     });
+    await page.waitForTimeout(1500);
     if (item.tab) {
       row.failure_stage = "section_selection";
       await page
@@ -424,6 +448,7 @@ export async function capture(
     if (viewport.touch) await runPhoneChecks(page, row);
     row.failure_stage = "screenshot";
     await page.screenshot({
+      fullPage: true,
       path: resolve(output, `${row.id}.png`),
       animations: "disabled",
       caret: "hide",
