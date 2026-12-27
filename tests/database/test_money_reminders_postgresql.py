@@ -113,10 +113,27 @@ def test_inside_a_chat_the_words_go_with_the_qr_and_once_a_day(
             view = await at.call("GET", f"/money/{lead}/remind?language=hi")
             assert (view["how"], view["can_send"], view["with_qr"]) == ("words", True, True)
             assert "₹1,20,000" in view["text"] and "fictional@okbank" in view["text"]
+            assert (view["upi"], view["payee"]) == ("fictional@okbank", "Fictional Homes")
             FakeCloud.sent.clear()
 
+            # Part of it came in, or the UPI address changed, while the words were open: what
+            # was read no longer holds, and a QR alone never goes.
+            read = await at.call("GET", f"/money/{lead}/remind?language=en")
+            path, old = f"/money/{lead}/remind", {"language": "en", "qr": PNG}
+            await at.call("POST", f"/money/{lead}/paid", command_id=str(uuid4()), amount=20000)
+            for mark in (read["mark"], None):
+                await at.call("POST", path, 409, command_id=str(uuid4()), **old, mark=mark)
+            read = await at.call("GET", f"{path}?language=en")
+            assert "₹1,00,000" in read["text"]
+            await set_up(at, upi="other@okbank", payee="Fictional Homes")
+            await at.call("POST", path, 409, command_id=str(uuid4()), **old, mark=read["mark"])
+            await set_up(at, upi="other@okbank", payee="Fictional Homes Two")
+            read = await at.call("GET", f"{path}?language=en")
+            assert (read["upi"], read["payee"]) == ("other@okbank", "Fictional Homes Two")
+            assert FakeCloud.sent == []
+
             # Two people tap at the same moment: one message.
-            body = {"language": "en", "qr": PNG}
+            body = {"language": "en", "qr": PNG, "mark": read["mark"]}
             both = await asyncio.gather(
                 *(
                     at.client.post(
@@ -129,7 +146,7 @@ def test_inside_a_chat_the_words_go_with_the_qr_and_once_a_day(
             )
             assert sorted(one.status_code for one in both) == [200, 409], [o.text for o in both]
             [sent] = FakeCloud.sent
-            assert sent["media"] == "image" and "₹1,20,000 was due by" in sent["caption"]
+            assert sent["media"] == "image" and "₹1,00,000 was due by" in sent["caption"]
             [row] = (await at.call("GET", "/money"))["rows"]
             assert row["reminded_at"] is not None
             view = await at.call("GET", f"/money/{lead}/remind")

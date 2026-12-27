@@ -346,7 +346,12 @@ def draft_view(
 
 
 async def along(desk: LeadDesk, row: LeadAiReply) -> tuple[offers.Shown | None, bool]:
-    """What goes along with this draft as the shelf has it now; True: it is gone."""
+    """What goes along with this draft as the shelf has it now; True: it is gone, or the draft
+    was written with an answer of the founder that may not be told any more."""
+    if row.outcome == "drafted" and not await service.still_told(
+        desk.db, desk.tenant_id, row.sample
+    ):
+        return None, True
     offer = offers.load(row.sample)
     if not offer or row.outcome != "drafted" or row.channel != "whatsapp":
         return None, False

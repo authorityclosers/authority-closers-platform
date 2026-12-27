@@ -101,6 +101,9 @@ const ASK = {
   amount: 5000,
   day: null,
   with_qr: false,
+  upi: null,
+  payee: null,
+  mark: "as-read",
   needs_yes: false,
   why: null,
   words: null,
@@ -250,6 +253,7 @@ it("reminds with the words that were shown", async () => {
     language: "en",
     agreed: false,
     qr: null,
+    mark: "as-read",
   });
 });
 

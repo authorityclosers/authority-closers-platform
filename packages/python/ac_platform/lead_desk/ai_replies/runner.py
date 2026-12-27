@@ -40,7 +40,6 @@ from ac_platform.lead_desk.ai_replies import (
     booking,
     brain,
     closing,
-    founder_says,
     from_calls,
     gate,
     holding,
@@ -425,7 +424,7 @@ async def _taken_back(db: AsyncSession, row: LeadAiReply) -> bool:
     config = (settings.config if settings else None) or {}
     if from_calls.MARK in (row.usage_ref or "") and not knows.uses(config, "calls"):
         return True
-    return not await founder_says.stands(db, row.tenant_id, config, row.sample)
+    return not await service.still_told(db, row.tenant_id, row.sample)
 
 
 async def _send(

@@ -830,13 +830,11 @@ def audit(
         outcome=result.outcome,
         reason=result.reason[:24] if result.reason else None,
         draft=(result.draft or None) if result.outcome in ("drafted", "sent", "handoff") else None,
-        sample=offers.dump(result.offer)
-        if mode == "suggest"
-        else founder_says.keep(
-            closing.dump(result.step) or offers.dump(result.offer),
-            ready.said if result.completion else (),
+        sample=founder_says.keep(
+            (closing.dump(result.step) if mode == "auto" else None) or offers.dump(result.offer),
+            ready.said if result.draft else (),
         )
-        if mode == "auto"
+        if mode in ("suggest", "auto")
         else None,
         sent_message_id=sent_message_id,
         provider=done.provider[:64] if done else None,
@@ -1051,6 +1049,12 @@ async def found_before(db: AsyncSession, ready: Prepared) -> Outcome | None:
     return Outcome("handoff", row.reason)
 
 
+async def still_told(db: AsyncSession, tenant_id: UUID, sample: str | None) -> bool:
+    """Whether the founder's answers a draft was written with may still go to a customer."""
+    row = await db.get(LeadDeskSettings, tenant_id)
+    return await founder_says.stands(db, tenant_id, (row.config if row else None) or {}, sample)
+
+
 async def ready_draft(db: AsyncSession, ready: Prepared) -> Outcome | None:
     """The draft the AI already wrote for this very message and left to a person (a price,
     or one that waited too long): no need to ask again. The rules read it once more, and what
@@ -1083,6 +1087,7 @@ async def ready_draft(db: AsyncSession, ready: Prepared) -> Outcome | None:
         or closing.books(kept)  # it says "Done", and only the program writes the time down
         or offers.shown(offer, ready.shelf, ready.last_in_text) is None
         or not rules.before(ready.last_in_text, ready.settings, window_open=ready.window_open).go
+        or not await still_told(db, ready.tenant_id, kept)
     ):
         return None
     checked = rules.after(

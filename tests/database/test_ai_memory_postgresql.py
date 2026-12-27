@@ -675,6 +675,59 @@ def test_an_answer_of_the_founder_taken_back_does_not_go_any_more(
     play(story)
 
 
+@pytest.mark.parametrize("off", ["nothing", "brain", "answer", "changed", "closed"])
+@pytest.mark.parametrize("mode", ["suggest", "auto"])
+def test_a_draft_with_an_answer_taken_back_is_shown_to_nobody(
+    play: Callable[[Story], None], off: str, mode: str
+) -> None:
+    ask, said, mine = "Which wood do you use?", "We use teak from our own mill.", "a" * 32
+
+    async def founder(world: Any, answer: str = said, closed: bool = False) -> None:
+        async with world.setup.sessions() as db, db.begin():
+            await founders_brain.save_own(
+                db, world.ids.tenant, mine, question=ask, answer=answer, owner_only=closed
+            )
+
+    async def story(world: Any) -> None:
+        await uses(world, brain=True)
+        await founder(world)
+        path = f"{KNOWS}/answers/own:{mine}"
+        await send(world, "PUT", path, {"told": True, "seen": said})
+        world.sync()
+        await world.writes("whatsapp", ask)
+        async with world.setup.sessions() as db, db.begin():
+            lead = await db.get(Lead, world.ids.asha)
+            assert lead is not None
+            ready = await service.prepare(db, lead, "whatsapp", now=world.now)
+            assert [one.words for one in ready.said] == [said]
+            outcome = "drafted" if mode == "suggest" else "handoff"
+            row = service.audit(
+                ready, service.Outcome(outcome, "late", draft=said), mode=mode, now=world.now
+            )
+            db.add(row)
+            kept = row.id
+
+        if off == "brain":
+            await send(world, "PUT", KNOWS, {"source": "brain", "on": False})
+        elif off == "answer":
+            await send(world, "PUT", path, {"told": False})
+        elif off == "changed":
+            await founder(world, "We use plywood now.")
+        elif off == "closed":
+            await founder(world, closed=True)
+        async with world.setup.sessions() as db:
+            lead = await db.get(Lead, world.ids.asha)
+            assert lead is not None
+            ready = await service.prepare(db, lead, "whatsapp", now=world.now)
+            found = await service.ready_draft(db, ready)
+        assert (found is not None) is (off == "nothing")
+        if mode == "suggest":
+            seen = await world.http.get(f"{BASE}/leads/{world.ids.asha}/ai-draft/{kept}")
+            assert seen.json()["draft"] == (said if off == "nothing" else None)
+
+    play(story)
+
+
 def test_a_wider_look_back_changes_nothing_old() -> None:
     old = prompt.Turn("in", "budget 60 lakh", id=uuid4(), at=datetime.now(UTC) - timedelta(days=9))
     new = prompt.Turn("in", "budget 70 lakh", id=uuid4(), at=datetime.now(UTC))

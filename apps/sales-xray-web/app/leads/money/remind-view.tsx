@@ -60,6 +60,7 @@ export function RemindView({
     ask: Ask | null;
     words?: string;
   } | null>(null);
+  const [again, setAgain] = useState(0);
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   // Their own WhatsApp was opened with the words: only they know if it went.
@@ -81,14 +82,14 @@ export function RemindView({
       },
     );
     return () => controller.abort();
-  }, [lead, language]);
+  }, [lead, language, again]);
   // Another language keeps the last words until its own arrive.
   const ask = answer?.ask ?? null;
-  const upi = setup?.upi && setup.payee ? setup : null;
+  const upi = ask?.upi && ask.payee ? { upi: ask.upi, payee: ask.payee } : null;
   const withQr = Boolean(ask?.with_qr && upi && !iPhoneApp);
   const link =
     ask && upi
-      ? upiLink({ upi: upi.upi!, payee: upi.payee!, amount: ask.amount })
+      ? upiLink({ upi: upi.upi, payee: upi.payee, amount: ask.amount })
       : "";
 
   if (answer && !ask)
@@ -111,9 +112,9 @@ export function RemindView({
     let picture: string | null = null;
     if (withQr && code.current && upi) {
       const drawn = qrPicture(code.current, {
-        payee: upi.payee!,
+        payee: upi.payee,
         amount: ask.amount,
-        upi: upi.upi!,
+        upi: upi.upi,
       });
       picture = drawn ? pngBytes(drawn) : null;
     }
@@ -123,6 +124,7 @@ export function RemindView({
         language: ask.language,
         agreed,
         qr: picture,
+        mark: ask.mark ?? null,
       });
       if (!done.sent) {
         once.done();
@@ -146,6 +148,9 @@ export function RemindView({
       once.failed(error);
       setBusy(false);
       sayFailed("Not sent", error);
+      // Paid or changed by somebody meanwhile: the words and the QR as they are now.
+      if (error instanceof MoneyError && error.status === 409)
+        setAgain((count) => count + 1);
     }
   };
   const digits = person.phone?.replace(/\D/g, "") ?? "";

@@ -133,6 +133,10 @@ export type Ask = {
   amount: number;
   day: string | null;
   with_qr: boolean;
+  /** Who the QR pays, and the mark of what was read: it goes back with Send. */
+  upi?: string | null;
+  payee?: string | null;
+  mark?: string | null;
   needs_yes: boolean;
   why: string | null;
   words: string | null;
@@ -273,6 +277,7 @@ export const remind = (
     language: Language;
     agreed: boolean;
     qr: string | null;
+    mark: string | null;
   },
 ) =>
   send<{ sent: boolean; problem: string | null; money: PersonMoney }>(

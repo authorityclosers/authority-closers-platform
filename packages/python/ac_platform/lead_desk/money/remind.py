@@ -12,6 +12,8 @@ the approved template are its rules. Nobody who said stop, and nobody who paid, 
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import logging
 import re
 from collections.abc import Sequence
@@ -62,6 +64,7 @@ PER_PASS: Final = 20
 # A reminder due on a day the company was closed still goes the day after, then no more.
 STILL_GOES: Final = 1
 QR_MOST: Final = 300 * 1024
+CHANGED: Final = "Something changed meanwhile. Read it again, then send."
 
 _MONTHS: Final[dict[Language, tuple[str, ...]]] = {
     "en": (
@@ -306,6 +309,11 @@ class AskView(Model):
     amount: Paise
     day: date | None
     with_qr: bool  # a picture of the QR can go with it
+    # What the QR says beside the amount, and the mark of all of this: what is sent comes with
+    # it, so nothing goes that isn't what the person read.
+    upi: str | None = None
+    payee: str | None = None
+    mark: str | None = None
     needs_yes: bool  # they never said yes to WhatsApp: say that they did, then it goes
     # With ``why`` "number", "template" or "day" the text is still ours: the person may send it
     # from their own WhatsApp and say so (``by_own``). Why not: "phone", "number", "template",
@@ -321,6 +329,8 @@ class AskCommand(Command):
     agreed: bool = False
     # A picture of the payment QR, made on the device (PNG, base64).
     qr: str | None = Field(default=None, max_length=QR_MOST * 4 // 3 + 4)
+    # The preview's mark. A QR never goes without it.
+    mark: str | None = Field(default=None, max_length=64)
 
 
 @dataclass(frozen=True, slots=True)
@@ -330,6 +340,11 @@ class Ready:
     template: LeadWhatsAppTemplate | None = None
     values: tuple[str, ...] = ()
     asked: Asked | None = None
+
+
+def _mark_of(text: str, asked: Asked, setup: rules.Settings) -> str:
+    parts = [text, asked.amount, str(asked.day), setup.upi, setup.payee]
+    return hashlib.sha256(json.dumps(parts, ensure_ascii=False).encode()).hexdigest()[:32]
 
 
 def _between(now: datetime, span: tuple[time, time]) -> bool:
@@ -437,6 +452,9 @@ async def prepare(
             amount=asked.amount,
             day=asked.day,
             with_qr=template is None and setup.upi is not None,
+            upi=setup.upi if template is None else None,
+            payee=setup.payee if template is None else None,
+            mark=_mark_of(text, asked, setup),
             needs_yes=needs_yes,
             why=why,
             words=said,
@@ -503,6 +521,8 @@ async def by_hand(
     ready = await prepare(desk, purse, command.language, await _setup(desk))
     if not ready.view.can_send or ready.asked is None or ready.number is None:
         raise DeskError(409, ready.view.words or "This reminder can't go now.")
+    if (command.mark is not None or qr is not None) and command.mark != ready.view.mark:
+        raise DeskError(409, CHANGED)
     if ready.view.needs_yes:
         if not command.agreed:
             raise DeskError(409, "They haven't agreed to WhatsApp yet.")
