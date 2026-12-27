@@ -529,8 +529,8 @@ def test_money_is_the_new_sellers_from_the_moment_the_customer_is_theirs(
             here.as_seller()
             tries = (
                 (f"/{one}/paid", {"amount": 100}),
-                (f"/{one}/promise", {"day": days(3)}),
-                (f"/{one}/dues/{due['id']}/off", {}),
+                (f"/{one}/promise", {"day": str(days(3))}),
+                (f"/{one}/dues/{due['due_id']}/off", {}),
                 ("", {"lead_id": one, "amount": 50}),
             )
             for path, body in tries:
