@@ -193,6 +193,8 @@ def test_a_whole_bill_picked_by_hand_still_has_what_came_in_taken_off() -> None:
         ("Name,Bill Amount,Received,Rest\nAsha,10000,4000,6000\n", {"amount": "Rest"}, 6000),
         # A day under "Paid" says when.
         ("Name,Bill Amount,Paid\nAsha,100000,46020\n", {}, "Received not read: 46020"),
+        ("Name,Bill Amount,Received Amount\nAsha,100000,46020\n", {}, 53980),
+        ("Name,Bill Amount,Paid (Rs)\nAsha,100000,46020\n", {}, 53980),
         ("Name,Bill Amount,Status\nAsha,10000,Paid\n", {}, None),
         ("Name,Bill Amount,Status\nAsha,10000,Unpaid\n", {}, 10000),
         (
@@ -207,6 +209,9 @@ def test_a_whole_bill_picked_by_hand_still_has_what_came_in_taken_off() -> None:
         ("Name,Bill Amount,Due\nAsha,60000,45000\n", {}, 45000),
         ("Name,Amount,GST,Total\nAsha,10000,1800,11800\n", {}, 11800),
         ("Name,Balance (in Lakhs)\nAsha,1.5\n", {"amount": "Balance (in Lakhs)"}, 150000),
+        ("Name,Balance (in Lakhs)\nAsha,1.23456\n", {"amount": "Balance (in Lakhs)"}, 123456),
+        ("Name,Bill Amount,Received (in Lakhs)\nAsha,200000,1.23456\n", {}, 76544),
+        ("Name,Bill Amount,Received (in Lakhs)\nAsha,200000,0.001\n", {}, 199900),
         # Two amounts in a cell, or one cut in two by its commas.
         ("Name,Balance\nAsha,5000 2000\n", {}, "Amount not read: 5000 2000"),
         (

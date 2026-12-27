@@ -270,10 +270,11 @@ def accounts(cells: Iterable[str]) -> bool:
     return any(_ACCOUNTS.search(cell) for cell in cells)
 
 
-def amount(cell: str | None, *, dr_cr: bool = False) -> int | None:
+def amount(cell: str | None, *, dr_cr: bool = False, times: int = 1) -> int | None:
     """The paise in a cell ("1,20,000.50 Dr", "₹1.2 L", "50000/-"); below nothing when it
     is the other way round (Cr, a minus or brackets: they paid ahead). None: no amount.
-    ``dr_cr``: the column is written Dr and Cr, so "45.00 Cr" is forty-five rupees."""
+    ``dr_cr``: the column is written Dr and Cr, so "45.00 Cr" is forty-five rupees.
+    ``times``: what its heading counts in (``_times``), so nothing is rounded before that."""
     text = " ".join((cell or "").split())
     found = _AMOUNT.match(text) if text else None
     if found is None:
@@ -292,7 +293,7 @@ def amount(cell: str | None, *, dr_cr: bool = False) -> int | None:
         # "1.5 Cr" is crores; "12,000.00 Cr" is an accounting program's credit.
         value, side = value * _UNITS["crore"], ""
     away = bool(found["sign"] or found["minus"] or found["open"]) or side == "cr"
-    paise = int((value * PAISE).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+    paise = int((value * times * PAISE).quantize(Decimal(1), rounding=ROUND_HALF_UP))
     return -paise if away else paise
 
 
@@ -336,6 +337,17 @@ def _only_days(rows: Sequence[Mapping[str, str]], header: str) -> bool:
         and (found.group(2) is not None or int(found.group(1)) <= 366)
         for cell in cells
     )
+
+
+# "Received Amount" says how much; "Paid" or "Received" alone may say when.
+_SUM: Final[re.Pattern[str]] = re.compile(
+    r"(?:^|_)(?:amounts?|amt|rs|inr|rupees?|sum|total|value|lakhs?|lacs?|crores?|thousands?)(?:_|$)"
+    r"|₹|रक्कम|राशि|रुपये"
+)
+
+
+def _how_much(header: str) -> bool:
+    return any(_SUM.search(one) for one in (key(header), header))
 
 
 # A heading that says money came in or came off, however it is put: "Received Amt", "Payment
@@ -515,13 +527,13 @@ def _words(cell: str | None, limit: int) -> str | None:
     return text or None
 
 
-def _received(cell: str, bill: int, *, dr_cr: bool) -> int | None:
+def _received(cell: str, bill: int, *, dr_cr: bool, times: int) -> int | None:
     """The paise that came in for a bill. In an accounting program's sheet a receipt is a
     credit, "4000 Cr"; a minus or brackets can be money given back. None: not clear."""
-    came = amount(cell, dr_cr=dr_cr)
+    came = amount(cell, dr_cr=dr_cr, times=times)
     if came is None:
         return None
-    if came > bill and came != amount(cell, dr_cr=True):
+    if came > bill and came != amount(cell, dr_cr=True, times=times):
         return None  # "45.00 Cr" for a bill of ten thousand is no 45 crores
     if came >= 0:
         return came
@@ -536,11 +548,12 @@ def lines(sheet: Sheet, how: Understood, *, country: str, now: datetime) -> list
     )
     order = enquiry_dates.order_of(row.get(at.get("due", "")) for row in sheet.rows)
     times = _times(at.get("amount", ""))
-    # Days under "Paid" say when, not how much.
+    # Days under "Paid" say when, not how much; under "Paid amount" they are amounts.
     dated = {
         header
         for header in how.got
-        if all(_near(row[header], now) for row in sheet.rows if row.get(header))
+        if not _how_much(header)
+        and all(_near(row[header], now) for row in sheet.rows if row.get(header))
     }
     # Under no heading: where an amount's commas cut it into cells, its last ones stand here.
     beyond = [header for header in sheet.headers if re.fullmatch(r"Column \d+", header)]
@@ -558,12 +571,12 @@ def lines(sheet: Sheet, how: Understood, *, country: str, now: datetime) -> list
         raw_phone = row.get(at.get("phone", ""))
         line.phone = first_phone(raw_phone, default_country=country) if raw_phone else None
         cell = row.get(at.get("amount", ""))
-        value = amount(cell, dr_cr=dr_cr)
+        value = amount(cell, dr_cr=dr_cr, times=times)
         came_in = {header: plain(row.get(header) or "").strip() for header in how.got}
         came_in = {
             header: one
             for header, one in came_in.items()
-            if not _NOTHING.fullmatch(one) and amount(one) != 0
+            if not _NOTHING.fullmatch(one) and amount(one, times=_times(header)) != 0
         }
         paid = list(came_in.values())
         line.ref = _words(row.get(at.get("ref", "")), REF_LIMIT)
@@ -580,7 +593,6 @@ def lines(sheet: Sheet, how: Understood, *, country: str, now: datetime) -> list
         if re.fullmatch(r"\d{1,3}", cell.strip()) and any(row.get(header) for header in beyond):
             line.fault = "More cells than headings: write amounts without commas"
             continue
-        value *= times
         if how.side and (row.get(how.side) or "").lower().startswith("c"):
             value = -abs(value)
         said = row.get(how.status or "") or ""
@@ -596,12 +608,12 @@ def lines(sheet: Sheet, how: Understood, *, country: str, now: datetime) -> list
             continue
         if paid:
             [from_] = came_in
-            came = _received(paid[0], value // _times(from_), dr_cr=dr_cr)
+            came = _received(paid[0], value, dr_cr=dr_cr, times=_times(from_))
             if came is None or from_ in dated:
                 # Something came in: the whole bill would ask for money already paid.
                 line.fault = f"Received not read: {_words(paid[0], 24)}"
                 continue
-            value -= came * _times(from_)
+            value -= came
         if value <= 0:
             line.skip = "nothing"
             continue
