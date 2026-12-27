@@ -93,6 +93,12 @@ def test_tomorrow_is_indias_tomorrow_around_midnight(minutes: int, heard: str) -
         ("2 tasane phone kara", "Fri 25 Dec 13:00"),
         ("Tomorrow at 5 pm. Tell me if you can give a discount", "Sat 26 Dec 17:00"),
         ("Call me at 5", "Fri 25 Dec 17:00"),
+        # A maybe about something else, before the time.
+        ("Let me see, call me tomorrow at 4 pm", "Sat 26 Dec 16:00"),
+        ("dekhte hai, kal 4 baje call karo", "Sat 26 Dec 16:00"),
+        ("probably 3 BHK, call me tomorrow at 4 pm", "Sat 26 Dec 16:00"),
+        ("Not sure about the budget. Call me tomorrow at 4 pm", "Sat 26 Dec 16:00"),
+        ("Let me see, call me in 2 hours", "Fri 25 Dec 13:00"),
     ],
 )
 def test_a_clear_day_and_hour(said: str, at: str) -> None:
@@ -136,6 +142,18 @@ def test_a_clear_day_and_hour(said: str, at: str) -> None:
         # A maybe in another part of the message, for days and parts of the day too.
         "Call me tomorrow at 5, if I am free",
         "Tomorrow at 5 pm. Maybe",
+        "If I am free, call me tomorrow at 5",
+        "agar time mila, kal 5 baje call karo",
+        "Maybe, tomorrow at 5",
+        "I might be busy, call me tomorrow at 5",
+        "maybe tomorrow, call me at 5 pm",
+        "call me in 2 hours, let me check with my wife",
+        # Over, or no day at all.
+        "Call me on 5/1/2025 at 11 am",
+        "5 Jan 2026 at 11 am",
+        "24-12-26 at 5 pm",
+        "31/2 at 11 am",
+        "31/2/2027 at 11 am",
         "kal 5 baje, shayad",
         "kal 5 baje call karo, agar time mila to",
         "udya 5 vajta, vel milala tar",
@@ -151,3 +169,40 @@ def test_a_clear_day_and_hour(said: str, at: str) -> None:
 )
 def test_what_leaves_the_time_open_is_not_clear(said: str | None) -> None:
     assert when.clear(said, NOW) is None
+
+
+@pytest.mark.parametrize(
+    ("said", "at"),
+    [
+        ("Call me on 5/1/2028 at 11 am", "2028-01-05 11:00"),
+        ("Call me on 5/1/2027 at 11 am", "2027-01-05 11:00"),
+        ("Call me on 5/1/28 11 am", "2028-01-05 11:00"),
+        ("Call me on 5/1/27 at 11", "2027-01-05 11:00"),
+        ("5 Jan 2028 at 11 am", "2028-01-05 11:00"),
+        ("5 Jan, 2028 at 11 am", "2028-01-05 11:00"),
+        ("Jan 5th, 2027, 11 am", "2027-01-05 11:00"),
+        ("5 Jan '28 at 11 am", "2028-01-05 11:00"),
+        ("5 Jan 28 at 11 am", "2028-01-05 11:00"),
+        ("05-01-28 at 11 am", "2028-01-05 11:00"),
+        ("05-01-27 11 am", "2027-01-05 11:00"),
+        ("5.1.2027 at 11 am", "2027-01-05 11:00"),
+        ("2027-01-05 at 11 am", "2027-01-05 11:00"),
+        ("५ जानेवारी २०२८ ला ११ वाजता", "2028-01-05 11:00"),
+        # No year in these.
+        ("5 Jan 11 am", "2027-01-05 11:00"),
+        ("5/1 at 11 am", "2027-01-05 11:00"),
+        ("5 Jan 30 people will come at 11", "2027-01-05 11:00"),
+    ],
+)
+def test_the_year_they_name_is_kept(said: str, at: str) -> None:
+    found = when.clear(said, NOW)
+    assert found is not None and f"{found.astimezone(IST):%Y-%m-%d %H:%M}" == at
+
+
+def test_a_day_far_away_shows_its_year_and_one_that_is_over_is_no_wish() -> None:
+    far = when.asked("Call me on 5/1/2028 at 11 am", NOW)
+    assert far is not None and far.words == "5 Jan 2028 11:00 am"
+    near = when.asked("Call me on 5/1/2027 at 11 am", NOW)
+    assert near is not None and near.words == "5 Jan 11:00 am"
+    for over in ("Call me on 5/1/2025 at 11 am", "Call me on 31/2 at 11 am"):
+        assert when.asked(over, NOW) is None

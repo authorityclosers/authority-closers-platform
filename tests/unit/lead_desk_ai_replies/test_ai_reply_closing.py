@@ -1404,6 +1404,36 @@ def test_a_call_named_with_its_hour_is_booked_whatever_stands_beside_it(said: st
 @pytest.mark.parametrize(
     "said",
     [
+        "Let me see, call me tomorrow at 4 pm",
+        "dekhte hai, kal 4 baje call karo",
+        "probably 3 BHK, call me tomorrow at 4 pm",
+    ],
+)
+def test_a_maybe_about_something_else_keeps_no_call_from_being_booked(said: str) -> None:
+    out = service.decide(replace_last(property_chat(), said))
+    assert out is not None and out.step is not None and out.step.does == "book"
+    assert local(out.step.times[0]).endswith("16:00")
+
+
+@pytest.mark.parametrize("year", [-1, 1, 2])
+def test_a_day_in_another_year_is_neither_booked_nor_offered(year: int) -> None:
+    chat = property_chat()
+    day = (chat.now + timedelta(days=5)).astimezone(IST)
+    said = f"Call me on {day.day}/{day.month}/{day.year + year} at 11 am"
+    out = service.decide(replace_last(chat, said))
+    assert out is None or out.step is None
+    if year > 0:
+        assert out == service.Outcome("handoff", "time")
+    # With no hour the model answers, and no time of that day is offered.
+    asks = f"Can we talk on {day.day}/{day.month}/{day.year + year}?"
+    late = property_chat().says(asks, reply="Sure.", offer=True)
+    near = THURSDAY + timedelta(days=closing.DAYS)
+    assert late.step is None or max(late.step.times) < near
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
         "They took the money and later nobody picked the phone, what do you do differently?",
         "ग्राहक विचार करून सांगतो म्हणतात आणि येत नाहीत",
         "log bolte hai baad me batayenge aur gayab",

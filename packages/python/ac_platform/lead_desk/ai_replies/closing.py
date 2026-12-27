@@ -756,6 +756,8 @@ def pick(text: str | None, offered: Sequence[datetime], now: datetime) -> Pick |
     named = when.named(said, now)
     if when.left_open(text, now) and (named.day is not None or named.hours or named.part):
         return Pick()  # "Tomorrow at 5, if I am free": none is taken for them
+    if when.no_such_day(said, now):
+        return Pick()
     dates = {int(match.group("day")) for match in _DATE.finditer(said)}
     order = [bool(_FIRST.search(said)), bool(_SECOND.search(said))]
     fits = list(offered)

@@ -330,6 +330,21 @@ it("stays on the question when it is refused, and says why", async () => {
   );
 });
 
+it("never writes over an answer somebody gave meanwhile", async () => {
+  await open("two_to_go");
+  await tap("A person tells it");
+  const fact = server.view.facts.find(
+    ({ question }) => question === "Is it ready to move in?",
+  )!;
+  Object.assign(fact, { state: "done", answer: "In March" });
+  await tap("Yes");
+  expect(sent[1].body).toMatchObject({ answer: "Yes", seen: null });
+  expect(fact.answer).toBe("In March");
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe(
+    "Not saved. This was changed just now. Look at it again.",
+  );
+});
+
 it("goes back one question and leaves for later from anywhere", async () => {
   await open("two_to_go");
   await tap("Change the price");

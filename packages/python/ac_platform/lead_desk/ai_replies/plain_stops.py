@@ -280,22 +280,35 @@ def _bare(clause: str) -> str:
 
 # ----- clear, and no command ------------------------------------------------------------------
 
-# "I will block you", "get me off this list", "don't call or message me": nobody means these any
-# other way.
-_CLEARLY: Final = _words(
-    r"block(?:ing|ed)? (?:you|u|(?:your|ur|this|these) (?:number|contact|chat|account|no)s?)",
+# "I will block you", "I have reported you": nobody means these any other way.
+_THREATENS: Final = _words(
+    r"block(?:ing|ed)? (?:you|u|(?:your|ur|this|these) (?:number|contact|chat|account|no)s?)"
+    r"(?! (?:\d|of|for (?:me|us|my)))",
     r"report(?:ing|ed)? (?:you|u|(?:your|ur|this) (?:number|contact|chat|account))(?! (?:the|about|"
-    r"on|when|by|at|to (?!trai)))",
+    r"on|when|by|at|of|to (?!trai)|(?:have |had |just |all )?(?:made|make|sent|send|gave|give|"
+    r"given|shared?|promised|prepared|wrote|said|mentioned|showed|uploaded|forwarded|did|got|need|want|"
+    r"asked)))",
     r"(?:report|mark)(?:ing|ed)?(?: (?:you|u|this|it|your number))?(?: as)? spam",
+)
+# "Your mail is marked as spam": what became of a letter.
+_IN_SPAM: Final = _words(
+    r"(?:e?mails?|otp|link|quotation|it) (?:\S+ ){0,2}(?:is|was|got|gets|are|were|been) (?:\S+ )?"
+    r"(?:marked|reported)",
+)
+# Off the list, or neither a call nor a message: a wish to us, when they ask for nothing else
+# (``_WANTED``) and mean more than an hour or a day (``_LIMIT``).
+_WISHES: Final = _words(
     r"(?:get|take|strike|drop|exclude) (?:me|us|my (?:number|name|contact)) (?:off|out|from)"
     r"(?: of| from)? (?:(?:your|this|the|ur) )?(?:(?:broadcast|whatsapp|contact|mailing|marketing|"
-    r"calling|message) )?(?:lists?|broadcasts?|database)",
+    r"calling|message) )?(?:lists?|broadcasts?|database)(?! (?:of|for) (?!messages|broadcasts))",
     r"(?:do not|dont|don't|never) add (?:me|us|my number) (?:to|in|on) (?:your|this|any) "
     r"(?:(?:broadcast|whatsapp|contact|mailing|marketing) )?(?:lists?|broadcasts?|groups?)",
-    r"lose (?:this|my) number",
-    r"(?:stop|cease|end) all (?:communications?|contact)",
+    r"lose my number",
+    r"(?:stop|cease|end) all (?:communications?|contact)"
+    r"(?! with (?!(?:me|us|my number|this number)(?!\S)))",
     r"(?:do not|dont|don't|never) (?:call|phone|ring) (?:or|and|nor) (?:message|msg|text|"
-    r"whatsapp)(?: (?:me|us|again|here|anymore))?",
+    r"whatsapp)(?: (?:me|us|again|here|anymore))?"
+    r"(?! (?:him|her|them|his|the|my (?!number|phone|mobile)|our (?!number)))",
     r"(?:no|na|mat) (?:calls?|phone)(?: (?:karo|kare|karein|karna))? (?:(?:and|or|aur|ya) )?"
     r"(?:no|na|mat) (?:messages?|msgs?|texts?)",
     r"(?:na|ना|न) (?:कॉल|फोन|फ़ोन)(?: (?:करो|करें|करना))? (?:और )?(?:na|ना|न) "
@@ -304,6 +317,53 @@ _CLEARLY: Final = _words(
     r"me|par|pe|hai) )*(?:dnd|do not disturb)(?: list)?",
     r"(?:मेरा|मेरे|माझा) (?:नंबर|नम्बर) (?:\S+ )?(?:डीएनडी|dnd)",
 )
+_WRITE_US: Final = r"(?:message|msg|text|whatsapp|reply|respond|send|resend|call|write|use|add)"
+# "Please message on WhatsApp", "message me directly", "will reply later": they go on with us.
+_WANTED: Final = re.compile(
+    r"(?<!\S)(?:please|pls|plz|kindly|you can|u can|so|just|then|only|but|and) "
+    r"(?!(?:do|don't|dont|not|never|stop|no|na|mat|i|i'll|we|if|you|u|they|your) )(?:\S+ )?"
+    rf"{_WRITE_US}(?!\S)"
+    rf"|^{_WRITE_US}(?: (?!(?:\S+ )*(?:again|more|another|once|and i|or i|mat|na|nahi|"
+    r"nako|naka|मत|नहीं|नको|नका)(?!\S))|$)"
+    r"|(?<!\S)(?:will|i'll|shall) (?:reply|respond|revert|get back)(?!\S)"
+    r"|(?<!\S)(?<!na )(?<!mat )(?<!no )(?:whatsapp|message|msg|call|phone|reply|व्हाट्सएप|मैसेज|"
+    r"मेसेज|कॉल|फोन) (?:pe |par |var |la |पर |वर )?(?:karo|kare|karein|kijiye|kariye|kar do|"
+    r"kar sakte|kara|bhejo|bhej do|pathva|करो|करें|कीजिए|कर दो|करा|भेजो|पाठवा)"
+    r"(?! (?:mat|na|nahi|nako|naka|मत|नहीं|नको|नका)(?!\S))(?!\S)"
+)
+# "After 9 pm", "on Sunday", "till 5": for an hour or a day only.
+_LIMIT: Final = _words(
+    r"till|until|during|tonight|(?<!after )(?<!from )today(?! onwards)|tomorrow|night|weekends?|"
+    r"(?:mon|tues|wednes|thurs|fri|satur|sun)days?|office hours|"
+    r"(?:after|before|between|at) \d\S*|\d{1,2}(?::\d\d)? ?(?:am|pm|baje|"
+    r"vajta|बजे|वाजता)|later|lunch|meeting|raat|ratri|(?:aaj|kal|abhi)(?! (?:se|ke baad))|udya|"
+    r"aata(?! pasun)|रात|रात्री|(?:आज|कल|अभी)(?! (?:से|के बाद))|आत्ता|उद्या|रविवारी",
+)
+# "I got no call, no message from your team": they miss us.
+_MISSING: Final = _words(
+    r"got|get|getting|received?|had|have|there (?:is|was)|still|yet|since|waiting|aaya|aala|mila"
+)
+_TOLD: Final = _words(r"told|said|asked|bola|kaha|sangitla")
+_FOR_GOOD: Final = _words(r"never|again|anymore|any more|ever|kabhi|dobara")
+
+
+def _wishes(parts: Sequence[str]) -> bool:
+    """One of ``_WISHES``, and nothing in the message that asks us to go on."""
+    for at, part in enumerate(parts):
+        said = _WISHES.search(part)
+        if said is None:
+            continue
+        before, behind = part[: said.start()].strip(), part[said.end() :].strip()
+        others = [before, behind, *parts[:at], *parts[at + 1 :]]
+        if any(map(_WANTED.search, others)) or _MISSING.search(before):
+            continue
+        whole = _TOLD.search(before) or _FOR_GOOD.search(part)
+        if not whole and any(map(_LIMIT.search, (before, behind))):
+            continue
+        return True
+    return False
+
+
 _REMOVE: Final = re.compile(
     r"^(?:not interested|wrong number|galat number)(?: (?:please|pls|plz|kindly|so|and))* "
     r"remove(?: (?:me|it|my number))?(?: (?:please|pls|plz))?$"
@@ -311,6 +371,15 @@ _REMOVE: Final = re.compile(
 _OR_ELSE: Final = re.compile(
     r"^(?:please |pls |plz )?stop(?: (?:it|this|now))? (?:or|otherwise|warna|varna|nahi to|"
     r"nahitar|else)(?!\S)"
+    # "Stop it or I will be late" is said to somebody else.
+    r"(?! (?:i|we)(?:'ll| will| shall)? (?:be|get|reach|miss|lose|fall)(?!\S)"
+    r"(?!.*(?:complain|report|block|polic|legal|court|trai)))"
+)
+# "TRAI ka report bhejo": a paper they ask for.
+_ITS_PAPER: Final = _words(
+    r"trai (?:ka |ki |cha |chi )?(?:report|certificate|registration)(?: (?:bhejo|bhej|bhejna|send|"
+    r"share|dikhao|dikha|do|dena|dya|pathva|chahiye|pahije|hai|ahe|aahe))",
+    r"(?:send|share|show)(?: (?:me|us|the|your|ur))* trai (?:report|certificate|registration)",
 )
 _TRAI: Final = _words(r"trai(?:kade|la|ko)?|ट्राई|ट्राय\S*")
 _COMPLAINS: Final = _words(
@@ -385,11 +454,12 @@ def clearly(clauses: Sequence[str], *, asked: bool) -> bool:
     whole = " ".join(parts)
     if asked or _NOT_THIS.search(whole):
         return False
-    if any(_CLEARLY.search(part) for part in parts) or any(
-        ends.search(whole) for ends in (_OR_ELSE, _REMOVE)
-    ):
+    if any(_THREATENS.search(part) for part in parts) and not _IN_SPAM.search(whole):
         return True
-    if short_for_it(clauses) or (_TRAI.search(whole) and _COMPLAINS.search(whole)):
+    if _wishes(parts) or any(ends.search(whole) for ends in (_OR_ELSE, _REMOVE)):
+        return True
+    to_trai = _TRAI.search(whole) and not _ITS_PAPER.search(whole)
+    if short_for_it(clauses) or (to_trai and _COMPLAINS.search(whole)):
         return True
     for part in parts:
         for threat in (_BLOCKS, _REPORTS):

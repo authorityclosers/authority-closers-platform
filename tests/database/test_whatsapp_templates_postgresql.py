@@ -612,6 +612,19 @@ def test_a_stop_inside_whatsapp_is_a_no_on_the_lead(
             f"{BASE}/whatsapp/webhook", content=raw, headers={**WRITE, **headers}
         )
         assert await said(desk, two) == (False, inbox.STOPPED_OFFERS)
+        # They say yes since, and Meta tells the same thing once more: the yes stands.
+        async with desk.setup.sessions() as db, db.begin():
+            await inbox.record_opt_in(
+                LeadDesk(db, desk.viewer("owner")),
+                two,
+                command_id=uuid4(),
+                agreed=True,
+                how="Rang us and said yes",
+            )
+        await desk.client.post(
+            f"{BASE}/whatsapp/webhook", content=raw, headers={**WRITE, **headers}
+        )
+        assert (await said(desk, two))[0] is True
 
     _with_desk(postgres_harness, tmp_path, cfg, work)
 

@@ -77,6 +77,11 @@ def _card(view: dict[str, Any], card_id: str) -> dict[str, Any]:
     return next(one for one in view["cards"] if one["id"] == card_id)
 
 
+def _yes(view: dict[str, Any], card_id: str) -> dict[str, Any]:
+    """A yes to what was found, as it stood on this screen."""
+    return {"value": {"keep": True}, "seen": _card(view, card_id)["mark"]}
+
+
 def test_from_nothing_taught_to_answering_by_itself(
     postgres_harness: Fixture, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -131,13 +136,15 @@ def test_from_nothing_taught_to_answering_by_itself(
         view = await _send(world, "PUT", "/cards/price", {"value": price})
         assert _card(view, "price")["value"] == price
         assert _card(view, "price")["words"] == "2 BHK: ₹65 lakh to ₹85 lakh; 3 BHK: ₹95 lakh"
-        view = await _send(world, "PUT", "/cards/hours", {"value": {"keep": True}})
+        # Nobody says yes to a card they haven't read.
+        await _send(world, "PUT", "/cards/hours", {"value": {"keep": True}}, 409)
+        view = await _send(world, "PUT", "/cards/hours", _yes(view, "hours"))
         assert _card(view, "hours")["state"] == "done"
         await _send(world, "PUT", "/cards/place", {"value": {"kind": "here"}}, 422)
         place = {"kind": "here", "place": "12 Fictional Road, Pune"}
         view = await _send(world, "PUT", "/cards/place", {"value": place})
         assert _card(view, "place")["words"] == "12 Fictional Road, Pune"
-        view = await _send(world, "PUT", "/cards/next", {"value": {"keep": True}})
+        view = await _send(world, "PUT", "/cards/next", _yes(view, "next"))
         assert _card(view, "next")["words"] == "A site visit" and view["next"] == "facts"
         assert view["gate"] == {"open": False, "missing": ["facts"], "ran": False}
 
@@ -147,6 +154,13 @@ def test_from_nothing_taught_to_answering_by_itself(
         ):
             view = await _send(world, "PUT", "/facts", {"question": question, "answer": answer})
         await _send(world, "PUT", "/facts", {"question": "Is it far?"}, 422)
+        # Another admin answered it since this screen was read: nothing is written over that.
+        parking = {"question": "Is parking included?", "seen": None}
+        for late in ({"answer": "No"}, {"person": True}):
+            said = await _send(world, "PUT", "/facts", {**parking, **late}, 409)
+            assert said["detail"] == training.CHANGED
+        for seen, answer in ((None, "Yes, included"), ("Yes, included", "Yes, included")):
+            await _send(world, "PUT", "/facts", {**parking, "seen": seen, "answer": answer})
         banks = {"question": "Which banks give a loan for it?", "person": True}
         view = await _send(world, "PUT", "/facts", banks)
         assert [(one["state"], one["answer"]) for one in view["facts"]] == [
@@ -442,9 +456,9 @@ def test_the_companys_website_fills_answers_that_a_tap_saves(
         assert not any(view["places"].values())
         config = await _config(world)
         assert rules.read(config).knowledge() == "" and "things" not in config
-        view = await _send(world, "PUT", "/cards/hours", {"value": {"keep": True}})
+        view = await _send(world, "PUT", "/cards/hours", _yes(view, "hours"))
         assert _card(view, "hours")["value"]["end"] == "18:00"
-        view = await _send(world, "PUT", "/cards/place", {"value": {"keep": True}})
+        view = await _send(world, "PUT", "/cards/place", _yes(view, "place"))
         assert view["places"]["hours"] and view["places"]["place"]
         known = rules.read(await _config(world)).knowledge()
         assert "Open: Monday to Saturday, 10:00 am to 6:00 pm" in known

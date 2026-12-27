@@ -353,6 +353,10 @@ async def receive(
             out.leads_created += created
             if lead is not None:
                 lead.updated_at = now
+                came = await gate.arrival(db, lead, message.channel, first[0], now)
+                if came > now:
+                    its = LeadSocialMessage.id == first[0]
+                    await db.execute(update(LeadSocialMessage).where(its).values(created_at=came))
                 # A stop or a plain no counts whether or not AI replies are on.
                 if message.body or message.kind not in ("audio", "reaction", "unsupported"):
                     await gate.heard(
@@ -362,7 +366,7 @@ async def receive(
                         message.body,
                         message_id=first[0],
                         written=message.at,
-                        now=now,
+                        now=came,
                     )
     for echo in delivery.echoes:
         # Sales Xray's own sends are stored already; this keeps replies a person typed in

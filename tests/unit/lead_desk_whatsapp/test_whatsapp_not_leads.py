@@ -111,7 +111,11 @@ def filed(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
     async def heard(*args: Any, **kwargs: Any) -> None:
         return None  # what they want of our messages: test_ai_reply_soft_stops_postgresql
 
+    async def arrival(*args: Any) -> datetime:
+        return cast(datetime, args[-1])  # no other message is here: ..._late_stops_postgresql
+
     monkeypatch.setattr(gate, "heard", heard)
+    monkeypatch.setattr(gate, "arrival", arrival)
     monkeypatch.setattr(LeadDesk, "ingest", ingest)
     monkeypatch.setattr(not_leads, "ignored", ignored)
     monkeypatch.setattr(outreach, "link_reply", link_reply)

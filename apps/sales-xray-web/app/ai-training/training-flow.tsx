@@ -336,6 +336,7 @@ export function TrainingFlow() {
           person: kept === null,
           source: kept?.source ?? "typed",
           ref: kept?.source === "found" ? fact.found?.ref : null,
+          seen: fact.answer,
         }),
       kept?.words ?? "person",
       kept?.words ?? "A person tells this",

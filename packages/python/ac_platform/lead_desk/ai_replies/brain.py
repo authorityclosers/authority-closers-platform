@@ -310,7 +310,8 @@ def decide(facts: Facts, company: Company, now: datetime) -> Turn:
     # Its line on the lead says so too, whatever words made it: nobody may write to them, so
     # nothing waits that somebody could answer.
     ended = facts.stopped_at is not None and facts.stopped_at >= newest.arrived
-    stopped = newest.stop or rules.opt_out(newest.text) or ended
+    # One that a clock puts before their yes is only firm: a person reads which of them counts.
+    stopped = ended or (not facts.firm and (newest.stop or rules.opt_out(newest.text)))
     gone = row is not None and row.outcome == "opted_out"
     if gone and row is not None and row.reason == "call_only":
         topic, gone = topic or "human", False  # no messages, but somebody calls them
@@ -358,6 +359,9 @@ def decide(facts: Facts, company: Company, now: datetime) -> Turn:
     elif row.outcome == "failed" and now - row.created_at > FRESH:
         # Put aside for an answer that isn't there any more.
         return replace(turn, why="late", state="waiting_for_person")
+    elif facts.firm:
+        # Put aside for a stop that no answer follows, whichever message it stands in.
+        return replace(turn, why=MAY_STOP, state="waiting_for_person")
     return replace(turn, state="ai", since=turn.since or talk[0].arrived)
 
 

@@ -178,6 +178,8 @@ export type Better = Readonly<{
   draft: string;
   words: string;
   by: string;
+  /** What stands on this card now: a yes to an older one is refused. */
+  mark?: string;
 }>;
 
 export type TrainingView = Readonly<{
@@ -281,6 +283,8 @@ export const saveFact = (
     person: boolean;
     source: Source;
     ref?: string | null;
+    /** The answer that stood here: a newer one is not written over. */
+    seen: string | null;
   }>,
 ) =>
   put<TrainingView>("/facts", { ...body, ref: body.ref ?? null }).then(whole);
@@ -329,8 +333,11 @@ export const keepWords = (
 ) => put<TrainingView>("/practice/keep", body).then(whole);
 export const dropWay = (words: string) =>
   post<TrainingView>("/practice/drop", { words }).then(whole);
-export const settleBetter = (id: string, keep: boolean) =>
-  post<TrainingView>(`/better/${encodeURIComponent(id)}`, { keep }).then(whole);
+export const settleBetter = (card: Better, keep: boolean) =>
+  post<TrainingView>(`/better/${encodeURIComponent(card.id)}`, {
+    keep,
+    ...(card.mark ? { seen: card.mark } : {}),
+  }).then(whole);
 export const readTeachCard = (signal?: AbortSignal) =>
   waCall<TeachCard>(`${BASE}/card`, { signal });
 export const teachLater = () => post<TeachCard>("/card/later", {});

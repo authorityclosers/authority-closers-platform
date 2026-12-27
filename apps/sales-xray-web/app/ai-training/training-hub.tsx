@@ -88,7 +88,7 @@ const ROWS = [
 ] as const;
 
 export function TrainingHub() {
-  const { view, failed, denied, retry, set } = useTraining();
+  const { view, failed, denied, retry, set, read } = useTraining();
   const [taken, setTaken] = useState<string | null>(null);
 
   async function choose(mode: "auto" | "suggest") {
@@ -248,6 +248,7 @@ export function TrainingHub() {
             card={view.better.cards[0]}
             count={view.better.count}
             onDone={set}
+            onChanged={read}
           />
         ) : null}
         {view.canEdit ? (

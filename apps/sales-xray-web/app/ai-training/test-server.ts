@@ -30,6 +30,7 @@ const WAITS: Better = {
   draft: "Yes, there is parking.",
   words: "Yes, visitors park under the building near gate two.",
   by: "Priya",
+  mark: "m1",
 };
 const EXAMPLE = "Yes, 2 BHK homes are from ₹65 lakh. Can you come on Sunday?";
 const OVER: TrainingServer["reply"] = {
@@ -334,6 +335,10 @@ export class TrainingServer {
       return refused(403, "Only the owner or an admin teaches the AI.");
     if (at.startsWith("/practice/")) return this.practised(at.slice(9), body);
     if (at.startsWith("/better/") && view.better) {
+      const card = view.better.cards.find(({ id }) => at === `/better/${id}`);
+      if (!card) return refused(409, "This question was answered already.");
+      if (body.seen !== card.mark)
+        return refused(409, "This was changed just now. Look at it again.");
       view.better.cards = view.better.cards.filter(
         ({ id }) => at !== `/better/${id}`,
       );
@@ -375,6 +380,8 @@ export class TrainingServer {
       const { question, answer, person } = body;
       if (!person && !answer) return refused(422, "Tap an answer or say it.");
       const fact = view.facts.find((each) => each.question === question);
+      if (fact?.answer && fact.answer !== body.seen)
+        return refused(409, "This was changed just now. Look at it again.");
       const kept = {
         question: question as string,
         state: "done" as const,

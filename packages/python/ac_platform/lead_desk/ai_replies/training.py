@@ -248,6 +248,8 @@ class BetterCard(_View):
     draft: str
     words: str
     by: str
+    # What stands on this card: a yes or no to any other one is refused.
+    mark: str
 
 
 class BetterView(_View):
@@ -910,6 +912,18 @@ async def _betters(desk: LeadDesk, now: Stand) -> list[asked.Better]:
     )
 
 
+def _asks(now: Stand, one: asked.Better) -> str:
+    """Where the same question has an answer, the better one takes its place."""
+    return next((q for q, _ in now.ai.faqs if asked.same(q, one.question)), one.question)
+
+
+def _better_mark(now: Stand, one: asked.Better) -> str:
+    """The question, the draft, the teammate's words, and the answer they would replace."""
+    asks = _asks(now, one)
+    stands = [one.question, one.draft, one.words, asks, dict(now.ai.faqs).get(asks)]
+    return hashlib.sha256(json.dumps(stands).encode()).hexdigest()[:16]
+
+
 async def better_view(desk: LeadDesk, now: Stand) -> BetterView:
     found = await _betters(desk, now)
     cards = []
@@ -922,22 +936,25 @@ async def better_view(desk: LeadDesk, now: Stand) -> BetterView:
                 draft=one.draft,
                 words=one.words,
                 by=person_name(person).split()[0] if person is not None else "Your team",
+                mark=_better_mark(now, one),
             )
         )
     return BetterView(count=len(found), cards=cards)
 
 
-async def settle_better(desk: LeadDesk, better_id: str, keep: bool) -> None:
-    """The one yes or no to a teammate's words: kept as the answer, or never shown again."""
+async def settle_better(desk: LeadDesk, better_id: str, keep: bool, seen: str | None) -> None:
+    """The one yes or no to a teammate's words: kept as the answer, or never shown again.
+    ``seen``: the mark of the card it was tapped on. Another answer may stand there by now, and
+    nobody says yes to one they haven't read."""
     row = await desk.settings_for_edit()
     now = await load(desk, row.config or {}, brain=False)
     one = next((one for one in await _betters(desk, now) if one.id == better_id), None)
     if one is None:
         raise DeskError(409, CLOSED)
+    if seen != _better_mark(now, one) and (keep or seen is not None):
+        raise DeskError(409, CHANGED)
     if keep:
-        # Where the same question has an answer, the better one takes its place.
-        asks = next((q for q, _ in now.ai.faqs if asked.same(q, one.question)), one.question)
-        await _settle(desk, row, asks, one.words)
+        await _settle(desk, row, _asks(now, one), one.words)
     closed = _list(stored(row.config or {}), "closed")
     await _write(desk, row, data={"closed": [*closed, one.id]})
 
@@ -1102,6 +1119,8 @@ async def save_card(
             return
         if stands.found is None or stands.found.value is None:
             raise DeskError(422, NOTHING)
+        if seen is None:
+            raise DeskError(409, CHANGED)  # nobody says yes to what they haven't read
         raw, ref = stands.found.value, stands.found.ref
         keep = raw == {"keep": True}
     save = {
@@ -1213,9 +1232,17 @@ async def _save_next(desk: LeadDesk, row: LeadDeskSettings, now: Stand, raw: Raw
 
 
 async def save_fact(
-    desk: LeadDesk, question: str, answer: str | None, *, person: bool, ref: str | None
+    desk: LeadDesk,
+    question: str,
+    answer: str | None,
+    *,
+    person: bool,
+    ref: str | None,
+    shown: bool = False,
+    seen: str | None = None,
 ) -> None:
-    """One question answered, or kept for a person: never both."""
+    """One question answered, or kept for a person: never both. ``seen``: the answer that stood
+    on the screen (``shown``: the screen says which one); a newer one is never written over."""
     row = await desk.settings_for_edit()
     said = things._text(answer)
     if not _line(question) or (not person and not said):
@@ -1228,6 +1255,11 @@ async def save_fact(
         and ref not in {one for one, _, _ in await _brain(desk)}
     ):
         raise DeskError(409, PRIVATE_NOW)
+    if shown:
+        faqs = rules.read(row.config or {}).faqs
+        stands = next((things._text(a) for q, a in faqs if asked.same(q, question)), "")
+        if stands not in ("", things._text(seen), said):
+            raise DeskError(409, CHANGED)
     await _settle(desk, row, _line(question), None if person else said)
 
 

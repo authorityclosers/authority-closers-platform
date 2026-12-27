@@ -1,12 +1,12 @@
 """What counts is when they wrote it and what was on a teammate's screen, on PostgreSQL, with Meta
-and the model faked: a stop that is settled late says nothing against a later yes, and nobody
-lifts what they have not read.
+and the model faked: a stop that is settled late says nothing against a later yes, one that comes
+after a yes is never passed over whatever its clock says, and nobody lifts what they have not read.
 
 Every name and number is made up."""
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 from uuid import UUID, uuid4
@@ -15,6 +15,7 @@ import httpx
 import pytest
 from sqlalchemy import select, update
 
+from ac_platform.lead_desk import outreach
 from ac_platform.lead_desk.ai_replies import brain, gate, runner, service
 from ac_platform.lead_desk.models import (
     LeadAiReply,
@@ -53,18 +54,22 @@ def _who(world: World, channel: str) -> UUID:
     return cast(UUID, world.ids.asha if channel == "whatsapp" else world.ids.ravi)
 
 
-async def _writes_at(world: World, channel: str, text: str, at: datetime) -> None:
-    """Meta brings it now, and they wrote it then."""
+async def _writes_at(
+    world: World, channel: str, text: str, at: datetime, *, read: datetime | None = None
+) -> None:
+    """Meta brings it now, and says that they wrote it then. ``read``: when we looked at the
+    clock."""
     world.count += 1
+    now = read or world.now
     async with world.setup.sessions() as db, db.begin():
         if channel == "whatsapp":
             said = cloud.Inbound(
                 NUMBER, CALLER, f"wamid.L{world.count}", "text", text, None, at, None
             )
-            await whatsapp.receive(db, cloud.Delivery(inbound=[said]), now=world.now)
+            await whatsapp.receive(db, cloud.Delivery(inbound=[said]), now=now)
             return
         note = graph.Inbound("messenger", PAGE, PSID, f"m.L{world.count}", "text", text, at)
-        await social.receive(db, graph.Delivery(inbound=[note]), now=world.now)
+        await social.receive(db, graph.Delivery(inbound=[note]), now=now)
 
 
 async def _tap(world: World, channel: str, what: str, turn: dict[str, Any]) -> httpx.Response:
@@ -312,8 +317,13 @@ def test_what_they_wrote_last_counts_however_late_it_comes(
         world.later(minutes=1)
         await world.writes(channel, "START")
         world.later(seconds=5)
-        await _writes_at(world, channel, stop, early)  # from before their yes
+        await _writes_at(world, channel, stop, early)  # it says: from before their yes
+        assert await _standing(world, who, channel) == "firm"
         await world.tick()
+        assert await _standing(world, who, channel) == "firm"
+        assert (await _turn(world, channel)).rests and len(await world.bell()) > 0
+        done = await _tap(world, channel, "go_on", await _screen(world, channel))
+        assert done.status_code == 200, done.text  # a person read which of them counts
         assert await _standing(world, who, channel) is None
         between = world.now
         world.later(minutes=1)
@@ -324,6 +334,156 @@ def test_what_they_wrote_last_counts_however_late_it_comes(
         assert await _standing(world, who, channel) == word
         await world.writes(channel, "START")
         assert await _standing(world, who, channel) is None
+
+    live(postgres_harness, tmp_path, monkeypatch, story)
+
+
+@pytest.mark.parametrize("channel", CHANNELS)
+@pytest.mark.parametrize("stop", ["STOP", FIRM])
+@pytest.mark.parametrize("clock", ["yes ahead 20 s", "yes ahead 1 h", "stop behind", "stop 1970"])
+def test_a_wrong_clock_passes_over_no_stop(
+    postgres_harness: Fixture,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    channel: str,
+    stop: str,
+    clock: str,
+) -> None:
+    async def story(world: World) -> None:
+        who = _who(world, channel)
+        ahead = {"yes ahead 20 s": timedelta(seconds=20), "yes ahead 1 h": timedelta(hours=1)}
+        await _writes_at(world, channel, "START", world.now + ahead.get(clock, timedelta()))
+        world.later(seconds=5)
+        behind = {
+            "stop behind": world.now - timedelta(hours=2),
+            "stop 1970": datetime.fromtimestamp(0, UTC),
+        }
+        await _writes_at(world, channel, stop, behind.get(clock, world.now))
+        plain = stop == "STOP" and clock in ahead
+        for _ in range(2):  # at once, and after the runner came to it
+            assert await _standing(world, who, channel) == ("stop" if plain else "firm")
+            world.later(minutes=1)
+            await world.tick()
+        turn = await _turn(world, channel)
+        assert turn.rests is not plain and (plain or len(await world.bell()) > 0)
+        assert _sent(channel) == [] and await world.fixed() == 0
+        # A yes that really comes after it counts.
+        world.later(minutes=1)
+        await world.writes(channel, "START")
+        assert await _standing(world, who, channel) is None
+
+    live(postgres_harness, tmp_path, monkeypatch, story)
+
+
+@pytest.mark.parametrize("channel", CHANNELS)
+def test_an_old_doubt_that_comes_after_a_yes_rests_until_it_is_read(
+    postgres_harness: Fixture, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, channel: str
+) -> None:
+    async def story(world: World) -> None:
+        early = world.now
+        world.later(minutes=1)
+        await world.writes(channel, "START")
+        world.later(seconds=5)
+        await _writes_at(world, channel, SOFT, early)
+        assert await _standing(world, _who(world, channel), channel) == "rests"
+        await world.tick()
+        assert await _standing(world, _who(world, channel), channel) == "rests"
+
+    live(postgres_harness, tmp_path, monkeypatch, story)
+
+
+@pytest.mark.parametrize("ahead", [300, 5000])
+@pytest.mark.parametrize("stop", ["STOP", FIRM, SOFT])
+def test_a_yes_noted_while_the_stop_was_on_its_way_does_not_pass_over_it(
+    postgres_harness: Fixture,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    stop: str,
+    ahead: int,
+) -> None:
+    async def story(world: World) -> None:
+        lead, looked = world.ids.asha, world.now.replace(microsecond=0)
+        async with world.setup.sessions() as db, db.begin():
+            desk = world.desk(db, world.ids.seller, "member")
+            desk.now = looked + timedelta(milliseconds=ahead)
+            await whatsapp.record_opt_in(
+                desk, lead, command_id=uuid4(), agreed=True, how="Said yes on a call"
+            )
+        await _writes_at(world, "whatsapp", stop, looked, read=looked)
+        # In one and the same second the stop is the later one, and as plain as it was said.
+        kept = {"STOP": "stop" if ahead == 300 else "firm", FIRM: "firm", SOFT: "rests"}
+        assert await _standing(world, lead, "whatsapp") == kept[stop]
+
+    live(postgres_harness, tmp_path, monkeypatch, story)
+
+
+def test_an_old_yes_does_not_lift_the_stop_of_an_outside_tool(
+    postgres_harness: Fixture, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def story(world: World) -> None:
+        lead, early = world.ids.asha, world.now
+        world.later(minutes=5)
+        async with world.setup.sessions() as db, db.begin():
+            desk = world.desk(db, world.ids.me, "admin")
+            who = await _lead(world, db)
+            assert await outreach.record_opt_out(desk, who, "whatsapp", "Said stop (a tool)")
+        world.later(seconds=5)
+        await _writes_at(world, "whatsapp", "START", early)
+        assert await _standing(world, lead, "whatsapp") == "stop"
+        await world.writes("whatsapp", "START")
+        assert await _standing(world, lead, "whatsapp") is None
+
+    live(postgres_harness, tmp_path, monkeypatch, story)
+
+
+@pytest.mark.parametrize("channel", CHANNELS)
+def test_a_message_from_the_future_was_written_when_it_came(
+    postgres_harness: Fixture, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, channel: str
+) -> None:
+    async def story(world: World) -> None:
+        # A stop whose clock is ahead holds nobody after their next yes.
+        await _writes_at(world, channel, "STOP", world.now + timedelta(hours=1))
+        assert await _standing(world, _who(world, channel), channel) == "stop"
+        world.later(minutes=10)
+        await world.writes(channel, "START")
+        assert await _standing(world, _who(world, channel), channel) is None
+        await world.tick()
+        assert await _standing(world, _who(world, channel), channel) is None
+
+    live(postgres_harness, tmp_path, monkeypatch, story)
+
+
+@pytest.mark.parametrize("old", ["stale", "none"])
+def test_a_noted_yes_lifts_no_doubt_that_was_not_shown(
+    postgres_harness: Fixture, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, old: str
+) -> None:
+    async def story(world: World) -> None:
+        lead = world.ids.asha
+
+        async def note(no_at: datetime | None) -> None:
+            async with world.setup.sessions() as db, db.begin():
+                await whatsapp.record_opt_in(
+                    world.desk(db, world.ids.seller, "member"),
+                    lead,
+                    command_id=uuid4(),
+                    agreed=True,
+                    how="Rang us today and said yes",
+                    shown=True,
+                    no_at=no_at,
+                )
+
+        await world.writes("whatsapp", SOFT)
+        world.later(minutes=1)
+        with pytest.raises(DeskError) as refused:
+            await note(world.now - timedelta(days=9) if old == "stale" else None)
+        assert (refused.value.status, str(refused.value)) == (409, gate.WROTE_AGAIN)
+        assert await _standing(world, lead, "whatsapp") == "rests"
+        async with world.setup.sessions() as db:
+            desk = world.desk(db, world.ids.seller, "member")
+            shown = (await whatsapp.conversation(desk, lead)).said_no_at
+        assert shown is not None
+        await note(shown)
+        assert await _standing(world, lead, "whatsapp") is None
 
     live(postgres_harness, tmp_path, monkeypatch, story)
 

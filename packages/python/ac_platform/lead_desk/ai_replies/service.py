@@ -1846,8 +1846,10 @@ def _with_offer(
     at_once = calls_now(ready)
     what: closing.What = "call" if at_once or intent.wants_call(said or "") else talk.what
     seen = [at for one in talk.offered for at in one.times] if named is None else []
-    times = talk.times(what, first, day, but=seen)
-    if len(times) < 2:
+    # "5 January 2028" is no day to offer times on: a person writes back.
+    far = named is not None and named.at > talk.now + timedelta(days=closing.DAYS)
+    times = () if far else talk.times(what, first, day, but=seen)
+    if len(times) < 2 and not far:
         times = talk.times(what, first, day)
     words = "" if checked.reply == OPEN else checked.reply
     if len(times) < 2:
@@ -2050,14 +2052,18 @@ ASKED_TO_STOP: Final = "They asked to stop (AI replies)"
 
 async def record_stop(db: AsyncSession, lead: Lead, row: LeadAiReply, now: datetime) -> bool:
     """They said STOP in this message: their recorded no, where every automatic message looks
-    (``gate``). False: they said yes since, or it was none, and the row says no stop any more."""
+    (``gate``). False: they said yes since, or it was none, or nobody can say which came first,
+    and the row says no stop any more."""
     desk = system_desk(db, lead, now)
     if await gate.settle_stop(desk, lead, row.channel, ASKED_TO_STOP, row.message_id):
         return True
+    calls = row.reason == "call_only"
+    row.outcome = "handoff"  # while it says a stop, it is one for whoever looks
+    await db.flush()
     waits = (await gate.turn(db, lead, row.channel, now)).newest_id == row.message_id
-    if row.reason == "call_only":
+    if calls:
         row.outcome, row.reason = "handoff", "human"  # the call is still wanted
-    elif waits:
+    elif waits or await gate.holds(db, lead, row.message_id):
         row.outcome, row.reason = "handoff", brain.MAY_STOP
     else:
         row.outcome, row.reason = "failed", "superseded"

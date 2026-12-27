@@ -283,7 +283,7 @@ _SAID: Final = re.compile(
     r"|(?:said|told|asked|asking|saying|say)"
     r"(?: (?:you|u|already|to|please|many|times|twice|again))* stop$"
     r"|(?:want|wish|like) to be (?:removed|deleted|unlisted|taken off)"
-    r"|leave me(?: \S+)? alone|leave us alone|get lost|go away|lose my (?:number|contact)"
+    r"|leave me(?: \S+)? alone|leave us alone|get lost|go away|lose (?:my|this) (?:number|contact)"
     rf"|(?:ake?la|akele|ekt[ae]|अकेला|अकेले|एकट[ाे]) {_LEAVE}"
     rf"|{_CHASE} (?:\S+ )?(?:{_LEAVE}|nako|naka|नका)"
     rf"|{_LEAVE} (?:\S+ )?{_CHASE}"

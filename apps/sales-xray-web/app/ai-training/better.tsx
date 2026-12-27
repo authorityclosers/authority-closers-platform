@@ -4,6 +4,7 @@
  *  or no, and nothing is learned before it. */
 import { useState } from "react";
 
+import { LeadsError } from "../leads/leads-client";
 import { notify } from "../notice-center";
 import { haptic } from "../ui/haptics";
 import flow from "../welcome/company/company-flow.module.css";
@@ -17,17 +18,20 @@ export function BetterCard({
   card,
   count,
   onDone,
+  onChanged,
 }: {
   card: Better;
   count: number;
   onDone: (view: TrainingView) => void;
+  /** Another answer stands here by now: it is read, and shown for a new yes. */
+  onChanged: () => Promise<unknown>;
 }) {
   const [taken, setTaken] = useState<"yes" | "no" | null>(null);
   async function settle(keep: boolean) {
     if (taken) return;
     setTaken(keep ? "yes" : "no");
     try {
-      const next = await settleBetter(card.id, keep);
+      const next = await settleBetter(card, keep);
       haptic(keep ? "success" : "tap");
       onDone(next);
     } catch (error) {
@@ -38,6 +42,8 @@ export function BetterCard({
         title: "Not saved",
         message: reasonOf(error),
       });
+      if (error instanceof LeadsError && error.status === 409)
+        await onChanged();
     }
     setTaken(null);
   }

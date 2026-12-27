@@ -89,6 +89,101 @@ DOUBTFUL = (
     "Stop the work on Saturday, we have guests",
     "How do I stop my own ads?",
 )
+# Lines a buyer may well write, in the words of a stop and meant as none.
+ORDINARY = (
+    "lose this number",
+    "I was blocking the date",
+    "take me off the 5 pm list and put me on 6 pm",
+    "DND area",
+    "block my slot",
+    "please block 2 seats for me",
+    "I will block the flat with token",
+    "can you block this number 402 for me",
+    "block this unit for me",
+    "I have blocked this Sunday for the visit",
+    "I blocked your number by mistake, now unblocked",
+    "block you 2 flats? yes",
+    "Block B me flat hai kya",
+    "my number is DND, please message on WhatsApp",
+    "I am on DND till 5, then call",
+    "phone is on DND, sorry missed your call",
+    "I am in DND mode, will reply later",
+    "report you made is good",
+    "I will report you the status tomorrow",
+    "I reported your number to my manager, he will call you",
+    "report your number of flats please",
+    "your report is spam folder me gaya",
+    "your mail is marked as spam, please resend",
+    "it went to spam, check",
+    "mark this as spam? no it is genuine",
+    "get me out of the list of 2BHK, add 3BHK",
+    "take me off the waiting list, I got a flat",
+    "take my name off the list for Saturday visit, Sunday I come",
+    "strike my name off the list and add my wife's name",
+    "don't add me to any group, message me directly",
+    "do not add me to your group but send details here",
+    "don't call or message my wife, message me",
+    "do not call or message on this number, use my other number 98xxxxxx",
+    "don't call or text after 9 pm",
+    "no calls no messages on Sunday please, Monday is fine",
+    "na call aaya na message, kab tak wait karu",
+    "no call no message from your side, please reply",
+    "I got no call no message from your team",
+    "na phone aaya na message",
+    "mera number list me daal do",
+    "mera number hata do purana wala, naya add karo",
+    "mera naam list se nikal do, bhai ka naam daalo",
+    "maza number kadha ani navin ghala",
+    "report kar dunga kal site ka",
+    "block kar do flat mere liye",
+    "flat block kar diya hai",
+    "me number block karto flat sathi",
+    "ha number block kar dunga token deke",
+    "report karto tumhala udya",
+    "complaint kar dunga builder ki, aap help karo",
+    "stop or go? tell me",
+    "stop it or I will be late",
+    "not interested in 1bhk, remove it and show 2bhk",
+    "wrong number remove it, correct is 98",
+    "TRAI ka report bhejo",
+    "end all contact with old broker, now I deal with you",
+    "I will block your calendar for Monday",
+    "I am DND registered but you can message me",
+    "dnd on hai isliye call nahi laga",
+    "stop all communication with my old number",
+    "you can exclude me from the broadcast of plots, only flats",
+    "get my number off your list of landlords, I am a buyer",
+    "tumcha number block zala hota, ata chalu ahe",
+    "my number is under DND so send on whatsapp only",
+)
+# These an older word list held already, so they stay held.
+STILL_HELD = (
+    "my number is on do not disturb at night, call in day",
+    "remove me from list B and add in list A",
+    "we are in do not disturb zone",
+)
+HEARD = (
+    "I will block you",
+    "blocking you now",
+    "get me off this list",
+    "don't call or message me",
+    "stop or I will complain to TRAI",
+    "na call karo na message",
+    "reporting this as spam",
+    "remove my number from your list",
+    "mera number list se hata do",
+    "maza number kadhun taka",
+    "main block kar dunga",
+    "aata report karto spam mhanun",
+    "lose my number",
+    "DND",
+    "not interested please remove",
+    "I have reported you",
+    "आता ब्लॉक करतो",
+    "मेरा नंबर हटा दो",
+    "TRAI me complaint kar dunga",
+    "take me off your broadcast",
+)
 MAY_BE = (*FIRM, *DOUBTFUL)
 NEITHER = (
     "What is the price?",
@@ -131,6 +226,30 @@ def test_other_words_close_nothing(text: str) -> None:
     assert not rules.opt_out(text)
     assert not rules.before(text, HOMES, window_open=True).stop
     assert not rules.before(text, HOMES, window_open=True, read=True).stop
+
+
+@pytest.mark.parametrize("text", ORDINARY)
+def test_a_line_that_asks_for_something_is_no_firm_stop(text: str) -> None:
+    assert not rules.opt_out(text) and not rules.firm_stop(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        *HEARD,
+        *STILL_HELD,
+        "mera number dnd pe hai, call karo mat",
+        "don't call or message me after today",
+        "don't call or message me again, please remove my number",
+        "take me off your list and please don't call again",
+        "I told you on Monday don't call or message me",
+        "send one more message and I will report you",
+        "stop it or I will get you blocked",
+        "my number is on DND, don't call",
+    ],
+)
+def test_a_stop_stays_one_whatever_stands_beside_it(text: str) -> None:
+    assert rules.opt_out(text) or rules.firm_stop(text)
 
 
 @pytest.mark.parametrize("text", NEITHER)

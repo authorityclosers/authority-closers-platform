@@ -186,11 +186,36 @@ def test_a_teammates_better_words_wait_for_one_yes_or_no(
             assert len(await asked.better(db, world.ids.tenant, world.now, **args)) == 1
             assert await asked.better(db, uuid4(), world.now, **args) == []
 
-        done = await _send(world, "POST", f"/better/{card['id']}", {"keep": keep})
+        # Another teammate answers the same question in other words meanwhile.
+        world.later(seconds=3)
+        world.model.answer = {"reply": "Yes, parking is there.", "handoff": False}
+        await world.writes("whatsapp", "Is there covered parking for visitors?")
+        world.sync()
+        await world.http.post(
+            f"/v1/lead-desk/leads/{world.ids.asha}/ai-draft",
+            json={"channel": "whatsapp"},
+            headers=WRITE,
+        )
+        await world.tick()
+        world.later(seconds=5)
+        await world.phone_writes("Only two visitor cars fit there, the others stand outside.")
+        world.sync()
+        path, old = f"/better/{card['id']}", card["mark"]
+        for body in ({"keep": True, "seen": old}, {"keep": True}, {"keep": False, "seen": old}):
+            said = await _send(world, "POST", path, body, 409)
+            assert said["detail"] == training.CHANGED
+        assert "visitor" not in rules.read(await _config(world)).knowledge()
+        view = await _get(world)
+        assert view["better"]["count"] == 1
+        card = view["better"]["cards"][0]
+        assert card["words"].startswith("Only two visitor cars") and card["mark"] != old
+
+        body = {"keep": keep, "seen": card["mark"]}
+        done = await _send(world, "POST", path, body)
         assert done["better"]["count"] == 0
         known = rules.read(await _config(world)).knowledge()
-        assert ("gate two" in known) is keep
-        await _send(world, "POST", f"/better/{card['id']}", {"keep": True}, 409)
+        assert ("Only two visitor cars" in known) is keep and "gate two" not in known
+        await _send(world, "POST", path, body, 409)
 
     live(postgres_harness, tmp_path, monkeypatch, story)
 

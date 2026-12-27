@@ -98,14 +98,27 @@ _MONTHS: Final[tuple[str, ...]] = (
     r"dec(?:ember)?|दिसंबर|डिसेंबर",
 )
 _MONTH: Final = "|".join(_MONTHS)
+# The year behind a month's name: "2028", "'28", and "28" where nothing is counted by it.
+_YEAR: Final = (
+    r"(?:(?:19|20)\d\d|'\d\d|(?:2[4-9]|3\d)(?= ?(?:$|at |on |by |around |ko |la |ला |को |\d)))"
+)
 _DATE: Final = re.compile(
-    rf"(?<!\S)(?:(?P<day>\d{{1,2}})(?:st|nd|rd|th)? ?(?:of )?(?P<month>{_MONTH})(?:ला|la)?|"
+    rf"(?<!\S)(?:(?P<day>\d{{1,2}})(?:st|nd|rd|th)? ?(?:of )?(?P<month>{_MONTH})(?:ला|la)?"
+    rf"(?: ?(?P<year>{_YEAR})(?:ला|la)?)?|"
     rf"(?P<month2>{_MONTH}) (?P<day2>\d{{1,2}})(?:st|nd|rd|th)?(?! ?(?:am|pm|baje|vajta|बजे|"
-    rf"वाजता))|"
-    r"(?!24/7)(?P<day3>\d{1,2})/(?P<number>\d{1,2})(?:/(?:20)?\d\d)?(?! ?bhk)|"
+    rf"वाजता))(?: (?P<year2>{_YEAR}))?|"
+    # "5/1/2028", "05-01-28", "5.1.2028", "2028-01-05"
+    r"(?P<day7>\d{1,2}) ?(?P<sep>[-/.]) ?(?P<number7>\d{1,2}) ?(?P=sep) ?(?P<year7>(?:19|20)?\d\d)|"
+    r"(?P<year8>20\d\d)(?P<sep8>[-/.])(?P<number8>\d{1,2})(?P=sep8)(?P<day8>\d{1,2})|"
+    r"(?!24/7)(?P<day3>\d{1,2})/(?P<number>\d{1,2})(?! ?bhk)|"
     # "11th" alone may be a class or a floor.
     r"on (?:the )?(?P<day4>\d{1,2})(?:st|nd|rd|th)|(?P<day5>\d{1,2})(?:st|nd|rd|th)(?= at )|"
     r"(?P<day6>\d{1,2})(?:st|nd|rd|th)? ?(?:ta+ri?kh|तारीख)\S*)(?!\S)"
+)
+# "5 Jan, 2028": one date.
+_ITS_YEAR: Final = re.compile(
+    rf"(?<!\S)((?:\d{{1,2}}(?:st|nd|rd|th)? ?(?:of )?(?:{_MONTH})(?:ला|la)?|"
+    rf"(?:{_MONTH}) \d{{1,2}}(?:st|nd|rd|th)?)) ?,\s*((?:19|20)\d\d)(?!\d)"
 )
 # A number said in letters counts only as an hour: "अकरा वाजता", "gyarah baje".
 _SAID_HOUR: Final[tuple[str, ...]] = (
@@ -151,7 +164,9 @@ def day(at: datetime, now: datetime) -> str:
         return "tomorrow"
     if local < today + timedelta(days=7):
         return local.strftime("%A")
-    return f"{local.day} {local.strftime('%b')}"
+    # A year from now it is another "5 Jan".
+    year = f" {local.year}" if local > today + timedelta(days=330) else ""
+    return f"{local.day} {local.strftime('%b')}{year}"
 
 
 def words(at: datetime, now: datetime) -> str:
@@ -243,30 +258,58 @@ def _spelled(said: str) -> str:
     return said
 
 
-def _dates(said: str, local: datetime) -> list[date]:
-    """The dates they name, each the next one of its kind."""
-    out: list[date] = []
+def _read_dates(said: str, local: datetime) -> Iterator[date | None]:
+    """Every date they name: in the year they give, over or not, else the next one of its kind.
+    None: there is no such day."""
     for match in _DATE.finditer(said):
         found = match.groupdict()
-        number = int(next(value for name, value in found.items() if name[:3] == "day" and value))
-        name = found["month"] or found["month2"]
+
+        def of(kind: str, found: dict[str, str | None] = found) -> str:
+            return next((one for name, one in found.items() if name.startswith(kind) and one), "")
+
+        number, name = int(of("day")), of("month")
         month = (
             next(at for at, names in enumerate(_MONTHS, 1) if re.fullmatch(names, name))
             if name
-            else int(found["number"] or 0)
+            else int(of("number") or 0)
         )
+        if year_ := of("year").strip("'"):
+            year = int(year_) + (2000 if len(year_) == 2 else 0)
+            try:
+                yield date(year, month, number)
+            except ValueError:
+                yield None
+            continue
         after = (local.year + local.month // 12, local.month % 12 + 1)
         tries = (
             [(local.year, month), (local.year + 1, month)]
             if month
             else [(local.year, local.month), after]
         )
+        that = None
         for year, on in tries:
             with suppress(ValueError):
-                if (that := date(year, on, number)) >= local.date():
-                    out.append(that)
+                if date(year, on, number) >= local.date():
+                    that = date(year, on, number)
                     break
-    return out
+        yield that
+
+
+def _dates(said: str, local: datetime) -> list[date]:
+    return [one for one in _read_dates(said, local) if one is not None]
+
+
+def no_such_day(said: str, now: datetime) -> bool:
+    """ "31/2 at 11": the only day in it is none, so the hour alone says nothing."""
+    local = now.astimezone(IST)
+    read = list(_read_dates(said, local))
+    return None in read and not _days_in(said, local)
+
+
+def _parts(text: str) -> list[str]:
+    """Their thoughts between commas and full stops, hours as a clock shows them."""
+    cut = re.split(r"[,;!?\n\u0964]+|\.(?!\d)", _ITS_YEAR.sub(r"\1 \2", text))
+    return [said for part in cut if (said := _spelled(flat(part)))]
 
 
 def flat(text: str) -> str:
@@ -372,6 +415,8 @@ def asked(text: str | None, now: datetime) -> Asked | None:
         return Asked(at, words(at, now)) if timedelta(minutes=5) <= by else None
     ahead = _ahead(said, local)
     hour = _hour(said)
+    if ahead is None and no_such_day(said, now):
+        return None
     if (ahead is None and hour is None) or not (wish or (ahead is not None and hour is not None)):
         return None
     if hour is None and ahead == 0:
@@ -419,6 +464,16 @@ _MAYBE: Final = re.compile(
     r"(?:tar|toh?|तर|तो)|(?:i'll|i will|let me|we'll|we will) (?:see|check|try)|"
     r"dekht[aei] (?:hu|hun|hoon|hai|hain)|bagh(?:to|te|u|en|in)|देखत[ाेी] (?:हूं|हूँ|हैं|है)|"
     r"बघ(?:तो|ते|ू|ेन))(?!\S)"
+)
+# In words that stand before the day and the hour, only these are about the time: "If I am free,
+# call me tomorrow at 5", "Maybe, tomorrow at 5". "Let me see" and "probably 3 BHK" are not.
+_IF_FREE: Final = re.compile(
+    r"(?<!\S)(?:if|agar|jar|अगर|जर|free|available|busy|time|timings?|schedule|vel|wel|travel\S*|"
+    r"फ्री|वेळ|समय|टाइम|टाईम)(?!\S)"
+    r"|^(?:(?:ok|okay|yes|haan|ha|ho|hmm|well|and|but|so|हां|हो) )*(?:maybe|may be|perhaps|"
+    r"probably|possibly|might|not sure|unsure|not certain|not confirmed|shayad|kadachit|bahutek|"
+    r"(?:pakka|confirm|final|sure|nakki) (?:nahi|nhi|nahin)|शायद|कदाचित|बहुतेक|"
+    r"(?:पक्का|कन्फर्म) (?:नहीं|नाही)|नक्की नाही)$"
 )
 # A part of the message that only takes back what was said before it: "Tomorrow at 5. No, leave it".
 _TAKEN_BACK: Final = re.compile(
@@ -494,7 +549,12 @@ def over(said: str) -> bool:
 
 
 def _left_open(parts: list[str], local: datetime) -> bool:
-    if any(map(_MAYBE.search, parts)):
+    timed_ = (_days_in(part, local) or any(_hours(part)) or _IN.search(part) for part in parts)
+    first = next((at for at, holds in enumerate(timed_) if holds), 0)
+    if any(
+        _MAYBE.search(part) and (at >= first or _IF_FREE.search(part))
+        for at, part in enumerate(parts)
+    ):
         return True
     return any(map(_TAKEN_BACK.fullmatch, parts[1:])) and not (
         _days_in(parts[-1], local) or CLOCK.search(parts[-1]) or _IN.search(parts[-1])
@@ -503,9 +563,7 @@ def _left_open(parts: list[str], local: datetime) -> bool:
 
 def left_open(text: str | None, now: datetime) -> bool:
     """A "maybe" or an "if I am free" stands in it, or the last word takes it all back."""
-    parts = re.split(r"[,;!?\n\u0964]+|\.(?!\d)", intent.plain(text or ""))
-    spelled = [said for part in parts if (said := _spelled(flat(part)))]
-    return _left_open(spelled, now.astimezone(IST))
+    return _left_open(_parts(intent.plain(text or "")), now.astimezone(IST))
 
 
 def _in_a_while(parts: list[str], now: datetime, local: datetime) -> datetime | None:
@@ -537,11 +595,7 @@ def clear(text: str | None, now: datetime) -> datetime | None:
     text = _HOW_LONG.sub(" ", intent.plain(text or ""))
     whole = _spelled(flat(text))
     local = from_ = now.astimezone(IST)
-    parts = [
-        said
-        for part in re.split(r"[,;!?\n\u0964]+|\.(?!\d)", text)
-        if (said := _spelled(flat(part)))
-    ]
+    parts = _parts(text)
     if over(whole):
         # "You spoke of a free call, Saturday at 12 please": only what is over is left out, and
         # it may not hold a time itself.
@@ -550,7 +604,7 @@ def clear(text: str | None, now: datetime) -> datetime | None:
             return None
         parts = [part for part in parts if part not in gone]
         whole = " ".join(parts)
-    if not whole or over(whole) or _left_open(parts, local):
+    if not whole or over(whole) or _left_open(parts, local) or no_such_day(whole, now):
         return None
     if _NEXT_WEEK.search(whole):
         # "Next week, Tuesday": counted from the Sunday between.
@@ -566,7 +620,7 @@ def clear(text: str | None, now: datetime) -> datetime | None:
         hours, days = any(_hours(part)) or bool(CLOCK.search(part)), _days_in(part, from_)
         if (not hours and not days) or (_TAKEN.search(part) and not days):
             continue
-        if _OPEN.search(part):
+        if _OPEN.search(_DATE.sub(" ", part)):
             if hours:
                 return None
             refused |= days

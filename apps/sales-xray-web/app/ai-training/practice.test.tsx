@@ -258,6 +258,24 @@ it("asks once about a teammate's better words", async () => {
   expect(text()).toContain("Learn this from Priya?");
   expect(text()).toContain("7 of 12");
   await tap("Yes");
-  expect(posted("/better/bq1")[0].body).toEqual({ keep: true });
+  expect(posted("/better/bq1")[0].body).toEqual({
+    keep: true,
+    seen: "m1",
+  });
+  expect(text()).not.toContain("Learn this from Priya?");
+});
+
+it("shows a teammate's newer answer before anybody says yes to it", async () => {
+  await open("auto", <TrainingHub />);
+  const card = server.view.better!.cards[0];
+  Object.assign(card, {
+    words: "Only two cars fit near gate two.",
+    mark: "m2",
+  });
+  await tap("Yes");
+  expect(server.view.better!.cards).toHaveLength(1);
+  expect(text()).toContain("Only two cars fit near gate two.");
+  await tap("Yes");
+  expect(posted("/better/bq1")[1].body).toEqual({ keep: true, seen: "m2" });
   expect(text()).not.toContain("Learn this from Priya?");
 });

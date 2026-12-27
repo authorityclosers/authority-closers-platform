@@ -70,6 +70,7 @@ class DropCommand(_Command):
 
 class BetterCommand(_Command):
     keep: bool
+    seen: str | None = Field(default=None, max_length=64)  # the card's mark
 
 
 def add_practice_routes(router: APIRouter, desk_for: DeskFor, switch: Switch) -> None:
@@ -186,7 +187,7 @@ def add_practice_routes(router: APIRouter, desk_for: DeskFor, switch: Switch) ->
         """Yes or no to what a teammate wrote instead of the AI's draft."""
         async with desk_for(request, response, write=True) as desk:
             training.teaches(desk)
-            await training.settle_better(desk, better_id, command.keep)
+            await training.settle_better(desk, better_id, command.keep, command.seen)
             return await shown(desk)
 
 

@@ -539,11 +539,12 @@ async def _stop_word(
     from ac_platform.lead_desk.ai_replies import gate
     from ac_platform.lead_desk.ai_replies import rules as ai_rules
 
-    firm, said = None, gate.Wrote(message_id, written or now, now)
-    how = "They wrote STOP on WhatsApp"
-    if not _says_stop(words, tapped=bool(tapped)) and not _says_stop(tapped, tapped=True):
-        if not ai_rules.firm_stop(words):
-            return False
+    said = gate.Wrote(message_id, written or now, now)
+    plain = _says_stop(words, tapped=bool(tapped)) or _says_stop(tapped, tapped=True)
+    if not plain and not ai_rules.firm_stop(words):
+        return False
+    firm, how = None, "They wrote STOP on WhatsApp"
+    if not plain or await gate.yes_to(db, lead, "whatsapp", said) is not None:
         firm, how = await gate.firmly(db, lead, words), f"{gate.ASKED} on WhatsApp"
     return await _record_no(db, row, lead, how, now=now, wa_id=wa_id, firm=firm, said=said)
 
@@ -612,7 +613,8 @@ async def _late(
     )
     if kept is None or not (kept.media or {}).get(EARLY):
         return None
-    marks = {key: value for key, value in (kept.media or {}).items() if key in (EDITED, DELETED)}
+    own = (EDITED, EDIT_CAME, DELETED)
+    marks = {key: value for key, value in (kept.media or {}).items() if key in own}
     before = [message.body, *((kept.media or {}).get(BEFORE) or [])]
     kept.media = {**(media or {}), **marks, BEFORE: before[-10:]}
     kept.kind, kept.meta_time, kept.wa_id = message.kind, message.at, message.wa_id
@@ -648,6 +650,7 @@ async def _change(
         return message, False
     kept[BEFORE] = [*(kept.get(BEFORE) or []), message.body][-10:]
     kept[DELETED if change.deleted else EDITED] = at
+    kept[EDIT_CAME] = now.isoformat()
     message.media, message.body = kept, change.body
     await db.flush()
     return message, True
@@ -668,13 +671,12 @@ async def _record_no(
     firm: Mapping[str, Any] | None = None,
     said: gate.Wrote | None = None,
 ) -> bool:
-    """Their no to WhatsApp, kept on the lead; False when it stands there already, or when they
-    said yes after it (``said``: when it was). ``firm``: said inside a longer message
-    (``ai_replies.gate.firmly``), each on its own line; a plain no is written over such a one."""
+    """Their no to WhatsApp, kept on the lead; False when it stands there already. ``firm``: said
+    inside a longer message, or dated before a yes that was here already (``ai_replies.gate``),
+    each on its own line; a plain no is written over such a one. ``said``: which message, and
+    when it was."""
     from ac_platform.lead_desk.ai_replies import gate
 
-    if said is not None and await gate.yes_since(db, lead, "whatsapp", said):
-        return False
     desk = LeadDesk(
         db,
         Viewer(
@@ -788,20 +790,24 @@ async def receive(db: AsyncSession, delivery: cloud.Delivery, *, now: datetime) 
                         message.at or now,
                         {"table": "whatsapp", "id": str(filed)},
                     )
+                came = await gate.arrival(db, lead, "whatsapp", filed, now)
+                if came > now and late is None:
+                    its = LeadWhatsAppMessage.id == filed
+                    await db.execute(update(LeadWhatsAppMessage).where(its).values(created_at=came))
                 if message.kind in SAID and mark is None:
                     if await _stop_word(
                         db,
                         row,
                         lead,
                         message.body,
-                        now=now,
+                        now=came,
                         wa_id=message.wa_id,
                         message_id=filed,
                         written=message.at,
                         tapped=_tapped(message),
                     ):
                         out.stops += 1
-                    await _heard(db, lead, message.body, filed, message.at, now=now)
+                    await _heard(db, lead, message.body, filed, message.at, now=came)
                     if late is not None and late.body:
                         # What they changed it to had come before it.
                         if await _stop_word(
@@ -809,15 +815,15 @@ async def receive(db: AsyncSession, delivery: cloud.Delivery, *, now: datetime) 
                             row,
                             lead,
                             late.body,
-                            now=now,
+                            now=came,
                             wa_id=late.wa_id,
                             message_id=late.id,
                             written=message.at,
                         ):
                             out.stops += 1
-                        await _heard(db, lead, late.body, late.id, message.at, now=now)
+                        await _heard(db, lead, late.body, late.id, message.at, now=came)
                 elif mark not in (cloud.NEW_NUMBER, cloud.UNSHOWN):
-                    await _seen(db, lead, message, filed, now=now)
+                    await _seen(db, lead, message, filed, now=came)
     for change in delivery.changes:
         row = await find(change.phone_number_id)
         if row is None:
@@ -846,6 +852,7 @@ async def receive(db: AsyncSession, delivery: cloud.Delivery, *, now: datetime) 
                         cloud.ASIDE: cloud.EDITED,
                         EARLY: True,
                         mark: change.at.isoformat(),
+                        EDIT_CAME: now.isoformat(),
                         **({USER: who.user_id} if who.user_id else {}),
                     },
                     status="received" if change.direction == "in" else "sent",
@@ -869,18 +876,21 @@ async def receive(db: AsyncSession, delivery: cloud.Delivery, *, now: datetime) 
         if words:
             # A stop written into an earlier message is a stop.
             its_id = changed.id if changed is not None else None
+            came = await gate.arrival(db, lead, "whatsapp", its_id, now)
+            if came > now and changed is not None:
+                changed.media = {**(changed.media or {}), EDIT_CAME: came.isoformat()}
             if await _stop_word(
                 db,
                 row,
                 lead,
                 words,
-                now=now,
+                now=came,
                 wa_id=wa,
                 message_id=its_id,
                 written=change.at,
             ):
                 out.stops += 1
-            await _heard(db, lead, words, its_id, change.at, now=now)
+            await _heard(db, lead, words, its_id, change.at, now=came)
         if changed is not None:
             before = ((changed.media or {}).get(BEFORE) or [None])[-1]
             await answers_changed.heard(db, lead, changed, before, prepared, now=now)
@@ -981,17 +991,22 @@ async def receive(db: AsyncSession, delivery: cloud.Delivery, *, now: datetime) 
                 and lead is not None
                 and message_row is not None
                 and lead.tenant_id == row.tenant_id
-                and await _record_no(
-                    db,
-                    row,
-                    lead,
-                    STOPPED_OFFERS,
-                    now=now,
-                    wa_id=message_row.wa_id,
-                    said=gate.Wrote(None, status.at or now, now),
-                )
             ):
-                out.stops += 1
+                came = await gate.arrival(db, lead, "whatsapp", None, now)
+                said = gate.Wrote(message_row.id, status.at or now, came)
+                # Meta tells the same thing more than once; what was said since then stands.
+                if not await gate.known(db, lead, said):
+                    doubt = await gate.yes_to(db, lead, "whatsapp", said) is not None
+                    out.stops += await _record_no(
+                        db,
+                        row,
+                        lead,
+                        STOPPED_OFFERS,
+                        now=came,
+                        wa_id=message_row.wa_id,
+                        firm=await gate.firmly(db, lead, None) if doubt else None,
+                        said=said,
+                    )
         # The same state on the touch (v1.95), and on an outside sender's touch for a wamid
         # Sales X-Ray never sent itself (sx-engage on the same number, outreach.py).
         await outreach.copy_whatsapp_status(
@@ -1190,6 +1205,7 @@ VALUES: Final[str] = "values"  # what a template was filled with, to send it aga
 RETRIED: Final[str] = "retried_by"  # sent again as this message: the old one is not shown
 USER: Final[str] = "user_id"  # Meta's own id for the person, also when it keeps their number back
 EDITED: Final[str] = "edited"  # when whoever wrote it changed it
+EDIT_CAME: Final[str] = "edit_came"  # when that, or the delete, reached us
 DELETED: Final[str] = "deleted"  # when whoever wrote it took it back: its words aren't shown
 BEFORE: Final[str] = "before"  # the words from before that
 EARLY: Final[str] = "early"  # an edit or a delete that came before its message
@@ -1228,7 +1244,8 @@ class Conversation:
     reactions: Mapping[str, Sequence[Reaction]] = field(default_factory=dict)
     stopped: bool = False  # their latest word is no
     stopped_at: datetime | None = None
-    said_no_at: datetime | None = None  # the same, also when a person may still answer them
+    # The same, also when a person may still answer them, and when they may only have meant it.
+    said_no_at: datetime | None = None
     profile: str | None = None
 
 
@@ -1323,6 +1340,13 @@ async def stopped_at(db: AsyncSession, lead: Lead, *, by_hand: bool = False) -> 
     """When they said no, if that is their latest recorded WhatsApp answer."""
     said = await _said(db, lead, by_hand=by_hand)
     return said[1] if said is not None and said[0][OPT_IN] is False else None
+
+
+async def _any_no_at(db: AsyncSession, lead: Lead) -> datetime | None:
+    """The no that a yes would answer: a stop of any strength, a doubt or a plain no."""
+    from ac_platform.lead_desk.ai_replies import gate
+
+    return await stopped_at(db, lead) or await gate.no_at(db, lead)
 
 
 def form_said_yes(payload: Any, question: str) -> bool:
@@ -1480,7 +1504,7 @@ async def conversation(
         reactions=await _reactions(desk.db, mine, messages),
         stopped=no_at is not None,
         stopped_at=no_at,
-        said_no_at=no_at or await stopped_at(desk.db, lead),
+        said_no_at=await _any_no_at(desk.db, lead),
         profile=None if named(lead) else await _profile(desk.db, mine),
     )
 
@@ -1579,8 +1603,11 @@ async def record_opt_in(
     nothing_said = len(said) < 4 or said in NOT_A_YES
     if agreed and nothing_said and await said_no(desk.db, lead):
         raise DeskError(422, "They asked you to stop. Write where and when they said yes again.")
-    if agreed and shown and await stopped_at(desk.db, lead) not in (None, no_at):
-        raise DeskError(409, "They asked you to stop. Read it first.")
+    if agreed and shown:
+        if await stopped_at(desk.db, lead) not in (None, no_at):
+            raise DeskError(409, "They asked you to stop. Read it first.")
+        if await _any_no_at(desk.db, lead) not in (None, no_at):
+            raise DeskError(409, gate.WROTE_AGAIN)
     desk._event(
         lead,
         "edited",

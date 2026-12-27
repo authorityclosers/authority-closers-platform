@@ -791,10 +791,11 @@ async def _over(db: AsyncSession, lead: Lead, row: LeadAiReply, now: datetime) -
 
 async def _stopped(db: AsyncSession, lead: Lead, row: LeadAiReply, *, now: datetime) -> bool:
     """They want no more messages: kept on the lead, and nothing is sent, also no goodbye. Who
-    wants a call instead gets a person. False: they said yes since, so it is no stop."""
+    wants a call instead gets a person, and so does a stop that is dated before a yes and came
+    after it. False: it is no stop, or that one."""
     calls = row.reason == "call_only"
     stopped = await service.record_stop(db, lead, row, now)
-    if calls:
+    if calls or (row.outcome == "handoff" and not await _over(db, lead, row, now)):
         await notices.handed_over(db, lead, row, now)
     return stopped
 
