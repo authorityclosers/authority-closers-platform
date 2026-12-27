@@ -14,6 +14,7 @@ import { CHATS_EVERY_MS, DesktopWatch } from "./desktop-watch";
 let root: Root;
 let host: HTMLDivElement;
 let threads: Record<string, unknown>[];
+let choices: Record<string, unknown>;
 let app: Record<
   "state" | "notice" | "signIn" | "about",
   ReturnType<typeof vi.fn>
@@ -40,7 +41,7 @@ const answers = (url: string): unknown => {
   if (url.includes("/my-day"))
     return { person_id: "me", do_now: [], today: {}, progress: [] };
   if (url.includes("/notifications"))
-    return { chats: true, manager: false, working_hours: null };
+    return { chats: true, manager: false, working_hours: null, ...choices };
   return { url: "https://accounts.google.com/o/oauth2/v2/auth?x=1" };
 };
 const says = (detail: unknown) =>
@@ -65,6 +66,7 @@ const show = (signedIn: boolean | null, live: boolean) =>
 beforeEach(() => {
   vi.useFakeTimers();
   threads = [row("1")];
+  choices = {};
   app = {
     state: vi.fn(async () => null),
     notice: vi.fn(async () => true),
@@ -108,6 +110,20 @@ it("tells the app who waits, and a new chat once, also while put away", async ()
     title: "Lead 2",
     open: "/chats#chat=whatsapp:2",
   });
+});
+
+it.each([
+  { quiet: false, told: 1 },
+  { quiet: true, told: 0 },
+])("on a day off, quiet $quiet tells $told", async ({ quiet, told }) => {
+  vi.setSystemTime(new Date("2026-12-27T06:00:00Z"));
+  choices = { quiet, working_hours: "9:00 am–12:30 pm, Tue, Sat" };
+  threads = [row("1")];
+  await show(true, true);
+  await settle(CHATS_EVERY_MS);
+  threads = [row("1"), row("2")];
+  await settle(CHATS_EVERY_MS);
+  expect(app.notice).toHaveBeenCalledTimes(told);
 });
 
 it("keeps still until it knows, and empties the app after signing out", async () => {

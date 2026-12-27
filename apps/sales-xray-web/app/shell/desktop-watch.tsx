@@ -146,7 +146,9 @@ export function DesktopWatch({
   useEffect(() => {
     if (!live || !list || !personId || !choices) return;
     const may =
-      choices.chats !== false && insideHours(choices.working_hours, new Date());
+      choices.chats !== false &&
+      // Outside the hours it is quiet only for who asked for that (notify_prefs.allows).
+      (!choices.quiet || insideHours(choices.working_hours, new Date()));
     for (const notice of noticesOf(list.threads, told.current, {
       personId,
       manager: choices.manager,
