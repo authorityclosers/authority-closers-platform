@@ -27,6 +27,7 @@ import { bigRupees, dayWords, rupees } from "./money-words";
 import { sayFailed } from "./person-sheet";
 import styles from "./list-flow.module.css";
 import shared from "./person-sheet.module.css";
+import { useHere } from "./use-here";
 
 const MAX = 900 * 1024;
 const SHOWN = 60;
@@ -55,12 +56,14 @@ type Read = { tab: string | null; picks: Picks };
 const AS_IT_IS: Read = { tab: null, picks: {} };
 
 export function ListFlow({
+  onChanged,
   onDone,
-  onUndone,
 }: {
+  /** The list went in, or came out again. */
+  onChanged: () => void;
   onDone: () => void;
-  onUndone: () => void;
 }) {
+  const onScreen = useHere();
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   // The sheet and columns the list on screen was read with: only a reading that
@@ -100,9 +103,11 @@ export function ListFlow({
       if (mine === turn.current) setBusy(false);
     }
   };
-  const choose = (next: File | undefined) => {
+  const choose = async (next: File | undefined) => {
     if (!next) return;
-    setFile(next);
+    const mine = ++turn.current;
+    setBusy(false);
+    setFile(null);
     setRead(AS_IT_IS);
     setCheck(null);
     setAll(false);
@@ -110,7 +115,24 @@ export function ListFlow({
       setProblem("This file is over 900 KB. Split the list in two.");
       return;
     }
-    void look(next, AS_IT_IS);
+    setBusy(true);
+    setProblem(null);
+    // Kept as it is now: a file saved again in Excel can't be sent any more, and
+    // what goes in is what was shown.
+    let held: File;
+    try {
+      held = new File([await next.arrayBuffer()], next.name, {
+        type: next.type,
+      });
+    } catch {
+      if (mine !== turn.current) return;
+      setBusy(false);
+      setProblem("It wasn’t read. Choose it again.");
+      return;
+    }
+    if (mine !== turn.current) return;
+    setFile(held);
+    void look(held, AS_IT_IS);
   };
   const put = async () => {
     if (!file || !check || busy) return;
@@ -128,21 +150,30 @@ export function ListFlow({
       notify({
         id: "money-list",
         tone: "success",
+        // The second try of a list that went in counts its amounts, not its people.
         title: done.added
-          ? `${people(done.people)}, ${rupees(done.rupees)}`
-          : `${amounts(done.changed)} changed`,
-        message: "Your list is in",
-        timeout: 9000,
-        action: {
-          label: "Undo",
-          icon: "none",
-          run: () =>
-            void undoList(done.file_id, newCommand()).then(onUndone, (error) =>
-              sayFailed("Not taken back", error),
-            ),
-        },
+          ? `${done.people ? people(done.people) : amounts(done.added)}, ${rupees(done.rupees)}`
+          : done.changed
+            ? `${amounts(done.changed)} changed`
+            : "This list is here already",
+        ...(done.added || done.changed
+          ? {
+              message: "Your list is in",
+              timeout: 9000,
+              action: {
+                label: "Undo",
+                icon: "none" as const,
+                run: () =>
+                  void undoList(done.file_id, newCommand()).then(
+                    onChanged,
+                    (error) => sayFailed("Not taken back", error),
+                  ),
+              },
+            }
+          : {}),
       });
-      onDone();
+      onChanged();
+      if (onScreen.current) onDone();
     } catch (error) {
       setBusy(false);
       setPutting(false);
@@ -159,7 +190,7 @@ export function ListFlow({
       aria-label="Your list"
       accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
       onChange={(event) => {
-        choose(event.target.files?.[0]);
+        void choose(event.target.files?.[0]);
         event.target.value = "";
       }}
     />
@@ -183,7 +214,7 @@ export function ListFlow({
             onDragOver={(event) => event.preventDefault()}
             onDrop={(event) => {
               event.preventDefault();
-              choose(event.dataTransfer.files[0]);
+              void choose(event.dataTransfer.files[0]);
             }}
           >
             <FileSpreadsheet size={44} strokeWidth={1.5} aria-hidden="true" />
@@ -249,6 +280,7 @@ export function ListFlow({
           <span>Sheet</span>
           <select
             value={read.tab ?? check.tab ?? ""}
+            disabled={putting}
             onChange={(event) => {
               if (file) void look(file, { tab: event.target.value, picks: {} });
             }}
@@ -267,6 +299,7 @@ export function ListFlow({
             <span>{label}</span>
             <select
               value={check.columns[part] ?? ""}
+              disabled={putting}
               data-missing={
                 part === "amount" && !check.columns.amount ? "" : undefined
               }

@@ -38,6 +38,7 @@ from ac_platform.lead_desk.journey.engine import not_undone
 from ac_platform.lead_desk.journey.model import Journey
 from ac_platform.lead_desk.journey.templates import FUNNEL_ORDER
 from ac_platform.lead_desk.models import Lead, LeadDeskSettings, LeadEvent, LeadSource
+from ac_platform.lead_desk.months import ARRIVED
 from ac_platform.lead_desk.store import DeskError, LeadDesk
 
 Platform = Literal["meta", "google"]
@@ -293,8 +294,8 @@ async def board(desk: LeadDesk, days: int) -> Board:
             )
             .where(
                 Lead.tenant_id == desk.tenant_id,
-                Lead.created_at >= datetime.combine(start, time.min, tzinfo=IST),
-                Lead.created_at < datetime.combine(end + timedelta(days=1), time.min, tzinfo=IST),
+                datetime.combine(start, time.min, tzinfo=IST) <= ARRIVED,
+                datetime.combine(end + timedelta(days=1), time.min, tzinfo=IST) > ARRIVED,
                 Lead.pipeline.is_distinct_from(HISTORY),
                 or_(
                     Lead.source == "meta",
@@ -303,7 +304,7 @@ async def board(desk: LeadDesk, days: int) -> Board:
                 ),
                 *await desk.real_leads(),
             )
-            .order_by(Lead.created_at.desc())
+            .order_by(ARRIVED.desc())
             .limit(MAX_LEADS)
         )
     ).all()

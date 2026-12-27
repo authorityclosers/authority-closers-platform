@@ -328,6 +328,8 @@ function Platform({
       return true;
     } catch (reason) {
       failed(reason, title);
+      // The page is behind: the next tap goes by what stands now.
+      if (reason instanceof LeadsError && reason.status === 409) reload();
       return false;
     } finally {
       setBusy(false);
@@ -446,7 +448,9 @@ function Platform({
         >
           {destination.name}
         </Row>
-        {last ? <Sent event={last} provider={provider} onRetry={run} /> : null}
+        {last ? (
+          <Sent event={last} provider={provider} busy={busy} onRetry={run} />
+        ) : null}
       </Part>
 
       <Names
@@ -501,6 +505,7 @@ function Platform({
                 key={event.id}
                 event={event}
                 provider={provider}
+                busy={busy}
                 onRetry={run}
               />
             ))}
@@ -584,10 +589,12 @@ function Small({
 function Sent({
   event,
   provider,
+  busy,
   onRetry,
 }: {
   event: AdsView["recent"][number];
   provider: ProviderView;
+  busy: boolean;
   onRetry: (work: () => Promise<AdsView>, title: string) => Promise<boolean>;
 }) {
   const tone = eventTone(event);
@@ -608,6 +615,7 @@ function Sent({
         <Small
           feature="ad_places_retry"
           label={`Send ${event.leadName}'s stage again`}
+          disabled={busy}
           onClick={() =>
             void onRetry(() => retryEvent(event.id), "It didn't go again")
           }
@@ -639,15 +647,16 @@ function Names({
   onEdit: (editing: boolean) => void;
   onConfirm: (names: Record<string, string | null>) => Promise<void>;
 }) {
-  const [names, setNames] = useState<Record<string, string | null>>({});
+  // As they stand now, also where the stages changed while they were edited.
+  const stand = () =>
+    Object.fromEntries(
+      provider.matches.map((item) => [item.stageKey, heard(item)]),
+    );
+  const [names, setNames] = useState<Record<string, string | null>>(stand);
   const set = (key: string, name: string | null) =>
     setNames((all) => ({ ...all, [key]: name }));
   const start = () => {
-    setNames(
-      Object.fromEntries(
-        provider.matches.map((item) => [item.stageKey, heard(item)]),
-      ),
-    );
+    setNames(stand());
     onEdit(true);
   };
   const agree = () =>

@@ -65,6 +65,29 @@ export const MAX_STAGES = 16;
 
 export const live = (list: Draft[]) => list.filter((stage) => !stage.archived);
 
+/** Whether a saved list is this very one: the same stages, in the same order. */
+export function stands(saved: Draft[], list: Draft[]): boolean {
+  const said = (stage: Draft) =>
+    JSON.stringify([
+      stage.label.trim(),
+      stage.kind,
+      stage.milestone,
+      stage.visible !== false,
+      stage.color ?? null,
+      stage.kind === "new" ? stage.coldLabel?.trim() || null : null,
+    ]);
+  const now = live(saved);
+  const mine = live(list);
+  return (
+    now.length === mine.length &&
+    mine.every(
+      (stage, at) =>
+        said(stage) === said(now[at]!) &&
+        (!stage.key || stage.key === now[at]!.key),
+    )
+  );
+}
+
 export function meaningOf(stage: { kind?: Kind; milestone?: string }): Meaning {
   switch (stage.kind) {
     case "new":

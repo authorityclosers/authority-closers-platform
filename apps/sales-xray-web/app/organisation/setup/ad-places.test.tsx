@@ -12,6 +12,7 @@ import {
   type AdsView,
   type ProviderView,
 } from "../../leads/journey/journey-client";
+import { LeadsError } from "../../leads/leads-client";
 import { resetBackCloseForTests } from "../../ui/back-close";
 import { AdPlaces } from "./ad-places";
 import { placeLine, placeState, repairWords } from "./ad-places-model";
@@ -222,13 +223,15 @@ it("says why Meta's sign-in didn't open in the app", async () => {
   await show(ads([provider({ connected: false, destination: null })]));
   await tap("ad_places_open");
   await tap("ad_places_connect");
-  vi.unstubAllGlobals();
-  expect(notes).toHaveBeenCalledWith(
-    expect.objectContaining({
-      title: "Meta didn't finish connecting",
-      message: "Ask your owner to connect Meta.",
-    }),
+  await vi.waitFor(() =>
+    expect(notes).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Meta didn't finish connecting",
+        message: "Ask your owner to connect Meta.",
+      }),
+    ),
   );
+  vi.unstubAllGlobals();
 });
 
 it("a slow reading never brings back the switch from before a save", async () => {
@@ -280,6 +283,43 @@ it("sends a refused stage again", async () => {
   await tap("ad_places_retry");
   expect(retryEvent).toHaveBeenCalledWith("e1");
   expect(host.textContent).toContain("On its way");
+});
+
+it("sends it once on a double tap", async () => {
+  await show(ads([provider()], [event({ status: "rejected" })]));
+  let answer: (view: AdsView) => void = () => undefined;
+  vi.mocked(retryEvent).mockImplementation(
+    () => new Promise((done) => (answer = done)),
+  );
+  await tap("ad_places_open");
+  await tap("ad_places_retry");
+  await tap("ad_places_retry");
+  expect(retryEvent).toHaveBeenCalledTimes(1);
+  await act(async () =>
+    answer(ads([provider()], [event({ status: "pending" })])),
+  );
+});
+
+it("reads again when the stages changed meanwhile, so the next tap can be saved", async () => {
+  const fresh = match("hot", "Interested", { state: "new", saved: null });
+  await show(ads([provider({ matches: [fresh] })]));
+  await tap("ad_places_open");
+  await tap("ad_places_names_edit");
+  vi.mocked(confirmMatches).mockRejectedValueOnce(
+    new LeadsError("The stages changed just now.", 409),
+  );
+  vi.mocked(readAds).mockResolvedValue({
+    ...ads([provider({ matches: [fresh, match("won", "Won")] })]),
+    version: 8,
+  });
+  await tap("ad_places_names_save");
+  // Still being edited: every name as it stands, none emptied.
+  vi.mocked(confirmMatches).mockResolvedValue(ads([provider()]));
+  await tap("ad_places_names_save");
+  expect(confirmMatches).toHaveBeenLastCalledWith("meta", 8, {
+    hot: "Interested",
+    won: "Won",
+  });
 });
 
 const google = (change: Partial<ProviderView> = {}) =>

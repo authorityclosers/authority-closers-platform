@@ -327,6 +327,11 @@ export async function saveMoneySettings(
   } catch (error) {
     if (!(error instanceof MoneyError) || error.status !== 409) throw error;
     const fresh = await readMoneySettings();
+    // It stands already: saved the first time, and only the answer was lost.
+    const stands = (Object.keys(next) as (keyof NextSettings)[]).every(
+      (key) => JSON.stringify(fresh[key]) === JSON.stringify(next[key]),
+    );
+    if (stands) return fresh;
     const same =
       fresh.revision !== now.revision &&
       fresh.upi === now.upi &&

@@ -43,6 +43,8 @@ export function WeekTestScreen({
   const { data, problem, again, set } = useRead(`${who}:test`, startTest);
   // The question on screen: an answered one stays until "Next".
   const [shown, setShown] = useState<number | null>(null);
+  // The one whose answer got lost on the way: it may have counted.
+  const [lost, setLost] = useState<string | null>(null);
   const [busy, setBusy] = useState<Choice | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   if (!data)
@@ -55,7 +57,10 @@ export function WeekTestScreen({
     ) : (
       <Waiting onBack={back} />
     );
-  const at = shown ?? nextOf(data);
+  const late = data.questions.findIndex(
+    (one) => one.lesson_id === lost && one.result,
+  );
+  const at = shown ?? (late < 0 ? nextOf(data) : late);
   const question = data.questions[at];
   if (!question) return <Finished test={data} back={back} onShow={setShown} />;
   const answer = async (choice: Choice) => {
@@ -69,6 +74,8 @@ export function WeekTestScreen({
       haptic(test.questions[at]?.result?.right ? "success" : "tap");
     } catch (error) {
       setRefusal(wordsOf(error));
+      // If it counted, its reason comes with the read.
+      setLost(question.lesson_id);
       // The week turned over in the middle: the new test is read.
       again();
     } finally {
@@ -88,7 +95,11 @@ export function WeekTestScreen({
         object={object}
         last={nextOf(data) < 0}
         onBack={back}
-        onNext={() => setShown(null)}
+        onNext={() => {
+          setShown(null);
+          setLost(null);
+          setRefusal(null);
+        }}
       />
     );
   return (

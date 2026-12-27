@@ -411,6 +411,27 @@ it("shows the newest list when somebody else saved it first", async () => {
   expect(byKey("visit")?.label).toBe("Site visit");
 });
 
+it("blames nobody when its own save went in and only the answer was lost", async () => {
+  await render();
+  await open("Talking");
+  await enter(nameField(), "Visit booked");
+  vi.mocked(saveStages).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  await tap("Save");
+  const mine = { ...copy(), version: 4 };
+  mine.stages[1].label = "Visit booked";
+  vi.mocked(readJourney).mockResolvedValue(mine);
+  vi.mocked(saveStages).mockRejectedValueOnce(
+    new LeadsError("Someone changed the stages just now.", 422),
+  );
+  await tap("Save");
+  expect(vi.mocked(notify).mock.calls.at(-1)![0]).toMatchObject({
+    tone: "success",
+    title: "Stages saved",
+  });
+  expect(step("Visit booked")).toBeDefined();
+  expect(button("Save")).toBeUndefined();
+});
+
 it("says a name nobody agreed to is not heard yet", async () => {
   const [match] = adsWith().providers[0].matches;
   vi.mocked(readAds).mockResolvedValue(

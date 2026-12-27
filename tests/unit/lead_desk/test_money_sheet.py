@@ -180,6 +180,67 @@ def test_a_whole_bill_picked_by_hand_still_has_what_came_in_taken_off() -> None:
     assert left(balance) == 7
 
 
+@pytest.mark.parametrize(
+    ("text", "chosen", "said"),
+    [
+        # What came in, however its heading is put.
+        ("Name,Bill Amount,Received Amt\nAsha,10000,4000\n", {}, 6000),
+        ("Name,Bill Amount,Payment Received\nAsha,10000,4000\n", {}, 6000),
+        ("Name,Bill Amount,Deposit\nAsha,10000,4000\n", {}, 6000),
+        ("नाव,रक्कम,जमा\nआशा,10000,4000\n", {}, 6000),
+        ("Name,Bill Amount,Received By\nAsha,10000,Bala\n", {}, 10000),
+        ("Name,Total Fees,Paid\nAsha,10000,4000\n", {"amount": "Total Fees"}, 6000),
+        ("Name,Bill Amount,Received,Rest\nAsha,10000,4000,6000\n", {"amount": "Rest"}, 6000),
+        # A day under "Paid" says when.
+        ("Name,Bill Amount,Paid\nAsha,100000,46020\n", {}, "Received not read: 46020"),
+        ("Name,Bill Amount,Status\nAsha,10000,Paid\n", {}, None),
+        ("Name,Bill Amount,Status\nAsha,10000,Unpaid\n", {}, 10000),
+        (
+            "Name,Bill Amount,Status\nAsha,10000,Partial\n",
+            {},
+            "Paid in part, not how much: Partial",
+        ),
+        # Dr or Cr in a column of its own.
+        ("Name,Balance,Dr/Cr\nAsha,5000,Dr\n", {}, 5000),
+        ("Name,Balance,Dr/Cr\nAsha,5000,Cr\n", {}, None),
+        # "Due" with money in it.
+        ("Name,Bill Amount,Due\nAsha,60000,45000\n", {}, 45000),
+        ("Name,Amount,GST,Total\nAsha,10000,1800,11800\n", {}, 11800),
+        ("Name,Balance (in Lakhs)\nAsha,1.5\n", {"amount": "Balance (in Lakhs)"}, 150000),
+        # Two amounts in a cell, or one cut in two by its commas.
+        ("Name,Balance\nAsha,5000 2000\n", {}, "Amount not read: 5000 2000"),
+        (
+            "Name,Phone,Balance\nAsha,9811100011,1,20,000\n",
+            {},
+            "More cells than headings: write amounts without commas",
+        ),
+        ("Name,Balance\nTotal Outstanding,90000\n", {}, None),
+        ("Name,Balance\nGrand Total (Rs),90000\n", {}, None),
+    ],
+)
+def test_a_list_never_asks_for_more_than_it_says(
+    text: str, chosen: dict[str, str], said: int | str | None
+) -> None:
+    [one] = lines(text, chosen)
+    if isinstance(said, str):
+        assert one.fault == said
+    else:
+        assert (one.fault, one.skip is None) == (None, said is not None)
+        assert (left(one) or None) == said
+
+
+def test_the_customer_is_the_name_not_what_was_sold() -> None:
+    [one] = lines("Date,Name,Mobile,Particulars,Balance\n1/12/2026,Asha,9811100011,Sofa,500\n")
+    assert (one.name, left(one)) == ("Asha", 500)
+
+
+def test_crores_and_odd_late_days_are_said_on_the_row() -> None:
+    [one] = lines("Name,Balance\nAsha,45.00 Cr\n")
+    assert one.notes == ["Cr read as crores"]
+    [late] = lines("Name,Balance,Days late\nAsha,500,about a month\n")
+    assert late.due is None and late.notes == ["Days late not read: about a month"]
+
+
 def test_a_due_column_is_a_day_or_an_amount_by_what_stands_in_it() -> None:
     [day] = lines("Name,Amount,Due\nAsha,5000,14/01/2027\n")
     assert (left(day), day.due) == (5000, date(2027, 1, 14))

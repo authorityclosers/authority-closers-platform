@@ -255,7 +255,9 @@ async def visitor_sends(here: World, key: str, phone: str, **more: Any) -> dict[
         return dict(lead.payload)
 
 
-async def ingest(here: World, count: int, start: int, source: str, record: Any) -> list[UUID]:
+async def ingest(
+    here: World, count: int, start: int, source: str, record: Any, **more: Any
+) -> list[UUID]:
     made = []
     async with here.setup.sessions() as db, db.begin():
         desk = LeadDesk(
@@ -272,6 +274,7 @@ async def ingest(here: World, count: int, start: int, source: str, record: Any) 
                 {"name": f"Fictional {n}", "phone": f"+9198765{n:05d}", **record},
                 source=source,
                 source_ref=f"ref-{n}",
+                **more,
             )
             assert lead is not None
             made.append(lead.id)
@@ -313,6 +316,9 @@ def test_both_platforms_stand_side_by_side_and_only_managers_see_it(
             await ingest(here, 2, 200, "webhook", {"google_ads": {"campaign_id": "888"}})
             await ingest(here, 1, 300, "webhook", {"attribution": {"gclid": "Cj0KCQjwFictional1"}})
             await ingest(here, 3, 400, "webhook", {})  # no ad brought these
+            # Filed today, but the person sent it before these seven days and their spend.
+            old = {"google_ads": {"campaign_id": "888"}}
+            await ingest(here, 2, 700, "webhook", old, received_at=now - timedelta(days=20))
             async with here.setup.sessions() as db, db.begin():
                 await db.execute(update(Lead).where(Lead.id == by_meta[0]).values(stage="won"))
 
@@ -552,6 +558,19 @@ def test_a_stage_goes_to_google_once_and_its_answer_comes_back(
             [(_, body)] = outside.asked[before:]
             assert json.loads(body)["validateOnly"] is True
             assert (await google_row())["tested"]["ok"] is True
+
+            # The account is switched off: a stage that still waits isn't sent.
+            async with here.setup.sessions() as db, db.begin():
+                await db.execute(
+                    update(LeadConversion).values(
+                        status="pending", last_error_code=None, next_attempt_at=later
+                    )
+                )
+                await db.execute(update(LeadSource).values(active=False))
+            assert "doesn't hear" in (await google_row())["words"]
+            before = len(outside.asked)
+            await tick(later + timedelta(minutes=200))
+            assert len(outside.asked) == before
 
     run(exercise())
 

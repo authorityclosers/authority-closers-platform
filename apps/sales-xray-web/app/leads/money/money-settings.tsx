@@ -135,7 +135,8 @@ export function MoneySettingsSheet({
                   STOP, and never before a day they promised.
                 </p>
               </>
-            ) : (
+            ) : null}
+            {ready ? null : (
               <Link className={styles.quiet} href="/settings/apps/whatsapp">
                 {setup.whatsapp === "no_number"
                   ? "Connect your company’s WhatsApp first"

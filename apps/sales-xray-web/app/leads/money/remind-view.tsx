@@ -96,6 +96,17 @@ export function RemindView({
     return (
       <div className={styles.failed}>
         <p>{answer.words}</p>
+        <button
+          type="button"
+          className={styles.quiet}
+          data-sx-feature="money_remind_retry"
+          onClick={() => {
+            setAnswer(null);
+            setAgain((count) => count + 1);
+          }}
+        >
+          Try again
+        </button>
       </div>
     );
   if (!ask)

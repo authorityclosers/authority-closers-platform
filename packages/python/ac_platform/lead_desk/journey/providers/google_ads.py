@@ -119,6 +119,7 @@ def configured() -> bool:
 
 
 async def _source(db: AsyncSession, tenant_id: UUID, customer_id: str) -> LeadSource | None:
+    """The account, while it is on: switched off, Google hears nothing from it."""
     rows = (
         await db.scalars(
             select(LeadSource).where(
@@ -130,7 +131,9 @@ async def _source(db: AsyncSession, tenant_id: UUID, customer_id: str) -> LeadSo
         (
             row
             for row in rows
-            if gads.is_connector(row) and str((row.config or {}).get("customer_id")) == customer_id
+            if row.active
+            and gads.is_connector(row)
+            and str((row.config or {}).get("customer_id")) == customer_id
         ),
         None,
     )
