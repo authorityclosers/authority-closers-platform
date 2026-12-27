@@ -586,9 +586,17 @@ _NO_AFTER: Final[re.Pattern[str]] = re.compile(
 )
 
 
+# "Receipt Dr/Cr" is the side of what came in, wherever it stands.
+_CAME_SIDE: Final[re.Pattern[str]] = re.compile(
+    r"(?:^|_)(?:receipts?|received|recd|paid|payments?|advance|collected|collection)(?:_|$)"
+)
+
+
 def _side_of(own: str, sides: list[str], sums: list[str], headers: Sequence[str]) -> str | None:
     """The Dr/Cr column of an amount, where a sheet has one for each: all of them before
     their amounts, or else each beside its own, the one it stands behind first."""
+    if not _CAME_SIDE.search(key(own)):
+        sides = [side for side in sides if not _CAME_SIDE.search(key(side))]
     if len(sides) < 2 or own not in headers:
         return sides[0] if sides else None
     place = headers.index
@@ -618,6 +626,8 @@ class Understood:
     when: tuple[str, ...] = ()  # the day or the way it came in, beside a bill
     off: tuple[str, ...] = ()  # TDS, a discount, a credit note: off the bill too
     seen: tuple[str, ...] = ()  # what was received, beside what is left and no bill
+    # The one Dr/Cr column stands behind what came in: it may be the side of that.
+    side_behind: bool = False
     bill: bool = False  # the amount is a whole bill, or all that fell due
     whole: str | None = None  # the bill beside what is left of it
     twin: str | None = None  # a second column with the amount's own heading
@@ -780,7 +790,9 @@ def understand(sheet: Sheet, chosen: Mapping[str, str] | None = None) -> Underst
     marks = [h for h in sheet.headers if a_side(h)]
     side = _side_of(own, marks, [h for h in sheet.headers if cells[h] and sums(h)], sheet.headers)
     twin = f"{own} (2)" if own and cells.get(f"{own} (2)") else None
-    how = Understood(found, (), late, side, status, remarks, twin=twin)
+    at = sheet.headers.index(side) if side else 0
+    behind = at > 0 and sheet.headers[at - 1] in got and sheet.headers[at - 1] != own
+    how = Understood(found, (), late, side, status, remarks, side_behind=behind, twin=twin)
     when = tuple(h for h in others if h not in got and _came_when(h))
     # A heading of their own beside a bill's whole amount is what is left of it.
     if said in _WHOLE or (said and whole is None and not _is_left(own)):
@@ -935,7 +947,23 @@ def _less_credit(found: Sequence[Line], credit: Sequence[tuple[Line, int]]) -> N
             numbered[line.phone or ""].append(line)
     twice = {id(same[0]): same for (_, ref), same in bills.items() if ref and len(same) > 1}
     phones = {name: {line.phone for line in own if line.phone} for name, own in named.items()}
+    notes: dict[tuple[str, str], list[tuple[Line, int]]] = defaultdict(list)
     for from_, paise in credit:
+        # A number makes it one credit note; "On account" can be there many times.
+        if from_.ref and re.search(r"\d", from_.ref):
+            who = from_.phone or same_name(from_.name)
+            notes[(who, from_.ref.casefold())].append((from_, paise))
+    counted: set[int] = set()
+    for copies in notes.values():
+        if len({paise for _, paise in copies}) > 1:
+            for line, _ in copies:
+                line.skip = None
+                line.fault = f"Credit {line.ref} is here with two amounts. Keep the right one"
+                counted.add(id(line))
+        counted.update(id(line) for line, _ in copies[1:])
+    for from_, paise in credit:
+        if id(from_) in counted:
+            continue
         theirs = list(numbered[from_.phone]) if from_.phone else []
         name = from_.name or (theirs[0].name if theirs else None)
         numbers = phones.get(same_name(name), set()) if name else set()
@@ -1068,7 +1096,7 @@ def lines(sheet: Sheet, how: Understood, *, country: str, now: datetime) -> list
         if not (_SIDE.fullmatch(side) or _NOTHING.fullmatch(side) or amount(side) == 0):
             line.fault = f"Dr or Cr not read: {_words(side, 24)}"
             continue
-        if _AWAY.match(side):
+        if _AWAY.match(side) and not (how.side_behind and paid):
             value = -abs(value)
         told = [row.get(header) or "" for header in how.status]
         # "Closed" in a remark is the shop.

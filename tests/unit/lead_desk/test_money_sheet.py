@@ -750,3 +750,38 @@ def test_a_credit_follows_the_bills_as_they_come_in(rows: str, want: list[int | 
 def test_more_off_a_bill_than_it_had_is_no_credit_for_the_next() -> None:
     text = "Name,Amount,Discount,Paid\nAsha,9000,1000,9000\nAsha,500,,\n"
     assert asked(text) == ["skip", 500]
+
+
+def test_a_credit_note_that_is_there_twice_comes_off_once() -> None:
+    head = "Name,Ref No,Balance\nAsha,INV1,5000 Dr\n"
+    bill, *_ = lines(head + "Asha,CN1,1000 Cr\nAsha,CN1,1000 Cr\n")
+    assert left(bill) == 4000
+    # Two amounts under one number: a person says which is right.
+    bill, first, second = lines(head + "Asha,CN1,1000 Cr\nAsha,CN1,700 Cr\n")
+    assert left(bill) == 5000
+    assert first.fault == second.fault == "Credit CN1 is here with two amounts. Keep the right one"
+    # Two notes, and money on account twice, are two.
+    bill, *_ = lines(head + "Asha,CN1,1000 Cr\nAsha,CN2,1000 Cr\n")
+    assert left(bill) == 3000
+    bill, *_ = lines(head + "Asha,On account,1000 Cr\nAsha,On account,1000 Cr\n")
+    assert left(bill) == 3000
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Name,Bill Amount,Received Amount,Receipt Dr/Cr\nAsha,10000,4000,Cr\n",
+        "Name,Bill Amount,Receipt Dr/Cr,Received Amount\nAsha,10000,Cr,4000\n",
+        "Name,Receipt Dr/Cr,Bill Amount,Received Amount\nAsha,Cr,10000,4000\n",
+        "Name,Bill Amount,Received Amount,Dr/Cr\nAsha,10000,4000,Cr\n",
+        "Name,Bill Amount,Dr/Cr,Received Amount\nAsha,10000,Dr,4000\n",
+    ],
+)
+def test_the_only_side_column_can_be_that_of_the_receipt(text: str) -> None:
+    [one] = lines(text)
+    assert (one.fault, one.skip, left(one)) == (None, None, 6000)
+
+
+def test_the_only_side_column_is_the_bills_where_nothing_came_in() -> None:
+    bill, credit = lines("Name,Bill Amount,Received Amount,Dr/Cr\nAsha,10000,,Dr\nAsha,1000,,Cr\n")
+    assert (left(bill), credit.skip) == (9000, "nothing")
