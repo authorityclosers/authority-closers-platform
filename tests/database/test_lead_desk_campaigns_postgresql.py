@@ -609,6 +609,9 @@ def test_one_pixel_reaches_every_site_and_faults_have_a_repair(
             assert joined.status_code == 200, joined.text
             checked = await here.client.post(f"{BASE}/tracking/check", headers=WRITE)
             assert checked.status_code == 200 and checked.json()["checkedAt"]
+            # What the site said was of the Pixel before: this one speaks for itself.
+            assert (await rows())["pixel"]["state"] == "quiet"
+            await hello(px={"s": "ours", "id": DATASET})
             pixel = (await rows())["pixel"]
             assert pixel["state"] == "working" and pixel["seenBy"] == "your website and Meta"
 

@@ -222,6 +222,46 @@ def test_merged_leads_keep_one_sum_and_part_again(
     run(exercise())
 
 
+def test_a_payment_half_taken_back_stays_two_lines_after_another_merge(
+    postgres_harness: Any,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            install(here)
+            one = await here.add("Fictional Asha", "+919811100075")
+            two = await here.add("Fictional Asha", "+919811100076")
+            await owes(here, lead_id=one, amount=1000)
+            await owes(here, lead_id=two, amount=500)
+            merge_id = await merge(here, one, two)
+            here.as_admin()
+            paid = await ask(here, "POST", f"/{one}/paid", command_id=str(uuid4()), amount=1200)
+            [whole] = paid["pays"]
+            assert (await unmerge(here, merge_id)).status_code == 200
+            here.as_admin()
+            undo = f"/{two}/paid/{whole['pay_id']}/undo"
+            left = (await ask(here, "POST", undo, command_id=str(uuid4())))["person"]["left"]
+            back = left - 300  # what this lead had of it, whichever of the two paid first
+            assert 0 < back < 1200
+            await merge(here, one, two)
+            here.as_admin()
+            person = await ask(here, "GET", f"/{one}")
+            lines = {bool(pay["undone_at"]): pay["amount"] for pay in person["pays"]}
+            assert len(person["pays"]) == 2 and lines == {False: 1200 - back, True: back}
+            assert person["person"]["left"] == 300 + back
+            page = await ask(here, "GET", "")
+            assert page["came_in"] == 1200 - back
+
+            # The rest can still be taken back, and the first part only once.
+            undo = f"/{one}/paid/{whole['pay_id']}/undo"
+            person = await ask(here, "POST", undo, command_id=str(uuid4()))
+            assert person["person"]["left"] == 1500
+            assert all(pay["undone_at"] for pay in person["pays"])
+            assert sum(pay["amount"] for pay in person["pays"]) == 1200
+
+    run(exercise())
+
+
 def test_a_list_after_a_merge_is_kept_on_the_lead_it_names(
     postgres_harness: Any,  # noqa: F811
     tmp_path: Path,

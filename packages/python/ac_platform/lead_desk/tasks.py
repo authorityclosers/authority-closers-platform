@@ -41,6 +41,7 @@ from ac_platform.lead_desk.contracts import (
     TaskView,
 )
 from ac_platform.lead_desk.errors import DeskError
+from ac_platform.lead_desk.history import HISTORY
 from ac_platform.lead_desk.models import Lead, LeadTask
 
 if TYPE_CHECKING:
@@ -184,6 +185,7 @@ class _Change:
     task: LeadTask
     lead: Lead | None  # the task's lead, locked when the change goes ahead; else None
     go: bool  # False: nothing to change (a replay, or superseded)
+    paying: bool = False  # it is about a day a merged customer promised to pay on
 
 
 @dataclass(frozen=True, slots=True)
@@ -548,7 +550,20 @@ class TaskBook:
             )
             await self.db.flush()
             return _Change(task, None, False)
-        return _Change(task, lead, True)
+        return _Change(task, lead, True, await self._paying(task, lead))
+
+    async def _paying(self, task: LeadTask, lead: Lead) -> bool:
+        """Whether this is the task of a promise to pay that came with a merged lead, which
+        keeps the promise itself: ticking it off makes an old customer no lead again, as for
+        one of their own (``promise_task``)."""
+        if lead.pipeline != HISTORY:
+            return False
+        named = select(Lead.id).where(
+            Lead.tenant_id == self.tenant_id,
+            Lead.merged_into_id.is_not(None),
+            Lead.payload[("_money", "promise", "task")].as_string() == str(task.id),
+        )
+        return await self.db.scalar(named.limit(1)) is not None
 
     def _touch(self, task: LeadTask, client_at: datetime | None) -> None:
         task.revision += 1
@@ -564,9 +579,12 @@ class TaskBook:
     def _log(self, change: _Change, action: Action, command: TaskAction, **extra: Any) -> None:
         """The change's line in its lead's history; a task of your own keeps none."""
         if change.lead is not None:
+            revives = self.desk.revives
+            self.desk.revives = revives and not change.paying
             self._event(
                 change.lead, change.task, action, command.command_id, command.client_at, **extra
             )
+            self.desk.revives = revives
 
     async def _settled(self, change: _Change, closed: _Closed | None = None) -> None:
         """Written; the lead's next call follows its call-backs (a task of your own has

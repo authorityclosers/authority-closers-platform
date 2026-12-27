@@ -47,6 +47,7 @@ from ac_platform.lead_desk.money.book import (
     Once,
     Purse,
     day_of,
+    is_test,
     read,
     today_of,
 )
@@ -686,7 +687,7 @@ async def ladder_pass(
                 purse.lead.id
                 for purse in await book.purses(everyone=True)
                 if purse.lead.archived_at is None
-                and not purse.lead.test_data
+                and not is_test(purse.lead)
                 and step_now(purse, setup, book.today) is not None
             ]
         for lead_id in due:
@@ -726,7 +727,9 @@ async def _one(
     """One customer's reminder: everything is looked at again under their lock, and what goes is
     on record before it leaves, so nobody is ever asked twice for one step."""
     lead = await db.scalar(
-        select(Lead).where(Lead.id == lead_id, Lead.binned_at.is_(None)).with_for_update()
+        select(Lead)
+        .where(Lead.id == lead_id, Lead.binned_at.is_(None), Lead.merged_into_id.is_(None))
+        .with_for_update()
     )
     if lead is None:
         return False

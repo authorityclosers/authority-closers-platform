@@ -313,6 +313,7 @@ function Overview({
           ) : null}
         </p>
       </div>
+      {money.note ? <p className={styles.note}>{money.note}</p> : null}
       {person.can_change && owes ? (
         <>
           <div className={styles.act}>
@@ -381,7 +382,10 @@ function Overview({
       {pays.length ? (
         <ul className={styles.list} aria-label="What came in">
           {pays.map((pay) => (
-            <li key={pay.pay_id} data-undone={pay.undone_at ? "" : undefined}>
+            <li
+              key={`${pay.pay_id}:${pay.undone_at ? "undone" : ""}`}
+              data-undone={pay.undone_at ? "" : undefined}
+            >
               <span className={styles.row}>
                 <span>
                   <strong>

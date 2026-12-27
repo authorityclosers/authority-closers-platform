@@ -456,6 +456,19 @@ it("stays open after a change when the lead it was opened by was merged", async 
   ).not.toBeNull();
 });
 
+it("says which money of theirs is not asked for", async () => {
+  const one = row(1);
+  const note = "₹700 more is on a merged lead in the Bin.";
+  server({
+    "GET ": page([one]),
+    "GET /settings": SETUP,
+    [`GET /${one.lead_id}`]: { ...person(one), note },
+  });
+  await show();
+  await press("money_first_open");
+  expect(document.body.textContent).toContain(note);
+});
+
 it("marks a part paid, and never more than is left", async () => {
   const one = row(1);
   const sent = server({

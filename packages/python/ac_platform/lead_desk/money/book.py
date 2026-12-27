@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import copy
 from collections import Counter, defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated, Any, Final, Literal
@@ -24,6 +24,7 @@ from uuid import UUID, uuid4, uuid5
 from pydantic import AfterValidator, Field, model_validator
 from sqlalchemy import and_, func, not_, or_, select
 
+from ac_platform.lead_desk import merging
 from ac_platform.lead_desk.capture import CaptureError, extract
 from ac_platform.lead_desk.contracts import Command, Model, TaskAction, TaskChange, TaskCommand
 from ac_platform.lead_desk.enquiry_dates import IST
@@ -33,6 +34,7 @@ from ac_platform.lead_desk.models import Lead, LeadDealAmount, LeadEvent, LeadTa
 from ac_platform.lead_desk.money import line as history_line
 from ac_platform.lead_desk.money import sheet
 from ac_platform.lead_desk.money.amounts import AMOUNT_MAX, PAISE, Paise, RupeesIn, rupees
+from ac_platform.lead_desk.older_leads import META_TEST_LEAD
 from ac_platform.lead_desk.store import DeskError, LeadDesk
 from ac_platform.lead_desk.tasks import TaskBook
 from ac_platform.tenancy.roles import can
@@ -163,6 +165,7 @@ class PersonMoney(Model):
     person: PersonRow
     dues: tuple[DueView, ...]
     pays: tuple[PayView, ...]
+    note: str | None = None  # money of theirs that is not asked for, and why
 
 
 class CameIn(Model):
@@ -321,6 +324,8 @@ class Purse:
 
     lead: Lead
     homes: list[tuple[Lead, dict[str, Any]]] = field(default_factory=list)
+    # What a merged lead in the Bin, or a merged test lead, has: not asked for (``gathered``).
+    aside: list[tuple[Lead, dict[str, Any]]] = field(default_factory=list)
 
     def open(self) -> list[tuple[dict[str, Any], int]]:
         found = [pair for _, money in self.homes for pair in standing(money) if pair[1] > 0]
@@ -343,10 +348,6 @@ class Purse:
         kept = [money.get("promise") for _, money in self.homes]
         return [dict(one) for one in kept if isinstance(one, Mapping)]
 
-    def set_promise(self, promise: dict[str, Any] | None) -> None:
-        for at, (_, money) in enumerate(self.homes):
-            money["promise"] = promise if at == 0 else None
-
     def reminded_at(self) -> datetime | None:
         times = [
             str(ask["at"])
@@ -359,7 +360,52 @@ class Purse:
     def save(self) -> None:
         for lead, money in self.homes:
             # A copy: what is changed after this save is a change of its own, and is written.
-            lead.payload = {**lead.payload, KEY: copy.deepcopy(money)}
+            rest = {key: value for key, value in lead.payload.items() if key != KEY}
+            held = any(money[name] for name in HELD)
+            lead.payload = {**rest, KEY: copy.deepcopy(money)} if held else rest
+
+
+def is_test(lead: Lead) -> bool:
+    """As ``LeadDesk.real_leads`` says it in SQL."""
+    return lead.test_data or (lead.name or "").startswith(META_TEST_LEAD.rstrip("%"))
+
+
+def _apart(kept: Lead, lead: Lead) -> bool:
+    """Whether a merged lead's money is left out: in the Bin it is not asked for until it is
+    restored, and a test lead's is no real customer's."""
+    return lead.binned_at is not None or (is_test(lead) and not is_test(kept))
+
+
+def gathered(kept: Lead, merged: Iterable[Lead]) -> Purse:
+    """Whose money is one customer's, for the page, the sheet, the reminder and a list alike:
+    the lead's own, and that of the leads merged into it, but for ``_apart``."""
+    purse = Purse(kept, [(kept, read(kept.payload))])
+    for lead in merged:
+        money = read(lead.payload)
+        if any(money[name] for name in HELD):
+            (purse.aside if _apart(kept, lead) else purse.homes).append((lead, money))
+    return purse
+
+
+def _note(purse: Purse) -> str | None:
+    """What of this customer's money is not asked for."""
+    binned = tests = 0
+    for lead, money in purse.aside:
+        left = sum(left for _, left in standing(money))
+        if lead.binned_at is not None:
+            binned += left
+        else:
+            tests += left
+    said = []
+    if binned:
+        said.append(
+            f"{rupees(binned)} more is on a merged lead in the Bin. Restore it to ask for it."
+        )
+    if tests:
+        said.append(f"{rupees(tests)} is on a merged test lead: it is not counted.")
+    if is_test(purse.lead):
+        said.append("This is a test lead: its money is not counted.")
+    return " ".join(said) or None
 
 
 def _lists(due: Mapping[str, Any]) -> list[tuple[str, str, str]]:
@@ -447,23 +493,24 @@ class Book:
         """Every customer with money this person may see (``everyone``: the ladder's own
         look, for no person)."""
         viewer = self.desk.viewer
-        query = select(Lead).where(
-            Lead.tenant_id == self.desk.tenant_id, Lead.binned_at.is_(None), has_money()
-        )
+        query = select(Lead).where(Lead.tenant_id == self.desk.tenant_id, has_money())
         if not viewer.can_see_team and not everyone:
             # A merged lead's customer can be on another desk than the lead it was.
             query = query.where(or_(self.desk._visible(), Lead.merged_into_id.is_not(None)))
-        by: dict[UUID, Purse] = {}
+        by: dict[UUID, tuple[Lead, list[Lead]]] = {}
         for lead in (await self.db.scalars(query.order_by(Lead.id))).all():
             kept = await self.desk._live(lead)
-            if kept.binned_at is not None or not (everyone or self._may_see(kept)):
+            if self._gone(kept) or not (everyone or self._may_see(kept)):
                 continue
-            # The lead itself is the first home, also when only a merged one has money: what
-            # is new is written there.
-            purse = by.setdefault(kept.id, Purse(kept, [(kept, read(kept.payload))]))
+            merged = by.setdefault(kept.id, (kept, []))[1]
             if lead.id != kept.id:
-                purse.homes.append((lead, read(lead.payload)))
-        return list(by.values())
+                merged.append(lead)
+        return [gathered(kept, merged) for kept, merged in by.values()]
+
+    @staticmethod
+    def _gone(kept: Lead) -> bool:
+        """In the Bin; or merged into a lead that was deleted for good, and gone with it."""
+        return kept.binned_at is not None or kept.merged_into_id is not None
 
     async def _purse(self, lead_id: UUID, *, lock: bool = False) -> Purse:
         """One customer's money, the leads locked together when it is about to change."""
@@ -471,40 +518,40 @@ class Book:
             select(Lead).where(Lead.id == lead_id, Lead.tenant_id == self.desk.tenant_id)
         )
         kept = await self.desk._live(lead) if lead is not None else None
-        if kept is None or kept.binned_at is not None or not self._may_see(kept):
+        if kept is None or self._gone(kept) or not self._may_see(kept):
             raise DeskError(404, "This customer isn't on your desk.")
         if lock and not self._may_change(kept):
             raise DeskError(403, "Only their seller or a manager can change this.")
-        return await self.whole(kept, lock=lock)
+        purse = await self.whole(kept, lock=lock)
+        if self._gone(purse.lead):  # while this waited for it
+            raise DeskError(409, "This customer was just merged or deleted. Open it once more.")
+        return purse
 
     async def whole(self, kept: Lead, *, lock: bool = False) -> Purse:
         """This lead's money with that of the leads merged into it."""
-        ids, last = [kept.id], [kept.id]
+        ids = await self._merged_ids(kept.id)
+        while True:
+            query = select(Lead).where(Lead.id.in_(ids)).order_by(Lead.id)
+            if lock:
+                query = query.with_for_update().execution_options(populate_existing=True)
+            leads = (await self.db.scalars(query)).all()
+            # An unmerge or a merge may have finished while this waited for them.
+            now = await self._merged_ids(kept.id) if lock else ids
+            if set(now) == set(ids):
+                return gathered(kept, (one for one in leads if one.id != kept.id))
+            ids = now
+
+    async def _merged_ids(self, kept_id: UUID) -> list[UUID]:
+        ids, last = [kept_id], [kept_id]
         while last:
-            last = [
-                one
-                for one in (
-                    await self.db.scalars(
-                        select(Lead.id).where(
-                            Lead.tenant_id == self.desk.tenant_id, Lead.merged_into_id.in_(last)
-                        )
-                    )
-                ).all()
-                if one not in ids
-            ]
+            found = await self.db.scalars(
+                select(Lead.id).where(
+                    Lead.tenant_id == self.desk.tenant_id, Lead.merged_into_id.in_(last)
+                )
+            )
+            last = [one for one in found.all() if one not in ids]
             ids += last
-        query = select(Lead).where(Lead.id.in_(ids)).order_by(Lead.id)
-        if lock:
-            query = query.with_for_update().execution_options(populate_existing=True)
-        leads = (await self.db.scalars(query)).all()
-        homes = [(one, read(one.payload)) for one in leads if one.id != kept.id]
-        return Purse(
-            kept,
-            [
-                (kept, read(kept.payload)),
-                *((one, m) for one, m in homes if any(m[k] for k in HELD)),
-            ],
-        )
+        return ids
 
     async def _again(self, command_id: UUID, purse: Purse | None = None) -> LeadEvent | None:
         """The same request once more (a double tap, a lost answer): what it did stands."""
@@ -669,11 +716,13 @@ class Book:
             person = self.desk._uuid(value)
             return names.get(person) if person is not None else None
 
-        merged: dict[str, PayView] = {}
+        # A payment on two leads is one line; what was taken back of it is a line of its own.
+        merged: dict[tuple[str, bool], PayView] = {}
         for pay in sorted(pays, key=lambda one: one["at"], reverse=True):
             part = sum((pay.get("parts") or {}).values())
-            before = merged.get(pay["id"])
-            merged[pay["id"]] = PayView(
+            mark = (pay["id"], bool(pay.get("undone_at")))
+            before = merged.get(mark)
+            merged[mark] = PayView(
                 pay_id=pay["id"],
                 amount=part + (before.amount if before else 0),
                 how=str(pay.get("how") or "other"),
@@ -707,6 +756,7 @@ class Book:
                 for due, left in dues
             ),
             pays=tuple(merged.values()),
+            note=_note(purse),
         )
 
     # ----- putting money in -----
@@ -767,15 +817,30 @@ class Book:
         lead_id = command.lead_id or await self._customer(command.name, command.phone)
         purse = await self._purse(lead_id, lock=True)
         if await self._again(command.command_id, purse) is None:
-            lead, money = purse.homes[0]
+            home = None
+            if command.source == "sale":  # another lead's sale, that came with a merge
+                home = await merging.sale_from(self.desk, purse.lead)
+            lead, money = await self._home(purse, home)
             self._room(money)
             money["dues"].append(
                 self._due(command.amount, command.due, command.what, command.source)
             )
-            self._line(lead, "added", command.command_id, command.amount, command.due)
+            self._line(purse.lead, "added", command.command_id, command.amount, command.due)
             purse.save()
             await self.db.flush()
         return await self._shown(purse)
+
+    async def _home(self, purse: Purse, lead_id: UUID | None) -> tuple[Lead, dict[str, Any]]:
+        """Where a new entry is written: on the merged lead it is about, so that the two part
+        rightly again; else on the lead itself."""
+        for lead, money in purse.homes:
+            if lead.id == lead_id:
+                return lead, money
+        other = await self.db.get(Lead, lead_id) if lead_id is not None else None
+        if other is None or _apart(purse.lead, other):
+            return purse.homes[0]
+        purse.homes.append((other, read(other.payload)))
+        return purse.homes[-1]
 
     async def _customer(
         self, name: str | None, phone: str | None, *, source: str = "manual", label: str = "By hand"
@@ -824,7 +889,11 @@ class Book:
                 Lead.tenant_id == self.desk.tenant_id, Lead.merged_into_id.is_not(None), has_money()
             )
         )
-        told = {(await self.desk._live(lead)).id for lead in joined.all()}
+        told = {
+            kept.id
+            for lead in joined.all()
+            if is_test(kept := await self.desk._live(lead)) or not is_test(lead)
+        }
         rows = await self.db.execute(
             select(Lead, LeadDealAmount)
             .outerjoin(newest, newest.c.lead_id == Lead.id)
@@ -969,6 +1038,8 @@ class Book:
             if any(not pay.get("undone_at") for _, pay in found):
                 amount = 0
                 for money, pay in found:
+                    if pay.get("undone_at"):
+                        continue  # that part was taken back before
                     off = {due["id"] for due in money["dues"] if due.get("off_at")}
                     if off & set(pay["parts"]):
                         raise DeskError(409, "Put its entry back first.")
@@ -978,8 +1049,7 @@ class Book:
                 self._line(purse.lead, "undone", command.command_id, amount)
                 day = day_of(found[0][1].get("promise"))
                 if purse.promise is None and day is not None and day >= self.today:
-                    task_id = await self._task(purse, day, command.command_id)
-                    purse.set_promise({"day": day.isoformat(), "task": task_id, **self._stamp()})
+                    await self._set_promise(purse, day, command.command_id)
                 purse.save()
                 await self.db.flush()
         return await self._shown(purse)
@@ -996,83 +1066,130 @@ class Book:
                     raise DeskError(409, "Nothing is left to pay here.")
                 if not self.today <= command.day <= self.today + PROMISE_WITHIN:
                     raise DeskError(422, "Pick a day from today to six months from now.")
-            task_id = await self._task(purse, command.day, command.command_id)
-            purse.set_promise(
-                {"day": command.day.isoformat(), "task": task_id, **self._stamp()}
-                if command.day is not None
-                else None
-            )
+            await self._set_promise(purse, command.day, command.command_id)
             self._line(purse.lead, "promised", command.command_id, None, command.day)
             purse.save()
             await self.db.flush()
         return await self._shown(purse)
 
-    async def _task(self, purse: Purse, day: date | None, command_id: UUID) -> str | None:
-        """The promise's own task: made, moved or cancelled with the day. Another promise that
-        came with a merge ends here, and its task too."""
-        book, about = TaskBook(self.desk), uuid5(command_id, "promise")
-        known = self.desk._uuid((purse.promise or {}).get("task"))
-        for other in {self.desk._uuid(one.get("task")) for one in purse.promises()} - {known, None}:
-            old = await self.db.get(LeadTask, other)
-            if old is not None and old.status == "open" and old.tenant_id == purse.lead.tenant_id:
-                await book.cancel(
-                    old.id,
-                    TaskAction(
-                        command_id=uuid5(command_id, f"promise:{old.id}"),
-                        expected_revision=old.revision,
-                    ),
-                )
-        task = await self.db.get(LeadTask, known) if known is not None else None
-        still = (
-            task is not None and task.status == "open" and task.tenant_id == purse.lead.tenant_id
-        )
-        if day is None:
-            if task is not None and still:
-                await book.cancel(
-                    task.id, TaskAction(command_id=about, expected_revision=task.revision)
-                )
-            return None
-        morning = datetime.combine(day, time(10), tzinfo=IST).astimezone(UTC)
-        # Promised for today in the afternoon: looked at in the evening; late in the evening,
-        # in a few minutes. Never in the past.
-        evening = max(morning + timedelta(hours=10), self.now + timedelta(minutes=10))
-        starts = max(morning, min(self.now + timedelta(hours=2), evening))
-        title = f"{rupees(purse.left)} promised by {purse.lead.name}"[:200]
-        if task is not None and still:
-            await book.change(
-                task.id,
-                TaskChange(
-                    command_id=about,
-                    expected_revision=task.revision,
-                    starts_at=starts,
-                    title=title,
+    async def _tasks(self, purse: Purse) -> list[tuple[int, LeadTask]]:
+        """The open tasks of the promises here, each with the home it is of; the latest day's
+        first. One that went back to another lead is that lead's."""
+        its = {lead.id for lead, _ in purse.homes}
+        found: list[tuple[str, int, LeadTask]] = []
+        for at, (_, money) in enumerate(purse.homes):
+            promise = money["promise"] or {}
+            known = self.desk._uuid(promise.get("task"))
+            task = await self.db.get(LeadTask, known) if known is not None else None
+            if task is not None and task.status == "open" and task.lead_id in its:
+                found.append((str(promise.get("day") or ""), -at, task))
+        found.sort(key=lambda one: one[:2], reverse=True)
+        return [(-at, task) for _, at, task in found]
+
+    @staticmethod
+    def _title(purse: Purse) -> str:
+        return f"{rupees(purse.left)} promised by {purse.lead.name}"[:200]
+
+    async def _set_promise(self, purse: Purse, day: date | None, command_id: UUID) -> None:
+        """The day, on each of the customer's leads, so that each keeps it when they part; and
+        one task for it: made, moved or cancelled with the day."""
+        book, tasks = TaskBook(self.desk), await self._tasks(purse)
+        keep = tasks.pop(0) if tasks and day is not None else None
+        for _, old in tasks:
+            await book.cancel(
+                old.id,
+                TaskAction(
+                    command_id=uuid5(command_id, f"promise:{old.id}"),
+                    expected_revision=old.revision,
                 ),
             )
-            return str(task.id)
-        made = await book.create(
-            purse.lead.id,
-            TaskCommand(command_id=about, kind="other", starts_at=starts, title=title),
-        )
-        if purse.lead.owner_person_id is None:
-            row = await self.db.get(LeadTask, made.task_id)
-            if row is not None:
-                row.owner_person_id = self.desk.viewer.person_id  # whoever took the promise
-        return str(made.task_id)
+        home, task_id = 0, None
+        if day is not None:
+            about = uuid5(command_id, "promise")
+            morning = datetime.combine(day, time(10), tzinfo=IST).astimezone(UTC)
+            # Promised for today in the afternoon: looked at in the evening; late in the evening,
+            # in a few minutes. Never in the past.
+            evening = max(morning + timedelta(hours=10), self.now + timedelta(minutes=10))
+            starts = max(morning, min(self.now + timedelta(hours=2), evening))
+            title = self._title(purse)
+            if keep is not None:
+                home, task = keep
+                task_id = task.id
+                await book.change(
+                    task.id,
+                    TaskChange(
+                        command_id=about,
+                        expected_revision=task.revision,
+                        starts_at=starts,
+                        title=title,
+                    ),
+                )
+            else:
+                made = await book.create(
+                    purse.lead.id,
+                    TaskCommand(command_id=about, kind="other", starts_at=starts, title=title),
+                )
+                task_id = made.task_id
+                if purse.lead.owner_person_id is None:
+                    row = await self.db.get(LeadTask, made.task_id)
+                    if row is not None:
+                        row.owner_person_id = self.desk.viewer.person_id  # who took the promise
+        for at, (_, money) in enumerate(purse.homes):
+            money["promise"] = (
+                {
+                    "day": day.isoformat(),
+                    "task": str(task_id) if at == home else None,
+                    **self._stamp(),
+                }
+                if day is not None
+                else None
+            )
 
     async def _settle(self, purse: Purse, command_id: UUID) -> None:
         """All paid: the promise is kept, so its task goes."""
         if purse.left == 0 and purse.promise is not None:
-            await self._task(purse, None, command_id)
-            purse.set_promise(None)
+            await self._set_promise(purse, None, command_id)
             purse.save()
+        await self.db.flush()
+
+    async def parted(self, leads: Sequence[Lead], command_id: UUID) -> None:
+        """After an unmerge each lead has the promised day, and only one of them its task: the
+        other gets its own, each says its own money, and one with nothing left has neither."""
+        purses = [await self.whole(lead, lock=True) for lead in leads]
+        tasks = [await self._tasks(purse) for purse in purses]
+        for purse, its in zip(purses, tasks, strict=True):
+            day, about = purse.promised(), uuid5(command_id, f"promise:{purse.lead.id}")
+            if day is None:
+                continue
+            if purse.left == 0:
+                await self._set_promise(purse, None, about)
+                purse.save()
+            elif not its and any(tasks) and day >= self.today:
+                await self._set_promise(purse, day, about)
+                purse.save()
+            elif len(its) == 1 and its[0][1].title != self._title(purse):
+                task = its[0][1]
+                await TaskBook(self.desk).change(
+                    task.id,
+                    TaskChange(
+                        command_id=about,
+                        expected_revision=task.revision,
+                        title=self._title(purse),
+                    ),
+                )
         await self.db.flush()
 
     # ----- a list the company has -----
 
     async def _plan(
         self, found: Sequence[sheet.Line], *, lock: bool
-    ) -> tuple[list[tuple[sheet.Line, ListRow, Purse | None, dict[str, Any] | None]], list[Purse]]:
-        """What each row would do, and every customer with money as read for it. A row is told
+    ) -> tuple[
+        list[tuple[sheet.Line, ListRow, Purse | None, dict[str, Any] | None]],
+        list[Purse],
+        dict[str, UUID],
+    ]:
+        """What each row would do, every customer with money as read for it, and the merged lead
+        a number came with. A row is told
         by its customer (their number, else their name) and its bill number, else its day and
         what it is for; the second such row is a second due. So the same list again changes
         nothing. A row that more than one customer can mean comes in for nobody."""
@@ -1083,28 +1200,19 @@ class Book:
         for one in found:
             if one.name and one.phone:
                 of_name[sheet.same_name(one.name)].add(one.phone)
-        named = await self.desk.number_leads(phones, country) if phones else {}
-        whose = {number: lead for number, (lead, _) in named.items()}
-        # Their own number says more than one kept beside another customer's.
-        own = select(Lead).where(Lead.tenant_id == self.desk.tenant_id, Lead.phone.in_(phones))
-        for lead in (await self.db.scalars(own)).all():
-            if lead.binned_at is not None:
-                whose[str(lead.phone)] = lead
-            else:
-                whose.setdefault(str(lead.phone), await self.desk._live(lead))
-        purses = {purse.lead.id: purse for purse in await self.purses()}
+        whose, came, purses = await self._customers(phones, country)
         if lock:
             held = {
                 *(lead.id for lead in whose.values()),
-                *(lead.id for p in purses.values() for lead, _ in p.homes),
+                *came.values(),
+                *(lead.id for p in purses.values() for lead, _ in (*p.homes, *p.aside)),
             }
             await self.desk.hold(held)
             # As they stand now that nobody else can change them.
             await self.db.scalars(
                 select(Lead).where(Lead.id.in_(held)).execution_options(populate_existing=True)
             )
-            for held_one in purses.values():
-                held_one.homes = [(lead, read(lead.payload)) for lead, _ in held_one.homes]
+            whose, came, purses = await self._customers(phones, country)
         by_name: dict[str, list[Purse]] = defaultdict(list)
         for named_one in purses.values():
             for name in {sheet.same_name(lead.name) for lead, _ in named_one.homes}:
@@ -1123,8 +1231,11 @@ class Book:
             fault = None
             if one.phone and one.phone in whose:
                 lead = whose[one.phone]
-                if lead.binned_at is not None:
+                own = await self.db.get(Lead, came[one.phone]) if one.phone in came else lead
+                if lead.binned_at is not None or (own is not None and own.binned_at is not None):
                     fault = "This number is in the Bin. Restore it first"
+                elif self._gone(lead):
+                    fault = "This customer was deleted. Delete the lead merged into them too"
                 else:
                     purse = purses.setdefault(lead.id, Purse(lead, [(lead, read(lead.payload))]))
             elif one.name:
@@ -1141,7 +1252,33 @@ class Book:
             if fault and not one.fault and not one.skip:
                 one.fault = fault
             rows.append(self._judge(one, purse, used, in_file))
-        return rows, list(purses.values())
+        return rows, list(purses.values()), came
+
+    async def _customers(
+        self, phones: set[str], country: str
+    ) -> tuple[dict[str, Lead], dict[str, UUID], dict[UUID, Purse]]:
+        """Whose each number is, the merged lead it came with, and the customers with money."""
+        named = await self.desk.number_leads(phones, country) if phones else {}
+        whose = {number: lead for number, (lead, _) in named.items()}
+        # Their own number says more than one kept beside another customer's.
+        own = select(Lead).where(Lead.tenant_id == self.desk.tenant_id, Lead.phone.in_(phones))
+        for lead in (await self.db.scalars(own)).all():
+            if lead.binned_at is not None:
+                whose[str(lead.phone)] = lead
+            else:
+                whose.setdefault(str(lead.phone), await self.desk._live(lead))
+        came = await merging.came_with(self.desk, whose)
+        return whose, came, {purse.lead.id: purse for purse in await self.purses()}
+
+    @staticmethod
+    def _names(one: sheet.Line, purse: Purse, came: Mapping[str, UUID]) -> UUID | None:
+        """The one of a customer's leads that a row is about: the one its number came with, or
+        without a number the only one of its name."""
+        if one.phone:
+            return came.get(one.phone)
+        name = sheet.same_name(one.name)
+        same = [lead.id for lead, _ in purse.homes if sheet.same_name(lead.name) == name]
+        return same[0] if len(same) == 1 else None
 
     @staticmethod
     def _has_number(purse: Purse, country: str) -> bool:
@@ -1217,6 +1354,10 @@ class Book:
                         fate, before = "changed", left
                 if match is None and purse.left:
                     already = purse.left
+                binned = [home for home in purse.aside if home[0].binned_at is not None]
+                if match is None and self._known(one, Purse(purse.lead, binned), mark, used):
+                    # Else it would be asked for twice once that lead is restored.
+                    fate, note = "fault", "This is on a merged lead in the Bin. Restore it first"
         return (
             one,
             ListRow(
@@ -1278,7 +1419,7 @@ class Book:
         self.desk._require_manager()
         country = str((await self.desk.settings())[1]["default_country"])
         lines = sheet.lines(table, how, country=country, now=self.now)
-        plan, known = await self._plan(lines, lock=False)
+        plan, known, _ = await self._plan(lines, lock=False)
         rows = [row for _, row, _, _ in plan]
         named = {purse.lead.id for _, _, purse, _ in plan if purse is not None}
         gone = [
@@ -1319,7 +1460,7 @@ class Book:
         file = {"id": str(command_id), "name": name[:120]}
         country = str((await self.desk.settings())[1]["default_country"])
         lines = sheet.lines(table, how, country=country, now=self.now)
-        plan, _ = await self._plan(lines, lock=True)
+        plan, _, came = await self._plan(lines, lock=True)
         done = [
             due
             for purse in {id(p): p for _, _, p, _ in plan if p is not None}.values()
@@ -1372,7 +1513,7 @@ class Book:
                     new_by_name[known] = lead_id
                 purse = purses.get(lead_id) or await self._purse(lead_id, lock=True)
             purse = purses.setdefault(purse.lead.id, purse)
-            _, money = purse.homes[0]
+            _, money = await self._home(purse, self._names(one, purse, came))
             self._room(money)
             money["dues"].append(
                 self._due(

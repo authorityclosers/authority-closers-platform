@@ -40,7 +40,13 @@ export type Pay = {
   undone_by: string | null;
   undone_at: string | null;
 };
-export type PersonMoney = { person: PersonRow; dues: Due[]; pays: Pay[] };
+export type PersonMoney = {
+  person: PersonRow;
+  dues: Due[];
+  pays: Pay[];
+  /** Money of theirs that is not asked for, and why. */
+  note?: string | null;
+};
 export type CameIn = {
   lead_id: string;
   name: string;
