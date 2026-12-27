@@ -785,3 +785,26 @@ def test_the_only_side_column_can_be_that_of_the_receipt(text: str) -> None:
 def test_the_only_side_column_is_the_bills_where_nothing_came_in() -> None:
     bill, credit = lines("Name,Bill Amount,Received Amount,Dr/Cr\nAsha,10000,,Dr\nAsha,1000,,Cr\n")
     assert (left(bill), credit.skip) == (9000, "nothing")
+
+
+@pytest.mark.parametrize(
+    ("rows", "amounts"),
+    [
+        # One bill on two rows, the number on one of them: one customer, one bill.
+        ("Asha,9811100011,INV1,5000 Dr\nAsha,,INV1,5000 Dr\nAsha,9811100011,CN1,6000 Cr", [0, 0]),
+        ("Asha,,INV1,5000 Dr\nAsha,9811100011,INV1,5000 Dr\nAsha,,CN1,1000 Cr", [4000, 4000]),
+        # Two credit notes of one number, the phone on one of them: one note.
+        ("Asha,9811100011,INV1,5000 Dr\nAsha,,CN1,700 Cr\nAsha,9811100011,CN1,700 Cr", [4300]),
+        # The number alone, and the name in another row.
+        ("Asha,9811100011,INV1,5000 Dr\nAsha,,INV2,3000 Dr\n,9811100011,CN1,6000 Cr", [0, 2000]),
+        # Two customers of one name: a bill without a number is nobody's.
+        (
+            "Asha,9811100011,INV1,500 Dr\nAsha,9811100012,INV1,700 Dr\nAsha,,INV3,900 Dr"
+            "\nAsha,9811100012,CN1,1000 Cr",
+            [500, 0, 900],
+        ),
+    ],
+)
+def test_whose_bill_and_whose_credit_is_found_first(rows: str, amounts: list[int]) -> None:
+    found = lines(f"Name,Phone,Ref No,Balance\n{rows}\n")
+    assert [left(one) for one in found[: len(amounts)]] == amounts

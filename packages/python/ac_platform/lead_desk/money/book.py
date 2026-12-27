@@ -432,10 +432,11 @@ def _one_bill_once(found: Sequence[sheet.Line]) -> None:
     """A customer's bill that stands here twice, and not the same each time: which row is right
     only a person knows, so neither comes in."""
     bills: dict[tuple[str, str], list[sheet.Line]] = defaultdict(list)
+    who = sheet.customers(found)
     for one in found:
         if one.ref and not one.fault and not one.skip:
-            who = one.phone or sheet.same_name(one.name)
-            bills[(who, one.ref.casefold())].append(one)
+            owner = who[one.row] or sheet.same_name(one.name)
+            bills[(owner, one.ref.casefold())].append(one)
     for rows in bills.values():
         if len({(one.amount, one.due) for one in rows}) > 1:
             for one in rows:

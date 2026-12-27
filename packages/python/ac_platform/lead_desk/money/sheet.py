@@ -929,68 +929,79 @@ def _taken_off(row: Mapping[str, str], how: Understood) -> dict[str, int] | str:
     return off
 
 
+def customers(found: Iterable[Line]) -> dict[int, str | None]:
+    """Whose row each one is, by its number in the list: one phone number is one customer, and
+    so is one name with one number or none. A row without a number is nobody's (None) where
+    its name has two."""
+    rows = [line for line in found if line.name or line.phone]
+    phones: dict[str, set[str]] = defaultdict(set)
+    for line in rows:
+        if line.phone and line.name:
+            phones[same_name(line.name)].add(line.phone)
+    who: dict[int, str | None] = {}
+    for line in rows:
+        theirs = phones.get(same_name(line.name), set())
+        if line.phone:
+            who[line.row] = line.phone
+        elif len(theirs) > 1:
+            who[line.row] = None
+        else:
+            who[line.row] = next(iter(theirs), f"name {same_name(line.name)}")
+    return who
+
+
 def _less_credit(found: Sequence[Line], credit: Sequence[tuple[Line, int]]) -> None:
     """A credit note or money on account in a row of its own comes off the same customer's
     bills, the first one first."""
     if not credit:
         return
-    named: dict[str, list[Line]] = defaultdict(list)
-    numbered: dict[str, list[Line]] = defaultdict(list)
-    bills: dict[tuple[str, str], list[Line]] = defaultdict(list)
+    who = customers(found)
+    # Every customer's bills, each with the rows it stands on.
+    bills: dict[str, dict[tuple[str, int], list[Line]]] = defaultdict(lambda: defaultdict(list))
+    unclear: set[str] = set()
     for line in found:
-        if line.amount and not line.fault and not line.skip:
-            same = bills[(line.phone or same_name(line.name), (line.ref or "").casefold())]
-            same.append(line)
-            if line.ref and len(same) > 1:
-                continue  # the same bill again: it follows the first one
-            named[same_name(line.name)].append(line)
-            numbered[line.phone or ""].append(line)
-    twice = {id(same[0]): same for (_, ref), same in bills.items() if ref and len(same) > 1}
-    phones = {name: {line.phone for line in own if line.phone} for name, own in named.items()}
-    notes: dict[tuple[str, str], list[tuple[Line, int]]] = defaultdict(list)
+        if not line.amount or line.fault or line.skip:
+            continue
+        owner = who[line.row]
+        if owner is None:
+            unclear.add(same_name(line.name))
+        else:
+            ref = (line.ref or "").casefold()
+            bills[owner][(ref, 0) if ref else ("", line.row)].append(line)
+    notes: dict[tuple[str | None, str], list[tuple[Line, int]]] = defaultdict(list)
     for from_, paise in credit:
         # A number makes it one credit note; "On account" can be there many times.
         if from_.ref and re.search(r"\d", from_.ref):
-            who = from_.phone or same_name(from_.name)
-            notes[(who, from_.ref.casefold())].append((from_, paise))
+            notes[(who[from_.row], from_.ref.casefold())].append((from_, paise))
     counted: set[int] = set()
-    for copies in notes.values():
+    for (owner, _), copies in notes.items():
+        if owner is None:
+            continue
         if len({paise for _, paise in copies}) > 1:
             for line, _ in copies:
                 line.skip = None
                 line.fault = f"Credit {line.ref} is here with two amounts. Keep the right one"
-                counted.add(id(line))
-        counted.update(id(line) for line, _ in copies[1:])
+                counted.add(line.row)
+        counted.update(line.row for line, _ in copies[1:])
     for from_, paise in credit:
-        if id(from_) in counted:
+        if from_.row in counted:
             continue
-        theirs = list(numbered[from_.phone]) if from_.phone else []
-        name = from_.name or (theirs[0].name if theirs else None)
-        numbers = phones.get(same_name(name), set()) if name else set()
-        alike = named[same_name(name)] if name else []
-        if len(numbers) > 1 or (from_.phone and numbers and from_.phone not in numbers):
+        owner = who[from_.row]
+        theirs = bills.get(owner, {}) if owner else {}
+        if owner is None or (not theirs and same_name(from_.name) in unclear):
             # One name, two customers: only the number tells them apart.
-            if not theirs and (not from_.phone or any(not line.phone for line in alike)):
-                from_.skip = None
-                from_.fault = f"{rupees(paise)} Cr: more than one customer has this name"
-                continue
-        elif theirs:
-            known = {id(line) for line in theirs}
-            theirs = sorted(
-                (*theirs, *(line for line in alike if id(line) not in known)),
-                key=lambda line: line.row,
-            )
-        else:
-            theirs = alike
-        for line in theirs:
+            from_.skip = None
+            from_.fault = f"{rupees(paise)} Cr: more than one customer has this name"
+            continue
+        for same in theirs.values():
+            left = same[0].amount
             if not paise:
                 break
-            again = twice.get(id(line), [line])
-            if not line.amount or len({(one.amount, one.due) for one in again}) > 1:
+            if not left or len({(one.amount, one.due) for one in same}) > 1:
                 continue  # a bill that is there with two amounts comes in with neither
-            off = min(paise, line.amount)
+            off = min(paise, left)
             paise -= off
-            for one in again:
+            for one in same:
                 one.amount -= off
                 one.notes.append(f"{rupees(off)} Cr of row {from_.row} taken off")
                 if not one.amount:
