@@ -18,6 +18,7 @@ import time
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any, Protocol
 
 from fastapi import FastAPI
@@ -141,6 +142,15 @@ async def read(
     return await ads.submissions(account, access, since=since(source.config or {}, now))
 
 
+def _sent(payload: Mapping[str, Any]) -> datetime | None:
+    """When the person sent the form, as Google says it: "2026-10-18 15:10:00+05:30"."""
+    try:
+        at = datetime.fromisoformat(str(payload.get("lead_submit_time") or ""))
+    except ValueError:
+        return None
+    return at if at.tzinfo is not None else None
+
+
 async def file(
     desk: LeadDesk, source: LeadSource, payloads: list[dict[str, Any]], *, now: int
 ) -> Pulled:
@@ -163,6 +173,7 @@ async def file(
             actor=None,
             kind="google_ads",
             once=ref,
+            received_at=_sent(payload),
         )
         key = outcome if outcome in _OUTCOMES else "skipped"
         setattr(result, key, getattr(result, key) + 1)

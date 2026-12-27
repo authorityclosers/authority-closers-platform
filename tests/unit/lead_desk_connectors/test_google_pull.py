@@ -143,7 +143,8 @@ def test_the_first_pull_reads_the_same_month_as_turning_on() -> None:
 
 def test_a_pull_files_each_lead_like_the_webhook_and_records_the_time() -> None:
     src = source()
-    ads = Ads(rows=[lead(1), lead(2), lead(3, gclid=False), {"lead_id": "empty"}])
+    sent = {**lead(1), "lead_submit_time": "2027-01-02 15:10:00+05:30"}
+    ads = Ads(rows=[sent, lead(2), lead(3, gclid=False), {"lead_id": "empty"}])
     desk = Desk(["created", "known", "repeat"])
     counts = asyncio.run(google_pull.pull_source(desk, src, ads, cfg(), now=NOW))
     assert (counts.fetched, counts.created, counts.known, counts.repeat, counts.skipped) == (
@@ -155,6 +156,12 @@ def test_a_pull_files_each_lead_like_the_webhook_and_records_the_time() -> None:
     )
     assert ads.pulls == [("101", "100", "access-1", NOW - MONTH)]
     assert [f["source_ref"] for f in desk.filed] == ["gclid:click-1", "gclid:click-2", "sub-3"]
+    # Each says when the person sent it, not when we asked.
+    assert [f["received_at"] for f in desk.filed] == [
+        datetime(2027, 1, 2, 9, 40, tzinfo=UTC),
+        None,
+        None,
+    ]
     assert all(f["source"] == "webhook" and f["actor"] is None for f in desk.filed)
     assert all(f["source_label"] == "Google Ads · Rao Solar" for f in desk.filed)
     assert src.received == 2 and src.last_received_at == desk.now

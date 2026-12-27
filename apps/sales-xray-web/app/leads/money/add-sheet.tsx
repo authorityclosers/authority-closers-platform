@@ -25,6 +25,7 @@ import { addDue, MoneyError, readSold, type SoldLead } from "./money-client";
 import { dayWords, rowRupees, rupees, today } from "./money-words";
 import { sayFailed } from "./person-sheet";
 import styles from "./person-sheet.module.css";
+import { useHere } from "./use-here";
 import { useOnce } from "./use-once";
 
 /** The list shows so many; the page says one more when there are more. */
@@ -51,9 +52,14 @@ export function AddSheet({
   const first: Step = canManage || sold ? "ways" : "one";
   const [step, setStep] = useState<Step>(first);
   const [was, setWas] = useState(open);
+  // Each opening starts anew, also right after the last one was closed.
+  const [round, setRound] = useState(0);
   if (was !== open) {
     setWas(open);
-    if (open) setStep(first);
+    if (open) {
+      setStep(first);
+      setRound((value) => value + 1);
+    }
   }
   const back = step !== first;
   const up = () => setStep(typeof step === "object" ? "sold" : first);
@@ -91,7 +97,7 @@ export function AddSheet({
       data-sx-feature="money_add"
     >
       <div
-        key={typeof step === "object" ? step.sale.lead_id : step}
+        key={`${round} ${typeof step === "object" ? step.sale.lead_id : step}`}
         className={styles.view}
         data-step={back ? "" : undefined}
       >
@@ -124,22 +130,14 @@ export function AddSheet({
             ) : null}
           </ActionList>
         ) : step === "list" ? (
-          <ListFlow
-            onDone={() => {
-              onAdded();
-              onClose();
-            }}
-            onUndone={onAdded}
-          />
+          <ListFlow onChanged={onAdded} onDone={onClose} />
         ) : step === "sold" ? (
           <Sold onPick={(sale) => setStep({ sale })} />
         ) : (
           <One
             sale={typeof step === "object" ? step.sale : null}
-            onDone={() => {
-              onAdded();
-              onClose();
-            }}
+            onAdded={onAdded}
+            onDone={onClose}
           />
         )}
       </div>
@@ -147,7 +145,16 @@ export function AddSheet({
   );
 }
 
-function One({ sale, onDone }: { sale: SoldLead | null; onDone: () => void }) {
+function One({
+  sale,
+  onAdded,
+  onDone,
+}: {
+  sale: SoldLead | null;
+  onAdded: () => void;
+  onDone: () => void;
+}) {
+  const here = useHere();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [busy, setBusy] = useState(false);
@@ -171,7 +178,8 @@ function One({ sale, onDone }: { sale: SoldLead | null; onDone: () => void }) {
         message: draft.due ? `By ${dayWords(draft.due)}` : undefined,
         timeout: 4000,
       });
-      onDone();
+      onAdded();
+      if (here.current) onDone();
     } catch (error) {
       once.failed(error);
       setBusy(false);
@@ -218,6 +226,7 @@ function One({ sale, onDone }: { sale: SoldLead | null; onDone: () => void }) {
 
 function Sold({ onPick }: { onPick: (lead: SoldLead) => void }) {
   const [read, setRead] = useState<SoldLead[] | string | null>(null);
+  const [round, setRound] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     readSold(controller.signal).then(
@@ -230,7 +239,7 @@ function Sold({ onPick }: { onPick: (lead: SoldLead) => void }) {
       },
     );
     return () => controller.abort();
-  }, []);
+  }, [round]);
   if (read === null)
     return (
       <div aria-busy="true">
@@ -239,7 +248,23 @@ function Sold({ onPick }: { onPick: (lead: SoldLead) => void }) {
         ))}
       </div>
     );
-  if (typeof read === "string") return <p className={styles.note}>{read}</p>;
+  if (typeof read === "string")
+    return (
+      <div className={styles.failed}>
+        <p>{read}</p>
+        <button
+          type="button"
+          className={styles.quiet}
+          data-sx-feature="money_add_sold_retry"
+          onClick={() => {
+            setRead(null);
+            setRound((value) => value + 1);
+          }}
+        >
+          Try again
+        </button>
+      </div>
+    );
   if (!read.length)
     return <p className={styles.note}>Every sale has its amount already.</p>;
   return (

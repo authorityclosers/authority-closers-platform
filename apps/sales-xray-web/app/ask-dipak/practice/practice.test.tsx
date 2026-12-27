@@ -184,6 +184,35 @@ it("keeps the question when an answer was not saved", async () => {
   );
 });
 
+it("shows the reason also when only the answer to a tap was lost", async () => {
+  const open = {
+    week: "2026-12-21",
+    state: "open",
+    answered: 0,
+    right: 0,
+    total: 5,
+    questions: [1, 2, 3, 4, 5].map((at) => question(at)),
+  };
+  answers[`${BASE}/test`] = () => ({ test: open });
+  await show("practice=test");
+  answers[`${BASE}/test/answers`] = () => {
+    answers[`${BASE}/test`] = () => ({
+      test: {
+        ...open,
+        answered: 1,
+        right: 1,
+        questions: [finished("").questions[0], ...open.questions.slice(1)],
+      },
+    });
+    throw new TypeError("network");
+  };
+  await tap("practice_test_answer");
+  expect(title()).toBe("That fits");
+  await tap("practice_test_next");
+  expect(title()).toBe("Situation 2");
+  expect(page().querySelector('[role="alert"]')!.textContent).toBe("");
+});
+
 const finished = (week: string) => ({
   week,
   state: "done",

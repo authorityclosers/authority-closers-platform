@@ -379,13 +379,17 @@ it("says why Meta's sign-in didn't open in the app, on both pages", async () => 
   });
   await show(<CampaignsRoute />);
   await press("Connect");
-  expect(here.notes).toMatchObject([
-    { title: "Meta didn't finish connecting", message: "Not here yet." },
-  ]);
+  await vi.waitFor(() =>
+    expect(here.notes).toMatchObject([
+      { title: "Meta didn't finish connecting", message: "Not here yet." },
+    ]),
+  );
   here.notes.length = 0;
   await show(<TrackingRoute />);
   await press("Connect Meta");
-  expect(here.notes).toMatchObject([{ message: "Not here yet." }]);
+  await vi.waitFor(() =>
+    expect(here.notes).toMatchObject([{ message: "Not here yet." }]),
+  );
 });
 
 it("says plainly when Google's sign-in had no Ads account", async () => {

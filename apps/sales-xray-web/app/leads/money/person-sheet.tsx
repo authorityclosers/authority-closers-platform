@@ -16,7 +16,13 @@ import {
   Undo2,
   UserRound,
 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { HeroCall, WhatsAppMark } from "../../dashboard/hero-call";
 import { displayName } from "../../display-name";
@@ -113,7 +119,6 @@ export function PersonSheet({
   const [last, setLast] = useState<Opened | null>(opened);
   if (opened && opened !== last) setLast(opened);
   const lead = last?.lead ?? null;
-  const view = last?.view ?? "person";
   const [read, setRead] = useState<{
     lead: string;
     money: PersonMoney | null;
@@ -121,7 +126,21 @@ export function PersonSheet({
   } | null>(null);
   const money = read && read.lead === lead ? read.money : null;
   const failed = read && read.lead === lead ? (read.words ?? null) : null;
+  // An entry that somebody removed meanwhile can't be changed: the person again.
+  const asked = last?.view ?? "person";
+  const gone =
+    asked.startsWith("due:") &&
+    money !== null &&
+    !money.dues.some((one) => `due:${one.due_id}` === asked);
+  const view = gone ? "person" : asked;
   const isOpen = opened !== null;
+  // A slow answer goes on only from the step it was asked in, never from
+  // another customer's or a later one.
+  const now = useRef(opened);
+  useLayoutEffect(() => {
+    now.current = opened;
+  }, [opened]);
+  const still = () => now.current === opened;
   const [round, setRound] = useState(0);
   const again = () => setRound((value) => value + 1);
   // Counted for each customer: an answer asked for before the last read or change is old.
@@ -240,7 +259,7 @@ export function PersonSheet({
               setup={setup}
               onSent={(next) => {
                 put(next);
-                onClose();
+                if (still()) onClose();
               }}
               onCall={() => onCall(money.person.lead_id)}
             />
@@ -250,6 +269,7 @@ export function PersonSheet({
               asked={last?.amount}
               onDone={(next) => {
                 put(next);
+                if (!still()) return;
                 if (next.person.left > 0) onView("person");
                 else onClose();
               }}
@@ -262,7 +282,7 @@ export function PersonSheet({
               onStale={again}
               onDone={(next) => {
                 put(next);
-                onView("person");
+                if (still()) onView("person");
               }}
             />
           ) : (
@@ -273,7 +293,7 @@ export function PersonSheet({
               onStale={again}
               onDone={(next) => {
                 put(next);
-                onView("person");
+                if (still()) onView("person");
               }}
               put={put}
             />

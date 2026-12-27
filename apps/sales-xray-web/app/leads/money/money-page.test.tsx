@@ -31,6 +31,7 @@ vi.mock("../../notice-center", async (original) => ({
 
 import { takeHandedLead } from "../lead-handoff";
 import type { MoneyPageData, PersonRow } from "./money-client";
+import { resetBackCloseForTests } from "../../ui/back-close";
 import { firstToRemind, MoneyView } from "./money-page";
 import { dayAfter } from "./money-words";
 
@@ -40,6 +41,13 @@ import { dayAfter } from "./money-words";
 
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
+  resetBackCloseForTests();
+  window.history.replaceState(null, "");
+  // Steps in the history as a browser takes them, without loading a page.
+  vi.spyOn(window.history, "go").mockImplementation(() => {
+    window.history.replaceState(null, "");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -710,4 +718,233 @@ it("goes from a step back to the person by the phone's own Back", async () => {
   expect(
     document.querySelector('[data-sx-feature="money_person_paid"]'),
   ).not.toBeNull();
+});
+
+const typeIn = (input: HTMLInputElement, text: string) =>
+  act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )!.set!.call(input, text);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+const later = (ms = 20) =>
+  act(async () => {
+    await new Promise((done) => setTimeout(done, ms));
+  });
+const paidField = () =>
+  document.querySelector<HTMLInputElement>(
+    'dialog[open] input[inputmode="decimal"]',
+  );
+/** What is sent with a body waits until it is answered by hand. */
+function slow(answers: Record<string, unknown>) {
+  server(answers);
+  const reads = globalThis.fetch;
+  const waiting: ((body: unknown) => Promise<void>)[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url: string, init: RequestInit = {}) =>
+      init.method === "POST"
+        ? new Promise<Response>((done) =>
+            waiting.push(async (body) => {
+              done(new Response(JSON.stringify(body), { status: 200 }));
+              await later();
+              await later(400); // a sheet that closes has slid away by then
+            }),
+          )
+        : reads(url, init),
+    ),
+  );
+  return waiting;
+}
+const closeSheet = async () => {
+  await act(async () =>
+    document
+      .querySelector<HTMLButtonElement>(
+        'dialog[open] button[aria-label="Close"]',
+      )!
+      .click(),
+  );
+  await later();
+};
+
+it.each([3000, 0])(
+  "leaves another customer's sheet alone when a slow answer comes, %i left",
+  async (left) => {
+    const [one, two] = [row(1), row(2)];
+    const waiting = slow({
+      "GET ": page([one, two]),
+      "GET /settings": SETUP,
+      [`GET /${one.lead_id}`]: person(one),
+      [`GET /${two.lead_id}`]: person(two),
+    });
+    await show();
+    await press("money_first_open");
+    await press("money_person_paid");
+    await act(async () => paidField()!.form!.requestSubmit());
+    await closeSheet();
+    await act(async () =>
+      [...host.querySelectorAll("button")]
+        .find((item) => item.textContent?.includes("Fictional 2"))!
+        .click(),
+    );
+    await press("money_person_paid");
+    await typeIn(paidField()!, "1,234");
+    await waiting[0](person({ ...one, left }));
+    expect(paidField()?.value).toBe("1,234");
+  },
+);
+
+it("leaves a form opened anew alone when the one before is added late", async () => {
+  const one = row(1);
+  const waiting = slow({
+    "GET ": page([one], { can_manage: false }),
+    "GET /settings": SETUP,
+  });
+  await show();
+  const name = () =>
+    document.querySelector<HTMLInputElement>(
+      'dialog[open] input[placeholder="Joshi Dairy"]',
+    );
+  await press("money_page_add");
+  await typeIn(name()!, "Fictional Asha");
+  await typeIn(paidField()!, "900");
+  await act(async () => name()!.form!.requestSubmit());
+  await closeSheet();
+  await press("money_page_add");
+  await typeIn(name()!, "Fictional Ravi");
+  await waiting[0](person(one));
+  expect(name()?.value).toBe("Fictional Ravi");
+});
+
+it("shows the person again when the entry being changed was removed by somebody", async () => {
+  const one = row(1);
+  const answers: Record<string, unknown> = {
+    "GET ": page([one]),
+    "GET /settings": SETUP,
+    [`GET /${one.lead_id}`]: person(one),
+    [`PUT /${one.lead_id}/dues/due-1`]: {},
+  };
+  server(answers);
+  const good = globalThis.fetch;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init: RequestInit = {}) => {
+      if (!init.method || init.method === "GET") return good(url, init);
+      answers[`GET /${one.lead_id}`] = { ...person(one), dues: [] };
+      return new Response(
+        JSON.stringify({ detail: "That entry was taken off." }),
+        { status: 409 },
+      );
+    }),
+  );
+  await show();
+  await press("money_first_open");
+  await press("money_person_due");
+  await act(async () => paidField()!.form!.requestSubmit());
+  await later();
+  expect(
+    document.querySelector('[data-sx-feature="money_due_save"]'),
+  ).toBeNull();
+  expect(
+    document.querySelector('[data-sx-feature="money_person_paid"]'),
+  ).not.toBeNull();
+});
+
+it("knows its own UPI address when only the answer to saving it was lost", async () => {
+  let kept: Record<string, unknown> = { ...SETUP, upi: null, payee: null };
+  const answers: Record<string, unknown> = {
+    "GET ": page([row(1)]),
+    "GET /settings": kept,
+  };
+  server(answers);
+  const good = globalThis.fetch;
+  const puts: number[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init: RequestInit = {}) => {
+      if (init.method !== "PUT") return good(url, init);
+      const { expected_revision, ...next } = JSON.parse(String(init.body));
+      puts.push(expected_revision);
+      if (expected_revision !== kept.revision)
+        return new Response(JSON.stringify({ detail: "Someone changed it." }), {
+          status: 409,
+        });
+      kept = { ...kept, ...next, revision: 2 };
+      answers["GET /settings"] = kept;
+      throw new TypeError("network");
+    }),
+  );
+  await show();
+  await press("money_page_settings");
+  const field = () =>
+    document.querySelector<HTMLInputElement>(
+      'input[placeholder="yourshop@bank"]',
+    )!;
+  await typeIn(field(), "shop@okbank");
+  const save = async () => {
+    await act(async () => field().form!.requestSubmit());
+    await later();
+  };
+  await save();
+  notify.mockClear();
+  await save();
+  expect(notify).not.toHaveBeenCalled();
+  expect(puts).toEqual([1, 1]);
+  expect(field().value).toBe("shop@okbank");
+  expect(
+    document.querySelector<HTMLButtonElement>(
+      '[data-sx-feature="money_upi_save"]',
+    )?.disabled ?? true,
+  ).toBe(true);
+});
+
+it("says what is missing while reminders are on and WhatsApp can't send", async () => {
+  const words = "Connect your company’s WhatsApp first";
+  for (const [whatsapp, said] of [
+    ["no_number", true],
+    ["ready", false],
+  ] as const) {
+    server({
+      "GET ": page([row(1)]),
+      "GET /settings": { ...SETUP, ladder: true, whatsapp },
+    });
+    await show();
+    await press("money_page_settings");
+    expect(document.body.textContent).toContain("3 days late");
+    expect(document.body.textContent!.includes(words)).toBe(said);
+    act(() => root.unmount());
+    root = createRoot(host);
+  }
+});
+
+it("offers to try again when a language or the sold list didn't load", async () => {
+  const one = row(1);
+  const answers: Record<string, unknown> = {
+    "GET ": page([one], { sold: 1 }),
+    "GET /settings": SETUP,
+    [`GET /${one.lead_id}`]: person(one),
+    [`GET /${one.lead_id}/remind`]: ASK,
+  };
+  server(answers);
+  await show();
+  await press("money_first_open");
+  await press("money_person_remind");
+  delete answers[`GET /${one.lead_id}/remind`];
+  await act(async () =>
+    [...document.querySelectorAll<HTMLElement>("dialog[open] button")]
+      .find((item) => item.textContent === "मराठी")!
+      .click(),
+  );
+  answers[`GET /${one.lead_id}/remind`] = { ...ASK, text: "नमस्कार" };
+  await press("money_remind_retry");
+  expect(document.body.textContent).toContain("नमस्कार");
+  await closeSheet();
+  await press("money_page_add");
+  await press("money_add_sold");
+  answers["GET /sold"] = { leads: [] };
+  await press("money_add_sold_retry");
+  expect(document.body.textContent).toContain(
+    "Every sale has its amount already.",
+  );
 });

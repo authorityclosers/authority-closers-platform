@@ -57,6 +57,7 @@ import {
   removeBlock,
   removed,
   road,
+  stands,
   type Meaning,
 } from "./stage-editor-model";
 import { StageOne } from "./stage-one";
@@ -297,28 +298,25 @@ export function StageEditor({
     const mine = ++ticket.current;
     setDraft(null);
     setPending(next);
+    const done = (fresh: JourneyView) => {
+      version.current = fresh.version;
+      stages.current = fresh.stages;
+      if (mine === ticket.current) setPending(null);
+      onSaved(fresh);
+      const undo = options.undo;
+      notify({
+        id: "org-stage",
+        tone: "success",
+        title,
+        ...(options.message ? { message: options.message } : {}),
+        ...(undo
+          ? { action: { label: "Undo", run: () => commit(undo, "Undone") } }
+          : {}),
+      });
+    };
     queue.current = queue.current.then(async () => {
       try {
-        const fresh = await saveStages(
-          version.current,
-          next,
-          pipeline,
-          options.map,
-        );
-        version.current = fresh.version;
-        stages.current = fresh.stages;
-        if (mine === ticket.current) setPending(null);
-        onSaved(fresh);
-        const undo = options.undo;
-        notify({
-          id: "org-stage",
-          tone: "success",
-          title,
-          ...(options.message ? { message: options.message } : {}),
-          ...(undo
-            ? { action: { label: "Undo", run: () => commit(undo, "Undone") } }
-            : {}),
-        });
+        done(await saveStages(version.current, next, pipeline, options.map));
       } catch (reason) {
         // Somebody else saved the list meanwhile: a change made on the old one
         // can never be saved, so the newest one shows, ready to change.
@@ -327,6 +325,8 @@ export function StageEditor({
             ? await readJourney(pipeline).catch(() => null)
             : null;
         const newer = !!fresh && fresh.version !== version.current;
+        // Saved the first time, and only the answer was lost.
+        if (newer && stands(drafts(fresh), next)) return done(fresh);
         if (mine === ticket.current) {
           setPending(null);
           // No net, or the server said no: the changes stay, ready to save.
