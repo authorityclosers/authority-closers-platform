@@ -465,7 +465,8 @@ it("leads to the lead where only a phone number is missing", async () => {
 });
 
 it("after a STOP only written words of their yes open the chat again", async () => {
-  await show([], null, "chat:s", { stopped: true, optedIn: false });
+  const noAt = "2026-12-27T10:00:00.123456Z";
+  await show([], null, "chat:s", { stopped: true, optedIn: false, noAt });
   await act(async () => button("They said yes again")!.click());
   expect(button("Save")!.disabled).toBe(true);
   expect(calls.filter((call) => call.method === "POST")).toEqual([]);
@@ -490,6 +491,7 @@ it("after a STOP only written words of their yes open the chat again", async () 
   expect(JSON.parse(String(saved.body))).toMatchObject({
     agreed: true,
     how: "Asked for our prices by mail today",
+    noAt,
   });
 });
 

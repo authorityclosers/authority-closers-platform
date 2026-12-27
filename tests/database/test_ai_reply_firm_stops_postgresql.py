@@ -26,7 +26,14 @@ from tests.database.test_ai_replies_trust_postgresql import BASE, CALLER, NUMBER
 from tests.database.test_ai_replies_trust_postgresql import (
     postgres_harness as postgres_harness,  # noqa: PLC0414 - the fixture
 )
-from tests.database.test_ai_reply_soft_stops_postgresql import _by_hand, _lead, _reasons, _turn
+from tests.database.test_ai_reply_soft_stops_postgresql import (
+    _by_hand,
+    _lead,
+    _on_screen,
+    _reasons,
+    _tap,
+    _turn,
+)
 from tests.database.test_ai_reply_stops_postgresql import _campaigns, _sent, _standing
 from tests.database.test_lead_desk_ai_replies_postgresql import WRITE
 from tests.database.test_lead_desk_whatsapp_postgresql import FakeCloud
@@ -69,14 +76,17 @@ async def _arrive(world: World, *said: tuple[str, str | None]) -> None:
         await whatsapp.receive(db, cloud.Delivery(inbound=inbound), now=world.now)
 
 
-async def _hand(world: World, what: str, lead_id: UUID | None = None) -> None:
+async def _hand(
+    world: World, what: str, lead_id: UUID | None = None, channel: str = "whatsapp"
+) -> None:
     async with world.setup.sessions() as db, db.begin():
         desk = world.desk(db, world.ids.seller, "member")
         lead = await _lead(world, db, lead_id)
         if what == "tap":
-            await gate.go_on(desk, lead)
+            await _tap(world, db, lead, channel)
         else:
-            await gate.hand(desk, lead, "whatsapp", "ai")
+            seen = await _on_screen(db, lead.id, channel)
+            await gate.hand(desk, lead, channel, "ai", seen_id=seen)
 
 
 @pytest.mark.parametrize("after", AFTER)
@@ -143,10 +153,12 @@ def test_their_yes_or_one_tap_lifts_it(
         assert (await _turn(world)).firm  # the line stays after an answer
         if how == "tap":
             shown = await cast(Any, world).http.get(f"{BASE}/leads/{world.ids.asha}/ai")
-            assert shown.json()["turns"]["whatsapp"]["firm"] is True
+            chat = shown.json()["turns"]["whatsapp"]
+            assert chat["firm"] is True
+            named = {"messageId": chat["newestId"], "held": chat["held"]}
             done = await cast(Any, world).http.post(
                 f"{BASE}/leads/{world.ids.asha}/chat-answer",
-                json={"channel": "whatsapp", "what": "go_on"},
+                json={"channel": "whatsapp", "what": "go_on", **named},
                 headers=WRITE,
             )
             assert done.status_code == 200, done.text
@@ -241,7 +253,7 @@ def test_said_on_messenger_it_holds_whatsapp_too(
                 assert ("may_stop", "show") in [(one.code, one.level) for one in may.reasons]
         await world.writes("messenger", "ok thanks")
         assert await _standing(world, ravi, "messenger") == "firm"
-        await _hand(world, "tap", ravi)
+        await _hand(world, "tap", ravi, "messenger")
         for channel in ("messenger", "whatsapp"):
             assert await _standing(world, ravi, channel) is None
 
@@ -335,7 +347,7 @@ def test_an_earlier_version_reads_a_stop_like_any_other(
         # A tap says nothing in their name: that version waits for their yes.
         await world.writes(channel, SAID)
         world.later(minutes=1)
-        await _hand(world, "tap", lead)
+        await _hand(world, "tap", lead, channel)
         said_no, out, _ = _before_this(await lines())
         assert said_no and out == {"whatsapp", channel}
 

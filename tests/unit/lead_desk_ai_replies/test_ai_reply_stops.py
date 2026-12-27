@@ -619,6 +619,12 @@ def test_what_we_promise_is_never_their_stop() -> None:
         "Sorry about that. We won't message you again.",
         "Theek hai, ab hum aapko message nahi karenge.",
         "ठीक आहे, आम्ही तुम्हाला मेसेज करणार नाही.",
+        "We will not send any more messages until you write.",
+        "We will stop messaging you till then.",
+        "Jab tak aap nahi likhte, hum message nahi karenge.",
+        "जब तक आप नहीं लिखेंगे, हम मैसेज नहीं भेजेंगे.",
+        "Tumhi sangeparyant message karnar nahi.",
+        "आम्ही मेसेज पाठवणे बंद करतो.",
     ):
         came = _think({"reply": words, "handoff": False, "reason": "ok"})
         assert came.outcome != "opted_out" and not came.rests, words
@@ -629,6 +635,8 @@ def test_what_we_promise_is_never_their_stop() -> None:
         "Yes, every day 10am to 7pm.",
         "Theek hai, abhi disturb nahi karenge.",
         "We will not disturb you at night.",
+        "It stops messages to your leads once they reply.",
+        "We can stop messages to your customers for two days.",
     ):
         came = _think({"reply": words, "handoff": False, "reason": "ok"})
         assert (came.outcome, came.draft) == ("drafted", words)

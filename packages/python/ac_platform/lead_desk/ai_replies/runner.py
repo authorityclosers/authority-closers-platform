@@ -128,6 +128,14 @@ async def claim(db: AsyncSession, *, now: datetime, asked: list[UUID] | None = N
         if ready.last_in_id != item.message_id:
             # They wrote again at once: what this message itself asks of a person still counts.
             settled = await _own_words(db, item) or settled
+            if settled is not None and settled.outcome == "opted_out":
+                # That stop is the other message's, and counts from when they wrote that one.
+                desk = service.system_desk(db, lead, now)
+                await gate.settle_stop(
+                    desk, lead, item.channel, service.ASKED_TO_STOP, ready.last_in_id
+                )
+                row.outcome, row.reason, row.settled_at = "failed", "superseded", now
+                continue
         if settled is None or settled.outcome != "opted_out":
             thanks = settled is not None and settled.reason == brain.THANKS
             why = await gate.closed(db, lead, item.channel, now)
@@ -385,6 +393,8 @@ async def _settle_one(
         await notices.promised(db, lead, row, now)
     elif row.outcome in ("sent", "failed") or row.reason == brain.THANKS:
         pass
+    elif row.outcome == "handoff" and await _over(db, lead, row, now):
+        pass  # what they said against messages is lifted: nobody is called for it
     elif row.outcome == "handoff":
         # The phone hears it once, as the chat that needs a person (chat_push).
         short = await service.in_short(db, lead)
@@ -394,8 +404,7 @@ async def _settle_one(
         await _tell_them(db, client, lead, row, now=now)
         out["handoff"] += 1
     else:
-        await _stopped(db, lead, row, now=now)
-        out["stopped"] += 1
+        out["stopped"] += await _stopped(db, lead, row, now=now)
     return True
 
 
@@ -767,12 +776,27 @@ async def _tell_them(
         await _say(db, client, lead, row, ready, words, now=now)
 
 
-async def _stopped(db: AsyncSession, lead: Lead, row: LeadAiReply, *, now: datetime) -> None:
+async def _over(db: AsyncSession, lead: Lead, row: LeadAiReply, now: datetime) -> bool:
+    """This row calls a person because they may want no more messages, and that is over: they
+    wrote on, or a teammate read it."""
+    if row.reason not in (brain.MAY_STOP, "opt_out", "not_interested"):
+        return False
+    if await gate.standing(db, lead, row.channel) is not None:
+        return False
+    if (await gate.turn(db, lead, row.channel, now)).newest_id != row.message_id:
+        row.outcome, row.reason = "failed", "superseded"
+        return True
+    return await gate.over(db, lead, row.channel, row.message_id)
+
+
+async def _stopped(db: AsyncSession, lead: Lead, row: LeadAiReply, *, now: datetime) -> bool:
     """They want no more messages: kept on the lead, and nothing is sent, also no goodbye. Who
-    wants a call instead gets a person."""
-    await service.record_stop(service.system_desk(db, lead, now), lead, row.channel)
-    if row.reason == "call_only":
+    wants a call instead gets a person. False: they said yes since, so it is no stop."""
+    calls = row.reason == "call_only"
+    stopped = await service.record_stop(db, lead, row, now)
+    if calls:
         await notices.handed_over(db, lead, row, now)
+    return stopped
 
 
 # How long our question stands before the AI writes once more, and when it may.

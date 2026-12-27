@@ -584,6 +584,8 @@ class ConversationView(BaseModel):
     # They asked us to stop, and haven't said yes since.
     stopped: bool = False
     stopped_at: datetime | None = Field(default=None, alias="stoppedAt")
+    # The no that stands, also one said inside a longer message: a noted yes names it.
+    no_at: datetime | None = Field(default=None, alias="noAt")
     held: HeldView | None = None
     way: WayView | None = None
     fill: FillView | None = None
@@ -708,6 +710,8 @@ class OptInCommand(_Command):
     command_id: UUID = Field(alias="commandId")
     agreed: bool
     how: str = Field(default="", max_length=200)
+    # The no that stood on their screen (``ConversationView.no_at``): a yes answers no newer one.
+    no_at: datetime | None = Field(default=None, alias="noAt")
 
 
 class ThreadView(BaseModel):
@@ -1705,6 +1709,7 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
             older=chat.older,
             stopped=chat.stopped,
             stopped_at=chat.stopped_at,
+            no_at=chat.said_no_at,
             held=held,
             way=WayView(
                 key=way[0],
@@ -1878,6 +1883,7 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
                     store=media_store,
                     reply_to=await inbox.answered(desk, lead_id, command.reply_to_id),
                     offer=offer,
+                    seen_id=command.seen_id,
                 )
             await desk.db.flush()
             view = await conversation_view(desk, lead_id)
@@ -1940,6 +1946,7 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
                 values=(),
                 upload=upload,
                 reply_to=await inbox.answered(desk, lead_id, reply_to_id),
+                seen_id=seen_id,
             )
             await desk.db.flush()
             view = await conversation_view(desk, lead_id)
@@ -2132,7 +2139,13 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
     ) -> ConversationView:
         async with desk_for(request, response, write=True) as desk:
             await inbox.record_opt_in(
-                desk, lead_id, command_id=command.command_id, agreed=command.agreed, how=command.how
+                desk,
+                lead_id,
+                command_id=command.command_id,
+                agreed=command.agreed,
+                how=command.how,
+                shown="no_at" in command.model_fields_set,
+                no_at=command.no_at,
             )
             return await conversation_view(desk, lead_id)
 

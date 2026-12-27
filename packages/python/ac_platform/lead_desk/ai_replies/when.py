@@ -64,8 +64,9 @@ CLOCK: Final = re.compile(
 _IN: Final = re.compile(
     r"(?<!\S)(?:in|after) (?P<n>\d{1,2}|an|half an|one|two) "
     r"(?P<unit>min(?:ute)?s?|hours?|hrs?)(?!\S)"
-    r"|(?<!\S)(?P<m>\d{1,2}|ek|aadhe|do|एक|दो) (?P<munit>min(?:ute)?s?|ghante|ghanta|taas|tasat|"
-    r"मिनट|मिनिट\S*|घंटे|घंटा|तास\S*) ?(?:baad|bad|me|mein|ne|nantar|में|बाद|नंतर|नी)?(?!\S)"
+    r"|(?<!\S)(?P<m>\d{1,2}|ek|aadhe|do|एक|दो) (?P<munit>min(?:ute)?s?|ghant(?:[aeo]|ya\w*)|"
+    r"ta+s(?:at?|a?n\w*)?|मिनट|मिनिट\S*|घंटे|घंटा|घंट्या\S*|तास\S*) ?"
+    r"(?P<then>baad|bad|me|mein|ne|nantar|में|बाद|नंतर|नी)?(?!\S)"
 )
 _PAST: Final = re.compile(
     r"(?<!\S)(?:yesterday|was|were|called|came|visited|tha|thi|the hum|kiya|hua|aaya|kela|"
@@ -344,6 +345,13 @@ def _soon(said: re.Match[str]) -> timedelta:
     return timedelta(minutes=amount) if in_minutes else timedelta(hours=amount)
 
 
+_NOT_THEN: Final = re.compile(
+    r"(?<!\S)(?:(?:don'?t|do not|never|not) (?:call|ring|phone|come|visit|contact|disturb)|"
+    r"(?:call|phone|fon|कॉल|फोन|फ़ोन) (?:mat|na|nako|naka|मत|ना|नको|नका)(?: (?:kar\S*|कर\S*))?|"
+    r"(?:call|phone|fon|कॉल|फोन|फ़ोन) kar(?:u|na) (?:naka|nako|mat))(?!\S)"
+)
+
+
 def asked(text: str | None, now: datetime) -> Asked | None:
     """When they want to hear from us, from one message."""
     if not text:
@@ -352,6 +360,10 @@ def asked(text: str | None, now: datetime) -> Asked | None:
     if _PAST.search(said):
         return None
     local = now.astimezone(IST)
+    if (left := _NOT_THEN.sub(" ", said)) != said and not (
+        intent.wants_call(left) or intent.wants_visit(left)
+    ):
+        return None  # "Don't call me in 2 hours"
     wish = intent.wants_call(text) or intent.wants_visit(text) or bool(_WISH.search(said))
     soon = _IN.search(said)
     if soon is not None and wish:
@@ -395,6 +407,24 @@ _COUNTED_DAYS: Final = re.compile(
     r"दिन\S*|दिवस\S*|हफ्त\S*|आठवड\S*|महीन\S*|महिन\S*)(?!\S)"
 )
 QUARTER: Final = timedelta(minutes=15)
+# These leave every time in the message open, wherever they stand: "Tomorrow at 5, if I am free".
+_MAYBE: Final = re.compile(
+    r"(?<!\S)(?:maybe|may be|perhaps|probably|possibly|might|not sure|unsure|not certain|"
+    r"not confirmed|shayad|kadachit|bahutek|(?:pakka|confirm|final|sure|nakki) (?:nahi|nhi|nahin)|"
+    r"शायद|कदाचित|बहुतेक|(?:पक्का|कन्फर्म) (?:नहीं|नाही)|नक्की नाही|"
+    r"(?:if|agar|jar|अगर|जर) (?!you |u |aap |tumhi |आप |तुम्ही )(?:\S+ ){0,3}(?:free|time|possible|"
+    r"can|able|manage|available|get|vel|wel|mil[aei]\w*|jam[aelt]\w*|jaml\w*|फ्री|वेळ|मिल\S*|"
+    r"जम\S*|शक्य|समय|टाइम|टाईम)|"
+    r"(?:free|vel|wel|time|jaml[aei]|mil[ae]|shakya|possible|जमल\S*|वेळ|मिला|शक्य|फ्री) (?:\S+ ){0,2}"
+    r"(?:tar|toh?|तर|तो)|(?:i'll|i will|let me|we'll|we will) (?:see|check|try)|"
+    r"dekht[aei] (?:hu|hun|hoon|hai|hain)|bagh(?:to|te|u|en|in)|देखत[ाेी] (?:हूं|हूँ|हैं|है)|"
+    r"बघ(?:तो|ते|ू|ेन))(?!\S)"
+)
+# A part of the message that only takes back what was said before it: "Tomorrow at 5. No, leave it".
+_TAKEN_BACK: Final = re.compile(
+    r"(?:(?:no|nope|nahi|nhi|nahin|nako|cancel(?: it| that)?|leave it|forget it|not now|"
+    r"rehne do|rahne do|rahu ?d[eya]\w*|नहीं|नाही|नको|रहने दो|राहू दे\S*)(?: |$))+"
+)
 
 
 def _days_in(said: str, local: datetime) -> set[date]:
@@ -463,6 +493,43 @@ def over(said: str) -> bool:
     return bool(_PAST.search(_IF_SO.sub(" ", said)))
 
 
+def _left_open(parts: list[str], local: datetime) -> bool:
+    if any(map(_MAYBE.search, parts)):
+        return True
+    return any(map(_TAKEN_BACK.fullmatch, parts[1:])) and not (
+        _days_in(parts[-1], local) or CLOCK.search(parts[-1]) or _IN.search(parts[-1])
+    )
+
+
+def left_open(text: str | None, now: datetime) -> bool:
+    """A "maybe" or an "if I am free" stands in it, or the last word takes it all back."""
+    parts = re.split(r"[,;!?\n\u0964]+|\.(?!\d)", intent.plain(text or ""))
+    spelled = [said for part in parts if (said := _spelled(flat(part)))]
+    return _left_open(spelled, now.astimezone(IST))
+
+
+def _in_a_while(parts: list[str], now: datetime, local: datetime) -> datetime | None:
+    """ "In 2 hours": from now, when nothing beside it leaves it open and no other time is named."""
+    said = [match for part in parts for match in _IN.finditer(part)]
+    if len({_soon(match) for match in said}) != 1:
+        return None
+    for part in parts:
+        rest = " ".join(_IN.sub(" ", part).split())
+        if (rest != part and _OPEN.search(rest)) or CLOCK.search(rest):
+            return None
+        if _days_in(rest, local) - {local.date()}:
+            return None
+    behind = (now + _soon(said[0])).replace(second=0, microsecond=0)
+    past = timedelta(minutes=behind.minute % 15)
+    return behind - past + QUARTER if past else behind
+
+
+def _then(said: re.Match[str]) -> bool:
+    """After that long, and not for that long: "2 ghante baad", not "20 min"."""
+    in_it = str(said.group("munit") or "").endswith(("at", "ात", "ne", "ाने"))
+    return bool(said.group("n") or said.group("then") or in_it)
+
+
 def clear(text: str | None, now: datetime) -> datetime | None:
     """The one moment they plainly name: a day with an hour, an hour still to come today, or "in
     an hour". Other words beside it change nothing. None: two times, a span, a "maybe" or a "not",
@@ -483,20 +550,18 @@ def clear(text: str | None, now: datetime) -> datetime | None:
             return None
         parts = [part for part in parts if part not in gone]
         whole = " ".join(parts)
-    if not whole or over(whole):
+    if not whole or over(whole) or _left_open(parts, local):
         return None
     if _NEXT_WEEK.search(whole):
         # "Next week, Tuesday": counted from the Sunday between.
         from_ = local + timedelta(days=6 - local.weekday())
         parts = [said for part in parts if (said := _NEXT_WEEK.sub(" ", part).strip())]
-    if (soon := _IN.search(whole)) is not None and not any(_hours(whole.replace(soon[0], " "))):
-        by = _soon(soon)
-        behind = (now + by).replace(second=0, microsecond=0)
-        past = timedelta(minutes=behind.minute % 15)
-        return behind - past + QUARTER if past else behind
+    if (soon := _IN.search(whole)) is not None and _then(soon):
+        return _in_a_while(parts, now, local)
     named_: list[str] = []
     both: list[str] = []
     loose = False
+    refused: set[date] = set()
     for part in parts:
         hours, days = any(_hours(part)) or bool(CLOCK.search(part)), _days_in(part, from_)
         if (not hours and not days) or (_TAKEN.search(part) and not days):
@@ -504,6 +569,7 @@ def clear(text: str | None, now: datetime) -> datetime | None:
         if _OPEN.search(part):
             if hours:
                 return None
+            refused |= days
             continue  # "Not today, tomorrow at 11"
         if hours and days:
             both.append(part)
@@ -519,7 +585,10 @@ def clear(text: str | None, now: datetime) -> datetime | None:
         return None
     hour, minute = hours_[0]
     at = local.replace(hour=hour % 24, minute=minute, second=0, microsecond=0)
-    on = next(iter(days_), local.date()) + timedelta(days=hour // 24)
+    on = next(iter(days_), local.date())
+    if on in refused:
+        return None  # "Not today, 5 pm"
+    on += timedelta(days=hour // 24)
     at = datetime.combine(on, at.time(), tzinfo=IST)
     return at.astimezone(now.tzinfo) if at > now else None
 

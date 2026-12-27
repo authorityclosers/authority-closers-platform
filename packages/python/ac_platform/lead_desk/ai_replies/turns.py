@@ -71,6 +71,8 @@ class TurnView(_View):
     rests: bool = False
     # They wrote so inside a longer message: only their yes, or that tap, lifts it.
     firm: bool = False
+    # Which one of these the screen shows: that tap names it.
+    held: datetime | None = None
 
 
 class ReadyView(_View):
@@ -169,6 +171,7 @@ def view(turn: brain.Turn, names: Mapping[UUID, str], me: UUID) -> TurnView:
         count=turn.count,
         rests=turn.rests,
         firm=turn.firm,
+        held=turn.held,
     )
 
 
@@ -518,7 +521,7 @@ async def stamp(db: AsyncSession, turn: brain.Turn, channel: str) -> str:
     back = turn.back_at.isoformat(timespec="seconds") if turn.back_at else ""
     parts = (
         *(turn.state, turn.why, turn.by, back, turn.newest_id, turn.writing, turn.keep, draft),
-        "rests" if turn.rests else "",
+        f"rests:{turn.firm}:{turn.held}" if turn.rests else "",
         f"{ended.id}:{ended.outcome}" if ended is not None else "",
     )
     return "|".join(str(part or "") for part in parts)

@@ -7,6 +7,9 @@
   nobody writes to them. "firm": they said it inside a longer message; nothing automatic goes, on
   any channel, until their yes or a teammate's "Not a stop", and a person may answer. "rests": it
   may be one; what they write next, a teammate's answer or the same tap lifts it.
+- A message counts from when it was written, not from when it is read: one that is settled late
+  says nothing against what they, or a teammate who had read it, said since (``Wrote``).
+- A tap or an answer lifts only what was on that person's screen.
 - ``turn``: whose chat it is, as ``brain`` says it for every screen. Once a person wrote in it
   (in the app, on the phone's own WhatsApp, or in Meta's inbox) AI stays silent until the
   buyer writes again and nobody takes it up for the company's own time, or until somebody
@@ -22,6 +25,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Final, Literal
 from uuid import UUID, uuid4
@@ -33,6 +37,7 @@ from ac_platform.lead_desk import hours as work_hours
 from ac_platform.lead_desk import merging, outreach
 from ac_platform.lead_desk.ai_replies import admin_settings, brain, rules
 from ac_platform.lead_desk.ai_replies.brain import DONE, KEEP, LINE, TURN, WHY, Turn
+from ac_platform.lead_desk.errors import DeskError
 from ac_platform.lead_desk.models import (
     Lead,
     LeadAiReply,
@@ -52,6 +57,11 @@ TALK: Final = brain.TALK  # "not_interested" or "open", on brain.LINE too
 # With a rest or a firm stop: what stood before it; with a rest also when they wrote it.
 _BEFORE, _WRITTEN = "before", "written_at"
 _AT = "at"  # only while it is read: when the line was made
+# On a line that a message of theirs made: which one (with ``_WRITTEN``).
+MESSAGE: Final = "ai_message"
+# On the line of a teammate's "Not a stop": the newest message they had read.
+READ: Final = "ai_read"
+WROTE_AGAIN: Final = "They wrote again. Read it first."
 READ_FIRST: Final = "May want no more messages. Read it first."
 # How a firm stop came, on its line of the history.
 ASKED: Final = "They wrote of no more messages"
@@ -130,14 +140,179 @@ async def rests(db: AsyncSession, lead: Lead) -> bool:
     return await standing(db, lead) in ("rests", "firm")
 
 
+@dataclass(frozen=True, slots=True)
+class Wrote:
+    """A message of theirs that is read now: when they wrote it, and when it reached us."""
+
+    id: UUID | None
+    written: datetime
+    arrived: datetime
+    changed: bool = False  # its words are others than the ones that came first
+
+    def mark(self) -> dict[str, Any]:
+        named = {MESSAGE: str(self.id)} if self.id is not None else {}
+        return {**named, _WRITTEN: self.written.isoformat()}
+
+
+def _table(channel: str) -> Any:
+    return LeadWhatsAppMessage if channel == "whatsapp" else LeadSocialMessage
+
+
+def _changed_at(channel: str, message: Any) -> datetime | None:
+    """When they wrote other words for it (WhatsApp only)."""
+    if channel != "whatsapp":
+        return None
+    return _moment((message.media or {}).get(whatsapp.EDITED))
+
+
+def _moment(raw: Any) -> datetime | None:
+    try:
+        return datetime.fromisoformat(str(raw)) if raw else None
+    except ValueError:
+        return None
+
+
+async def _wrote(
+    db: AsyncSession, lead: Lead, channel: str, message_id: UUID | None
+) -> Wrote | None:
+    message = await db.get(_table(channel), message_id) if message_id is not None else None
+    if message is None or message.tenant_id != lead.tenant_id:
+        return None
+    changed = _changed_at(channel, message)
+    return Wrote(
+        message.id,
+        changed or message.meta_time or message.created_at,
+        changed or message.created_at,
+        changed is not None,
+    )
+
+
+async def _said_since(db: AsyncSession, lead: Lead, since: datetime) -> list[brain.Said]:
+    """The lines of the history from here on, the newest first. Meta's clock is not ours, so a
+    minute more."""
+    lines = await db.execute(
+        select(LeadEvent.data, LeadEvent.created_at)
+        .where(
+            LeadEvent.tenant_id == lead.tenant_id,
+            LeadEvent.lead_id.in_(await merging.spoken_on(db, lead.id)),
+            LeadEvent.kind.in_(("edited", LINE)),
+            LeadEvent.created_at >= since - timedelta(minutes=1),
+        )
+        .order_by(LeadEvent.created_at.desc())
+        .limit(2000)
+    )
+    return [(data or {}, at) for data, at in lines.tuples()]
+
+
+def _agrees_on(data: Mapping[str, Any], channel: str) -> bool:
+    if channel == "whatsapp":
+        return data.get(outreach.WHATSAPP_OPT_IN) is True
+    return data.get(outreach.OPT_OUT) == channel and data.get("said", True) is False
+
+
+async def _yes_line(db: AsyncSession, lead: Lead, channel: str, said: Wrote) -> datetime | None:
+    """The line of a yes on this channel that is newer than this message: written by them after
+    it, or noted by a teammate after it came."""
+    for data, at in await _said_since(db, lead, min(said.written, said.arrived)):
+        if _agrees_on(data, channel):
+            written = _moment(data.get(_WRITTEN))
+            if (written > said.written) if written is not None else (at > said.arrived):
+                return at
+    return None
+
+
+async def yes_since(
+    db: AsyncSession, lead: Lead, channel: str, said: Wrote, *, after: str = "stop"
+) -> bool:
+    """They said yes on this channel after they wrote this message: an older stop never wins over
+    a later yes. In one and the same second the stop does."""
+    if await _yes_line(db, lead, channel, said) is not None:
+        return True
+    # A yes makes no line while nothing stands against it: then the message itself says it.
+    table = _table(channel)
+    at = func.coalesce(table.meta_time, table.created_at)
+    later = await db.scalars(
+        select(table.body)
+        .where(
+            table.tenant_id == lead.tenant_id,
+            table.lead_id.in_(await merging.spoken_on(db, lead.id)),
+            *([] if channel == "whatsapp" else [table.channel == channel]),
+            table.direction == "in",
+            table.kind.not_in(("reaction", "comment")),
+            table.body.is_not(None),
+            at > said.written,
+        )
+        .order_by(at.desc())
+        .limit(200)
+    )
+    return any(rules.says_yes(body, after=after) for body in later.all())
+
+
+async def _found_no_stop(db: AsyncSession, lead: Lead, channel: str, said: Wrote) -> bool:
+    """A teammate who had this message on the screen said that it was no stop."""
+    if said.changed:
+        return False  # when its new words came is not known
+    return any(
+        data.get(READ) and data.get("channel") == channel and at >= said.arrived
+        for data, at in await _said_since(db, lead, said.arrived)
+    )
+
+
+async def over(db: AsyncSession, lead: Lead, channel: str, message_id: UUID | None) -> bool:
+    """What this message said against writing to them no longer counts: they said yes since, or a
+    teammate read it and it was no stop."""
+    said = await _wrote(db, lead, channel, message_id)
+    return said is not None and (
+        await yes_since(db, lead, channel, said) or await _found_no_stop(db, lead, channel, said)
+    )
+
+
 async def record_stop(
-    desk: LeadDesk, lead: Lead, channel: str, how: str, *, firm: Mapping[str, Any] | None = None
+    desk: LeadDesk,
+    lead: Lead,
+    channel: str,
+    how: str,
+    *,
+    firm: Mapping[str, Any] | None = None,
+    said: Wrote | None = None,
 ) -> None:
     """Their stop, on the channel they said it and on WhatsApp, where templates and campaigns
     read it. ``firm``: see ``firmly``."""
-    await outreach.record_opt_out(desk, lead, channel, how, firm=firm)
+    mark = said.mark() if said is not None else None
+    await outreach.record_opt_out(desk, lead, channel, how, firm=firm, mark=mark)
     if channel != "whatsapp":
-        await outreach.record_opt_out(desk, lead, "whatsapp", how, firm=firm)
+        await outreach.record_opt_out(desk, lead, "whatsapp", how, firm=firm, mark=mark)
+
+
+async def settle_stop(
+    desk: LeadDesk, lead: Lead, channel: str, how: str, message_id: UUID | None
+) -> bool:
+    """A stop that was read in this message, now or minutes after it came. False, and nothing is
+    recorded: they said yes since, a teammate read it and it was none, or it was recorded when it
+    came and is over."""
+    said = await _wrote(desk.db, lead, channel, message_id)
+    if said is None:
+        await record_stop(desk, lead, channel, how)
+        return True
+    if await over(desk.db, lead, channel, message_id):
+        return False
+    known = any(
+        data.get(MESSAGE) == str(said.id)
+        for data, _ in await _said_since(desk.db, lead, min(said.written, said.arrived))
+    )
+    if known and await standing(desk.db, lead, channel) not in ("stop", "firm"):
+        return False
+    elsewhere = None
+    if channel != "whatsapp":
+        elsewhere = await _yes_line(desk.db, lead, "whatsapp", said)
+    if elsewhere is not None:
+        # Their later yes on WhatsApp stands there; here the stop does, from before it.
+        before = _desk(desk.db, lead, elsewhere - timedelta(microseconds=1))
+        await outreach.record_opt_out(before, lead, channel, how, mark=said.mark())
+        return True
+    late = _desk(desk.db, lead, await behind(desk.db, lead, desk.now))
+    await record_stop(late, lead, channel, how, said=said)
+    return True
 
 
 async def firmly(db: AsyncSession, lead: Lead, text: str | None) -> dict[str, Any]:
@@ -166,6 +341,12 @@ async def rest(
     """They may want no more messages. Nobody is kept from writing to them; only what is
     automatic rests, on every channel, until ``ease``. Never over a stop, plain or firm."""
     if {"stop", "firm"} & {await standing(db, lead), await standing(db, lead, channel)}:
+        return False
+    if written is None:
+        late = await over(db, lead, channel, message_id)  # read minutes after it came
+    else:
+        late = await yes_since(db, lead, channel, Wrote(message_id, written, now))
+    if late:
         return False
     stands, data = await _stands(db, lead)
     if stands == "rests" and data.get(brain.RESTS) == str(message_id):
@@ -197,64 +378,136 @@ async def ease(
     *,
     by: UUID | None = None,
     written: datetime | None = None,
+    read: Mapping[str, Any] | None = None,
     now: datetime,
 ) -> bool:
     """What is automatic may go again: they wrote something else, or a person answered or said
     so. A plain no from before stands as it did, and no stop is lifted here, plain or firm.
     ``written``: when the message that lifts it was written; one from before the doubt lifts
-    nothing."""
+    nothing. ``read``: what stood on the screen of the teammate who says that it was none."""
     stands, data = await _stands(db, lead)
     if stands != "rests":
         return False
-    try:
-        since = datetime.fromisoformat(str(data.get(_WRITTEN)))
-    except ValueError:
-        since = None
+    since = _moment(data.get(_WRITTEN))
     if written is not None and since is not None and written < since:
         return False
     kept = "not_interested" if data.get(_BEFORE) == "not_interested" else "open"
-    _desk(db, lead, _later(data, now))._event(lead, LINE, {TALK: kept, "note": how}, actor=by)
+    _desk(db, lead, _later(data, now))._event(
+        lead, LINE, {TALK: kept, **(read or {}), "note": how}, actor=by
+    )
     await db.flush()
     return True
+
+
+async def _saw(db: AsyncSession, lead: Lead, channel: str, seen_id: UUID | None) -> bool:
+    """Whether the message that nobody is sure of was on a screen whose newest message was
+    ``seen_id``. One they changed since it came may have shown its old words there."""
+    stands, data = await _stands(db, lead)
+    if stands != "rests" or seen_id is None:
+        return False
+    table = _table(channel)
+    seen = await db.get(table, seen_id)
+    if seen is None or seen.tenant_id != lead.tenant_id:
+        return False
+    try:
+        doubt = await db.get(table, UUID(str(data.get(brain.RESTS))))
+    except ValueError:
+        doubt = None
+    if doubt is None or _changed_at(channel, doubt) is not None:
+        return False  # it came on another channel, or its words are new
+    return bool(doubt.created_at <= seen.created_at)
 
 
 async def answered(
     db: AsyncSession,
     lead: Lead,
+    channel: str,
+    seen_id: UUID | None,
     *,
     by: UUID | None = None,
     name: str | None = None,
-    written: datetime | None = None,
     now: datetime,
 ) -> bool:
-    """A person of the company wrote to them: they have read it, so nothing rests any more."""
+    """A person of the company wrote to them. Whoever had their words on the screen has read them
+    (``seen_id``: the newest message there), so nothing rests any more; who wrote without them
+    lifts nothing."""
+    if not await _saw(db, lead, channel, seen_id):
+        return False
     how = f"{name or 'Somebody'} answered. Automatic messages may go again"
-    return await ease(db, lead, how, by=by, written=written, now=now)
+    return await ease(db, lead, how, by=by, now=now)
 
 
-async def _read_it(desk: LeadDesk, lead: Lead) -> str:
-    how = f"{desk.viewer.name or 'A teammate'} read it: automatic messages may go again"
-    await ease(desk.db, lead, how, by=desk.viewer.person_id, now=desk.now)
-    return how
+def _read_words(desk: LeadDesk) -> str:
+    return f"{desk.viewer.name or 'A teammate'} read it: automatic messages may go again"
 
 
-async def go_on(desk: LeadDesk, lead: Lead) -> None:
+async def go_on(
+    desk: LeadDesk,
+    lead: Lead,
+    channel: str,
+    *,
+    message_id: UUID | None,
+    held: datetime | None,
+) -> None:
     """One tap, "Not a stop": what is automatic may go again, on every channel. Never after a
-    plain stop."""
-    await _hold_still(desk, lead)
-    how = await _read_it(desk, lead)
-    stands, data = await _stands(desk.db, lead)
-    said = await outreach.stops(desk.db, lead.tenant_id, lead.id)
-    if stands == "stop" or not any(said.values()):
+    plain stop. ``message_id`` and ``held``: the newest message and the hold on that screen; with
+    another one here by now nothing is lifted."""
+    now_is = await fresh(desk, lead, channel)
+    if now_is.newest_id != message_id:
+        raise DeskError(
+            409, WROTE_AGAIN if now_is.newest_id is not None else "Somebody answered them already."
+        )
+    if not now_is.rests:
         return
-    kept = "not_interested" if data.get(_BEFORE) == "not_interested" else "open"
-    _desk(desk.db, lead, _later(data, desk.now))._event(
-        lead,
-        LINE,
-        {TALK: kept, outreach.LIFTS: True, "note": how},
-        actor=desk.viewer.person_id,
-    )
-    await desk.db.flush()
+    if held != now_is.held:
+        raise DeskError(409, WROTE_AGAIN)
+    stands, data = await _stands(desk.db, lead)
+    read, how = {READ: str(message_id or "-"), "channel": channel}, _read_words(desk)
+    if not await ease(desk.db, lead, how, by=desk.viewer.person_id, read=read, now=desk.now):
+        said = await outreach.stops(desk.db, lead.tenant_id, lead.id)
+        if stands == "stop" or not any(said.values()):
+            return
+        kept = "not_interested" if data.get(_BEFORE) == "not_interested" else "open"
+        _desk(desk.db, lead, _later(data, desk.now))._event(
+            lead,
+            LINE,
+            {TALK: kept, outreach.LIFTS: True, **read, "note": how},
+            actor=desk.viewer.person_id,
+        )
+        await desk.db.flush()
+    await _unread_elsewhere(desk, lead, channel, data.get(brain.RESTS))
+
+
+async def _unread_elsewhere(desk: LeadDesk, lead: Lead, channel: str, doubt: Any) -> None:
+    """What they wrote on another channel, and nobody has read there, holds on."""
+    db = desk.db
+    facts, _ = await brain.collect(db, lead.tenant_id, [lead], desk.now)
+    for (_, other), found in facts.items():
+        for one in found.waiting if other != channel else []:
+            said = await _wrote(db, lead, other, one.id)
+            if said is None or await _found_no_stop(db, lead, other, said):
+                continue
+            if rules.firm_stop(one.text):
+                if not await yes_since(db, lead, other, said):
+                    how = f"{ASKED} on {CHANNEL_WORDS.get(other, other)}"
+                    firm = await firmly(db, lead, one.text)
+                    late = _desk(db, lead, await behind(db, lead, desk.now))
+                    await record_stop(late, lead, other, how, firm=firm, said=said)
+            elif rules.may_stop(one.text) or str(one.id) == doubt:
+                at = said.written
+                await rest(db, lead, other, one.id, text=one.text, written=at, now=desk.now)
+
+
+async def _no_since(db: AsyncSession, lead: Lead, channel: str, said: Wrote) -> bool:
+    """The no that stands here was written after this message of theirs."""
+    for data, _ in await _said_since(db, lead, said.written):
+        word, written = brain.spoken(data), _moment(data.get(_WRITTEN))
+        if word not in ("stop", "firm", "not_interested") or written is None:
+            continue
+        here = data.get(outreach.OPT_OUT, "whatsapp") if word != "not_interested" else channel
+        if here == channel and written > said.written:
+            return True
+    return False
 
 
 async def heard(
@@ -270,15 +523,16 @@ async def heard(
     """One message as it comes in: a stop, what may be one, a plain no or their later yes is kept
     on the lead. A WhatsApp stop, plain or firm, is kept by the WhatsApp inbox itself."""
     place = CHANNEL_WORDS.get(channel, channel)
+    said = Wrote(message_id, written or now, now)
     if rules.opt_out(text) or rules.firm_stop(text):
-        if channel != "whatsapp":
+        if channel != "whatsapp" and not await yes_since(db, lead, channel, said):
             firm = None if rules.opt_out(text) else await firmly(db, lead, text)
             how = f"{ASKED if firm else 'They asked to stop'} on {place}"
             desk = _desk(db, lead, await behind(db, lead, now))
-            await record_stop(desk, lead, channel, how, firm=firm)
+            await record_stop(desk, lead, channel, how, firm=firm, said=said)
         return
     if rules.may_stop(text):
-        await rest(db, lead, channel, message_id, text=text, written=written, now=now)
+        await rest(db, lead, channel, message_id, text=text, written=said.written, now=now)
         return
     how = f"They wrote again ({place}). Automatic messages may go again"
     if await ease(db, lead, how, written=written, now=now):
@@ -291,13 +545,20 @@ async def heard(
     stands, last = await _stands(db, lead, channel)
     desk = _desk(db, lead, _later(last, now))
     if no:
-        if stands is None:
+        later = await yes_since(db, lead, channel, said, after="not_interested")
+        if stands is None and not later:
             desk._event(
                 lead,
                 LINE,
-                {TALK: "not_interested", "note": f"They are not interested ({place})"},
+                {
+                    TALK: "not_interested",
+                    **said.mark(),
+                    "note": f"They are not interested ({place})",
+                },
                 actor=None,
             )
+    elif await _no_since(db, lead, channel, said):
+        return  # Meta brought this yes late, and they wrote their no after it
     elif stands in ("stop", "firm") and rules.says_yes(text, after="stop"):
         how = f"They wrote on {place} that we may message them again"
         data: dict[str, Any] = (
@@ -305,7 +566,7 @@ async def heard(
             if channel == "whatsapp"
             else {outreach.OPT_OUT: channel, "said": False, "how": how}
         )
-        desk._event(lead, "edited", data, actor=None)
+        desk._event(lead, "edited", {**data, **said.mark()}, actor=None)
     elif stands == "not_interested":
         desk._event(
             lead, LINE, {TALK: "open", "note": f"They said yes again ({place})"}, actor=None
@@ -366,15 +627,19 @@ async def hand(
     who: Literal["ai", "person"],
     *,
     keep: bool = False,
+    seen_id: UUID | None = None,
 ) -> None:
     """ "Take over", "Keep it with me" and "Give back to AI", kept in the lead's history.
-    Given back while a message waits, the AI answers that message."""
-    await _hold_still(desk, lead)
-    if who == "ai":
-        # Whoever gives the chat to the AI has read what they wrote. A firm stop asks for its
-        # own tap.
-        await _read_it(desk, lead)
-    now_is = await turn(desk.db, lead, channel, desk.now)
+    Given back while a message waits, the AI answers that message. ``seen_id``: the newest
+    message on the screen of whoever gives it back."""
+    now_is = await fresh(desk, lead, channel)
+    if who == "ai" and now_is.rests and seen_id is not None and now_is.newest_id != seen_id:
+        raise DeskError(409, WROTE_AGAIN)
+    if who == "ai" and await _saw(desk.db, lead, channel, seen_id):
+        # Whoever read it and gives the chat to the AI says that it was no stop. A firm one asks
+        # for its own tap.
+        await ease(desk.db, lead, _read_words(desk), by=desk.viewer.person_id, now=desk.now)
+        now_is = await turn(desk.db, lead, channel, desk.now)
     keep = keep and who == "person"
     if now_is.who == who and (who == "ai" or not keep or now_is.keep):
         # Nothing new for the history; an answer put aside while it was theirs is asked for.
@@ -502,7 +767,7 @@ async def crossed(
             )
         )
     ):
-        return "They wrote again. Read it first."
+        return WROTE_AGAIN
     # Their own words just before these are no reason to ask; a ready answer goes only once.
     by_person = table.auto.is_(None)
     if not ready:

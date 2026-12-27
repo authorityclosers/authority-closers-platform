@@ -1531,7 +1531,7 @@ MONDAY = datetime(2026, 12, 28, 6, tzinfo=UTC)
         ("Monday and Tuesday will not work, can he call on Wednesday 30th at 11 am?", 30, 11),
         ("Call on Wednesday at 11. I have to report to my boss by Friday.", 30, 11),
         ("सर से बात करा दीजिए कल मंगलवार सुबह 11 बजे", 29, 11),
-        ("maybe call next week, tue 4 pm", 5, 16),
+        ("Call me next week, tue 4 pm", 5, 16),
     ],
 )
 def test_a_call_at_a_plain_time_is_taken(said: str, day: int, hour: int) -> None:

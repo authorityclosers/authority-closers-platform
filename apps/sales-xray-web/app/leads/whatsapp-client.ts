@@ -210,6 +210,8 @@ export type WaConversation = {
   /** They asked us to stop, and haven't said yes since. */
   stopped?: boolean;
   stoppedAt?: string | null;
+  /** The no that stands now, also one that a person may still answer. */
+  noAt?: string | null;
   /** Why nothing can go from here right now, in plain words. */
   held?: { key: string; words: string } | null;
   /** Missing on an older API. */

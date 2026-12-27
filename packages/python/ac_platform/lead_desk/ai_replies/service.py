@@ -2045,9 +2045,23 @@ def gone_by(row: LeadAiReply, ready: Prepared) -> str | None:
     return None
 
 
-async def record_stop(desk: LeadDesk, lead: Lead, channel: str) -> None:
-    """They said STOP: their recorded no, where every automatic message looks (``gate``)."""
-    await gate.record_stop(desk, lead, channel, "They asked to stop (AI replies)")
+ASKED_TO_STOP: Final = "They asked to stop (AI replies)"
+
+
+async def record_stop(db: AsyncSession, lead: Lead, row: LeadAiReply, now: datetime) -> bool:
+    """They said STOP in this message: their recorded no, where every automatic message looks
+    (``gate``). False: they said yes since, or it was none, and the row says no stop any more."""
+    desk = system_desk(db, lead, now)
+    if await gate.settle_stop(desk, lead, row.channel, ASKED_TO_STOP, row.message_id):
+        return True
+    waits = (await gate.turn(db, lead, row.channel, now)).newest_id == row.message_id
+    if row.reason == "call_only":
+        row.outcome, row.reason = "handoff", "human"  # the call is still wanted
+    elif waits:
+        row.outcome, row.reason = "handoff", brain.MAY_STOP
+    else:
+        row.outcome, row.reason = "failed", "superseded"
+    return False
 
 
 async def record_word(db: AsyncSession, row: LeadAiReply, result: Outcome, now: datetime) -> None:
@@ -2059,7 +2073,7 @@ async def record_word(db: AsyncSession, row: LeadAiReply, result: Outcome, now: 
     if lead is None:
         return
     if result.outcome == "opted_out":
-        await record_stop(system_desk(db, lead, now), lead, row.channel)
+        await record_stop(db, lead, row, now)
     elif (await gate.turn(db, lead, row.channel, now)).newest_id == row.message_id:
         # Had they written something else meanwhile, that would have lifted it.
         await gate.rest(db, lead, row.channel, row.message_id, now=now)

@@ -135,8 +135,9 @@ export function WhatsAppThread({
   const held = chat.held ?? null;
 
   // A send whose answer never came keeps its id: tapped again, it goes once.
+  // What was on the screen meanwhile is no other message.
   const sendOnce = async (body: Parameters<typeof sendWhatsApp>[1]) => {
-    const what = JSON.stringify([leadId, body]);
+    const what = JSON.stringify([leadId, { ...body, seenId: undefined }]);
     const id =
       lostSend.current?.what === what
         ? lostSend.current.id
@@ -176,7 +177,10 @@ export function WhatsAppThread({
         reason instanceof LeadsError ? reason.message : "That didn't work.",
       );
       // They wrote again, or somebody answered: what is there now, first.
-      if (reason instanceof ChatCrossed)
+      if (
+        reason instanceof ChatCrossed ||
+        (reason instanceof LeadsError && reason.status === 409)
+      )
         void waCall<WaConversation>(`/leads/${leadId}/whatsapp`)
           .then(setChat)
           .catch(() => undefined);
@@ -199,6 +203,7 @@ export function WhatsAppThread({
           commandId: crypto.randomUUID(),
           agreed: true,
           how,
+          ...(chat.noAt === undefined ? {} : { noAt: chat.noAt }),
         }),
       }),
     );
@@ -281,13 +286,14 @@ export function WhatsAppThread({
                 variant="primary"
                 disabled={busy || !text.trim()}
                 onClick={async () => {
-                  // AI's words as they came go only for what is on the screen:
-                  // the server looks whether they wrote or were answered since.
-                  const asItCame = box.untouched
-                    ? { ready: true, seenId: chat.messages.at(-1)?.id }
-                    : null;
+                  // The server looks whether they wrote or were answered since
+                  // what is on the screen; AI's words as they came go only for that.
                   const sent = await run(() =>
-                    sendOnce({ text: text.trim(), ...asItCame }),
+                    sendOnce({
+                      text: text.trim(),
+                      seenId: chat.messages.at(-1)?.id,
+                      ...(box.untouched ? { ready: true } : null),
+                    }),
                   );
                   // One that didn't go is still in the box.
                   if (sent) box.sent(text);

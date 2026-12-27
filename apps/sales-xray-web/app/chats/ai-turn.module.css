@@ -135,9 +135,30 @@
   vertical-align: top;
 }
 
-/* What rests and what ends it is read as a whole, not while it slides. */
+/* What rests and what ends it is read as a whole, not while it slides: it has the
+   full width under the row, on a phone too. */
+.line[data-rests] {
+  flex-wrap: wrap;
+  row-gap: 0;
+  padding-bottom: 8px;
+}
+
+.line[data-rests] .words,
+.line[data-rests] .words > span {
+  display: contents;
+}
+
+.line[data-rests] strong {
+  flex: 1;
+  padding-left: 10px;
+}
+
 .words small[data-whole] {
   display: block;
+  flex: 0 0 100%;
+  order: 1;
+  box-sizing: border-box;
+  padding: 0 10px;
   text-wrap: pretty;
 }
 
@@ -203,6 +224,19 @@
   position: absolute;
   inset: -20px -8px -4px;
   content: "";
+}
+
+.line[data-rests]:not(:has(.done)) {
+  padding-top: 8px;
+}
+
+/* Last in the row: as far from the edge as the words are. */
+.line[data-rests]:not(:has(.done)) .keep {
+  margin-right: 10px;
+}
+
+.line[data-rests] .keep::before {
+  inset: -12px -8px;
 }
 
 /* ---------- The two seats ---------- */
@@ -356,6 +390,12 @@
 
 @container turn (max-width: 21em) {
   .words .spare {
+    display: none;
+  }
+}
+
+@container turn (max-width: 24em) {
+  .line[data-rests] .done .spare {
     display: none;
   }
 }

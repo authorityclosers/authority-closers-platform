@@ -44,6 +44,28 @@ PLAIN = (
     "\U0001f6d1\U0001f6d1 ",
 )
 FIRM = (
+    "blocking you",
+    "I will block you",
+    "ab message aaya to block kar dunga",
+    "tumhala block karin",
+    "आपको ब्लॉक कर रहा हूं",
+    "तुम्हाला ब्लॉक करीन",
+    "get me off this list",
+    "mera number hata do",
+    "maze nav yaditun kadhun taka",
+    "माझे नाव यादीतून काढून टाका",
+    "मुझे इस लिस्ट से हटा दो",
+    "stop or I will complain to TRAI",
+    "TRAI me complaint karunga",
+    "ट्रायकडे तक्रार करीन",
+    "DND",
+    "डीएनडी",
+    "my number is on DND",
+    "report spam",
+    "phir message kiya to report kar dunga",
+    "don't call or message me",
+    "na call karo na message",
+    "DND please",
     "band karo",
     "ok stop",
     "no messages",
@@ -66,7 +88,6 @@ DOUBTFUL = (
     "Koi offer nahi?",
     "Stop the work on Saturday, we have guests",
     "How do I stop my own ads?",
-    "DND please",
 )
 MAY_BE = (*FIRM, *DOUBTFUL)
 NEITHER = (
@@ -75,6 +96,14 @@ NEITHER = (
     "haan ji",
     "I am in a meeting, message me later",
     "mala message kara",
+    "block kar do 2 flats, token kal dunga",
+    "I will block the unit today",
+    "main aapko block nahi karunga, message karo",
+    "customers say they will block you",
+    "I blocked your number by mistake, sorry",
+    "main boss ko report karunga",
+    "Do you scrub DND numbers?",
+    "mera purana number hata do",
 )
 
 

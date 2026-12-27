@@ -228,6 +228,8 @@ class TurnCommand(_Command):
     channel: Channel
     who: Literal["ai", "person"]
     keep: bool = False
+    # The newest message on their screen; without it nothing that rests is lifted.
+    message_id: UUID | None = Field(default=None, alias="messageId")
 
 
 class AnswerCommand(_Command):
@@ -239,6 +241,8 @@ class AnswerCommand(_Command):
     # "go_on": they may be written to all the same, so what is automatic goes again.
     what: Literal["send_ready", "let_ai", "mine", "keep", "done", "put_away", "go_on"]
     message_id: UUID | None = Field(default=None, alias="messageId")
+    # Which wish for no more messages the screen showed, for "go_on" (``TurnView.held``).
+    held: datetime | None = None
     # The answer that was read, for "send_ready": another one may stand there by now.
     text: str | None = Field(default=None, max_length=4096)
 
@@ -595,7 +599,14 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
         """Take the chat over from the AI, or give it to the AI: a line in the history."""
         async with desk_for(request, response, write=True) as desk:
             lead = await service.lead_for(desk, lead_id)
-            await gate.hand(desk, lead, command.channel, command.who, keep=command.keep)
+            await gate.hand(
+                desk,
+                lead,
+                command.channel,
+                command.who,
+                keep=command.keep,
+                seen_id=command.message_id,
+            )
             shown = await lead_view(desk, lead)
         if command.who == "ai":
             wake.nudge(new=False)  # an answer put aside is asked for now
@@ -618,13 +629,16 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
                 await turns.put_away(desk, lead, channel, command.message_id)
                 return await lead_view(desk, lead)
             if command.what == "go_on":
-                await gate.go_on(desk, lead)
+                await gate.go_on(
+                    desk, lead, channel, message_id=command.message_id, held=command.held
+                )
                 return await lead_view(desk, lead)
             turn = await gate.fresh(desk, lead, channel)
-            if command.message_id is not None and turn.newest_id != command.message_id:
+            named = command.message_id is not None or command.what == "done"
+            if named and turn.newest_id != command.message_id:
                 raise DeskError(
                     409,
-                    "They wrote again. Read it first."
+                    gate.WROTE_AGAIN
                     if turn.newest_id is not None
                     else "Somebody answered them already.",
                 )
@@ -637,7 +651,7 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
             elif command.what == "let_ai":
                 if turn.newest_id is not None and turn.why in brain.ONLY_A_PERSON:
                     raise DeskError(409, "Only a person can answer this one.")
-                await gate.hand(desk, lead, channel, "ai")
+                await gate.hand(desk, lead, channel, "ai", seen_id=command.message_id)
             else:
                 if command.message_id is None or command.text is None:
                     raise DeskError(409, "Open the chat and read the answer first.")
@@ -740,9 +754,7 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
                 row.sample = "{}"  # the runner may put something along with it
             desk.db.add(row)
             if row.outcome == "opted_out":
-                await service.record_stop(
-                    service.system_desk(desk.db, lead, desk.now), lead, command.channel
-                )
+                await service.record_stop(desk.db, lead, row, desk.now)
             await desk.db.flush()
             shown, gone = await along(desk, row)
             return draft_view(

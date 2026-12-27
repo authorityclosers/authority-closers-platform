@@ -188,6 +188,8 @@ WHATSAPP_OPT_IN: Final = "whatsapp_opt_in"
 FIRM: Final = "ai_firm"
 # On a line of the history ("suggestion"): a teammate read such a message, and it was no STOP.
 LIFTS: Final = "ai_lifts"
+# The line of a stop that Meta told us of: they switched our offers off and wrote nothing.
+STOPPED_OFFERS: Final = "They stopped our offers on WhatsApp"
 EVENT_KIND: Final[dict[str, str]] = {"email": "email", "call": "call"}
 
 Sender = Literal["person", "automation"]
@@ -1407,20 +1409,27 @@ async def link_reply(
 
 
 async def record_opt_out(
-    desk: LeadDesk, lead: Lead, channel: str, how: str, *, firm: Mapping[str, Any] | None = None
+    desk: LeadDesk,
+    lead: Lead,
+    channel: str,
+    how: str,
+    *,
+    firm: Mapping[str, Any] | None = None,
+    mark: Mapping[str, Any] | None = None,
 ) -> bool:
     """A STOP on one channel: kept on the lead (an ``edited`` line), so every engine and every
     send button honours it. WhatsApp uses its own marker, which campaigns already read. ``firm``:
-    said inside a longer message (``FIRM`` and what goes with it)."""
-    stands = (await stops(desk.db, desk.tenant_id, lead.id)).get(channel)
-    if stands is False or (stands and firm):
+    said inside a longer message (``FIRM`` and what goes with it); each such message has its own
+    line, so that nobody lifts one they haven't read. ``mark``: which message said it, and when
+    it was written (``ai_replies.gate``)."""
+    if (await stops(desk.db, desk.tenant_id, lead.id)).get(channel) is False:
         return False  # a plain STOP is written over a firm one, never the other way round
     data: dict[str, Any] = (
         {WHATSAPP_OPT_IN: False, "how": how}
         if channel == "whatsapp"
         else {OPT_OUT: channel, "said": True, "how": how}
     )
-    desk._event(lead, "edited", {**data, **(firm or {})}, actor=None)
+    desk._event(lead, "edited", {**data, **(firm or {}), **(mark or {})}, actor=None)
     await desk.db.flush()
     return True
 

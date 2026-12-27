@@ -175,8 +175,15 @@ const withSpare = (words: string, spare: RegExp) =>
     ),
   );
 
-/** "12 min": after the reason where there is room for it. */
-function Waited({ since, after }: { since: string; after: boolean }) {
+/** "12 min": after the reason where there is room for it, and as a sentence of its
+ *  own after whole ones. */
+function Waited({
+  since,
+  after,
+}: {
+  since: string;
+  after?: "reason" | "sentence";
+}) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 30_000);
@@ -184,7 +191,13 @@ function Waited({ since, after }: { since: string; after: boolean }) {
   }, []);
   const words = waitedFor(since, now);
   return words === "now" ? null : (
-    <span className={styles.since}>{after ? `, ${words}` : words}</span>
+    <span className={styles.since}>
+      {after === "sentence"
+        ? ` Waiting ${words}.`
+        : after
+          ? `, ${words}`
+          : words}
+    </span>
   );
 }
 
@@ -265,6 +278,7 @@ export function AiTurn({
   writes = false,
   news,
   beside,
+  shows,
   onAi,
   onStale,
 }: {
@@ -279,6 +293,9 @@ export function AiTurn({
   news?: string | null;
   /** The one helper that fits next to the words. */
   beside?: ReactNode;
+  /** Whether this message stands in the chat above: a turn is read by itself, and
+   *  on Messenger and Instagram it can be about another conversation of theirs. */
+  shows?: (messageId: string) => boolean;
   /** The state after a tap, from the server. */
   onAi: (next: AiLeadState) => void;
   /** The tap came too late: what stands here is old. */
@@ -319,8 +336,18 @@ export function AiTurn({
         };
   const note = line.note ?? (line.tone === "waiting" ? null : news);
 
+  const unseen = Boolean(turn.newestId && shows && !shows(turn.newestId));
   const act = async (what: Change, callFirst = false) => {
     if (working.current) return;
+    if (what === "go_on" && unseen) {
+      notify({
+        id: "chats-ai-turn",
+        tone: "info",
+        title: "They wrote again. Read it first.",
+      });
+      onStale?.();
+      return;
+    }
     working.current = true;
     setBusy(true);
     if (what === "take") setAims("person");
@@ -341,13 +368,34 @@ export function AiTurn({
           return;
         }
       if (call) setCall({ ...call, open: false });
-      onAi(
+      const next =
         what === "take"
           ? await setAiTurn(leadId, channel, "person")
           : what === "give"
-            ? await setAiTurn(leadId, channel, "ai")
-            : await answerChat(leadId, channel, what, turn.newestId),
-      );
+            ? await setAiTurn(
+                leadId,
+                channel,
+                "ai",
+                unseen ? null : turn.newestId,
+              )
+            : what === "go_on"
+              ? await answerChat(
+                  leadId,
+                  channel,
+                  what,
+                  turn.newestId,
+                  undefined,
+                  turn.held,
+                )
+              : await answerChat(leadId, channel, what, turn.newestId);
+      onAi(next);
+      if (what === "go_on" && next.turns?.[channel]?.rests)
+        notify({
+          id: "chats-ai-turn",
+          tone: "info",
+          title: "Automatic messages still wait",
+          message: "They wrote in another chat too. Read it there first.",
+        });
     } catch (reason) {
       const late = reason instanceof LeadsError && reason.status === 409;
       notify({
@@ -390,7 +438,11 @@ export function AiTurn({
         data-writes={writes && line.tone === "ai" ? "" : undefined}
         aria-hidden="true"
       />
-      <div className={styles.line} data-tone={line.tone}>
+      <div
+        className={styles.line}
+        data-tone={line.tone}
+        data-rests={line.rests ? "" : undefined}
+      >
         <div className={styles.words}>
           <span role="status">
             <strong key={line.words}>
@@ -410,7 +462,12 @@ export function AiTurn({
                   </SlideText>
                 ) : null}
                 {line.since ? (
-                  <Waited since={line.since} after={!!note} />
+                  <Waited
+                    since={line.since}
+                    after={
+                      line.rests ? "sentence" : note ? "reason" : undefined
+                    }
+                  />
                 ) : null}
               </small>
             ) : null}

@@ -119,6 +119,7 @@ it("says AI answers, and one tap takes over, one gives it back", async () => {
     "fictional",
     "whatsapp",
     "ai",
+    undefined,
   );
   expect([words(), lit(), light()]).toEqual(["AI answers", "AI answers", "ai"]);
 });
@@ -151,6 +152,7 @@ it("says that they may want no more messages, and one tap that it was no stop", 
     why: "may_stop",
     newestId: "m1",
     rests: true,
+    held: "2026-12-27T10:00:00.123456Z",
   };
   const note =
     "May want no more messages. Automatic ones wait until you answer.";
@@ -165,6 +167,8 @@ it("says that they may want no more messages, and one tap that it was no stop", 
     "whatsapp",
     "go_on",
     "m1",
+    undefined,
+    "2026-12-27T10:00:00.123456Z",
   );
   expect(words()).toBe("Needs youAI doesn't know this");
   expect(host.querySelector('[data-sx-value="okay"]')).toBeNull();
@@ -226,6 +230,67 @@ it.each([
     expect(host.querySelector('[data-sx-value="okay"]')).not.toBeNull();
   },
 );
+
+it("says since when they wait in a sentence of its own after whole ones", async () => {
+  const since = new Date(Date.now() - 12 * 60_000).toISOString();
+  const waits: AiTurnState = {
+    who: "ai",
+    state: "waiting_for_person",
+    why: "may_stop",
+    rests: true,
+    firm: true,
+    waitingSince: since,
+  };
+  await show(state(waits));
+  expect(words()).toMatch(/You can still answer\. Waiting 12 min\.$/);
+  expect(line()?.getAttribute("data-rests")).toBe("");
+  await show(state({ ...waits, why: "price", rests: false, firm: false }));
+  expect(words()).toBe("Needs youPrice, 12 min");
+  expect(line()?.hasAttribute("data-rests")).toBe(false);
+});
+
+it("lifts nothing that is not on the screen", async () => {
+  const firm: AiTurnState = {
+    who: "ai",
+    state: "waiting_for_person",
+    why: "may_stop",
+    newestId: "m2",
+    rests: true,
+    firm: true,
+    held: "2026-12-27T10:00:00.123456Z",
+  };
+  const mount = (shown: string[]) =>
+    act(async () =>
+      root.render(
+        <AiTurn
+          key={(round += 1)}
+          ai={state(firm)}
+          leadId="fictional"
+          channel="whatsapp"
+          shows={(id) => shown.includes(id)}
+          onAi={() => undefined}
+          onStale={stale}
+        />,
+      ),
+    );
+  await mount(["m1"]);
+  await tap("okay");
+  expect(calls.answerChat).not.toHaveBeenCalled();
+  expect(stale).toHaveBeenCalledOnce();
+  expect(calls.notify).toHaveBeenCalledWith(
+    expect.objectContaining({ title: "They wrote again. Read it first." }),
+  );
+  // On another channel something of theirs still stands unread.
+  calls.answerChat.mockResolvedValueOnce(state({ ...firm, newestId: null }));
+  await mount(["m1", "m2"]);
+  await tap("okay");
+  expect(calls.answerChat).toHaveBeenCalledOnce();
+  expect(calls.notify).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      message: "They wrote in another chat too. Read it there first.",
+    }),
+  );
+});
 
 it("changes seats with the arrow keys too", async () => {
   calls.setAiTurn.mockResolvedValue(

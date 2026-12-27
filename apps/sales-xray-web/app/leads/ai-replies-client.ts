@@ -85,6 +85,8 @@ export type AiTurnState = {
   /** They wrote so inside a longer message: what they write next and an answer
    *  don't lift it, only their yes or the tap "Not a stop". */
   firm?: boolean;
+  /** Which wish of theirs that is: "Not a stop" names the one it was shown for. */
+  held?: string | null;
 };
 /** The answer that stands ready for the newest message; `byAi` false: a plain line. */
 export type AiReady = { messageId: string; text: string; byAi: boolean };
@@ -223,10 +225,16 @@ export function setAiTurn(
   leadId: string,
   channel: AiChannel,
   who: AiTurnState["who"],
+  /** The newest message on the screen. */
+  messageId?: string | null,
 ): Promise<AiLeadState> {
   return waCall<AiLeadState>(`/leads/${leadId}/ai-turn`, {
     method: "POST",
-    body: JSON.stringify({ channel, who }),
+    body: JSON.stringify({
+      channel,
+      who,
+      ...(messageId ? { messageId } : {}),
+    }),
   });
 }
 
@@ -246,6 +254,8 @@ export function answerChat(
   messageId?: string | null,
   /** With "send_ready": the words that were read; others never go. */
   text?: string,
+  /** With "go_on": the wish for no more messages that was read (`held`). */
+  held?: string | null,
 ): Promise<AiLeadState> {
   return waCall<AiLeadState>(`/leads/${leadId}/chat-answer`, {
     method: "POST",
@@ -254,6 +264,7 @@ export function answerChat(
       what,
       messageId: messageId ?? null,
       ...(text ? { text } : {}),
+      ...(held ? { held } : {}),
     }),
   });
 }

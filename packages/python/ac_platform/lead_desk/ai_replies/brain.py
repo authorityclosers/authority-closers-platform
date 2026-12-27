@@ -125,6 +125,8 @@ class Turn:
     rests: bool = False
     # They wrote so inside a longer message: only their yes or one tap lifts it (``gate``).
     firm: bool = False
+    # When the line that holds it was made: a tap names the one that was on the screen.
+    held: datetime | None = None
 
     @property
     def ai_may(self) -> bool:
@@ -183,6 +185,8 @@ class Facts:
     writing: UUID | None = None
     rests: bool = False  # their newest word may be a wish for no more messages (``RESTS``)
     firm: bool = False  # and it is one that an ordinary message doesn't lift (``outreach.FIRM``)
+    held: datetime | None = None  # when the line of either was made
+    stopped_at: datetime | None = None  # a plain stop of theirs stands on this channel since then
 
     def about(self, turn: Turn) -> Sequence[Message]:
         """The messages this turn is about; never empty while ``turn.newest_id`` is set."""
@@ -280,6 +284,7 @@ def _owing(holder: Turn, facts: Facts) -> Turn:
 def decide(facts: Facts, company: Company, now: datetime) -> Turn:
     at, holder = _holder(facts, company)
     holder = replace(holder, since=at, writing=facts.writing, rests=facts.rests, firm=facts.firm)
+    holder = replace(holder, held=facts.held)
     waiting = [m for m in facts.waiting if facts.done_at is None or m.arrived > facts.done_at]
     if not waiting:
         return _owing(holder, facts)
@@ -302,7 +307,10 @@ def decide(facts: Facts, company: Company, now: datetime) -> Turn:
     if topic is None and company.on and any(m.tapped for m in asked):
         topic = TAPPED
     row = facts.row
-    stopped = newest.stop or rules.opt_out(newest.text)
+    # Its line on the lead says so too, whatever words made it: nobody may write to them, so
+    # nothing waits that somebody could answer.
+    ended = facts.stopped_at is not None and facts.stopped_at >= newest.arrived
+    stopped = newest.stop or rules.opt_out(newest.text) or ended
     gone = row is not None and row.outcome == "opted_out"
     if gone and row is not None and row.reason == "call_only":
         topic, gone = topic or "human", False  # no messages, but somebody calls them
@@ -625,6 +633,18 @@ def stands(
     return word, data, at
 
 
+def _stopped_at(lines: Iterable[Said], channel: str) -> datetime | None:
+    """Since when a plain stop said on this channel stands, from these lines, the newest first."""
+    for data, at in outreach.still_said(lines):
+        agreed = data.get(outreach.WHATSAPP_OPT_IN) if channel == "whatsapp" else None
+        if data.get(outreach.OPT_OUT) == channel:
+            agreed = data.get("said", True) is False
+        if not isinstance(agreed, bool) or data.get(outreach.FIRM):
+            continue
+        return None if agreed or data.get("how") == outreach.STOPPED_OFFERS else at
+    return None
+
+
 async def _lines(
     db: AsyncSession, tenant_id: UUID, every: Mapping[UUID, Lead], facts: dict[Chat, Facts]
 ) -> None:
@@ -677,8 +697,11 @@ async def _lines(
             why = str(why) if why in STAYS else "took_over"
             found.holds.append((at, "person", why, by, bool(data.get(KEEP))))
     for (lead_id, channel), found in facts.items():
-        word = stands(words[lead_id][::-1], channel)[0] if lead_id in words else None
+        said = words.get(lead_id, [])[::-1]
+        word, _, at = stands(said, channel)
         found.rests, found.firm = word in ("rests", "firm"), word == "firm"
+        found.held = at if found.rests else None
+        found.stopped_at = _stopped_at(said, channel) if word == "stop" else None
 
 
 async def _replies(db: AsyncSession, ids: Sequence[UUID], facts: dict[Chat, Facts]) -> None:

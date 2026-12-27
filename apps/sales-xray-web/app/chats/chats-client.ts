@@ -438,6 +438,9 @@ export type ChatDetail = {
   older?: boolean;
   /** They asked us to stop, and haven't said yes since. */
   stopped?: boolean;
+  /** When the no was that stands now, also one that a person may still answer.
+   *  Undefined: this server doesn't say. */
+  noAt?: string | null;
   /** Why nothing can go from here right now, in plain words. */
   held?: { key: string; words: string } | null;
   /** WhatsApp didn't take the last message: the one way on. Missing on an
@@ -576,6 +579,7 @@ export function fromWhatsApp(
     // An older API sends the newest 200 and doesn't say whether that is all.
     older: chat.older ?? (chat.messages ?? []).length >= 200,
     stopped: askedToStop(chat),
+    noAt: chat.noAt,
     held: heldBy(chat),
     way: chat.way,
     fill: {
@@ -861,6 +865,8 @@ export async function sendReaction(
 export async function recordOptIn(
   leadId: string,
   how: string,
+  /** The no that stood on the screen: a yes answers no other one. */
+  noAt?: string | null,
 ): Promise<ChatDetail> {
   return fromWhatsApp(
     await waCall<WaConversation>(
@@ -871,6 +877,7 @@ export async function recordOptIn(
           commandId: crypto.randomUUID(),
           agreed: true,
           how: how.trim(),
+          ...(noAt === undefined ? {} : { noAt }),
         }),
       },
     ),

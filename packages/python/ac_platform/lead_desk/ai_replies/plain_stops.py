@@ -278,10 +278,139 @@ def _bare(clause: str) -> str:
     return " ".join(word for word in clause.split() if word not in _POLITE)
 
 
+# ----- clear, and no command ------------------------------------------------------------------
+
+# "I will block you", "get me off this list", "don't call or message me": nobody means these any
+# other way.
+_CLEARLY: Final = _words(
+    r"block(?:ing|ed)? (?:you|u|(?:your|ur|this|these) (?:number|contact|chat|account|no)s?)",
+    r"report(?:ing|ed)? (?:you|u|(?:your|ur|this) (?:number|contact|chat|account))(?! (?:the|about|"
+    r"on|when|by|at|to (?!trai)))",
+    r"(?:report|mark)(?:ing|ed)?(?: (?:you|u|this|it|your number))?(?: as)? spam",
+    r"(?:get|take|strike|drop|exclude) (?:me|us|my (?:number|name|contact)) (?:off|out|from)"
+    r"(?: of| from)? (?:(?:your|this|the|ur) )?(?:(?:broadcast|whatsapp|contact|mailing|marketing|"
+    r"calling|message) )?(?:lists?|broadcasts?|database)",
+    r"(?:do not|dont|don't|never) add (?:me|us|my number) (?:to|in|on) (?:your|this|any) "
+    r"(?:(?:broadcast|whatsapp|contact|mailing|marketing) )?(?:lists?|broadcasts?|groups?)",
+    r"lose (?:this|my) number",
+    r"(?:stop|cease|end) all (?:communications?|contact)",
+    r"(?:do not|dont|don't|never) (?:call|phone|ring) (?:or|and|nor) (?:message|msg|text|"
+    r"whatsapp)(?: (?:me|us|again|here|anymore))?",
+    r"(?:no|na|mat) (?:calls?|phone)(?: (?:karo|kare|karein|karna))? (?:(?:and|or|aur|ya) )?"
+    r"(?:no|na|mat) (?:messages?|msgs?|texts?)",
+    r"(?:na|ना|न) (?:कॉल|फोन|फ़ोन)(?: (?:करो|करें|करना))? (?:और )?(?:na|ना|न) "
+    r"(?:मैसेज|मेसेज|संदेश)",
+    r"(?:(?:my|this|mera|maza|majha|mere) (?:number|no)|i am|we are|i'm) (?:(?:is|on|in|under|"
+    r"me|par|pe|hai) )*(?:dnd|do not disturb)(?: list)?",
+    r"(?:मेरा|मेरे|माझा) (?:नंबर|नम्बर) (?:\S+ )?(?:डीएनडी|dnd)",
+)
+_REMOVE: Final = re.compile(
+    r"^(?:not interested|wrong number|galat number)(?: (?:please|pls|plz|kindly|so|and))* "
+    r"remove(?: (?:me|it|my number))?(?: (?:please|pls|plz))?$"
+)
+_OR_ELSE: Final = re.compile(
+    r"^(?:please |pls |plz )?stop(?: (?:it|this|now))? (?:or|otherwise|warna|varna|nahi to|"
+    r"nahitar|else)(?!\S)"
+)
+_TRAI: Final = _words(r"trai(?:kade|la|ko)?|ट्राई|ट्राय\S*")
+_COMPLAINS: Final = _words(
+    r"complain\w*|complaints?|report\w*|shikayat|takrar\w*|शिकायत|तक्रार\S*|कंप्लेंट|कम्प्लेंट|रिपोर्ट"
+)
+# "Block kar dunga", "report karto", "ब्लॉक करीन": what the one who writes will do, or did.
+_WILL: Final = (
+    r"(?:kar (?:dunga|doonga|dungi|doongi|denge|du|dun|doon|deta|deti|dete|raha|rahi|rahe|diya|"
+    r"lunga|lungi|dein|den|dein|det|deto|dete|deil|deen|takto|takin|taken|takel)|"
+    r"karunga|karungi|karoonga|karenge|kar(?:to|te|toy|en|in|een|iin|nar|u)|kel[aei]y?|"
+    r"kar(?:un|oon) (?:takto|takin|taken|deto|dein)|"
+    r"कर (?:दूंगा|दूँगा|दूंगी|दूँगी|देंगे|दूं|दूँ|देता|देती|रहा|रही|रहे|दिया)|करूंगा|करूँगा|करूंगी|करेंगे|"
+    r"करतो|करते|करतोय|करेन|करीन|करणार|करू|केला|केले|केलं|करून (?:टाकतो|टाकेन|टाकीन))"
+)
+_BLOCKS: Final = _words(rf"(?:block|blok|ब्लॉक|ब्लाॅक) {_WILL}")
+_REPORTS: Final = _words(
+    rf"(?:report|complaint|complain|shikayat|takrar|spam|रिपोर्ट|शिकायत|तक्रार|कंप्लेंट|स्पैम|स्पॅम) "
+    rf"{_WILL}"
+)
+# With such a word beside it that is the chat's end; with any other one it may be a flat they
+# block, or a report they write.
+_BESIDE_IT: Final = _AROUND | _set(
+    "main mai mein hum mi me aamhi amhi i tumhe tumko tujhe tumhala tula aapko apko aap ko aapka "
+    "aapke apka apna apne tumhara tumcha tera ye yeh yah he ha hya is isko ise this it number no "
+    "nambar numbar contact to toh tar agar jar phir fir ab aata abhi lagech turant direct seedha "
+    "sidha ek baar bar aur warna varna nahitar nahi otherwise or message messages msg msgs mesej "
+    "bheja bheje bhejoge bhejenge kiya kiye aaya aaye aayega aya aye karoge kela kelat kelas ala "
+    "aala alaa aale pathavla pathavlat dobara again punha parat hi bhi hai hu hoon hun ahe aahe na "
+    "spam trai dnd stop roz itne mhanun "
+    "मैं मी हम आम्ही तुम्हें तुमको तुम्हाला तुला आपको आप को आपका तुमचा ये यह हे हा इस इसको नंबर नम्बर तो तर "
+    "अगर जर फिर अब आता अभी लगेच सीधे और वरना नाहीतर नहीं मैसेज मेसेज मॅसेज संदेश भेजा किया आया आए आला "
+    "आले केला केलात पाठवला दोबारा पुन्हा परत है हूं हूँ आहे भी ही स्पैम स्पॅम"
+)
+_ABOUT_US: Final = _set(
+    "number no nambar numbar message messages msg msgs mesej spam trai नंबर नम्बर मैसेज मेसेज मॅसेज "
+    "संदेश स्पैम स्पॅम ट्राई"
+)
+# "Mera number list se hata do", "maza number kadhun taka", and nothing else in the message.
+_OUT: Final = _words(
+    r"(?:hata|nikal|remove|delete) (?:do|dijiye|dena|dein|de|karo|kare|kijiye|kar do|kar dijiye|"
+    r"kara)|hata(?:o|iye|yein)|nikal(?:o|iye)|hatva|hatwa|kadh(?:a|un taka|un takaa)|kaadha|"
+    r"(?:हटा|निकाल|डिलीट|रिमूव) (?:दो|दीजिए|दीजिये|दें|करो|करें|कर दो|करा)|हटाओ|हटाइए|हटाइये|निकालो|"
+    r"हटवा|काढा|काढून टाका"
+)
+_LISTED: Final = _set(
+    "mera mere meri maza majha maze majhe mujhe mala mujhko me mein my us is iss this ya hya ye "
+    "yeh apni apne aapki aapke apki tumhari tumhare tumchya aaplya tumcha number no nambar naam "
+    "nam nav naav list lists broadcast whatsapp database yadi yaditun se madhun madhle abhi ab "
+    "aata jaldi turant lagech bhi wrong galat hai ahe aahe group "
+    "मेरा मेरे माझा माझे मुझे मला इस या ये अपनी अपने आपकी आपके तुमच्या आपल्या नंबर नम्बर नाम नाव लिस्ट यादी "
+    "यादीतून लिस्टमधून से मधून अभी अब आता लगेच है आहे ग्रुप"
+)
+_MINE: Final = _set("mera mere meri maza majha maze majhe mujhe mala mujhko मेरा मेरे माझा माझे मुझे मला")
+_WHERE: Final = _set(
+    "number no nambar naam nam nav naav list lists yaditun yadi नंबर नम्बर नाम नाव लिस्ट यादीतून "
+    "लिस्टमधून यादी"
+)
+# Not theirs, or no threat: "don't block my number", "customers say they will block you".
+_NOT_THIS: Final = _words(
+    r"(?:do not|dont|don't|won't|wont|will not|never|not going to|didn't|did not|unblock|why|if|"
+    r"nahi|nhi|nahin|नहीं|नाही) (?:\S+ ){0,3}(?:block\w*|report\w*|mark\w*|ब्लॉक|रिपोर्ट)",
+    r"(?:block\w*|report\w*|ब्लॉक|रिपोर्ट) (?:mat|nahi|nhi|nahin|nako|naka|na|नहीं|नाही|मत|नका)",
+    r"mistake|accident\w*|galti|chukun|गलती|चुकून|customers?|clients?|leads?|buyers?|"
+    r"grahak|girhaik|people|log|lok|they|he|she|competitors?|staff|ग्राहक|लोग|लोक|कस्टमर",
+)
+
+
+def clearly(clauses: Sequence[str], *, asked: bool) -> bool:
+    """They end it in words that are no command: they block or report us, want to be off the list,
+    or neither a call nor a message."""
+    parts = [_spelled(part) for part in clauses]
+    whole = " ".join(parts)
+    if asked or _NOT_THIS.search(whole):
+        return False
+    if any(_CLEARLY.search(part) for part in parts) or any(
+        ends.search(whole) for ends in (_OR_ELSE, _REMOVE)
+    ):
+        return True
+    if short_for_it(clauses) or (_TRAI.search(whole) and _COMPLAINS.search(whole)):
+        return True
+    for part in parts:
+        for threat in (_BLOCKS, _REPORTS):
+            said = threat.search(part)
+            if said is None:
+                continue
+            rest = set(f"{part[: said.start()]} {part[said.end() :]}".split())
+            beside = threat is _BLOCKS or bool(_ABOUT_US & set(whole.split()))
+            if rest <= _BESIDE_IT and beside:
+                return True
+    if _OUT.search(whole) is None:
+        return False
+    named = set(_OUT.sub(" ", whole).split()) - _AROUND
+    return named <= _LISTED and bool(named & _MINE) and bool(named & _WHERE)
+
+
 def short_for_it(clauses: Sequence[str]) -> bool:
     """ "DND", and nothing else: "do not disturb", or the setting of a phone."""
     said = " ".join(clauses).split()
-    return "dnd" in said and all(word == "dnd" or word in _AROUND for word in said)
+    named = {"dnd", "डीएनडी"}
+    return bool(named & set(said)) and all(word in named or word in _AROUND for word in said)
 
 
 def spoke_of_it(clauses: Sequence[str], *, asked: bool) -> bool:
@@ -298,4 +427,4 @@ def spoke_of_it(clauses: Sequence[str], *, asked: bool) -> bool:
         doing = _STOP_DOING.search(part)
         if doing and not _ABOUT_STOPPING & set(part[: doing.start()].split()):
             return True
-    return False
+    return clearly(clauses, asked=asked)

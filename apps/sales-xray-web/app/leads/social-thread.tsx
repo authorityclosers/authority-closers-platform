@@ -96,10 +96,9 @@ function Composer({
         accountId: thread.accountId,
         text: text.trim(),
         humanAgent: !thread.windowOpen && thread.humanAgent,
-        // As they came, only for what is on the screen (whatsapp-thread.tsx).
-        ...(box.untouched
-          ? { ready: true, seenId: thread.messages.at(-1)?.id }
-          : null),
+        // AI's words as they came go only for that (whatsapp-thread.tsx).
+        seenId: thread.messages.at(-1)?.id,
+        ...(box.untouched ? { ready: true } : null),
       });
       const same = next.threads.find(
         (t) => t.accountId === thread.accountId && t.channel === thread.channel,

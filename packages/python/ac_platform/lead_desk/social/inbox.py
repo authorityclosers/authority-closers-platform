@@ -661,13 +661,15 @@ async def send(
     reply_to: LeadSocialMessage | None = None,
     queue: bool = False,
     before: Save | None = None,
+    seen_id: UUID | None = None,
 ) -> LeadSocialMessage:
     """Send one message to a lead on Messenger or Instagram, inside Meta's rules.
 
     With ``queue`` (a person's message from Chats or Leads) it is kept as queued under
     the request's own id and the answer comes back at once; the runner sends it and
     records it on the lead (``queued_sends``). Automations and tests send at once;
-    ``before`` is called right before Meta is asked, so a message that left is on record."""
+    ``before`` is called right before Meta is asked, so a message that left is on record.
+    ``seen_id``: the newest message on the screen of the person who writes."""
     if queue:
         earlier = await desk.db.get(LeadSocialMessage, command_id)
         if earlier is not None:
@@ -733,13 +735,15 @@ async def send(
     desk.db.add(message)
     if queue:
         await desk.db.flush()
+        if not auto:
+            await _answered_by_hand(desk, lead, channel, seen_id)
         return message
     if before is not None:
         await before()
     await _deliver(cfg, api, chat.account, message, now=desk.now)
     _record(desk, lead, message, command_id=command_id)
-    if not auto:
-        await _answered_by_hand(desk.db, lead, message, name=desk.viewer.name, now=desk.now)
+    if not auto and message.status != "failed":
+        await _answered_by_hand(desk, lead, channel, seen_id)
     await desk.db.flush()
     return message
 
@@ -799,7 +803,6 @@ async def queued_sends(
     if row is not None and lead is not None:
         # When the person wrote it, under their request's id (a repeat finds it).
         _record(_system(row, db, now), lead, message, command_id=message.id, at=message.created_at)
-        await _answered_by_hand(db, lead, message, name=None, now=now)
     await db.flush()
     return 1
 
@@ -850,15 +853,13 @@ def refused(error: graph.SocialError, *, channel: str, what: str) -> None:
     )
 
 
-async def _answered_by_hand(
-    db: AsyncSession, lead: Lead, message: LeadSocialMessage, *, name: str | None, now: datetime
-) -> None:
-    """A person answered: what rested because they may want no more messages may go again."""
+async def _answered_by_hand(desk: LeadDesk, lead: Lead, channel: str, seen_id: UUID | None) -> None:
+    """A person answered: what rested because they may want no more messages may go again, if that
+    was on their screen."""
     from ac_platform.lead_desk.ai_replies import gate
 
-    if message.status != "failed":
-        by, at = message.sent_by_person_id, message.created_at
-        await gate.answered(db, lead, by=by, name=name, written=at, now=now)
+    by, name = desk.viewer.person_id, desk.viewer.name
+    await gate.answered(desk.db, lead, channel, seen_id, by=by, name=name, now=desk.now)
 
 
 def _record(

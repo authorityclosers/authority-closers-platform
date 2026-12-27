@@ -18,6 +18,7 @@ from ac_platform.lead_desk.ai_replies import brain, gate, service, turns
 from ac_platform.lead_desk.models import (
     Lead,
     LeadEvent,
+    LeadSocialMessage,
     LeadWhatsAppCampaignLead,
     LeadWhatsAppMessage,
     LeadWhatsAppNumber,
@@ -80,7 +81,28 @@ async def _due(world: World) -> int:
     return (await campaigns.send_due(world.setup.sessions, cfg, api, now=world.now))["sent"]
 
 
-async def _by_hand(world: World, body: str = "Sorry, which one do you mean?") -> None:
+async def _on_screen(db: Any, lead: UUID, channel: str = "whatsapp") -> UUID | None:
+    """The newest message of theirs in this chat: what a teammate who opens it sees."""
+    table: Any = LeadWhatsAppMessage if channel == "whatsapp" else LeadSocialMessage
+    found = await db.scalar(
+        select(table.id)
+        .where(table.lead_id == lead, table.direction == "in")
+        .order_by(table.created_at.desc())
+        .limit(1)
+    )
+    return cast(UUID | None, found)
+
+
+async def _tap(world: World, db: Any, lead: Lead, channel: str = "whatsapp") -> None:
+    """ "Not a stop", on a screen that shows everything."""
+    shown = await gate.turn(db, lead, channel, world.now)
+    desk = world.desk(db, world.ids.seller, "member")
+    await gate.go_on(desk, lead, channel, message_id=shown.newest_id, held=shown.held)
+
+
+async def _by_hand(
+    world: World, body: str = "Sorry, which one do you mean?", *, seen: UUID | None = None
+) -> None:
     cfg = cloud.config()
     assert cfg is not None
     async with world.setup.sessions() as db, db.begin():
@@ -95,6 +117,7 @@ async def _by_hand(world: World, body: str = "Sorry, which one do you mean?") ->
             template=None,
             language=None,
             values=[],
+            seen_id=seen or await _on_screen(db, world.ids.asha),
         )
 
 
@@ -211,13 +234,16 @@ def test_a_person_lifts_it(
         elif how == "given back":
             async with world.setup.sessions() as db, db.begin():
                 desk = world.desk(db, world.ids.seller, "member")
-                await gate.hand(desk, await _lead(world, db), "whatsapp", "ai")
+                seen = await _on_screen(db, world.ids.asha)
+                await gate.hand(desk, await _lead(world, db), "whatsapp", "ai", seen_id=seen)
         else:
             shown = (await cast(Any, world).http.get(f"{BASE}/leads/{world.ids.asha}/ai")).json()
-            assert shown["turns"]["whatsapp"]["rests"] is True
+            chat = shown["turns"]["whatsapp"]
+            assert chat["rests"] is True
+            named = {"messageId": chat["newestId"], "held": chat["held"]}
             done = await cast(Any, world).http.post(
                 f"{BASE}/leads/{world.ids.asha}/chat-answer",
-                json={"channel": "whatsapp", "what": "go_on"},
+                json={"channel": "whatsapp", "what": "go_on", **named},
                 headers=WRITE,
             )
             assert done.status_code == 200, done.text
@@ -303,8 +329,7 @@ def test_a_stop_stands_over_every_doubt(
             await world.phone_writes("Sorry!")
             assert await _standing(world, world.ids.asha, "whatsapp") == "stop"
             async with world.setup.sessions() as db, db.begin():
-                desk = world.desk(db, world.ids.seller, "member")
-                await gate.go_on(desk, await _lead(world, db))
+                await _tap(world, db, await _lead(world, db))
             assert await _standing(world, world.ids.asha, "whatsapp") == "stop"
             await world.writes("whatsapp", "START")
             assert await _standing(world, world.ids.asha, "whatsapp") is None

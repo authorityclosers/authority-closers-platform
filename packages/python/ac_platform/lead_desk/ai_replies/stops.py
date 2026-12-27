@@ -667,13 +667,35 @@ _SILENT: Final = re.compile(
     r"(?:message|messaging|text|texting|contact|contacting|disturb|bother|write to|writing to) you"
     r"|(?<!\S)(?:won't|will not|wont) (?:send you|get|receive) (?:any )?(?:more |further )?"
     r"(?:messages|updates|texts)"
+    r"|(?<!\S)(?:won't|will not|wont|shall not|not going to|no longer) (?:be )?(?:send|sending) "
+    r"(?:you )?(?:(?:any|more|further|other|new|you|these|such) )*(?:messages?|msgs?|texts?|"
+    r"updates|anything)"
+    r"|(?<!\S)(?:we|i|we'll|i'll) (?:(?:will|shall|have|are|am|can) )?(?:now )?(?:stop|stopped|"
+    r"stopping|pause|paused|pausing)(?: now)? (?:(?:sending|all|the|our|any|these|you|more|"
+    r"further) )*(?:messages?|msgs?|messaging|texting|texts|contacting|writing)(?!\S)(?! (?:to )?"
+    r"(?:your|the) (?:customers?|leads?|clients?))"
+    r"|(?<!\S)no (?:more|further) (?:messages?|msgs?|texts) (?:will|from (?:us|me|our))"
+    r"|(?<!\S)(?:won't|will not|wont|not going to) hear from us"
     r"|(?<!\S)(?:messages?|msgs?|contact|sampark|disturb) nah?in? (?:kar|bhej|aay|aae|ay)\w*"
-    r"(?:ge|enge|unga)"
+    r"(?:ge|enge|unga|ega|gi)"
+    r"|(?<!\S)(?:messages?|msgs?) (?:bhejna |karna |pathvane |pathavne |karne )?band (?:kar "
+    r"(?:denge|dete|diye|diya|dunga|deta|rahe|raha)|kar(?:enge|unga|to|te|tu|u|nar)|kel[aei]|"
+    r"kar(?:un|oon) (?:takto|deto|taku))"
+    r"|(?<!\S)(?:मैसेज|मेसेज) (?:भेजना |करना |पाठवणे |करणे |पाठवणं )?बंद (?:कर (?:देंगे|देते|दिए|दिये|"
+    r"दूंगा|रहे|रहा)|करेंगे|करूंगा|करतो|करते|करू|करणार|केले|केला)"
     r"|(?<!\S)(?:messages?|msgs?|contact|sampark) (?:karnar|pathavnar|pathvnar|yenar) nah?i"
     r"|(?<!\S)(?:messages?|msgs?|kahi|kahich|sampark) (?:pa+th?a?v[ai]t|karat) nah?i"
     r"|(?<!\S)(?:मेसेज|काही|काहीच|संपर्क) (?:पाठवत|करत) नाही"
     r"|(?<!\S)(?:मैसेज|मेसेज|संपर्क|परेशान) नहीं (?:कर|भेज|आ)\S*(?:गे|गा)"
     r"|(?<!\S)(?:मेसेज|संपर्क) (?:करणार|पाठवणार|येणार) नाही"
+)
+# "Until you write": that is no time, and the same promise.
+_THEIR_MOVE: Final = re.compile(
+    r"(?<!\S)(?:(?:until|till|unless|without) (?:you|u|your|we hear|hearing)(?!\S)|"
+    r"(?:until|till) then(?!\S)|jab tak(?!\S)|जब तक(?!\S)|"
+    r"(?:aap|aapke|tumhi|tumchya|आप|आपके|तुम्ही|तुमच्या) (?:\S+ ){0,4}(?:tak|bina|shivay|"
+    r"\S*par?yant|तक|बिना|शिवाय|\S*पर्यंत)(?!\S)|"
+    r"jopar?yant(?!\S)|जोपर्यंत(?!\S))"
 )
 # "We won't message you before Monday" is about a time, not about ever.
 _TILL: Final = re.compile(
@@ -697,9 +719,9 @@ def promised(clauses: Iterable[str]) -> bool:
     """Our own answer says that nothing more will come. That is our word and never theirs: it
     tells nothing about what they want."""
     parts = list(clauses)
-    return any(_SILENT.search(part) and not _FOR_NOW.search(part) for part in parts) and not any(
-        map(_TILL.search, parts)
-    )
+    if not any(_SILENT.search(part) and not _FOR_NOW.search(part) for part in parts):
+        return False
+    return any(map(_THEIR_MOVE.search, parts)) or not any(map(_TILL.search, parts))
 
 
 _ORDERED: Final = re.compile(r"told|sangitl\w*|sangun|bola|bol|kaha|सांगित\S*|सांगून|बोला|बोल|कहा")
