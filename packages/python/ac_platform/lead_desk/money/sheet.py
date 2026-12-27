@@ -329,12 +329,16 @@ def amount(cell: str | None, *, dr_cr: bool = False, times: int = 1) -> int | No
         return None
     if found["power"]:
         value *= Decimal(10) ** int(found["power"])
-    value *= _UNITS.get((found["unit"] or "").lower(), 1)
+    if found["unit"]:
+        # "0.5 lakh" under "in lakhs" has said it itself.
+        value, times = value * _UNITS.get(found["unit"].lower(), 1), 1
     if value > Decimal(10) ** 15:
         return None
     side = (found["side"] or "").lower().strip("(.")
     if side == "cr" and not dr_cr and 0 < value < 100 and "," not in found["number"]:
         # "1.5 Cr" is crores; "12,000.00 Cr" is an accounting program's credit.
+        if times > 1:
+            return None  # under "in lakhs" it can be either
         value, side = value * _UNITS["crore"], ""
     away = bool(found["sign"] or found["minus"] or found["open"])
     away = away or "cr" in (side, (found["before"] or "").lower())

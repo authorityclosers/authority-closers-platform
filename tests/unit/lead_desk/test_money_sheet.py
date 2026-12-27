@@ -864,3 +864,21 @@ def test_no_cell_stops_the_whole_list(heading: str, cell: str) -> None:
     )
     assert first.amount >= 0
     assert (second.fault, left(second)) == (None, 700)
+
+
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        ("Name,Balance (in Lakhs)\nAsha,0.01 lakh\nMeena,0.5\n", [1000, 50000]),
+        ("Name,Balance (in Lakhs)\nAsha,5 thousand\nMeena,0.5 L\n", [5000, 50000]),
+        ("Name,Bill Amount,Received (in Lakhs)\nAsha,100000,0.5 lakh\n", [50000]),
+        ("Name,Balance (in '000)\nAsha,1.2 lakh\nMeena,7\n", [120000, 7000]),
+    ],
+)
+def test_a_unit_in_the_cell_goes_before_the_headings(text: str, said: list[int]) -> None:
+    assert [(one.fault, left(one)) for one in lines(text)] == [(None, one) for one in said]
+
+
+def test_cr_under_lakhs_can_be_crores_or_a_credit() -> None:
+    [one, _] = lines("Name,Balance (in Lakhs)\nAsha,1.5 Cr\nMeena,2\n")
+    assert one.fault == "Amount not read: 1.5 Cr"
