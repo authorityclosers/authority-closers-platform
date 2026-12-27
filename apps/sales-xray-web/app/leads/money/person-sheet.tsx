@@ -16,7 +16,7 @@ import {
   Undo2,
   UserRound,
 } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { HeroCall, WhatsAppMark } from "../../dashboard/hero-call";
 import { displayName } from "../../display-name";
@@ -78,6 +78,9 @@ export const sayFailed = (title: string, error: unknown) =>
       error instanceof MoneyError ? error.message : "Try again in a moment.",
   });
 
+const nextTurn = (turns: Record<string, number>, lead: string) =>
+  (turns[lead] = (turns[lead] ?? 0) + 1);
+
 const TITLE = {
   remind: "Remind",
   paid: "Money came in",
@@ -120,13 +123,19 @@ export function PersonSheet({
   const failed = read && read.lead === lead ? (read.words ?? null) : null;
   const isOpen = opened !== null;
   const [round, setRound] = useState(0);
+  const again = () => setRound((value) => value + 1);
+  // Counted for each customer: an answer asked for before the last read or change is old.
+  const turns = useRef<Record<string, number>>({});
   useEffect(() => {
     if (!isOpen || !lead) return;
     const controller = new AbortController();
+    const mine = nextTurn(turns.current, lead);
     readPerson(lead, controller.signal).then(
-      (next) => setRead({ lead, money: next }),
+      (next) => {
+        if (mine === turns.current[lead]) setRead({ lead, money: next });
+      },
       (error) => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || mine !== turns.current[lead]) return;
         setRead((now) =>
           now?.lead === lead && now.money
             ? now
@@ -145,6 +154,7 @@ export function PersonSheet({
   }, [isOpen, lead, round]);
 
   const put = (next: PersonMoney) => {
+    if (lead) nextTurn(turns.current, lead);
     // Kept under the lead it was opened by, also when that one was merged into another; an
     // answer for a sheet that shows someone else by now stays out of it.
     setRead((now) =>
@@ -195,7 +205,7 @@ export function PersonSheet({
             data-sx-feature="money_person_retry"
             onClick={() => {
               setRead(null);
-              setRound((value) => value + 1);
+              again();
             }}
           >
             Try again
@@ -243,11 +253,13 @@ export function PersonSheet({
                 if (next.person.left > 0) onView("person");
                 else onClose();
               }}
+              onStale={again}
               put={put}
             />
           ) : view === "promise" ? (
             <PromiseView
               money={money}
+              onStale={again}
               onDone={(next) => {
                 put(next);
                 onView("person");
@@ -258,7 +270,7 @@ export function PersonSheet({
               key={entry ? `${entry.amount} ${entry.due}` : "new"}
               money={money}
               due={entry}
-              onStale={() => setRound((value) => value + 1)}
+              onStale={again}
               onDone={(next) => {
                 put(next);
                 onView("person");
@@ -520,12 +532,14 @@ function PaidView({
   money,
   asked,
   onDone,
+  onStale,
   put,
 }: {
   money: PersonMoney;
   /** What their QR said; else all of it. */
   asked?: number;
   onDone: (next: PersonMoney) => void;
+  onStale: () => void;
   put: (next: PersonMoney) => void;
 }) {
   const { person } = money;
@@ -542,12 +556,17 @@ function PaidView({
     if (amount === null || over || busy) return;
     setBusy(true);
     try {
+      const command_id = once.mark(amount, how);
       const next = await markPaid(person.lead_id, {
-        command_id: once.mark(amount, how),
+        command_id,
         amount,
         how,
+        seen_left: person.left,
       });
-      const made = next.pays.find((pay) => !pay.undone_at);
+      // Its own, not a teammate's that came in meanwhile.
+      const made = next.pays.find(
+        (pay) => pay.pay_id === command_id.replaceAll("-", ""),
+      );
       notify({
         id: "money-paid",
         tone: "success",
@@ -576,6 +595,7 @@ function PaidView({
       once.failed(error);
       setBusy(false);
       sayFailed("Not marked", error);
+      if (error instanceof MoneyError && error.status === 409) onStale();
     }
   };
   return (
@@ -634,8 +654,10 @@ const MOST_DAYS = 180;
 function PromiseView({
   money,
   onDone,
+  onStale,
 }: {
   money: PersonMoney;
+  onStale: () => void;
   onDone: (next: PersonMoney) => void;
 }) {
   const { person } = money;
@@ -658,6 +680,7 @@ function PromiseView({
     } catch (error) {
       setBusy(null);
       sayFailed("Not saved", error);
+      if (error instanceof MoneyError && error.status === 409) onStale();
     }
   };
   const quick = [1, 2, 3, 7].map((count) => dayAfter(count));

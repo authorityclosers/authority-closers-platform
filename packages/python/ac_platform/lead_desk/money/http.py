@@ -191,6 +191,7 @@ def install_money_http(application: FastAPI, ctx: RouteContext) -> None:
         pick_phone: Annotated[str | None, Query(max_length=200)] = None,
         pick_amount: Annotated[str | None, Query(max_length=200)] = None,
         pick_due: Annotated[str | None, Query(max_length=200)] = None,
+        new: Annotated[list[int] | None, Query(max_length=500)] = None,
     ) -> book.ListDone:
         data = await the_file(request)
         if hashlib.sha256(data).hexdigest() != digest:
@@ -200,7 +201,7 @@ def install_money_http(application: FastAPI, ctx: RouteContext) -> None:
             table, how = await asyncio.to_thread(
                 _read, file, data, tab, picked(pick_name, pick_phone, pick_amount, pick_due)
             )
-            return await book.Book(desk).take_list(command_id, file, table, how)
+            return await book.Book(desk).take_list(command_id, file, table, how, new or ())
 
     @router.post("/list/{file_id}/undo", response_model=book.ListDone)
     async def money_list_undo(

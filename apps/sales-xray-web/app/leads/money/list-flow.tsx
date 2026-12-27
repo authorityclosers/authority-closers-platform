@@ -71,6 +71,7 @@ export function ListFlow({
   const [busy, setBusy] = useState(false);
   const [putting, setPutting] = useState(false);
   const [all, setAll] = useState(false);
+  const [fresh, setFresh] = useState<number[]>([]);
   const turn = useRef(0);
   const wanted = useRef<Read>(AS_IT_IS);
   const command = useRef(newCommand());
@@ -86,6 +87,7 @@ export function ListFlow({
       if (mine !== turn.current) return;
       setRead(way);
       setCheck(answer);
+      setFresh([]);
     } catch (error) {
       if (mine !== turn.current) return;
       setProblem(
@@ -121,6 +123,7 @@ export function ListFlow({
         read.picks,
         check.digest,
         command.current,
+        fresh,
       );
       notify({
         id: "money-list",
@@ -197,11 +200,18 @@ export function ListFlow({
     );
 
   const faults = check.rows.filter((row) => row.fate === "fault");
+  const maybe = check.rows.filter((row) => row.maybe_new);
   const fine = check.rows.filter(
-    (row) => row.fate !== "fault" && row.fate !== "total",
+    (row) => row.fate !== "fault" && row.fate !== "total" && !row.maybe_new,
   );
   const changed = check.counts.changed ?? 0;
-  const changes = (check.counts.new ?? 0) + changed;
+  const said = maybe.filter((row) => fresh.includes(row.row));
+  const changes = (check.counts.new ?? 0) + said.length + changed;
+  const adds = said.reduce((sum, row) => sum + (row.amount ?? 0), check.adds);
+  const who = (row: ListRow) => row.phone ?? row.name.trim().toLowerCase();
+  const here = new Set(check.rows.filter((row) => row.fate === "new").map(who));
+  const count =
+    check.people + new Set(said.map(who).filter((one) => !here.has(one))).size;
   const nothing =
     check.counts.same || check.counts.paid
       ? "This list is here already."
@@ -213,10 +223,10 @@ export function ListFlow({
     <div className={styles.flow} aria-busy={busy || undefined}>
       {field}
       <div className={styles.sum}>
-        <b>{check.people ? bigRupees(check.adds) : "Nothing new"}</b>
+        <b>{count ? bigRupees(adds) : "Nothing new"}</b>
         <p>
           {[
-            check.people ? `from ${people(check.people)}` : null,
+            count ? `from ${people(count)}` : null,
             // Kept on one line of its own.
             changed
               ? `${amounts(changed)} changed`.replaceAll(" ", "\u00a0")
@@ -302,6 +312,46 @@ export function ListFlow({
           </ul>
         </section>
       ) : null}
+      {maybe.length ? (
+        <section className={styles.maybe} aria-label="Maybe new">
+          <h3>
+            {maybe.length === 1
+              ? "1 row looks like one from before"
+              : `${maybe.length} rows look like ones from before`}
+          </h3>
+          <p>They don’t come in unless you say they are new.</p>
+          <ul>
+            {maybe.slice(0, all ? undefined : 5).map((row) => (
+              <li key={row.row}>
+                <span>
+                  <b>
+                    {row.name}, {rupees(row.amount ?? 0)}
+                  </b>
+                  <span>{row.note}</span>
+                </span>
+                <button
+                  type="button"
+                  aria-pressed={fresh.includes(row.row)}
+                  aria-label={`${row.name}, ${rupees(row.amount ?? 0)} is new`}
+                  disabled={busy}
+                  data-sx-feature="money_list_new"
+                  onClick={() => {
+                    // Another answer is another request.
+                    command.current = newCommand();
+                    setFresh((now) =>
+                      now.includes(row.row)
+                        ? now.filter((one) => one !== row.row)
+                        : [...now, row.row],
+                    );
+                  }}
+                >
+                  New
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {check.not_in_count ? (
         <section className={styles.away} aria-label="Not in this list">
           <h3>
@@ -335,8 +385,8 @@ export function ListFlow({
         >
           {putting
             ? "Putting it in"
-            : check.people
-              ? `Put in ${people(check.people)}`
+            : count
+              ? `Put in ${people(count)}`
               : `Change ${amounts(changed)}`}
         </HeroCall>
       ) : null}
@@ -348,7 +398,8 @@ export function ListFlow({
         ))}
       </ul>
       {!all &&
-      (fine.length > SHOWN || faults.length > 5 || check.not_in.length > 5) ? (
+      (fine.length > SHOWN ||
+        Math.max(faults.length, maybe.length, check.not_in.length) > 5) ? (
         <button
           type="button"
           className={shared.quiet}

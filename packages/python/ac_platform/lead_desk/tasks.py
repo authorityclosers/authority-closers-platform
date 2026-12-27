@@ -217,7 +217,7 @@ class TaskBook:
     async def _task(self, task_id: UUID, *, lock: bool = False) -> LeadTask:
         query = select(LeadTask).where(LeadTask.tenant_id == self.tenant_id, LeadTask.id == task_id)
         if lock:
-            query = query.with_for_update()
+            query = query.with_for_update().execution_options(populate_existing=True)
         task = await self.db.scalar(query)
         if task is None:
             raise DeskError(404, "This task isn't on your desk.")
@@ -523,7 +523,12 @@ class TaskBook:
         history as superseded. A task of your own keeps no history: a retried or older
         change (another revision) answers it as it is."""
         seen = await self.desk._command_seen(command.command_id)
-        task = await self._task(task_id, lock=seen is None)
+        task = await self._task(task_id)
+        if seen is None:
+            if task.lead_id is not None:
+                # The lead before its task, as where a promise and its task change together.
+                await self.desk._lead(task.lead_id, lock=True)
+            task = await self._task(task_id, lock=True)
         if task.lead_id is None:
             self._may_write_own(task)
             return _Change(task, None, command.expected_revision == task.revision)

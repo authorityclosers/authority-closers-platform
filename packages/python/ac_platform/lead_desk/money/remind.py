@@ -695,7 +695,7 @@ async def ladder_pass(
                 return sent
             async with sessions() as db:
                 try:
-                    went = await _one(db, cfg, api, tenant_id, lead_id, setup, now)
+                    went = await _one(db, cfg, api, tenant_id, lead_id, now)
                     await db.commit()
                 except (DeskError, budget.LimitReached) as error:
                     await db.rollback()
@@ -721,7 +721,6 @@ async def _one(
     api: cloud.Cloud,
     tenant_id: UUID,
     lead_id: UUID,
-    setup: rules.Settings,
     now: datetime,
 ) -> bool:
     """One customer's reminder: everything is looked at again under their lock, and what goes is
@@ -734,7 +733,12 @@ async def _one(
     if lead is None:
         return False
     today = today_of(now)
-    purse = await Book(LeadDesk(db, _system(tenant_id, None), now=now)).whole(lead, lock=True)
+    book = Book(LeadDesk(db, _system(tenant_id, None), now=now))
+    purse = await book.whole(lead, lock=True)
+    # As they are now: switched off, or another UPI, while this pass went on.
+    setup = rules.read((await book.desk.settings())[1])
+    if not setup.ladder or lead.archived_at is not None or is_test(lead):
+        return False
     found = step_now(purse, setup, today)
     reminded, promised = purse.reminded_at(), purse.promised()
     if (

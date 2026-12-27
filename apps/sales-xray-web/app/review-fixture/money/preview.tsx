@@ -89,7 +89,12 @@ function world(show: string) {
       all.set(id(n), person(one, n)),
     );
   const came: MoneyPageData["came"] = [];
-  const pay = (at: PersonMoney, amount: number, how: string) => {
+  const pay = (
+    at: PersonMoney,
+    amount: number,
+    how: string,
+    command: string = crypto.randomUUID(),
+  ) => {
     let rest = amount;
     for (const due of at.dues) {
       const part = Math.min(rest, due.left);
@@ -98,7 +103,7 @@ function world(show: string) {
     }
     at.person.left -= amount;
     const one = {
-      pay_id: crypto.randomUUID(),
+      pay_id: command.replaceAll("-", ""),
       amount,
       how,
       by: SELLERS[0][1] as string,
@@ -306,7 +311,7 @@ function install() {
     }
     if (act === "reminded") one.person.reminded_at = new Date().toISOString();
     if (act === "paid" && !at.endsWith("/undo"))
-      here.pay(one, body.amount ?? one.person.left, body.how);
+      here.pay(one, body.amount ?? one.person.left, body.how, body.command_id);
     if (at.endsWith("/undo")) {
       const pay = one.pays.find(({ undone_at }) => !undone_at);
       if (pay) {

@@ -23,6 +23,12 @@ vi.mock("qrcode.react", () => ({
   QRCodeCanvas: ({ value }: { value: string }) => <i data-qr={value} />,
 }));
 
+const notify = vi.hoisted(() => vi.fn());
+vi.mock("../../notice-center", async (original) => ({
+  ...(await original<typeof import("../../notice-center")>()),
+  notify,
+}));
+
 import { takeHandedLead } from "../lead-handoff";
 import type { MoneyPageData, PersonRow } from "./money-client";
 import { firstToRemind, MoneyView } from "./money-page";
@@ -502,7 +508,11 @@ it("marks a part paid, and never more than is left", async () => {
   await type("2,000");
   expect(document.body.textContent).toContain("₹3,000 stays to be paid");
   await act(async () => save().form!.requestSubmit());
-  expect(sent[0].body).toMatchObject({ amount: 2000, how: "upi" });
+  expect(sent[0].body).toMatchObject({
+    amount: 2000,
+    how: "upi",
+    seen_left: 5000,
+  });
 });
 
 it("starts a company with nothing on its list", async () => {
@@ -564,6 +574,70 @@ it("does the same payment once when the answer was lost, and again after a no", 
   expect(marks[1]).toBe(marks[0]);
   expect(marks[2]).toBe(marks[0]);
   expect(marks[3]).not.toBe(marks[0]);
+});
+
+it("reads the customer again after a teammate's payment, and an old answer never comes over a new one", async () => {
+  const one = row(1);
+  const at = `/${one.lead_id}`;
+  const pay = (pay_id: string, amount: number) => ({
+    ...{ pay_id, amount, how: "upi", by: null, at: new Date().toISOString() },
+    ...{ undone_by: null, undone_at: null },
+  });
+  let mark = "";
+  const reads: ((left: number) => void)[] = [];
+  const undone: string[] = [];
+  let refused = false;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init: RequestInit = {}) => {
+      const path = String(url).replace("/v1/lead-desk/money", "");
+      const say = (body: unknown, status = 200) =>
+        new Response(JSON.stringify(body), { status });
+      if (path === "") return say(page([one]));
+      if (path === "/settings") return say(SETUP);
+      if (path === at)
+        return new Promise<Response>((answer) =>
+          reads.push((left) => answer(say(person({ ...one, left })))),
+        );
+      if (path.endsWith("/undo")) {
+        undone.push(path);
+        return say(person(one));
+      }
+      if (!refused) {
+        refused = true;
+        return say({ detail: "Somebody changed this meanwhile." }, 409);
+      }
+      mark = JSON.parse(String(init.body)).command_id.replaceAll("-", "");
+      return say({
+        ...person({ ...one, left: 0 }),
+        pays: [pay("a teammate's", 1), pay(mark, 1000)],
+      });
+    }),
+  );
+  await show();
+  await press("money_first_open");
+  await act(async () => reads[0](5000));
+  await press("money_person_paid");
+  const save = () =>
+    act(async () =>
+      document
+        .querySelector<HTMLButtonElement>(
+          '[data-sx-feature="money_paid_save"]',
+        )!
+        .form!.requestSubmit(),
+    );
+  await save();
+  expect(reads).toHaveLength(2); // asked again
+  await save();
+  const last = notify.mock.lastCall![0];
+  await act(async () => last.action.run());
+  expect(undone).toEqual([`${at}/paid/${mark}/undo`]);
+  await press("money_first_open");
+  expect(reads).toHaveLength(3);
+  await act(async () => reads[1](4321)); // late: from before the payment
+  expect(document.body.textContent).not.toContain("₹4,321");
+  await act(async () => reads[2](1000));
+  expect(document.body.textContent).toContain("₹1,000");
 });
 
 it("puts a UPI address on top of another change of the settings, and takes it off", async () => {

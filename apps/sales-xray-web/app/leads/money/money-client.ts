@@ -103,6 +103,8 @@ export type ListRow = {
   note: string | null;
   before: number | null;
   already: number | null;
+  /** Only its amount says it is here already: a person can say it is new. */
+  maybe_new?: boolean;
 };
 export type Column = "name" | "phone" | "amount" | "due" | "ref" | "what";
 export type ListCheck = {
@@ -257,7 +259,13 @@ export const takeOff = (
   });
 export const markPaid = (
   lead: string,
-  pay: { command_id: string; amount: number | null; how: How },
+  pay: {
+    command_id: string;
+    amount: number | null;
+    how: How;
+    /** What was left as it was read: a payment by someone else meanwhile is said. */
+    seen_left: number;
+  },
 ) => send<PersonMoney>("POST", `${at(lead)}/paid`, pay);
 export const undoPaid = (lead: string, pay: string, command_id: string) =>
   send<PersonMoney>(
@@ -356,10 +364,13 @@ export function takeList(
   picks: Picks,
   digest: string,
   command_id: string,
+  /** Rows a person said are new (`maybe_new`). */
+  fresh: number[] = [],
 ) {
   const query = listQuery(file, tab, picks);
   query.set("digest", digest);
   query.set("command_id", command_id);
+  for (const row of fresh) query.append("new", String(row));
   return call<ListDone>(`/list?${query}`, {
     method: "POST",
     headers: bytes,

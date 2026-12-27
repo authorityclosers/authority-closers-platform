@@ -134,6 +134,42 @@ it("names who an earlier list had and this one hasn't", async () => {
   expect(part.textContent).toContain("Fictional Gone₹450.50");
 });
 
+it("asks what may be new, and puts in only what a person says is", async () => {
+  const maybe = (n: number) =>
+    row(n, {
+      name: "Fictional Asha",
+      fate: "paid",
+      amount: 500,
+      note: "Same amount as one paid on 3 Dec. New?",
+      maybe_new: true,
+    });
+  const answer = check({
+    rows: [maybe(2), maybe(3)],
+    counts: { paid: 2 },
+  });
+  await choose(answer);
+  const part = host.querySelector('[aria-label="Maybe new"]')!;
+  expect(part.textContent).toContain("paid on 3 Dec. New?");
+  expect(put()).toBeNull(); // here already, until someone says it is not
+  const ticks = part.querySelectorAll("button");
+  for (const at of [0, 1, 1]) await act(async () => ticks[at].click());
+  expect(ticks[0].getAttribute("aria-pressed")).toBe("true");
+  expect(put()!.textContent).toBe("Put in 1 customer");
+  expect(host.textContent).toContain("₹500from 1 customer");
+  const sent: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      sent.push(String(url));
+      return new Response("{}", { status: 503 });
+    }),
+  );
+  await act(async () => put()!.click());
+  expect(new URLSearchParams(sent[0].split("?")[1]).getAll("new")).toEqual([
+    "2",
+  ]);
+});
+
 it("puts in only what is on screen after another column couldn't be read", async () => {
   await choose(
     check({
