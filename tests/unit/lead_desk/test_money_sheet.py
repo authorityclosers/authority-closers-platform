@@ -191,6 +191,43 @@ def test_a_whole_bill_picked_by_hand_still_has_what_came_in_taken_off() -> None:
         ("Name,Bill Amount,Received By\nAsha,10000,Bala\n", {}, 10000),
         ("Name,Total Fees,Paid\nAsha,10000,4000\n", {"amount": "Total Fees"}, 6000),
         ("Name,Bill Amount,Received,Rest\nAsha,10000,4000,6000\n", {"amount": "Rest"}, 6000),
+        # What they chose as left to pay is what is left.
+        (
+            "Name,Left to pay,Received Amount\nAsha,6000,4000\n",
+            {"amount": "Left to pay"},
+            6000,
+        ),
+        (
+            "Name,Balance (in Lakhs),Received\nAsha,1.5,4000\n",
+            {"amount": "Balance (in Lakhs)"},
+            150000,
+        ),
+        ("नाव,शिल्लक रक्कम,जमा\nआशा,6000,4000\n", {"amount": "शिल्लक रक्कम"}, 6000),
+        # A word or a day beside the amount that came in, in either order.
+        ("Name,Bill Amount,Paid,Received Amount\nAsha,10000,Yes,4000\n", {}, 6000),
+        ("Name,Bill Amount,Received Amount,Paid\nAsha,10000,4000,Yes\n", {}, 6000),
+        ("Name,Bill Amount,Paid,Received Amount\nAsha,10000,12/11/2026,4000\n", {}, 6000),
+        ("Name,Bill Amount,Paid,Received Amount\nAsha,10000,46020,4000\n", {}, 6000),
+        (
+            "Name,Bill Amount,Paid,Received Amount\nAsha,10000,Yes,\nRavi,10,,4\n",
+            {},
+            "Received not read: Yes",
+        ),
+        (
+            "Name,Bill Amount,Received Amount,Paid\nAsha,10000,,Yes\nRavi,10,4,\n",
+            {},
+            "Received not read: Yes",
+        ),
+        (
+            "Name,Bill Amount,Advance,Received Amount\nAsha,10000,1000+500,4000\n",
+            {},
+            "Received in 2 columns: 1000+500 and 4000",
+        ),
+        (
+            "Name,Bill Amount,Paid,Received Amount\nAsha,10000,Paid,4000\n",
+            {},
+            "Received in 2 columns: Paid and 4000",
+        ),
         # A day under "Paid" says when.
         ("Name,Bill Amount,Paid\nAsha,100000,46020\n", {}, "Received not read: 46020"),
         ("Name,Bill Amount,Received Amount\nAsha,100000,46020\n", {}, 53980),
@@ -205,6 +242,14 @@ def test_a_whole_bill_picked_by_hand_still_has_what_came_in_taken_off() -> None:
         # Dr or Cr in a column of its own.
         ("Name,Balance,Dr/Cr\nAsha,5000,Dr\n", {}, 5000),
         ("Name,Balance,Dr/Cr\nAsha,5000,Cr\n", {}, None),
+        (
+            "Name,Dr/Cr,Balance,Received Amount,Receipt Dr/Cr\nAsha,Dr,5000,2000,Cr\n",
+            {},
+            5000,
+        ),
+        ("Name,Dr/Cr,Balance,Side,Received Amount\nAsha,Dr,5000,Cr,2000\n", {}, 5000),
+        ("Name,Balance,Dr/Cr,Received Amount,Side\nAsha,5000,Cr,2000,Dr\n", {}, None),
+        ("Name,Received,Side,Phone,Balance,Dr/Cr\nAsha,1,Cr,9811100011,5000,Dr\n", {}, 5000),
         # "Due" with money in it.
         ("Name,Bill Amount,Due\nAsha,60000,45000\n", {}, 45000),
         ("Name,Amount,GST,Total\nAsha,10000,1800,11800\n", {}, 11800),
@@ -226,7 +271,7 @@ def test_a_whole_bill_picked_by_hand_still_has_what_came_in_taken_off() -> None:
 def test_a_list_never_asks_for_more_than_it_says(
     text: str, chosen: dict[str, str], said: int | str | None
 ) -> None:
-    [one] = lines(text, chosen)
+    one = lines(text, chosen)[0]
     if isinstance(said, str):
         assert one.fault == said
     else:
@@ -346,3 +391,197 @@ def test_a_row_is_named_as_excel_numbers_it() -> None:
 def test_signs_nobody_sees_are_left_out() -> None:
     [one] = lines("Name,Pending,For\nAs\x00ha\x07,500,Se\x00cond\n")
     assert (one.name, one.what) == ("Asha", "Second")
+
+
+def asked(text: str, chosen: dict[str, str] | None = None) -> list[int | float | str]:
+    """What each row asks for; "fault" where it says why not, "skip" where there is nothing."""
+    found = lines(text, chosen)
+    return ["fault" if one.fault else "skip" if one.skip else left(one) for one in found]
+
+
+@pytest.mark.parametrize(
+    "heading",
+    [
+        "Net Balance",
+        "Total Balance",
+        "Balance to Pay",
+        "O/s Amount",
+        "Rest Amount",
+        "Fees Pending",
+        "Net Due",
+        "Payment Due",
+        "Overdue Amount",
+        "To be received",
+        "Not Received",
+        "Balance as on 26/12/2026",
+        "You'll Get",
+        "शिल्लक",
+        "शेष राशि",
+        "बाकी (₹)",
+    ],
+)
+def test_what_is_left_is_asked_and_not_the_bill_beside_it(heading: str) -> None:
+    assert asked(f"Name,Bill Amount,{heading}\nAsha,10000,6000\nBala,8000,-\n") == [6000, "skip"]
+    assert asked(f"Name,Mobile,{heading}\nAsha,9811100011,6000\n") == [6000]
+
+
+@pytest.mark.parametrize(
+    "heading",
+    [
+        "Payment",
+        "Payment 1",
+        "2nd Installment",
+        "Rec'd",
+        "Receipt Amount",
+        "Received till date",
+        "Received on account",
+        "Paid by UPI",
+        "Cash",
+        "Collection",
+        "Settled Amount",
+        "Balance Received",
+        "वसूल",
+        "भुगतान",
+    ],
+)
+def test_what_came_in_is_known_by_more_headings(heading: str) -> None:
+    text = f"Name,Bill Amount,{heading}\nAsha,10000,4000\nBala,8000,\n"
+    assert asked(text) == [6000, 8000]
+
+
+@pytest.mark.parametrize(
+    ("text", "chosen", "want"),
+    [
+        # Two columns of what is left, or one of before.
+        ("Name,Total Outstanding,Advance,Net Outstanding\nAsha,10000,2000,8000\n", {}, [8000]),
+        ("Name,Payable Balance,Receivable Balance\nAsha,0,6000\n", {}, [6000]),
+        ("Name,Pending,Balance\nAsha,2 bills,6000\n", {}, [6000]),
+        ("Name,Old Balance,Received\nAsha,6000,4000\n", {"amount": "Old Balance"}, [2000]),
+        ("Name,Due 0-30,Due 31-60\nAsha,100,200\n", {}, ["fault"]),
+        ("Name,Due In,Amount\nAsha,5,6000\n", {}, [6000]),
+        ("Name,Rest\nAsha,6000\n", {}, ["fault"]),
+        # Two columns with one heading: the second can be what came in.
+        (
+            "Name,Amount,Received Date,Amount\nAsha,10000,12/11/2026,4000\nBala,500,,\n",
+            {},
+            ["fault", 500],
+        ),
+        # A day or a way it was paid, and no amount.
+        ("Name,Bill Amount,Paid On\nAsha,10000,12/11/2026\nBala,500,\n", {}, ["fault", 500]),
+        ("Name,Bill Amount,Received Date\nAsha,10000,46020\nBala,500,\n", {}, ["fault", 500]),
+        (
+            "Name,Bill Amount,Received Date,Received\nAsha,10000,12/11/2026,4000\n",
+            {},
+            [6000],
+        ),
+        (
+            "Name,Bill Amount,Due Date,Payment Date\nAsha,10000,1/11/2026,12/11/2026\n",
+            {},
+            ["fault"],
+        ),
+        ("Name,Bill Amount,Paid By\nAsha,10000,UPI\nBala,500,Ravi\n", {}, ["fault", 500]),
+        ("Name,Bill Amount,Payment\nAsha,10000,Done\nBala,500,Pending\n", {}, ["fault", 500]),
+        ("Name,Bill Amount,Paid\nAsha,100000,46020\nBala,500,Yes\n", {}, ["fault", "fault"]),
+        ("Name,Bill Amount,Paid\nAsha,10000,TRUE\nBala,500,FALSE\n", {}, ["fault", 500]),
+        ("Name,Bill Amount,Credit Terms\nAsha,10000,30 days\n", {}, [10000]),
+        # What fell due, and that it was paid.
+        ("Name,Due Amount,Status\nAsha,5000,Paid\nBala,500,Pending\n", {}, ["skip", 500]),
+        ("Name,Balance,Status\nAsha,5000,Paid\nBala,500,Partial\n", {}, ["fault", 500]),
+        ("Name,Due Amount,Paid\nAsha,5000,2000\nBala,500,\n", {}, ["fault", 500]),
+        ("Name,Pending,Paid\nAsha,5000,Yes\nBala,500,No\n", {}, ["fault", 500]),
+        ("Name,Pending,Received\nAsha,5000,5000\nBala,500,100\n", {}, ["fault", 500]),
+        ("Name,Bill Amount,Received,Balance\nAsha,10000,5000,5000\n", {}, [5000]),
+        ("Name,Balance\nAsha,Paid\nBala,-\nCharu,Nil\n", {}, ["skip"] * 3),
+        # The status and the remarks.
+        ("Name,Amount,Remarks\nAsha,10000,Paid\nBala,500,call later\n", {}, ["skip", 500]),
+        ("Name,Amount,Remarks\nAsha,10000,Paid 4000 cash\n", {}, ["fault"]),
+        ("Name,Amount,Remarks\nAsha,10000,will be paid on Friday\n", {}, [10000]),
+        ("Name,Balance,Remarks\nAsha,6000,Paid 4000 cash\n", {}, [6000]),
+        ("Name,Amount,Fee Status\nAsha,10000,Payment done\nBala,500,Due\n", {}, ["fault", 500]),
+        ("Name,Amount,Status\nAsha,10000,Not paid\nBala,500,Cancelled\n", {}, [10000, "fault"]),
+        ("Name,Balance,Status\nAsha,6000,Partially Paid\n", {}, [6000]),
+        # What comes off a bill.
+        ("Name,Bill Amount,TDS,Received\nAsha,10000,1000,4000\n", {}, [5000]),
+        ("Name,Credit Note,Bill Amount\nAsha,1000,10000\n", {}, [9000]),
+        ("Name,Amount,Discount,Net Payable\nAsha,10000,1000,9000\n", {}, [9000]),
+        ("Name,Amount,Discount,Total,Paid\nAsha,10000,1000,9000,4000\n", {}, [5000]),
+        ("Name,Amount,Discount\nAsha,10000,10%\n", {}, ["fault"]),
+        ("Name,Amount,Discount %,Discount\nAsha,10000,10,1000\n", {}, [9000]),
+        ("Name,Balance,Discount\nAsha,9000,1000\n", {}, [9000]),
+        # Dr and Cr.
+        ("Name,Balance\nAsha,Dr 5000\nBala,Cr 45.00\nCharu,700 (Cr)\n", {}, [5000, "skip", "skip"]),
+        ("Name,Balance\nAsha,900.00 Cr\nBala,45.00 Cr\n", {}, ["skip", "skip"]),
+        ("Name,Balance\nAsha,12500\nBala,45.00 Cr\n", {}, [12500, "fault"]),
+        ("Name,Balance\nAsha,50 L\nBala,1.5 Cr\n", {}, [5000000, 15000000]),
+        ("Name,Balance,Type\nAsha,5000,Receivable\nBala,500,Payable\n", {}, [5000, "skip"]),
+        # How amounts and their headings are written.
+        ("Name,Balance\nAsha,रु. 5000\nBala,500 रुपये\n", {}, [5000, 500]),
+        ("Name,Balance (₹ Lakhs)\nAsha,1.5\n", {}, [150000]),
+        ("Name,Amount (in '000)\nAsha,15\n", {}, [15000]),
+        ("Name,Amount (₹ in Cr)\nAsha,1.5\n", {}, [15000000]),
+        ("Name,Amount in ₹\nAsha,1.5\n", {}, [1.5]),
+        (
+            "Fictional Traders,,\n1-Apr-2026 to 26-Dec-2026,,\nName,Annual,Paid\nAsha,10000,4000\n",
+            {"amount": "Annual"},
+            [6000],
+        ),
+    ],
+)
+def test_no_row_asks_for_money_already_paid(
+    text: str, chosen: dict[str, str], want: list[int | float | str]
+) -> None:
+    assert asked(text, chosen) == want
+
+
+def test_what_first_stands_far_down_a_list_is_seen() -> None:
+    many = "".join(f"Asha {n},100,,\n" for n in range(210))
+    text = f"Name,Bill Amount,Received,Status\n{many}Bala,10000,4000,\nCharu,500,,Paid\n"
+    assert asked(text)[-2:] == [6000, "skip"]
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Total Debtors",
+        "Total (3 parties)",
+        "Total - Pune",
+        "Pune Total",
+        "Group Total:",
+        "Sundry Debtors",
+        "Carried Forward",
+        "C/F",
+        "कुल योग",
+        "एकूण येणे",
+    ],
+)
+def test_a_total_is_no_customer(name: str) -> None:
+    text = f"Party,Phone,Balance\nTotal Solutions,,500\nकुलकर्णी,,700\n{name},,1200\n"
+    assert [(one.skip, left(one)) for one in lines(text)] == [
+        (None, 500),
+        (None, 700),
+        ("total", 0),
+    ]
+
+
+def test_a_credit_in_its_own_row_comes_off_the_same_customers_bills() -> None:
+    found = lines(
+        "Party,Phone,Ref. No.,Pending Amount\n"
+        "M/s. Joshi Dairy,,INV-1,5000 Dr\n"
+        "Joshi Dairy,,INV-2,3000 Dr\n"
+        "Joshi Dairy,,CN-1,6000 Cr\n"
+        "Kiran,9811100011,INV-3,700 Dr\n"
+        "Kiran,9811100012,INV-4,200 Cr\n"
+    )
+    assert [(left(one), one.skip) for one in found] == [
+        (0, "nothing"),
+        (2000, None),
+        (0, "nothing"),
+        (700, None),
+        (0, "nothing"),
+    ]
+    assert found[1].notes == ["₹1,000 Cr of row 4 taken off"]
+
+
+def test_what_was_taken_off_a_bill_is_said_on_its_row() -> None:
+    [one] = lines("Name,Bill Amount,TDS\nAsha,10000,1000\n")
+    assert one.notes == ["TDS taken off: ₹1,000"]
