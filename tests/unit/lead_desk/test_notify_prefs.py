@@ -5,7 +5,10 @@ or an hour early."""
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timedelta
+from types import SimpleNamespace
+from typing import Any, cast
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
@@ -38,6 +41,35 @@ def test_quiet_hours_follow_working_hours_but_not_a_follow_up() -> None:
     assert notify_prefs.allows(config, person, "follow_up_due", MONDAY_NIGHT)
     loud = {"work_hours": HOURS, "notify": {str(person): {"quiet": False}}}
     assert notify_prefs.allows(loud, person, "new_enquiry", MONDAY_NIGHT)
+
+
+def test_the_computer_app_hears_what_the_phone_hears_now() -> None:
+    person = uuid4()
+
+    def now(at: datetime, days_off: tuple[str, ...] = (), **mine: bool) -> bool:
+        async def settings() -> tuple[int, dict[str, Any]]:
+            hours = {**HOURS, "days_off": list(days_off)}
+            return 1, {"work_hours": hours, "notify": {str(person): mine}}
+
+        async def none(*_: Any) -> int:
+            return 0
+
+        desk = SimpleNamespace(
+            settings=settings,
+            now=at,
+            tenant_id=uuid4(),
+            db=SimpleNamespace(scalar=none),
+            viewer=SimpleNamespace(person_id=person, can_manage=False),
+        )
+        return asyncio.run(notify_prefs.view(cast(Any, desk))).chats_now
+
+    assert now(MONDAY_NOON, quiet=True)
+    assert not now(MONDAY_NIGHT, quiet=True)
+    assert now(MONDAY_NIGHT, quiet=False)
+    # A day off on a working weekday is quiet too, only for who asked for quiet.
+    assert not now(MONDAY_NOON, ("2026-11-02",), quiet=True)
+    assert now(MONDAY_NOON, ("2026-11-02",), quiet=False)
+    assert not now(MONDAY_NOON, quiet=False, chats=False)
 
 
 def test_a_person_turns_a_type_off_and_hears_follow_ups_early() -> None:

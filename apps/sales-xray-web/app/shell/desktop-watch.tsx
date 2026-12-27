@@ -18,12 +18,7 @@ import { THEME_CHANGE_EVENT, readThemePreference } from "../lightbox/theme";
 import { readNotify, type NotifyPrefs } from "../settings/notifications-client";
 import { onWorkspaceChange, workspaceGeneration } from "../workspace-change";
 import { DESKTOP_EVENT, desktopApp, type DesktopWord } from "./desktop-app";
-import {
-  insideHours,
-  nothingTold,
-  noticesOf,
-  panelState,
-} from "./desktop-news";
+import { nothingTold, noticesOf, panelState } from "./desktop-news";
 
 export const CHATS_EVERY_MS = 30_000;
 export const DAY_EVERY_MS = 3 * 60_000;
@@ -145,14 +140,10 @@ export function DesktopWatch({
 
   useEffect(() => {
     if (!live || !list || !personId || !choices) return;
-    const may =
-      choices.chats !== false &&
-      // Outside the hours it is quiet only for who asked for that (notify_prefs.allows).
-      (!choices.quiet || insideHours(choices.working_hours, new Date()));
     for (const notice of noticesOf(list.threads, told.current, {
       personId,
       manager: choices.manager,
-      may,
+      may: choices.chats_now === true,
     }))
       void desktopApp()
         ?.notice(notice)

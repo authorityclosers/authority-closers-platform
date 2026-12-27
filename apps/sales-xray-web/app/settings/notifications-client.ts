@@ -22,6 +22,8 @@ export type NotifyPrefs = {
   quiet: boolean;
   /** "10:30–7:00, Mon–Sat", or null when the team has none. */
   working_hours: string | null;
+  /** Whether a chat may ring this minute: the choice, the hours, the days off. */
+  chats_now?: boolean;
   /** Owners and admins also choose team alerts and the day's summary. */
   manager: boolean;
   phones: number;

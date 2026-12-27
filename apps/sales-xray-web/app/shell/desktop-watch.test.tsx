@@ -41,7 +41,7 @@ const answers = (url: string): unknown => {
   if (url.includes("/my-day"))
     return { person_id: "me", do_now: [], today: {}, progress: [] };
   if (url.includes("/notifications"))
-    return { chats: true, manager: false, working_hours: null, ...choices };
+    return { chats: true, chats_now: true, manager: false, ...choices };
   return { url: "https://accounts.google.com/o/oauth2/v2/auth?x=1" };
 };
 const says = (detail: unknown) =>
@@ -113,12 +113,10 @@ it("tells the app who waits, and a new chat once, also while put away", async ()
 });
 
 it.each([
-  { quiet: false, told: 1 },
-  { quiet: true, told: 0 },
-])("on a day off, quiet $quiet tells $told", async ({ quiet, told }) => {
-  vi.setSystemTime(new Date("2026-12-27T06:00:00Z"));
-  choices = { quiet, working_hours: "9:00 am–12:30 pm, Tue, Sat" };
-  threads = [row("1")];
+  { chats_now: true, told: 1 },
+  { chats_now: false, told: 0 },
+])("rings as the server says: $chats_now", async ({ chats_now, told }) => {
+  choices = { chats_now };
   await show(true, true);
   await settle(CHATS_EVERY_MS);
   threads = [row("1"), row("2")];

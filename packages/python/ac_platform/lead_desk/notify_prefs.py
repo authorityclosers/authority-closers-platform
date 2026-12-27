@@ -129,6 +129,8 @@ class NotifyView(Model):
     quiet: bool
     # The team's working hours in words ("10:30–7:00, Mon–Sat"), or None when none are set.
     working_hours: str | None
+    # Whether a chat may ring for them this minute (``allows``): the computer app asks here.
+    chats_now: bool
     # Owners and admins also choose team alerts and the day's summary.
     manager: bool
     phones: int
@@ -189,6 +191,7 @@ async def view(desk: LeadDesk) -> NotifyView:
         due_lead_minutes=prefs.due_lead_minutes,
         quiet=prefs.quiet,
         working_hours=hours_words(config),
+        chats_now=allows(config, desk.viewer.person_id, "chats", desk.now),
         manager=desk.viewer.can_manage,
         phones=int(phones or 0),
     )

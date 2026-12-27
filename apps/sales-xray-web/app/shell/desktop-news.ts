@@ -93,35 +93,6 @@ export const panelState = (
 
 /* ---------- Which chats ring ---------- */
 
-const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const HOURS = /^(\d{1,2}):(\d\d) (am|pm)–(\d{1,2}):(\d\d) (am|pm), (.+)$/;
-const minutes = (hour: string, minute: string, half: string) =>
-  ((Number(hour) % 12) + (half === "pm" ? 12 : 0)) * 60 + Number(minute);
-
-/**
- * Inside the team's hours, which the server says in India time as
- * "10:30 am–7:00 pm, Mon–Sat". No hours: always. Words this page can't read:
- * no, for a notice at night is worse than none.
- */
-export function insideHours(words: string | null, now: Date): boolean {
-  if (!words) return true;
-  const said = HOURS.exec(words);
-  if (!said) return false;
-  const india = new Date(now.getTime() + 330 * 60_000);
-  const at = india.getUTCHours() * 60 + india.getUTCMinutes();
-  const today = (india.getUTCDay() + 6) % 7;
-  const [first, last] = said[7].split("–").map((name) => DAYS.indexOf(name));
-  const works =
-    last === undefined
-      ? said[7].split(", ").includes(DAYS[today])
-      : first >= 0 && today >= first && today <= last;
-  return (
-    works &&
-    at >= minutes(said[1], said[2], said[3]) &&
-    at < minutes(said[4], said[5], said[6])
-  );
-}
-
 export const TELL_WITHIN_MS = 10 * 60_000;
 export const TELL_AGAIN_MS = 60_000;
 /** More than this at once are one notice. */

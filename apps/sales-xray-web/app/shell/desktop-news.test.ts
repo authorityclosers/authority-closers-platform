@@ -4,7 +4,6 @@ import type { ChatThread } from "../chats/chats-client";
 import type { MyDay } from "../dashboard/my-day-client";
 import {
   dueWords,
-  insideHours,
   nextFollowUp,
   nothingTold,
   noticesOf,
@@ -121,18 +120,6 @@ it("says when it is due as Home does", () => {
   expect(dueWords(at(24), now)).toBe("Was due 24 Dec");
   // The app cuts at 24 letters (core/src/page.rs).
   expect(dueWords(at(26, 11), now).length).toBeLessThanOrEqual(24);
-});
-
-it("rings only in the team's hours, in India time", () => {
-  const hours = "10:30 am–7:00 pm, Mon–Sat";
-  expect(insideHours(null, NOW)).toBe(true);
-  expect(insideHours(hours, NOW)).toBe(true);
-  expect(insideHours(hours, new Date("2026-12-26T04:59:00Z"))).toBe(false);
-  expect(insideHours(hours, new Date("2026-12-26T13:30:00Z"))).toBe(false);
-  expect(insideHours(hours, new Date("2026-12-27T06:00:00Z"))).toBe(false);
-  expect(insideHours("9:00 am–12:30 pm, Tue, Sat", NOW)).toBe(true);
-  expect(insideHours("9:00 am–12:30 pm, Tue, Fri", NOW)).toBe(false);
-  expect(insideHours("in the morning", NOW)).toBe(false);
 });
 
 const me = { personId: "me", manager: false, may: true };
