@@ -441,6 +441,71 @@ def test_a_new_entry_is_the_leads_whose_number_or_sale_it_names(
     run(exercise())
 
 
+def test_a_changed_row_is_the_leads_whose_number_it_has(
+    postgres_harness: Any,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            install(here)
+            total = 0.0
+            older: list[str] = []
+
+            async def left(lead: str) -> float:
+                amount: float = (await ask(here, "GET", f"/{lead}"))["person"]["left"]
+                return amount
+
+            async def fates(data: bytes) -> list[str]:
+                return [row["fate"] for row in (await check(here, data))["rows"]]
+
+            # The same bill number, or the same day, on both of two merged leads.
+            for number, head, bill in (
+                (71, HEAD, "INV-1"),
+                (72, b"Party,Mobile,Due date,Pending\n", days(5)),
+            ):
+                one, two = await pair(here, number)
+                mine, theirs = f"98112{number:05d}", f"98113{number:05d}"
+
+                def rows(
+                    *lines: tuple[str, str, int], head: bytes = head, bill: str = bill
+                ) -> bytes:
+                    return (
+                        head
+                        + "".join(
+                            f"{name},{phone},{bill},{sum_}\n" for name, phone, sum_ in lines
+                        ).encode()
+                    )
+
+                await put_in(here, rows(("Fictional Asha", mine, 1000)))
+                await put_in(here, rows(("Fictional Ravi", theirs, 500)))
+                done = await join(here, one, two)
+                same = rows(("Fictional Asha", mine, 1000), ("Fictional Ravi", theirs, 500))
+                assert await fates(same) == ["same", "same"]
+                assert await fates(same.replace(b"Asha", b"Asha K")) == ["same", "same"]
+                # Theirs changed, to a new amount and to the very amount of the other.
+                for amount in (800, 1000):
+                    changed = rows(("Fictional Ravi", theirs, amount))
+                    assert await fates(changed) == ["changed"]
+                    await put_in(here, changed)
+                    await agree(here, [*older, one], total + 1000 + amount)
+                    assert await fates(changed) == ["same"]
+                # A name both of them are known by says neither.
+                for lead in (one, two):
+                    await put(here, lead, name="Fictional Twin")
+                unsure = await check(here, rows(("Fictional Twin", "", 70)))
+                assert [row["fate"] for row in unsure["rows"]] == ["fault"]
+                assert "merged" in unsure["rows"][0]["note"]
+                await put_in(here, rows(("Fictional Twin", mine, 900)))
+                await agree(here, [*older, one], total + 1900)
+                await part(here, done)
+                assert (await left(one), await left(two)) == (900, 1000)
+                older, total = [*older, one, two], total + 1900
+                for lead in (one, two):
+                    await put(here, lead, name=f"Fictional Settled {number} {lead[:4]}")
+
+    run(exercise())
+
+
 def test_all_paid_while_the_two_part_is_only_the_leads_own(
     postgres_harness: Any,  # noqa: F811
     tmp_path: Path,

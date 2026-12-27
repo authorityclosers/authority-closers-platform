@@ -1246,12 +1246,12 @@ class Book:
                 if len(same) == 1 and len(numbers) < 2:
                     purse = same[0]
                 elif same or (one.phone is None and numbers):
-                    purse = self._meant(one, same, used)
+                    purse = self._meant(one, same, used, came)
                     if purse is None:
                         fault = "More than one customer can be meant. Add the number of each first"
             if fault and not one.fault and not one.skip:
                 one.fault = fault
-            rows.append(self._judge(one, purse, used, in_file))
+            rows.append(self._judge(one, purse, used, in_file, came))
         return rows, list(purses.values()), came
 
     async def _customers(
@@ -1287,10 +1287,13 @@ class Book:
             for lead, _ in purse.homes
         )
 
-    def _meant(self, one: sheet.Line, same: Sequence[Purse], used: set[str]) -> Purse | None:
+    def _meant(
+        self, one: sheet.Line, same: Sequence[Purse], used: set[str], came: Mapping[str, UUID]
+    ) -> Purse | None:
         """Of the customers with a row's name, the only one who has its entry; None: nobody
         can tell."""
-        fits = [(p, due) for p in same if (due := self._known(one, p, _mark(one), used))]
+        found = [(p, *self._known(one, p, _mark(one), used, came)) for p in same]
+        fits = [(p, due) for p, due, _ in found if due is not None]
         exact = [p for p, due in fits if self._says(one, p, due)]
         if len(exact) == 1:
             return exact[0]
@@ -1308,6 +1311,7 @@ class Book:
         purse: Purse | None,
         used: set[str],
         in_file: dict[tuple[str, Any], list[int]],
+        came: Mapping[str, UUID],
     ) -> tuple[sheet.Line, ListRow, Purse | None, dict[str, Any] | None]:
         fate: Fate = "new"
         note = one.fault or "; ".join(one.notes) or None
@@ -1328,7 +1332,10 @@ class Book:
                 note = "; ".join(filter(None, (note, f"Also on row {earlier[0]}")))
             earlier.append(one.row)
             if fate == "new" and purse is not None:
-                match = self._known(one, purse, mark, used)
+                match, unsure = self._known(one, purse, mark, used, came)
+                if unsure:
+                    match = None
+                    fate, note = "fault", "Two merged customers have one like this. Add its number"
                 if match is not None:
                     used.add(match["id"])
                     got = sum(paid_on(money)[match["id"]] for _, money in purse.homes)
@@ -1355,7 +1362,8 @@ class Book:
                 if match is None and purse.left:
                     already = purse.left
                 binned = [home for home in purse.aside if home[0].binned_at is not None]
-                if match is None and self._known(one, Purse(purse.lead, binned), mark, used):
+                aside = Purse(purse.lead, binned)
+                if match is None and self._known(one, aside, mark, used, came)[0] is not None:
                     # Else it would be asked for twice once that lead is restored.
                     fate, note = "fault", "This is on a merged lead in the Bin. Restore it first"
         return (
@@ -1378,15 +1386,24 @@ class Book:
         )
 
     def _known(
-        self, one: sheet.Line, purse: Purse, mark: tuple[Any, ...], used: set[str]
-    ) -> dict[str, Any] | None:
-        """The entry here that a row of a list is about, or None: a new one."""
+        self,
+        one: sheet.Line,
+        purse: Purse,
+        mark: tuple[Any, ...],
+        used: set[str],
+        came: Mapping[str, UUID],
+    ) -> tuple[dict[str, Any] | None, bool]:
+        """The entry here that a row of a list is about, None: a new one; and whether merged
+        leads each have one and nobody can tell whose is meant. An entry of the lead the row
+        names goes before another lead's."""
+        own = self._names(one, purse, came) or (purse.lead.id if one.phone else None)
         what = (one.what or "").casefold()
-        first: dict[str, Any] | None = None
-        counted: dict[str, Any] | None = None
-        for _, money in purse.homes:
-            dues: list[dict[str, Any]] = money["dues"]
-            for due in dues:
+        very: list[tuple[UUID, dict[str, Any]]] = []  # with this very amount
+        other: list[tuple[UUID, dict[str, Any]]] = []
+        counted: list[tuple[UUID, dict[str, Any]]] = []
+        settled = False  # the named lead's entry of this day is paid
+        for lead, money in sorted(purse.homes, key=lambda home: home[0].id != own):
+            for due in money["dues"]:
                 if due["id"] in used or due.get("file_off"):
                     continue
                 its = (
@@ -1397,20 +1414,31 @@ class Book:
                 if its == mark:
                     left = due["amount"] - paid_on(money)[due["id"]]
                     if left > 0 and self._says(one, purse, due):
-                        return due  # this very amount, before another one of that day
-                    if left > 0 or one.ref or due["amount"] == one.amount:
-                        first = first or due
-                    continue  # else that one is settled: this is a new one
-                if (
-                    counted is None
-                    and one.counted
+                        very.append((lead.id, due))
+                    elif left > 0 or one.ref or due["amount"] == one.amount:
+                        other.append((lead.id, due))
+                    elif lead.id == own:
+                        settled = True
+                elif (
+                    one.counted
                     and not one.ref
                     and due.get("counted")
                     and its[-1] == what
                     and (due.get("said") or [None])[0] == one.amount
                 ):
-                    counted = due
-        return first or counted
+                    counted.append((lead.id, due))
+        mine = next((due for home, due in (*very, *other) if home == own), None)
+        if mine is not None and (one.ref or own != purse.lead.id or very[:1] == [(own, mine)]):
+            return mine, False
+        if very:  # before another one of that day
+            homes = {home for home, _ in very}
+            return very[0][1], bool(one.ref) and own is None and len(homes) > 1
+        if mine is not None:
+            return mine, False
+        # Without a bill number, another lead's entry of that day is not what their row changes.
+        if other and not settled and (one.ref or own in (None, purse.lead.id)):
+            return other[0][1], len({home for home, _ in other}) > 1
+        return (counted[0][1] if counted else None), False
 
     async def check_list(
         self, name: str, digest: str, table: Any, how: sheet.Understood
