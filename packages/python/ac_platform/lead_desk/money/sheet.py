@@ -249,7 +249,7 @@ _TOTAL: Final[re.Pattern[str]] = re.compile(
 # The same where a name stands and no number beside it: "Pune Total", "Total (3 parties)",
 # "Sundry Debtors", "C/F". "Total Solutions" is a customer.
 _TOTAL_NAME: Final[re.Pattern[str]] = re.compile(
-    r"(?:(?:grand|sub|net|page|group|gross)[\s-]*)?totals?\s*(?:[-:(]|(?:of|for|no|debtors?|part(?:y|ies)"
+    r"(?:(?:grand|sub|net|page|group|gross)[\s-]*)?totals?(?:\s*[:(]|\s+-|-\s|\s*(?:of|for|no|debtors?|part(?:y|ies)"
     r"|customers?|outstandings?|balance|dues?|receivables?|amount|pending)\b).*"
     r"|(?:.*[\s-])?totals?\s*[:-]*|sundry debtors.*|(?:carried|brought)\s+(?:forward|over|down).*"
     r"|[bc]\s*/\s*[fd]\.?|(?:एकूण|कुल)\s.*|(?:.*\s)?(?:योग|बेरीज)\s*:?",
@@ -262,6 +262,9 @@ _AMOUNT: Final[re.Pattern[str]] = re.compile(
     r"\s*(?P<unit>k|thousand|हजार|l|lac|lacs|lakh|lakhs|लाख|crore|crores|कोटी|करोड़)?"
     r"\s*(?:/-|/=|₹|rs\.?|inr|रु\.?|रुपये|only)?\s*(?P<side>\(?(?:dr|cr)\.?)?\s*(?P<close>\))?\s*(?:/-)?$",
     re.IGNORECASE,
+)
+_UNIT: Final[re.Pattern[str]] = re.compile(
+    r"\d\s*(?:k|thousand|l|la[ck]h?s?|cr|crores?|हजार|लाख|कोटी|करोड़)\.?\s*$", re.IGNORECASE
 )
 _UNITS: Final[dict[str, int]] = {
     "k": 1_000,
@@ -462,8 +465,10 @@ _MODE: Final[re.Pattern[str]] = re.compile(
 
 def _came_when(header: str) -> bool:
     said = _said(header)
+    if _NOT_YET.search(said) or re.search("(?:^|_)(?:last|due)_", said):
+        return False  # "To be paid by", "Advance Due Date"
     return said in ("payment_date", "date_of_payment", "payment") or bool(
-        _CAME_IN.search(said) and _CAME_WHEN.search(said) and not re.search("(?:^|_)last_", said)
+        _CAME_IN.search(said) and _CAME_WHEN.search(said)
     )
 
 
@@ -472,6 +477,11 @@ _GROSS: Final[re.Pattern[str]] = re.compile(r"(?:^|_)(?:gross|mrp|rate|sales?|ta
 _OFF: Final[re.Pattern[str]] = re.compile(
     r"(?:^|_)(?:discount|disc|tds|rebate|deductions?|deducted|cr(?:edit)?_notes?|returns?|concession"
     r"|scholarship|waiver|waived|write_off|written_off)(?:_|$)|^less(?:_amount|_amt)?$|छूट|सूट"
+)
+# What a net amount is without already; tax held back or a credit note comes after it.
+_NET: Final[re.Pattern[str]] = re.compile(r"(?:^|_)(?:net|final|after_disc(?:ount)?)(?:_|$)")
+_IN_NET: Final[re.Pattern[str]] = re.compile(
+    r"(?:^|_)(?:discount|disc|rebate|concession|scholarship)(?:_|$)|छूट|सूट"
 )
 _NOT_OFF: Final[re.Pattern[str]] = re.compile(
     r"(?:^|_)(?:date|on|no|number|by|reason|type|section|cheque|status)(?:_|$)"
@@ -500,7 +510,7 @@ _BEFORE: Final[re.Pattern[str]] = re.compile(
 )
 # Beside such a word: days, a number of things, one age of it, or the other side.
 _NOT_LEFT: Final[re.Pattern[str]] = re.compile(
-    r"\d|^not_due|^payable|_in$|(?<!dr)_cr$|(?:^|_)(?:since|months?|years?|weeks?|qty|quantity|bills"
+    r"\d|^not_due|^payable|_in$|(?:^|_)(?:interest|gst|tax|penalty|late_fees?|commission|work|items?|pcs|pieces)(?:_|$)|(?<!dr)_cr$|(?:^|_)(?:since|months?|years?|weeks?|qty|quantity|bills"
     r"|invoices|orders|stock|count|nos|reason|type|nature|from|person|remarks?)(?:_|$)"
 )
 _LEFT_OWN: Final[re.Pattern[str]] = re.compile("बाकी|बाक़ी|बकाया|उधार|येणे|शिल्लक|शेष")
@@ -513,6 +523,13 @@ def _is_left(header: str) -> bool:
     return bool(_LEFT_WORD.search(said) or _NOT_YET.search(said) or _LEFT_OWN.search(header))
 
 
+_BALANCE: Final[re.Pattern[str]] = re.compile(
+    r"(?:^|_)(?:balance|bal|outstanding|receivables?|dues|o_?s)(?:_|$)"
+)
+# The other columns of an account, that what is left came out of.
+_LEDGER: Final[re.Pattern[str]] = re.compile(
+    r"(?:^|_)(?:opening|debit|dr|sales?|fees?|bills?|gross|charges)(?:_|$)"
+)
 # "Due Amount" or "Udhar" can be all that fell due; "Balance" is what is left of it.
 _DUE_ONLY: Final[re.Pattern[str]] = re.compile(
     r"^(?!.*(?:balance|pending|outstanding|remaining|net|left)).*(?:^|_)(?:dues?|udhaa?r)(?:_|$)"
@@ -524,7 +541,7 @@ def _left_too(header: str) -> bool:
     said = _said(header)
     if not _is_left(header) or _DAY_OWN.search(header) or "जमा" in header:
         return False
-    if _NOT_LEFT.search(said) or _NO_SUM.search(said):
+    if _NOT_LEFT.search(said) or _NO_SUM.search(said) or _off(header):
         return False
     return _NOT_YET.search(said) is not None or _CAME_IN.search(said) is None
 
@@ -532,8 +549,9 @@ def _left_too(header: str) -> bool:
 # A word or a day beside a received amount says that something came in, or when; not how much.
 _NO_AMOUNT: Final[re.Pattern[str]] = re.compile(r"\D+|\d{1,4}[-/. ]\w{1,9}[-/. ]\d{2,4}")
 _SIDE: Final[re.Pattern[str]] = re.compile(
-    r"(?:dr|cr|debit|credit)\.?|receivable|payable|you['’]?ll (?:get|give)", re.IGNORECASE
+    r"(?:dr?|cr?|debit|credit)\.?|receivable|payable|you['’]?ll (?:get|give)", re.IGNORECASE
 )
+_SIDE_HEAD: Final[re.Pattern[str]] = re.compile(r"(?:^|_)(?:dr|cr|debit|credit|side)(?:_|$)")
 _AWAY: Final[re.Pattern[str]] = re.compile(r"\s*(?:c|payable|you['’]?ll give)", re.IGNORECASE)
 _STATUS: Final[re.Pattern[str]] = re.compile(
     r"(?:(?:payment|paid|bill|invoice|fees?|dues?|collection|current)_)?status|payments?"
@@ -542,6 +560,9 @@ _REMARKS: Final[frozenset[str]] = frozenset({"remarks", "remark", "note", "notes
 _SETTLED: Final[re.Pattern[str]] = re.compile(
     r"(?:fully?[ -]?)?paid(?: in full)?|received|cleared|settled|closed|भरले|जमा", re.IGNORECASE
 )
+_YES: Final[re.Pattern[str]] = re.compile(r"yes|y|true|done|full(?:y)?", re.IGNORECASE)
+# "Yes" under these is all of it, whatever else came in.
+_ALL_IN: Final[re.Pattern[str]] = re.compile(r"(?:^|_)(?:full|fully|settled|cleared)(?:_|$)")
 _PARTLY: Final[re.Pattern[str]] = re.compile(
     r"part\w*(?:[ -](?:paid|payment|received))?|half paid", re.IGNORECASE
 )
@@ -551,12 +572,17 @@ _PAID_WORD: Final[re.Pattern[str]] = re.compile(
     r"\b(?:paid|payment (?:received|recd|done)|cleared|settled|cancel\w*)\b", re.IGNORECASE
 )
 _DONE_WORD: Final[re.Pattern[str]] = re.compile(
-    r"\b(?:received|recd|done|completed?|refunded|returned|written off)\b", re.IGNORECASE
+    r"\b(?:received|recd|done|completed?|refunded|(?<!cheque )returned|written off)\b",
+    re.IGNORECASE,
 )
 _OPEN_WORD: Final[re.Pattern[str]] = re.compile(
     r"\b(?:not|yet|to be|will|no|pending|due|awaited|overdue|if|when|once|before|after)\b"
     r"|नाही|नहीं|बाकी",
     re.IGNORECASE,
+)
+# Said behind it: "Payment received: No", "Paid nahi".
+_NO_AFTER: Final[re.Pattern[str]] = re.compile(
+    r"\W*(?:no|not|nahi|नाही|नहीं|pending|awaited)\W*", re.IGNORECASE
 )
 
 
@@ -593,6 +619,7 @@ class Understood:
     off: tuple[str, ...] = ()  # TDS, a discount, a credit note: off the bill too
     seen: tuple[str, ...] = ()  # what was received, beside what is left and no bill
     bill: bool = False  # the amount is a whole bill, or all that fell due
+    whole: str | None = None  # the bill beside what is left of it
     twin: str | None = None  # a second column with the amount's own heading
 
 
@@ -640,10 +667,28 @@ def understand(sheet: Sheet, chosen: Mapping[str, str] | None = None) -> Underst
     def sums(header: str) -> bool:
         return _mostly(cells[header], money(header))
 
+    def amounts(header: str) -> int:
+        return sum(bool(amount(cell)) for cell in cells[header])
+
+    def came_sum(header: str) -> bool:
+        """Amounts, and not days, in the rows that say anything."""
+        said = [
+            cell for cell in cells[header] if not _NOTHING.fullmatch(cell) and amount(cell) != 0
+        ]
+        return _mostly(said, amounts(header)) and not all(_near(cell, now) for cell in said)
+
     def rest(header: str) -> bool:
-        """Amounts to pay, "-" or "Paid" where there is none."""
-        none = sum(_CLEAR.fullmatch(cell) is not None for cell in cells[header])
-        return _mostly(cells[header], money(header) + none)
+        """Amounts to pay, "-" or "Paid" where there is none. "Balance" with a note in most
+        rows is still what is left; "Pending" or "Left" can be things."""
+        none = sum(
+            _CLEAR.fullmatch(cell) is not None or amount(cell) == 0 for cell in cells[header]
+        )
+        some = amounts(header)
+        if not some:
+            return none == len(cells[header]) > 0 and _said(header) not in ("due", "payment_due")
+        return _mostly(cells[header], some + none) or (
+            _how_much(header) or _BALANCE.search(key(header)) is not None
+        )
 
     def pick(aliases: Iterable[str], taken: Iterable[str] = ()) -> list[str]:
         return [by[alias] for alias in aliases if alias in by and by[alias] not in taken]
@@ -661,11 +706,26 @@ def understand(sheet: Sheet, chosen: Mapping[str, str] | None = None) -> Underst
 
     def day_there(header: str) -> bool:
         """A bare number under "Due" is a spreadsheet's day only near today: 45,000 is money."""
-        bare = [cell for cell in cells[header] if _BARE.fullmatch(cell)]
-        return _mostly(cells[header], days(header)) and all(_near(cell, now) for cell in bare)
+        said = [
+            cell for cell in cells[header] if not _NOTHING.fullmatch(cell) and amount(cell) != 0
+        ]
+        bare = [cell for cell in said if _BARE.fullmatch(cell)]
+        return _mostly(said, days(header)) and all(_near(cell, now) for cell in bare)
 
-    def all_near(header: str) -> bool:
-        return all(_near(cell, now) for cell in cells[header])
+    def a_side(header: str) -> bool:
+        """Dr or Cr in every row; "-" or a slip among them."""
+        said = {cell.lower().rstrip(".") for cell in cells[header]}
+        fits = sum(_SIDE.fullmatch(cell) is not None for cell in cells[header])
+        if not fits or amounts(header):
+            return False  # "Debit" can stand over amounts
+        if _SIDE_HEAD.search(key(header)):
+            return _mostly(cells[header], fits)
+        # Under "Type": "C" can be a class, and "Credit" beside "Cash" or "Retail" a sale.
+        if said <= {"c", "d"}:
+            return False
+        words = {"dr", "cr", "debit", "receivable", "payable", "you'll get", "you'll give"}
+        sale = "cash" in said or said.isdisjoint(words)
+        return fits == len(cells[header]) or (_mostly(cells[header], fits) and not sale)
 
     due = next((h for h in pick(_DUE) if sure(h) or day_there(h)), None)
     if due is not None:
@@ -675,7 +735,9 @@ def understand(sheet: Sheet, chosen: Mapping[str, str] | None = None) -> Underst
     known = pick(_LEFT, taken)
     whole = next((h for h in pick(_WHOLE, taken) if sums(h)), None)
     others = [h for h in sheet.headers if h not in (*taken, *known) and _left_too(h)]
-    if whole is None:
+    if whole is not None:
+        others = [h for h in others if _said(h) != "overdue"]  # days, or a part of it
+    else:
         # "Rest" says too little alone: they are asked.
         others = [h for h in others if _said(h) not in ("rest", "left")]
     # "Pending: 2 bills" beside a balance: the one with amounts in it.
@@ -709,11 +771,13 @@ def understand(sheet: Sheet, chosen: Mapping[str, str] | None = None) -> Underst
     said = _said(own)
     taken = {*found.values(), late or ""}
     others = [h for h in sheet.headers if h not in taken and cells[h]]
-    paid = [h for h in others if _came_in(h) or (_came_sum(h) and sums(h) and not all_near(h))]
-    got = [h for h in paid if h == paid[0] or _said(h) in _GOT or sums(h)]
+    paid = [h for h in others if _came_in(h) or (_came_sum(h) and came_sum(h))]
+    got = [
+        h for h in paid if h == paid[0] or _said(h) in _GOT or money(h) or _ALL_IN.search(_said(h))
+    ]
     status = tuple(h for h in others if h not in got and _STATUS.fullmatch(_said(h)))
     remarks = tuple(h for h in sheet.headers if cells[h] and _said(h) in _REMARKS)
-    marks = [h for h in sheet.headers if cells[h] and all(map(_SIDE.fullmatch, cells[h]))]
+    marks = [h for h in sheet.headers if a_side(h)]
     side = _side_of(own, marks, [h for h in sheet.headers if cells[h] and sums(h)], sheet.headers)
     twin = f"{own} (2)" if own and cells.get(f"{own} (2)") else None
     how = Understood(found, (), late, side, status, remarks, twin=twin)
@@ -725,10 +789,16 @@ def understand(sheet: Sheet, chosen: Mapping[str, str] | None = None) -> Underst
         # "Amount, Discount, Net Amount": off the last one already.
         gross = [place(h) for h in others if _said(h) in _WHOLE or _GROSS.search(_said(h))]
         off = [h for h in off if place(h) > place(own) or not any(at < place(h) for at in gross)]
+        if _NET.search(key(own)):
+            off = [h for h in off if not any(_IN_NET.search(one) for one in (key(h), h))]
         off = [h for h in off if not _share(h)] or off
         return replace(how, got=tuple(got), when=when, off=tuple(off), bill=True)
     if whole is not None:
+        return replace(how, seen=tuple(got), whole=whole)
+    # "Last Received", or half of a sale paid: nothing against what is left.
+    if any(_LEDGER.search(_said(h)) and sums(h) for h in others if h not in got):
         return how
+    got = [h for h in got if not re.search("(?:^|_)last_", _said(h))]
     bill = _DUE_ONLY.search(key(own)) is not None
     return replace(how, seen=tuple(got), when=when if bill else (), bill=bill)
 
@@ -779,13 +849,32 @@ def _received(cell: str, bill: int, *, dr_cr: bool, times: int) -> int | None:
     return -came if re.fullmatch(r"[^-(]*cr\.?\s*|cr\b[^-(]*", cell, re.IGNORECASE) else None
 
 
+_SOME: Final[re.Pattern[str]] = re.compile(r"\b(?:advance|token|part\w*|half)\b|\d", re.IGNORECASE)
+
+
+def _by_mode(cell: str) -> bool:
+    """ "UPI", "by cheque"; not "will give cheque", "Cheque bounced"."""
+    return bool(_MODE.search(cell)) and not (
+        _OPEN_WORD.search(cell) or re.search(r"\b(?:bounced|returned)\b", cell, re.IGNORECASE)
+    )
+
+
 def _said_paid(row: Mapping[str, str], how: Understood, *, bill: bool) -> str | None:
-    """Words that the money, or some of it, came in, and not how much: "Paid by cheque". A
-    remark beside what is left tells of the past."""
+    """Words that the money, or some of it, came in, and not how much: "Paid by cheque".
+    Beside what is left, a remark or "Advance paid" tells of the past, and "Completed" of the
+    work."""
     for header in (*how.status, *(how.remarks if bill else ())):
         cell = row.get(header) or ""
-        word = _PAID_WORD.search(cell) or (header in how.status and _DONE_WORD.search(cell))
-        if word and not _OPEN_WORD.search(cell) and not _PARTLY.fullmatch(cell):
+        if _PARTLY.fullmatch(cell) or (not bill and _SOME.search(cell)):
+            continue
+        word = _PAID_WORD.search(cell)
+        if word is None and bill and header in how.status:
+            word = _DONE_WORD.search(cell)
+        if (
+            word
+            and not _OPEN_WORD.search(cell[: word.start()])
+            and not _NO_AFTER.fullmatch(cell[word.end() :])
+        ):
             return cell
     return None
 
@@ -797,7 +886,13 @@ def _beside_left(
     day_in: Callable[[Mapping[str, str], str], bool],
 ) -> str | None:
     """What stands under "Paid" beside what is left, where it says that this very money came
-    in: "Yes", a day, as much again, or any of what fell due."""
+    in: "Yes", a day, as much again, or any of what fell due. Where the bill stands there too:
+    only that something came in and all of the bill is still left."""
+    if how.whole:
+        if value != amount(row.get(how.whole), times=_times(how.whole)):
+            return None
+        some = (row.get(h) or "" for h in how.seen)
+        return next((one for one in some if amount(one) or _YES.fullmatch(one)), None)
     for header in how.seen:
         cell = row.get(header) or ""
         came = amount(cell, times=_times(header))
@@ -825,28 +920,59 @@ def _taken_off(row: Mapping[str, str], how: Understood) -> dict[str, int] | str:
 def _less_credit(found: Sequence[Line], credit: Sequence[tuple[Line, int]]) -> None:
     """A credit note or money on account in a row of its own comes off the same customer's
     bills, the first one first."""
-    of: dict[str, list[Line]] = defaultdict(list)
-    for line in found if credit else ():
+    if not credit:
+        return
+    named: dict[str, list[Line]] = defaultdict(list)
+    numbered: dict[str, list[Line]] = defaultdict(list)
+    bills: dict[tuple[str, str], list[Line]] = defaultdict(list)
+    for line in found:
         if line.amount and not line.fault and not line.skip:
-            of[same_name(line.name) or line.phone or ""].append(line)
+            same = bills[(line.phone or same_name(line.name), (line.ref or "").casefold())]
+            same.append(line)
+            if line.ref and len(same) > 1:
+                continue  # the same bill again: it follows the first one
+            named[same_name(line.name)].append(line)
+            numbered[line.phone or ""].append(line)
+    twice = {id(same[0]): same for (_, ref), same in bills.items() if ref and len(same) > 1}
+    phones = {name: {line.phone for line in own if line.phone} for name, own in named.items()}
     for from_, paise in credit:
-        for line in of[same_name(from_.name) or from_.phone or ""]:
-            if line.phone and from_.phone and line.phone != from_.phone:
+        theirs = list(numbered[from_.phone]) if from_.phone else []
+        name = from_.name or (theirs[0].name if theirs else None)
+        numbers = phones.get(same_name(name), set()) if name else set()
+        alike = named[same_name(name)] if name else []
+        if len(numbers) > 1 or (from_.phone and numbers and from_.phone not in numbers):
+            # One name, two customers: only the number tells them apart.
+            if not theirs and (not from_.phone or any(not line.phone for line in alike)):
+                from_.skip = None
+                from_.fault = f"{rupees(paise)} Cr: more than one customer has this name"
                 continue
+        elif theirs:
+            known = {id(line) for line in theirs}
+            theirs = sorted(
+                (*theirs, *(line for line in alike if id(line) not in known)),
+                key=lambda line: line.row,
+            )
+        else:
+            theirs = alike
+        for line in theirs:
+            if not paise:
+                break
+            again = twice.get(id(line), [line])
+            if not line.amount or len({(one.amount, one.due) for one in again}) > 1:
+                continue  # a bill that is there with two amounts comes in with neither
             off = min(paise, line.amount)
             paise -= off
-            line.amount -= off
-            line.notes.append(f"{rupees(off)} Cr of row {from_.row} taken off")
-            if not line.amount:
-                line.skip = "nothing"
-
-
-_YES: Final[re.Pattern[str]] = re.compile(r"yes|y|true|done|full(?:y)?", re.IGNORECASE)
+            for one in again:
+                one.amount -= off
+                one.notes.append(f"{rupees(off)} Cr of row {from_.row} taken off")
+                if not one.amount:
+                    one.skip = "nothing"
 
 
 def lines(sheet: Sheet, how: Understood, *, country: str, now: datetime) -> list[Line]:
     """Every row of the list, by its number in the file itself: what Excel shows beside it."""
     at = how.columns
+    today = now.astimezone(enquiry_dates.IST).date()
     dr_cr = accounts(
         row.get(header, "") for header in (at.get("amount", ""), *how.got) for row in sheet.rows
     )
@@ -855,35 +981,38 @@ def lines(sheet: Sheet, how: Understood, *, country: str, now: datetime) -> list
     # Days under "Paid" say when, not how much; under "Paid amount" they are amounts.
     dated = {
         header
-        for header in how.got
+        for header in (*how.got, *how.seen)
         if not _how_much(header)
-        and any(_near(row.get(header) or "", now) for row in sheet.rows)
-        and all(
-            _near(row[header], now)
-            for row in sheet.rows
-            if row.get(header) and amount(row[header]) is not None
-        )
+        and all(_near(row[header], now) for row in sheet.rows if amount(row.get(header)))
     }
+
+    def a_day(cell: str, header: str) -> bool:
+        """A spreadsheet's day: beside amounts in the same column only where it is no round one."""
+        if not _near(cell, now) or _how_much(header):
+            return False
+        return header in dated or header in how.when or int(float(cell)) % 100 != 0
+
     orders = {
         header: enquiry_dates.order_of(row.get(header) for row in sheet.rows)
         for header in (*how.when, *how.seen)
     }
 
     def day_in(row: Mapping[str, str], header: str) -> bool:
+        """A day that has come: money is not in yet on a later one."""
         cell = row.get(header) or ""
-        number = _BARE.fullmatch(cell) is not None
-        return _near(cell, now) if number else _day(cell, orders[header], now) is not None
+        if _BARE.fullmatch(cell) and not a_day(cell, header):
+            return False
+        day = _day(cell, orders[header], now)
+        return day is not None and day <= today
 
     # Plain rupees in the column: is "45.00 Cr" beside them crores, or a credit?
     in_rupees = any(
-        re.fullmatch(r"[₹\s\d,.]+", row.get(at.get("amount", "")) or "")
-        and (amount(row[at["amount"]]) or 0) >= 100 * PAISE
-        for row in sheet.rows
+        abs(amount(one) or 0) >= 100 * PAISE and not _UNIT.search(one)
+        for one in (row.get(at.get("amount", "")) or "" for row in sheet.rows)
     )
     credit: list[tuple[Line, int]] = []
     # Under no heading: where an amount's commas cut it into cells, its last ones stand here.
     beyond = [header for header in sheet.headers if re.fullmatch(r"Column \d+", header)]
-    today = now.astimezone(enquiry_dates.IST).date()
     out: list[Line] = []
     numbers = sheet.numbers or range(1, len(sheet.rows) + 1)
     for number, row in zip(numbers, sheet.rows, strict=True):
@@ -906,12 +1035,15 @@ def lines(sheet: Sheet, how: Understood, *, country: str, now: datetime) -> list
             for header, one in came_in.items()
             if not _NOTHING.fullmatch(one) and amount(one, times=_times(header)) != 0
         }
-        if any(amount(one) and header not in dated for header, one in came_in.items()):
+        when = {header for header, one in came_in.items() if a_day(one, header)}
+        if any(amount(one) and header not in when for header, one in came_in.items()):
             # "Yes" or the day beside it adds nothing; "Paid" says it was all of it.
             came_in = {
                 header: one
                 for header, one in came_in.items()
-                if _SETTLED.fullmatch(one) or not (header in dated or _NO_AMOUNT.fullmatch(one))
+                if _SETTLED.fullmatch(one)
+                or (_YES.fullmatch(one) and _ALL_IN.search(_said(header)))
+                or not (header in when or _NO_AMOUNT.fullmatch(one))
             }
         paid = list(came_in.values())
         line.ref = _words(row.get(at.get("ref", "")), REF_LIMIT)
@@ -932,15 +1064,26 @@ def lines(sheet: Sheet, how: Understood, *, country: str, now: datetime) -> list
         if re.fullmatch(r"\d{1,3}", cell.strip()) and any(row.get(header) for header in beyond):
             line.fault = "More cells than headings: write amounts without commas"
             continue
-        if how.side and _AWAY.match(row.get(how.side) or ""):
+        side = row.get(how.side or "") or ""
+        if not (_SIDE.fullmatch(side) or _NOTHING.fullmatch(side) or amount(side) == 0):
+            line.fault = f"Dr or Cr not read: {_words(side, 24)}"
+            continue
+        if _AWAY.match(side):
             value = -abs(value)
-        told = [row.get(header) or "" for header in (*how.status, *how.remarks)]
+        told = [row.get(header) or "" for header in how.status]
+        # "Closed" in a remark is the shop.
+        told += [one for h in how.remarks if (one := row.get(h) or "").lower() != "closed"]
         settled = next((one for one in told if _SETTLED.fullmatch(one)), None)
         if settled and (how.bill or value <= 0):
             line.skip = "nothing"
             continue
         if settled:
             line.fault = f"Is it still to pay? It says: {_words(settled, 24)}"
+            continue
+        if value <= 0:
+            line.skip = "nothing"
+            if value < 0:
+                credit.append((line, -value))
             continue
         partly = next((one for one in told if _PARTLY.fullmatch(one)), None)
         if how.bill and partly and not paid:
@@ -950,14 +1093,15 @@ def lines(sheet: Sheet, how: Understood, *, country: str, now: datetime) -> list
             line.fault = f"Paid, not how much: {_words(word, 24)}"
             continue
         came_on = next(
-            (row[h] for h in how.when if day_in(row, h) or _MODE.search(row.get(h) or "")), None
+            (row[h] for h in how.when if day_in(row, h) or _by_mode(row.get(h) or "")), None
         )
         if came_on and not paid:
             line.fault = f"Paid, not how much: {_words(came_on, 24)}"
             continue
-        again = amount(row.get(how.twin or ""), dr_cr=dr_cr, times=times)
-        if again and (how.bill or again != value):
-            line.fault = f"Two amounts: {_words(f'{cell} and {row[how.twin or ""]}', 40)}"
+        twin = row.get(how.twin or "") or ""
+        again = amount(twin, dr_cr=dr_cr, times=times)
+        if not _NOTHING.fullmatch(twin) and again != 0 and (how.bill or again != value):
+            line.fault = f"Two amounts: {_words(f'{cell} and {twin}', 40)}"
             continue
         beside = _beside_left(row, how, value, day_in)
         if beside:
@@ -977,14 +1121,14 @@ def lines(sheet: Sheet, how: Understood, *, country: str, now: datetime) -> list
         if paid:
             [from_] = came_in
             came = _received(paid[0], value, dr_cr=dr_cr, times=_times(from_))
-            if came is None or from_ in dated:
+            if came is None or from_ in when:
                 # Something came in: the whole bill would ask for money already paid.
                 line.fault = f"Received not read: {_words(paid[0], 24)}"
                 continue
             value -= came
         if value <= 0:
             line.skip = "nothing"
-            if value < 0:
+            if value < 0 and not taken_off:
                 credit.append((line, -value))
             continue
         if value > AMOUNT_MAX:

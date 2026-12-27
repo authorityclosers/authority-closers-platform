@@ -582,6 +582,171 @@ def test_a_credit_in_its_own_row_comes_off_the_same_customers_bills() -> None:
     assert found[1].notes == ["₹1,000 Cr of row 4 taken off"]
 
 
+@pytest.mark.parametrize(
+    ("credit", "amounts", "fault"),
+    [
+        # Two customers of one name: the number says whose credit it is, or it is asked.
+        ("Asha,,1000 Cr", [5000, 7000], "₹1,000 Cr: more than one customer has this name"),
+        ("Asha,9811100012,1000 Cr", [5000, 6000], None),
+        ("Asha,9811100013,1000 Cr", [5000, 7000], None),
+        (",9811100011,1000 Cr", [4000, 7000], None),
+    ],
+)
+def test_a_credit_comes_off_one_customer_only(
+    credit: str, amounts: list[int], fault: str | None
+) -> None:
+    text = f"Name,Phone,Balance\nAsha,9811100011,5000.00 Dr\nAsha,9811100012,7000.00 Dr\n{credit}\n"
+    *bills, last = lines(text)
+    assert [left(one) for one in bills] == amounts
+    assert last.fault == fault
+
+
+def test_a_credit_that_is_used_up_says_nothing_on_the_next_bill() -> None:
+    first, second, _ = lines("Name,Balance\nAsha,5000.00 Dr\nAsha,700.00 Dr\nAsha,1000.00 Cr\n")
+    assert (left(first), left(second), second.notes) == (4000, 700, [])
+
+
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        # A net amount is without its discount already, wherever the columns stand.
+        ("Name,Net Amount,Discount\nAsha,9000,1000\n", 9000),
+        ("Name,Net Amount,Discount,Amount\nAsha,9000,1000,10000\n", 9000),
+        ("Name,Discount,Net Amount\nAsha,1000,9000\n", 9000),
+        ("Name,Net Amount,TDS\nAsha,9000,900\n", 8100),
+        ("Name,Bill Amount,Discount\nAsha,9000,1000\n", 8000),
+        # An amount near today's day number under "Received Amount" is an amount.
+        ("Name,Balance,Received Amount\nAsha,54000,46000\n", 54000),
+        ("Name,Balance,Paid (Rs)\nAsha,54000,46020\n", 54000),
+    ],
+)
+def test_a_net_amount_and_a_received_amount_are_what_they_say(text: str, said: int) -> None:
+    [one] = lines(text)
+    assert (one.fault, left(one)) == (None, said)
+
+
 def test_what_was_taken_off_a_bill_is_said_on_its_row() -> None:
     [one] = lines("Name,Bill Amount,TDS\nAsha,10000,1000\n")
     assert one.notes == ["TDS taken off: ₹1,000"]
+
+
+@pytest.mark.parametrize(
+    ("text", "chosen", "want"),
+    [
+        # A day or an amount: a row that says nothing changes nothing.
+        ("Name,Bill Amount,Paid\nAsha,100000,46020\nBala,500,0\n", {}, ["fault", 500]),
+        ("Name,Bill Amount,Paid\nAsha,100000,46020\nBala,5000,2000\n", {}, ["fault", 3000]),
+        ("Name,Bill Amount,Paid\nAsha,100000,46000\nBala,5000,2000\n", {}, [54000, 3000]),
+        ("Name,Bill Amount,Due\nAsha,10000,46400\nBala,500,-\nCharu,70,0\n", {}, [10000, 500, 70]),
+        (
+            "Name,Bill Amount,Due\nAsha,10000,12/1/2027\nBala,500,-\nCharu,70,-\n",
+            {},
+            [10000, 500, 70],
+        ),
+        ("Name,Due Amount,Paid By\nAsha,5000,UPI\nBala,500,0\n", {}, ["fault", 500]),
+        # A day that has not come, or till when to pay, is no payment.
+        ("Name,Bill Amount,To be paid by\nAsha,10000,12/12/2026\n", {}, [10000]),
+        ("Name,Bill Amount,Advance Due Date\nAsha,10000,12/12/2026\n", {}, [10000]),
+        (
+            "Name,Bill Amount,Paid On\nAsha,10000,12/01/2027\nBala,500,1/12/2026\n",
+            {},
+            [10000, "fault"],
+        ),
+        (
+            "Name,Bill Amount,Payment\nAsha,10000,Cheque bounced\nBala,500,Cheque\n",
+            {},
+            [10000, "fault"],
+        ),
+        # One odd cell under Dr/Cr, and a type that is no side.
+        ("Name,Balance,Dr/Cr\nAsha,5000,Cr\nBala,500,Dr\nCharu,70,-\n", {}, ["skip", 500, 70]),
+        ("Name,Balance,Dr/Cr\nAsha,5000,C\nBala,500,D\nCharu,70,ask\n", {}, ["skip", 500, "fault"]),
+        (
+            "Name,Balance,Type\nAsha,5000,Payable\nBala,500,Receivable\nCharu,70,-\n",
+            {},
+            ["skip", 500, 70],
+        ),
+        (
+            "Name,Type,Amount\nAsha,Credit,5000\nBala,Credit,500\nCharu,Cash,70\n",
+            {},
+            [5000, 500, 70],
+        ),
+        ("Name,Balance,Dr/Cr\nAsha,5000,Cr\nBala,500,Dr\nCharu,0,0\n", {}, ["skip", 500, "skip"]),
+        ("Name,Class,Fees\nAsha,C,5000\nBala,D,500\n", {"amount": "Fees"}, [5000, 500]),
+        # Notes in most rows of what is left.
+        (
+            "Name,Bill Amount,Rest Amount\nAsha,10000,6000\nBala,500,ask\nCharu,70,ask\n",
+            {},
+            [6000, "fault", "fault"],
+        ),
+        ("Name,Bill Amount,Pending Work\nAsha,10000,2 coats\nBala,500,3\n", {}, [10000, 500]),
+        ("Name,Bill Amount,Interest Due\nAsha,10000,100\n", {}, [10000]),
+        ("Name,Bill Amount,TDS Receivable\nAsha,10000,1000\n", {}, [9000]),
+        # All of it, whatever else came in.
+        (
+            "Name,Bill Amount,Advance,Fully Paid\nAsha,10000,2000,Yes\nBala,500,200,No\n",
+            {},
+            ["fault", 300],
+        ),
+        (
+            "Name,Bill Amount,Paid,Due Amount\nAsha,10000,4000,10000\nBala,500,0,500\n",
+            {},
+            ["fault", 500],
+        ),
+        (
+            "Name,Amount,Received Date,Amount\nAsha,10000,12/11/2026,all\nBala,500,,\n",
+            {},
+            ["fault", 500],
+        ),
+        # What is left, and what came in before that.
+        ("Name,Balance,Last Received\nAsha,5000,12/11/2026\n", {}, [5000]),
+        ("Name,Debit,Credit,Balance\nAsha,10000,5000,5000\n", {}, [5000]),
+        ("Name,Balance,Status\nAsha,6000,Advance Paid\nBala,500,Completed\n", {}, [6000, 500]),
+        # Crores beside rupees, however those are written.
+        ("Name,Balance\nAsha,Rs. 12500/-\nBala,45.00 Cr\n", {}, [12500, "fault"]),
+        ("Name,Balance\nTotal-Care Clinic,500\nTotal - Pune,500\n", {}, [500, "skip"]),
+    ],
+)
+def test_one_row_or_column_more_never_turns_the_others(
+    text: str, chosen: dict[str, str], want: list[int | float | str]
+) -> None:
+    assert asked(text, chosen) == want
+
+
+@pytest.mark.parametrize(
+    ("said", "want"),
+    [
+        ("Paid; no balance due", "fault"),
+        ("Paid before due date", "fault"),
+        ("Payment received after reminder", "fault"),
+        ("Payment received: No", 10000),
+        ("Paid nahi", 10000),
+        ("When paid send the bill", 10000),
+        ("Cheque returned", 10000),
+    ],
+)
+def test_a_status_is_read_by_where_its_words_stand(said: str, want: int | str) -> None:
+    assert asked(f"Name,Bill Amount,Payment Status\nAsha,10000,{said}\n") == [want]
+
+
+@pytest.mark.parametrize(
+    ("rows", "want"),
+    [
+        # The same bill twice is one bill, for the credit too.
+        ("Asha,,1,5000\nAsha,,1,5000\nAsha,,CN,6000 Cr\n", ["skip", "skip", "skip"]),
+        # A bill with two amounts comes in with neither: the credit goes to the next.
+        ("Asha,,1,5000\nAsha,,1,3000\nAsha,,CN,2000 Cr\nAsha,,2,2500\n", [5000, 3000, "skip", 500]),
+        # One number, two ways to write the name; or the name on one row only.
+        ("Asha,9811100011,1,5000\nAsha Pune,9811100011,CN,2000 Cr\n", [3000, "skip"]),
+        (
+            "Asha,9811100011,1,5000\nAsha,,2,3000\n,9811100011,CN,6000 Cr\n",
+            ["skip", 2000, "skip"],
+        ),
+    ],
+)
+def test_a_credit_follows_the_bills_as_they_come_in(rows: str, want: list[int | str]) -> None:
+    assert asked(f"Name,Phone,Ref No,Balance\n{rows}") == want
+
+
+def test_more_off_a_bill_than_it_had_is_no_credit_for_the_next() -> None:
+    text = "Name,Amount,Discount,Paid\nAsha,9000,1000,9000\nAsha,500,,\n"
+    assert asked(text) == ["skip", 500]
