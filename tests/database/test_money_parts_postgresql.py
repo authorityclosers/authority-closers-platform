@@ -20,7 +20,15 @@ from tests.database.test_lead_desk_merge_undo_postgresql import merge
 from tests.database.test_lead_desk_merge_undo_postgresql import undo as unmerge
 from tests.database.test_lead_os_acceptance_postgresql import BASE, WRITE, World, world
 from tests.database.test_money_ties_postgresql import more_numbers, open_tasks, promise, put
-from tests.database.test_money_to_collect_postgresql import ask, check, days, install, owes, take
+from tests.database.test_money_to_collect_postgresql import (
+    MONEY,
+    ask,
+    check,
+    days,
+    install,
+    owes,
+    take,
+)
 from tests.database.test_whatsapp_budget_postgresql import postgres_harness  # noqa: F401
 
 HEAD = b"Party,Mobile,Bill No,Pending\n"
@@ -502,6 +510,49 @@ def test_a_changed_row_is_the_leads_whose_number_it_has(
                 older, total = [*older, one, two], total + 1900
                 for lead in (one, two):
                     await put(here, lead, name=f"Fictional Settled {number} {lead[:4]}")
+
+    run(exercise())
+
+
+def test_money_is_the_new_sellers_from_the_moment_the_customer_is_theirs(
+    postgres_harness: Any,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            install(here)
+            one = await here.add("Fictional Asha", "+919811200081")
+            here.as_admin()
+            await owes(here, lead_id=one, amount=900)
+            await put(here, one, owner_person_id=here.seller.person_id)
+            [due] = (await ask(here, "GET", f"/{one}"))["dues"]
+            here.as_seller()
+            tries = (
+                (f"/{one}/paid", {"amount": 100}),
+                (f"/{one}/promise", {"day": days(3)}),
+                (f"/{one}/dues/{due['id']}/off", {}),
+                ("", {"lead_id": one, "amount": 50}),
+            )
+            for path, body in tries:
+                await put(here, one, owner_person_id=here.seller.person_id)
+                async with here.setup.sessions() as db, db.begin():
+                    lead = await db.get(Lead, UUID(one), with_for_update=True)
+                    assert lead is not None
+                    asked = asyncio.create_task(
+                        here.client.post(
+                            MONEY + path,
+                            json={"command_id": str(uuid4()), **body},
+                            headers=WRITE,
+                        )
+                    )
+                    await asyncio.sleep(0.7)
+                    assert not asked.done()
+                    lead.owner_person_id = here.setup.state.person_id
+                answer = await asked
+                assert answer.status_code in (403, 404), (path, answer.text)
+                assert "900" not in answer.text and "Asha" not in answer.text
+            here.as_admin()
+            await agree(here, [one], 900)
 
     run(exercise())
 

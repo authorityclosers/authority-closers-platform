@@ -518,14 +518,21 @@ class Book:
             select(Lead).where(Lead.id == lead_id, Lead.tenant_id == self.desk.tenant_id)
         )
         kept = await self.desk._live(lead) if lead is not None else None
-        if kept is None or self._gone(kept) or not self._may_see(kept):
+        if kept is None or self._gone(kept):
             raise DeskError(404, "This customer isn't on your desk.")
-        if lock and not self._may_change(kept):
-            raise DeskError(403, "Only their seller or a manager can change this.")
+        self._allowed(kept, change=lock)
         purse = await self.whole(kept, lock=lock)
         if self._gone(purse.lead):  # while this waited for it
             raise DeskError(409, "This customer was just merged or deleted. Open it once more.")
+        # Somebody else may have it since.
+        self._allowed(purse.lead, change=lock)
         return purse
+
+    def _allowed(self, lead: Lead, *, change: bool) -> None:
+        if not self._may_see(lead):
+            raise DeskError(404, "This customer isn't on your desk.")
+        if change and not self._may_change(lead):
+            raise DeskError(403, "Only their seller or a manager can change this.")
 
     async def whole(self, kept: Lead, *, lock: bool = False) -> Purse:
         """This lead's money with that of the leads merged into it."""
