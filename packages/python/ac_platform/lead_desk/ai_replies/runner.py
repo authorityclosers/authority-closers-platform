@@ -571,6 +571,8 @@ async def _still_fits(
     if not talk.may_offer:
         return None  # somebody planned something since, or nobody is there for it
     talk = await booking.held(db, lead, talk)
+    if step.does == "book" and not service.still_plain(ready):
+        return None  # their words read otherwise now: they changed them, or wrote more
     if step.does == "book":
         at = step.times[0]
         if at >= now and talk.free(at, step.what):

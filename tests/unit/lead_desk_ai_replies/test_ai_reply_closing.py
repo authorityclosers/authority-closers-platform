@@ -888,7 +888,7 @@ def test_no_time_is_booked_or_promised_when_nobody_is_there() -> None:
         ("kal sade 5 baje call karna", "Fri 13 Mar 17:30"),
         ("उद्या ११ ला कॉल करा", "Fri 13 Mar 11:00"),
         ("Call me on Tuesday at 11, my brother will also listen", "Tue 17 Mar 11:00"),
-        ("Not today, call me on 16 March at 4 pm", "Mon 16 Mar 16:00"),
+        ("Call me on 16 March at 4 pm", "Mon 16 Mar 16:00"),
         ("Can you call me tomorrow at 5?", "Fri 13 Mar 17:00"),
         ("Call me in 2 hours", "Thu 12 Mar 13:45"),
         ("Friday 13th at 11 am works for me, please book the call.", "Fri 13 Mar 11:00"),
@@ -1381,38 +1381,34 @@ def test_the_offer_speaks_the_tongue_of_the_whole_chat(
     assert fits.read(chat.turns, last).how == how
 
 
-@pytest.mark.parametrize(
-    "said",
-    [
-        "Please keep the call tomorrow at 11 am, I will ask my brother to join.",
-        "Please have a person call me tomorrow at 11 am.",
-        "Since the call is free, let us do tomorrow 11 am.",
-        "Kal 11 baje call kar lijiye. Lecture hua toh main pehle hi bol dunga.",
-        "कल 11 बजे कॉल रख दीजिए, ग्राहक सोचकर बताएंगे बोल के निकल जाता है",
-    ],
-)
-def test_a_call_named_with_its_hour_is_booked_whatever_stands_beside_it(said: str) -> None:
-    chat = Chat(SOLAR, "call", "agency")
-    chat.turns.append(prompt.Turn("in", said))
-    ready = chat.ready()
-    settled = service.decide(ready)
-    assert settled is None or settled.step is not None
-    named = service._named_time(ready)
-    assert named is not None and local(named[1]).endswith("11:00")
+def test_a_person_who_calls_is_no_person_in_the_chat() -> None:
+    said = "Please have a person call me tomorrow at 11 am."
+    out = service.decide(replace_last(property_chat(), said))
+    assert out is not None and out.step is not None and out.step.does == "book"
+    assert local(out.step.times[0]).endswith("11:00")
 
 
 @pytest.mark.parametrize(
     "said",
     [
+        "Not today, call me tomorrow at 4 pm",
+        "Please keep the call tomorrow at 4 pm, I will ask my brother to join.",
+        "Since the call is free, let us do tomorrow 4 pm, call me.",
+        "Kal 4 baje call kar lijiye. Lecture hua toh main pehle hi bol dunga.",
+        "कल 4 बजे कॉल रख दीजिए, ग्राहक सोचकर बताएंगे बोल के निकल जाता है",
         "Let me see, call me tomorrow at 4 pm",
         "dekhte hai, kal 4 baje call karo",
         "probably 3 BHK, call me tomorrow at 4 pm",
+        "Call me tomorrow at 4 pm. I have to report to my boss by Friday.",
     ],
 )
-def test_a_maybe_about_something_else_keeps_no_call_from_being_booked(said: str) -> None:
+def test_one_word_we_do_not_know_and_a_person_gets_the_time(said: str) -> None:
     out = service.decide(replace_last(property_chat(), said))
-    assert out is not None and out.step is not None and out.step.does == "book"
-    assert local(out.step.times[0]).endswith("16:00")
+    assert out is None or out.step is None
+    asked = when.asked(said, THURSDAY)
+    assert asked is None or local(asked.at) == "Fri 13 Mar 16:00"
+    own = service._own_time(replace_last(property_chat(), said), property_chat().talk())
+    assert own is not None and (own.outcome, own.reason) == ("handoff", "time")
 
 
 @pytest.mark.parametrize("year", [-1, 1, 2])
@@ -1554,13 +1550,12 @@ MONDAY = datetime(2026, 12, 28, 6, tzinfo=UTC)
 @pytest.mark.parametrize(
     ("said", "day", "hour"),
     [
-        # The hour that is taken is no second time.
-        ("Call is fine but at eleven my patients are there, can it be Wednesday 2 pm?", 30, 14),
-        ("कॉल चालेल पण अकरा वाजता माझे पेशंट असतात, बुधवारी दुपारी दोन वाजता जमेल का", 30, 14),
-        ("Can you come on a call tomorrow, Tuesday, at 4 pm to talk about my shop?", 29, 16),
-        ("Monday and Tuesday will not work, can he call on Wednesday 30th at 11 am?", 30, 11),
-        ("Call on Wednesday at 11. I have to report to my boss by Friday.", 30, 11),
-        ("सर से बात करा दीजिए कल मंगलवार सुबह 11 बजे", 29, 11),
+        ("Call is fine, can it be Wednesday 2 pm?", 30, 14),
+        ("कॉल चालेल, बुधवारी दुपारी दोन वाजता जमेल का", 30, 14),
+        ("Can you come on a call tomorrow, Tuesday, at 4 pm?", 29, 16),
+        ("Can we do the call on Wednesday 30th at 11 am?", 30, 11),
+        ("Call me on Wednesday at 11.", 30, 11),
+        ("बात करा दीजिए कल मंगलवार सुबह 11 बजे", 29, 11),
         ("Call me next week, tue 4 pm", 5, 16),
     ],
 )
@@ -1571,6 +1566,23 @@ def test_a_call_at_a_plain_time_is_taken(said: str, day: int, hour: int) -> None
     assert out.outcome == "drafted" and out.step is not None and out.step.does == "book"
     at = out.step.times[0].astimezone(IST)
     assert (at.day, at.hour) == (day, hour)
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        # The hour that is taken stands beside the one they want: a person reads which is which.
+        "Call is fine but at eleven my patients are there, can it be Wednesday 2 pm?",
+        "कॉल चालेल पण अकरा वाजता माझे पेशंट असतात, बुधवारी दुपारी दोन वाजता जमेल का",
+        "Monday and Tuesday will not work, can he call on Wednesday 30th at 2 pm?",
+        "बुधवारी दुपारी २ वाजता कॉल करा, माझ्या ८ सेल्स इंजिनिअर्सबद्दल बोलू",
+    ],
+)
+def test_a_time_with_more_beside_it_goes_to_a_person(said: str) -> None:
+    chat = Chat(SOLAR, "call", "agency", now=MONDAY)
+    chat.says("What do you do?", reply="We put panels on roofs.", step="offer")
+    out = chat.says(said)
+    assert (out.outcome, out.reason, out.step) == ("handoff", "time", None)
 
 
 @pytest.mark.parametrize("said", ["Tuesday 11 I have a meeting", "Tuesday 11 or Wednesday 3?"])
@@ -1651,7 +1663,7 @@ def test_you_said_that_before_is_no_complaint() -> None:
 @pytest.mark.parametrize(
     ("said", "hour"),
     [
-        ("उद्या मंगळवारी दुपारी ४ वाजता कॉल करा, माझ्या ८ सेल्स इंजिनिअर्सबद्दल बोलू", 16),
+        ("उद्या मंगळवारी दुपारी ४ वाजता कॉल करा, १०-१५ मिनिटं आहेत", 16),
         ("ok let us do that free call, tomorrow 12 o clock can somebody call me", 12),
         ("कल मंगलवार दोपहर 2 बजे हो सकता है?", 14),
     ],

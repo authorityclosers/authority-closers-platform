@@ -191,7 +191,7 @@ def test_the_answer_never_speaks_of_the_facts() -> None:
     ("ours", "theirs", "day", "hour"),
     [
         ("We can talk on a call. Shall we call you?", "Tomorrow at 11, all right?", 29, 11),
-        ("एक कॉल पर बात कर सकते हैं।", "आपने कॉल बताया था, बुधवार को दोपहर 12 बजे रख लीजिए।", 30, 12),
+        ("एक कॉल पर बात कर सकते हैं।", "ठीक है, बुधवार को दोपहर 12 बजे रख लीजिए।", 30, 12),
         ("Hum call par baat kar sakte hain.", "Wednesday 12 baje free hu", 30, 12),
         ("Hum call par baat kar sakte hain.", "mangalwar ko 5 baje", 29, 17),
     ],

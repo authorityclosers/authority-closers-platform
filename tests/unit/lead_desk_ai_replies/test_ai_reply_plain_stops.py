@@ -44,6 +44,17 @@ PLAIN = (
     "\U0001f6d1\U0001f6d1 ",
 )
 FIRM = (
+    # By when, not for how long.
+    "Get me off this list today",
+    "remove my number from your database today",
+    "take me off your list now",
+    "take me off your broadcast list immediately",
+    "take me off the list aaj",
+    "aaj hi take my number off your list",
+    "abhi take me off this list",
+    "take me off this list aata",
+    "आज take me off your list",
+    "stop all communication today",
     "blocking you",
     "I will block you",
     "ab message aaya to block kar dunga",
@@ -91,6 +102,9 @@ DOUBTFUL = (
 )
 # Lines a buyer may well write, in the words of a stop and meant as none.
 ORDINARY = (
+    # For today only.
+    "don't call or message me today",
+    "no calls no messages today please",
     "lose this number",
     "I was blocking the date",
     "take me off the 5 pm list and put me on 6 pm",

@@ -333,12 +333,19 @@ _WANTED: Final = re.compile(
 )
 # "After 9 pm", "on Sunday", "till 5": for an hour or a day only.
 _LIMIT: Final = _words(
-    r"till|until|during|tonight|(?<!after )(?<!from )today(?! onwards)|tomorrow|night|weekends?|"
+    r"till|until|during|tomorrow|night|weekends?|"
     r"(?:mon|tues|wednes|thurs|fri|satur|sun)days?|office hours|"
     r"(?:after|before|between|at) \d\S*|\d{1,2}(?::\d\d)? ?(?:am|pm|baje|"
-    r"vajta|बजे|वाजता)|later|lunch|meeting|raat|ratri|(?:aaj|kal|abhi)(?! (?:se|ke baad))|udya|"
-    r"aata(?! pasun)|रात|रात्री|(?:आज|कल|अभी)(?! (?:से|के बाद))|आत्ता|उद्या|रविवारी",
+    r"vajta|बजे|वाजता)|later|lunch|meeting|raat|ratri|kal(?! (?:se|ke baad))|udya|"
+    r"रात|रात्री|कल(?! (?:से|के बाद))|उद्या|रविवारी",
 )
+# "Don't call or message me today" is for today. "Get me off this list today" says by when: that
+# is no end of it.
+_ONLY_TODAY: Final = _words(
+    r"tonight|(?<!after )(?<!from )today(?! onwards)|(?:aaj|abhi)(?! (?:se|ke baad))|"
+    r"aata(?! pasun)|(?:आज|अभी)(?! (?:से|के बाद))|आत्ता",
+)
+_NOT_NOW: Final = re.compile(r"(?:do not|dont|don't|never|no|na|mat|ना|न) (?!add )")
 # "I got no call, no message from your team": they miss us.
 _MISSING: Final = _words(
     r"got|get|getting|received?|had|have|there (?:is|was)|still|yet|since|waiting|aaya|aala|mila"
@@ -358,7 +365,8 @@ def _wishes(parts: Sequence[str]) -> bool:
         if any(map(_WANTED.search, others)) or _MISSING.search(before):
             continue
         whole = _TOLD.search(before) or _FOR_GOOD.search(part)
-        if not whole and any(map(_LIMIT.search, (before, behind))):
+        ends = (_LIMIT, _ONLY_TODAY) if _NOT_NOW.match(said.group(0)) else (_LIMIT,)
+        if not whole and any(end.search(side) for end in ends for side in (before, behind)):
             continue
         return True
     return False

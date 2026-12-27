@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Final, Literal
 
-from ac_platform.lead_desk.ai_replies import holding, intent, when
+from ac_platform.lead_desk.ai_replies import holding, intent, plain_time, when
 from ac_platform.lead_desk.ai_replies.holding import Tongue
 from ac_platform.lead_desk.company_profile.trades import Trade
 from ac_platform.lead_desk.hours import IST, WorkHours, day_spans
@@ -710,18 +710,6 @@ class Pick:
     sure: bool = False
 
 
-def _plain_yes(text: str) -> bool:
-    """The piece of their words that names the hour says nothing against it."""
-    timed = [one for part in pieces(text) if when.CLOCK.search(one := when.flat(part))]
-    return len(timed) == 1 and not (
-        {word for word in when.without_time(timed[0]).split() if not word.isdigit()}
-        - _WITH_A_TIME
-        - _YES
-        or _NO.search(timed[0])
-        or _CAN_NOT.search(timed[0])
-    )
-
-
 def no_time_in(text: str | None, now: datetime) -> bool:
     """A number or a day in it, but no answer to the times: "we are only 3 people", "I was busy
     yesterday"."""
@@ -742,8 +730,16 @@ _HOW_MANY: Final = re.compile(
 
 
 def pick(text: str | None, offered: Sequence[datetime], now: datetime) -> Pick | None:
-    """What their answer to an offer means; None: it is about something else. Words beside a
-    clear time change nothing ("Tuesday 11, and tell me about the parking too")."""
+    """What their answer to an offer means; None: it is about something else. A time is taken
+    only from words that are plain through and through (``plain_time``)."""
+    plain = plain_time.settles((text or "",), offered=True)
+    found = _read_pick(text, offered, now, plain=plain)
+    return found if plain or found is None else Pick()
+
+
+def _read_pick(
+    text: str | None, offered: Sequence[datetime], now: datetime, *, plain: bool
+) -> Pick | None:
     if not text or not offered or puts_off(text):
         return None
     clear = None if asks_about_time(text, now) else when.clear(text, now)
@@ -781,15 +777,13 @@ def pick(text: str | None, offered: Sequence[datetime], now: datetime) -> Pick |
             return None
         return Pick(at=offered[0]) if len(offered) == 1 else Pick()
     rest = set(when.without_time(said).split()) - _WITH_A_TIME - _YES
-    rest = {word for word in rest if not word.isdigit()}
+    rest = set() if plain else {word for word in rest if not word.isdigit()}
     if any(order):
         rest = {word for word in rest if not (_FIRST.match(word) or _SECOND.match(word))}
     if dates:
         rest = {word for word in rest if not re.fullmatch(_MONTHS, word)}
     if not timed and rest and ("?" in text or intent.asks_something(text)):
         return None  # "Is Sunday crowded?" asks something else
-    if rest and hours and len(fits) == 1 and _plain_yes(text):
-        return Pick(at=fits[0])  # "11 is good, is there parking?"
     if rest and hours and asks_about_time(text, now):
         return None
     if rest and any(order) and not hours and (intent.asks_something(text) or _TELLS.search(said)):

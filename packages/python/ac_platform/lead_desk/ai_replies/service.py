@@ -53,6 +53,7 @@ from ac_platform.lead_desk.ai_replies import (
     memory,
     memory_store,
     offers,
+    plain_time,
     practice,
     price,
     prompt,
@@ -627,8 +628,11 @@ def _led(ready: Prepared, talk: closing.Talk) -> Outcome | None:
         named[1] if named is not None else None,
         None if intent.asks_something(said) else when.clear(said, talk.now),
     ):
-        # "Eleven is fine. Please check if my brother can join": that wants its own answer.
-        return None if closing.wants_beside(said) else _stands(ready, talk.planned)
+        if closing.wants_beside(said):
+            return None  # "Eleven is fine. Please check if my brother can join": it is answered
+        if not _plainly(ready):
+            return Outcome("handoff", "time")  # "Friday 11 is difficult now"
+        return _stands(ready, talk.planned)
     if talk.planned is not None and (
         rules.wants_time(said) or any(map(closing.changes_plan, _unanswered(ready) or [said or ""]))
     ):
@@ -640,9 +644,11 @@ def _led(ready: Prepared, talk: closing.Talk) -> Outcome | None:
 def _own_time(ready: Prepared, talk: closing.Talk) -> Outcome | None:
     """The answer to the time they picked from our offer, or named by themselves."""
     picked = _picked(ready, talk, _last_ours(ready))
-    if picked is not None or (named := _named_time(ready)) is None:
+    if picked is not None or (named := _time_said(ready)) is None:
         return picked
     what, at = named
+    if not _plainly(ready):
+        return Outcome("handoff", "time")  # one doubt beside it, and a person sets it
     if talk.planned is not None and talk.planned[1] == at:
         return None  # that one stands already
     if closing.for_somebody_else("\n".join(_theirs(ready))):
@@ -658,7 +664,43 @@ def _theirs(ready: Prepared) -> list[str]:
     return _unanswered(ready) or [ready.last_in_text or ""]
 
 
+def _plainly(ready: Prepared, *, offered: bool = False) -> bool:
+    """All they wrote since our last message is plain, so that the time in it may be written down
+    with nobody reading it first; so is the message before that when the day stands there."""
+    talk, said = ready.talk, _theirs(ready)
+    if talk is not None and not offered and not when.names_day("\n".join(said), talk.now):
+        said += [text for text in _earlier(ready) if when.names_day(text, talk.now)]
+    return plain_time.settles(said, offered=offered)
+
+
+def _earlier(ready: Prepared) -> list[str]:
+    """Their last message before our last one."""
+    theirs = [turn.text for turn in ready.turns if turn.direction == "in"]
+    return theirs[: len(theirs) - len(_theirs(ready))][-1:]
+
+
+def still_plain(ready: Prepared) -> bool:
+    """Right before the words go: they tapped a time, or say one as plainly as before."""
+    talk = ready.talk
+    if talk is None:
+        return False
+    if talk.tapped is not None:
+        return True
+    ours = _last_ours(ready)
+    if closing.is_offer(ours) and talk.offered and _plainly(ready, offered=True):
+        pick = closing.pick(ready.last_in_text, talk.offered[0].times, talk.now)
+        if pick is not None and (pick.at is not None or pick.sure):
+            return True
+    return _named_time(ready) is not None
+
+
 def _named_time(ready: Prepared) -> tuple[closing.What, datetime] | None:
+    """The time they name, when nothing they wrote leaves it open."""
+    found = _time_said(ready)
+    return found if found is not None and _plainly(ready) else None
+
+
+def _time_said(ready: Prepared) -> tuple[closing.What, datetime] | None:
     """A call or a visit they ask for with a clear day and hour, in their last words or in the
     ones right before them ("Call me" "tomorrow 11"). A vague wish names none."""
     talk = ready.talk
@@ -702,8 +744,7 @@ def _moment(ready: Prepared, last: str, whole: str, now: datetime) -> datetime |
         return found or (None if closing.takes_back(last) else when.clear(whole, now))
     if when.names_day(whole, now):
         return None if closing.takes_back(last) else when.clear(whole, now)
-    theirs = [turn.text for turn in ready.turns if turn.direction == "in"]
-    earlier = theirs[: len(theirs) - len(_theirs(ready))][-1:]
+    earlier = _earlier(ready)
     if earlier and when.names_day(earlier[0], now) and when.timed(last, now):
         return when.clear(f"{earlier[0]}\n{last}", now)
     found = when.clear(last, now)
@@ -766,6 +807,8 @@ def _picked(ready: Prepared, talk: closing.Talk, ours: str | None) -> Outcome | 
         return None
     if found is None or talk.planned is not None or not talk.host:
         return Outcome("handoff", "time")
+    if talk.tapped is None and not _plainly(ready, offered=True):
+        return Outcome("handoff", "time")  # "Not sure yet" stands right before "Friday 11"
     said = voice(ready)
     if pick.at is not None:
         if pick.at >= talk.now + closing.STILL and talk.free(pick.at, found.what):

@@ -12,7 +12,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import select, update
 
-from ac_platform.lead_desk.ai_replies import closing, rules, service
+from ac_platform.lead_desk.ai_replies import closing, rules, runner, service
 from ac_platform.lead_desk.hours import IST
 from ac_platform.lead_desk.models import (
     Lead,
@@ -163,6 +163,59 @@ def test_a_call_is_a_follow_up_and_an_older_one_stays(
         ]
         assert (await _ours(world))[-1].body.startswith("Done. We call you on ")
         assert await _all(world, LeadMeeting) == []
+
+    live(postgres_harness, tmp_path, monkeypatch, story)
+
+
+@pytest.mark.parametrize("channel", ["whatsapp", "instagram", "messenger"])
+def test_a_time_they_speak_against_is_never_written_down(
+    channel: str, postgres_harness: Fixture, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def story(world: Any) -> None:
+        await _start(world)
+        # A model that says "Done" by itself, and one that offers.
+        for reply, step in (("Done, it is booked.", "none"), ("Sure.", "offer")):
+            _model(world, reply=reply, step=step)
+            for said in (
+                "I want a visit, tomorrow at 11 is difficult",
+                "Can I visit? Not sure yet",
+                "kal 11 baje dekhta hoon",
+                "11 am is too early",
+            ):
+                await world.writes(channel, said)
+                await world.tick()
+        assert await _all(world, LeadMeeting) == []
+        assert await _all(world, LeadTask) == []
+        steps = [row.data.get("ai_step") for row in await _all(world, LeadEvent)]
+        assert "set" not in steps
+
+    live(postgres_harness, tmp_path, monkeypatch, story)
+
+
+def test_words_changed_before_the_answer_goes_are_read_again(
+    postgres_harness: Fixture, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def story(world: Any) -> None:
+        await _start(world)
+        await _offer(world)
+        sent, send = len(await _ours(world)), runner._send
+
+        async def changed(db: Any, client: Any, lead: Any, row: Any, **more: Any) -> str:
+            assert closing.books(row.sample)  # it was a plain yes when it was read
+            await db.execute(
+                update(LeadWhatsAppMessage)
+                .where(LeadWhatsAppMessage.id == row.message_id)
+                .values(body="Tomorrow 11 is difficult")
+            )
+            return await send(db, client, lead, row, **more)
+
+        monkeypatch.setattr(runner, "_send", changed)
+        await world.writes("whatsapp", "Tomorrow 11 works")
+        await world.tick()
+        last = (await world.rows())[-1]
+        assert (last.outcome, last.reason, last.draft) == ("handoff", "time", None)
+        assert await _all(world, LeadMeeting) == []
+        assert not any("Done" in (one.body or "") for one in (await _ours(world))[sent:])
 
     live(postgres_harness, tmp_path, monkeypatch, story)
 

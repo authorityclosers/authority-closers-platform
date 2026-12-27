@@ -380,6 +380,24 @@ def without_time(said: str) -> str:
     return " ".join(rest.split())
 
 
+def without_a_while(said: str) -> str:
+    """Without "in 2 hours" and "next week"."""
+    return " ".join(_NEXT_WEEK.sub(" ", _IN.sub(" ", said)).split())
+
+
+def spelled(text: str) -> str:
+    """One thought on one line, its hours as a clock shows them."""
+    return _spelled(flat(text))
+
+
+_HALF_DAY: Final = re.compile(r"(?<=\d)( ?)([ap])\. ?m\b\.?", re.I)
+
+
+def tidy(text: str) -> str:
+    """ "8 p.m." as "8 pm": its dots end no sentence."""
+    return _HALF_DAY.sub(r"\1\2m", text)
+
+
 def _soon(said: re.Match[str]) -> timedelta:
     number = said.group("n") or said.group("m")
     unit = said.group("unit") or said.group("munit")
@@ -590,9 +608,9 @@ def _then(said: re.Match[str]) -> bool:
 
 def clear(text: str | None, now: datetime) -> datetime | None:
     """The one moment they plainly name: a day with an hour, an hour still to come today, or "in
-    an hour". Other words beside it change nothing. None: two times, a span, a "maybe" or a "not",
-    or only a day."""
-    text = _HOW_LONG.sub(" ", intent.plain(text or ""))
+    an hour". None: two times, a span, a "maybe" or a "not", or only a day. Whether the words beside
+    it let the program write it down by itself is for ``plain_time``."""
+    text = _HOW_LONG.sub(" ", tidy(intent.plain(text or "")))
     whole = _spelled(flat(text))
     local = from_ = now.astimezone(IST)
     parts = _parts(text)
