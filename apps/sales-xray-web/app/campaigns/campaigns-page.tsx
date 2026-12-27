@@ -20,6 +20,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { AcquisitionShell } from "../acquisition-shell";
 import { useAppConnect } from "../leads/app-connect";
+import { sayMetaNotConnected } from "../leads/meta-connect-words";
 import { ago } from "../leads/leads-client";
 import { notify } from "../notice-center";
 import { SignedOutWelcome } from "../shell/signed-out-welcome";
@@ -274,8 +275,9 @@ function CampaignsBody({ first }: { first?: string | null }) {
   });
   const meta = useAppConnect(
     "meta",
-    ({ result }) => {
-      if (result === "connected") void load();
+    (outcome) => {
+      if (outcome.result === "connected") void load();
+      else sayMetaNotConnected(outcome);
     },
     META_START,
   );
@@ -425,7 +427,9 @@ function CampaignsBody({ first }: { first?: string | null }) {
         days={days}
         onClose={() => setPicking(false)}
         onDone={(board) => {
-          put(board);
+          // Other days were picked while Google answered: those are read again.
+          if (board.days === shown.current) put(board);
+          else void load();
           setPicking(false);
         }}
       />

@@ -183,6 +183,25 @@ def test_the_companys_pixel_reaches_every_site_and_a_sites_own_stays() -> None:
     assert websites.live_tags({}, HOST) == {}
 
 
+def test_another_pixel_starts_without_the_news_of_the_one_before() -> None:
+    def changed(news: Any, to: str | None) -> dict[str, Any]:
+        before = config(news=news)
+        website = {**before["website"], "pixel": to}
+        websites._forget_changed(before, website)
+        return {"website": website}
+
+    ran = {"ours": ago(minutes=5), "waits": ago(hours=1)}
+    assert pixel(changed(ran, PIXEL), [site()]).state == "working"
+    assert changed(ran, PIXEL)["website"]["pixels"][HOST] == ran
+    row = pixel(changed(ran, OTHER), [site()])
+    assert (row.state, row.words[:6]) == ("quiet", "Ready.")
+    # What the page's own Pixel did still holds while it runs, and that it told of leads.
+    own = {"own": ago(hours=1), "id": OTHER, "leads": ago(hours=1)}
+    assert changed({**own, **ran}, OTHER)["website"]["pixels"][HOST] == own
+    old = {**own, "own": ago(days=9)}
+    assert changed({**old, **ran}, OTHER)["website"]["pixels"][HOST] == {"leads": own["leads"]}
+
+
 def test_only_well_formed_pixel_news_is_kept() -> None:
     assert websites.pixel_news({"s": "own", "id": PIXEL}) == websites.PixelNews("own", PIXEL)
     assert websites.pixel_news({"s": "ours", "id": "<b>"}) == websites.PixelNews("ours", None)

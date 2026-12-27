@@ -5,6 +5,15 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const calls = vi.hoisted(() => ({ read: vi.fn(), notify: vi.fn() }));
 
+const access = vi.hoisted(() => ({
+  authenticated: true,
+  confirmed: true,
+  context: { personId: "p", tenantId: "t", sessionId: "s" },
+}));
+vi.mock("../workspace-access", async (original) => ({
+  ...(await original<typeof import("../workspace-access")>()),
+  useWorkspaceAccess: () => access,
+}));
 vi.mock("../notice-center", () => ({ notify: calls.notify }));
 vi.mock("./leads-client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./leads-client")>()),
@@ -174,4 +183,53 @@ it("comes back from a lead to the same search and the same note", async () => {
 it("looks for two letters at least", () => {
   expect(notesQuery(" a ")).toBe("");
   expect(notesQuery(" 6 pm ")).toBe("6 pm");
+});
+
+it("puts older notes under the page they follow, never under a newer one", async () => {
+  const words = (...ids: string[]) =>
+    ids.map((id) => ({
+      ...PAGE.items[1],
+      event_id: id,
+      event: { ...PAGE.items[1].event, note: `Note ${id}` },
+    }));
+  const page = (next: string | null, ...ids: string[]) => ({
+    items: words(...ids),
+    next_before: next,
+    counts: {},
+  });
+  // What stood here last time.
+  calls.read.mockResolvedValue(page("c", "n3", "n2"));
+  await show();
+  act(() => root.unmount());
+  root = createRoot(container);
+  let newest: (value: ActivityPage) => void = () => undefined;
+  let older: (value: ActivityPage) => void = () => undefined;
+  calls.read.mockImplementation(
+    (_q, before) =>
+      new Promise((next) => {
+        if (before) older = next;
+        else newest = next;
+      }),
+  );
+  await show();
+  const tap = () =>
+    act(async () =>
+      [...container.querySelectorAll("button")]
+        .find((item) => item.textContent === "Show older")!
+        .click(),
+    );
+  await tap();
+  // One was written since, so the newest page ends one earlier.
+  await act(async () => newest(page("d", "n4", "n3")));
+  await act(async () => older(page(null, "n1")));
+  expect(container.textContent).not.toContain("Note n1");
+  await tap();
+  expect(calls.read).toHaveBeenLastCalledWith(null, "d");
+  await act(async () => older(page(null, "n2", "n1")));
+  expect(container.textContent?.match(/Note n\d/g)).toEqual([
+    "Note n4",
+    "Note n3",
+    "Note n2",
+    "Note n1",
+  ]);
 });

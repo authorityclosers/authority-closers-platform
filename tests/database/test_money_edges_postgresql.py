@@ -251,6 +251,44 @@ def test_a_list_after_a_merge_is_kept_on_the_lead_it_names(
     run(exercise())
 
 
+def test_one_bill_with_two_amounts_comes_in_only_once_it_is_clear(
+    postgres_harness: Any,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            install(here)
+            here.as_admin()
+            head = b"Party,Mobile,Bill No,Pending,Due on\n"
+            # The third row has no number of its own: it is the same customer's.
+            data = (
+                head
+                + b"Fictional Shop,9811100071,INV-1,1000,\n"
+                + b"Fictional Shop,9811100071,INV-2,300,\n"
+                + b"Fictional Shop,,inv-1,800,\n"
+                + b"Fictional Shop,9811100071,INV-2,300,\n"
+                + b"Other Shop,9811100072,INV-1,50,\n"
+            )
+            seen = await check(here, data)
+            assert [row["fate"] for row in seen["rows"]] == [
+                *("fault", "new", "fault", "twice", "new")
+            ]
+            first, third = seen["rows"][0], seen["rows"][2]
+            assert first["note"] == f"Bill INV-1 is different on row {third['row']}. " + (
+                "Keep the right one"
+            )
+            assert seen["adds"] == 350
+            assert (await take(here, data, seen["digest"])).json()["rupees"] == 350
+            assert (await ask(here, "GET", ""))["total"] == 350
+
+            data = head + b"Fictional Shop,9811100071,INV-1,800,\n"
+            seen = await check(here, data)
+            assert (await take(here, data, seen["digest"])).json()["rupees"] == 800
+            assert (await ask(here, "GET", ""))["total"] == 1150
+
+    run(exercise())
+
+
 def test_a_long_list_comes_in_whole_and_in_time(
     postgres_harness: Any,  # noqa: F811
     tmp_path: Path,

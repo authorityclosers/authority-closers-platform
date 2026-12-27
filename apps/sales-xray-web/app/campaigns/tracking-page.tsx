@@ -19,6 +19,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { useAppConnect } from "../leads/app-connect";
+import { sayMetaNotConnected } from "../leads/meta-connect-words";
 import { ago } from "../leads/leads-client";
 import { notify } from "../notice-center";
 import { SignedOutWelcome } from "../shell/signed-out-welcome";
@@ -174,8 +175,9 @@ function TrackingBody() {
   });
   const meta = useAppConnect(
     "meta",
-    ({ result }) => {
-      if (result === "connected") void load();
+    (outcome) => {
+      if (outcome.result === "connected") void load();
+      else sayMetaNotConnected(outcome);
     },
     META_START,
   );

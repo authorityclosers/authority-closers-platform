@@ -1047,6 +1047,8 @@ class LeadDesk:
         # Off while the work is about money a customer owes (money/book.py): someone who
         # bought long ago is asked to pay, and is no lead again for it.
         self.revives = True
+        # A lead without an owner is also for the seller who made it (money/book.py).
+        self.made_too = False
         self._meta_forms: tuple[routing_rules.FormChoice, ...] | None = None
         # What the last auto-reassign sweep did (reassign_guard.Tally; the API logs it).
         self.reassign_tally = reassign_guard.Tally()
@@ -1267,6 +1269,20 @@ class LeadDesk:
         if self.viewer.can_see_team:
             return Lead.tenant_id == self.tenant_id
         return self._visible()
+
+    def works(self, lead: Lead) -> bool:
+        """The lead's owner or a manager; with ``made_too`` also who made a lead that has no
+        owner."""
+        viewer = self.viewer
+        return (
+            viewer.can_manage
+            or lead.owner_person_id == viewer.person_id
+            or (
+                self.made_too
+                and lead.owner_person_id is None
+                and lead.created_by_person_id == viewer.person_id
+            )
+        )
 
     async def _lead(self, lead_id: UUID, *, lock: bool = False) -> Lead:
         # A lead in the Bin opens nowhere and takes no change (shelf.py): restore it first.

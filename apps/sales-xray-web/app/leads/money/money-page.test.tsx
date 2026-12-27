@@ -402,6 +402,60 @@ it("shows a QR for the amount and who gets it; the iPhone app has none", async (
   await act(async () => root.render(null));
 });
 
+it("says which amount was read when an entry is changed, and reads it again after a no", async () => {
+  const one = row(1);
+  const answers: Record<string, unknown> = {
+    "GET ": page([one]),
+    "GET /settings": SETUP,
+    [`GET /${one.lead_id}`]: person(one),
+  };
+  const sent = server(answers);
+  const fetched = globalThis.fetch;
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
+    const answer = await fetched(url, init);
+    return init.method === "PUT"
+      ? new Response(JSON.stringify({ detail: "This entry was changed." }), {
+          status: 409,
+        })
+      : answer;
+  });
+  await show();
+  await press("money_first_open");
+  await press("money_person_due");
+  answers[`GET /${one.lead_id}`] = person({ ...one, left: 4000 });
+  const amount = () =>
+    document.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
+  expect(amount().value).toBe("5,000");
+  await act(async () => amount().form!.requestSubmit());
+  expect(sent[0].body).toMatchObject({
+    amount: 5000,
+    seen_amount: 5000,
+    seen_due: one.due,
+  });
+  expect(amount().value).toBe("4,000");
+});
+
+it("stays open after a change when the lead it was opened by was merged", async () => {
+  const one = row(1);
+  const kept = person({ ...one, lead_id: row(2).lead_id });
+  server({
+    "GET ": page([one]),
+    "GET /settings": SETUP,
+    [`GET /${one.lead_id}`]: kept,
+    [`POST /${row(2).lead_id}/paid`]: { ...kept, dues: [] },
+  });
+  await show();
+  await press("money_first_open");
+  await press("money_person_paid");
+  const save = document.querySelector<HTMLButtonElement>(
+    '[data-sx-feature="money_paid_save"]',
+  )!;
+  await act(async () => save.form!.requestSubmit());
+  expect(
+    document.querySelector('[data-sx-feature="money_person_paid"]'),
+  ).not.toBeNull();
+});
+
 it("marks a part paid, and never more than is left", async () => {
   const one = row(1);
   const sent = server({

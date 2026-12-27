@@ -332,8 +332,7 @@ class TaskBook:
         )
 
     def _may_write(self, lead: Lead) -> None:
-        viewer = self.desk.viewer
-        if not (viewer.can_manage or lead.owner_person_id == viewer.person_id):
+        if not self.desk.works(lead):
             raise DeskError(403, "Only the lead's owner or a manager can change its tasks.")
 
     def _may_write_own(self, task: LeadTask) -> None:

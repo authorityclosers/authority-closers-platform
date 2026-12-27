@@ -86,6 +86,7 @@ const PREVIEW_CONFIG: EmailCodeConfig = {
 const PROVIDERS = ["google", "apple", "facebook", "pulse"] as const;
 const CODE_TRIES_MESSAGE =
   "Too many wrong codes. Choose another way to sign in, or try again in an hour.";
+const WAIT_FOR_CODE = "Please wait a moment before requesting another code.";
 const GOOGLE_SHEET_NOT_OPENED =
   "Google sign-in didn't open on this phone. Try again, or use an email code.";
 // Google sign-in cannot finish on the dev site until dev has its own sign-in
@@ -312,6 +313,8 @@ export function AccountAuth({
   const [error, setError] = useState("");
   const [configError, setConfigError] = useState(false);
   const [retryAt, setRetryAt] = useState(0);
+  // The address that wait belongs to.
+  const codeFor = useRef("");
   const [expiresAt, setExpiresAt] = useState(0);
   const [now, setNow] = useState(0);
   const controller = useRef<AbortController | null>(null);
@@ -511,12 +514,15 @@ export function AccountAuth({
       !activeConfig?.enabled ||
       !activeConfig.consent_version ||
       !agreed ||
-      inFlight.current ||
-      Date.now() < retryAt
+      inFlight.current
     )
       return;
     const address = email.trim();
     if (!address || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return;
+    if (address.toLowerCase() === codeFor.current && Date.now() < retryAt) {
+      setError(WAIT_FOR_CODE);
+      return;
+    }
     rememberSignIn("email");
     setEmailOpen(true);
     inFlight.current = true;
@@ -562,6 +568,7 @@ export function AccountAuth({
       const time = Date.now();
       setEmail(address);
       setNow(time);
+      codeFor.current = address.toLowerCase();
       setRetryAt(time + timing.resend_after_seconds * 1000);
       setExpiresAt(time + timing.expires_in_seconds * 1000);
       setSessionCheckNeeded(false);
@@ -582,6 +589,7 @@ export function AccountAuth({
           const time = Date.now();
           setEmail(address);
           setNow(time);
+          codeFor.current = address.toLowerCase();
           setRetryAt(time + activeConfig.resend_after_seconds * 1000);
           setExpiresAt(time + activeConfig.expires_in_seconds * 1000);
           setSessionCheckNeeded(false);
@@ -594,7 +602,7 @@ export function AccountAuth({
             : why === CODE_TRIES_USED_UP
               ? CODE_TRIES_MESSAGE
               : why === RATE_LIMITED
-                ? "Please wait a moment before requesting another code."
+                ? WAIT_FOR_CODE
                 : "We couldn’t send a code just now. Please try again.",
         );
       }
@@ -978,7 +986,9 @@ export function AccountAuth({
         rememberRedirectSignIn(
           flow,
           provider,
-          window.location.pathname + window.location.search,
+          window.location.pathname +
+            window.location.search +
+            window.location.hash,
         );
         setRedirecting(provider);
         window.location.assign(new URL(start, window.location.origin).href);

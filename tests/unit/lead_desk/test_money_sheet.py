@@ -77,6 +77,30 @@ def test_days_late_give_the_day_where_the_list_has_none() -> None:
     assert one.due == date(2026, 12, 26) - timedelta(days=12)
 
 
+@pytest.mark.parametrize(
+    ("cells", "days"),
+    [
+        (("12", "-", "45"), 12),
+        (("400 days", "3"), 400),
+        (("12", "8500"), None),
+        (("350.00",), None),
+    ],
+)
+def test_overdue_alone_is_days_only_where_nothing_else_can_be_meant(
+    cells: tuple[str, ...], days: int | None
+) -> None:
+    rows = "".join(f"Joshi {n},9000,{cell}\n" for n, cell in enumerate(cells))
+    found = lines("Party,Outstanding,Overdue\n" + rows)
+    assert [left(one) for one in found] == [9000] * len(cells)
+    day = None if days is None else date(2026, 12, 26) - timedelta(days=days)
+    assert (found[0].due, found[0].counted) == (day, days is not None)
+
+
+def test_the_amount_is_never_the_days_late_too() -> None:
+    [one] = lines("Party,Overdue\nJoshi Dairy,300\n", {"amount": "Overdue"})
+    assert (left(one), one.due, one.counted) == (300, None, False)
+
+
 def test_what_came_in_is_taken_off_a_whole_bill_but_never_off_a_balance() -> None:
     [bill] = lines("Name,Mobile,Bill Amount,Received\nAsha,9811100011,10000,4000\n")
     assert (bill.phone, left(bill)) == ("+919811100011", 6000)

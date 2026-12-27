@@ -437,6 +437,22 @@ it("says why a name can't be used, and keeps the stage's own", async () => {
   expect(step("Talking")).toBeDefined();
 });
 
+it("never saves the letters before a name that is refused", async () => {
+  await render();
+  await open("Talking");
+  for (const typed of ["Visi", "Visit"]) await enter(nameField(), typed);
+  expect(host.textContent).toContain("Two stages have the same name");
+  expect(nameField().value).toBe("Visit");
+  expect(step("Talking")).toBeDefined();
+  expect(button("Save")).toBeUndefined();
+  for (const typed of ["Tal", "T", ""]) await enter(nameField(), typed);
+  expect(host.textContent).toContain("Give each stage a name.");
+  // Another change beside it is saved, with the stage's own name.
+  await act(async () => shows().click());
+  await tap("Save");
+  expect(byKey("talk")).toMatchObject({ label: "Talking", visible: false });
+});
+
 it("Discard puts every change back without saving", async () => {
   await render();
   expect(button("Save")).toBeUndefined();
@@ -740,6 +756,10 @@ it("takes a stage that was never saved off again without a trace", async () => {
   await tap("Documents");
   await open("Documents");
   await tap("Remove this stage");
+  // The list is as it was: nothing waits.
+  expect(button("Save")).toBeUndefined();
+  await open("Talking");
+  await act(async () => shows().click());
   await tap("Save");
   expect(sent()[1].some((item) => item.label === "Documents")).toBe(false);
 });

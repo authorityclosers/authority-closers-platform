@@ -140,7 +140,8 @@ export function NotesView({
     try {
       const page = await readNotes(q || null, shown.next);
       setLoaded((value) => {
-        if (value && value.q !== q) return value;
+        // The newest page came meanwhile: these are not the ones after it.
+        if (value && (value.q !== q || value.next !== shown.next)) return value;
         const above = value ?? shown;
         return {
           ...above,

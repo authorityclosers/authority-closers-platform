@@ -233,6 +233,9 @@ export const changeDue = (
     amount: number;
     due: string | null;
     what: string | null;
+    /** The entry as it was read: a change by someone else meanwhile is said. */
+    seen_amount: number;
+    seen_due: string | null;
   },
 ) =>
   send<PersonMoney>("PUT", `${at(lead)}/dues/${encodeURIComponent(due)}`, next);

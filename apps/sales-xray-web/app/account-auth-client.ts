@@ -2,6 +2,7 @@ import type {
   NativeSignInError,
   NativeSignInProvider,
 } from "./leads/native-phone";
+import { plainPath } from "./plain-path";
 import { appVersion, noteSignIn } from "./telemetry";
 
 export type EmailCodeConfig = {
@@ -536,8 +537,20 @@ export function popupHostileBrowser(userAgent: string | null | undefined) {
   return POPUP_HOSTILE.test(userAgent ?? "");
 }
 
-// The settings dialog lives in the hash (settings-open.ts); keep only that.
+// The settings dialog lives in the hash of any page (settings-open.ts).
 const SETTINGS_HASH = /^#settings(?:\/[a-z-]{1,32})?$/;
+const ID = "[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}";
+// What our alerts and links open on Leads and Chats: ids only, nothing typed.
+const PAGE_HASHES: Readonly<Record<string, RegExp>> = {
+  "/leads": new RegExp(
+    `^#(?:add=lead|fix-recording|lead=${ID}(?:&call=1|&(?:report|after_call)=${ID}|&chat=(?:whatsapp|messenger|instagram))?)$`,
+    "i",
+  ),
+  "/chats": new RegExp(
+    `^#chat=(?:whatsapp|messenger|instagram):${ID}(?::(?:${ID}|[0-9a-f]{16}))?$`,
+    "i",
+  ),
+};
 
 /** A same-origin page to come back to; never the completion or API paths. */
 export function safeReturnPath(candidate: unknown): string {
@@ -557,7 +570,11 @@ export function safeReturnPath(candidate: unknown): string {
       url.pathname.startsWith("/v1/")
     )
       return "/";
-    const hash = SETTINGS_HASH.test(url.hash) ? url.hash : "";
+    const hash =
+      SETTINGS_HASH.test(url.hash) ||
+      PAGE_HASHES[plainPath(url.pathname)]?.test(url.hash)
+        ? url.hash
+        : "";
     return `${url.pathname}${url.search}${hash}`;
   } catch {
     return "/";

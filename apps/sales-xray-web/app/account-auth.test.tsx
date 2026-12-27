@@ -298,6 +298,40 @@ it("keeps the local file through explicit consent, neutral code request and veri
   expect(host.textContent).toContain(file.name);
 });
 
+it("waits for the address a code went to, not for another one", async () => {
+  const sent: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init: RequestInit) => {
+      if (url.includes("/config")) return Response.json(config);
+      if (!url.endsWith("/request")) throw new Error(`Unexpected ${url}`);
+      sent.push(JSON.parse(String(init.body)).email);
+      return Response.json(
+        { accepted: true, expires_in_seconds: 600, resend_after_seconds: 60 },
+        { status: 202 },
+      );
+    }),
+  );
+  await act(async () => root.render(<AccountAuth onAuthenticated={vi.fn()} />));
+  await flush();
+  await changeInput("#account-email", "frist@example.test");
+  await act(async () =>
+    host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(),
+  );
+  await submit();
+  await click("Change email");
+  // The same one again: it says why nothing goes out.
+  await changeInput("#account-email", " Frist@example.test");
+  await submit();
+  expect(sent).toEqual(["frist@example.test"]);
+  expect(host.textContent).toContain("Please wait a moment");
+  await changeInput("#account-email", "first@example.test");
+  await submit();
+  expect(sent).toEqual(["frist@example.test", "first@example.test"]);
+  expect(host.textContent).toContain("Check your email.");
+  expect(host.textContent).toContain("Resend code in");
+});
+
 it("rechecks a verified code's session without reposting or losing the file", async () => {
   let sessionReads = 0;
   const calls: string[] = [];
@@ -1043,12 +1077,15 @@ describe("when the sign-in window is blocked", () => {
     const navigate = vi
       .spyOn(window.location, "assign")
       .mockImplementation(() => {});
-    window.history.replaceState(null, "", "/login?next=/leads");
+    const asked =
+      "/leads#lead=0d5f3c1e-1111-4222-8333-444455556666&chat=whatsapp";
+    window.history.replaceState(null, "", asked);
     await act(async () =>
       root.render(<AccountAuth onAuthenticated={vi.fn()} />),
     );
     await flush();
     await consentAndContinue();
+    window.history.replaceState(null, "", "/");
     expect(open).toHaveBeenCalledOnce();
     const started = new URL(navigate.mock.calls[0][0] as string);
     expect(started.origin).toBe(window.location.origin);
@@ -1062,7 +1099,7 @@ describe("when the sign-in window is blocked", () => {
     ).toMatchObject({
       flow,
       provider: "google",
-      returnTo: "/login?next=/leads",
+      returnTo: asked,
     });
     expect(host.textContent).toContain("Opening Google sign-in…");
     expect(host.textContent).not.toContain("Allow the sign-in window");

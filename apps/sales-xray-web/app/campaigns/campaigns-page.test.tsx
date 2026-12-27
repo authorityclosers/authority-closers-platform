@@ -330,6 +330,64 @@ it("connects Google with one account and the statement, never without it", async
   expect(here.notes[0]?.title).toBe("Google Ads is connected");
 });
 
+it("keeps the days picked while Google connects", async () => {
+  here.search = "google=connected";
+  google = "choose";
+  await show(<CampaignsRoute />);
+  const online = globalThis.fetch;
+  let answer = () => undefined as void;
+  const slow = new Promise<void>((next) => (answer = next));
+  vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+    const days = /days=(\d+)/.exec(String(input))?.[1];
+    if (String(input).includes("/campaigns/refresh")) await slow;
+    const reply = await online(input, init);
+    return days
+      ? Response.json({ ...(await reply.json()), days: Number(days) })
+      : reply;
+  });
+  await act(async () =>
+    host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(),
+  );
+  await press("Connect this account");
+  await press("7 days");
+  await act(async () => answer());
+  await act(async () => new Promise((next) => setTimeout(next, 0)));
+  expect(here.notes[0]?.title).toBe("Google Ads is connected");
+  // Not dimmed: the numbers are those of the days chosen.
+  expect(host.querySelector("[data-old]")).toBeNull();
+});
+
+it("says why Meta's sign-in didn't open in the app, on both pages", async () => {
+  const online = globalThis.fetch;
+  vi.stubGlobal("SXComputer", {});
+  vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+    if (String(input).includes("/meta/connect"))
+      return Response.json({ detail: "Not here yet." }, { status: 409 });
+    const reply = await online(input, init);
+    const body = await reply.json();
+    for (const item of body.platforms ?? [])
+      if (item.platform === "meta") item.state = "connect";
+    if (body.rows)
+      body.rows = [
+        row("pixel", "Meta Pixel", {
+          state: "fault",
+          fault: "Connect Meta.",
+          repair: { kind: "meta", label: "Connect Meta", href: null },
+        }),
+      ];
+    return Response.json(body);
+  });
+  await show(<CampaignsRoute />);
+  await press("Connect");
+  expect(here.notes).toMatchObject([
+    { title: "Meta didn't finish connecting", message: "Not here yet." },
+  ]);
+  here.notes.length = 0;
+  await show(<TrackingRoute />);
+  await press("Connect Meta");
+  expect(here.notes).toMatchObject([{ message: "Not here yet." }]);
+});
+
 it("says plainly when Google's sign-in had no Ads account", async () => {
   here.search = "google=noaccounts";
   await show(<CampaignsRoute />);

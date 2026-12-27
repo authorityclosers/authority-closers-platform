@@ -432,6 +432,35 @@ it("keeps the settings dialog in a return path but no other hash", () => {
   expect(safeReturnPath("/dashboard#settings/<x>")).toBe("/dashboard");
 });
 
+it("keeps what our own links open on Leads and Chats, and nothing else after the #", () => {
+  const lead = "0d5f3c1e-1111-4222-8333-444455556666";
+  const call = "0d5f3c1e-1111-4222-8333-444455557777";
+  for (const own of [
+    `/leads#lead=${lead}`,
+    `/leads/#lead=${lead}&call=1`,
+    `/leads?tab=all#lead=${lead}&report=${call}`,
+    `/leads#lead=${lead}&after_call=${call}`,
+    `/leads#lead=${lead}&chat=instagram`,
+    "/leads#add=lead",
+    "/leads#fix-recording",
+    `/chats#chat=whatsapp:${lead}`,
+    `/chats#chat=messenger:${lead}:${call}`,
+    `/chats#chat=whatsapp:${lead}:0123456789abcdef`,
+  ])
+    expect(safeReturnPath(own)).toBe(own);
+  for (const [other, path] of [
+    [`/chats#lead=${lead}`, "/chats"],
+    [`/dashboard#lead=${lead}`, "/dashboard"],
+    ["/leads#lead=1", "/leads"],
+    [`/leads#lead=${lead}&next=//attacker.example`, "/leads"],
+    ["/leads#add=lead&phone=5550100", "/leads"],
+    ["/leads#connect=meta&handoff=abcdefghijklmnopqrstuvwxyz", "/leads"],
+    [`//attacker.example/leads#lead=${lead}`, "/"],
+    [`https://attacker.example/leads#lead=${lead}`, "/"],
+  ])
+    expect(safeReturnPath(other)).toBe(path);
+});
+
 it("connects by a page redirect that comes back to the settings page", () => {
   window.sessionStorage.clear();
   window.history.replaceState(null, "", "/dashboard#settings/security");

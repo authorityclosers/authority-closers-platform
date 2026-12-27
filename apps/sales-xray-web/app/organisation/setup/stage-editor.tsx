@@ -360,7 +360,8 @@ export function StageEditor({
       notify({ id: "org-stage", tone: "error", title: issue });
       return;
     }
-    setDraft(next);
+    // All put back as it was: nothing waits for Save.
+    setDraft(JSON.stringify(next) === JSON.stringify(saved) ? null : next);
   }
 
   const save = () => {

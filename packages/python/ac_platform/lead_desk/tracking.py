@@ -137,6 +137,13 @@ def _runs_its_own(said: Mapping[str, Any]) -> bool:
     return own is not None and (ours is None or ours - own <= PIXEL_LATE)
 
 
+def without_ours(said: Mapping[str, Any]) -> dict[str, Any]:
+    """What a site's visits said once our Pixel there is another one: of the page's own, what
+    still holds; that it told Meta of leads stays, so no lead is told twice."""
+    left = ("own", "id", "leads") if _runs_its_own(said) else ("leads",)
+    return {name: said[name] for name in left if name in said}
+
+
 def pixel_row(
     source_config: Mapping[str, Any],
     sites: list[LeadSite],

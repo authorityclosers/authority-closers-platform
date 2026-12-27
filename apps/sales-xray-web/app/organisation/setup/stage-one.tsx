@@ -106,6 +106,7 @@ export function StageOne({
 }) {
   // As typed: a name the list can't have stays here, with the reason.
   const [typed, setTyped] = useState(stage.label);
+  const [opened] = useState(stage.label);
   const [cold, setCold] = useState(stage.coldLabel ?? "");
   const patch = (change: Partial<Draft>) =>
     list.map((each) => (each.id === stage.id ? { ...each, ...change } : each));
@@ -160,9 +161,12 @@ export function StageOne({
                 onChange={(event) => {
                   const next = event.target.value.replace(/\s*\n\s*/g, " ");
                   setTyped(next);
-                  const list = patch({ label: next.trim() });
-                  if (next.trim() !== stage.label && !problem(list))
-                    onChange(list);
+                  // Refused: its own name again, never the letters before.
+                  const label = [next.trim(), saved?.label, opened].find(
+                    (name) => name && !problem(patch({ label: name })),
+                  );
+                  if (label && label !== stage.label)
+                    onChange(patch({ label }));
                 }}
                 onKeyDown={(event) => {
                   if (event.key !== "Enter") return;

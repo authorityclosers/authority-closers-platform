@@ -145,9 +145,14 @@ export function PersonSheet({
   }, [isOpen, lead, round]);
 
   const put = (next: PersonMoney) => {
-    setRead({ lead: next.person.lead_id, money: next });
+    // Kept under the lead it was opened by, also when that one was merged into another; an
+    // answer for a sheet that shows someone else by now stays out of it.
+    setRead((now) =>
+      !lead || (now && now.lead !== lead) ? now : { lead, money: next },
+    );
     onChanged();
   };
+  const entry = money?.dues.find((one) => `due:${one.due_id}` === view);
   const name = money ? displayName(money.person.name) : "";
   const back = view !== "person";
   // The phone's own Back goes back to the person, where the step was opened there.
@@ -250,8 +255,10 @@ export function PersonSheet({
             />
           ) : (
             <DueStep
+              key={entry ? `${entry.amount} ${entry.due}` : "new"}
               money={money}
-              due={money.dues.find((one) => `due:${one.due_id}` === view)}
+              due={entry}
+              onStale={() => setRound((value) => value + 1)}
               onDone={(next) => {
                 put(next);
                 onView("person");
@@ -720,11 +727,14 @@ function DueStep({
   money,
   due,
   onDone,
+  onStale,
   put,
 }: {
   money: PersonMoney;
   /** None: a new amount. */
   due: Due | undefined;
+  /** Someone else changed it: the sheet reads it again. */
+  onStale: () => void;
   onDone: (next: PersonMoney) => void;
   put: (next: PersonMoney) => void;
 }) {
@@ -740,6 +750,7 @@ function DueStep({
       once.failed(error);
       setBusy(false);
       sayFailed(failed, error);
+      if (error instanceof MoneyError && error.status === 409) onStale();
       return false;
     }
   };
@@ -765,6 +776,8 @@ function DueStep({
                 amount,
                 due: day,
                 what: what || null,
+                seen_amount: due.amount,
+                seen_due: due.due,
               })
             : addDue({
                 command_id: once.mark(lead, amount, day, what),

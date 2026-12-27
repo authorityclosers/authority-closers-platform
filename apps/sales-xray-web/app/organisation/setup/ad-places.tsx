@@ -7,7 +7,13 @@
  */
 import { Check, RotateCw } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { AppLogo } from "../../leads/app-card";
 import { useAppConnect, type ConnectProvider } from "../../leads/app-connect";
@@ -25,6 +31,7 @@ import {
 } from "../../leads/journey/journey-client";
 import { StageGlyph } from "../../leads/journey/stage-glyph";
 import { ago, LeadsError } from "../../leads/leads-client";
+import { sayMetaNotConnected } from "../../leads/meta-connect-words";
 import { notify } from "../../notice-center";
 import {
   Door,
@@ -120,9 +127,18 @@ export function AdPlaces({ version }: { version: number }) {
   const [ads, setAds] = useState<AdsView | null>(null);
   const [lost, setLost] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
+  // Changes saved here: a read that began before one would bring back what it
+  // replaced, so it is dropped.
+  const changes = useRef(0);
+  const change = (next: AdsView) => {
+    changes.current += 1;
+    setAds(next);
+  };
   const load = useCallback(() => {
+    const at = changes.current;
     readAds().then(
       (next) => {
+        if (changes.current !== at) return;
         setAds(next);
         setLost(false);
       },
@@ -258,7 +274,7 @@ export function AdPlaces({ version }: { version: number }) {
             key={picked.id}
             provider={picked}
             ads={ads}
-            onChange={setAds}
+            onChange={change}
             reload={load}
           />
         ) : null}
@@ -301,8 +317,9 @@ function Platform({
     };
   }, [asksQuality, provider.id]);
   const app = APP_CONNECT[provider.id];
-  const connect = useAppConnect(app ?? "meta", ({ result }) => {
-    if (result === "connected") reload();
+  const connect = useAppConnect(app ?? "meta", (outcome) => {
+    if (outcome.result === "connected") reload();
+    else sayMetaNotConnected(outcome);
   });
   const run = async (work: () => Promise<AdsView>, title: string) => {
     setBusy(true);

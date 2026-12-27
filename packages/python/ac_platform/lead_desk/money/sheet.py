@@ -250,6 +250,7 @@ _ACCOUNTS: Final[re.Pattern[str]] = re.compile(
 
 
 # What people write where nothing came in yet.
+_DAYS: Final[re.Pattern[str]] = re.compile(r"^\s*(\d{1,4})\s*(days?)?\s*$", re.IGNORECASE)
 _NOTHING: Final[re.Pattern[str]] = re.compile(
     r"[\s\-–—.]*|nil|n\.?/?a\.?|none|no|nothing|not (?:yet|paid|received)|unpaid|pending|नाही|नहीं",
     re.IGNORECASE,
@@ -300,6 +301,16 @@ def _day(cell: str | None, order: enquiry_dates.Order | None, now: datetime) -> 
 
 def _mostly(cells: Sequence[str], fits: int) -> bool:
     return bool(cells) and fits * 2 >= len(cells)
+
+
+def _only_days(rows: Sequence[Mapping[str, str]], header: str) -> bool:
+    """Every cell filled in is a number of days: "12 days", or a whole number up to a year."""
+    cells = [cell for row in rows if not _NOTHING.fullmatch(cell := row.get(header) or "")]
+    return bool(cells) and all(
+        (found := _DAYS.match(cell)) is not None
+        and (found.group(2) is not None or int(found.group(1)) <= 366)
+        for cell in cells
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -356,7 +367,10 @@ def understand(sheet: Sheet, chosen: Mapping[str, str] | None = None) -> Underst
         return _said(header) != "due" and bool(cells[header])
 
     found: dict[str, str] = {}
-    late = next(iter(pick(_LATE)), None)
+    # "Overdue" alone is days or an amount: days where nothing else can stand in it.
+    late = next(
+        (h for h in pick(_LATE) if _said(h) != "overdue" or _only_days(sheet.rows, h)), None
+    )
     due = next((h for h in pick(_DUE) if sure(h) or _mostly(cells[h], days(h))), None)
     if due is not None:
         found["due"] = due
@@ -390,7 +404,9 @@ def understand(sheet: Sheet, chosen: Mapping[str, str] | None = None) -> Underst
                 got = None
             if name == "due":
                 late = None
-    return Understood(found, got, late if "due" not in found else None)
+    if "due" in found or late in found.values():
+        late = None
+    return Understood(found, got, late)
 
 
 @dataclass(slots=True)
@@ -480,7 +496,7 @@ def lines(sheet: Sheet, how: Understood, *, country: str, now: datetime) -> list
             if line.due is None:
                 line.notes.append(f"Day not read: {_words(due, 24)}")
         elif how.late and (late := row.get(how.late)):
-            days = re.match(r"^\s*(\d{1,4})\s*(?:days?)?\s*$", late, re.IGNORECASE)
+            days = _DAYS.match(late)
             if days is not None:
                 line.due = today - timedelta(days=int(days.group(1)))
                 line.counted = True

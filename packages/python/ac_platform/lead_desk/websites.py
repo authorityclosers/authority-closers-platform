@@ -765,6 +765,18 @@ def live_tags(config: Mapping[str, Any] | None, host: str) -> dict[str, str]:
 def _forget_changed(before: Mapping[str, Any] | None, website: dict[str, Any]) -> None:
     """Another ID runs on a site now, its own or the company's pixel: what visits said of the
     old one says nothing about the new one."""
+    from ac_platform.lead_desk import tracking
+
+    pixels = website.get("pixels")
+    if isinstance(pixels, Mapping):
+        website["pixels"] = {
+            host: tracking.without_ours(said)
+            if isinstance(said, Mapping)
+            and live_tags(before, host).get("meta_pixel")
+            != live_tags({"website": website}, host).get("meta_pixel")
+            else said
+            for host, said in pixels.items()
+        }
     seen = website.get("seen")
     if not isinstance(seen, Mapping):
         return

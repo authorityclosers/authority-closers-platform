@@ -18,7 +18,8 @@ import { placeLine, placeState, repairWords } from "./ad-places-model";
 
 const push = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
-vi.mock("../../notice-center", () => ({ notify: vi.fn() }));
+const notes = vi.hoisted(() => vi.fn());
+vi.mock("../../notice-center", () => ({ notify: notes }));
 vi.mock("../../leads/journey/journey-client", async (original) => ({
   ...(await original<typeof import("../../leads/journey/journey-client")>()),
   call: vi.fn(),
@@ -208,6 +209,39 @@ it("switches sending off and on, keeping the place and the test", async () => {
     testCode: "TEST9",
   });
   expect(host.textContent).toContain("Switched off");
+});
+
+it("says why Meta's sign-in didn't open in the app", async () => {
+  vi.stubGlobal("SXComputer", {});
+  vi.stubGlobal("fetch", async () =>
+    Response.json(
+      { detail: "Ask your owner to connect Meta." },
+      { status: 403 },
+    ),
+  );
+  await show(ads([provider({ connected: false, destination: null })]));
+  await tap("ad_places_open");
+  await tap("ad_places_connect");
+  vi.unstubAllGlobals();
+  expect(notes).toHaveBeenCalledWith(
+    expect.objectContaining({
+      title: "Meta didn't finish connecting",
+      message: "Ask your owner to connect Meta.",
+    }),
+  );
+});
+
+it("a slow reading never brings back the switch from before a save", async () => {
+  let answer: (view: AdsView) => void = () => undefined;
+  await show(ads([provider()]));
+  vi.mocked(readAds).mockReturnValue(new Promise((next) => (answer = next)));
+  vi.mocked(saveDestination).mockResolvedValue(ads([provider({ on: false })]));
+  await tap("ad_places_open");
+  await act(async () => root.render(<AdPlaces key={visits} version={4} />));
+  await tap("ad_places_on");
+  await act(async () => answer(ads([provider()])));
+  await settle();
+  expect(on("ad_places_open")[0].textContent).toContain("Switched off");
 });
 
 it("agrees to a new stage, and changes a name", async () => {
