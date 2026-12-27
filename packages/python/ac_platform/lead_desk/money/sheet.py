@@ -633,7 +633,8 @@ class Understood:
     remarks: tuple[str, ...] = ()  # where the same may be said
     when: tuple[str, ...] = ()  # the day or the way it came in, beside a bill
     off: tuple[str, ...] = ()  # TDS, a discount, a credit note: off the bill too
-    # The same between a gross amount and this one: the row's own sums say if they are off it.
+    # The same between a gross amount and this one, or a net amount's discount: the row's own
+    # sum says if they are off it.
     within: tuple[str, ...] = ()
     gross: tuple[str, ...] = ()
     tax: tuple[str, ...] = ()
@@ -820,11 +821,10 @@ def understand(sheet: Sheet, chosen: Mapping[str, str] | None = None) -> Underst
         )
         # "Amount, Discount, Net Amount": off the last one already, as a rule.
         first = min((place(h) for h in gross), default=len(sheet.headers))
-        within = [h for h in off if first < place(h) < place(own)]
+        net = _NET.search(key(own)) is not None
+        within = [h for h in off if first < place(h) < place(own) or (net and _in_net(h))]
         off = [h for h in off if h not in within]
         off = [h for h in off if not _share(h)] or off
-        if _NET.search(key(own)):
-            off = [h for h in off if not _in_net(h)]
         return replace(
             how,
             got=tuple(got),
@@ -945,6 +945,10 @@ def _beside_left(
     return None
 
 
+# Every way to add them up is tried, and each one more doubles that.
+_MOST_OFF: Final[int] = 4
+
+
 def _taken_off(row: Mapping[str, str], how: Understood, value: int) -> dict[str, int] | str:
     """The paise that come off a bill by heading, or the fault: "10%" is no amount."""
     off: dict[str, int] = {}
@@ -958,8 +962,10 @@ def _taken_off(row: Mapping[str, str], how: Understood, value: int) -> dict[str,
                 continue
             return f"{_words(header, 24)} not read: {_words(cell, 24)}"
         off[header] = abs(less)
-    if not off or not how.gross:
+    if not off:
         return off
+    if len(off) > _MOST_OFF:
+        return f"{len(off)} amounts to take off: write what is left"
     # The row's own sum: 10,000 less 1,000 is the 9,000 that stands here.
     tax = sum(amount(row.get(h), times=_times(h)) or 0 for h in how.tax)
     whole = [amount(row.get(h), times=_times(h)) or 0 for h in how.gross]

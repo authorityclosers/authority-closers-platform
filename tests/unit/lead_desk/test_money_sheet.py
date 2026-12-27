@@ -839,3 +839,16 @@ def test_a_sum_that_does_not_say_it_is_asked() -> None:
     # A discount before a net amount is off it, whatever else is in the sum.
     [one] = lines("Name,Bill Amount,Discount,Net Amount\nAsha,10000,1000,9450\n")
     assert (one.fault, left(one)) == (None, 9450)
+
+
+def test_a_row_with_many_deductions_is_asked_and_not_worked_out() -> None:
+    names = ",".join(f"TDS {n}" for n in "abcdefghijklmnopqrstuvwxyz" * 4)
+    ones = ",".join("1" for _ in range(104))
+    [one] = lines(f"Name,Bill Amount,Net Amount,{names}\nAsha,10000,9000,{ones}\n")
+    assert one.fault is not None and "to take off: write what is left" in one.fault
+    # Four are still read.
+    [one] = lines(
+        "Name,Bill Amount,Net Amount,Discount,TDS,Credit Note,Returns\n"
+        "Asha,10000,9000,100,200,300,400\n"
+    )
+    assert (one.fault, left(one)) == (None, 9000)
