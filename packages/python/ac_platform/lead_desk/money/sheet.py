@@ -360,7 +360,7 @@ def _day(cell: str | None, order: enquiry_dates.Order | None, now: datetime) -> 
     return read.astimezone(enquiry_dates.IST).date() if read is not None else None
 
 
-_BARE: Final[re.Pattern[str]] = re.compile(r"\s*\d+(?:\.0+)?\s*")
+_BARE: Final[re.Pattern[str]] = re.compile(r"\s*\d{1,15}(?:\.0+)?\s*")
 
 
 def _near(cell: str, now: datetime) -> bool:

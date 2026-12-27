@@ -852,3 +852,15 @@ def test_a_row_with_many_deductions_is_asked_and_not_worked_out() -> None:
         "Asha,10000,9000,100,200,300,400\n"
     )
     assert (one.fault, left(one)) == (None, 9000)
+
+
+@pytest.mark.parametrize("cell", ["9" * 400, "9" * 5000, "²", "1e999", "nan", "9" * 30 + " days"])
+@pytest.mark.parametrize(
+    "heading", ["Paid", "Received Amount", "Paid On", "Due", "Due Date", "Overdue", "TDS", "Status"]
+)
+def test_no_cell_stops_the_whole_list(heading: str, cell: str) -> None:
+    first, second = lines(
+        f"Name,Bill Amount,{heading}\nAsha,10000,{cell}\nMeena,700,\n".replace("nan", "NaN")
+    )
+    assert first.amount >= 0
+    assert (second.fault, left(second)) == (None, 700)

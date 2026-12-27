@@ -91,7 +91,8 @@ def read(cell: str | None, order: Order | None, *, now: datetime) -> datetime | 
         except ValueError:
             return None
         return _sane(moment, now)
-    if text.isdigit() and SERIAL_DAYS[0] <= int(text) <= SERIAL_DAYS[1]:
+    # Not isdigit(): that takes "²" too. Longer than nine digits is no day.
+    if len(text) <= 9 and text.isdecimal() and SERIAL_DAYS[0] <= int(text) <= SERIAL_DAYS[1]:
         counted = (SERIAL_FROM + timedelta(days=int(text))).date()
         return _sane(datetime.combine(counted, time.min, tzinfo=IST), now)
     iso: datetime | None
