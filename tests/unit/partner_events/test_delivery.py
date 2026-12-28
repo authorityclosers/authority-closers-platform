@@ -334,7 +334,11 @@ def test_address_refusal_reads_the_port_and_refuses_hostless_urls() -> None:
 @pytest.mark.parametrize(
     "value,public",
     [("8.8.8.8", True), ("10.1.2.3", False), ("::ffff:10.1.2.3", False), ("fe80::1%eth0", False),
-     ("not-an-address", False)],
+     ("not-an-address", False),
+     # One address inside another, whatever the inner one is.
+     ("64:ff9b::a00:5", False), ("64:ff9b::808:808", False), ("64:ff9b:1::a00:5", False),
+     ("2002:a00:5::1", False), ("2001:0:808:808::1", False), ("::ffff:8.8.8.8", False),
+     ("::ffff:0:a00:5", False), ("::a00:5", False), ("2606:4700::1111", True)],
 )  # fmt: skip
 def test_public_address(value: str, public: bool) -> None:
     assert public_address(value) is public

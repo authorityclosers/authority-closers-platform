@@ -15,6 +15,7 @@ from uuid import UUID
 
 from ac_platform.lead_desk import call_evidence
 from ac_platform.lead_desk.call_marks import PRIVATE_CALL
+from ac_platform.lead_desk.interest import by_app_line
 from ac_platform.lead_desk.journey.transitions import BOOKKEEPING, PLACING, UNDONE_RESULT
 from ac_platform.lead_desk.leakage.facts import (
     Came,
@@ -86,6 +87,9 @@ class LeadRow(NamedTuple):
     outcome_reason: str | None
     interest: str | None
     last_submission_id: UUID | None
+    # The stages where a program's move is only our letter, while nothing came from them
+    # (interest.py).
+    letters: frozenset[str] = frozenset()
 
 
 class Line(NamedTuple):
@@ -483,7 +487,8 @@ def tell(lead: LeadRow, lines: Sequence[Line], beside: Beside) -> tuple[LeadPath
                 # Closed before, and back or ended another way now.
                 ended.append(_ended(closed_by, at))
             closed_by = line if moved_to in CLOSED_STAGES else None
-        if moved_to == "interested" and moved_from != "interested" and not placed:
+        letter = data.get("step") in lead.letters and by_app_line(data)
+        if moved_to == "interested" and moved_from != "interested" and not placed and not letter:
             warm_at = warm_at or at
         if kind == "result":
             follow = data.get("follow_up_at")

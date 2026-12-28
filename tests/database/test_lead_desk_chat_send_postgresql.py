@@ -627,3 +627,47 @@ def test_a_chat_under_team_and_partners_becomes_a_lead(
         assert gone.status_code == 404
 
     scene(postgres_harness, tmp_path, monkeypatch, play)
+
+
+def test_an_offer_is_sent_once_its_file_went(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def offer(offer_id: str, until: str) -> dict[str, Any]:
+        said = {"id": offer_id, "product_id": "a" * 12, "product": "Quiet Book", "buyer": "Asha"}
+        return {**said, "pieces": 10, "each": 200, "total": 2000, "until": until}
+
+    async def play(desk: Desk) -> None:
+        number = await desk.number("20001")
+        lead = await desk.lead()
+        await desk.message(lead, number, 10, wamid="wamid.Q", body="Price?")
+        async with desk.setup.sessions() as db, db.begin():
+            row = await db.get(Lead, lead)
+            assert row is not None
+            kept = [offer("1" * 12, "2020-01-01"), offer("2" * 12, "2099-01-01")]
+            row.payload = {**(row.payload or {}), "_offers": kept}
+
+        async def send(offer_id: str) -> httpx.Response:
+            return await desk.client.post(
+                f"{BASE}/leads/{lead}/whatsapp/file",
+                params={
+                    "commandId": str(uuid4()),
+                    "filename": "Offer Quiet Book.pdf",
+                    "offerId": offer_id,
+                },
+                content=PDF,
+                headers=FILE,
+            )
+
+        ended = await send("1" * 12)
+        assert ended.status_code == 409 and "ended on" in ended.json()["detail"]
+        assert not FakeCloud.sent
+        went = await send("2" * 12)
+        assert went.status_code == 200, went.text
+        assert len(FakeCloud.sent) == 1
+        async with desk.setup.sessions() as db:
+            row = await db.get(Lead, lead)
+            assert row is not None
+            old, new = row.payload["_offers"]
+            assert "sent_at" not in old and new["sent_at"]
+
+    scene(postgres_harness, tmp_path, monkeypatch, play)

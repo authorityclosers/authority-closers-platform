@@ -435,3 +435,44 @@ it("tells one call once in the head, and counts more than one", async () => {
   expect(often).toContain("Last call 3 days ago");
   expect(often).toContain("Called (5x)");
 });
+
+it("has no Call at all after a no or a stop to calls, and is as before where nobody asks", async () => {
+  const said = (state: "yes" | "no" | "stop") => {
+    const line = {
+      state,
+      how: null,
+      said_on: null,
+      noted_at: null,
+      by: null,
+      call_at: null,
+    };
+    return {
+      permit: {
+        call: line,
+        whatsapp: { ...line, state: "not_asked" as const },
+        may_call: state === "yes",
+        can_note: true,
+      },
+    };
+  };
+  const calls = () => document.querySelectorAll('a[href^="tel:"]').length;
+  await open(null);
+  expect(calls()).toBeGreaterThan(0);
+  expect(
+    document.querySelector('[data-sx-feature="lead_permit_call"]'),
+  ).toBeNull();
+  for (const [state, words] of [
+    ["no", "They said no to calls."],
+    ["stop", "They asked us to stop calling."],
+  ] as const) {
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await open(null, "+919876543210", null, said(state));
+    expect(calls()).toBe(0);
+    expect(document.body.textContent).toContain(words);
+  }
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await open(null, "+919876543210", null, said("yes"));
+  expect(calls()).toBeGreaterThan(0);
+});

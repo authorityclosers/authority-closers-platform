@@ -137,6 +137,15 @@ it.each(homes)(
   },
 );
 
+it.each(homes)("%s: a follow-up's call button is round", async (_, home) => {
+  await act(async () =>
+    root.render(<home.UpcomingFollowUps side="inbound" own={own} />),
+  );
+  expect(host.querySelector('[aria-label^="Call "]')?.className).toMatch(
+    /phone/,
+  );
+});
+
 it.each(homes)(
   "%s: Today's list and the next lead say it the same way",
   async (_, home) => {

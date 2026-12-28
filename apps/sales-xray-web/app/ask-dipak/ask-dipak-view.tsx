@@ -37,9 +37,14 @@ import { Breadcrumb, ScreenButton, type Open } from "./bits";
 import { AskIcon } from "./icons";
 import { LessonScreen } from "./lesson-screen";
 import { MissionsScreen } from "./missions-screen";
-import { FoundersBrainRow, FoundersBrainScreen } from "./founders-brain";
+import {
+  FoundersBrainRow,
+  FoundersBrainScreen,
+  brainAsk,
+} from "./founders-brain";
 import { ChatHome } from "./chat-home";
 import { Practice } from "./practice/practice";
+import { Training } from "./training/training";
 import {
   CATEGORIES,
   CATEGORY_LABELS,
@@ -94,6 +99,8 @@ function nameOf(view: AskView | null): string {
       return COPY.learningTitle;
     case "missions":
       return COPY.myMissions;
+    case "train":
+      return "Training";
     case "practice":
       return view.screen === "team" || view.screen === "person"
         ? "Training"
@@ -614,7 +621,8 @@ export function AskDipakView({
     () => initial?.deep ?? {},
   );
   const [query, setQuery] = useSearchWords();
-  const to = nameOf(useBehind());
+  const behind = useBehind();
+  const to = nameOf(behind);
 
   useLayoutEffect(() => {
     if (first.current) {
@@ -712,9 +720,9 @@ export function AskDipakView({
       break;
     case "brain": {
       // Opened from Home's strip, Back returns there; the strip's own link
-      // goes to today's question, or to something new to say.
-      const ask = params?.get("ask");
-      const opens = ask === "today" || ask === "new" ? ask : null;
+      // goes to today's question, to something new to say, or to what the
+      // team asked.
+      const opens = brainAsk(params?.get("ask"));
       screen =
         params?.get("from") === "home" ? (
           <FoundersBrainScreen
@@ -727,6 +735,24 @@ export function AskDipakView({
         );
       break;
     }
+    case "train":
+      screen = (
+        <Training
+          back={
+            params?.get("from") === "home"
+              ? () => stepBack("/dashboard", router)
+              : back
+          }
+          to={
+            params?.get("from") === "home"
+              ? "Home"
+              : behind?.kind === "brain"
+                ? "Founders Brain"
+                : to
+          }
+        />
+      );
+      break;
     case "practice":
       screen = <Practice view={view} back={back} />;
       break;
@@ -771,6 +797,7 @@ export function AskDipakView({
       {view.kind !== "home" &&
         view.kind !== "history" &&
         view.kind !== "brain" &&
+        view.kind !== "train" &&
         view.kind !== "practice" && <Tools view={view} open={open} />}
       {screen}
     </div>

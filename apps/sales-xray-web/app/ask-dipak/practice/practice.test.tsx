@@ -8,7 +8,7 @@ import type { ChatMessage } from "../chat-state";
 import { parseView, takeAsk } from "../nav";
 import { Practice } from "./practice";
 import { MentorComposer } from "../mentor-composer";
-import { ScoreDoor } from "./score-door";
+import { PracticeTop, ScoreDoor } from "./score-door";
 import { forgetPractice } from "./stage";
 
 (
@@ -363,6 +363,105 @@ it.each([
   expect(words()).not.toMatch(/of 10/);
   await tap("practice_score_way_on");
   expect(sent.length).toBe(state === "later" ? 2 : 1);
+});
+
+const own = {
+  id: "own:b1",
+  name: "Shop owner",
+  line: "Kami kara.",
+  ask: "Practise with me. Be our buyer: Shop owner. You start.",
+  lesson_id: "PB03",
+  own: true,
+};
+const fact = (state: string, said: string, more = {}) => ({
+  kind: "price",
+  state,
+  said,
+  approved: "₹199 each",
+  question: "What does it cost?",
+  must: true,
+  ...more,
+});
+
+it("puts the company's own buyer first and starts that one", async () => {
+  answers[BASE] = () => ({ ...mine, buyers: [own, ...mine.buyers] });
+  await show("practice=buyers");
+  expect(title()).toBe("“Kami kara.”");
+  await tap("practice_buyers_start");
+  expect(takeAsk()).toBe(own.ask);
+});
+
+it("shows each fact in the seller's words, and a wrong must-know is practised again", async () => {
+  answers[BASE] = () => ({ ...mine, buyers: [own, ...mine.buyers] });
+  const told = {
+    ...play,
+    buyer: "Shop owner",
+    buyer_id: "own:b1",
+    state: "off",
+    score: null,
+    facts: {
+      checks: true,
+      again: true,
+      said: [
+        fact("right", "100 copies are ₹19,900"),
+        fact("wrong", "₹180 per copy for you"),
+        fact("unsure", "around 200", { approved: "" }),
+      ],
+    },
+  };
+  answers[`${BASE}/role-play/${CHAT}`] = () => told;
+  await show(`practice=score&id=${CHAT}`);
+  expect(title()).toBe("Practice with Shop ownerPractise again");
+  expect(words()).toContain("Next time say: ₹199 each");
+  expect(words()).toContain(
+    "“₹180 per copy for you”Wrong. Approved: ₹199 each.",
+  );
+  expect(words()).toContain("“around 200”Not sure. Look it up.");
+  // Without the AI the facts stand, and the screen says what is missing.
+  expect(words()).toContain("No marks: the AI is off now.");
+  expect(words()).toContain("Practice only.");
+  await tap("practice_score_try_again");
+  expect(takeAsk()).toBe(own.ask);
+
+  forgetPractice();
+  answers[`${BASE}/role-play/${CHAT}`] = () => ({
+    ...told,
+    state: "tomorrow",
+    facts: { checks: true, again: false, said: [] },
+  });
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await show(`practice=score&id=${CHAT}`);
+  expect(title()).toBe("Practice with Shop ownerWell practised");
+  expect(words()).toContain("You named no price, date or promise.");
+  expect(words()).toContain("The next one is tomorrow.");
+});
+
+it("says on top of the chat that it is practice", async () => {
+  const messages = [
+    { id: "1", role: "user", text: own.ask },
+    {
+      id: "2",
+      role: "assistant",
+      text: "Kami kara.",
+      practice: true,
+      source: "ai",
+      buyer_card: { id: "b1", name: "Shop owner", version: 1 },
+    },
+    { id: "3", role: "user", text: "Hello sir" },
+  ] as unknown as ChatMessage[];
+  await act(async () => root.render(<PracticeTop messages={messages} />));
+  expect(host.textContent).toBe("Practice with Shop owner. Not a real buyer.");
+  await act(async () =>
+    root.render(
+      <PracticeTop
+        messages={
+          [{ id: "1", role: "assistant", text: "Hi", practice: true }] as never
+        }
+      />,
+    ),
+  );
+  expect(host.innerHTML).toBe("");
 });
 
 it("says heard, or not heard yet, beside the seller's own word", async () => {

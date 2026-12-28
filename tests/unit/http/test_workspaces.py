@@ -1,5 +1,6 @@
 """Canonical cookie authentication and real relational workspace filtering."""
 
+import asyncio
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from functools import partial
@@ -339,6 +340,21 @@ async def test_the_next_request_lands_without_the_workspace_until_another_is_cho
     response = await get(state)
     assert response.json()["selected_tenant_id"] == str(state.tenants["Beta"])
     assert "x-ac-workspace-left" not in response.headers
+
+
+async def test_a_change_of_workspace_that_has_to_wait_says_busy_in_seconds(left_state, monkeypatch):
+    async def held(self, token, **_):
+        await asyncio.sleep(30)
+
+    state = left_state
+    monkeypatch.setattr("ac_platform.http.auth.SWITCH_SECONDS", 0.05)
+    with monkeypatch.context() as waits:
+        waits.setattr(AsyncIdentityApplication, "resolve_actor", held)
+        busy = await send(state, "POST", "/v1/context", {"tenant_id": str(state.tenants["Beta"])})
+    assert busy.status_code == 503
+    assert busy.headers["retry-after"]
+    with Session(state.engine) as db:
+        assert db.get(IdentitySession, state.session).selected_tenant_id == state.tenants["Alpha"]
 
 
 async def test_a_caller_that_needs_a_workspace_is_still_refused_after_leaving(left_state):

@@ -25,7 +25,9 @@
 - ``GET /pipelines``, ``POST /pipelines`` (a name, a kind of business and the lead
   sources it takes) and ``PATCH /pipelines/{key}``: the organisation's pipelines. Every
   stage route above takes ``?pipeline=`` (default ``main``); a lead's own routes use its
-  pipeline.
+  pipeline. A pipeline also says what it is for (sales, partners, suppliers, experts), its
+  word and who may open it (``purposes_write.py``): ``POST /pipelines/{key}/purpose/preview``
+  says first what a change does. Somebody who may not open a list doesn't see it here.
 
 Same workspace rule as the CRM's own routes: an organisation workspace, an active
 member. Nothing here shows a price or cost.
@@ -37,7 +39,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Any, Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
 from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, Response
@@ -52,10 +54,18 @@ from ac_platform.http.routes import RouteContext
 from ac_platform.identity.models import Person
 from ac_platform.kernel.errors import DomainError
 from ac_platform.lead_desk import meetings as meeting_rows
-from ac_platform.lead_desk import outbound, routing_rules, sender, visit_tools
+from ac_platform.lead_desk import (
+    outbound,
+    purposes,
+    purposes_write,
+    routing_rules,
+    sender,
+    visit_tools,
+)
 from ac_platform.lead_desk.contracts import (
     DEAL_AMOUNT_MAX,
     Board,
+    BulkJob,
     Contact,
     LeadDetail,
     MeetingClosed,
@@ -74,10 +84,14 @@ from ac_platform.lead_desk.journey.model import Journey, JourneyError
 from ac_platform.lead_desk.journey.providers import oauth
 from ac_platform.lead_desk.journey.templates import (
     KIND_WORDS,
+    LIST_KIND_WORDS,
+    LIST_TEMPLATES,
     MILESTONE_KIND,
     MILESTONE_WORDS,
     TEMPLATES,
     guess_milestone,
+    list_template,
+    template,
 )
 from ac_platform.lead_desk.journey.transitions import needs_of
 from ac_platform.lead_desk.models import LeadDeskSettings, LeadJourneyVersion, LeadMeeting
@@ -152,6 +166,11 @@ class PipelineView(_View):
     sources: list[str]
     industry: str | None
     leads: int
+    # What the list is for, its own word ("creator") and who may open it (managers see
+    # that). All left out for Sales.
+    purpose: str = Field(default=purposes.SALES, exclude_if=lambda v: v == purposes.SALES)
+    word: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    people: list[UUID] | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class PipelinesView(_View):
@@ -159,17 +178,38 @@ class PipelinesView(_View):
     # Every lead source a pipeline can take, in the page's words.
     sources: dict[str, str]
     can_edit: bool = Field(alias="canEdit")
+    # The purpose just changed: the job, for Undo (POST /leads/bulk-jobs/{id}/undo).
+    job: BulkJob | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class PipelineCommand(_Command):
     name: str = Field(min_length=1, max_length=60)
-    template: str = Field(min_length=1, max_length=40)
+    # A kind of business; a list that is not sales starts with its purpose's own stages.
+    template: str | None = Field(default=None, min_length=1, max_length=40)
     sources: list[str] = Field(default_factory=list, max_length=12)
+    purpose: purposes_write.Purpose = "sales"
+    word: str | None = Field(default=None, max_length=60)
+    people: list[UUID] | None = Field(default=None, max_length=purposes_write.MAX_PEOPLE)
 
 
 class PipelineChange(_Command):
     name: str | None = Field(default=None, max_length=60)
     sources: list[str] | None = Field(default=None, max_length=12)
+    # What it is for (the preview's numbers repeated), its word, and who may open it.
+    command_id: UUID | None = Field(default=None, alias="commandId")
+    purpose: purposes_write.Purpose | None = None
+    word: str | None = Field(default=None, max_length=60)
+    people: list[UUID] | None = Field(default=None, max_length=purposes_write.MAX_PEOPLE)
+    # Where the people of today's stages go; given, the purpose's own stages are taken.
+    places: dict[str, str] | None = Field(default=None, max_length=640)
+    confirm_people: int | None = Field(default=None, alias="confirmPeople", ge=0)
+    confirm_amount: int | None = Field(default=None, alias="confirmAmount", ge=0)
+
+
+class PurposeCommand(_Command):
+    purpose: purposes_write.Purpose
+    people: list[UUID] | None = Field(default=None, max_length=purposes_write.MAX_PEOPLE)
+    places: dict[str, str] | None = Field(default=None, max_length=640)
 
 
 class TemplateStageView(_View):
@@ -512,6 +552,7 @@ def _epoch(value: int | None) -> datetime | None:
 
 
 def journey_view(journey: Journey, counts: dict[str, int], can_edit: bool) -> JourneyView:
+    kinds = KIND_WORDS if journey.sells else {**KIND_WORDS, **LIST_KIND_WORDS}
     return JourneyView(
         version=journey.version,
         industry=journey.industry,
@@ -522,7 +563,7 @@ def journey_view(journey: Journey, counts: dict[str, int], can_edit: bool) -> Jo
                 key=stage.key,
                 label=stage.label,
                 kind=stage.kind,
-                kind_words=KIND_WORDS[stage.kind],
+                kind_words=kinds[stage.kind],
                 milestone=stage.milestone,
                 meaning=MILESTONE_WORDS[stage.milestone],
                 archived=stage.archived,
@@ -542,7 +583,7 @@ def journey_view(journey: Journey, counts: dict[str, int], can_edit: bool) -> Jo
             for stage in journey.stages
         ],
         can_edit=can_edit,
-        kinds=dict(KIND_WORDS),
+        kinds=dict(KIND_WORDS if journey.sells else LIST_KIND_WORDS),
         meanings=dict(MILESTONE_WORDS),
         pipeline=journey.pipeline,
     )
@@ -620,6 +661,7 @@ def install_journey_http(application: FastAPI, ctx: RouteContext) -> None:
                         tenant_id=tenant_id,
                         role=row[0],
                         name=person_name(row[1]),
+                        session_id=actor.session_id,
                     ),
                 )
         except JourneyError as error:
@@ -635,15 +677,19 @@ def install_journey_http(application: FastAPI, ctx: RouteContext) -> None:
         return journey_view(journey, counts, desk.viewer.can_manage)
 
     async def known(desk: LeadDesk, key: str) -> str:
-        """The pipeline's key, when the organisation has it (422 otherwise)."""
-        return pipelines.find(await pipelines.listed(desk.db, desk.tenant_id), key).key
+        """The pipeline's key, when the organisation has it and this person may open it (422
+        otherwise, in the same words)."""
+        found = await purposes_write.opened(desk, await pipelines.listed(desk.db, desk.tenant_id))
+        return pipelines.find(found, key).key
 
     async def pipelines_view(desk: LeadDesk) -> PipelinesView:
-        found = await pipelines.listed(desk.db, desk.tenant_id)
+        found = await purposes_write.opened(desk, await pipelines.listed(desk.db, desk.tenant_id))
+        rules = purposes.read(await purposes_write.config_of(desk))
         totals = await pipelines.lead_totals(desk.db, desk.tenant_id)
         views = []
         for item in found:
             journey = await journeys.read(desk.db, desk.tenant_id, item.key)
+            rule = rules.get(item.key)
             views.append(
                 PipelineView(
                     key=item.key,
@@ -653,6 +699,11 @@ def install_journey_http(application: FastAPI, ctx: RouteContext) -> None:
                     sources=list(item.sources),
                     industry=journey.industry,
                     leads=totals.get(item.key, 0),
+                    purpose=rule.purpose if rule else purposes.SALES,
+                    word=rule.word if rule else None,
+                    people=sorted(rule.people, key=str)
+                    if rule and desk.viewer.can_manage
+                    else None,
                 )
             )
         return PipelinesView(
@@ -707,10 +758,16 @@ def install_journey_http(application: FastAPI, ctx: RouteContext) -> None:
     async def create_pipeline(
         command: PipelineCommand, request: Request, response: Response
     ) -> PipelinesView:
-        """A new pipeline with a kind of business's stages, taking the sources picked."""
+        """A new pipeline with a kind of business's stages (or, for a list that is not sales,
+        its purpose's own), taking the sources picked."""
         async with desk_for(request, response, write=True) as desk:
             desk._require_manager()
-            profile = next((item for item in TEMPLATES if item.id == command.template), None)
+            sells = command.purpose == purposes.SALES
+            profile = (
+                next((item for item in TEMPLATES if item.id == command.template), None)
+                if sells
+                else list_template(command.purpose)
+            )
             if profile is None:
                 raise JourneyError("Pick one of the listed kinds of business.")
             made = await pipelines.create(
@@ -721,12 +778,15 @@ def install_journey_http(application: FastAPI, ctx: RouteContext) -> None:
                 by=desk.viewer.person_id,
                 now=desk.now,
             )
+            await purposes_write.start(
+                desk, made.key, command.purpose, word=command.word, people=command.people
+            )
             before = await journeys.read(desk.db, desk.tenant_id, made.key)
             await journeys.save(
                 desk.db,
                 desk.tenant_id,
-                stages=journeys.from_template(command.template, before, {}),
-                industry=command.template,
+                stages=journeys.from_profile(profile, before, {}, sells=sells),
+                industry=profile.id,
                 expected_version=before.version,
                 note=f"Used the {profile.name} stages",
                 by=desk.viewer.person_id,
@@ -739,7 +799,8 @@ def install_journey_http(application: FastAPI, ctx: RouteContext) -> None:
     async def change_pipeline(
         key: str, command: PipelineChange, request: Request, response: Response
     ) -> PipelinesView:
-        """Rename a pipeline, or pick the lead sources whose new leads come to it."""
+        """Rename a pipeline, pick the lead sources whose new leads come to it, or change what
+        it is for, its word and who may open it."""
         async with desk_for(request, response, write=True) as desk:
             desk._require_manager()
             await pipelines.change(
@@ -751,7 +812,32 @@ def install_journey_http(application: FastAPI, ctx: RouteContext) -> None:
                 by=desk.viewer.person_id,
                 now=desk.now,
             )
-            return await pipelines_view(desk)
+            job = None
+            if (command.purpose, command.word, command.people) != (None, None, None):
+                job = await purposes_write.change(
+                    desk,
+                    key,
+                    job_id=command.command_id or uuid4(),
+                    purpose=command.purpose,
+                    word=command.word,
+                    people=command.people,
+                    places=command.places,
+                    confirm_people=command.confirm_people,
+                    confirm_amount=command.confirm_amount,
+                )
+            view = await pipelines_view(desk)
+            return view.model_copy(update={"job": job}) if job is not None else view
+
+    @router.post("/pipelines/{key}/purpose/preview", response_model=purposes_write.PurposePreview)
+    async def preview_purpose(
+        key: str, command: PurposeCommand, request: Request, response: Response
+    ) -> purposes_write.PurposePreview:
+        """What changing this list's purpose would do: who leaves or joins the sales numbers,
+        the won money that goes with them, and where each of its stages goes."""
+        async with desk_for(request, response, write=True) as desk:
+            return await purposes_write.preview(
+                desk, key, command.purpose, places=command.places, people=command.people
+            )
 
     async def lock_settings(desk: LeadDesk) -> LeadDeskSettings:
         """The workspace's Lead Desk settings row, locked; made when missing. Writing
@@ -782,8 +868,14 @@ def install_journey_http(application: FastAPI, ctx: RouteContext) -> None:
     @router.get(
         "/journey/templates", response_model=list[TemplateView], response_model_by_alias=True
     )
-    async def journey_templates(request: Request, response: Response) -> list[TemplateView]:
-        async with desk_for(request, response):
+    async def journey_templates(
+        request: Request,
+        response: Response,
+        pipeline: str = Query(default=journeys.MAIN_PIPELINE, max_length=40),
+    ) -> list[TemplateView]:
+        async with desk_for(request, response) as desk:
+            config = await purposes_write.config_of(desk)
+            sells = purposes.purpose_of(config, pipeline) == purposes.SALES
             return [
                 TemplateView(
                     id=item.id,
@@ -795,7 +887,7 @@ def install_journey_http(application: FastAPI, ctx: RouteContext) -> None:
                         for s in item.stages
                     ],
                 )
-                for item in TEMPLATES
+                for item in (TEMPLATES if sells else LIST_TEMPLATES)
             ]
 
     @router.put("/journey", response_model=JourneyView, response_model_by_alias=True)
@@ -845,8 +937,9 @@ def install_journey_http(application: FastAPI, ctx: RouteContext) -> None:
             key = await known(desk, pipeline)
             before = await journeys.read(desk.db, desk.tenant_id, key)
             counts = await journeys.lead_counts(desk.db, desk.tenant_id, before)
-            stages = journeys.from_template(command.template, before, counts)
-            profile = next(item for item in TEMPLATES if item.id == command.template)
+            stages = journeys.from_template(command.template, before, counts, sells=before.sells)
+            profile = template(command.template)
+            assert profile is not None  # from_template refuses any other.
             draft = Journey(before.version + 1, command.template, stages, pipeline=key)
             places = journeys.check_places(before, draft, wanted(command))
             after = await journeys.save(
@@ -881,7 +974,7 @@ def install_journey_http(application: FastAPI, ctx: RouteContext) -> None:
             key = await known(desk, pipeline)
             before = await journeys.read(desk.db, desk.tenant_id, key)
             counts = await journeys.lead_counts(desk.db, desk.tenant_id, before)
-            stages = journeys.from_template(command.template, before, counts)
+            stages = journeys.from_template(command.template, before, counts, sells=before.sells)
             after = Journey(before.version + 1, command.template, stages, pipeline=key)
             places = journeys.check_places(before, after, wanted(command))
             choices = journeys.place_choices(before, after)

@@ -7,6 +7,7 @@ import {
   ago,
   groupNotifications,
   initials,
+  lookOf,
   stamp,
   UpdatesBell,
   openNotification,
@@ -487,4 +488,44 @@ it("shows WhatsApp's answer about a message, and opens the messages", async () =
   expect(rows()[0].textContent).toContain("WhatsApp approved “Welcome”");
   await act(async () => rows()[0].click());
   expect(openEvent).toHaveBeenCalledExactlyOnceWith(answer);
+});
+
+it("a question of the team is there to answer, the founder's answer to read", () => {
+  const brain = { kind: "founders_brain" } as const;
+  expect(
+    lookOf({ ...brain, href: "/ask-dipak?view=brain&ask=asks" }).button,
+  ).toBe("Answer");
+  expect(lookOf({ ...brain, href: "/ask-dipak?view=brain" }).button).not.toBe(
+    "Answer",
+  );
+});
+
+it("shows a payment with who paid and what for, among the leads", async () => {
+  const paid: UpdateNotification = {
+    ...event,
+    id: "fictional-payment",
+    kind: "payment",
+    title: "₹1,500 received",
+    body: "Fictional Esha · Two lamps",
+    href: "/leads#lead=0d5f3c1e-1111-4222-8333-444455556666&paid=1",
+    urgent: true,
+  };
+  const openEvent = vi.fn().mockResolvedValue(undefined);
+  await act(async () =>
+    root.render(
+      <UpdatesBell
+        notifications={[paid]}
+        unreadCount={1}
+        status="ready"
+        openNews={vi.fn()}
+        openEvent={openEvent}
+      />,
+    ),
+  );
+  await act(async () => trigger().click());
+  const said = rows()[0].textContent;
+  for (const words of ["Payment", "₹1,500 received", "Fictional Esha · Two"])
+    expect(said).toContain(words);
+  await act(async () => rows()[0].click());
+  expect(openEvent).toHaveBeenCalledExactlyOnceWith(paid);
 });

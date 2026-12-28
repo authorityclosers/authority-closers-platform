@@ -6,7 +6,7 @@
  * calls, solid up to those picked up, and says its number.
  */
 import { Users } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 
 import styles from "./hero-month.module.css";
 import { OnStep, StairsScene, useDrawn } from "./hero-stairs";
@@ -16,8 +16,10 @@ import {
   type HeroPicture,
   type HeroPictureProps,
 } from "./hero-types";
+import type { HeroDay } from "./hero-now";
 import { dayName, weekStairs, weekSum } from "./hero-week-math";
 
+const NO_WEEK: readonly HeroDay[] = [];
 const COUNT = new Intl.NumberFormat("en-IN");
 const some = (count: number, one: string, more: string) =>
   `${COUNT.format(count)} ${count === 1 ? one : more}`;
@@ -43,11 +45,27 @@ export function weekWords(data: HeroData) {
 export const weekCalls = ({ company, near, late }: HeroData) =>
   !near.length && !late && (company?.open ?? 0) > 0;
 
-function Picture({ data, active, onAct, stage, live }: HeroPictureProps) {
-  const week = useMemo(() => data.company?.week ?? [], [data.company]);
+/** Seven days and their words: the company's here, one's own in hero-own.tsx. */
+export function WeekPicture({
+  week,
+  head,
+  more,
+  href,
+  beside = null,
+  active,
+  onAct,
+  stage,
+  live,
+}: Omit<HeroPictureProps, "data" | "tell"> & {
+  week: readonly HeroDay[];
+  head: string;
+  more: string;
+  /** Where the words lead. */
+  href: string;
+  beside?: ReactNode;
+}) {
   const stairs = useMemo(() => weekStairs(week), [week]);
   const [box, drawn] = useDrawn(stairs);
-  const words = weekWords(data);
   if (!stairs) return null;
   return (
     <div className={styles.month} data-live={live ? "" : undefined}>
@@ -69,27 +87,12 @@ function Picture({ data, active, onAct, stage, live }: HeroPictureProps) {
         className={styles.head}
         tabIndex={active ? undefined : -1}
         {...heroAct("week", "open")}
-        onClick={() => onAct({ kind: "go", href: "/growth" })}
+        onClick={() => onAct({ kind: "go", href })}
       >
-        <strong>{words.head}</strong>
-        <span>
-          in 7 days{words.more.length ? `, ${words.more.join(", ")}` : ""}
-        </span>
+        <strong>{head}</strong>
+        <span>{more}</span>
       </button>
-      {weekCalls(data) ? (
-        <span className={styles.flag} data-beside="">
-          <button
-            type="button"
-            className={styles.set}
-            tabIndex={active ? undefined : -1}
-            {...heroAct("week", "open")}
-            onClick={() => onAct({ kind: "go", href: "/leads" })}
-          >
-            <Users size={19} strokeWidth={2.2} aria-hidden="true" />
-            Open leads
-          </button>
-        </span>
-      ) : null}
+      {beside}
       {drawn ? (
         <ol className={styles.days} aria-hidden="true">
           {week.map((day, index) => {
@@ -107,6 +110,36 @@ function Picture({ data, active, onAct, stage, live }: HeroPictureProps) {
         </ol>
       ) : null}
     </div>
+  );
+}
+
+function Picture({ data, ...rest }: HeroPictureProps) {
+  const { active, onAct, stage, live } = rest;
+  const words = weekWords(data);
+  return (
+    <WeekPicture
+      {...{ active, onAct, stage, live }}
+      week={data.company?.week ?? NO_WEEK}
+      head={words.head}
+      more={["in 7 days", ...words.more].join(", ")}
+      href="/growth"
+      beside={
+        weekCalls(data) ? (
+          <span className={styles.flag} data-beside="">
+            <button
+              type="button"
+              className={styles.set}
+              tabIndex={active ? undefined : -1}
+              {...heroAct("week", "open")}
+              onClick={() => onAct({ kind: "go", href: "/leads" })}
+            >
+              <Users size={19} strokeWidth={2.2} aria-hidden="true" />
+              Open leads
+            </button>
+          </span>
+        ) : null
+      }
+    />
   );
 }
 

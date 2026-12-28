@@ -9,6 +9,7 @@ import type { Color, PerspectiveCamera, Scene, WebGLRenderer } from "three";
 
 import type { LeadRow } from "../leads/leads-client";
 import type { HomeNow } from "./hero-now";
+import type { OwnCalls } from "./hero-own-math";
 import type { FloorSide } from "./home-side";
 import type { Money } from "./money-math";
 
@@ -42,7 +43,7 @@ export type HeroMonth = {
 export type HeroLate = {
   count: number;
   /** What they are worth in the same estimate as the money panel; null while
-   *  nobody has said what a sale is worth and it would be a guess. */
+   *  nobody has said what a sale is worth. */
   worth: number | null;
   /** The worst first, as To Call has them. The first few, not all. */
   leads: readonly LeadRow[];
@@ -59,7 +60,7 @@ export type HeroData = {
   month: HeroMonth | null;
   /** Both halves of the money panel, the same sum. */
   money: Money | null;
-  /** The amounts are the workspace's own, not our guess. */
+  /** What the workspace says of its sales was read. */
   moneyKnown: boolean;
   /** New, Interested and Follow-up leads, test leads out, as the server sends
    *  them. hero-closest-rule.ts and hero-fresh.tsx choose from them. */
@@ -71,6 +72,8 @@ export type HeroData = {
   waiting: number;
   /** What the company has at all; null: not read (an older server). */
   company: HomeNow | null;
+  /** One's own calls, where there is no company (personal-home.tsx). */
+  own?: OwnCalls | null;
 };
 
 /** What a picture's buttons ask for. The deck does it and counts it. */

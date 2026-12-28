@@ -24,7 +24,11 @@ command-line argument, so it stays out of shell history and process lists).
                                               # (webhooks:manage; an owner's or admin's key)
     sx minutes [--team]                       # analysis time given, used and left
                                               # (calls:read; --team: each member's use)
-    sx leads [--stage KEY|open] [--offset N]  # KEY: one of the stages each page lists
+    sx leads [--stage KEY|open] [--offset N] [--list LIST]
+                                              # KEY: one of the stages each page lists;
+                                              # sales leads, or those of one LIST
+    sx lists                                  # the organisation's lists: sales, partners,
+                                              # suppliers, experts, and their stages
     sx lead LEAD_ID
     sx add-lead --name NAME [--phone P] [--email E] [--company C] [--city C]
                 [--interest I] [--note N] [--external-id ID]
@@ -48,7 +52,7 @@ command-line argument, so it stays out of shell history and process lists).
                                               # both undone with `sx undo`
     sx import-leads FILE.csv|FILE.json [--name NAME] [--side inbound|cold]
             [--assign rules|none] [--duplicates skip|fill|replace]
-            [--per-import N] [--wait] [--failures OUT.csv]
+            [--per-import N] [--list LIST] [--wait] [--failures OUT.csv]
                                               # many leads at once (needs leads:write):
                                               # filed in the background like a file
                                               # uploaded in the app, undone there in 48 h
@@ -62,6 +66,10 @@ command-line argument, so it stays out of shell history and process lists).
             PERSON_ID|rules) [--reason-code C] [--next AT] [--amount N] [--yes]
                                               # up to 1,000 leads; previews, applies with
                                               # --yes; an owner's or admin's org key
+    sx move-to-list LIST (--ids FILE | --where-stage KEY [--from LIST]) [--unarchive]
+            [--confirm-amount N] [--yes]      # people to another list, up to 1,000;
+                                              # previews, applies with --yes; undone for
+                                              # 48 hours with `sx undo-request`
     sx undo-request REQUEST_ID                # undo every change one bulk request made
     sx dipak search [WORDS]                   # Ask Dipak: his 150 sales questions
     sx dipak lesson QUESTION_ID               # one lesson in Dipak's words (e.g. PB03)
@@ -253,8 +261,18 @@ class Client:
             raise ApiError(status, error.get("code", "http_error"), error.get("message", ""))
         return raw
 
-    def leads(self, stage: str | None = None, offset: int | None = None) -> Any:
-        return self.call("GET", "/leads", {"stage": stage, "offset": offset})
+    def leads(
+        self, stage: str | None = None, offset: int | None = None, pipeline: str | None = None
+    ) -> Any:
+        return self.call("GET", "/leads", {"stage": stage, "offset": offset, "pipeline": pipeline})
+
+    def lists(self) -> Any:
+        return self.call("GET", "/lists")
+
+    def move_to_list(self, body: dict[str, Any]) -> Any:
+        return self.call(
+            "POST", "/lists/move", body={k: v for k, v in body.items() if v is not None}
+        )
 
     def lead(self, lead_id: str) -> Any:
         return self.call("GET", f"/leads/{urllib.parse.quote(lead_id, safe='')}")
@@ -767,6 +785,7 @@ def import_file(
     per_import: int = 5000,
     wait: bool = False,
     failures: str | None = None,
+    pipeline: str | None = None,
     sleep: Callable[[float], None] = time.sleep,
 ) -> dict[str, Any]:
     """Send a file's leads as one or more imports and, with wait, follow them to the end."""
@@ -781,6 +800,7 @@ def import_file(
             "name": title,
             "leads": leads[first : first + per_import],
             "side": side,
+            **({"pipeline": pipeline} if pipeline else {}),
             "assign": assign,
             "duplicates": duplicates,
         }
@@ -1056,6 +1076,27 @@ def bulk_change(client: Client, args: Any) -> Any:
     return client.bulk({**body, "preview_sha": shown.get("preview_sha")})
 
 
+def move_to_list(client: Client, args: Any) -> Any:
+    """`sx move-to-list`: preview the move, then (with --yes, or 5 people or fewer) make
+    exactly the one the preview showed."""
+    body: dict[str, Any] = {
+        "to": args.list,
+        "request_id": args.request_id or _request_id(),
+        "unarchive": args.unarchive,
+        "confirm_amount": args.confirm_amount,
+    }
+    if args.ids:
+        with open(args.ids, encoding="utf-8") as handle:
+            body["lead_ids"] = [line.strip() for line in handle if line.strip()]
+    else:
+        chosen = {"stage": args.where_stage, "pipeline": args.source}
+        body["filter"] = {k: v for k, v in chosen.items() if v is not None}
+    shown = client.move_to_list({**body, "preview": True})
+    if shown.get("move", 0) > 5 and not args.yes:
+        return {**shown, "next": "Check the preview, then run again with --yes."}
+    return client.move_to_list({**body, "preview_sha": shown.get("preview_sha")})
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="sx", description="Sales XRay from the command line.")
     parser.add_argument("--version", action="version", version=f"sx {VERSION}")
@@ -1107,6 +1148,8 @@ def _parser() -> argparse.ArgumentParser:
     leads = commands.add_parser("leads")
     leads.add_argument("--stage")
     leads.add_argument("--offset", type=int)
+    leads.add_argument("--list", help="a list's key or name, from `sx lists`")
+    commands.add_parser("lists")
     lead = commands.add_parser("lead")
     lead.add_argument("lead_id")
     add = commands.add_parser("add-lead")
@@ -1160,6 +1203,7 @@ def _parser() -> argparse.ArgumentParser:
     imports.add_argument("--assign", choices=["rules", "none"], default="rules")
     imports.add_argument("--duplicates", choices=["skip", "fill", "replace"], default="skip")
     imports.add_argument("--per-import", type=int, default=5000)
+    imports.add_argument("--list", help="file them in this list, from `sx lists`")
     imports.add_argument("--wait", action="store_true")
     imports.add_argument("--failures")
     one_import = commands.add_parser("import")
@@ -1192,6 +1236,16 @@ def _parser() -> argparse.ArgumentParser:
     many.add_argument("--amount", type=int)
     many.add_argument("--request-id")
     many.add_argument("--yes", action="store_true", help="apply after the preview")
+    shift = commands.add_parser("move-to-list")
+    shift.add_argument("list", help="the new list's key or name, from `sx lists`")
+    who = shift.add_mutually_exclusive_group(required=True)
+    who.add_argument("--ids", help="a file of lead ids, one a line")
+    who.add_argument("--where-stage", help="every lead at this stage key (or open)")
+    shift.add_argument("--from", dest="source", help="with --where-stage: the list they are in")
+    shift.add_argument("--unarchive", action="store_true")
+    shift.add_argument("--confirm-amount", type=int, help="won money that leaves Sales")
+    shift.add_argument("--request-id")
+    shift.add_argument("--yes", action="store_true", help="move them after the preview")
     dipak = commands.add_parser("dipak", help="Ask Dipak: lessons and Next-call missions")
     asks = dipak.add_subparsers(dest="ask", required=True)
     search = asks.add_parser("search")
@@ -1374,7 +1428,9 @@ def main(
         elif args.command == "minutes":
             out = client.analysis_time(args.team)
         elif args.command == "leads":
-            out = client.leads(args.stage, args.offset)
+            out = client.leads(args.stage, args.offset, args.list)
+        elif args.command == "lists":
+            out = client.lists()
         elif args.command == "lead":
             out = client.lead(args.lead_id)
         elif args.command == "note":
@@ -1424,6 +1480,7 @@ def main(
                 per_import=args.per_import,
                 wait=args.wait or bool(args.failures),
                 failures=args.failures,
+                pipeline=args.list,
                 sleep=sleep,
             )
         elif args.command == "import":
@@ -1447,6 +1504,8 @@ def main(
             )
         elif args.command == "bulk":
             out = bulk_change(client, args)
+        elif args.command == "move-to-list":
+            out = move_to_list(client, args)
         elif args.command == "dipak":
             out = _dipak(client, args)
         elif args.command == "upload":

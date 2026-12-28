@@ -25,6 +25,7 @@ import {
   Layers,
   LayoutList,
   Link2,
+  MailQuestion,
   Megaphone,
   Package,
   Target,
@@ -32,6 +33,8 @@ import {
   Tag,
   UserRound,
   X,
+  MessageCircle,
+  Phone,
 } from "lucide-react";
 import { readSourceOptions } from "./leads-client";
 import {
@@ -58,8 +61,10 @@ import type {
 } from "./leads-client";
 import type { Scope } from "./list-view";
 import { Picker } from "../ui/picker";
+import { CALL_FILTER_WORDS, STATE_WORDS } from "./permission-client";
 import styles from "./leads.module.css";
 import { rangeWords } from "./arrived-pick";
+import { counted, many } from "./lists/lists";
 
 export const SOURCE_FILTERS = {
   interest: "Interested in",
@@ -106,6 +111,7 @@ export const SINCE_WORDS: Record<ListSince, string> = {
   week: "Talked this week",
   month: "Talked this month",
   never: "Never talked",
+  no_reply: "No reply yet",
 };
 export const MADE_WORDS: Record<ListMade, string> = {
   today: "Came in today",
@@ -235,6 +241,8 @@ export function filtersOn(filters: LeadFilters, defaultWho: Scope): number {
     (more.contact ? 1 : 0) +
     (more.created || more.since || more.until ? 1 : 0) +
     (more.moved ? 1 : 0) +
+    (more.call_permit ? 1 : 0) +
+    (more.whatsapp_permit ? 1 : 0) +
     (more.test ? 1 : 0)
   );
 }
@@ -265,6 +273,16 @@ const movedWords = (more: ListMore) =>
         .join(", ")
     : null;
 
+/** What they said to a call and to WhatsApp, in the chips' words. */
+const callPermitWords = (more: ListMore) =>
+  more.call_permit
+    ? `Phone call: ${CALL_FILTER_WORDS[more.call_permit].toLowerCase()}`
+    : null;
+const whatsappPermitWords = (more: ListMore) =>
+  more.whatsapp_permit
+    ? `WhatsApp: ${STATE_WORDS[more.whatsapp_permit].toLowerCase()}`
+    : null;
+
 /** The sort and filters in a few words, for a saved view's name and its line. */
 export function moreWords(more: ListMore | undefined): string[] {
   if (!more) return [];
@@ -279,6 +297,8 @@ export function moreWords(more: ListMore | undefined): string[] {
       ? `Came in ${rangeWords(more.since, more.until)}`
       : null,
     movedWords(more),
+    callPermitWords(more),
+    whatsappPermitWords(more),
     more.test ? NO_TEST : null,
     more.source ? (SOURCE_WORDS[more.source] ?? more.source) : null,
     more.sort ? sortLabel(more) : null,
@@ -392,6 +412,18 @@ function filterChips(
         ...filters,
         more: { ...more, moved: null, moved_from: null, moved_to: null },
       },
+    });
+  if (more.call_permit)
+    chips.push({
+      key: "call_permit",
+      label: callPermitWords(more) ?? "",
+      clear: without("call_permit"),
+    });
+  if (more.whatsapp_permit)
+    chips.push({
+      key: "whatsapp_permit",
+      label: whatsappPermitWords(more) ?? "",
+      clear: without("whatsapp_permit"),
     });
   if (more.test)
     chips.push({ key: "test", label: NO_TEST, clear: without("test") });
@@ -524,6 +556,25 @@ function Choices<T extends string>({
   );
 }
 
+/** Who we wrote to and have not heard from. */
+function ReplyPick({
+  more,
+  setMore,
+}: {
+  more: ListMore;
+  setMore: (next: ListMore) => void;
+}) {
+  return (
+    <Choices
+      label="Reply"
+      words={{ no_reply: SINCE_WORDS.no_reply }}
+      sxKeys={["no_reply"]}
+      value={more.contact === "no_reply" ? "no_reply" : null}
+      onChange={(contact) => setMore({ contact })}
+    />
+  );
+}
+
 /** A seller "Assigned to" can name. */
 export type Seller = { id: string; name: string };
 
@@ -536,6 +587,8 @@ export function FilterSheet({
   filters,
   defaultWho,
   canPickWho,
+  replies = false,
+  word = "lead",
   pipes,
   onApply,
   sellers = [],
@@ -547,7 +600,10 @@ export function FilterSheet({
   layoutSlot,
   top,
   index,
+  asksFirst = false,
 }: {
+  /** People are asked before calling here: what they said narrows the list. */
+  asksFirst?: boolean;
   /** Picks drawn first in the sheet: on a phone the stage, the day the
    *  leads came in and the tag (Direct tabs, owner, 15 Dec 2026). */
   top?: ReactNode;
@@ -580,6 +636,10 @@ export function FilterSheet({
   defaultWho: Scope;
   /** Owners and admins pick whose leads; a seller's are always their own. */
   canPickWho: boolean;
+  /** Lists beside Sales: who has not answered yet can be asked for. */
+  replies?: boolean;
+  /** The open list's word for one of its people. */
+  word?: string;
   /** Several pipelines: one, or all of them. */
   pipes: Pipe[];
   onApply: (next: LeadFilters) => void;
@@ -669,7 +729,13 @@ export function FilterSheet({
     <Sheet
       open={open}
       onClose={onClose}
-      title={index ? "Filter leads" : "Filter Leads"}
+      title={
+        word !== "lead"
+          ? `Filter ${many(word)}`
+          : index
+            ? "Filter leads"
+            : "Filter Leads"
+      }
       wide="center"
       footer={
         <div {...one(styles.filterActions)}>
@@ -703,8 +769,8 @@ export function FilterSheet({
           </Button>
           <Button variant="primary" onClick={onClose}>
             {matching === null
-              ? "View leads"
-              : `View ${matching.toLocaleString("en-IN")} ${matching === 1 ? "lead" : "leads"}`}
+              ? `View ${many(word)}`
+              : `View ${counted(matching, word)}`}
           </Button>
         </div>
       }
@@ -727,6 +793,8 @@ export function FilterSheet({
             pipes={pipes}
             fileSources={fileSources}
             sourceOptions={sourceOptions}
+            asksFirst={asksFirst}
+            replies={replies}
             change={change}
             setMore={setMore}
           />
@@ -833,6 +901,13 @@ export function FilterSheet({
               value={more.when}
               onChange={(when) => setMore({ when, due: null })}
             />
+            {asksFirst || more.call_permit ? (
+              <CallPermitPick more={more} setMore={setMore} />
+            ) : null}
+            {asksFirst || more.whatsapp_permit ? (
+              <WhatsAppPermitPick more={more} setMore={setMore} />
+            ) : null}
+            {replies ? <ReplyPick more={more} setMore={setMore} /> : null}
             {/* One sort: the list's own (its row, or first in the sheet) when the
             list gives it (Leads L1, part 03); this row only where it doesn't
             (Redmi QA F1, 10 Nov 2026: "Sort: Next due" at the top and "Sort by
@@ -910,6 +985,28 @@ function SourcePick({
   );
 }
 
+type PermitPick = { more: ListMore; setMore: (next: ListMore) => void };
+
+const CallPermitPick = ({ more, setMore }: PermitPick) => (
+  <Choices
+    label="Phone call"
+    words={CALL_FILTER_WORDS}
+    sxKeys={Object.keys(CALL_FILTER_WORDS)}
+    value={more.call_permit}
+    onChange={(call_permit) => setMore({ call_permit })}
+  />
+);
+
+const WhatsAppPermitPick = ({ more, setMore }: PermitPick) => (
+  <Choices
+    label="WhatsApp"
+    words={STATE_WORDS}
+    sxKeys={Object.keys(STATE_WORDS)}
+    value={more.whatsapp_permit}
+    onChange={(whatsapp_permit) => setMore({ whatsapp_permit })}
+  />
+);
+
 /** One row of the index: its mark, then the picker (label, value, chevron). */
 function IndexRow({
   icon,
@@ -949,9 +1046,13 @@ function FilterIndex({
   pipes,
   fileSources,
   sourceOptions,
+  asksFirst,
+  replies,
   change,
   setMore,
 }: {
+  asksFirst: boolean;
+  replies: boolean;
   index: { stage: ReactNode; came: ReactNode; tag: ReactNode };
   draft: LeadFilters;
   more: ListMore;
@@ -1057,6 +1158,21 @@ function FilterIndex({
             onChange={(when) => setMore({ when, due: null })}
           />
         </IndexRow>
+        {asksFirst || more.call_permit ? (
+          <IndexRow icon={<Phone />}>
+            <CallPermitPick more={more} setMore={setMore} />
+          </IndexRow>
+        ) : null}
+        {asksFirst || more.whatsapp_permit ? (
+          <IndexRow icon={<MessageCircle />}>
+            <WhatsAppPermitPick more={more} setMore={setMore} />
+          </IndexRow>
+        ) : null}
+        {replies ? (
+          <IndexRow icon={<MailQuestion />}>
+            <ReplyPick more={more} setMore={setMore} />
+          </IndexRow>
+        ) : null}
         <IndexRow icon={<Tag />}>{index.tag}</IndexRow>
         <IndexRow icon={<Target />}>{sourcePick("interest")}</IndexRow>
         <IndexRow icon={<Package />}>{sourcePick("catalogue")}</IndexRow>

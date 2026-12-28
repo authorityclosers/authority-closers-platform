@@ -24,6 +24,8 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from ac_platform.lead_desk import permission
+from ac_platform.lead_desk.company_marks import is_open
 from ac_platform.lead_desk.models import Lead, LeadDeskSettings
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer
 from ac_platform.lead_desk.telephony import ledger, number_setup, policy
@@ -111,6 +113,9 @@ async def prepare(
     lead = await desk._lead(lead_id, lock=True)
     if not (desk.viewer.can_manage or lead.owner_person_id == desk.viewer.person_id):
         raise DeskError(403, "Only the lead's owner or a manager can call this lead.")
+    said = await permission.refuse_call(desk, lead)
+    if said is not None:
+        raise CallRefused(policy.Refusal("no_permission", said))
     refusal = policy.lead_check(
         settings,
         run,
@@ -239,6 +244,7 @@ async def call_back(
         or settings.number is None
         or number != settings.number
         or caller is None
+        or not await is_open(db, tenant_id)
     ):
         return CallBack(None, words=NOT_ANSWERING)
     if provider.real and not run.production and caller not in run.test_numbers:

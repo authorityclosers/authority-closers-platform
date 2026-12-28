@@ -1,663 +1,28 @@
-/* /welcome: one question per step. Phones first: the question, its answers
-   and the one action sit together in the middle of the screen, in thumb reach
-   (owner, 25 Oct 2026: "buttons in the middle, not the bottom"); a long step
-   scrolls with its action under it. Computers get the same column. */
-.page {
-  box-sizing: border-box;
-  display: flex;
-  min-height: 100dvh;
-  flex-direction: column;
-  background: var(--sx-paper);
-  color: var(--sx-ink);
-  font-family: var(--lx-font-ui, inherit);
+/* What only the first set-up draws; the page is the door's (door/). */
+.own {
+  margin-top: 10px;
 }
 
-.page *,
-.page *::before,
-.page *::after {
-  box-sizing: border-box;
-}
-
-.top,
-.body {
-  width: 100%;
-  max-width: 600px;
-  margin-inline: auto;
-}
-
-.top {
-  position: sticky;
-  z-index: 2;
-  top: 0;
-  display: grid;
-  gap: 10px;
-  padding: calc(8px + env(safe-area-inset-top, 0px)) 16px 12px;
-  background: var(--sx-paper);
-}
-
-.topRow {
-  display: flex;
-  min-height: 44px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.brand {
-  display: inline-flex;
-  min-width: 0;
-  align-items: center;
-  gap: 10px;
-  font-weight: 750;
-}
-
-.iconButton,
-.skip {
-  display: inline-flex;
-  min-width: 44px;
-  min-height: 44px;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: var(--sx-radius-pill);
-  background: transparent;
-  color: var(--sx-ink);
-  font: inherit;
-  cursor: pointer;
-}
-
-.iconButton {
-  margin-left: -8px;
-}
-
-.skip {
-  padding: 0 12px;
-  margin-right: -8px;
-  color: var(--sx-muted);
-  font-size: var(--sx-text-sm);
-  font-weight: 650;
-}
-
-.iconButton:hover,
-.skip:hover {
-  background: var(--sx-fill-soft);
-}
-
-.progress {
-  display: grid;
-  gap: 6px;
-}
-
-.progressText {
-  color: var(--sx-muted);
-  font-size: var(--sx-text-xs);
-  font-weight: 650;
-}
-
-/* One short piece a question: how many there are is seen at a glance, and
-   each fills from its left as its question comes. */
-.track {
-  display: grid;
-  grid-auto-columns: minmax(0, 1fr);
-  grid-auto-flow: column;
-  gap: 5px;
-  height: 5px;
-}
-
-.part {
+/* A photo of the person, in the middle: the tap is the picture itself. */
+.photo {
   position: relative;
-  overflow: hidden;
-  border-radius: var(--sx-radius-pill);
-  background: color-mix(in oklab, var(--sx-ink) 10%, transparent);
-}
-
-.part::after {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: var(--sx-accent);
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
-  content: "";
-}
-
-.part[data-done]::after {
-  transform: none;
-}
-
-.body {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  padding: 12px 16px calc(24px + env(safe-area-inset-bottom, 0px));
-  animation: step-in var(--sx-dur-base) var(--sx-ease-out);
-}
-
-/* Auto margins above the first line and under the action centre the step. */
-.body > :first-child {
-  margin-top: auto;
-}
-
-.eyebrow {
-  margin: 0 0 6px;
-  color: var(--sx-accent);
-  font-size: var(--sx-text-xs);
-  font-weight: 750;
-  overflow-wrap: anywhere;
-}
-
-.body h1 {
-  margin: 0;
-  color: var(--sx-ink);
-  font-size: var(--sx-text-2xl);
-  font-weight: 760;
-  letter-spacing: -0.02em;
-  line-height: var(--sx-leading-36);
-  text-wrap: balance;
-}
-
-.body h1:focus {
-  outline: none;
-}
-
-.lead {
-  margin: 8px 0 20px;
-  color: var(--sx-muted);
-  font-size: var(--sx-text-md);
-  line-height: var(--sx-leading-24);
-}
-
-.centre {
   display: grid;
-  flex: 1;
-  place-content: center;
-  justify-items: center;
-  gap: 14px;
-  padding: 24px 16px;
-  text-align: center;
-}
-
-.centre .lead {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0;
-}
-
-/* ---------- Choices (step 1) and kinds of business (step 3) ---------- */
-.choices,
-.kinds {
-  display: grid;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.choice,
-.kind {
-  display: grid;
-  width: 100%;
-  min-height: 64px;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-  padding: 14px;
-  border: 1px solid var(--sx-line);
-  border-radius: var(--sx-radius-lg);
-  background: var(--sx-surface);
-  color: var(--sx-ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition:
-    border-color var(--sx-dur-base) var(--sx-ease-out),
-    background-color var(--sx-dur-base) var(--sx-ease-out),
-    transform 120ms ease;
-}
-
-/* A phone's answers stand out from the page they lie on. */
-@media (max-width: 899.98px) {
-  .choice,
-  .kind {
-    box-shadow: var(--sx-shadow-1);
-  }
-}
-
-.choice:hover,
-.kind:hover {
-  border-color: var(--sx-line-strong, var(--sx-line));
-}
-
-.choice:active,
-.kind:active {
-  transform: scale(0.99);
-}
-
-.choice[aria-current="true"],
-.kind[aria-pressed="true"] {
-  border-color: var(--sx-accent);
-  background: var(--sx-accent-soft);
-  box-shadow: inset 0 0 0 1px var(--sx-accent);
-}
-
-.choice:focus-visible,
-.kind:focus-visible,
-.primary:focus-visible,
-.secondary:focus-visible,
-.iconButton:focus-visible,
-.skip:focus-visible,
-.quiet:focus-visible,
-.input:focus-visible {
-  outline: 2px solid transparent;
-  box-shadow: var(--sx-focus-ring);
-}
-
-.choiceIcon,
-.kindIcon {
-  display: inline-flex;
-  width: 40px;
-  height: 40px;
-  align-items: center;
-  justify-content: center;
-  border-radius: 12px;
-  background: var(--sx-accent-soft);
-  color: var(--sx-accent);
-}
-
-.kindIcon {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-}
-
-.choiceText,
-.kindText {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
-}
-
-.choiceText strong,
-.kindText strong {
-  font-size: var(--sx-text-md);
-  font-weight: 700;
-  overflow-wrap: anywhere;
-}
-
-.choiceText small,
-.kindText small {
-  color: var(--sx-muted);
-  font-size: var(--sx-text-sm);
-  line-height: var(--sx-leading-20);
-}
-
-/* A tap takes the answer and goes on: a chevron, never a circle to fill. */
-.next {
-  flex: none;
-  color: var(--sx-muted);
-}
-
-.choice:disabled,
-.kind:disabled {
-  cursor: default;
-}
-
-.choice[aria-busy="true"] .next {
-  color: var(--sx-accent);
-}
-
-.kind[data-skeleton="true"] {
-  min-height: 64px;
-  border-color: transparent;
-  background: var(--sx-fill-soft);
-  cursor: default;
-}
-
-/* ---------- Fields (steps 2 and 4) ---------- */
-.label {
-  margin-bottom: 6px;
-  color: var(--sx-ink);
-  font-size: var(--sx-text-sm);
-  font-weight: 700;
-}
-
-.input {
-  width: 100%;
-  min-height: 50px;
-  padding: 12px 14px;
-  border: 1px solid var(--sx-line-strong, var(--sx-line));
-  border-radius: 12px;
-  background: var(--sx-surface);
-  color: var(--sx-ink);
-  font: inherit;
-  font-size: var(--sx-text-md);
-  resize: vertical;
-}
-
-.input[aria-invalid="true"] {
-  border-color: var(--sx-bad);
-}
-
-.input[readonly] {
-  background: var(--sx-fill-soft);
-}
-
-.hint,
-.fieldError {
-  margin: 8px 0 0;
-  font-size: var(--sx-text-sm);
-  line-height: var(--sx-leading-20);
-}
-
-.hint {
-  color: var(--sx-muted);
-}
-
-/* One line for each reason (why some invites did not go). */
-.fieldError {
-  color: var(--sx-bad);
-  white-space: pre-line;
-}
-
-.sent {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 14px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.sent li {
-  display: inline-flex;
-  max-width: 100%;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  border-radius: var(--sx-radius-pill);
-  background: var(--sx-accent-soft);
-  color: var(--sx-ink);
-  font-size: var(--sx-text-xs);
-  font-weight: 650;
-  overflow-wrap: anywhere;
-}
-
-.sent svg {
-  flex: none;
-  color: var(--sx-accent);
-}
-
-/* ---------- The last step's summary ---------- */
-.summary {
-  display: grid;
-  gap: 12px;
-  margin: 0;
-  padding: 16px;
-  border: 1px solid var(--sx-line);
-  border-radius: var(--sx-radius-lg);
-  background: var(--sx-surface);
-  list-style: none;
-}
-
-.summary li {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  gap: 10px;
-  color: var(--sx-muted);
-  font-size: var(--sx-text-sm);
-  line-height: var(--sx-leading-20);
-}
-
-.summary li:first-child,
-.summary li[data-done="true"] {
-  color: var(--sx-ink);
-}
-
-.summary svg {
-  margin-top: 2px;
-  color: var(--sx-muted);
-}
-
-.summary li:first-child svg,
-.summary li[data-done="true"] svg {
-  color: var(--sx-accent);
-}
-
-.summary strong {
-  overflow-wrap: anywhere;
-}
-
-/* ---------- The one action, right under the answer ---------- */
-.actions {
-  display: grid;
-  gap: 8px;
-  margin: 24px 0 auto;
-}
-
-/* A step whose answers are its action: it still sits in the middle. */
-.end {
-  margin-bottom: auto;
-}
-
-.quiet {
-  min-height: 44px;
-  border: 0;
-  border-radius: var(--sx-radius-pill);
-  background: transparent;
-  color: var(--sx-muted);
-  font: inherit;
-  font-size: var(--sx-text-sm);
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.quiet:hover {
-  color: var(--sx-ink);
-}
-
-.inlineActions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-}
-
-.primary,
-.secondary {
-  display: inline-flex;
-  min-height: 52px;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  /* Two lines at larger text keep clear of the edge. */
-  padding: 8px 20px;
-  border: 1px solid transparent;
-  border-radius: 26px;
-  font: inherit;
-  font-size: var(--sx-text-md);
-  font-weight: 750;
-  text-decoration: none;
-  cursor: pointer;
-  transition:
-    opacity var(--sx-dur-base) var(--sx-ease-out),
-    transform 120ms ease;
-}
-
-/* The app's own green button, the same in light and dark. */
-.primary {
-  background: var(--sx-gloss);
-  box-shadow: var(--sx-gloss-depth);
-  color: var(--sx-gloss-ink);
-}
-
-.secondary {
-  min-height: 48px;
-  border-color: var(--sx-line);
-  background: transparent;
-  color: var(--sx-ink);
-  font-size: var(--sx-text-md);
-  font-weight: 700;
-}
-
-.primary:active:not(:disabled),
-.secondary:active:not(:disabled) {
-  transform: scale(var(--sx-press-scale, 0.97));
-}
-
-.primary:disabled,
-.secondary:disabled,
-.skip:disabled,
-.iconButton:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
-
-.spin {
-  flex: none;
-  animation: setup-spin 1s linear infinite;
-}
-
-@keyframes setup-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@keyframes step-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
-
-@media (min-width: 640px) {
-  .kinds {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-/* Computers: the same column, with the action under the answer. Its head
-   keeps its place from one question to the next. */
-@media (min-width: 900px) {
-  .page {
-    padding: clamp(24px, 9vh, 104px) 16px 32px;
-  }
-  .top,
-  .body {
-    max-width: 640px;
-  }
-  .top {
-    position: static;
-    padding-top: 0;
-    background: transparent;
-  }
-  .body {
-    flex: none;
-    padding: 28px 32px 0;
-    border: 1px solid var(--sx-line);
-    border-radius: var(--sx-radius-lg);
-    background: var(--sx-surface);
-    box-shadow: var(--sx-shadow-1);
-  }
-  .choice,
-  .kind,
-  .summary {
-    background: var(--sx-paper);
-  }
-  /* The card ends where its answers do. */
-  .end {
-    margin-bottom: 28px;
-  }
-  .actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    margin: 24px -32px 0;
-    padding: 18px 32px 24px;
-    border-top: 1px solid var(--sx-line);
-  }
-
-  /* The last step's three ways on stand on one line. */
-  .actions > * {
-    padding-inline: 16px;
-    white-space: nowrap;
-  }
-
-  .actions > .quiet {
-    padding: 0 10px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .body,
-  .spin {
-    animation: none;
-  }
-  .part::after,
-  .choice,
-  .kind,
-  .primary,
-  .secondary {
-    transition: none;
-  }
-}
-
-/* ---------- Your photo (owner, 10 Dec 2026: capture it at the first login) ---------- */
-.photoRow {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin: 4px 0 16px;
-}
-
-.photoButton {
-  position: relative;
-  display: inline-grid;
-  flex: none;
-  padding: 0;
-  border: 0;
+  width: fit-content;
+  margin: 0 auto 18px !important;
   border-radius: 50%;
-  background: transparent;
-  cursor: pointer;
 }
 
-.photoButton:focus-visible {
-  outline: 2px solid var(--sx-accent);
-  outline-offset: 3px;
-}
-
-.photoBadge {
+.photo > span:last-child {
   position: absolute;
   right: -2px;
   bottom: -2px;
   display: grid;
   width: 32px;
   height: 32px;
-  place-items: center;
-  border: 2px solid var(--sx-surface);
   border-radius: 50%;
   background: var(--sx-accent);
   color: var(--sx-accent-ink);
-}
-
-.photoText {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
-}
-
-.photoText strong {
-  overflow-wrap: anywhere;
-  color: var(--sx-ink);
-  font: var(--sx-text-headline);
-}
-
-.photoText small {
-  color: var(--sx-muted);
-  font: var(--sx-text-secondary);
+  place-items: center;
 }
 
 .picker {
@@ -666,5 +31,70 @@
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
-  white-space: nowrap;
+}
+
+.emails {
+  display: block;
+  width: 100%;
+  min-height: 104px;
+  padding: 16px 18px;
+  border: 0;
+  border-radius: 18px;
+  margin: 0 0 14px;
+  background: var(--sx-surface);
+  box-shadow: 0 0 0 1px var(--sx-line);
+  color: var(--sx-ink);
+  font-family: inherit;
+  font-size: max(17px, var(--sx-text-md));
+  font-weight: 650;
+  line-height: var(--sx-leading-24);
+  outline: none;
+  resize: none;
+}
+
+.emails::placeholder {
+  color: var(--sx-muted);
+  font-weight: 550;
+  opacity: 1;
+}
+
+.emails:focus {
+  box-shadow: 0 0 0 2px var(--sx-accent);
+}
+
+.emails[aria-invalid="true"] {
+  box-shadow: 0 0 0 2px var(--sx-tone-problem);
+}
+
+/* One line for each reason (why some invites did not go). */
+.why {
+  margin: 0 2px 14px;
+  color: var(--sx-tone-problem);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.sent {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  margin: 0 2px 16px;
+  list-style: none;
+}
+
+.sent li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.sent svg {
+  flex: none;
+  color: var(--sx-accent);
 }

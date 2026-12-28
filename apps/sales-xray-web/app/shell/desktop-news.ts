@@ -8,12 +8,15 @@ import {
   chatHref,
   isUnread,
   needsPerson,
-  previewLine,
+  waitingLine,
   waitedFor,
   type ChatThread,
   type SeenMarks,
 } from "../chats/chats-client";
 import type { DesktopNotice, DesktopState } from "./desktop-app";
+
+/** Their words, or what they sent; never ours, which may be the newest. */
+const theirLine = (thread: ChatThread) => waitingLine(thread) ?? "A message";
 
 /* ---------- What the menu bar panel shows ---------- */
 
@@ -82,7 +85,7 @@ export const panelState = (
       .slice(0, PANEL_CHATS)
       .map((thread) => ({
         name: thread.leadName || "No name yet",
-        said: previewLine(thread),
+        said: theirLine(thread),
         since: waitedFor(thread.waitingSince ?? thread.lastAt, now),
         open: chatHref(thread.channel, thread.leadId!, thread.accountId),
       })),
@@ -154,7 +157,7 @@ export function noticesOf(
   return fresh.map(({ thread, key }) => ({
     key: key.slice(-120),
     title: thread.leadName || "New chat",
-    body: previewLine(thread),
+    body: theirLine(thread),
     open: chatHref(thread.channel, thread.leadId!, thread.accountId),
   }));
 }

@@ -56,6 +56,7 @@
 /* ---------- The pane ---------- */
 .pane {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(min-content, 1fr) auto minmax(20px, 0.22fr) auto;
   width: min(100%, 440px);
   margin-inline: auto;

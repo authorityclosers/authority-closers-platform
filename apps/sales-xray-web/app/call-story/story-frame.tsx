@@ -19,6 +19,7 @@ export function StoryFrame({
   land,
   look,
   playing = null,
+  picture,
   label,
   still,
   name,
@@ -32,11 +33,13 @@ export function StoryFrame({
   children,
   foot,
 }: {
-  land: Land;
-  look: Look;
+  land?: Land;
+  look?: Look;
   playing?: number | null;
-  /** What the picture shows, for a screen reader. */
-  label: string;
+  /** Another picture in the street's place (the wait for a report). */
+  picture?: ReactNode;
+  /** What the street shows, for a screen reader. */
+  label?: string;
   still?: boolean;
   /** Whose call it is; long names slide. */
   name: string | null;
@@ -80,13 +83,16 @@ export function StoryFrame({
         </Link>
       </header>
       <div className={styles.street}>
-        <VoiceStage
-          land={land}
-          look={look}
-          playing={playing}
-          label={label}
-          still={still}
-        />
+        {picture ??
+          (land && look ? (
+            <VoiceStage
+              land={land}
+              look={look}
+              playing={playing}
+              label={label ?? ""}
+              still={still}
+            />
+          ) : null)}
         {onTap ? (
           <>
             {([-1, 1] as const).map((way) => (

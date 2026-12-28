@@ -6,8 +6,11 @@ import {
   fillTemplate,
   firstName,
   linkedLead,
+  linkedPaid,
+  paidLine,
   smsHref,
   whatsappHref,
+  type LeadEvent,
   type LeadRow,
 } from "./leads-client";
 
@@ -88,7 +91,35 @@ describe("links from a phone alert", () => {
       call: true,
     });
     expect(linkedLead("#lead=not-an-id")).toBeNull();
+    // A payment alert's: the lead, at its newest payment or sale.
+    expect(linkedPaid(`#lead=${id}&paid=1`)).toBe(true);
+    expect(linkedLead(`#lead=${id}&paid=1&call=1`)?.call).toBe(true);
+    expect(linkedPaid(`#lead=${id}`)).toBe(false);
+    expect(linkedPaid("#paid=1")).toBe(false);
     expect(linkedLead("#add=lead&name=Asha")).toBeNull();
+  });
+});
+
+describe("the payment an alert told of", () => {
+  const event = (at: string, more: Partial<LeadEvent>) =>
+    ({ kind: "note", at, ...more }) as LeadEvent;
+
+  it("is the newest payment or sale of the lead", () => {
+    const sale = event("2026-12-27T09:00:00Z", { kind: "stage", stage: "won" });
+    const due = { amount: 900, day: null };
+    const typed = event("2026-12-27T10:00:00Z", {
+      money: { did: "paid", ...due },
+    });
+    const link = event("2026-12-27T11:00:00Z", {
+      sale: { did: "paid", words: null, amount: 300 },
+    });
+    const later = event("2026-12-27T12:00:00Z", {
+      money: { did: "added", ...due },
+    });
+    expect(paidLine([later, link, typed, sale])).toBe(link.at);
+    expect(paidLine([later, typed, sale])).toBe(typed.at);
+    expect(paidLine([later, sale])).toBe(sale.at);
+    expect(paidLine([later])).toBeNull();
   });
 });
 

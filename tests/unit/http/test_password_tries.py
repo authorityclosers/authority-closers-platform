@@ -66,3 +66,15 @@ def test_the_count_ends_with_its_window_and_keeps_only_so_many_names() -> None:
     tries.begin("b")
     tries.begin("c")
     assert list(tries._tries) == ["b", "c"]
+
+
+def test_a_name_with_no_tries_left_is_known_without_counting_one() -> None:
+    now = [0.0]
+    tries = WrongTries(most=2, seconds=60, clock=lambda: now[0])
+    assert [tries.wait("a") for _ in range(5)] == [0] * 5
+    tries.begin("a")
+    tries.begin("a")
+    now[0] = 45.0
+    assert tries.wait("a") == 15 and tries.wait("b") == 0
+    now[0] = 60.0
+    assert tries.wait("a") == 0

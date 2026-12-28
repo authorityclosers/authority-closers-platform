@@ -23,6 +23,7 @@ from sqlalchemy import Numeric, and_, case, cast, func, select, text
 
 from ac_platform.audit.service import AuditRepository
 from ac_platform.identity.models import Person
+from ac_platform.lead_desk.company_marks import test_companies
 
 from . import gold_checkpoint
 from .application import ConversationApplication, ConversationError
@@ -98,6 +99,7 @@ async def _rows(
         ~select(ConversationSandboxOrganisation.tenant_id)
         .where(ConversationSandboxOrganisation.tenant_id == ConversationRecording.tenant_id)
         .exists(),
+        ConversationRecording.tenant_id.not_in(test_companies()),
     ]
     if plan.workspaces == "company":
         conditions.append(ConversationRecording.tenant_id.in_(company or ()))

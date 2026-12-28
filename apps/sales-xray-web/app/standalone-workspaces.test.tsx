@@ -164,9 +164,8 @@ it("shows the off message and suppresses Recents and upload for a disabled works
     workspaces: [personal, { ...organisation, sales_xray_enabled: false }],
   };
   await mount();
-  expect(host.textContent).toContain(
-    "Sales XRay isn't on for this workspace yet",
-  );
+  expect(host.textContent).toContain("Sales XRay is off at Closers Academy");
+  expect(host.textContent).toContain("Open my own calls");
   expect(host.textContent).not.toContain("Recents");
   expect(host.querySelector("[data-upload]")).toBeNull();
   expect(
@@ -196,7 +195,7 @@ it.each([true, false])(
       ).toBe("org-id");
     } else {
       expect(host.textContent).toContain(
-        "Sales XRay isn't on for this workspace yet",
+        "Sales XRay is off at Closers Academy",
       );
       expect(
         fetcher.mock.calls.some(([path]) =>
