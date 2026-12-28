@@ -6,6 +6,9 @@
  * after a dropped connection never records the same thing twice.
  */
 
+import type { LeadSales } from "./products/products-client";
+import type { SpecialLine } from "./say/price-words";
+import type { SpecialPrice } from "./say/say-client";
 import { withDisplayNames } from "../display-name";
 import { sendWrite, writesNow } from "../sync/write-queue";
 import { hashWords } from "../last-hash";
@@ -13,6 +16,7 @@ import { earlyFetch, forgetSharedReads } from "../early-reads";
 import { onWorkspaceChange } from "../workspace-change";
 import { noteLeadMoved } from "./lead-moves";
 import type { Badge } from "./badge-client";
+import type { LeadList, ListCount } from "./lists/lists";
 import type { LeadPrice, PriceAnswer, PriceSaid } from "./price-talk";
 import type { MeetingView, MoveOption } from "./pipeline/pipeline-client";
 import type { WaTemplate } from "./whatsapp-client";
@@ -57,6 +61,9 @@ export type LeadRow = {
   stage_label: string;
   source: string;
   source_label: string;
+  /** Only where people are asked before calling; `may_call`: Start calling
+   *  takes them. */
+  permit?: { call: PermitState; whatsapp: PermitState; may_call: boolean };
   owner_person_id: string | null;
   owner_name: string | null;
   /** Their photo, once the server sends it; else their character (#33). */
@@ -110,6 +117,10 @@ export type LeadRow = {
   binned_at?: string | null;
   /** The workspace's tags on this lead, in the workspace's order (0165). */
   tags?: TagChip[];
+  /** The list it stands in, when that is not a sales one (lists/lists.ts). */
+  list?: LeadList;
+  /** We wrote or called, and nobody has answered yet. */
+  no_reply?: boolean;
 };
 
 export type MessageTemplate = { key: string; label: string; text: string };
@@ -123,8 +134,32 @@ export type Stage =
   | "lost"
   | "junk";
 
+/** What a person said to a phone call, or to WhatsApp (permission/). */
+export type PermitState = "not_asked" | "asked" | "yes" | "no" | "stop";
+/** They said no to calls, or asked us to stop: no Call anywhere for them. */
+export const noCallsTo = (call: PermitState | undefined) =>
+  call === "no" || call === "stop";
+export type CallsClosed = { words: string; href: string; label: string };
+export type PermitLine = {
+  state: PermitState;
+  how: string | null;
+  said_on: string | null;
+  noted_at: string | null;
+  by: string | null;
+  call_at: string | null;
+};
+export type LeadPermit = {
+  call: PermitLine;
+  whatsapp: PermitLine;
+  /** False after a no or a stop to calls: no Call button. */
+  may_call: boolean;
+  can_note: boolean;
+};
+
 export type Desk = {
   older?: number;
+  /** Only with a list beside Sales that this person may open. */
+  lists?: ListCount[];
   /** The organisation's own lists, from files' Source columns (ph1-18). */
   file_sources?: string[];
   me: {
@@ -138,6 +173,10 @@ export type Desk = {
     taking_leads?: boolean;
     /** Outside work hours with the pause on: new leads wait until then. */
     paused_until?: string | null;
+    /** A new seller who may not call yet: what to say, and where to go on. */
+    calls_closed?: CallsClosed;
+    /** The owner switched "Ask before calling" on. */
+    asks_first?: boolean;
   };
   numbers: {
     calls: number;
@@ -275,6 +314,8 @@ export type LeadEvent = {
   action?: "move" | "close" | "reopen" | "reclassify" | string | null;
   from_label?: string | null;
   move_source?: string | null;
+  /** Something they did elsewhere: "pay_click". */
+  signal?: string | null;
   outcome_reason?: string | null;
   outcome_reason_label?: string | null;
   /** A move to Won: what the deal was worth, whole rupees. */
@@ -284,6 +325,27 @@ export type LeadEvent = {
   /** Money still to pay (leads/money): added, changed, paid, undone, promised,
    *  removed or back; whole rupees, and the day it is due or promised. */
   money?: { did: string; amount: number | null; day: string | null } | null;
+  /** What they want to buy, offered, or paid (leads/products); whole rupees. */
+  sale?: { did: string; words: string | null; amount: number | null } | null;
+  /** A special price asked or answered (say/). */
+  special?: SpecialLine | null;
+  /** What the lead may bring; neither: it was taken off. */
+  worth?: { amount?: number | null; pieces?: number | null } | null;
+  /** Money given back on its sale, and what is left of that. */
+  refund?: { amount?: number | null; left: number } | null;
+  /** Messages to them: they asked us to stop, said yes again, or a teammate
+   *  tapped "Not a stop". */
+  stop?: {
+    did: "stopped" | "stopped_offers" | "yes_again" | "not_a_stop" | string;
+    channel: string | null;
+    /** They said it on another channel, and it holds here too. */
+    said_on: string | null;
+    /** A teammate wrote it down for them, with how they said it. */
+    noted: boolean;
+    how: string | null;
+    /** Only what is automatic stopped: a person may still write. */
+    auto_only: boolean;
+  } | null;
   /** A meeting's history: scheduled, rescheduled, done, missed, cancelled. */
   meeting_action?: string | null;
   starts_at?: string | null;
@@ -294,6 +356,22 @@ export type LeadEvent = {
   app_label?: string | null;
   change_id?: string | null;
   can_undo?: boolean;
+};
+
+/** An estimate, never revenue: whose word it is, or what it was worked out of. */
+export type LeadWorth = {
+  /** Null: nobody knows. */
+  amount: number | null;
+  by: "set" | "quoted" | "file" | "pieces" | "kind" | "usual" | string | null;
+  pieces?: number | null;
+  pieces_from?: "person" | "form" | null;
+  /** The company's price for each of so many. */
+  each?: number | null;
+  /** The usual sale of a company whose sales lie far apart. */
+  low?: number | null;
+  high?: number | null;
+  /** It has a price for each number of pieces. */
+  by_pieces?: boolean;
 };
 
 export type LeadDetail = {
@@ -328,6 +406,10 @@ export type LeadDetail = {
     photo_url?: string | null;
   }[];
   call_mode: "simulated" | "phone";
+  /** Only where people are asked before calling (permission/). */
+  permit?: LeadPermit;
+  /** Only where the owner switched "What do I say?" on (say/). */
+  say?: { hold: boolean; price?: SpecialPrice };
   first_call_minutes?: number | null;
   /** The business's own stages a seller picks after a call (Lead stages). */
   stage_choices?: StageChoice[];
@@ -344,6 +426,13 @@ export type LeadDetail = {
   /** The server keeps a price (an older one refuses a field it doesn't know, so
    *  neither the question nor its answer is there without this). */
   takes_price?: boolean;
+  /** What they want of the company's products, and the payment links made for
+   *  them; there once the company has products or its own Razorpay. */
+  sales?: LeadSales | null;
+  /** What an open lead may bring, where one usual price does not say it. */
+  worth?: LeadWorth | null;
+  /** The server takes that, and money given back on a sale. */
+  takes_worth?: boolean;
   /** Its scheduled meeting, if one is booked. */
   meeting?: MeetingView | null;
   /** Its open tasks, the next one first (work-memory engine). */
@@ -401,6 +490,9 @@ export type LeadPage = {
   next_offset: number | null;
   /** Every stage's count for the same people and search (the stage tabs). */
   stage_counts?: Record<string, number>;
+  /** With `worth=1`: in each open stage, the leads with an amount of their own
+   *  and what those may bring together. Every other lead is a usual sale. */
+  stage_worth?: Record<string, { leads: number; amount: number }>;
   /** Each of the owner's stages' count before the stage pick (a side's first page). */
   step_counts?: Record<string, number>;
   /** Leads per seller ("none": nobody's) for the same filters, without the seller picked. */
@@ -708,6 +800,8 @@ export class LeadsError extends Error {
     readonly status: number,
     /** Not on the server yet, but kept on this phone and sent again (sync/write-queue.ts). */
     readonly kept = false,
+    /** What the server said beside its words, for a screen that asks about it. */
+    readonly more: unknown = null,
   ) {
     super(message);
     this.name = "LeadsError";
@@ -932,8 +1026,9 @@ async function request<T>(
   try {
     if (!response.ok) {
       let detail: string | undefined;
+      let body: { detail?: unknown } | null = null;
       try {
-        const body = (await words()) as { detail?: unknown };
+        body = (await words()) as { detail?: unknown };
         if (typeof body.detail === "string") detail = body.detail;
       } catch {
         /* no body */
@@ -943,6 +1038,8 @@ async function request<T>(
           FALLBACK[response.status] ??
           "Something went wrong. Try again.",
         response.status,
+        false,
+        body,
       );
     }
     // Names with capitals on every screen (owner, 22 Oct); stored as typed.
@@ -1067,7 +1164,7 @@ export function readNext(
  *  page (owner, 24 Oct 2026: "filters and sorting both on mobile as well as PC"). */
 export type ListSort = "next_action" | "last_contact" | "name" | "created";
 export type ListDue = "late" | "today" | "week" | "none";
-export type ListSince = "today" | "week" | "month" | "never";
+export type ListSince = "today" | "week" | "month" | "never" | "no_reply";
 /** "history": old leads brought in as history, which no other list shows (2 Nov 2026). */
 export type ListMade =
   | "today"
@@ -1114,6 +1211,9 @@ export type ListMore = {
   moved?: ListMoved | null;
   moved_from?: string | null;
   moved_to?: string | null;
+  /** What they said to a phone call, and to WhatsApp (permission/). */
+  call_permit?: PermitState | "yes_not_called" | null;
+  whatsapp_permit?: PermitState | null;
   /** Without test leads, as Home's money card counts. */
   test?: "none" | null;
   sort?: ListSort | null;
@@ -1153,6 +1253,8 @@ export function moreParams(
       ["moved", more.moved],
       ["moved_from", more.moved ? more.moved_from : null],
       ["moved_to", more.moved ? more.moved_to : null],
+      ["call_permit", more.call_permit],
+      ["whatsapp_permit", more.whatsapp_permit],
       ["test", more.test],
       ["tag", more.tag],
       ["sort", more.sort],
@@ -1223,6 +1325,8 @@ export function readLeadsPerDay(
  *  whether someone has both lead types. */
 export type SideNumbers = {
   older?: number;
+  /** Only with a list beside Sales that this person may open. */
+  lists?: ListCount[];
   inbound: { leads: number; new: number; to_call: number; follow_ups: number };
   cold: { imported: number; unworked: number; attempted: number };
   /** The person's unread "<name> is your lead now" lines here, as the bell
@@ -1517,7 +1621,9 @@ export type BulkJobAction =
   | "pipeline"
   | ShelfAction
   | "tag"
-  | "untag";
+  | "untag"
+  | "list_move"
+  | "list_purpose";
 
 /** A Leads list as `GET /leads` names it, frozen when the bulk change arrives. */
 export type LeadFilter = {
@@ -1540,7 +1646,7 @@ export type LeadFilter = {
   pipeline?: string | null;
   source?: string | null;
   due?: "late" | "today" | "week" | "none" | null;
-  contact?: "today" | "week" | "month" | "never" | null;
+  contact?: ListSince | null;
   created?:
     | "today"
     | "yesterday"
@@ -1556,6 +1662,8 @@ export type LeadFilter = {
   moved?: ListMoved | null;
   moved_from?: string | null;
   moved_to?: string | null;
+  call_permit?: PermitState | "yes_not_called" | null;
+  whatsapp_permit?: PermitState | null;
   test?: boolean;
   no_test?: boolean;
   older?: boolean;
@@ -1621,6 +1729,81 @@ export function undoBulkJob(jobId: string) {
   return request<BulkUndone>(
     `/leads/bulk-jobs/${encodeURIComponent(jobId)}/undo`,
     json("POST", {}),
+  );
+}
+
+/* ---------- Moving people between lists (lead_desk/list_moves.py) ---------- */
+
+/** One of today's stages: how many people it holds and where they go. */
+export type StageRow = {
+  key: string;
+  from_pipeline: string;
+  from_step: string;
+  label: string;
+  count: number;
+  to: string;
+  /** The stages of the new list they may go to. */
+  choices: string[];
+  /** They were written to and have not answered. */
+  no_reply?: boolean;
+};
+
+export type ListStage = { key: string; label: string; kind: string };
+
+/** Somebody who has people in a list they could not open. */
+export type OwnerWithout = { person_id: string; name: string; leads: number };
+
+export type ListMove = {
+  lead_ids?: string[];
+  filter?: LeadFilter;
+  to: string;
+  /** A stage row's key and the stage picked for it. */
+  places?: Record<string, string>;
+  unarchive?: boolean;
+};
+
+export type ListMovePreview = {
+  to: string;
+  to_name: string;
+  total: number;
+  move: number;
+  already: number;
+  leaving: number;
+  joining: number;
+  won: number;
+  amount: number;
+  archived: number;
+  test: number;
+  owners_without_access: OwnerWithout[];
+  stages: StageRow[];
+  targets: ListStage[];
+};
+
+/** What a move would do. Nothing changes. */
+export function previewListMove(move: ListMove) {
+  return request<ListMovePreview>("/lists/move/preview", json("POST", move));
+}
+
+/** Move them; the answer can be undone for 48 hours (`undoBulkJob`). */
+export function moveToList(
+  move: ListMove & {
+    expected_total?: number;
+    confirm_amount?: number;
+    let_owners_open?: boolean;
+  },
+  command = commandId(),
+) {
+  return request<BulkJob>(
+    "/lists/move",
+    json("POST", { command_id: command, ...move }),
+  );
+}
+
+/** Whether somebody outside Sales asks the price or to buy. */
+export function readAsksToBuy(leadId: string, signal?: AbortSignal) {
+  return request<{ asks_to_buy: boolean; why: string | null }>(
+    `/lists/leads/${encodeURIComponent(leadId)}`,
+    { signal },
   );
 }
 
@@ -2002,6 +2185,63 @@ export function savePrice(
   return request<LeadDetail>(
     `/leads/${encodeURIComponent(leadId)}/price`,
     json("POST", { command_id: command, ...price }),
+  );
+}
+
+/** Say what an open lead may bring, or how many it wants; neither: take it off. */
+export function saveWorth(
+  leadId: string,
+  worth: { amount?: number; pieces?: number },
+  command = commandId(),
+) {
+  return request<LeadDetail>(
+    `/leads/${encodeURIComponent(leadId)}/worth`,
+    json("POST", { command_id: command, ...worth }),
+  );
+}
+
+/** A refund that Razorpay told of already. */
+export type CameBack = {
+  refund_id: string;
+  amount: number;
+  at: string | null;
+};
+
+/** The refunds a 409 asks about: is what was written another one? */
+export function cameBack(error: unknown): CameBack[] {
+  const more = error instanceof LeadsError ? error.more : null;
+  const found = (more as { came_back?: unknown } | null)?.came_back;
+  return Array.isArray(found) ? (found as CameBack[]) : [];
+}
+
+/** All that came in goes back while a part of the sale is still to pay; rupees. */
+export type RestOpen = { came_in: number; still_to_pay: number };
+export type SaleRest = "off" | "still_due";
+
+/** What a 409 asks about: is the sale off, or do they still pay the rest? */
+export function restOpen(error: unknown): RestOpen | null {
+  const more = error instanceof LeadsError ? error.more : null;
+  return (more as { rest_open?: RestOpen } | null)?.rest_open ?? null;
+}
+
+/** Write down money given back on a Won lead; without an amount, all of it.
+ *  `anotherThan`: the refunds it was asked about, when it is none of them;
+ *  `rest`: what a person said of the part that is still to pay. */
+export function saveRefund(
+  leadId: string,
+  amount: number | undefined,
+  command = commandId(),
+  anotherThan: readonly string[] = [],
+  rest?: SaleRest,
+) {
+  return request<LeadDetail>(
+    `/leads/${encodeURIComponent(leadId)}/refund`,
+    json("POST", {
+      command_id: command,
+      ...(amount ? { amount } : {}),
+      ...(anotherThan.length ? { another_than: anotherThan } : {}),
+      ...(rest ? { rest } : {}),
+    }),
   );
 }
 
@@ -3263,6 +3503,26 @@ export function linkedLead(
   )
     return null;
   return { leadId, call: params.get("call") === "1" };
+}
+
+/**
+ * A payment alert's link, /leads#lead=<id>&paid=1 (27 Dec 2026): the lead opens
+ * at the payment or the sale it told of.
+ */
+export const linkedPaid = (hash: string): boolean =>
+  !!linkedLead(hash) && hashWords(hash).get("paid") === "1";
+
+/** The time of the newest payment or sale on a lead's history (newest first). */
+export function paidLine(events: readonly LeadEvent[]): string | null {
+  return (
+    events.find(
+      (event) =>
+        event.money?.did === "paid" ||
+        event.sale?.did === "paid" ||
+        event.sale?.did === "other" ||
+        (event.stage === "won" && event.kind !== "note"),
+    )?.at ?? null
+  );
 }
 
 const LINK_ID =

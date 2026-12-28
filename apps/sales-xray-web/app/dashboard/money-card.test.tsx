@@ -32,6 +32,7 @@ import { resetHomeReads } from "./home-load";
 import type { FloorSide } from "./home-side";
 import { MoneyCard, moneySize } from "./money-card";
 import { forgetMoneyOpened } from "./money-sum";
+import type { Own } from "./money-math";
 import type { RevenueTargets } from "./revenue-client";
 
 (
@@ -66,9 +67,10 @@ const targets = {
   organisation: null,
   sellers: [],
   sellers_set_own: true,
-  typical_deal: null as number | null,
+  typical_deal: 100_000 as number | null,
   wins_in_100: null as number | null | undefined,
   one_sale: undefined as RevenueTargets["one_sale"],
+  prices: undefined as RevenueTargets["prices"],
   revision: 4,
   can_manage: true,
 };
@@ -77,6 +79,7 @@ function answer(
   all: Record<string, number> | null,
   mine: Partial<typeof targets> = {},
   late: Record<string, number> = LATE,
+  own: Record<"all" | "late", Record<string, Own>> | null = null,
 ) {
   vi.stubGlobal(
     "fetch",
@@ -92,11 +95,41 @@ function answer(
             ...targets,
             ...mine,
             typical_deal: sent.typical_deal,
+            // What is typed counts at once where no sales say more.
+            ...(mine.one_sale?.can_type
+              ? {
+                  one_sale: {
+                    ...mine.one_sale,
+                    amount: sent.typical_deal,
+                    source: sent.typical_deal ? "typed" : null,
+                  },
+                }
+              : {}),
             wins_in_100: sent.wins_in_100 ?? mine.wins_in_100 ?? null,
             revision: 5,
           }),
         );
       }
+      // No products: the short price list is the company's own.
+      if (path.endsWith("/lead-desk/products"))
+        return new Response(
+          JSON.stringify({
+            products: [],
+            can_change: true,
+            days: 90,
+            price_list: [],
+            most: 500,
+          }),
+        );
+      if (path.endsWith("/revenue/prices"))
+        return new Response(
+          JSON.stringify({
+            ...targets,
+            ...mine,
+            prices: JSON.parse(String(init?.body)).prices,
+            revision: 5,
+          }),
+        );
       if (!all) return new Response("{}", { status: 500 });
       return new Response(
         JSON.stringify({
@@ -104,6 +137,9 @@ function answer(
           total: 0,
           next_offset: null,
           stage_counts: path.includes("due=late") ? late : all,
+          ...(own
+            ? { stage_worth: path.includes("due=late") ? own.late : own.all }
+            : {}),
         }),
       );
     }),
@@ -172,8 +208,8 @@ it("reads and opens the lead type Home shows", async () => {
   await draw("cold");
   // The late ones as their list asks for them: To Call's, no test lead in it.
   expect(lists()).toEqual([
-    "/v1/lead-desk/leads?scope=team&side=cold&test=none&offset=100000",
-    "/v1/lead-desk/leads?scope=team&side=cold&due=late&view=to_call&offset=100000",
+    "/v1/lead-desk/leads?scope=team&side=cold&test=none&worth=1&offset=100000",
+    "/v1/lead-desk/leads?scope=team&side=cold&due=late&view=to_call&worth=1&offset=100000",
   ]);
   expect(cells()[0]?.[2]).toBe(
     "/leads?tab=all&stage=not_connected&test=none&side=cold",
@@ -186,11 +222,12 @@ it("counts and opens its lists as an older server knows them", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn<typeof fetch>(async (input, init) =>
-      String(input).includes("test=none")
+      /test=none|worth=1/.test(String(input))
         ? new Response('{"detail":"No"}', { status: 422 })
         : ok(input, init),
     ),
   );
+  asked = [];
   await draw();
   expect(lists().sort()).toEqual([
     "/v1/lead-desk/leads?scope=team&due=late&view=to_call&offset=100000",
@@ -205,16 +242,16 @@ it("counts what the New layout's lists show on a computer: no older leads", asyn
   answer(ALL);
   await draw();
   expect(lists()).toEqual([
-    "/v1/lead-desk/leads?scope=team&test=none&fresh=1&offset=100000",
-    "/v1/lead-desk/leads?scope=team&due=late&view=to_call&fresh=1&offset=100000",
+    "/v1/lead-desk/leads?scope=team&test=none&worth=1&fresh=1&offset=100000",
+    "/v1/lead-desk/leads?scope=team&due=late&view=to_call&worth=1&fresh=1&offset=100000",
   ]);
   // The other layout's count is its own: it is asked for, never borrowed.
   asked = [];
   desktopUi.calm = false;
   await draw();
   expect(lists()).toEqual([
-    "/v1/lead-desk/leads?scope=team&test=none&offset=100000",
-    "/v1/lead-desk/leads?scope=team&due=late&view=to_call&offset=100000",
+    "/v1/lead-desk/leads?scope=team&test=none&worth=1&offset=100000",
+    "/v1/lead-desk/leads?scope=team&due=late&view=to_call&worth=1&offset=100000",
   ]);
 });
 
@@ -461,25 +498,245 @@ it("only says the estimate to those who may not change it", async () => {
 const from = () =>
   host.querySelector('[data-money-sum] [data-part="deal"] small')?.textContent;
 
-it("counts with the company's own usual sale, and calls a guess a guess", async () => {
-  // Nothing known: ₹1 lakh, and it says whose idea that is.
-  const none = { sales: 0, can_type: true, stays: false };
-  answer(ALL, { one_sale: { amount: null, source: null, ...none } });
-  await draw();
-  await tap(half("slipping"));
-  expect(from()).toBe("Our guess");
-  expect(sum().at(-2)).toEqual(["deal", "× ₹1 L"]);
+const NOBODY = {
+  amount: null,
+  source: null,
+  sales: 0,
+  can_type: true,
+  stays: false,
+};
+const SAY = '[data-sx-feature="home_money_say_deal"]';
 
-  await act(async () => root.render(null));
-  resetHomeReads();
+it("counts with the company's own usual sale", async () => {
   answer(ALL, {
     typical_deal: 70_000,
-    one_sale: { amount: 70_000, source: "typed", ...none },
+    one_sale: { ...NOBODY, amount: 70_000, source: "typed" },
   });
   await draw();
   await tap(half("slipping"));
   expect(from()).toBe("Your usual sale");
   expect(sum().at(-2)).toEqual(["deal", "× ₹70,000"]);
+});
+
+it("counts leads and shows no rupees while nobody said what a sale is worth", async () => {
+  answer(ALL, { typical_deal: null, one_sale: NOBODY });
+  await draw();
+  expect(half("slipping").textContent).toBe("57 leadsSlipping away");
+  expect(half("coming").textContent).toBe("36 leadsCan still come");
+  await tap(half("slipping"));
+  expect(sum().at(-1)).toEqual(["leads", "= 57"]);
+  expect(host.textContent).not.toContain("₹");
+  expect(host.textContent).not.toContain("Estimate");
+
+  // One tap asks for it, with nothing filled in.
+  await act(async () => host.querySelector<HTMLElement>(SAY)!.click());
+  await settle();
+  const box = document.querySelector<HTMLInputElement>(
+    '[data-sx-feature="home_money_deal_amount"]',
+  )!;
+  expect(box.value).toBe("");
+  await press("₹50,000");
+  await save();
+  expect(sent().typical_deal).toBe(50_000);
+  expect(half("slipping").textContent).toBe("₹1.43 LSlipping away");
+  expect(host.querySelector(SAY)).toBeNull();
+});
+
+it("asks nobody who may not say it", async () => {
+  answer(ALL, { typical_deal: null, one_sale: NOBODY, can_manage: false });
+  await draw();
+  expect(half("coming").textContent).toBe("36 leadsCan still come");
+  expect(host.querySelector(SAY)).toBeNull();
+});
+
+it("counts each lead with an amount of its own at that, the others at the usual sale", async () => {
+  answer(
+    ALL,
+    {
+      typical_deal: null,
+      one_sale: {
+        ...NOBODY,
+        amount: 2_000,
+        source: "own",
+        sales: 14,
+        can_type: false,
+        low: 300,
+        high: 20_000,
+      },
+    },
+    LATE,
+    {
+      all: {
+        not_connected: { leads: 3, amount: 21_000 },
+        interested: { leads: 2, amount: 27_000 },
+      },
+      late: { not_connected: { leads: 1, amount: 6_000 } },
+    },
+  );
+  await draw();
+  await tap(half("slipping"));
+  // 23 late and 40 not connected, 6 of them both: three have their own amount.
+  expect(sum()).toEqual([
+    ["late", "23"],
+    ["not_connected", "+ 40"],
+    ["twice", "− 6"],
+    ["leads", "= 57"],
+    ["own", "₹21,000"],
+    ["others", "+ ₹1.08 L"],
+    ["wins", "× 5 in 100"],
+    ["worth", "= ₹6,450"],
+  ]);
+  expect(host.querySelector('[data-part="others"] small')?.textContent).toBe(
+    "The middle of your last 14 sales, ₹300 to ₹20,000",
+  );
+  await tap(half("coming"));
+  expect(sum().at(-1)).toEqual(["worth", "= ₹4,750"]);
+});
+
+it("keeps a short price list where the usual sale is asked", async () => {
+  answer(ALL, {
+    typical_deal: 300,
+    one_sale: { ...NOBODY, amount: 300, source: "typed" },
+  });
+  await draw();
+  await openSheet();
+  await tap(document.querySelector('[data-sx-feature="price_list_open"]')!);
+  const boxes = (name: string) =>
+    Array.from(
+      document.querySelectorAll<HTMLInputElement>(
+        `[data-sx-feature="price_list_${name}"]`,
+      ),
+    );
+  const write = (box: HTMLInputElement, words: string) =>
+    act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!.call(box, words);
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  expect(boxes("from").map(({ value }) => value)).toEqual(["1", "25", "100"]);
+  await write(boxes("price")[0]!, "300");
+  await write(boxes("price")[1]!, "240");
+  // Two prices from the same number: the later line says so.
+  const marked = () =>
+    boxes("from").map((box) => box.getAttribute("aria-invalid"));
+  expect(marked()).toEqual([null, null, null]);
+  await write(boxes("from")[1]!, "1");
+  expect(marked()).toEqual([null, "true", null]);
+  await write(boxes("from")[1]!, "25");
+  expect(marked()).toEqual([null, null, null]);
+  const reads = () => asked.filter(({ path }) => /worth=1/.test(path)).length;
+  const before = reads();
+  await tap(document.querySelector('[data-sx-feature="price_list_save"]')!);
+  // The leads' own amounts are read again, at the new prices.
+  expect(reads()).toBe(before + 2);
+  // The line left without a price is no line, and nothing else was saved.
+  const puts = asked.filter(({ init }) => init?.method === "PUT");
+  expect(puts.map(({ path }) => path)).toEqual([
+    "/v1/lead-desk/revenue/prices",
+  ]);
+  expect(sent()).toEqual({
+    expected_revision: 4,
+    prices: [
+      { from: 1, price: 300 },
+      { from: 25, price: 240 },
+    ],
+  });
+  expect(
+    document.querySelector('[data-sx-feature="price_list_open"]')?.textContent,
+  ).toBe("Price differs₹300, from 25 ₹240");
+});
+
+it("opens the usual product where that is what carries the prices", async () => {
+  answer(ALL, {
+    typical_deal: 300,
+    one_sale: { ...NOBODY, amount: 300, source: "typed" },
+    prices: [{ from: 1, price: 300 }],
+  });
+  const money = globalThis.fetch;
+  const lamp = {
+    product_id: "11111111-1111-4111-8111-111111111111",
+    name: "Fictional Lamp",
+    prices: [{ from: 1, price: 300 }],
+    versions: [],
+    stock: null,
+    left: null,
+    resting: false,
+    out: false,
+    picture: null,
+    link: "",
+    code: "",
+    group: "",
+    words: "",
+    usual: true,
+    mark: "1",
+    asked: 0,
+    won: 0,
+    money: 0,
+  };
+  let products = [lamp];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async (input, init) =>
+      /\/lead-desk\/products(\?|$)/.test(String(input))
+        ? new Response(
+            JSON.stringify({
+              products,
+              can_change: true,
+              days: 90,
+              price_list: [],
+              most: 500,
+            }),
+          )
+        : money(input, init),
+    ),
+  );
+  const box = (name: string) =>
+    document.querySelector<HTMLElement>(`[data-sx-feature="${name}"]`);
+  const wait = async (name: string) => {
+    for (let turn = 0; turn < 40 && !box(name); turn += 1)
+      await act(async () => new Promise((done) => setTimeout(done, 25)));
+  };
+  await draw();
+  await openSheet();
+  await tap(box("price_list_open")!);
+  await wait("product_sheet");
+  // One place for the prices: the product, not a second list.
+  expect(box("product_sheet")?.textContent).toContain("Fictional Lamp");
+  expect(box("price_list_save")).toBeNull();
+
+  // The same company before it had products.
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  products = [];
+  await draw();
+  await openSheet();
+  await tap(box("price_list_open")!);
+  await wait("price_list_save");
+  expect(box("price_list_save")).not.toBeNull();
+  expect(box("product_sheet")).toBeNull();
+});
+
+it("asks no price of a piece where the company earns a part of the sale", async () => {
+  answer(ALL, {
+    typical_deal: 160_000,
+    one_sale: {
+      ...NOBODY,
+      amount: 160_000,
+      source: "typed",
+      stays: true,
+      earned: true,
+    },
+  });
+  await draw();
+  await openSheet();
+  expect(document.querySelector("dialog")?.textContent).toContain(
+    "One win is worth",
+  );
+  expect(
+    document.querySelector('[data-sx-feature="price_list_open"]'),
+  ).toBeNull();
 });
 
 it("tells what the company's own sales say, with the usual sale still there to change", async () => {
@@ -547,38 +804,17 @@ it("keeps the usual sale typed under the average, and none when it is emptied", 
   }
 });
 
-it("takes the guess as the company's own once somebody picks it", async () => {
-  const one = {
-    amount: null,
-    source: null,
-    sales: 0,
-    can_type: true,
-    stays: false,
-  };
-  answer(ALL, { one_sale: one });
+it("lets the share be set while nobody knows what a sale is worth", async () => {
+  answer(ALL, { typical_deal: null, one_sale: NOBODY });
   await draw();
-  // Only the share: the guess stays ours.
-  await openSheet();
+  await act(async () => host.querySelector<HTMLElement>(SAY)!.click());
+  await settle();
   await press("10");
   await save();
-  expect(sent().typical_deal).toBeNull();
-
-  await act(async () => root.render(null));
-  resetHomeReads();
-  asked = [];
-  answer(ALL, { one_sale: one });
-  await draw();
-  await openSheet();
-  await press("₹1 L");
-  await save();
-  expect(sent()).toEqual({
-    expected_revision: 4,
-    sellers_set_own: true,
-    typical_deal: 100_000,
-  });
+  expect(sent()).toMatchObject({ typical_deal: null, wins_in_100: 10 });
 });
 
-it("says nothing of where an amount comes from when that wasn't read", async () => {
+it("shows no amount when what a sale is worth wasn't read", async () => {
   answer(ALL);
   const reads = vi.mocked(fetch).getMockImplementation()!;
   vi.mocked(fetch).mockImplementation(async (input, init) =>
@@ -588,6 +824,6 @@ it("says nothing of where an amount comes from when that wasn't read", async () 
   );
   await draw();
   await tap(half("slipping"));
-  expect(sum().at(-2)).toEqual(["deal", "× ₹1 L"]);
-  expect(from()).toBeUndefined();
+  expect(sum().at(-1)).toEqual(["leads", "= 57"]);
+  expect(host.textContent).not.toContain("₹");
 });

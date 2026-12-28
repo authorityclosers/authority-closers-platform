@@ -31,6 +31,7 @@ from ac_platform.conversation_intelligence.synthetic_import_models import (
     ConversationSandboxOrganisation,
 )
 from ac_platform.lead_desk.capture_stuck import expects_recording
+from ac_platform.lead_desk.company_marks import test_companies
 from ac_platform.lead_desk.models import Lead, LeadEvent
 
 SCHEMA: Final = "ac.sales-xray.upload-funnel/1"
@@ -117,7 +118,7 @@ def uploads_on_of(rows: Iterable[Any]) -> set[tuple[UUID, UUID]]:
 async def read(database: Any, *, now: datetime, window: str) -> dict[str, Any]:
     """The funnel for one window (24h, 7d or 30d), across every real organisation."""
     since = now - WINDOWS[window]
-    sandboxes = select(ConversationSandboxOrganisation.tenant_id)
+    sandboxes = select(ConversationSandboxOrganisation.tenant_id).union(test_companies())
     rows = (
         await database.execute(
             select(

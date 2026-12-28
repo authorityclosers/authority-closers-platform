@@ -46,6 +46,7 @@ import {
   type RoutingRule,
   type TryResult,
 } from "./routing-client";
+import knob from "../ui/knob.module.css";
 import styles from "./routing-rules.module.css";
 
 const FIELDS: { key: ConditionField; label: string }[] = [
@@ -195,7 +196,7 @@ export function RoutingRules() {
                     <input
                       type="checkbox"
                       role="switch"
-                      className={styles.switch}
+                      className={knob.knob}
                       aria-label={`${ruleLine(rule, routing)}: ${rule.enabled ? "on" : "off"}`}
                       checked={rule.enabled}
                       onChange={(event) =>

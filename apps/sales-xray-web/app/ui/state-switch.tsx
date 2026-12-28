@@ -28,6 +28,7 @@ import { notify } from "../notice-center";
 import { haptic, tick } from "./haptics";
 import { Button } from "./kit";
 import { Sheet } from "./sheet";
+import knob from "./knob.module.css";
 import styles from "./state-switch.module.css";
 
 export type SwitchConfirm = {
@@ -171,7 +172,6 @@ export function StateSwitch(props: StateSwitchProps) {
       <span className={styles.words}>
         <strong>{label}</strong>
         <small id={stateId} data-twice={said ? "" : undefined}>
-          <span className={styles.dot} aria-hidden="true" />
           {head ? (
             <>
               {head}
@@ -196,7 +196,8 @@ export function StateSwitch(props: StateSwitchProps) {
         aria-label={label}
         aria-describedby={stateId}
         aria-busy={saving || undefined}
-        className={styles.switch}
+        className={knob.knob}
+        data-held={held ? "" : undefined}
         disabled={busy}
         onClick={flip}
       >

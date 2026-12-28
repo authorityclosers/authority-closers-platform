@@ -184,11 +184,9 @@ async function open(query = "") {
 /** From the sign-up's first question to "What do you sell?". */
 async function toSells() {
   await open();
-  const choice = buttons().find((item) =>
-    item.textContent?.includes("For my business"),
-  )!;
-  await act(async () => choice.click());
-  await settle();
+  // The set-up begins with the name: there is no question before it.
+  expect(heading()).toBe("Business name or website");
+  expect(find("Back")).toBeUndefined();
   await type("input", server.company);
   await press("Next");
 }
@@ -333,7 +331,7 @@ it("goes back one question at a time and keeps what was said", async () => {
   expect(heading()).toBe("What do you sell?");
   await press("Back");
   await settle();
-  expect(heading()).toBe("Your business name");
+  expect(heading()).toBe("Business name or website");
   // It exists now: Next goes on and makes no second one.
   await press("Next");
   expect(heading()).toBe("What does one flat sell for?");
@@ -512,12 +510,6 @@ it("leaves the question about their own role and photo to the next sign-in", asy
   root = createRoot(host);
   exists = false;
   await open();
-  await act(async () =>
-    buttons()
-      .find((item) => item.textContent?.includes("For my business"))!
-      .click(),
-  );
-  await settle();
   await press("Later");
   expect(readSetupMark(PERSON)).toBe("skipped");
 });
@@ -572,16 +564,23 @@ it("offers to try again when the questions don't load", async () => {
   expect(heading()).toBe("What do you sell?");
 });
 
-it("keeps today's questions in the phone apps", async () => {
+it("starts without a business from the first page", async () => {
+  await open();
+  await press("Just my own calls");
+  expect(heading()).toBe("Start with one call");
+  expect(sent).toEqual([
+    expect.objectContaining({
+      path: "/v1/context",
+      body: { tenant_id: PERSONAL },
+    }),
+  ]);
+});
+
+it("asks the same in the phone apps", async () => {
   vi.stubGlobal("SXPhone", {});
   await open();
-  const choice = buttons().find((item) =>
-    item.textContent?.includes("For my business"),
-  )!;
-  await act(async () => choice.click());
-  await settle();
-  expect(heading()).toBe("What’s your business called?");
-  expect(host.querySelector('[role="progressbar"]')).toBeTruthy();
+  expect(heading()).toBe("Business name or website");
+  expect(host.textContent).toContain("1 of 4");
 });
 
 it("searches names first, then the words people use", () => {

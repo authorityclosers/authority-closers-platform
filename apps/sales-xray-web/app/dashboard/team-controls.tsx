@@ -53,6 +53,7 @@ import {
 } from "./owner-alerts";
 import { alertsOn, summaryWhen } from "./owner-alerts-client";
 import { RevenueTargetCard, RevenueTargetDetail } from "./revenue-target-card";
+import knob from "../ui/knob.module.css";
 import styles from "./team-controls.module.css";
 
 type Card =
@@ -138,7 +139,7 @@ function Toggle({
       aria-checked={on}
       aria-label={label}
       disabled={disabled}
-      className={styles.toggle}
+      className={knob.knob}
       onClick={() => onChange(!on)}
     >
       <span aria-hidden="true" />

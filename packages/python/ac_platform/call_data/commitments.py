@@ -45,6 +45,7 @@ from ac_platform.call_data.models import CallDataRun, CallObject, CallObjectDeci
 from ac_platform.call_data.values import CallValueError, display, validate_value
 from ac_platform.lead_desk import commitments as promises
 from ac_platform.lead_desk import hours as work_hours
+from ac_platform.lead_desk import purposes
 from ac_platform.lead_desk.contracts import TaskAction, TaskChange, TaskCommand
 from ac_platform.lead_desk.models import Lead, LeadDeskSettings, LeadEvent, LeadTask
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer
@@ -798,6 +799,7 @@ async def pending_view(desk: LeadDesk, limit: int = 50) -> dict[str, Any]:
             .where(
                 Lead.tenant_id == desk.tenant_id,
                 Lead.owner_person_id == desk.viewer.person_id,
+                purposes.open_to(desk.viewer),
                 Lead.binned_at.is_(None),
                 Lead.id.in_(
                     select(CallObject.lead_id).where(

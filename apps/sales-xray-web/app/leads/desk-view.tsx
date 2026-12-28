@@ -57,11 +57,13 @@ import {
   when,
   type Desk,
   type LeadRow,
+  noCallsTo,
 } from "./leads-client";
 import styles from "./leads.module.css";
 import { reportCallPress } from "./phone-call-steps";
 import { placed } from "./row-window";
 import { StageGlyph } from "./journey/stage-glyph";
+import { noReplyYet, stageInRow } from "./lists/lists";
 import { LeadPeek, type PeekPart } from "./lead-peek";
 import { shortSource, sourceKind, SourceMark, sourceText } from "./source-mark";
 import { TagChips } from "./tag-chips";
@@ -388,13 +390,14 @@ export function LeadLine({
   current?: boolean;
 }) {
   const reachable = !!row.phone_last4;
+  const mayCall = reachable && !noCallsTo(row.permit?.call);
   const {
     row: rowRef,
     face,
     bind,
   } = useRowGestures({
     onSwipeRight:
-      !picking && reachable && actions?.onCall
+      !picking && mayCall && actions?.onCall
         ? () => actions.onCall?.(row)
         : undefined,
     onSwipeLeft:
@@ -434,13 +437,17 @@ export function LeadLine({
       {/* The stage's own drawn mark, not a dot (owner, live bench, 12 Dec
           2026: "no dots on new leads, special specific icons"). */}
       <StageGlyph
-        kind={row.stage}
-        milestone={stageMilestone(row.stage_label)}
+        kind={noReplyYet(row) ? "follow_up" : row.stage}
+        milestone={
+          noReplyYet(row) ? undefined : stageMilestone(row.stage_label)
+        }
         color={stageTone}
         size={18}
         className={styles.stageGlyph}
       />
-      <span className={styles.leadStage}>{stageWord ?? row.stage_label}</span>{" "}
+      <span className={styles.leadStage}>
+        {stageWord ?? stageInRow(row, row.stage_label)}
+      </span>{" "}
       {/* One part, its "·" leading it, so a wrap never splits "Meta Ads" or
           ends a line on "·" (v1.93 judge, round 3). */}
       {/* The source and what follows it ("Meta Ads · Sneha"), as one line
@@ -585,12 +592,14 @@ export function LeadLine({
       {reachable && actions ? (
         // Owner, 22 Oct: the swipes show what they do, with the apps' marks.
         <span className={styles.swipeBack} aria-hidden="true">
-          <span data-side="right">
-            <span className={styles.swipeIcon}>
-              <Phone size={18} />
+          {mayCall ? (
+            <span data-side="right">
+              <span className={styles.swipeIcon}>
+                <Phone size={18} />
+              </span>
+              Call
             </span>
-            Call
-          </span>
+          ) : null}
           <span data-side="left">
             <span className={styles.swipeIcon}>
               <ChannelMark channel="whatsapp" size={22} />
@@ -847,24 +856,27 @@ export function LeadLine({
             <span className={styles.leadQuick}>
               {/* Call acts on the first touch, even while the list still
                   glides (27 Oct 2026); a mouse, keys and screen readers click. */}
-              <button
-                type="button"
-                className={styles.quickAct}
-                data-channel="call"
-                data-sx-feature="leads_row_call"
-                data-sx-call=""
-                aria-label={
-                  reachable
-                    ? `Call ${row.name}`
-                    : `No number to call ${row.name}`
-                }
-                disabled={!reachable}
-                {...(reachable
-                  ? firstTap(() => press(row, "call"), reportCallPress)
-                  : {})}
-              >
-                <CallGlyph size={compact ? 22 : 16} />
-              </button>
+              {/* None after a no or a stop to calls. */}
+              {reachable && !mayCall ? null : (
+                <button
+                  type="button"
+                  className={styles.quickAct}
+                  data-channel="call"
+                  data-sx-feature="leads_row_call"
+                  data-sx-call=""
+                  aria-label={
+                    reachable
+                      ? `Call ${row.name}`
+                      : `No number to call ${row.name}`
+                  }
+                  disabled={!reachable}
+                  {...(reachable
+                    ? firstTap(() => press(row, "call"), reportCallPress)
+                    : {})}
+                >
+                  <CallGlyph size={compact ? 22 : 16} />
+                </button>
+              )}
               {/* WhatsApp beside Call on a compact row, its mark in one
                   colour (Leads L1); none without a number. */}
               {compact && reachable ? (

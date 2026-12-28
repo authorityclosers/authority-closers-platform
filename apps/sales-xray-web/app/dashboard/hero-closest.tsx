@@ -49,7 +49,7 @@ import {
   type HeroPicture,
   type HeroPictureProps,
 } from "./hero-types";
-import { amount } from "./money-math";
+import { figureOf } from "./money-math";
 import { inr } from "./revenue-client";
 
 const SETTLE_MS = 420;
@@ -84,7 +84,7 @@ export function closestWords(data: HeroData, people: number): ClosestWords {
   return {
     head: people === 1 ? "One is close to buying" : `${people} close to buying`,
     more: money?.coming.leads
-      ? `About ${amount(money.coming.worth)} can still come`
+      ? `${money.coming.worth === null ? "" : "About "}${figureOf(money.coming)} can still come`
       : null,
   };
 }

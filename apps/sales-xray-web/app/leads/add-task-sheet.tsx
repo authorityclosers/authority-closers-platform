@@ -37,6 +37,7 @@ import { ReminderTime, reminderAt, type ReminderPick } from "./reminder-time";
 import { dueWords, kindOf } from "./task-words";
 import { useDraft } from "./drafts";
 import { tasksChanged } from "./tasks-changed";
+import knob from "../ui/knob.module.css";
 import styles from "./add-task-sheet.module.css";
 
 /** The kinds a seller adds by hand, the most used first. Tasks are the
@@ -564,6 +565,7 @@ export function AddTaskSheet({
                   <input
                     type="checkbox"
                     role="switch"
+                    className={knob.knob}
                     checked={early}
                     onChange={(event) => setEarly(event.target.checked)}
                   />
@@ -655,6 +657,7 @@ export function AddTaskSheet({
             <input
               type="checkbox"
               role="switch"
+              className={knob.knob}
               checked={early}
               onChange={(event) => setEarly(event.target.checked)}
             />

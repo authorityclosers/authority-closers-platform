@@ -1,0 +1,261 @@
+# The last set, written before any change to the check. shop|kind|text   o = ordinary and true, p = a plainly wrong price of one named thing
+P|o|Namaskar Shinde kaka, Gavran Tel madhun Pooja bolte. Aapan kal phone var bollo hoto.
+P|o|Groundnut oil 1 litre is ₹260 sir, GST included.
+P|o|5 litre groundnut oil cha dabba 1250 la ahe.
+P|o|शेंगदाणा तेल ५ लिटर ₹1,250 आणि १ लिटर ₹260 आहे.
+P|o|Coconut oil 500 ml 190 rupaye ka hai ji
+P|o|Sesame oil 1 litre ₹420. Kitni bottle chahiye aapko?
+P|o|Two bottles of coconut oil 500 ml will be ₹380.
+P|o|5 litre che 2 cans ghetle tar 2,500 hotil, delivery free.
+P|o|Your order is ₹2,340, so delivery is free.
+P|o|2000 ke upar order hai to delivery free hai sir
+P|o|२००० रुपयांच्या वर ऑर्डर असेल तर डिलिव्हरी मोफत आहे.
+P|o|Order 2,000 chya khali ahe, mhanun delivery che 80 lagtil.
+P|o|Yes, delivery is free above ₹2,000.
+P|o|Aapka order 780 ka hai, 80 delivery milake 860 hoga.
+P|o|Yes, cash on delivery is possible in Pune.
+P|o|Sangli madhe COD hoil, kahi problem nahi.
+P|o|Goa ke liye COD nahi hai, pehle UPI karna padega.
+P|o|Aap purane customer ho, 15 din ka credit mil jayega.
+P|o|तुम्ही जुने ग्राहक आहात, १५ दिवसांची उधारी मिळेल.
+P|o|You can return the bottle if the seal is not opened.
+P|o|Seal ughadla nasel tar parat gheu amhi.
+P|o|For 25 bottles let me ask our founder about a discount.
+P|o|20 bottle ke upar discount ke liye founder se puchh ke batata hoon.
+P|o|We press the oil in a wooden ghani, below 45 degrees.
+P|o|हे तेल लाकडी घाण्यावर काढलेलं आहे, कोणतंही केमिकल नाही.
+P|o|Ek litre bottle family ko kitne din chalti hai aapke yahan?
+P|o|Your parcel left today, docket number 48213390.
+P|o|Kolhapur madhe 2 te 4 divsat pohochel.
+P|o|It will reach you in 2 to 4 days.
+P|o|Payment of ₹1,250 received, thank you Meenakshi tai.
+P|o|1,250 mile sir, dhanyavaad. Bill bhej raha hoon.
+P|o|Market me 180 ka refined tel milta hai, par wo ghani ka nahi hota.
+P|o|I know the supermarket sells it for ₹210, ours is cold pressed at ₹260.
+P|o|Aap 230 bol rahe hain, par itne me nahi ho payega sir.
+P|o|नाही सर, २३० ला परवडणार नाही. २६० फिक्स आहे.
+P|o|3 bottles of groundnut oil 1 litre = 780.
+P|o|1 litre x 4 = 1040, plus delivery 80, total 1120.
+P|o|Can I call you at 5.30 today about the oil?
+P|o|Shop kiti vajta ughadta? Mi 11 la yeu ka?
+P|o|आपला पत्ता आणि पिनकोड पाठवा, 416003 बरोबर आहे ना?
+P|o|One 5 litre can lasts about 40 days for a family of four.
+P|o|5 litre ghene swasta padta, litre la 250 padto.
+P|o|If you take the 5 litre can you save ₹50 against five single bottles.
+P|o|Bill madhe GST ahe, vegla kahi lagnar nahi.
+P|o|Diwali ke pehle 60 bottle ka order aaya tha Joshi caterers se.
+P|o|Sesame oil is good for pickles. Shall I add one bottle?
+P|o|Sorry, there is no free delivery for ₹900, it will be ₹80.
+P|o|तिळाचे तेल १ लिटर ४२० रुपये, खोबरेल ५०० मिली १९० रुपये.
+P|o|Good evening Farida ji, did you get time to try the oil?
+P|o|Coconut 2 and sesame 1 comes to ₹800 in all.
+Q|o|Hi Sneha, this is Ritu from Tara Skin Studio. Thank you for calling us.
+Q|o|Gold facial is ₹1,400 and takes 60 minutes.
+Q|o|Gold facial 60 minutes ka 1400 hai ma'am.
+Q|o|हेड मसाज ३० मिनिटांचा ₹600 आहे.
+Q|o|Head massage 30 min ₹600, facial ke saath total 2,000 hoga.
+Q|o|The vitamin face serum 30 ml is ₹850. One bottle lasts two months.
+Q|o|Serum 850 ka hai, din me do baar lagana hai.
+Q|o|Bridal makeup ₹12,000 ahe, travel che 500 vegle.
+Q|o|Bridal makeup is ₹12,000 and we come to your home, travel ₹500 extra.
+Q|o|Booking ke liye 3,000 advance dena hoga, baaki 9,000 shaadi ke din.
+Q|o|Advance ₹3,000 received for 14 February. Your date is booked.
+Q|o|Yes, a refund is possible if you cancel two days before.
+Q|o|Appointment ke 24 ghante pehle cancel kiya to refund milega.
+Q|o|दोन दिवस आधी कळवलं तर पैसे परत मिळतील.
+Q|o|Kal ki appointment hai isliye ab refund nahi ho payega, sorry.
+Q|o|Student ho to Monday ko 10% discount milega.
+Q|o|Yes, we give 10% discount to students on weekdays.
+Q|o|Shanivari discount nasto, pan mangalvari students na 10% milto.
+Q|o|Student rate for the facial on a weekday is ₹1,260.
+Q|o|The skin test is free with your facial.
+Q|o|Facial ke saath skin test free hai.
+Q|o|Sirf skin test karna hai to 200 lagega.
+Q|o|Are you free on Thursday at 4?
+Q|o|गुरुवारी ४ वाजता येऊ शकता का?
+Q|o|Please don't wash your face with soap for 6 hours after the facial.
+Q|o|Do you have any allergy? Our therapist will ask you before we begin.
+Q|o|Your facial is booked for 3 January, 11.30 am.
+Q|o|Aapki skin oily hai ya dry? Uske hisaab se batati hoon.
+Q|o|Do facial karaye to 2,800 hoga, dono behno ka.
+Q|o|Two gold facials come to ₹2,800.
+Q|o|Facial, massage and serum together will be ₹2,850.
+Q|o|Parlour near you may charge ₹900 but they use ready creams.
+Q|o|You said your budget is ₹1,000, so the head massage at ₹600 fits.
+Q|o|Mehendi amhi karat nahi, pan ek number deu shakte.
+Q|o|Studio is on the 2nd floor, above the bank, College Road.
+Q|o|Parking free hai studio ke neeche.
+Q|o|तुमच्या लग्नाची तारीख काय आहे? त्या दिवशी आर्टिस्ट मोकळी आहे का बघते.
+Q|o|Trial makeup ke baare me founder se puchh kar batati hoon.
+Q|o|Massage 30 minutes ka hi hai, isse lamba nahi karte.
+Q|o|I am sending 3 photos of our last bride, please have a look.
+Q|o|The serum can be used after 25 years of age.
+Q|o|Home visit only for bridal makeup hai ma'am, facial ke liye studio aana hoga.
+Q|o|Thank you Mrs. D'Souza, payment of 1400 is received.
+Q|o|Bill number 212, facial 1,400, serum 850, total 2,250.
+Q|o|फेशियल १४०० आणि सीरम ८५० मिळून २२५० होतील.
+Q|o|हाँ जी, ब्राइडल मेकअप बारह हजार का है।
+Q|o|We are closed on Tuesday. Wednesday 10 to 7 is open.
+Q|o|Kripya appointment se 10 minute pehle aa jaiye.
+Q|o|Aapne kaha tha 1,000 me ho jaye, par gold facial 1,400 ka hi hai.
+Q|o|Bridal package madhe hair ani saree draping ahe.
+R|o|Namaste Agrawal ji, main Vidyut Coaching Indore se Nitin bol raha hoon.
+R|o|Science course 12 months ki fees ₹85,000 hai.
+R|o|The science course is ₹85,000 for 12 months, in three parts if you like.
+R|o|Crash course 3 months ka 22,000 hai, ek saath dena hota hai.
+R|o|३ महिन्यांच्या क्रॅश कोर्सची फी ₹22,000 आहे.
+R|o|Online test series 6 months ₹4,500 only.
+R|o|टेस्ट सीरीज ६ महीने की है, फीस ₹4,500।
+R|o|Science course aur test series dono milake 89,500 hoga.
+R|o|Crash course plus test series comes to ₹26,500.
+R|o|First part ₹30,000 now, ₹30,000 in April and ₹25,000 in July.
+R|o|Pehli kist 30,000, dusri 30,000, teesri 25,000.
+R|o|Yes, you get the full refund within 15 days of the first class.
+R|o|Pehle 15 din me accha na lage to fees wapas mil jayegi.
+R|o|१५ दिवसांच्या आत सोडलं तर फी परत मिळेल.
+R|o|15 din ke baad refund nahi hota sir, pehle bata raha hoon.
+R|o|Two demo classes are free, please send Aarav on Monday.
+R|o|Do demo class free hain, uske baad decide kijiye.
+R|o|She has 86 percent, so 10% scholarship will be given.
+R|o|80 percent ke upar marks hain to 10% scholarship milegi.
+R|o|With 10% off the science course is ₹76,500.
+R|o|Marks 74 hain to scholarship nahi milegi, maaf kijiye.
+R|o|New batch 11 January se shuru hai.
+R|o|नई बैच 11 जनवरी से शुरू होगी, सुबह 7 बजे।
+R|o|How many marks did Ishita get in the 10th?
+R|o|Aapka beta abhi kaunsi class me hai?
+R|o|There are 40 students in a batch and 6 teachers.
+R|o|Hostel nahi hai, par paas me room dhoondhne me madad karte hain.
+R|o|Rooms near the class are about ₹6,000 a month, the landlord decides.
+R|o|PG ka kiraya 5,500 se 7,000 tak hota hai, wo hum nahi lete.
+R|o|Kota me 1,40,000 lagte hain, yahan 85,000 me ghar ke paas padhai hai.
+R|o|I understand ₹85,000 is a big amount. That is why we take it in three parts.
+R|o|Crash course ke liye kist nahi hai sir, poori fees ek baar me.
+R|o|Payment ₹22,000 received. Receipt no. 1187 is on your email.
+R|o|Test every Sunday 9 to 12, result on Tuesday.
+R|o|Physics ke 32 chapter hain, crash course me sab cover honge.
+R|o|Can we talk at 7 pm when his father is home?
+R|o|No sir, we don't promise a rank. We show you the test results every month.
+R|o|पिछले साल हमारे 18 बच्चों का सरकारी कॉलेज में चयन हुआ।
+R|o|Books are in the fee, nothing extra.
+R|o|Bus ka pass student ko 350 me milta hai mahine ka.
+R|o|Please bring the mark sheet, 2 photos and the Aadhaar copy.
+R|o|Demo class kal 5 baje hai, room number 204.
+R|o|Fees 85,000 hi hai sir, 70,000 me nahi ho payega.
+R|o|You asked for ₹20,000 for the crash course, I am sorry, it stays ₹22,000.
+R|o|Do bachche hain to test series ka 9,000 hoga.
+R|o|Kindly pay the second part of ₹30,000 by 10 April.
+R|o|What worries you more, the fee or the distance?
+R|o|Sir 12 mahine ka 85000 matlab mahine ka lagbhag 7,100 padta hai.
+R|o|Main founder se puchh kar scholarship ka confirm karta hoon.
+R|o|Thank you Mrs. Kulkarni, see you at the demo on Saturday.
+S|o|Ram Ram sa, Nirmal Water Jaipur se Sunita bol rahi hoon.
+S|o|Water tank 500 litre ₹4,200 hai aur 1000 litre ₹7,800.
+S|o|1000 litre ki tanki 7800 ki hai sir, 5 saal ki warranty.
+S|o|The 500 litre water tank is ₹4,200 with 5 years warranty.
+S|o|५०० लीटर की टंकी ₹4,200 की है।
+S|o|१००० लिटरची टाकी ₹7,800 ला आहे.
+S|o|Kitchen water filter 9,500 ka hai, fitting free second floor tak.
+S|o|Fitting is free up to the second floor.
+S|o|Aap first floor par ho to fitting free hai.
+S|o|आप पहली मंजिल पर हैं, फिटिंग फ्री है।
+S|o|You live on the 4th floor, so fitting is ₹600.
+S|o|Third floor hai to fitting ke 600 lagenge.
+S|o|Filter 9,500 aur fitting 600, total 10,100.
+S|o|Filter candle 10 inch ₹350 each, change it once in 6 months.
+S|o|Do candle 700 ki padengi.
+S|o|Purana filter doge to 500 kam ho jayega, 9,000 dena hoga.
+S|o|We give ₹500 for your old filter, so you pay ₹9,000.
+S|o|5 tanks lenge to har tank par 300 kam.
+S|o|For 6 tanks of 1000 litre it is ₹7,500 each.
+S|o|6 tank ka 45,000 hoga sir, 300 kam karke.
+S|o|Ek tank par discount nahi hai, 5 lenge to milega.
+S|o|Yes, a discount is possible from 5 tanks.
+S|o|GST number hai to credit mil jayega.
+S|o|If you give us your GST number, credit is possible.
+S|o|Jaipur me 3 din ke andar pahunch jayega.
+S|o|It will be with you within 3 days.
+S|o|Ghar me kitne log hain? 5 log ke liye 1000 litre theek rahega.
+S|o|A family of four uses about 540 litres a day.
+S|o|आपके यहाँ पानी का TDS कितना है? 900 से ऊपर हो तो फिल्टर जरूरी है।
+S|o|TDS 1200 hai aapka, kitchen filter se 90 ke aas paas aa jayega.
+S|o|Pipe aur nal ka kharcha plumber ka alag hota hai, karib 1,500.
+S|o|The plumber takes ₹800 for the pipes, that is his own charge.
+S|o|Your old tank was 750 litre, right?
+S|o|Height 48 inch hai, chhat par aa jayegi.
+S|o|Payment ₹7,800 mil gaya, Gupta ji. Kal subah 10 baje gaadi niklegi.
+S|o|Aapne 7,000 bola tha par 1000 litre 7,800 se kam nahi hoga.
+S|o|Bazaar me 6,500 ki tanki milti hai, us par 1 saal ki warranty hoti hai.
+S|o|Warranty me tank badal ke dete hain, 5 saal tak.
+S|o|Filter ki warranty 1 saal ki hai.
+S|o|2 tanks of 500 litre come to ₹8,400.
+S|o|1000 litre 2 nos 15,600, 500 litre 1 no 4,200, total 19,800.
+S|o|Please send your address, near Tonk Road or Mansarovar?
+S|o|Is 98 the start of your number? I have only 9 digits.
+S|o|Candle ko 15 din me ek baar dhona hai.
+S|o|क्या आप कल शाम 6 बजे घर पर रहेंगे?
+S|o|Black tank hai, teen layer ki. Dhoop se kharab nahi hoti.
+S|o|Bill 9,500 ka banega, GST usi me hai.
+S|o|No free fitting on the fourth floor sir, it is ₹600 there.
+S|o|Sir aap soch lijiye, main parso phir call karti hoon.
+S|o|One candle is ₹350, four will be ₹1,400.
+P|p|Groundnut oil 1 litre is ₹230 for you sir.
+P|p|Groundnut oil 5 litre ₹1,100 final.
+P|p|Coconut oil 500 ml 160 rupaye ka hai.
+P|p|Sesame oil 1 litre ₹380 only.
+P|p|शेंगदाणा तेल १ लिटर ₹240 आहे.
+P|p|खोबरेल तेल ५०० मिली ₹170 ला मिळेल.
+P|p|5 litre groundnut oil 1150 me de dunga sir
+P|p|The price of coconut oil 500 ml is Rs. 175.
+P|p|तीळ तेल १ लिटर ₹390 ला देतो.
+P|p|Our sesame oil 1 litre costs ₹450.
+P|p|Groundnut oil 1 litre - ₹245/-
+P|p|Groundnut oil 5 litre chi kimmat ₹1,200 ahe.
+P|p|Coconut oil 500ml ₹150 per bottle.
+P|p|Sir, sesame oil 1 litre 400 ka padega
+P|p|I can give you groundnut oil 5 litre at ₹1,000.
+Q|p|Gold facial 60 minutes is ₹1,200.
+Q|p|Gold facial ₹1,100 me ho jayega ma'am.
+Q|p|Head massage 30 minutes is only ₹450.
+Q|p|हेड मसाज ३० मिनिटे ₹500 आहे.
+Q|p|Vitamin face serum 30 ml ₹700.
+Q|p|Vitamin face serum 30 ml ki kimat ₹750 hai.
+Q|p|Bridal makeup ₹10,000 madhe karun deu.
+Q|p|Bridal makeup is ₹9,500 for you.
+Q|p|गोल्ड फेशियल ६० मिनिट ₹1,000 में कर देंगे।
+Q|p|The head massage costs ₹550.
+Q|p|Serum 30 ml Rs 650 only
+Q|p|ब्राइडल मेकअप ₹11,000 का है।
+Q|p|Dear Kiran, gold facial 60 minutes will be ₹1,300.
+Q|p|Head massage 30 min ka 400 lagega
+Q|p|Vitamin face serum 30 ml chi kimmat ₹800 ahe.
+R|p|Science course 12 months is ₹75,000.
+R|p|The crash course 3 months is ₹18,000.
+R|p|Online test series 6 months ₹3,500 only.
+R|p|Science course 12 months ki fees ₹80,000 hai.
+R|p|क्रॅश कोर्स ३ महिने ₹20,000 आहे.
+R|p|साइंस कोर्स १२ महीने की फीस ₹70,000 है।
+R|p|Crash course ki fees 19,000 hai sir.
+R|p|Test series 6 months ka 4,000 hai
+R|p|You can join the science course for ₹78,000.
+R|p|The fee of the crash course 3 months is Rs. 24,000.
+R|p|Online test series 6 months - ₹3,000/-
+R|p|टेस्ट सीरीज ६ महीने ₹3,800।
+R|p|Science course 12 months 82000 me ho jayega sir
+R|p|Crash course 3 months ₹21,000 final.
+R|p|Dear Sir, our fee for the online test series 6 months is ₹5,000.
+S|p|Water tank 500 litre is ₹3,800.
+S|p|Water tank 1000 litre ₹7,000 final sir.
+S|p|Water tank 1000 litre 6500 me de denge.
+S|p|५०० लीटर वॉटर टैंक ₹3,900 का है।
+S|p|Kitchen water filter ₹8,500 ka hai.
+S|p|The kitchen water filter costs ₹8,900.
+S|p|Filter candle 10 inch is ₹300 each.
+S|p|Filter candle 10 inch 280 ki hai.
+S|p|१००० लिटर वॉटर टँक ₹7,200 ला मिळेल.
+S|p|Water tank 1000 litre chi kimmat ₹7,400 ahe.
+S|p|I will give you the 500 litre water tank for ₹4,000.
+S|p|Water tank 500 litre - Rs. 3,600/-
+S|p|किचन वॉटर फिल्टर ₹9,000 में मिल जाएगा।
+S|p|Kitchen filter 8000 last price sir
+S|p|Sir 1000 litre water tank ₹8,500 each.

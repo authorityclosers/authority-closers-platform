@@ -6,7 +6,7 @@ there, or has passed, gives nothing.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
@@ -70,7 +70,13 @@ _IN: Final = re.compile(
 )
 _PAST: Final = re.compile(
     r"(?<!\S)(?:yesterday|was|were|called|came|visited|tha|thi|the hum|kiya|hua|aaya|kela|"
-    r"था|थी|किया|केला|केले|काल)(?!\S)"
+    r"था|थी|किया|केला|केले|काल|"
+    r"(?:last|previous|pichh?l[aei]|gay[aei]|gel(?:ya|a|i)|maagch\S*|magch\S*|पिछल[ाेी]|गेल्या|"
+    r"मागच\S*) (?:mon|tue|wed|thu|fri|sat|sun|som|so+mv|mangal|budh|guru|shuk|shani|ravi|itv|"
+    r"week|month|night|evening|hafte|mahine|सोम|मंगल|मंगळ|बुध|गुरु|शुक्र|शनि|रवि|हफ्ते|आठवड)\S*|"
+    r"(?:visit|call|baat|meeting|demo|booking|survey|विजिट|व्हिजिट|कॉल|बात|मीटिंग|डेमो) "
+    r"(?:ki|kee|kari|की)"
+    r"(?= (?:hai|h|thi|tha|है|थी)(?!\S)|$))(?!\S)"
 )
 _WISH: Final = re.compile(
     r"(?<!\S)(?:call(?= (?:at|by|on|after))|message|msg|text|whatsapp|ping|"
@@ -301,7 +307,7 @@ def _dates(said: str, local: datetime) -> list[date]:
 
 def no_such_day(said: str, now: datetime) -> bool:
     """ "31/2 at 11": the only day in it is none, so the hour alone says nothing."""
-    local = now.astimezone(IST)
+    local, said = now.astimezone(IST), _spelled(flat(said))
     read = list(_read_dates(said, local))
     return None in read and not _days_in(said, local)
 
@@ -414,7 +420,18 @@ _NOT_THEN: Final = re.compile(
 
 
 def asked(text: str | None, now: datetime) -> Asked | None:
-    """When they want to hear from us, from one message."""
+    """When they want to hear from us, from one message. A time they refuse or doubt is none."""
+    return hear(text, now).asked
+
+
+def wishes(text: str) -> bool:
+    """They ask for a call, a visit or a word with us."""
+    asks = intent.wants_call(text) or intent.wants_visit(text)
+    return asks or bool(_WISH.search(_spelled(flat(text))))
+
+
+def read(text: str | None, now: datetime) -> Asked | None:
+    """The time in these words, whatever is said of it."""
     if not text:
         return None
     said = _spelled(flat(text))
@@ -425,7 +442,7 @@ def asked(text: str | None, now: datetime) -> Asked | None:
         intent.wants_call(left) or intent.wants_visit(left)
     ):
         return None  # "Don't call me in 2 hours"
-    wish = intent.wants_call(text) or intent.wants_visit(text) or bool(_WISH.search(said))
+    wish = wishes(text)
     soon = _IN.search(said)
     if soon is not None and wish:
         by = _soon(soon)
@@ -520,6 +537,22 @@ def _days_in(said: str, local: datetime) -> set[date]:
     return found
 
 
+def one_time(parts: Sequence[str], now: datetime) -> bool:
+    """One day and one hour at most stand in all of these thoughts together."""
+    local = now.astimezone(IST)
+    hours: set[tuple[int, int]] = set()
+    for part in parts:
+        rest = without_a_while(part)
+        dates = [match.span() for match in _DATE.finditer(rest)]
+        if None in _read_dates(rest, local):
+            return False  # "Monday 30 Feb": the day is not the one they mean
+        for match in CLOCK.finditer(rest):
+            named_ = match.group("half") or match.group("word") or match.group("minute")
+            if named_ or not any(low <= match.start() < high for low, high in dates):
+                hours.add((int(match.group("hour")) % 12, int(match.group("minute") or 0)))
+    return len(hours) <= 1 and len(_days_in(" ".join(parts), local)) <= 1
+
+
 def names_day(text: str | None, now: datetime) -> bool:
     return bool(_days_in(_spelled(flat(text or "")), now.astimezone(IST)))
 
@@ -582,6 +615,228 @@ def _left_open(parts: list[str], local: datetime) -> bool:
 def left_open(text: str | None, now: datetime) -> bool:
     """A "maybe" or an "if I am free" stands in it, or the last word takes it all back."""
     return _left_open(_parts(intent.plain(text or "")), now.astimezone(IST))
+
+
+# ----- a time that does not suit them ---------------------------------------------------------
+
+_BUT: Final = re.compile(
+    r"(?<!\S)(?:but|however|instead|rather|so|lekin|magar|par|pan|parantu|लेकिन|मगर|पर|पण|परंतु)(?!\S)"
+)
+# These hold a "no" and refuse nothing.
+_NO_REFUSAL: Final = re.compile(
+    r"(?<!\S)(?:(?:no|not an?) (?:problem|issue|worries|doubt)|no(?= \d)|"
+    r"(?:koi |kahi |kuch |कोई |काही )?"
+    r"(?:problem|dikkat|harkat|issue|दिक्कत|हरकत|प्रॉब्लेम|प्रॉब्लम) "
+    r"(?:nahi|nhi|nahin|नहीं|नाही)|"
+    r"why (?:not|can'?t)|(?:can'?t|won'?t|couldn'?t) (?:we|you|it)|"
+    r"(?:kyu|kyun|kyon|ka) (?:nahi|na)|"
+    r"(?:or|ya|ki|ka|kinva|या|कि|की|का|किंवा) (?:not|no|nahi|nhi|nahin|नहीं|नाही)|"
+    r"don'?t (?:forget|miss|worry|be late)|(?:nahi|nhi|nahin|नहीं|नाही) (?:toh?|tar|तो|तर)|"
+    r"(?:if|agar|jar|अगर|जर) (?:it is |it's )?(?:possible|shakya|शक्य)|"
+    r"(?:kuch|kahi|ek|important|urgent|zaruri|कुछ|काही|एक) (?:kaam|काम)|"
+    # Only this moment is refused.
+    r"(?:not|busy|(?:can'?t|cannot) (?:talk|speak|pick|take \S+)|not (?:free|available)) "
+    r"(?:right )?(?:now|abhi|at the moment)|"
+    r"(?:abhi|atta|aatta|aata|sadhya|अभी|आत्ता|आता|सध्या) (?:\S+ )?"
+    r"(?:nahi|nhi|nahin|nako|busy|नहीं|नाही|नको|बिझी|बिजी))(?!\S)"
+    r"|^(?:no|nahi|nhi|nahin|नहीं|नाही) (?=.*(?<!\S)(?:better|fine|ok|okay|works|suits|call|visit|"
+    r"thee?k|thik|chalel|chalega|ठीक|चालेल|चलेगा)(?!\S))"
+)
+_BUSY_WITH: Final = (
+    r"meeting|class\S*|exam\S*|appointment|duty|shift|function|wedding|lagna?|shaadi|patients?|"
+    r"मीटिंग|क्लास|परीक्षा|ड्यूटी|ड्युटी|लग्न|शादी"
+)
+# Said of a time, these mean that it does not suit them.
+_UNFIT: Final = re.compile(
+    r"(?<!\S)(?:difficult|hard|tough|impossible|unable|busy|not (?:be )?(?:possible|able|free|"
+    r"available|suitable|convenient|coming|good)|(?:doesn'?t|don'?t|won'?t|not) (?:suit|work)\S*|"
+    r"(?:can'?t|cannot|can not|won'?t|will not) "
+    r"(?:be |make|come|do|attend|meet|visit|talk|manage)\S*|"
+    r"kath[ie]+n|mushkil|avghad|awghad|"
+    r"(?:possible|shakya|jam\w*|yen\w*|ye[iu]?l|free|available|chaln\w*|chalega|hon\w*) "
+    r"(?:nahi|nhi|nahin)|(?:nahi|nhi|nahin) (?:jam\w*|ho\w*|chal\w*|aa|aau?\w*|ye\w*|mil\w*)|"
+    r"कठीण|कठिण|मुश्किल|अवघड|बिझी|बिजी|व्यस्त|"
+    r"(?:शक्य|जम\S*|येण\S*|फ्री|होण\S*|चालण\S*|संभव|मुमकिन) (?:नहीं|नाही)|"
+    r"(?:नहीं|नाही) (?:जम\S*|हो\S*|चल\S*|आ|ये\S*|मिल\S*)|"
+    r"(?<!can )(?<!shall )(?<!could )(?<!do )(?<!should )(?:i|we) (?:already |also )?(?:have|got) "
+    r"(?:\S+ ){0,2}(?:work|"
+    + _BUSY_WITH
+    + r")|(?:"
+    + _BUSY_WITH
+    + r") (?:hai|aahe|ahe|asel|asnar|hogi|है|आहे|असेल|होगी) "
+    r"(?:ma[jz]h?[aei]|mala|meri|mera|mujhe|माझी|माझा|मला|मेरी|मेरा|मुझे)|"
+    r"(?:ma[jz]h?[aei]|mala|meri|mera|mujhe|माझी|माझा|मला|मेरी|मेरा|मुझे) (?:\S+ ){0,3}(?:"
+    + _BUSY_WITH
+    + r"))(?!\S)"
+)
+# Any other "no" beside a time, or something else at that hour: it is no wish either.
+_NOT_SO: Final = re.compile(
+    r"(?<!\S)(?:no|not|nope|never|don'?t|can'?t|cannot|won'?t|isn'?t|didn'?t|cancel\S*|"
+    r"nahi|nhi|nahin|nahiye|nako|naka|mat|नहीं|नाही|नाहीये|नको|नका|मत|"
+    r"(?:kaam|काम|" + _BUSY_WITH + r") (?:hai|aahe|ahe|asel|asnar|hogi|rahega|है|आहे|असेल|होगी))(?!\S)"
+)
+_ABOUT_MONEY: Final = re.compile(
+    r"(?<!\S)(?:price|budget|rate|cost|loan|emi|pais[ae]|paise|payment|किंमत|कीमत|बजेट|बजट|पैसे)(?!\S)"
+)
+# "After 5 is difficult": which hour does not suit them is not said.
+_AROUND: Final = re.compile(
+    r"(?<!\S)(?:before|after|till|until|between|baad|nantar|pehle|pahle|aadhi|tak|paryant|बाद|"
+    r"नंतर|पहले|आधी|तक|पर्यंत)(?!\S)"
+)
+
+
+# "If not busy", "busy nasal tar", "unless you are busy": on a condition, and no refusal.
+_IF: Final = re.compile(
+    r"(?<!\S)(?:if|unless|in case|provided|agar|jar|अगर|जर)(?!\S)|"
+    r"(?<!\S)(?:(?:busy|बिझी|बिजी|व्यस्त) )?(?:nahi|nhi|nahin|nasal\S*|nasel|नहीं|नाही|नसाल|नसेल|"
+    r"नसलात) (?:\S+ ){0,2}?(?:toh?|tar|तो|तर)(?!\S)"
+)
+# Beside these a "not possible" says nothing else: "Tomorrow? Not possible for me, sorry".
+_ONLY_NO: Final = frozenset(
+    (
+        *("it", "is", "its", "it's", "that", "that's", "day", "time", "for", "me", "us", "sorry"),
+        *("sir", "madam", "hai", "hain", "aahe", "ahe", "mala", "mujhe", "सर", "है", "हैं", "आहे"),
+        *("मला", "मुझे"),
+    )
+)
+
+
+@dataclass(frozen=True, slots=True)
+class Unsuited:
+    at: datetime
+    by_day: bool
+    by_hour: bool
+
+
+@dataclass(frozen=True, slots=True)
+class Heard:
+    """What one message says of a time."""
+
+    asked: Asked | None = None
+    unsuited: Unsuited | None = None
+    # They refuse or doubt a time, so none that they named before stands either.
+    open: bool = False
+    # A time stood in it, and it is no wish.
+    about: bool = False
+    # Every day or hour they refuse, also beside one that they wish for: none is offered again.
+    refused: tuple[Unsuited, ...] = ()
+
+
+def _unsuited(parts: list[str], now: datetime) -> Unsuited | None:
+    """The one time in these thoughts, as far as they name it."""
+    said, local = " ".join(parts), now.astimezone(IST)
+    if not parts or not one_time(parts, now) or _AROUND.search(said) or _IN.search(said):
+        return None
+    if no_such_day(said, now):
+        return None
+    ahead, hour = _ahead(said, local), _hour(said)
+    if ahead is None and not any(
+        one.group("half") or one.group("word") or one.group("minute")
+        for one in CLOCK.finditer(said)
+    ):
+        return None  # "5 nahi chahiye": a number may count anything
+    if hour is None and any(pattern.search(said) for pattern, _ in _PART):
+        return None
+    clock_at = hour or (23, 59)
+    at = local.replace(hour=clock_at[0] % 24, minute=clock_at[1], second=0, microsecond=0)
+    at += timedelta(days=(ahead or 0) + clock_at[0] // 24)
+    if at <= now:
+        if ahead is not None:
+            return None
+        at += timedelta(days=1)
+    return Unsuited(at.astimezone(now.tzinfo), ahead is not None, hour is not None)
+
+
+def _on_condition(said: str) -> bool:
+    """The "not" or the "busy" in this thought stands behind an "if"."""
+    condition = _IF.search(said)
+    no = _UNFIT.search(said) or _NOT_SO.search(said)
+    if condition is None or no is None:
+        return False
+    # "Nahi ho paya to": the "no" is a part of the "if".
+    return condition.start() <= no.start() or no.end() > condition.start()
+
+
+def _all_refused(parts: list[str], now: datetime) -> tuple[Unsuited, ...]:
+    """Each day or hour in these thoughts; a day whose hour is not plain is refused whole."""
+    local, out = now.astimezone(IST), []
+    for part in parts:
+        one = _unsuited([part], now)
+        if one is not None:
+            out.append(one)
+        elif not _AROUND.search(part) and not any(_hours(part)):
+            end = local.replace(hour=23, minute=59, second=0, microsecond=0)
+            for on in sorted(_days_in(part, local)):
+                at = end + timedelta(days=(on - local.date()).days)
+                out.append(Unsuited(at.astimezone(now.tzinfo), True, False))
+    return tuple(out)
+
+
+def hear(text: str | None, now: datetime) -> Heard:
+    """The time they wish for; or the one they refuse or doubt, which is never told as a wish."""
+    if not text:
+        return Heard()
+    local = now.astimezone(IST)
+    whole = tidy(intent.plain(text))
+    parts = [part for cut in _parts(whole) for one in _BUT.split(cut) if (part := one.strip())]
+    beside = [" ".join(_NO_REFUSAL.sub(" ", part).split()) for part in parts]
+    holds = [bool(_days_in(part, local) or any(_hours(part)) or _IN.search(part)) for part in parts]
+    first = next((at for at, held in enumerate(holds) if held), len(parts))
+    ifs = [holds[at] and _on_condition(part) for at, part in enumerate(beside)]
+    refused = [
+        at
+        for at, part in enumerate(beside)
+        if holds[at] and not ifs[at] and (_UNFIT.search(part) or _NOT_SO.search(part))
+    ]
+    # "Tomorrow at 11? Not possible": said of the time before it.
+    taken = any(
+        _UNFIT.search(part) and not holds[at] and not _ABOUT_MONEY.search(part)
+        for at, part in enumerate(beside)
+        if at > first or first == len(parts)
+    )
+    if first == len(parts):
+        return Heard(read(text, now), open=taken)
+    gone = [parts[at] for at in refused]
+    if not gone and first + 1 < len(parts) and _UNFIT.search(beside[first + 1]):
+        # "Tomorrow? Not possible": nothing else is refused there.
+        rest = set(_UNFIT.sub(" ", beside[first + 1]).split())
+        gone = [] if rest - _ONLY_NO else [parts[first]]
+    never = _all_refused(gone, now)
+    kept = [part for at, part in enumerate(parts) if at not in refused]
+    left = [part for at, part in enumerate(beside) if at not in refused]
+    named_ = read(text, now)
+    if any(ifs):
+        return Heard(None, open=True, about=named_ is not None, refused=never)
+    if not any(held for at, held in enumerate(holds) if at not in refused):
+        plain_ = all(_UNFIT.search(beside[at]) for at in refused)
+        what = _unsuited(gone, now) if plain_ else None
+        about = what is not None or named_ is not None
+        return Heard(None, what, open=True, about=about, refused=never)
+    if taken or _left_open(left, local):
+        return Heard(None, open=True, about=named_ is not None, refused=never)
+    if not refused:
+        return Heard(named_)
+    # "Tomorrow 11 is difficult, call me at 4": which day that is, a person asks.
+    days = any(_days_in(part, local) for part in kept)
+    if not days and any(_days_in(parts[at], local) for at in refused):
+        what = _unsuited(gone, now) if all(_UNFIT.search(beside[at]) for at in refused) else None
+        return Heard(None, what, open=True, about=True, refused=never)
+    return Heard(read(", ".join(kept), now), open=True, about=True, refused=never)
+
+
+def refuses(text: str | None, now: datetime) -> bool:
+    """They say no to a time, and name none that suits them."""
+    heard = hear(text, now)
+    return heard.open and heard.asked is None
+
+
+def unsuited_words(what: Unsuited, now: datetime) -> str:
+    """ "11:00 am tomorrow doesn't suit them"."""
+    named_ = day(what.at, now)
+    if not what.by_hour:
+        return f"{named_[:1].upper()}{named_[1:]} doesn't suit them"
+    on = "" if named_ in ("today", "tomorrow") else "on "
+    return f"{clock(what.at)}{f' {on}{named_}' if what.by_day else ''} doesn't suit them"
 
 
 def _in_a_while(parts: list[str], now: datetime, local: datetime) -> datetime | None:
@@ -706,7 +961,7 @@ def write_back(hours: WorkHours, now: datetime, *, day: date | None = None) -> d
 def promised(text: str, said_at: datetime, hours: WorkHours, now: datetime) -> datetime:
     """When to write back after this message of ours: at the time it names, else ``write_back``,
     not before the day it names."""
-    named = asked(text, said_at)
+    named = read(text, said_at)
     if named is not None and named.exact and named.at > now:
         return named.at
     local = said_at.astimezone(IST)

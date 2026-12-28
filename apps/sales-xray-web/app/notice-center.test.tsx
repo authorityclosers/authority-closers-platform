@@ -126,7 +126,11 @@ it("preserves ordinary notice actions and avoids removing a permanent card on na
     }),
   );
   await act(async () =>
-    host.querySelector<HTMLButtonElement>("button")!.click(),
+    host
+      .querySelector<HTMLButtonElement>(
+        '[data-sx-feature="shell_notice_center_run"]',
+      )!
+      .click(),
   );
   expect(run).toHaveBeenCalledTimes(1);
   expect(host.textContent).toContain("Fictional update");

@@ -18,7 +18,8 @@ it("lets no cache keep a page: private, no-store on all but build files and the 
   const { default: config } = await import("./next.config");
   const rules = (await config.headers?.()) ?? [];
   const pages = rules.find(
-    (rule) => rule.source === "/:path((?!_next/static/|sx\\.js/?$).*)",
+    (rule) =>
+      rule.source === "/:path((?!_next/static/|map-tiles/|sx\\.js/?$).*)",
   );
   expect(pages?.headers).toContainEqual({
     key: "Cache-Control",
@@ -34,7 +35,12 @@ it("lets no cache keep a page: private, no-store on all but build files and the 
     "/favicon.ico",
   ])
     expect(matches(pages?.source ?? "", path), path).toBe(true);
-  for (const path of ["/_next/static/chunks/a.js", "/sx.js", "/sx.js/"])
+  for (const path of [
+    "/_next/static/chunks/a.js",
+    "/sx.js",
+    "/sx.js/",
+    "/map-tiles/9/362/229",
+  ])
     expect(matches(pages?.source ?? "", path), path).toBe(false);
   expect(rules.every((rule) => !rule.source.startsWith("/_next/static"))).toBe(
     true,

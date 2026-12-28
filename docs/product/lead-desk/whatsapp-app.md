@@ -70,7 +70,13 @@ Sales Xray opens Embedded Signup **by redirect**, the same way as Continue with 
 leads: no Meta JavaScript SDK on our pages, so the site's content-security policy stays
 as it is. After signup, Sales Xray swaps the code with the same return address, reads
 the shared WhatsApp accounts from the token (`debug_token` granular scopes) and
-connects each number in them.
+keeps each number in them. Everything after that is done step by step on
+Settings → WhatsApp → **Connect WhatsApp** (`whatsapp/setup.py`): the number is
+registered (or joined, when it stays on the WhatsApp Business app), its messages are
+switched on, two ready messages are made when the account has none, and WhatsApp is
+asked about payment. A step can be asked again at any time; the messaging runner finishes
+what a closed page left. What Meta may refuse, and what to do then, is in
+`whatsapp/refusals.py`.
 
 Facebook Login for Business → Settings, per app:
 
@@ -98,7 +104,10 @@ Products → WhatsApp → Configuration → Webhook, per app:
   - `message_template_status_update`, `message_template_quality_update`,
     `template_category_update` (template review and quality)
   - `user_preferences` (someone stopped our offers inside WhatsApp)
-  - `phone_number_quality_update`, `account_update` (number rating, account bans)
+  - `phone_number_quality_update`, `account_update` (number rating, account bans, a
+    connection ended at Meta)
+  - `smb_message_echoes`, `smb_app_state_sync`, `history` (a number that stays on the
+    WhatsApp Business app: what is sent from the phone, its contacts)
 - Each customer's account is subscribed by Sales Xray itself after Embedded Signup
   (`POST /{waba_id}/subscribed_apps`); nothing per customer in the dashboard.
 - Dev and staging sit behind Cloudflare Access: add an Access bypass for
@@ -113,6 +122,7 @@ Products → WhatsApp → Configuration → Webhook, per app:
 | `AC_WHATSAPP_CONFIG_ID`            | the Embedded Signup configuration ID                           |
 | `AC_WHATSAPP_WEBHOOK_VERIFY_TOKEN` | generated (`ac-secret.ps1 -Generate token`)                    |
 | `AC_WHATSAPP_GRAPH_VERSION`        | optional, default the same as the Leads app                    |
+| `AC_WHATSAPP_SIGNUP_OPEN`          | optional: `all`, or the workspace ids that connect themselves  |
 
 Customer tokens are sealed in the database with the existing
 `AC_LEAD_DESK_TOKEN_KEY`; no secret per customer anywhere else. The channel stays
@@ -127,9 +137,15 @@ through Align 3).
    `whatsapp_business_management`, with the two screencasts Meta asks for:
    sending a message from Sales Xray, and creating a message template from Sales
    Xray. Recorded on staging once Phase B is there.
-3. Access verification, after which onboarding grows from 10 new customers a week to 200.
+3. Business Verification. Meta takes 10 new WhatsApp accounts in 7 days, and 200 once business
+   and app are through. Its separate access verification ended on 9 October 2026
+   (developers.facebook.com/blog/post/2026/10/09/retiring-access-verification-for-tech-provider-apps).
 
 Until then only people with a role on the app can connect a number (same as Leads).
+Once Meta lets the app take in other businesses, set `AC_WHATSAPP_SIGNUP_OPEN` to one
+workspace that isn't ours, try the whole way, then set it to `all`. Meta never lets a
+business connect an account of its own through its own app, so our own number proves
+nothing here.
 
 ## 7. Testing
 

@@ -20,6 +20,8 @@ export type Thing = {
     kind: string;
     filename: string;
     size: number;
+    /** Where it is seen, when that is not among the WhatsApp files. */
+    src?: string;
   } | null;
   link?: string | null;
   place?: {
@@ -33,7 +35,7 @@ export type Thing = {
   /** The part that always goes with the words: the link, the hours, the answer. */
   fixed?: string | null;
   /** What stands here now: a send of something changed since is refused. */
-  mark: string;
+  mark?: string;
   own?: boolean;
   /** It comes from what the company told us already. */
   known?: boolean;
@@ -54,6 +56,14 @@ export type Shelf = {
 
 /** One answer to tap: a thing of the shelf, or words of the seller's own. */
 export type Choice = { thing?: string; title: string; line?: string };
+
+/** What a message offers of the company's products: the lead remembers it. */
+export type ProductOffer = {
+  productId: string;
+  versionId?: string;
+  pieces: number;
+  each?: number;
+};
 
 /** WhatsApp's own limits (things.py has the same). */
 export const MOST_BUTTONS = 3;

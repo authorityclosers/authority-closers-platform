@@ -20,6 +20,12 @@ export type NotifyPrefs = {
   due_lead_minutes: DueLead;
   /** Quiet outside the team's working hours. */
   quiet: boolean;
+  /** Somebody paid, or a lead was won; an older server has none of the three. */
+  payments?: boolean;
+  /** In the quiet hours payments wait too, and come as one alert after them. */
+  hold_payments?: boolean;
+  /** The lock screen says that somebody paid, not how much. */
+  hide_amounts?: boolean;
   /** "10:30–7:00, Mon–Sat", or null when the team has none. */
   working_hours: string | null;
   /** Whether a chat may ring this minute: the choice, the hours, the days off. */
@@ -81,6 +87,9 @@ export const saveNotify = (
     | "team_alerts"
     | "due_lead_minutes"
     | "quiet"
+    | "payments"
+    | "hold_payments"
+    | "hide_amounts"
   >,
 ) => call<NotifyPrefs>("", { method: "PUT", body: JSON.stringify(next) });
 

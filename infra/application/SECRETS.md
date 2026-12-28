@@ -241,6 +241,10 @@ leads connector's version). Each environment has its own app and values; never
 copy a production value into staging or dev. On dev and staging the webhook path
 needs a Cloudflare Access bypass, like the Meta leads webhook.
 
+`AC_WHATSAPP_SIGNUP_OPEN` is optional and not secret: `all` lets every company
+connect its own WhatsApp number in Settings, a comma-separated list of workspace ids
+only those. Left out, the page explains it and offers to do it together.
+
 Compose sets `AC_WHATSAPP_DISPATCH_POLICY_ON` to `1` for the API in every profile.
 A connected number starts paused until a workspace admin saves a mode that allows
 sends. The emergency stop file still takes precedence. The policy flag is a fixed

@@ -32,6 +32,7 @@ from ac_platform.identity.application import AsyncIdentityApplication
 from ac_platform.identity.models import DeletionRequest, Person
 from ac_platform.identity.models import Session as IdentitySession
 from ac_platform.identity.services import AccountClosedError
+from ac_platform.lead_desk.models import LeadDeskSettings
 from ac_platform.outbox.models import OutboxEvent
 from ac_platform.tenancy.models import (
     Membership,
@@ -221,6 +222,7 @@ def test_the_preview_says_what_closes_and_which_organisation_needs_a_new_owner(
         "staff": False,
         "transfer_first": [{"id": str(team), "name": "Bright Team", "other_members": 2}],
         "closes_with_account": [{"id": str(solo), "name": "Solo Desk"}],
+        "closed": [],
     }
 
 
@@ -319,6 +321,106 @@ def test_a_refused_delete_changes_nothing(
     state = _state(postgres_harness, person_id)
     assert state["requests"] == [] and state["events"] == [] and state["emails"] == []
     assert state["open_sessions"] == 1
+
+
+def _shut(harness: _Harness, tenant_id: UUID, person_id: UUID, *, days_left: int) -> datetime:
+    """Closed by its owner (organisations/closing.py), with so many days left to come back."""
+    until = datetime.now(UTC) + timedelta(days=days_left)
+    with Session(harness.engine) as database, database.begin():
+        database.execute(update(Tenant).where(Tenant.id == tenant_id).values(status="suspended"))
+        database.add(
+            LeadDeskSettings(
+                tenant_id=tenant_id,
+                revision=1,
+                config={
+                    "company_closed": {
+                        "at": (until - timedelta(days=30)).isoformat(),
+                        "until": until.isoformat(),
+                        "by": str(person_id),
+                        "via": "delete",
+                    }
+                },
+                updated_at=datetime.now(UTC),
+            )
+        )
+    return until
+
+
+def _ask(harness: _Harness, tenant: UUID, person: UUID, **body: Any) -> httpx.Response:
+    return _run_async(
+        _call(
+            harness,
+            tenant_id=tenant,
+            person_id=person,
+            method="POST",
+            body={"confirm": "DELETE", **body},
+        )
+    )
+
+
+def test_a_closed_organisation_that_can_come_back_is_named_and_given_up_first(
+    postgres_harness: _Harness,
+) -> None:
+    tenant_id, person_id = _seed(postgres_harness)
+    team = _organisation(postgres_harness, person_id, "Tara Clinics", members=2)
+    until = _shut(postgres_harness, team, person_id, days_left=9)
+    gone = _organisation(postgres_harness, person_id, "Zeal Studio", members=1)
+    _shut(postgres_harness, gone, person_id, days_left=-1)
+
+    preview = _run_async(
+        _call(postgres_harness, tenant_id=tenant_id, person_id=person_id, method="GET")
+    ).json()
+    listed = {
+        "id": str(team),
+        "name": "Tara Clinics",
+        "other_members": 2,
+        "until": until.isoformat(),
+    }
+    assert preview["closed"] == [listed]
+    assert preview["transfer_first"] == [] and preview["closes_with_account"] == []
+
+    for body in ({}, {"give_up": [str(gone)]}):
+        refused = _ask(postgres_harness, tenant_id, person_id, **body)
+        assert refused.status_code == 409
+        detail = refused.json()["detail"]
+        assert detail["code"] == "closed_organisations"
+        assert detail["organisations"] == [listed]
+    assert _state(postgres_harness, person_id)["requests"] == []
+
+    said = _ask(postgres_harness, tenant_id, person_id, give_up=[str(team)], reason="Moving on")
+    assert said.status_code == 200, said.text
+    state = _state(postgres_harness, person_id)
+    day = until.strftime("%d %b %Y")
+    [request] = state["requests"]
+    assert request.reason == (
+        f"Moving on\nClosed, and nobody can take back: Tara Clinics (until {day})"
+    )
+    [event] = state["events"]
+    assert event.payload["organisations_closed"] == [
+        {"id": str(team), "name": "Tara Clinics", "until": until.isoformat()}
+    ]
+
+
+def test_the_other_owner_of_a_closed_organisation_is_told(postgres_harness: _Harness) -> None:
+    tenant_id, person_id = _seed(postgres_harness)
+    team = _organisation(postgres_harness, person_id, "Tara Clinics", members=1)
+    with Session(postgres_harness.engine) as database, database.begin():
+        other = database.scalar(
+            select(Membership.person_id).where(
+                Membership.tenant_id == team, Membership.person_id != person_id
+            )
+        )
+        database.execute(
+            update(Membership)
+            .where(Membership.tenant_id == team, Membership.person_id == other)
+            .values(role=MembershipRole.OWNER.value)
+        )
+    _shut(postgres_harness, team, person_id, days_left=9)
+    said = _ask(postgres_harness, tenant_id, person_id)
+    assert said.status_code == 200, said.text
+    [event] = _state(postgres_harness, person_id)["events"]
+    assert "organisations_closed" not in event.payload
+    assert event.payload["owners_told"] == {str(team): [str(other)]}
 
 
 def test_another_origin_is_refused(postgres_harness: _Harness) -> None:

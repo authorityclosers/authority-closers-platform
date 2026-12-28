@@ -124,13 +124,20 @@ def test_auto_reply_settings_preserve_policy() -> None:
 
 async def test_guard_reads_fresh_scalar_columns_and_scopes_number() -> None:
     tenant, number = uuid4(), uuid4()
-    db = SimpleNamespace(execute=AsyncMock(return_value=Mock()))
+    db = SimpleNamespace(
+        execute=AsyncMock(return_value=Mock()), scalars=AsyncMock(return_value=[tenant])
+    )
     db.execute.return_value.one_or_none.return_value = SimpleNamespace(
         config=config("LIVE"), status="active"
     )
     await dispatch.guard(db, tenant_id=tenant, number_id=number, to=PHONE[1:], automatic=True)
     sql = db.execute.call_args.args[0]
     assert set(sql.compile().params.values()) == {tenant, number}
+    # A closed company sends nothing, though its number would let it.
+    db.scalars.return_value = []
+    with pytest.raises(cloud.WhatsAppError, match="closed"):
+        await dispatch.guard(db, tenant_id=tenant, number_id=number, to=PHONE[1:], automatic=True)
+    db.scalars.return_value = [tenant]
     db.execute.return_value.one_or_none.return_value = SimpleNamespace(
         config=config("LIVE", paused=True), status="active"
     )

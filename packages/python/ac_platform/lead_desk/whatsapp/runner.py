@@ -7,6 +7,7 @@
 - Reminders of money that is due, for the companies that switched them on (money/remind.py).
 - Templates: each connected number's templates are read from Meta once a day, and every 15
   minutes while one waits for its review (whose result also arrives by webhook).
+- Setting up: a number whose page was closed half way is finished here (setup.py).
 - First-response SLA: new breaches are kept and the seller (and managers, if wanted)
   get a phone alert; breaches answered since get their reply time.
 - Erasure: a lead that leaves Lead Desk takes its WhatsApp words with it.
@@ -32,8 +33,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from ac_platform.lead_desk import outbound, push, sla
 from ac_platform.lead_desk.models import LeadWhatsAppNumber, LeadWhatsAppTemplate
 from ac_platform.lead_desk.money import remind
-from ac_platform.lead_desk.whatsapp import campaigns, cloud, inbox, template_rules
+from ac_platform.lead_desk.whatsapp import campaigns, cloud, inbox, setup, template_rules
 from ac_platform.lead_desk.whatsapp.media import MediaStore
+from ac_platform.organisations.closing import settle_reopened
 
 log = logging.getLogger(__name__)
 
@@ -122,6 +124,9 @@ async def whatsapp_pass(
             log.warning("whatsapp templates for number %s not synced: %s", row.id, error)
     async with sessions() as db, db.begin():
         out["erased"] = await inbox.erasure_sweep(db, now)
+    # Numbers whose "Connect WhatsApp" page was closed half way, and accounts Meta moved.
+    out["setup"] = await setup.finish_left(sessions, cfg, api, rows, now=now)
+    await setup.check_accounts(sessions, cfg, api, rows, now=now)
     return out
 
 
@@ -168,6 +173,10 @@ async def run(
     async with httpx.AsyncClient(timeout=15, verify=await outbound.trusted()) as client:
         while not stop.is_set():
             now = datetime.now(UTC)
+            try:
+                await settle_reopened(sessions, now)
+            except Exception:  # noqa: BLE001 - the loop must survive a bad tick
+                log.warning("reopened companies not settled", exc_info=True)
             if now >= settle_at:
                 settle_at = now + SETTLE_EVERY
                 try:

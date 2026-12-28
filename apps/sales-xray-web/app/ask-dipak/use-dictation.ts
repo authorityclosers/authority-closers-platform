@@ -38,7 +38,7 @@ type SpeechWindow = Window & {
   webkitSpeechRecognition?: new () => Recognition;
 };
 
-const speechOf = () => {
+export const speechOf = () => {
   const win = window as SpeechWindow;
   return win.SpeechRecognition ?? win.webkitSpeechRecognition;
 };
@@ -55,6 +55,13 @@ export const speechAvailable = () => Boolean(speechOf());
 let microphonesOn = 0;
 /** Somebody speaks into a question box now, on any screen (updates/calm.ts). */
 export const dictating = () => microphonesOn > 0;
+/** Counts one more microphone until what it returns is called. */
+export function microphoneOn() {
+  microphonesOn += 1;
+  return () => {
+    microphonesOn -= 1;
+  };
+}
 
 function drop(active: Recognition) {
   active.onresult = active.onerror = active.onend = active.onstart = null;
@@ -83,11 +90,7 @@ export function useDictation({
   );
   const [listening, setListening] = useState(false);
   useEffect(() => {
-    if (!listening) return;
-    microphonesOn += 1;
-    return () => {
-      microphonesOn -= 1;
-    };
+    if (listening) return microphoneOn();
   }, [listening]);
   /** Tapped, but the microphone isn't open yet: words said now are lost. */
   const [opening, setOpening] = useState(false);

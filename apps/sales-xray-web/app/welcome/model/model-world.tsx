@@ -59,8 +59,10 @@ export type ModelWorldProps = Readonly<{
   price?: string;
   /** The company's name. Empty: no board in the live scene. */
   name?: string;
-  /** Stone of the good call, 0 to 5 (`stoneOf` in view.ts). */
+  /** Stone of the good call, 0 to 5 (`stoneOf` in view.ts); -1: no flag. */
   flag?: number;
+  /** The still only, on any phone: the live scene is never loaded. */
+  still?: boolean;
   className?: string;
 }>;
 
@@ -81,6 +83,7 @@ export function ModelWorld({
   price = "",
   name = "",
   flag = FLAG_DRAWN_AT,
+  still = false,
   className,
 }: ModelWorldProps) {
   const box = useRef<HTMLDivElement>(null);
@@ -103,7 +106,7 @@ export function ModelWorld({
 
   useEffect(() => {
     const host = box.current;
-    if (!host || !theme || stillReason(readPhone())) return;
+    if (still || !host || !theme || stillReason(readPhone())) return;
     let gone = false;
     const giveUp = () => {
       live.current = null;
@@ -145,7 +148,7 @@ export function ModelWorld({
       live.current?.stop();
       giveUp();
     };
-  }, [theme]);
+  }, [theme, still]);
 
   return (
     <div
@@ -176,6 +179,17 @@ function Still({
   const [asked, setAsked] = useState(wanted);
   if (!resting && asked !== wanted) setAsked(wanted);
   const here = loaded === asked;
+  // React can miss the load of a picture the browser has already: it comes
+  // while the page around it still waits. An image of its own says it too.
+  useEffect(() => {
+    if (here) return;
+    const image = new Image();
+    image.onload = () => setLoaded(asked);
+    image.src = asked;
+    return () => {
+      image.onload = null;
+    };
+  }, [asked, here]);
   const grown = step === "price" || step === "path" || step === "ready";
   const withPath = step === "path" || step === "ready";
   const spots = stoneSpots(FRAME.width, FRAME.height);
@@ -208,7 +222,7 @@ function Still({
               <Words board={PRICE_BOARD} text={price} fill={PRICE_COLOUR} />
             </>
           ) : null}
-          {withPath ? (
+          {withPath && flag >= 0 ? (
             <image
               href={overlayPicture("flag", theme)}
               {...FRAME}

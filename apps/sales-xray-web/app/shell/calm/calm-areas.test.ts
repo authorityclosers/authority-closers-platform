@@ -147,6 +147,7 @@ describe("the side panel's pages", () => {
       "Interested",
       "All leads",
       "Money to collect",
+      "Products",
       "Board",
       "Prospects",
       "Notes",
@@ -259,6 +260,19 @@ describe("the side panel's pages", () => {
     ["personal", PERSONAL, ["Results", "Coaching"]],
   ])("Results for %s (IA §1.4)", (_, viewer, expected) => {
     expect(rows("results", viewer)).toEqual(expected);
+  });
+
+  it("has the Map once it has a place on it, for who reads leads", () => {
+    const has = (viewer: CalmViewer, map: boolean) =>
+      calmPanel("results", viewer, { map })[0].items.some(
+        (item) => item.href === "/reports/map",
+      );
+    for (const viewer of [OWNER, MANAGER, SELLER, VIEWER]) {
+      expect(has(viewer, true)).toBe(true);
+      expect(has(viewer, false)).toBe(false);
+    }
+    expect(has(FINANCE, true)).toBe(false);
+    expect(has(PERSONAL, true)).toBe(false);
   });
 });
 

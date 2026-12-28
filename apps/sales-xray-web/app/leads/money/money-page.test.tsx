@@ -416,6 +416,91 @@ it("shows a QR for the amount and who gets it; the iPhone app has none", async (
   await act(async () => root.render(null));
 });
 
+it("sends a payment link for what is left, and lists the links; the iPhone app has none", async () => {
+  const one = row(1, { left: 1180.5 });
+  const link = {
+    link_id: "plink_1",
+    url: "https://pay.example/one",
+    amount: 700,
+    words: "Two lamps",
+    state: "open",
+    paid: 0,
+    back: 0,
+    made_at: null,
+    paid_at: null,
+    ends_at: null,
+    test: false,
+    by_name: null,
+  };
+  const sales = { products: false, pay: true, wants: [], total: null };
+  const answers = {
+    "GET ": page([one]),
+    "GET /settings": { ...SETUP, pay_link: true },
+    [`GET /${one.lead_id}`]: person(one),
+    "GET /v1/lead-desk/razorpay": {
+      account: {},
+      links: [{ lead_id: row(2).lead_id, lead_name: "Fictional 2", link }],
+    },
+    [`GET /v1/lead-desk/leads/${one.lead_id}`]: {
+      lead: { lead_id: one.lead_id },
+      phone: "+919811100110",
+      can_edit: true,
+      sales: { ...sales, links: [] },
+    },
+    [`POST /v1/lead-desk/razorpay/leads/${one.lead_id}/links`]: {
+      link_id: "plink_2",
+      url: "https://pay.example/two",
+      message: "",
+      sales: {
+        ...sales,
+        links: [{ ...link, link_id: "plink_2", amount: 1181 }],
+      },
+    },
+  };
+  const sent = server(answers);
+  await show();
+  const list = () => host.querySelector('[aria-label="Payment links"]');
+  expect(list()!.textContent).toContain("₹700 asked, not paid yet");
+  await press("money_first_open");
+  await press("money_person_link");
+  await act(async () => new Promise((done) => setTimeout(done, 0)));
+  // Whole rupees, for what is due.
+  const [amount, words] = document.querySelectorAll<HTMLInputElement>(
+    "dialog[open] form input",
+  );
+  expect([amount.value, words.value]).toEqual(["1,181", "Second part"]);
+  await press("lead_pay_make");
+  expect(sent[0].body).toMatchObject({ amount: 1181, words: "Second part" });
+  await act(async () => root.render(null));
+
+  act(() => root.unmount());
+  root = createRoot(host);
+  phone.iPhone = true;
+  await show();
+  expect(list()).toBeNull();
+  await press("money_first_open");
+  expect(
+    document.querySelector('[data-sx-feature="money_person_link"]'),
+  ).toBeNull();
+  await act(async () => root.render(null));
+});
+
+it("no payment link until Razorpay is connected", async () => {
+  const one = row(1);
+  server({
+    "GET ": page([one]),
+    "GET /settings": { ...SETUP, pay_link: false },
+    [`GET /${one.lead_id}`]: person(one),
+  });
+  await show();
+  await press("money_first_open");
+  expect(
+    document.querySelector('[data-sx-feature="money_person_link"]'),
+  ).toBeNull();
+  await act(async () => root.render(null));
+  expect(host.querySelector('[aria-label="Payment links"]')).toBeNull();
+});
+
 it("says which amount was read when an entry is changed, and reads it again after a no", async () => {
   const one = row(1);
   const answers: Record<string, unknown> = {
@@ -611,6 +696,8 @@ it("reads the customer again after a teammate's payment, and an old answer never
         undone.push(path);
         return say(person(one));
       }
+      // What else the page asks for (commission, payment links) is not there.
+      if (path !== `${at}/paid`) return say({}, 404);
       if (!refused) {
         refused = true;
         return say({ detail: "Somebody changed this meanwhile." }, 409);
@@ -718,6 +805,142 @@ it("goes from a step back to the person by the phone's own Back", async () => {
   expect(
     document.querySelector('[data-sx-feature="money_person_paid"]'),
   ).not.toBeNull();
+});
+
+it("leads to commission only where it is on, and never in the iPhone app", async () => {
+  const door = () =>
+    host.querySelector('[data-sx-feature="money_page_commission"]');
+  const answers: Record<string, unknown> = {
+    "GET ": page([row(1)]),
+    "GET /settings": SETUP,
+    "GET /commission": { on: false, can_set: true },
+  };
+  server(answers);
+  await show();
+  expect(door()).toBeNull();
+  // The owner's way in, before it is on, stands in the settings.
+  await press("money_page_settings");
+  expect(
+    document.querySelector('[data-sx-feature="money_settings_commission"]'),
+  ).not.toBeNull();
+  act(() => root.unmount());
+  answers["GET /commission"] = { on: true, can_set: false };
+  root = createRoot(host);
+  await show();
+  expect(door()?.getAttribute("href")).toBe("/leads/money/commission");
+  act(() => root.unmount());
+  phone.iPhone = true;
+  root = createRoot(host);
+  await show();
+  expect(door()).toBeNull();
+});
+
+const SAME = {
+  pay_id: "pay-1",
+  amount: 4000,
+  typed_at: "2026-12-20T06:30:00Z",
+  link_at: "2026-12-22T06:30:00Z",
+};
+
+it("asks once whether two payments of one amount are the same, beside what is left", async () => {
+  const one = row(1, { left: 6000, same: [SAME] });
+  const answers: Record<string, unknown> = {
+    "GET ": page([one], { asks: [one] }),
+    "GET /settings": SETUP,
+    [`GET /${one.lead_id}`]: person(one),
+    [`POST /${one.lead_id}/paid/pay-1/same`]: person(row(1, { left: 6000 })),
+  };
+  const sent = server(answers);
+  await show();
+  const asks = () => host.querySelector('[aria-label="One payment, or two?"]');
+  expect(asks()!.textContent).toContain("Same ₹4,000?");
+  expect(asks()!.textContent).toContain("₹6,000 left");
+  // Nobody is asked for money while that is open.
+  expect(firstToRemind([one])).toBeNull();
+  expect(host.querySelector('[aria-label="Remind first"]')).toBeNull();
+  answers["GET "] = page([row(1, { left: 6000 })], { asks: [] });
+  await press("money_same_yes");
+  await act(async () => new Promise((done) => setTimeout(done, 0)));
+  expect(sent[0]).toMatchObject({
+    at: `POST /${one.lead_id}/paid/pay-1/same`,
+    body: { same: true },
+  });
+  expect(asks()).toBeNull();
+});
+
+it("asks it too where nothing is left, and by the reminder", async () => {
+  const one = row(1, { left: 0, due: null, days_late: 0, same: [SAME] });
+  server({
+    "GET ": page([], { asks: [one] }),
+    "GET /settings": SETUP,
+  });
+  await show();
+  expect(host.textContent).toContain("Same ₹4,000?");
+  expect(host.textContent).toContain("Nothing left");
+  act(() => root.unmount());
+  root = createRoot(host);
+
+  const two = row(2, { same: [SAME] });
+  const sent = server({
+    "GET ": page([two]),
+    "GET /settings": SETUP,
+    [`GET /${two.lead_id}`]: person(two),
+    [`GET /${two.lead_id}/remind`]: ASK,
+    [`POST /${two.lead_id}/paid/pay-1/same`]: person(row(2, { left: 1000 })),
+  });
+  await act(async () =>
+    root.render(<MoneyView initialLead={two.lead_id} me={null} />),
+  );
+  await press("money_person_remind");
+  const sheet = () => document.querySelector("dialog[open]")!.textContent;
+  expect(sheet()).toContain("Same ₹4,000?");
+  await press("money_same_no");
+  expect(sent[0].body).toMatchObject({ same: false });
+  expect(sheet()).not.toContain("Same ₹4,000?");
+  await act(async () => root.render(null));
+});
+
+it("shows a payment for a lead in the Bin or deleted, with no page to open", async () => {
+  const link = {
+    link_id: "plink_1",
+    url: "",
+    amount: 700,
+    words: "Two lamps",
+    state: "paid",
+    paid: 700,
+    back: 0,
+    made_at: null,
+    paid_at: "2026-12-22T06:30:00Z",
+    ends_at: null,
+    test: false,
+    by_name: null,
+  };
+  server({
+    "GET ": page([row(1)]),
+    "GET /settings": { ...SETUP, pay_link: true },
+    "GET /v1/lead-desk/razorpay": {
+      account: {},
+      links: [
+        { lead_id: "a", lead_name: "Fictional 2", place: "bin", link },
+        {
+          lead_id: "b",
+          lead_name: "",
+          place: "gone",
+          link: {
+            ...link,
+            link_id: "plink_2",
+            other: [{ amount: "USD 25.00", back: false }],
+          },
+        },
+      ],
+    },
+  });
+  await show();
+  const list = host.querySelector('[aria-label="Payment links"]')!;
+  expect(list.textContent).toContain("In the Bin");
+  expect(list.textContent).toContain("Lead was deleted");
+  expect(list.textContent).toContain("USD 25.00 paid, not counted");
+  expect(list.querySelector('[data-sx-feature="money_link_open"]')).toBeNull();
 });
 
 const typeIn = (input: HTMLInputElement, text: string) =>

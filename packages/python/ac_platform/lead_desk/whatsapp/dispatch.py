@@ -11,13 +11,14 @@ import os
 import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.audit.service import AuditRepository
+from ac_platform.lead_desk.company_marks import is_open
 from ac_platform.lead_desk.models import LeadWhatsAppNumber
 from ac_platform.lead_desk.store import DeskError, LeadDesk
 from ac_platform.lead_desk.whatsapp import cloud
@@ -97,6 +98,9 @@ def check(config: Mapping[str, Any] | None, *, to: str, automatic: bool) -> None
             raise cloud.WhatsAppError(TEST_PHONES)
 
 
+CLOSED_WORDS: Final = "This organisation is closed: nothing goes out in its name."
+
+
 async def guard(
     db: AsyncSession,
     *,
@@ -122,6 +126,8 @@ async def guard(
     ).one_or_none()
     if found is None or found.status != "active":
         raise cloud.WhatsAppError("This WhatsApp number is no longer connected here.")
+    if not await is_open(db, tenant_id):
+        raise cloud.WhatsAppError(CLOSED_WORDS)
     check(found.config, to=to, automatic=automatic)
     budget.check(db, found.config, message_id)
 

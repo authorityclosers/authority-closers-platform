@@ -39,7 +39,12 @@ export function leadSearchCommands(
     id: `leads:open:${row.lead_id}`,
     group: "Leads",
     label: displayName(row.name),
-    hint: [row.last_activity_at ? "Older" : null, row.stage_label, row.city]
+    hint: [
+      row.last_activity_at ? "Older" : null,
+      row.list?.name,
+      row.stage_label,
+      row.city,
+    ]
       .filter(Boolean)
       .join(" · "),
     icon: <UserRound size={16} aria-hidden="true" />,

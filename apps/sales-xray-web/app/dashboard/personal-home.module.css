@@ -1,0 +1,87 @@
+/* What somebody without a company has on Home's plates (personal-home.tsx). */
+.own {
+  min-width: 0;
+  padding: 12px 4px 8px;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 8px 0 16px;
+}
+
+.head h2 {
+  margin: 0;
+  font-size: var(--sx-text-xl);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: var(--sx-leading-28);
+}
+
+.all,
+.look {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  text-decoration: none;
+}
+
+.all {
+  gap: 2px;
+  padding-inline: 8px;
+  color: var(--sx-ink-2);
+  white-space: nowrap;
+}
+
+.look {
+  gap: 8px;
+  margin-inline-start: 16px;
+  color: var(--sx-tone-action);
+}
+
+:is(.all, .look):focus-visible {
+  border-radius: 10px;
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin: 0;
+  padding: 6px 16px 14px;
+}
+
+.figures > div {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+}
+
+.figures dt {
+  order: 1;
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+  line-height: var(--sx-leading-16);
+}
+
+.figures dd {
+  margin: 0;
+  font-size: var(--sx-text-xl);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: var(--sx-leading-28);
+}
+
+/* The room of what comes. */
+.wait {
+  min-height: 162px;
+}

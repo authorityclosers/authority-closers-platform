@@ -293,6 +293,14 @@ DEFAULT_RATE_LIMIT_RULES = (
         capacity=12,
         refill_seconds=300,
     ),
+    # And to start a new company with (lead_desk/company_start/http.py).
+    RateLimitRule(
+        name="company-start-website",
+        method="POST",
+        path=re.compile(r"^/v1/lead-desk/company-start/find(?:/more)?$"),
+        capacity=12,
+        refill_seconds=300,
+    ),
 )
 
 
@@ -451,6 +459,12 @@ class WrongTries:
         while len(self._tries) > self._names:
             self._tries.popitem(last=False)
         return wait
+
+    def wait(self, name: str) -> int:
+        """The seconds to wait where none is left, without counting a try."""
+        now, tries = self._clock(), self._tries.get(name)
+        fresh = [at for at in tries or () if now - at < self._seconds]
+        return 0 if len(fresh) < self._most else max(1, math.ceil(self._seconds - now + fresh[0]))
 
     def right(self, name: str) -> None:
         self._tries.pop(name, None)

@@ -1,19 +1,34 @@
 "use client";
 
-import { roleLabel } from "../roles";
-import { Building2, MailOpen } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { AcquisitionShell } from "../../acquisition-shell";
+import { useSalesXraySignOut } from "../../account-navigation";
 import { requestWorkspace } from "../../call-ownership";
-import { notify } from "../../notice-center";
+import { DoorAccount } from "../../door/account";
+import {
+  Door,
+  DoorMain,
+  DoorPerson,
+  DoorPlate,
+  DoorQuietLink,
+  DoorSplit,
+  PLOT,
+  SHOP,
+  type DoorPersonFacts,
+} from "../../door/door";
+import { InvitePage } from "../../door/invite";
+import { signOutFault } from "../../login/signed-in";
+import { profileDetails } from "../../settings/profile-details-client";
 import {
   dropInvite,
   refreshInvites,
   useInvites,
 } from "../../shell/invites-store";
 import { useShellProfile } from "../../shell/profile-store";
-import { Button, Empty, List, PageHeader, Panel, Row } from "../../ui/kit";
+import { SignedOutWelcome } from "../../shell/signed-out-welcome";
+import { joinedWith } from "../../welcome/joined";
+import { ABOUT_PATH, needsAbout } from "../../welcome/setup-state";
 import { useWorkspaceAccess } from "../../workspace-access";
 import {
   acceptInvite,
@@ -21,71 +36,82 @@ import {
   readInviteMembership,
   type PendingInvite,
 } from "../organisation-api";
-import styles from "./invites.module.css";
 import { InvitesSkeleton } from "./invites-skeleton";
 
-const day = (value: string | null) => {
-  const time = value ? Date.parse(value) : NaN;
-  return Number.isFinite(time)
-    ? new Intl.DateTimeFormat(undefined, {
-        day: "numeric",
-        month: "short",
-      }).format(time)
-    : null;
-};
+/** The company a page is about, and where this person's work there begins. */
+type Company = Readonly<{
+  tenantId: string;
+  name: string;
+  label: string;
+  href: string;
+}>;
 
 /**
  * Invitations waiting for the signed-in person. The email links here with
- * its invite; Join accepts it and opens the organisation.
+ * its invite: then the page is that one invitation and nothing else. From the
+ * menu it stands under the app's own bars.
  */
 export function InvitesView({ inviteId }: { inviteId: string | null }) {
   const access = useWorkspaceAccess();
   const signedIn = access?.authenticated === true;
   const state = useInvites(signedIn);
   const profile = useShellProfile(signedIn);
+  const { signOut, signingOut, error } = useSalesXraySignOut(
+    () =>
+      // Signed out, this address is the sign-in page and opens again after it.
+      `${window.location.pathname}${window.location.search}`,
+  );
   const [joining, setJoining] = useState<string | null>(null);
+  const [fault, setFault] = useState("");
   // Accepted: the shell moves into it; if that move fails, open it from here.
-  const [joined, setJoined] = useState<{
-    tenantId: string;
-    name: string;
-  } | null>(null);
+  const [joined, setJoined] = useState<Company | null>(null);
   const keys = useRef(new Map<string, string>());
   // A link for an invitation that is no longer open, from someone already in
   // that organisation (it was withdrawn when they were added directly).
   const [already, setAlready] = useState<{
     tenantId: string;
     organisationName: string;
-  } | null>(null);
+  } | null>();
+  const inside = !inviteId;
+  const person: DoorPersonFacts | null = profile
+    ? {
+        name: profile.name,
+        email: profile.email,
+        photoUrl: profile.photo_url,
+      }
+    : null;
 
   const join = async (invite: PendingInvite) => {
     if (joining) return;
     setJoining(invite.inviteId);
+    setFault("");
     const key = keys.current.get(invite.inviteId) ?? crypto.randomUUID();
     keys.current.set(invite.inviteId, key);
     try {
       const accepted = await acceptInvite(invite.inviteId, key);
-      dropInvite(invite.inviteId);
+      const work = joinedWith(accepted.role);
       setJoined({
         tenantId: accepted.tenantId,
         name: invite.organisationName,
+        ...work,
       });
-      requestWorkspace(accepted.tenantId, "/organisation");
-    } catch (error) {
-      const closed =
-        error instanceof OrgApiError && [404, 409].includes(error.status);
-      if (closed) refreshInvites();
-      notify({
-        id: "invite-join",
-        tone: "error",
-        title: `Couldn’t join ${invite.organisationName}`,
-        message:
-          error instanceof OrgApiError
-            ? error.message
-            : "Check your connection and try again.",
-        action: closed
-          ? undefined
-          : { label: "Try again", run: () => void join(invite) },
-      });
+      dropInvite(invite.inviteId);
+      requestWorkspace(
+        accepted.tenantId,
+        // Their role and photo first, when they never said either.
+        profile && needsAbout(profileDetails(profile)) ? ABOUT_PATH : work.href,
+      );
+    } catch (problem) {
+      const refused = problem instanceof OrgApiError && problem.status < 500;
+      if (problem instanceof OrgApiError && [404, 409].includes(problem.status))
+        refreshInvites();
+      setFault(
+        refused
+          ? problem.message
+          : problem instanceof OrgApiError
+            ? "That did not work. Try again."
+            : "No connection. Try again.",
+      );
     }
     setJoining(null);
   };
@@ -93,12 +119,9 @@ export function InvitesView({ inviteId }: { inviteId: string | null }) {
   const asked = inviteId
     ? (state.invites.find((invite) => invite.inviteId === inviteId) ?? null)
     : null;
-  // The one this link is for leads; it alone gets the primary button.
-  const invites = asked
-    ? [asked, ...state.invites.filter((invite) => invite !== asked)]
-    : state.invites;
 
-  const stale = !!inviteId && !asked && signedIn && state.ready && state.live;
+  const stale =
+    !!inviteId && !asked && !joined && signedIn && state.ready && state.live;
   useEffect(() => {
     if (!stale || !inviteId) return;
     const stop = new AbortController();
@@ -108,113 +131,131 @@ export function InvitesView({ inviteId }: { inviteId: string | null }) {
     return () => stop.abort();
   }, [stale, inviteId]);
 
-  let body;
-  if (stale && already)
-    body = (
-      <Empty
-        data-sx-feature="org_invites_empty_open"
-        icon={Building2}
-        title={`You’re already in ${already.organisationName}`}
-        text="You’re a member, so this invitation isn’t needed any more."
-        action={{
-          label: `Open ${already.organisationName}`,
-          onClick: () => requestWorkspace(already.tenantId, "/organisation"),
-        }}
-      />
-    );
-  else if (joined)
-    body = (
-      <Empty
-        data-sx-feature="org_invites_empty_open"
-        icon={Building2}
-        title={`You joined ${joined.name}`}
-        text="Opening it now."
-        action={{
-          label: `Open ${joined.name}`,
-          onClick: () => requestWorkspace(joined.tenantId, "/organisation"),
-        }}
-      />
-    );
-  else if (access?.authenticated === false)
-    body = (
-      <Empty
-        data-sx-feature="org_invites_sign_in_open"
-        icon={MailOpen}
-        title="Sign in to answer your invitation"
-        text="Use the email address the invitation was sent to."
-        action={
-          access.requestAccountSignIn
-            ? { label: "Sign in", onClick: access.requestAccountSignIn }
-            : { label: "Sign in", href: "/login" }
+  const here = already
+    ? access?.workspaces?.find((item) => item.tenant_id === already.tenantId)
+    : undefined;
+  const company: Company | null =
+    joined ??
+    (stale && already
+      ? {
+          tenantId: already.tenantId,
+          name: already.organisationName,
+          ...(here?.role
+            ? joinedWith(here.role)
+            : {
+                label: `Open ${already.organisationName}`,
+                href: "/dashboard",
+              }),
         }
+      : null);
+  // The one this link is for is the page; without one, the newest is.
+  const first = asked ?? (inviteId ? null : (newest(state.invites) ?? null));
+  const others = state.invites.filter((invite) => invite !== first);
+  const more = others.map((invite) => (
+    <DoorSplit key={invite.inviteId}>
+      <DoorPlate
+        data-sx-feature="org_invites_join"
+        busy={joining === invite.inviteId}
+        disabled={joining !== null}
+        onClick={() => void join(invite)}
+      >
+        Join {invite.organisationName}
+      </DoorPlate>
+    </DoorSplit>
+  ));
+
+  let body;
+  if (access?.authenticated === false)
+    body = (
+      <SignedOutWelcome
+        title="Your team is waiting"
+        text="Use the email that got the invitation."
       />
     );
-  else if (!signedIn || !state.ready) body = <InvitesSkeleton bare />;
+  else if (company)
+    body = (
+      <Door
+        screen="in"
+        inside={inside}
+        picture={{ ...SHOP, name: company.name }}
+        title={`You are in ${company.name}`}
+      >
+        <DoorMain
+          data-sx-feature="org_invites_empty_open"
+          onClick={() => requestWorkspace(company.tenantId, company.href)}
+        >
+          {company.label}
+        </DoorMain>
+      </Door>
+    );
+  else if (!signedIn || !state.ready || (stale && already === undefined))
+    body = <InvitesSkeleton inside={inside} />;
   else if (!state.live)
     body = (
-      <Empty
-        data-sx-feature="org_invites_go_to_dashboard_open"
-        icon={MailOpen}
+      <Door
+        screen="not-here"
+        inside={inside}
+        picture={PLOT}
         title="Invitations aren’t available here yet"
-        text="This server can’t answer invitations yet. Nothing on your account has changed."
-        action={{ label: "Go to Home", href: "/" }}
-      />
+      >
+        <GoHome />
+      </Door>
+    );
+  else if (first)
+    body = (
+      <InvitePage
+        inside={inside}
+        invite={first}
+        joining={joining === first.inviteId}
+        busy={joining !== null}
+        fault={fault}
+        right={<DoorAccount person={person} inApp />}
+        feature="org_invites_join"
+        onJoin={() => void join(first)}
+      >
+        {more}
+        <DoorQuietLink data-sx-feature="org_invites_not_now" href="/dashboard">
+          Not now
+        </DoorQuietLink>
+      </InvitePage>
+    );
+  else if (inviteId)
+    body = (
+      <Door
+        screen="not-open"
+        picture={{ ...PLOT, off: true }}
+        title="This invitation won’t open"
+        line="It is old, or it went to another email."
+        fault={fault || signOutFault(error)}
+      >
+        {person ? <DoorPerson {...person} /> : null}
+        <DoorMain
+          data-sx-feature="org_invites_other_account"
+          busy={signingOut}
+          disabled={joining !== null}
+          onClick={() => void signOut()}
+        >
+          Use another account
+        </DoorMain>
+        {more}
+        <GoHome />
+      </Door>
     );
   else
     body = (
-      <>
-        {inviteId && !asked ? (
-          <p className={styles.note} role="status">
-            That invitation isn’t open
-            {profile?.email ? ` for ${profile.email}` : " for this account"}. It
-            may have been used, withdrawn or expired, or sent to another email.
-            Ask whoever invited you for a new one.
-          </p>
-        ) : null}
-        {invites.length ? (
-          <Panel title="Waiting for you" sub={invites.length}>
-            <List label="Invitations">
-              {invites.map((invite, index) => {
-                const until = day(invite.expiresAt);
-                return (
-                  <Row
-                    key={invite.inviteId}
-                    icon={<Building2 size={15} aria-hidden="true" />}
-                    title={invite.organisationName}
-                    meta={[
-                      `Invited as ${roleLabel(invite.role).toLowerCase()}`,
-                      until ? `Open until ${until}` : null,
-                    ]}
-                    end={
-                      <Button
-                        data-sx-feature="org_invites_join"
-                        variant={index === 0 ? "primary" : "secondary"}
-                        disabled={joining !== null}
-                        aria-label={`Join ${invite.organisationName}`}
-                        onClick={() => void join(invite)}
-                      >
-                        {joining === invite.inviteId ? "Joining…" : "Join"}
-                      </Button>
-                    }
-                  />
-                );
-              })}
-            </List>
-          </Panel>
-        ) : (
-          <Empty
-            data-sx-feature="org_invites_go_to_dashboard_open"
-            icon={MailOpen}
-            title="No invitations waiting"
-            text={
-              profile?.email
-                ? `Invitations sent to ${profile.email} appear here.`
-                : "Invitations sent to your email appear here."
-            }
-            action={{ label: "Go to Home", href: "/" }}
-          />
-        )}
-      </>
+      <Door
+        screen="no-invites"
+        inside
+        picture={PLOT}
+        title="No invitations"
+        line={
+          profile?.email
+            ? `One sent to ${profile.email} shows here.`
+            : undefined
+        }
+      >
+        <GoHome />
+      </Door>
     );
 
   return (
@@ -224,12 +265,24 @@ export function InvitesView({ inviteId }: { inviteId: string | null }) {
       active="organisation"
       mobileFit={false}
     >
-      <div className={styles.page}>
-        <PageHeader title="Invitations" />
-        {body}
-      </div>
+      {body}
     </AcquisitionShell>
   );
+}
+
+const GoHome = () => (
+  <DoorQuietLink
+    data-sx-feature="org_invites_go_to_dashboard_open"
+    href="/dashboard"
+  >
+    Go to Home
+  </DoorQuietLink>
+);
+
+function newest(invites: readonly PendingInvite[]) {
+  return [...invites].sort(
+    (a, b) => Date.parse(b.invitedAt ?? "") - Date.parse(a.invitedAt ?? ""),
+  )[0];
 }
 
 export { InvitesSkeleton };

@@ -57,6 +57,10 @@ const SHELL_ROUTES = new Set([
   "/leads/alerts",
   // Money to collect: who still has to pay (26 Dec 2026).
   "/leads/money",
+  // Products: what the company sells, with its prices (26 Dec 2026).
+  "/leads/products",
+  // What a seller earned on it (27 Dec 2026).
+  "/leads/money/commission",
   "/leads/summary",
   // Chats: WhatsApp, Messenger and Instagram in one inbox (owner, 20 Oct 2026).
   "/chats",
@@ -69,6 +73,9 @@ const SHELL_ROUTES = new Set([
   // Meta and Google side by side, and whether they hear us (26 Dec 2026).
   "/reports/campaigns",
   "/reports/campaigns/tracking",
+  // Your market, where it is turned on (owner, 26 Dec 2026).
+  "/reports/market",
+  "/reports/map",
   // Performance: each seller's calls, talk time and breaks (Leads section 6;
   // without it the page never got its workspace and stayed a skeleton).
   "/performance",

@@ -4,6 +4,13 @@
  * with their paise (1180.5), days are "2026-12-31". The server decides who sees which customer.
  */
 
+/** A payment by link and a typed one of the same amount: one, or two? */
+export type SamePayment = {
+  pay_id: string;
+  amount: number;
+  typed_at: string;
+  link_at: string;
+};
 export type PersonRow = {
   lead_id: string;
   name: string;
@@ -17,6 +24,8 @@ export type PersonRow = {
   promised: string | null;
   reminded_at: string | null;
   can_change: boolean;
+  /** Asked beside `left`; absent from an older server. */
+  same?: SamePayment[];
 };
 export type Due = {
   due_id: string;
@@ -67,6 +76,8 @@ export type MoneyPageData = {
   came_in: number;
   rows: PersonRow[];
   more: number;
+  /** Customers with such a question, also where nothing is left to pay. */
+  asks?: PersonRow[];
   came: CameIn[];
   sold: number;
   last_list: { file_id: string; name: string; rows: number; at: string } | null;
@@ -164,6 +175,8 @@ export type MoneySettings = {
   sample: string | null;
   can_set_upi: boolean;
   can_manage: boolean;
+  /** The company's own Razorpay is connected; absent from an older server. */
+  pay_link?: boolean;
 };
 export type How = "upi" | "cash" | "bank" | "other";
 
@@ -211,6 +224,8 @@ const send = <T>(method: string, path: string, body: object) =>
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
+/** The same two for commission (commission/commission-client.ts). */
+export { call as moneyCall, send as moneySend };
 const at = (lead: string) => `/${encodeURIComponent(lead)}`;
 
 /** One try's own mark: the same try sent twice is done once. */
@@ -272,6 +287,18 @@ export const undoPaid = (lead: string, pay: string, command_id: string) =>
     "POST",
     `${at(lead)}/paid/${encodeURIComponent(pay)}/undo`,
     { command_id },
+  );
+/** "Same ₹4,000?" answered. */
+export const saidSame = (
+  lead: string,
+  pay: string,
+  command_id: string,
+  same: boolean,
+) =>
+  send<PersonMoney>(
+    "POST",
+    `${at(lead)}/paid/${encodeURIComponent(pay)}/same`,
+    { command_id, same },
   );
 export const promiseDay = (
   lead: string,

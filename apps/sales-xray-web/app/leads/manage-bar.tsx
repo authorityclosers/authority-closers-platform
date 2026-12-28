@@ -27,6 +27,7 @@
 
 import {
   Archive,
+  ArrowRightLeft,
   ChevronDown,
   Layers,
   MessageCircle,
@@ -62,6 +63,7 @@ import {
   type ListMore,
   type SellerLoads,
 } from "./leads-client";
+import { says } from "./lists/lists";
 import styles from "./manage-bar.module.css";
 
 /** What a bulk change acts on: ticked leads, or every lead the list matches. */
@@ -112,6 +114,8 @@ export function filterOf(ask: {
     put("moved_from", more.moved_from);
     put("moved_to", more.moved_to);
   }
+  put("call_permit", more.call_permit);
+  put("whatsapp_permit", more.whatsapp_permit);
   put("tag", more.tag);
   put("interest", more.interest);
   put("catalogue", more.catalogue);
@@ -204,7 +208,47 @@ export async function runWithUndo(
   change: BulkJobRequest,
   command = commandId(),
 ): Promise<BulkJob> {
-  const job = await runBulkJob(change, command);
+  return tellJob(await runBulkJob(change, command));
+}
+
+/** What an undo did, in one line. People moved to another list are said as
+ *  people: "1,204 back. 3 were moved since and stay." */
+function undoneWords(job: BulkJob, restored: number, skipped: number): string {
+  if (job.action === "list_move")
+    return skipped
+      ? `${says(restored)} back. ${says(skipped)} ${skipped === 1 ? "was moved since and stays" : "were moved since and stay"}.`
+      : `${says(restored)} back.`;
+  return skipped
+    ? `${plural(restored, "lead")} put back · ${plural(skipped, "lead")} changed since, left as they are`
+    : `${plural(restored, "lead")} put back`;
+}
+
+/** Undo a change and say what came back; the list reads again. */
+export async function undoJob(job: BulkJob): Promise<boolean> {
+  try {
+    const undone = await undoBulkJob(job.job_id);
+    forgetLoads();
+    notify({
+      id: "bulk-job",
+      tone: "success",
+      title: undoneWords(job, undone.restored, undone.skipped),
+      timeout: 6000,
+    });
+    window.dispatchEvent(new Event(UNDONE_EVENT));
+    return true;
+  } catch (reason) {
+    notify({
+      id: "bulk-job",
+      tone: "error",
+      title: "Couldn't undo that",
+      message: failWords(reason, "Try again in a moment."),
+    });
+    return false;
+  }
+}
+
+/** A finished change's own words, with Undo for 10 seconds. */
+export function tellJob(job: BulkJob): BulkJob {
   forgetLoads();
   const failed = job.failed.reduce((sum, item) => sum + item.count, 0);
   notify({
@@ -222,29 +266,7 @@ export async function runWithUndo(
         ? {
             label: "Undo",
             icon: "none",
-            run: () => {
-              void undoBulkJob(job.job_id).then(
-                (undone) => {
-                  forgetLoads();
-                  notify({
-                    id: "bulk-job",
-                    tone: "success",
-                    title: undone.skipped
-                      ? `${plural(undone.restored, "lead")} put back · ${plural(undone.skipped, "lead")} changed since, left as they are`
-                      : `${plural(undone.restored, "lead")} put back`,
-                    timeout: 6000,
-                  });
-                  window.dispatchEvent(new Event(UNDONE_EVENT));
-                },
-                (reason: unknown) =>
-                  notify({
-                    id: "bulk-job",
-                    tone: "error",
-                    title: "Couldn't undo that",
-                    message: failWords(reason, "Try again in a moment."),
-                  }),
-              );
-            },
+            run: () => void undoJob(job),
           }
         : undefined,
   });
@@ -431,10 +453,19 @@ export type ManageActions = {
   onWhatsApp?: () => void;
   /** Move to the Bin (owners and admins). */
   onBin?: () => void;
+  /** Move to another list, once the company has more than Sales. */
+  onList?: () => void;
 };
 
 function moreItems(actions: ManageActions, withArchive: boolean): MoreItem[] {
   const items: MoreItem[] = [];
+  if (actions.onList)
+    items.push({
+      key: "list",
+      label: "Move to a list",
+      icon: <ArrowRightLeft size={18} aria-hidden="true" />,
+      run: actions.onList,
+    });
   if (withArchive && actions.onArchive)
     items.push({
       key: "archive",

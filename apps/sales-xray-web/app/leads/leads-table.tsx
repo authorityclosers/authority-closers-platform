@@ -39,6 +39,7 @@ import { arrivedAt, cameInAt, fullTime } from "./arrival";
 import { cameWords, stageMilestone, waiting, waitWords } from "./desk-view";
 import { StageGlyph } from "./journey/stage-glyph";
 import { LeadSignals } from "./lead-signals";
+import { noReplyYet, stageAside, stageInRow } from "./lists/lists";
 import { displayName } from "../display-name";
 import { Avatar } from "../ui/kit";
 import {
@@ -48,6 +49,7 @@ import {
   when,
   type LeadRow,
   type ListSort,
+  type PermitState,
 } from "./leads-client";
 import type { MoveOption } from "./pipeline/pipeline-client";
 import { StageSheet } from "./pipeline/stage-sheet";
@@ -62,6 +64,7 @@ import {
   type Move,
 } from "./table-edit";
 import { SourceMark, shortSource, sourceKind } from "./source-mark";
+import { STATE_WORDS } from "./permission-client";
 import { TagChips } from "./tag-chips";
 import { sideStage } from "./work-views";
 import styles from "./leads-table.module.css";
@@ -99,6 +102,8 @@ type Column =
   | "age"
   | "contact"
   | "reason"
+  | "may_call"
+  | "may_write"
   | "created";
 
 const LABELS: Record<Column, string> = {
@@ -113,6 +118,8 @@ const LABELS: Record<Column, string> = {
   age: "In stage",
   contact: "Last contact",
   reason: "Reason",
+  may_call: "Phone call",
+  may_write: "WhatsApp",
   created: "Came in",
 };
 
@@ -133,6 +140,8 @@ export const OPTIONAL: Column[] = [
   "age",
   "contact",
   "reason",
+  "may_call",
+  "may_write",
   "created",
 ];
 // In stage starts hidden: an owner's table had no room for the name (25 Oct 2026).
@@ -195,6 +204,8 @@ const KEY_ORDER: Column[] = [
   "age",
   "phone",
   "reason",
+  "may_call",
+  "may_write",
   "created",
   "pipeline",
 ];
@@ -338,6 +349,8 @@ const WIDE_WIDTH: Record<Exclude<Column, "name">, number> = {
   age: 84,
   contact: 108,
   reason: 124,
+  may_call: 104,
+  may_write: 104,
   // "15 Dec 2025" over "12:45 pm", whole (it read "15 De…" at 68).
   created: 104,
 };
@@ -351,6 +364,8 @@ const DROP_FIRST: Column[] = [
   "contact",
   "age",
   "reason",
+  "may_write",
+  "may_call",
   "pipeline",
   "source",
   "phone",
@@ -520,6 +535,11 @@ const lastCall = (row: LeadRow) =>
 /** An answer longer than this keeps the running text, which takes two lines. */
 const ONE_LINE = 22;
 
+/** A yes first, a stop last. */
+const PERMIT_ORDER: PermitState[] = ["yes", "asked", "not_asked", "no", "stop"];
+/** Only where people are asked before calling. */
+const PERMIT_COLUMNS: readonly Column[] = ["may_call", "may_write"];
+
 /** A column's sort key: text sorts by words, times and stages by their order. */
 function sortKey(row: LeadRow, by: Column): string | number {
   switch (by) {
@@ -551,6 +571,10 @@ function sortKey(row: LeadRow, by: Column): string | number {
       return row.last_contact_at ? new Date(row.last_contact_at).getTime() : 0;
     case "reason":
       return (row.outcome_reason_label ?? "~").toLowerCase();
+    case "may_call":
+      return PERMIT_ORDER.indexOf(row.permit?.call ?? "not_asked");
+    case "may_write":
+      return PERMIT_ORDER.indexOf(row.permit?.whatsapp ?? "not_asked");
     case "created":
       // When it was generated (the source's time), not when it was filed here.
       return new Date(arrivedAt(row)).getTime();
@@ -575,10 +599,13 @@ export function LeadsTable({
   edit = null,
   serverSort = null,
   sides = false,
+  listKey = null,
 }: {
   rows: LeadRow[];
   /** All Leads lists both sides: a Cold row's stage says so. */
   sides?: boolean;
+  /** The list on screen when it is not Sales: its rows need not name it. */
+  listKey?: string | null;
   onOpen: (leadId: string) => void;
   /** Whose leads: everyone's or no owner's lists show the Owner column. */
   showOwner: boolean;
@@ -602,6 +629,8 @@ export function LeadsTable({
   columnsSlot?: HTMLElement | null;
   /** Quick add as the last line: the pipeline it adds to, and after adding. */
   quickAdd?: {
+    /** The list's own word for one of its people ("creator"). */
+    word?: string;
     pipeline: string | null;
     onAdded: () => void;
     onPasteRows?: PasteRows;
@@ -659,6 +688,7 @@ export function LeadsTable({
     keepShown(next);
     setChosenColumns(next);
   };
+  const asks = rows.some((row) => !!row.permit);
   const columns: Column[] = [
     "name",
     ...(visible.has("phone") ? (["phone"] as const) : []),
@@ -666,8 +696,21 @@ export function LeadsTable({
     ...(pipelineNames ? (["pipeline"] as const) : []),
     ...(showOwner ? (["owner"] as const) : []),
     ...(
-      ["source", "next", "last", "age", "contact", "reason", "created"] as const
-    ).filter((column) => visible.has(column)),
+      [
+        "source",
+        "next",
+        "last",
+        "may_call",
+        "may_write",
+        "age",
+        "contact",
+        "reason",
+        "created",
+      ] as const
+    ).filter(
+      (column) =>
+        visible.has(column) && (asks || !PERMIT_COLUMNS.includes(column)),
+    ),
   ];
   const fit = phone
     ? null
@@ -839,6 +882,9 @@ export function LeadsTable({
     }
   };
 
+  const stageOf = (row: LeadRow) =>
+    sides ? sideStage(row, row.stage_label) : row.stage_label;
+  const stageSaid = (row: LeadRow) => stageInRow(row, stageOf(row), listKey);
   const cell = (row: LeadRow, column: Column) => {
     switch (column) {
       case "name":
@@ -938,9 +984,7 @@ export function LeadsTable({
       case "stage":
         return nextWithStage ? (
           <span className={styles.stageStack}>
-            <span className={styles.stage}>
-              {sides ? sideStage(row, row.stage_label) : row.stage_label}
-            </span>
+            <span className={styles.stage}>{stageSaid(row)}</span>
             {row.next_action_at ? (
               <small data-late={row.overdue ? "" : undefined}>
                 {when(row.next_action_at, now)}
@@ -950,23 +994,27 @@ export function LeadsTable({
             )}
           </span>
         ) : (
-          <span
-            className={styles.stage}
-            title={sides ? sideStage(row, row.stage_label) : row.stage_label}
-          >
+          <span className={styles.stage} title={stageSaid(row)}>
             {/* The stage's own mark, as on its card on a phone. */}
             {stageTone ? (
               <StageGlyph
-                kind={row.stage}
-                milestone={stageMilestone(row.stage_label)}
+                kind={noReplyYet(row) ? "follow_up" : row.stage}
+                milestone={
+                  noReplyYet(row) ? undefined : stageMilestone(row.stage_label)
+                }
                 color={stageTone(row)}
                 size={18}
                 className={styles.stageMark}
               />
             ) : null}
-            <span className={styles.stageWord}>
-              {sides ? sideStage(row, row.stage_label) : row.stage_label}
-            </span>
+            {stageAside(row, listKey) ? (
+              <span className={styles.stageTwo}>
+                <span className={styles.stageWord}>{stageOf(row)}</span>
+                <small>{stageAside(row, listKey)}</small>
+              </span>
+            ) : (
+              <span className={styles.stageWord}>{stageOf(row)}</span>
+            )}
           </span>
         );
       case "pipeline":
@@ -1062,6 +1110,16 @@ export function LeadsTable({
         return (
           row.outcome_reason_label ?? <span className={styles.quiet}>–</span>
         );
+      case "may_call":
+      case "may_write": {
+        const said =
+          column === "may_call" ? row.permit?.call : row.permit?.whatsapp;
+        return said && said !== "not_asked" ? (
+          STATE_WORDS[said]
+        ) : (
+          <span className={styles.quiet}>Not asked</span>
+        );
+      }
       case "created":
         // When it was originally generated ("14 Nov, 2:31 pm"); when Sales
         // X-Ray filed it is on hover (Bipin, 9 Dec 2026).
@@ -1129,7 +1187,9 @@ export function LeadsTable({
               {`${rowColumns.map((column) => LABELS[column]).join(", ")} fit in each row. The rest open from the row's arrow.`}
             </p>
           ) : null}
-          {OPTIONAL.map((column) => (
+          {OPTIONAL.filter(
+            (column) => asks || !PERMIT_COLUMNS.includes(column),
+          ).map((column) => (
             <label key={column}>
               <input
                 type="checkbox"
@@ -1172,6 +1232,7 @@ export function LeadsTable({
       {fit && quickAdd ? (
         <div className={styles.quickAbove}>
           <QuickAddBar
+            word={quickAdd.word}
             pipeline={quickAdd.pipeline}
             onAdded={quickAdd.onAdded}
             onPasteRows={quickAdd.onPasteRows}
@@ -1381,6 +1442,7 @@ export function LeadsTable({
         {quickAdd && !fit ? (
           <tfoot>
             <QuickAddRow
+              word={quickAdd.word}
               pipeline={quickAdd.pipeline}
               onAdded={quickAdd.onAdded}
               onPasteRows={quickAdd.onPasteRows}

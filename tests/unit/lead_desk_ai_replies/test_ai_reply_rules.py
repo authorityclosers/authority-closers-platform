@@ -97,6 +97,9 @@ def test_the_model_sees_only_the_business_the_lead_and_this_conversation() -> No
     assert "unknown" in prompt.build(HOMES, channel="whatsapp", lead_name="", turns=[])[1]
     coaching, _ = prompt.build(COACHING, channel="instagram", lead_name="", turns=[])
     assert "exactly as the business facts state them" in coaching and "Instagram" in coaching
+    # A price for many is for who takes many.
+    assert "Never put the lowest price forward for fewer pieces" in coaching
+    assert "lowest price" not in system
 
 
 def test_no_lead_ads_data_reaches_the_model() -> None:
@@ -155,6 +158,7 @@ def test_no_lead_ads_data_reaches_the_model() -> None:
         source="meta",
         phone="+919999000001",
         owner_person_id=None,
+        pipeline_key=None,
         payload={"field_data": [{"name": "budget", "values": ["Under 1 crore"]}]},
     )
     ready = asyncio.run(service.prepare(Db(), lead, "whatsapp", now=now))  # type: ignore[arg-type]

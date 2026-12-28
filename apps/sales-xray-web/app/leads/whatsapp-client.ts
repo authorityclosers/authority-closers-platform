@@ -209,6 +209,8 @@ export type WaConversation = {
   older?: boolean;
   /** They asked us to stop, and haven't said yes since. */
   stopped?: boolean;
+  /** Their stop stands until they write themselves. */
+  stopFinal?: boolean;
   stoppedAt?: string | null;
   /** The no that stands now, also one that a person may still answer. */
   noAt?: string | null;
@@ -284,6 +286,12 @@ export type SlaReport = {
  *  person decides whether it still should. */
 export class ChatCrossed extends LeadsError {}
 
+/** A price, day or promise in it differs from the founder's approved answer
+ *  (say/): nothing went, and the words say what is right. */
+export class MessageHeld extends LeadsError {}
+/** Only the owner's own send carries it. */
+export const asItIsPath = (asItIs?: boolean) => (asItIs ? "?asItIs=true" : "");
+
 export async function waAnswer<T>(
   path: string,
   init: RequestInit = {},
@@ -309,7 +317,9 @@ export async function waAnswer<T>(
     const words = detail ?? "That didn't work. Try again.";
     throw response.headers.get("x-chat-crossed") === "1"
       ? new ChatCrossed(words, response.status)
-      : new LeadsError(words, response.status);
+      : response.headers.get("x-message-held") === "1"
+        ? new MessageHeld(words, response.status)
+        : new LeadsError(words, response.status);
   }
   return {
     // 204: nothing to say.
@@ -355,16 +365,27 @@ export function sendWhatsApp(
      *  answers to tap; `text` goes in place of the thing's own words. */
     thing?: string;
     mark?: string;
+    /** The product it offers: how many, at what price for one. */
+    offer?: {
+      productId: string;
+      versionId?: string;
+      pieces: number;
+      each?: number;
+    };
     options?: { thing?: string; title: string; line?: string }[];
     opens?: string;
   },
   signal?: AbortSignal,
+  asItIs?: boolean,
 ): Promise<WaConversation> {
-  return waCall<WaConversation>(`/leads/${leadId}/whatsapp`, {
-    method: "POST",
-    body: JSON.stringify({ commandId: crypto.randomUUID(), ...body }),
-    signal,
-  });
+  return waCall<WaConversation>(
+    `/leads/${leadId}/whatsapp${asItIsPath(asItIs)}`,
+    {
+      method: "POST",
+      body: JSON.stringify({ commandId: crypto.randomUUID(), ...body }),
+      signal,
+    },
+  );
 }
 
 /** They wrote STOP and haven't said yes since. */
