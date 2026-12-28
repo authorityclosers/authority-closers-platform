@@ -9,6 +9,7 @@ import {
   BookOpen,
   Brain,
   ChevronRight,
+  MessagesSquare,
   Paperclip,
   SlidersHorizontal,
 } from "lucide-react";
@@ -26,6 +27,7 @@ import { Desk } from "./desk/desk";
 import { useTraining } from "./store";
 import { deskOf } from "./training-frame";
 import { askedBy } from "./asked-screen";
+import { BetterCard } from "./better";
 import { reasonOf } from "./training-flow";
 import styles from "./training.module.css";
 import { comesFromHub, HUB } from "./way";
@@ -86,7 +88,7 @@ const ROWS = [
 ] as const;
 
 export function TrainingHub() {
-  const { view, failed, denied, retry, set } = useTraining();
+  const { view, failed, denied, retry, set, read } = useTraining();
   const [taken, setTaken] = useState<string | null>(null);
 
   async function choose(mode: "auto" | "suggest") {
@@ -241,8 +243,36 @@ export function TrainingHub() {
             ) : null}
           </section>
         ) : null}
+        {view.canEdit && view.better?.cards.length ? (
+          <BetterCard
+            card={view.better.cards[0]}
+            count={view.better.count}
+            onDone={set}
+            onChanged={read}
+          />
+        ) : null}
         {view.canEdit ? (
           <ul className={styles.ways}>
+            {view.practice ? (
+              <li>
+                <Link
+                  data-sx-feature="ai_training_hub_practice"
+                  href={`${HUB}/practice`}
+                  onClick={comesFromHub}
+                >
+                  <MessagesSquare
+                    size={21}
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  />
+                  <strong>Training chat</strong>
+                  <span className={styles.score}>
+                    {`${view.practice.can} of ${view.practice.of}`}
+                  </span>
+                  <ChevronRight size={20} aria-hidden="true" />
+                </Link>
+              </li>
+            ) : null}
             {ROWS.map(({ word, href, Icon }) => (
               <li key={word}>
                 <Link

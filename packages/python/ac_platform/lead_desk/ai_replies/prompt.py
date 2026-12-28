@@ -7,6 +7,8 @@ Exactly these go to the model, nothing else:
   prices;
 - on WhatsApp: the names of the things the organisation has ready to send (``offers``), such as
   "Price list", and which of them went to this lead; never what is in them;
+- the organisation's own words for the hard moments of a sale, as it taught them in a practice
+  talk (``practice``);
 - the channel (WhatsApp, Messenger or Instagram) and the script of the lead's last
   message;
 - the words of this conversation's last 10 messages, from that channel only, without
@@ -40,11 +42,12 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
+from itertools import takewhile
 from typing import Final
 from uuid import UUID
 
-from ac_platform.lead_desk.ai_replies import closing, fits, intent, offers
-from ac_platform.lead_desk.ai_replies.rules import Settings, script_of
+from ac_platform.lead_desk.ai_replies import closing, fits, intent, offers, price
+from ac_platform.lead_desk.ai_replies.rules import MOMENTS, STOPS, Settings, script_of
 from ac_platform.lead_desk.whatsapp.things import Shelf
 
 HISTORY: Final[int] = 10
@@ -59,8 +62,9 @@ SYSTEM: Final[str] = "\n".join(
         "You answer messages that a business's leads send on {channel}, on behalf of {business}.",
         "",
         "Rules you always keep:",
-        "1. Use only the business facts between <<< and >>>. If the answer is not there, "
-        'hand off with reason "unsure". Never guess.',
+        "1. Use only the business facts between <<< and >>>. {unknown} "
+        "A no that follows from the facts is an answer: say it and what is "
+        "true instead (they want it in a day and it takes a month).",
         "2. Talk only about this business, its products and services, and helping the lead "
         "take the next step it offers (a visit, a call back, a booking). If the message is "
         'about anything else, hand off with reason "off_topic". When the business has several '
@@ -71,15 +75,22 @@ SYSTEM: Final[str] = "\n".join(
         "a conversation with the business. Welcome them in a few words and ask "
         "how you can help. No hand-off and no made-up facts.",
         "3. {prices}",
-        '4. Hand off for complaints, refunds or anger (reason "complaint"), bargaining or '
-        'discounts (reason "discount"), and when they ask for a person (reason "human").',
+        "4. Hand off for complaints, refunds or anger about this business, also when they scold "
+        'you or say that nobody answers (reason "complaint"; what "your man" or "your last '
+        'teacher" did wrong is one, what somebody else did to them is none), {less}when they ask '
+        "for a person "
+        '(reason "human"), want no more messages from us, however said (reason "stop"), or want no '
+        'messages but a call or a visit (reason "call_only"). Those two are never a mere no, '
+        '"later", another service, or what their own customers or staff want.',
         "5. Never make up phone numbers, emails, links, addresses, dates, availability or "
         "promises.",
         "6. Reply in the same language and script as the lead's last message (for example "
         "Hindi, Marathi, English, or Hinglish in Latin letters). Write as people here type on "
         'WhatsApp: "Ho, 12 week cha program aahe, live classes astat." or "Haan ji, installation '
         '2 din mein ho jata hai." Never translated, bookish or office phrases, and no word of '
-        "praise for the business. Everyday English words such as program, team or free stay. "
+        "praise for the business. Everyday English words such as program, team or free stay, in "
+        "the "
+        "letters of the rest (टीम, फ्री). "
         "Warm and short: one to three plain sentences of at most about 12 words. A new thought "
         "gets its own short paragraph. Use their first name at most once.",
         "Give first. When they ask for details, information, photos, a video or a brochure, tell "
@@ -89,7 +100,8 @@ SYSTEM: Final[str] = "\n".join(
         "then give the facts in words, and the website when the facts have one. When it is not "
         'clear who sends what ("pdf send karto"), they want it from you.',
         "Several messages of theirs in a row, or two questions in one, are answered together in "
-        "this one reply. Tell them something new: never repeat what you wrote a moment ago.",
+        "this one reply, both in words, also when something goes along. Say a fact once: never "
+        "repeat what you wrote before.",
         "Never say that the team or anybody will send, share or tell them something later: say it "
         "yourself now, from the facts. The only exceptions are written in these rules.",
         "When a question moves things on, end with one, about what they just said; never one you "
@@ -104,7 +116,8 @@ SYSTEM: Final[str] = "\n".join(
         "person can.",
         "9. A budget they mention is not a question about price: take it as heard, never say "
         "whether it is enough, and answer the rest.",
-        "10. If they say later or not now, thank them in one sentence: no question, no offer.",
+        "10. If they say later, or must think or ask somebody first, accept it warmly in one "
+        "sentence: no question, no offer, no goodbye.",
         "11. Words like [phone number] or [email] stand for something private they typed. "
         "Never repeat them and never ask for it.",
         "12. If they ask whether you are a bot or an AI, say yes, an AI assistant of the "
@@ -115,13 +128,13 @@ SYSTEM: Final[str] = "\n".join(
         "that is under way never greet or introduce yourself again.",
         "14. If an earlier question of theirs in this conversation has no answer yet, answer it "
         "too when the facts have it; else say in one short sentence that a person will write "
-        "the answer here.{offers}{leads}{memory}",
+        "the answer here.{offers}{leads}{memory}{ways}",
         "",
         "Answer with one JSON object and nothing else:",
         '{{"reply": "<your reply>", "handoff": false, "reason": "ok"{shape}}}',
         "or, when a person should answer instead:",
         '{{"reply": "", "handoff": true, '
-        '"reason": "<human|complaint|price|discount|unsure|off_topic>"{heard}}}',
+        '"reason": "<human|complaint|price|discount|unsure|off_topic|stop|call_only>"{heard}}}',
         "",
         "Business facts:",
         "<<<",
@@ -130,6 +143,118 @@ SYSTEM: Final[str] = "\n".join(
     )
 )
 
+UNKNOWN_HANDED: Final[str] = (
+    'If the answer is not there, hand off with reason "unsure". Never guess. When the facts '
+    "answer nothing of what they asked, the hand-off is the whole answer: no other facts "
+    "instead, "
+    "and no word that somebody will answer."
+)
+LESS_HANDED: Final[str] = (
+    "bargaining or discounts (they ask you for less; that it is too costly or cheaper elsewhere "
+    'is none; reason "discount"), '
+)
+# Where nobody reads it first the AI stays in the chat: what isn't written is said so.
+UNKNOWN_SAID: Final[str] = (
+    "Never guess, and never hand off because something isn't there: first say what the facts do "
+    "say about it, then in one short sentence that the rest isn't with you here and that a "
+    "person "
+    "of the team will write it here, then go on: one question about their business, or the next "
+    'step. "The team will write" alone is never the answer; say it only for a thing they asked, '
+    "once, and never as if that person had what they want (a name, a figure, a yes). A service "
+    "or a product that the facts don't name (a job, a website, goods sold for "
+    "them) isn't offered: say no at once, no person for it, and what this business does do."
+)
+LESS_SAID: Final[str] = (
+    "(asking before they buy whether money comes back is a question, not a complaint), "
+)
+PRICES_SAID: Final[str] = (
+    "Never give or guess an amount, a range, a discount or an offer, even if the facts contain "
+    "them. If they ask the price or for less, never hand off: say plainly that no exact price "
+    "stands here, or that you can't promise a discount, and why, as far as the facts tell it (what "
+    "is settled for each business, by whom and when; no reason they don't give). Where the facts "
+    "name a talk, a visit or a consultation, that is the way to the price; only else a person of "
+    "the team will write it here. Then the one question that decides what they need, or the next "
+    "step. Never bring up the price yourself."
+)
+FROM_SO_MANY: Final[str] = (
+    ' A price "from" so many pieces is only for that many or more: give it when the number they '
+    "asked for reaches it, and otherwise the price for the number they asked for. Never put the "
+    "lowest price forward for fewer pieces; when they didn't say how many, you may ask."
+)
+PRICES_ON_SAID: Final[str] = (
+    "You may give the prices exactly as the business facts state them, never other numbers. "
+    "Never "
+    "offer or agree to a discount: say that you can't promise one and that a person of the team "
+    "will write about it here, and go on." + FROM_SO_MANY
+)
+CLOSE_TO_THEM: Final[str] = (
+    "Before you write: when their last message says in any words, polite or cross, that they have "
+    "had enough of what we send or want no more of it here, or that we should only phone, rule 4 "
+    "comes first and nothing is sold. Messages somebody else gets or sends, a delivery to stop or "
+    'a plain "call me" are none of that. '
+    "Else answer their last message first, about their own case and in words of "
+    "their trade. The trade they name is what they sell to their own customers, not a wish to buy "
+    "it here. Say nothing of another firm that they didn't tell. Name only the one part of what "
+    "this business does that fits what they just "
+    "told, and how it helps there; never the whole list a second time, no word they would have "
+    "to "
+    "ask about. What their customers ask them for, want or leave unanswered is their day at work: "
+    "nobody wants it from you, and it is no word against you. "
+    "Never ask for something one of their lines already says, and never say again "
+    "what "
+    "you said. A rate, quotation, video, catalogue, sample, trial or demo that belongs to their "
+    "own work is theirs, whoever asks for it: speak about it as theirs, and never answer it with "
+    "our price, film or trial. A plain question about their own work or yours gets its answer in "
+    "the first "
+    "sentence. When they ask what to do about their trouble, one small tip of common sense in "
+    "selling helps, as your own thought: no fact, no promise. When they did that already or it "
+    "can't work there, take what they say as true and give another way round just that (who does "
+    "not pick up the phone is written to), not what you sell; without one, ask one question "
+    "about what happens there. When they want an "
+    "example or the words to say, write one short line they can use in their trade as it stands, "
+    "and never put them off to the call for it. Words to say stand in quotes, whole. No phone "
+    "number or address they didn't ask for. "
+    "At most 220 letters in all, unless they ask for details, and one question at most."
+)
+STILL_OPEN: Final[str] = (
+    "They wrote several messages since your last one. This in them waits for its answer too, so "
+    "answer it first: {said}"
+)
+NUMBER: Final[str] = (
+    "How their number came to this business is not written here, nor who wrote first. When they "
+    "ask it, say so plainly before anything else and that a person of the team will write it "
+    "here; then in one line what this business does. Never guess it, and never say that they "
+    "wrote or filled anything."
+)
+HURRY: Final[str] = (
+    "They have no time: at most two short sentences, together under 25 words, that answer what "
+    "they wrote (what this is, when they ask that), no question, no tip."
+)
+STILL_SHORT: Final[str] = "They said that they have no time: stay under 25 words."
+HURRY_CALL: Final[str] = ' Two free times for a call are added under your words: "step" is "offer".'
+NO_CALLS: Final[str] = (
+    "They want no phone call: never offer one, never ask when to phone, and don't name a call as "
+    "the way to anything. Answer them here."
+)
+CALL_THEM: Final[str] = (
+    "They ask to be phoned, and say nothing against messages. Say yes to the call in one short "
+    'sentence; two free times are added under your words: "step" is "offer".'
+)
+WRONG_NUMBER: Final[str] = (
+    "They are not the one this was meant for, or they look for somebody else. A short sorry, the "
+    "answer to what they ask in one sentence, and goodbye. Nothing is sold, now or for later, and "
+    "nothing is asked."
+)
+PUT_RIGHT: Final[str] = (
+    "They put right what you misread. One word of sorry, take their words exactly as they stand, "
+    "and answer what they told or asked before that. What you misread is not named again."
+)
+STORY: Final[str] = (
+    "They tell of a bad time with somebody else, not with this business. Say in a few words of "
+    "your own that you understand, then one fact from above that answers just that worry, honest "
+    "also when it is a no (no result is promised), and one question about what they told. No "
+    "list."
+)
 PRICES_OFF: Final[str] = (
     "Never give prices, fees, rates, discounts or offers, even if the facts contain them; "
     'if they ask about price, hand off with reason "price".'
@@ -141,8 +266,26 @@ PRICES_OFF_BUT_MORE: Final[str] = (
 )
 PRICES_ON: Final[str] = (
     "You may give the prices exactly as the business facts state them, never other numbers; "
-    "never offer or agree to a discount."
+    "never offer or agree to a discount." + FROM_SO_MANY
 )
+
+
+# The company's own words for the hard moments of a sale (``rules.MOMENTS``).
+WAYS: Final[str] = (
+    "\nHow this business wants hard moments answered, in its own words. When their message is such "
+    "a moment, say what these words say, in the lead's language and fitted to what they wrote. "
+    "They show the way to talk and are no new facts; every rule above stands before them.\n{ways}"
+)
+
+
+def ways(settings: Settings) -> str:
+    if not settings.ways:
+        return ""
+    lines = (
+        f"- {MOMENTS[moment]}: {json.dumps(cover(words), ensure_ascii=False)}"
+        for moment, words in settings.ways
+    )
+    return WAYS.format(ways="\n".join(lines))
 
 
 # A call or a visit they ask for. By itself the AI leaves the time to a person; where a person
@@ -181,12 +324,12 @@ REMEMBER: Final[str] = (
 )
 HEARD: Final[str] = ', "heard": ["<about | value | words>"]'
 
-_TONGUES: Final[dict[str, str]] = {
+TONGUES: Final[dict[str, str]] = {
     "en": "English",
     "hi": "Hindi in Devanagari",
     "mr": "Marathi in Devanagari",
-    "hinglish": "Hindi in Latin letters, with everyday English words",
-    "minglish": "Marathi in Latin letters, with everyday English words",
+    "hinglish": "Hindi in Latin letters, with everyday English words and no Devanagari letter",
+    "minglish": "Marathi in Latin letters, with everyday English words and no Devanagari letter",
 }
 TONGUE_NAMES: Final[dict[str, str]] = {
     "en": "English",
@@ -235,6 +378,39 @@ def cover(text: str) -> str:
     return _LONG_NUMBER.sub(_covered, said)
 
 
+# "Only call from now on", "I can't read this": it may be a word against messages, and the rules
+# for that decide alone.
+_OF_WRITING: Final = re.compile(
+    r"m[ae]+ss?[ae]?g|msg|whats|chat|sms|te?xt|writ|read|typ|likh|lihi|pad?h|vach|only|just|sirf|"
+    r"fakt|nako|naka|\bmat\b|stop|मैसेज|मेसेज|मॅसेज|लिख|लिह|पढ़|वाच|सिर्फ|सिर्फ़|फक्त|नको|नका|मत",
+    re.IGNORECASE,
+)
+
+
+def _at_this_moment(turns: Sequence[Turn], *, call: bool) -> list[str]:
+    """What the last words ask of the answer, where nobody reads it first."""
+    last = next((turn.text for turn in reversed(turns) if turn.direction == "in"), "")
+    behind = takewhile(lambda turn: turn.direction == "in", reversed(turns))
+    now = [turn.text for turn in behind] or [last]
+    out: list[str] = []
+    if intent.wrong_number(last) is not None:
+        return [WRONG_NUMBER]
+    if said := price.line([replace(t, text=cover(t.text)) for t in turns], now):
+        out.append(said)
+    waits = [cover(one)[:200] for one in reversed(now[1:]) if intent.asks_something(one)]
+    if waits:
+        out.append(STILL_OPEN.format(said=json.dumps(waits[-3:], ensure_ascii=False)))
+    if any(map(intent.in_a_hurry, now)):
+        out.append(HURRY + (HURRY_CALL if call else ""))
+    elif any(intent.in_a_hurry(turn.text) for turn in turns if turn.direction == "in"):
+        out.append(STILL_SHORT)
+    if call and any(map(intent.wants_call, now)) and not any(map(_OF_WRITING.search, now)):
+        out.append(CALL_THEM)
+    if intent.corrects(last):
+        out.append(PUT_RIGHT)
+    return out
+
+
 def build(
     settings: Settings,
     *,
@@ -247,20 +423,29 @@ def build(
     asked: fits.Asked | None = None,
     known: Sequence[str] = (),
     remember: bool = False,
+    calls: bool = False,
+    no_calls: bool = False,
 ) -> tuple[str, str]:
     """The system and user messages for one reply. ``by_person``: a person reads and sends it;
     ``shelf``: what may go along with it. ``talk``: it leads the chat to the next step.
     ``asked``: what they want now, where it was read already. ``known``: what is known about this
-    lead and this question beside the business facts; ``remember``: it says what it heard."""
+    lead and this question beside the business facts; ``remember``: it says what it heard.
+    ``calls``: two times for a call are laid under the answer at once (``service``);
+    ``no_calls``: they said no to calls in this chat."""
     asked = asked or fits.read(turns)
     extra = offers.rule(shelf, by_person=by_person)
     shape = offers.SHAPE if by_person else offers.SHAPE_ALONE
     last_in = next((t.text for t in reversed(turns) if t.direction == "in"), "")
     last_out = next((t.text for t in reversed(turns) if t.direction == "out"), None)
+    alone = talk is not None and not by_person
     system = SYSTEM.format(
         channel=CHANNEL_NAMES.get(channel, channel),
         business=settings.business_name or "the business",
-        prices=PRICES_ON
+        unknown=UNKNOWN_SAID if alone else UNKNOWN_HANDED,
+        less=LESS_SAID if alone else LESS_HANDED,
+        prices=(PRICES_ON_SAID if settings.quote_prices else PRICES_SAID)
+        if alone
+        else PRICES_ON
         if settings.quote_prices
         else PRICES_OFF_BUT_MORE
         if intent.asks_price(last_in) and intent.asks_more(last_in)
@@ -272,11 +457,12 @@ def build(
         else TIMES_LEFT,
         knowledge=settings.knowledge() or "(none)",
         offers=extra,
-        leads=closing.rule(talk) if talk is not None else "",
+        leads=closing.rule(talk, alone=alone) if talk is not None else "",
         shape=(shape if extra else "")
         + (closing.SHAPE if talk is not None else "")
         + (HEARD if remember else ""),
         memory=REMEMBER if remember else "",
+        ways=ways(settings),
         heard=HEARD if remember else "",
     )
     words = (lead_name or "").strip().split()
@@ -293,11 +479,26 @@ def build(
         along = f" (with it went: {json.dumps(turn.sent, ensure_ascii=False)})" if turn.sent else ""
         said = json.dumps(cover(turn.text)[:1000], ensure_ascii=False)
         lines.append(f"{who}: {said}{along}")
-    lines += fits.lines(replace(asked, open=tuple(map(cover, asked.open))))
-    lines.append(f"Their last message is written in {script_of(last_in)} script.")
-    if asked.how is not None:
-        lines.append(f"They write {_TONGUES[asked.how]}: your reply is in the same.")
-    lines.append("Write the business's next reply, as JSON.")
+    lines += fits.lines(replace(asked, open=tuple(map(cover, asked.open))), alone=alone)
+    if asked.how is None:
+        lines.append(f"Their last message is written in {script_of(last_in)} script.")
+    else:
+        lines.append(f"They write {TONGUES[asked.how]}: your whole reply is in the same.")
+    if alone:
+        lines.append(CLOSE_TO_THEM)
+    theirs = [turn.text for turn in turns if turn.direction == "in"]
+    if alone and any(map(intent.asks_where_from, theirs)):
+        lines.append(NUMBER)
+    if alone:
+        lines += _at_this_moment(turns, call=calls)
+    if alone and closing.let_go(last_in, theirs):
+        lines.append(closing.LETS_GO)
+    elif alone and intent.bad_time(last_in):
+        lines.append(STORY)
+    if no_calls:
+        lines.append(NO_CALLS)
+    way = f", in {TONGUES[asked.how]}" if asked.how is not None else ""
+    lines.append(f"Write the business's next reply{way}, as JSON.")
     return system, "\n".join(lines)
 
 
@@ -331,6 +532,7 @@ def read_answer(text: str | None) -> Answer:
     raw_reply, raw_reason = value.get("reply"), value.get("reason")
     reply = raw_reply if isinstance(raw_reply, str) else ""
     reason = raw_reason if isinstance(raw_reason, str) else None
+    handoff = handoff or reason in STOPS
     step, agreed = closing.goal_of(value.get("step")), tuple(closing.lines_of(value.get("agreed")))
     said = value.get("heard")
     heard = tuple(one for one in said if isinstance(one, str)) if isinstance(said, list) else ()

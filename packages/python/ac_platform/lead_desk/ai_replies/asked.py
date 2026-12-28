@@ -9,19 +9,22 @@ in customers and not in messages.
 
 from __future__ import annotations
 
+import asyncio
 import re
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from difflib import SequenceMatcher
 from typing import Any, Final
 from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from ac_platform.ask_dipak.founders_brain_match import fit
 from ac_platform.identity.models import Person
-from ac_platform.lead_desk.ai_replies import from_calls, intent, prompt, rules
+from ac_platform.lead_desk.ai_replies import closing, from_calls, intent, prompt, rules
 from ac_platform.lead_desk.models import (
     Lead,
     LeadAiReply,
@@ -117,7 +120,13 @@ def _private(text: str) -> bool:
 
 def question_of(text: str | None, name: str = "") -> str | None:
     """The one question of a message, fit to be read by somebody else; None: none."""
-    if not text or rules.opt_out(text) or rules.for_a_person(text) or intent.is_private(text):
+    if (
+        not text
+        or rules.opt_out(text)
+        or rules.may_stop(text)
+        or rules.for_a_person(text)
+        or intent.is_private(text)
+    ):
         return None
     # The full stop of "Mr." ends no sentence.
     covered = re.sub(r"(?<!\w)(mrs?|dr|smt)\.", r"\1", prompt.cover(text), flags=re.IGNORECASE)
@@ -309,11 +318,156 @@ async def teammate(db: AsyncSession, group: Group) -> tuple[str, str] | None:
     return None
 
 
+# ----- what a person wrote instead of the AI's draft ---------------------------------------
+
+
+# The person's words are the AI's own, a little changed: nothing to learn from.
+ALIKE: Final = 0.8
+FEW_WORDS: Final = 4
+
+
+@dataclass(frozen=True, slots=True)
+class Better:
+    """The AI had an answer ready and somebody of the team wrote his own."""
+
+    question: str
+    draft: str
+    words: str
+    person_id: UUID | None
+    at: datetime
+
+    @property
+    def id(self) -> str:
+        """Never the mark of an open question (``question_id``)."""
+        return f"b{question_id(self.question)}"
+
+
+def _plain(text: str) -> str:
+    return " ".join(re.findall(r"[^\W_]+", text.casefold()))
+
+
+def better_than(draft: str, body: str | None, name: str, prices: bool) -> str | None:
+    """The person's words, where they are another answer and one that holds for everybody: no
+    time of one customer, no promise, and an amount only where the AI may name prices."""
+    said = answer_of(body, name)
+    if said is None or len(said.split()) < FEW_WORDS or _private(said):
+        return None
+    if SequenceMatcher(None, _plain(draft), _plain(said)).ratio() >= ALIKE:
+        return None
+    if (intent.money(said) and not prices) or intent.promises(said) or intent.bargains(said):
+        return None
+    if rules.wants_time(said) or closing.overstates(said, "") is not None:
+        return None
+    return said
+
+
+def once_each(rows: Iterable[Better], closed: Collection[str]) -> list[Better]:
+    """One card for each question, with its newest answer. A yes or no counts for the question
+    in whatever words it was asked, so that none comes back in another wording."""
+    groups: list[tuple[Better, set[str]]] = []
+    for one in rows:
+        near = next(
+            (g for g in groups if one.id in g[1] or same(one.question, g[0].question)), None
+        )
+        if near is not None:
+            near[1].add(one.id)
+        elif len(groups) < MOST_GROUPS:
+            groups.append((one, {one.id}))
+    return [one for one, ids in groups if not ids & set(closed)]
+
+
+async def better(
+    db: AsyncSession, tenant_id: UUID, now: datetime, *, prices: bool, closed: set[str]
+) -> list[Better]:
+    """What the team wrote instead of the AI's draft, the newest first; none that was settled."""
+    found: list[Better] = []
+    for table, channel in (
+        (LeadWhatsAppMessage, LeadAiReply.channel == "whatsapp"),
+        (LeadSocialMessage, LeadAiReply.channel != "whatsapp"),
+    ):
+        theirs: Any = aliased(table)
+        ours: Any = aliased(table)
+        whatsapp = table is LeadWhatsAppMessage
+        first = (
+            select(ours.id)
+            .where(
+                ours.tenant_id == tenant_id,
+                ours.lead_id == LeadAiReply.lead_id,
+                ours.direction == "out",
+                # Written by hand: not the line that a person will write, nor a fixed text.
+                ours.auto.is_(None),
+                ours.kind == "text",
+                ours.status != "failed",
+                ours.erased_at.is_(None),
+                ours.created_at > theirs.created_at,
+                ours.created_at <= theirs.created_at + ANSWERED_IN,
+                *(
+                    [ours.media["deleted"].as_string().is_(None)]  # taken back
+                    if whatsapp
+                    else [ours.channel == LeadAiReply.channel]
+                ),
+            )
+            .order_by(ours.created_at)
+            .limit(1)
+            .correlate(LeadAiReply, theirs)
+            .scalar_subquery()
+        )
+        answer: Any = aliased(table)
+        query = (
+            select(
+                theirs.body,
+                Lead,
+                LeadAiReply.draft,
+                answer.body,
+                answer.sent_by_person_id,
+                answer.created_at,
+            )
+            .select_from(LeadAiReply)
+            .join(theirs, theirs.id == LeadAiReply.message_id)
+            .join(Lead, Lead.id == LeadAiReply.lead_id)
+            .join(answer, answer.id == first)
+            .where(
+                LeadAiReply.tenant_id == tenant_id,
+                theirs.tenant_id == tenant_id,
+                Lead.tenant_id == tenant_id,
+                channel,
+                LeadAiReply.mode.in_(("auto", "suggest")),
+                LeadAiReply.outcome.in_(("drafted", "handoff")),
+                LeadAiReply.draft.is_not(None),
+                LeadAiReply.erased_at.is_(None),
+                LeadAiReply.created_at >= now - LOOK_BACK,
+                theirs.direction == "in",
+                theirs.erased_at.is_(None),
+                theirs.body.is_not(None),
+            )
+            .order_by(answer.created_at.desc())
+            .limit(NEWEST)
+        )
+        if whatsapp:
+            query = query.where(theirs.media["deleted"].as_string().is_(None))
+        called: dict[UUID, bool] = {}
+        for body, lead, draft, said, person, at in (await db.execute(query)).tuples():
+            question = question_of(body, lead.name)
+            words = better_than(draft, said, lead.name, prices) if question is not None else None
+            if question is None or words is None:
+                continue
+            if lead.id not in called:
+                called[lead.id] = await from_calls.touched(db, lead)
+            if not called[lead.id]:
+                # Words from a phone call teach nothing to an AI that reads chats (``teammate``).
+                found.append(Better(question, draft, words, person, at))
+    found.sort(key=lambda one: one.at, reverse=True)
+    return await asyncio.to_thread(once_each, found, closed)
+
+
 __all__ = [
     "SHOWN",
+    "Better",
     "Group",
     "Heard",
     "answer_of",
+    "better",
+    "better_than",
     "grouped",
     "heard",
     "question_of",

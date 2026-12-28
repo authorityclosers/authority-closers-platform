@@ -24,10 +24,12 @@ first-response clock: they are automatic.
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from functools import partial
 from itertools import takewhile
 from typing import Any, Final, Protocol
 from uuid import UUID, uuid4
@@ -51,8 +53,13 @@ from ac_platform.lead_desk.ai_replies import (
     memory,
     memory_store,
     offers,
+    plain_time,
+    practice,
+    price,
     prompt,
     rules,
+    stops,
+    wants,
     when,
 )
 from ac_platform.lead_desk.models import (
@@ -70,6 +77,7 @@ from ac_platform.lead_desk.whatsapp import inbox as whatsapp_inbox
 log = logging.getLogger(__name__)
 
 AUTO_WITHIN: Final[timedelta] = timedelta(minutes=10)
+BUDGET_WITHIN: Final[timedelta] = timedelta(minutes=8)
 AUTO_BATCH: Final[int] = 20
 HANDOFF_LOOK_BACK: Final[timedelta] = timedelta(days=2)
 # Hand-overs only because time or budget ran out: news to nobody once a person has answered.
@@ -119,7 +127,11 @@ class Prepared:
     last_in_id: UUID | None = None
     last_in_text: str | None = None
     window_open: bool = False
+    # A model read a wish for no more messages in what the rules read as none, and then did not.
+    doubted: bool = False
     stopped: bool = False  # their last message is a tap on a button that says stop
+    # A person read a message that may be a stop, or they wrote again since: it is none.
+    eased: bool = False
     answered: bool = False  # something went to them after their last message
     auto: bool = False  # it would go by itself, with nobody reading it first
     # What the company has ready to send, where the channel takes it and the page shows it.
@@ -136,6 +148,8 @@ class Prepared:
     private: from_calls.Private = from_calls.NOTHING
     # The founder's own answers that go along with this question.
     said: tuple[founder_says.Said, ...] = ()
+    # What the program answers by itself about a time they named; the model answers the rest.
+    booked: Outcome | None = None
 
     @property
     def known(self) -> list[str]:
@@ -256,6 +270,9 @@ async def prepare(
         )
         if account_id is None and channel != "whatsapp":
             out.account_id = getattr(last_in, "account_id", None)
+    if rules.may_stop(_asked(out)):
+        # Such words left their mark when they came in: without it a person has answered them since.
+        out.eased = await gate.standing(db, lead, channel) not in ("stop", "firm", "rests")
     if settings.leads:
         choice = (
             (last_in.media or {}).get(cloud.CHOICE) if channel == "whatsapp" and last_in else None
@@ -281,6 +298,15 @@ async def remembered(
         sent=sent,
         writes=memory.writes(turns, fits.read(turns).how if turns else None),
     )
+
+
+async def in_short(db: AsyncSession, lead: Lead) -> str:
+    """What this lead is after, for the person who takes the chat over: only where the company
+    lets the AI remember it."""
+    _, config = await _read(db, lead.tenant_id)
+    if not knows.uses(config, "chats"):
+        return ""
+    return memory.in_short(await memory_store.load(db, lead))
 
 
 async def _founder(db: AsyncSession, ready: Prepared, config: Mapping[str, Any]) -> None:
@@ -386,17 +412,57 @@ class Outcome:
     offer: offers.Offer | None = None
     step: closing.Step | None = None  # what the program does with it (``closing``)
     heard: tuple[str, ...] = ()  # what the model says this chat told (``memory.hear``)
+    rests: bool = False  # one reading took it for a stop: what is automatic rests until they write
 
 
 def decide(ready: Prepared) -> Outcome | None:
     """What the rules settle without any model: a stop or a hand-off (None: ask it)."""
-    decided = rules.before(_asked(ready), ready.settings, window_open=ready.window_open)
+    asked = _asked(ready)
+    told = _tells_a_story(ready)
+    # Who asks for a draft reads it first; where the AI leads, the model reads it, twice, unless
+    # the words speak too plainly for that.
+    plain = rules.call_only(asked) or intent.plainly_against(asked)
+    read = ready.eased or not ready.auto or (_alone(ready) and not plain)
+    before = partial(rules.before, window_open=ready.window_open, read=read)
+    decided = before(asked, ready.settings, told=told)
+    if decided.reason == "human" and _named_time(ready) is not None:
+        # "Call me on Tuesday, 11", "have a person ring me at 11": with the time it is no wish for
+        # a person in this chat, unless they say that beside it.
+        beside = [
+            one
+            for one in closing.pieces(asked or "")
+            if not intent.wants_call(one) and not when.holds_a_time(one)
+        ]
+        if not any(map(intent.asks_person, beside)):
+            decided = before(asked, ready.settings, named=True)
+    elif (
+        decided.reason == "human"
+        and _may_offer(ready)
+        and intent.only_a_call(asked)
+        and not intent.call_at_once(asked)
+    ):
+        # "Ok, call me": they get the times, as after every other yes to a talk.
+        decided = before(asked, ready.settings, named=True)
     if decided.stop or ready.stopped:
-        return Outcome("opted_out", "opt_out")
+        return Outcome("opted_out", decided.reason if decided.stop else "opt_out")
+    if holding.asked_to_keep_writing(_last_ours(ready) or "") and _says_no(asked):
+        return Outcome("opted_out", "opt_out")  # we asked whether to go on, and they say no
     if ready.window_open and (wanted := ready.wanted) is not None:
         # They tapped it: what they want is clear, and nobody needs to be asked.
         return Outcome("drafted", draft=offers.words(wanted), offer=offers.Offer(wanted.id))
-    if not decided.go:
+    if (
+        decided.reason in (None, "payment", "price")
+        and not _doubt(ready)
+        and (way := _way_to_pay(ready)) is not None
+    ):
+        return way
+    if decided.reason in brain.DOUBTS:
+        return Outcome("handoff", decided.reason)
+    if _doubt(ready) and (decided.go or decided.reason in (*_GOES_ON, "not_interested")):
+        return None  # first of all somebody reads whether it is a stop
+    if decided.go and _alone(ready) and (bye := _not_them(ready)) is not None:
+        return bye
+    if not decided.go and not (_alone(ready) and decided.reason in _GOES_ON):
         return Outcome("handoff", decided.reason)
     if ready.talk is not None and (led := _led(ready, ready.talk)) is not None:
         return led
@@ -405,6 +471,104 @@ def decide(ready: Prepared) -> Outcome | None:
     if ready.auto and _repeated(ready):
         return Outcome("handoff", "repeated")
     return None
+
+
+# What the AI answers itself where it leads and nobody reads it first: honestly that it isn't
+# written here or can't be promised, a person is called for that part, and the chat goes on.
+_GOES_ON: Final = frozenset(("price", "discount", "contract", "guarantee"))
+# A model that hands these over is asked once more to answer; then the program's words go.
+_ITS_OWN: Final = frozenset(("unsure", "price", "discount"))
+
+
+_A_NO: Final = re.compile(
+    r"(?:no|nope|na|nahi|nahin|nhi|nai|nako|naka|mat|nahi chahiye|nako aahe|nahi mat|not needed|"
+    r"no need|don't|dont|नहीं|नही|नाही|नको|नका|मत|ना|नहीं चाहिए|नको आहे)"
+)
+_BESIDE_IT: Final = re.compile(
+    r"(?<!\S)(?:ji|sir|madam|bhai|bhau|please|plz|thanks|thank you|जी|धन्यवाद)(?!\S)"
+)
+
+
+def _says_no(said: str | None) -> bool:
+    """No to "shall we keep writing to you here?", in one or two words or as a no to all of it."""
+    words = " ".join(_BESIDE_IT.sub(" ", " ".join(intent.clauses(said or ""))).split())
+    return _A_NO.fullmatch(words) is not None or intent.not_interested(said)
+
+
+def _alone(ready: Prepared) -> bool:
+    return ready.auto and ready.talk is not None
+
+
+def _doubt(ready: Prepared) -> bool:
+    """Our word lists hear a wish for no more messages in it, and it is no plain command. Where the
+    AI leads the model reads that; everywhere else a person does."""
+    return _alone(ready) and not ready.eased and rules.may_stop(_asked(ready))
+
+
+def _not_them(ready: Prepared) -> Outcome | None:
+    """A wrong number, and they ask nothing: sorry and goodbye in the program's own words. Said
+    once; what comes behind it needs no answer."""
+    said = ready.last_in_text or ""
+    whose = intent.wrong_number(said)
+    if whose is None or closing.asks(said) or intent.asks_something(said):
+        return None
+    how = fits.read(ready.turns, said).tongue
+    words = holding.wrong_number(how, whose)
+    if any(turn.direction == "out" and words in turn.text for turn in ready.turns):
+        return Outcome("handoff", brain.THANKS)
+    return Outcome("drafted", draft=words)
+
+
+def calls_now(ready: Prepared) -> bool:
+    """They have no time, want a call or ask for the price again: the two times stand under this
+    very answer. Not where they asked for no call, or left two offers alone."""
+    talk = ready.talk
+    if talk is None or not _may_offer(ready) or ready.booked is not None:
+        return False
+    if len(talk.offered) >= MOST_OFFERS or closing.is_offer(_last_ours(ready)):
+        return False
+    if no_calls(ready) or _let_go(ready) or later(_theirs(ready)) or _busy(ready):
+        return False
+    now = _theirs(ready)
+    if any(map(intent.call_at_once, now)) or intent.wrong_number(ready.last_in_text) is not None:
+        return False
+    return (
+        any(map(intent.in_a_hurry, now))
+        or intent.only_a_call(ready.last_in_text)
+        or any(map(intent.wants_call, now))
+        or (_of_a_call(ready) and any(map(closing.lets_talk, now)))
+        or (any(map(price.asks, now)) and price.times(ready.turns) > 0)
+    )
+
+
+def _busy(ready: Prepared) -> bool:
+    """They can't talk now: what they asked is answered, and no time for a call stands under it."""
+    return intent.busy_now(ready.last_in_text)
+
+
+def no_calls(ready: Prepared) -> bool:
+    """They said no to calls in this chat, and have not asked for one since."""
+    for turn in reversed(ready.turns):
+        if turn.direction == "in" and closing.no_call(turn.text):
+            return True
+        if turn.direction == "in" and (
+            intent.wants_call(turn.text) or closing.lets_talk(turn.text)
+        ):
+            return False
+    return False
+
+
+def _may_offer(ready: Prepared) -> bool:
+    """The AI leads, somebody can take a call, and none is set."""
+    talk = ready.talk
+    return _alone(ready) and talk is not None and bool(talk.host) and talk.planned is None
+
+
+def _tells_a_story(ready: Prepared) -> bool:
+    """They told of a bad time with somebody else right before, and we asked about it: what they
+    write now is still that story. Only where the AI leads."""
+    theirs = [turn.text for turn in ready.turns if turn.direction == "in"]
+    return _alone(ready) and any(map(intent.tells_of_another, theirs[-4:-1]))
 
 
 def _last_ours(ready: Prepared) -> str | None:
@@ -416,24 +580,202 @@ def _last_ours(ready: Prepared) -> str | None:
     return before[-1].text if before else None
 
 
+def _way_to_pay(ready: Prepared) -> Outcome | None:
+    """They want to pay: a buyer. The company's own words for it go to them as they stand, and a
+    person is called; with none on its shelf, or with an amount in them that may not be said, the
+    person alone. Nothing here is made up."""
+    said = _asked(ready)
+    if ready.talk is None or not ready.auto or not closing.wants_to_pay(said):
+        return None
+    thing = ready.shelf.get("pay") if ready.shelf is not None else None
+    way = "\n\n".join(part for part in (thing.words, thing.fixed) if part) if thing else ""
+    told = any(turn.direction == "out" and way and way in turn.text for turn in ready.turns)
+    if thing is None or not thing.ready or told or not _may_say_amounts(way, ready.settings):
+        if _named_time(ready) is not None:
+            return None  # "Call me at 4, how do I pay?": the call they name is where it is told
+        return Outcome("handoff", brain.CLOSE)
+    return Outcome("drafted", draft=closing.pay_words(way, voice(ready)))
+
+
+# "Token 5000": an amount without its "Rs".
+_SUM: Final = re.compile(r"(?<![\w@.-])(?:\d{1,3}(?:,\d{2,3})+|\d{3,6})(?![\w@-])")
+
+
+def _may_say_amounts(words: str, settings: rules.Settings) -> bool:
+    if not intent.money(words) and not _SUM.search(words):
+        return True
+    figures = re.sub(r"\d{7,}", " ", words)  # the number of an account is no amount
+    return settings.quote_prices and not intent.unknown_amounts(figures, settings.knowledge())
+
+
 def _led(ready: Prepared, talk: closing.Talk) -> Outcome | None:
     """What the program settles by itself where the AI leads: what only a person may promise,
-    the yes to a read-back, and the time they picked."""
+    the yes to a read-back, and the time they picked or named."""
     said = ready.last_in_text
-    if (why := closing.for_a_person(said)) is not None:
+    why = closing.for_a_person(said)
+    if why is not None and not (ready.auto and why in _GOES_ON):
         return Outcome("handoff", why)
     ours = _last_ours(ready)
     if closing.is_read_back(ours):
         if closing.says_yes(said):
             return Outcome("handoff", brain.CLOSE)
-        return None if intent.asks_something(said) else Outcome("handoff", "unsure")
+        if not ready.auto or _named_time(ready) is None:
+            return None if intent.asks_something(said) else Outcome("handoff", "unsure")
     if not ready.auto:
         return None  # a person reads it, and books with the button of the chat
+    named = _named_time(ready)
+    if talk.planned is not None and talk.planned[1] in (
+        named[1] if named is not None else None,
+        None if intent.asks_something(said) else when.clear(said, talk.now),
+    ):
+        if closing.wants_beside(said):
+            return None  # "Eleven is fine. Please check if my brother can join": it is answered
+        if not _plainly(ready):
+            return Outcome("handoff", "time")  # "Friday 11 is difficult now"
+        return _stands(ready, talk.planned)
     if talk.planned is not None and (
         rules.wants_time(said) or any(map(closing.changes_plan, _unanswered(ready) or [said or ""]))
     ):
         return Outcome("handoff", "time")  # another time than the one that stands
-    return _picked(ready, talk, ours)
+    own = _own_time(ready, talk)
+    return None if own is not None and _asks_beside(ready, talk) else own
+
+
+def _own_time(ready: Prepared, talk: closing.Talk) -> Outcome | None:
+    """The answer to the time they picked from our offer, or named by themselves."""
+    picked = _picked(ready, talk, _last_ours(ready))
+    if picked is not None or (named := _time_said(ready)) is None:
+        return picked
+    what, at = named
+    if not _plainly(ready):
+        return Outcome("handoff", "time")  # one doubt beside it, and a person sets it
+    if talk.planned is not None and talk.planned[1] == at:
+        return None  # that one stands already
+    if closing.for_somebody_else("\n".join(_theirs(ready))):
+        return Outcome("handoff", "time")  # who is rung, and where, a person asks
+    return _at_their_time(talk, what, at, voice(ready))
+
+
+def _asks_beside(ready: Prepared, talk: closing.Talk) -> bool:
+    return closing.asks_beside(_theirs(ready), talk.now)
+
+
+def _theirs(ready: Prepared) -> list[str]:
+    return _unanswered(ready) or [ready.last_in_text or ""]
+
+
+def _plainly(ready: Prepared, *, offered: bool = False) -> bool:
+    """All they wrote since our last message is plain, so that the time in it may be written down
+    with nobody reading it first; so is the message before that when the day stands there."""
+    talk, said = ready.talk, _theirs(ready)
+    if talk is not None and not offered and not when.names_day("\n".join(said), talk.now):
+        said += [text for text in _earlier(ready) if when.names_day(text, talk.now)]
+    return plain_time.settles(said, offered=offered)
+
+
+def _earlier(ready: Prepared) -> list[str]:
+    """Their last message before our last one."""
+    theirs = [turn.text for turn in ready.turns if turn.direction == "in"]
+    return theirs[: len(theirs) - len(_theirs(ready))][-1:]
+
+
+def still_plain(ready: Prepared) -> bool:
+    """Right before the words go: they tapped a time, or say one as plainly as before."""
+    talk = ready.talk
+    if talk is None:
+        return False
+    if talk.tapped is not None:
+        return True
+    ours = _last_ours(ready)
+    if closing.is_offer(ours) and talk.offered and _plainly(ready, offered=True):
+        pick = closing.pick(ready.last_in_text, talk.offered[0].times, talk.now)
+        if pick is not None and (pick.at is not None or pick.sure):
+            return True
+    return _named_time(ready) is not None
+
+
+def _named_time(ready: Prepared) -> tuple[closing.What, datetime] | None:
+    """The time they name, when nothing they wrote leaves it open."""
+    found = _time_said(ready)
+    return found if found is not None and _plainly(ready) else None
+
+
+def _time_said(ready: Prepared) -> tuple[closing.What, datetime] | None:
+    """A call or a visit they ask for with a clear day and hour, in their last words or in the
+    ones right before them ("Call me" "tomorrow 11"). A vague wish names none."""
+    talk = ready.talk
+    if talk is None or not ready.auto:
+        return None
+    last, whole = ready.last_in_text or "", "\n".join(reversed(_theirs(ready)))
+    # "I said next week, Tuesday at 4", after we offered other times: that one is meant.
+    answers = closing.names_a_call(f"{whole}\ncall") and (
+        bool(talk.offered) or closing.asks_when_to_call(_last_ours(ready))
+    )
+    if closing.puts_off(whole) or closing.asks_about_time(whole, talk.now):
+        return None
+    if later(_theirs(ready)) and not answers:
+        return None
+    at = _moment(ready, last, whole, talk.now)
+    if at is None:
+        return None
+    what = closing.step_named(whole, talk.what, _last_ours(ready))
+    if what is None and answers:
+        what = "call"  # "Is Wednesday at two fixed?"
+    if what is None and talk.what == "call" and _of_a_call(ready):
+        # "Let us talk about it on a call." "Tomorrow at 11, all right?"
+        what = "call" if any(closing.suits(text, talk.now) for text in _theirs(ready)) else None
+    return (what, at) if what is not None else None
+
+
+def _of_a_call(ready: Prepared) -> bool:
+    """A call with us was spoken of right before: by them in their last messages, or by us in
+    the words they answer."""
+    theirs = [turn.text for turn in ready.turns if turn.direction == "in"]
+    return closing.speaks_of_a_call(_last_ours(ready)) or any(
+        map(closing.speaks_of_a_call, theirs[-4:])
+    )
+
+
+def _moment(ready: Prepared, last: str, whole: str, now: datetime) -> datetime | None:
+    """The day may stand in the message before the one with the hour: "Monday 4 January", then
+    "12, please". An hour alone never moves to another day than the one they spoke of."""
+    if when.names_day(last, now):
+        found = when.clear(last, now)
+        return found or (None if closing.takes_back(last) else when.clear(whole, now))
+    if when.names_day(whole, now):
+        return None if closing.takes_back(last) else when.clear(whole, now)
+    earlier = _earlier(ready)
+    if earlier and when.names_day(earlier[0], now) and when.timed(last, now):
+        return when.clear(f"{earlier[0]}\n{last}", now)
+    found = when.clear(last, now)
+    return found or (None if closing.takes_back(last) else when.clear(whole, now))
+
+
+def _at_their_time(
+    talk: closing.Talk, what: closing.What, at: datetime, said: str | None
+) -> Outcome:
+    """The time they named: booked while it is free, else the two nearest are offered."""
+    if talk.planned is not None or not talk.host:
+        return Outcome("handoff", "time")
+    if not talk.now + closing.STILL <= at <= talk.now + timedelta(days=closing.DAYS):
+        return Outcome("handoff", "time")
+    if talk.free(at, what):
+        step = closing.Step("book", what, (at,))
+        return Outcome("drafted", draft=closing.set_words(what, at, said), step=step)
+    times = talk.near(at, what)
+    if len(times) < 2:
+        return Outcome("handoff", "time")
+    words = closing.not_then_words(what, times, said)
+    return Outcome("drafted", draft=words, step=closing.Step("offer", what, times))
+
+
+def _stands(ready: Prepared, planned: tuple[closing.What, datetime]) -> Outcome:
+    """They name the time that stands already: it is said once more, and only once."""
+    words = closing.set_words(*planned, voice(ready))
+    ours = _last_ours(ready) or ""
+    if closing.names(ours, planned[1]):
+        return Outcome("handoff", brain.THANKS)
+    return Outcome("drafted", draft=words)
 
 
 def agreed(ready: Prepared) -> list[str]:
@@ -442,7 +784,11 @@ def agreed(ready: Prepared) -> list[str]:
 
 
 def voice(ready: Prepared) -> str | None:
-    """What to read their tongue from: our own offer when they answer it, else their words."""
+    """What to read their tongue from: all their words, else our own offer when they answer it."""
+    theirs = [turn.text for turn in reversed(ready.turns) if turn.direction == "in"]
+    told = holding.chat_tongue([ready.last_in_text, *theirs])
+    if told is not None:
+        return holding.SAMPLE[told]
     return closing.voice(_last_ours(ready)) or ready.last_in_text
 
 
@@ -457,16 +803,20 @@ def _picked(ready: Prepared, talk: closing.Talk, ours: str | None) -> Outcome | 
         pick = closing.pick(said, found.times, talk.now)
     else:
         return None
-    if pick is None:
+    if pick is None or (pick == closing.Pick() and closing.no_time_in(said, talk.now)):
         return None
     if found is None or talk.planned is not None or not talk.host:
         return Outcome("handoff", "time")
+    if talk.tapped is None and not _plainly(ready, offered=True):
+        return Outcome("handoff", "time")  # "Not sure yet" stands right before "Friday 11"
     said = voice(ready)
     if pick.at is not None:
         if pick.at >= talk.now + closing.STILL and talk.free(pick.at, found.what):
             step = closing.Step("book", found.what, (pick.at,))
             return Outcome("drafted", draft=closing.set_words(found.what, pick.at, said), step=step)
         return _offer_again(talk, found.what, None, said)
+    if pick.other is not None and pick.sure:
+        return _at_their_time(talk, found.what, pick.other, said)
     if pick.other is not None:
         return _offer_again(talk, found.what, pick.other, said)
     return Outcome("handoff", "time")
@@ -528,11 +878,49 @@ def _repeated(ready: Prepared) -> bool:
     return len(said) >= 3 and len(set(said[-3:])) == 1
 
 
+NOT_US: Final = (
+    "hands off as a complaint what somebody else did to them before; nothing of it is about this "
+    "business, so answer it: a few words that you are sorry, never against the others, and one "
+    "fact of this business that they can check"
+)
+LETTERS: Final = "isn't in {tongue}, as they write"
+HALF: Final = "sends something and leaves their other question open"
+# Their question about the thing itself: the thing answers it.
+_FOR_A_THING: Final = re.compile(
+    r"(?<!\S)(?:brochure|catalog\S*|pdf|photos?|pics?|pictures?|images?|videos?|files?|link|"
+    r"address|"
+    r"location|map|price ?list|rate ?card|website|details?|info\w*|mahiti|jankari|pata|patta|"
+    r"फोटो\S*|व्हिडिओ|वीडियो|ब्रोशर|पत्ता|पता|लिंक|माहिती|जानकारी)(?!\S)"
+)
+
+
+def _half_open(ready: Prepared, reply: str) -> bool:
+    """They asked two things, one of them to be sent, and the words answer nothing: the other
+    half comes first, then the file, the address or the link."""
+    asks = [
+        part
+        for text in _theirs(ready)
+        for part in closing.pieces(text)
+        if "?" in part or intent.asks_something(part) or wants.kinds(part)
+    ]
+    rest = [part for part in asks if not _FOR_A_THING.search(when.flat(part))]
+    if not rest or len(rest) == len(asks):
+        return False
+    said = [
+        one
+        for one in intent.sentences(reply)
+        if "?" not in one and not _FOR_A_THING.search(when.flat(one))
+    ]
+    return len(re.findall(r"[^\W_]+", " ".join(said))) < 3
+
+
 async def think(model: Model, ready: Prepared) -> Outcome:
     """The rules, then (only if they allow) the model, then the rules on its draft. What the
     model heard in the chat comes along also where a person answers."""
     heard: list[tuple[str, ...]] = [()]
     result = await _thought(model, ready, heard)
+    if _alone(ready):
+        result = _in_short(ready, _shall_we_go_on(ready, result))
     return replace(result, heard=heard[0]) if heard[0] else result
 
 
@@ -540,6 +928,47 @@ async def _thought(model: Model, ready: Prepared, heard: list[tuple[str, ...]]) 
     settled = decide(ready)
     if settled is not None:
         return settled
+    if ready.auto and ready.talk is not None:
+        # A time and a question in one: the question goes to the model, the time does not.
+        ready.booked = _own_time(ready, ready.talk)
+    if _price_again(ready) and _after_a_call(ready) is None and not _asks_more_too(ready):
+        return Outcome("handoff", "price")
+    result = await _asked_model(model, ready, heard)
+    if result.outcome == "drafted" and _doubt(ready) and intent.not_interested(_asked(ready)):
+        # No stop then, but a plain no all the same: it gets no answer.
+        return Outcome("handoff", "not_interested", completion=result.completion)
+    return result if ready.booked is None else _with_the_time(ready, ready.booked, result)
+
+
+# Such a chat is a person's, whatever time they named in it.
+_FIRST_A_PERSON: Final[frozenset[str | None]] = frozenset({"complaint", "human"})
+
+
+def _with_the_time(ready: Prepared, own: Outcome, result: Outcome) -> Outcome:
+    """The answer to the rest, and under it what the program says about the time. Without such an
+    answer the time stands all the same, and the rest is left for then."""
+    if result.outcome == "opted_out" or result.reason in brain.DOUBTS:
+        return result  # they want no more messages: no time of ours stands against that
+    if result.outcome == "handoff" and result.reason in _FIRST_A_PERSON:
+        return result
+    words = ""
+    # Nothing is sent along with a booking, so what they want sent is left for then too.
+    left = any(wants.kinds(text) - {"details", "hours"} for text in _theirs(ready))
+    if result.outcome == "drafted" and result.draft and result.draft != OPEN:
+        # What a person should do later is done at that time.
+        parts = intent.sentences(result.draft)
+        kept = [part for part in parts if not intent.promises(part)]
+        words, left = closing.no_question("".join(kept)), left or len(kept) < len(parts)
+        words = closing.for_a_set_time(words)
+    draft = closing.under(words, own.draft or "")
+    if own.outcome != "drafted":  # a person sets the time: nothing is "for then" yet
+        return replace(own, draft=draft or None, completion=result.completion, notes=result.notes)
+    if left or not words:
+        draft = f"{draft} {closing.the_rest(voice(ready))}"
+    return replace(own, draft=draft, completion=result.completion, notes=result.notes)
+
+
+async def _asked_model(model: Model, ready: Prepared, heard: list[tuple[str, ...]]) -> Outcome:
     welcome = rules.greeting_reply(
         ready.last_in_text or "", names=(ready.lead_name, ready.settings.business_name)
     )
@@ -560,14 +989,80 @@ async def _thought(model: Model, ready: Prepared, heard: list[tuple[str, ...]]) 
         asked=asked,
         known=ready.known,
         remember=ready.card is not None,
+        calls=calls_now(ready),
+        no_calls=no_calls(ready),
     )
+    soft_no = _alone(ready) and _let_go(ready)
     steps: list[closing.Step | None] = [None]
     links = [one.url for one in shelf.offered if one.url] if shelf is not None else []
 
+    twice, again, said_so = [False], [False], [False]
+    once_read = ["opt_out"]
+    doubt, looked, longer = _doubt(ready), [False], [False]
+    waits = _price_again(ready)  # the program says about the price what is left to say
+
     def check(said: str) -> rules.After:
         answer = prompt.read_answer(said)
+        theirs = intent.clauses(ready.last_in_text or "")
+        if answer.reason in rules.STOPS:
+            if stops.goes_on(theirs) or (
+                answer.reason == "call_only" and not stops.against(theirs)
+            ):
+                if _alone(ready) and not twice[0]:
+                    twice[0] = True
+                    return rules.After(False, reason="blocked_reply", notes=[NO_STOP])
+                answer = replace(answer, handoff=True, reason="unsure")  # a person reads it
+            elif _alone(ready) and not ready.doubted and not doubt:
+                # Our word lists hear no stop in it, so it is read twice. Where the readings
+                # differ they are asked once (``_shall_we_go_on``).
+                ready.doubted, once_read[0] = True, rules.STOPS[answer.reason or "stop"]
+                return rules.After(False, reason="blocked_reply", notes=[READ_AGAIN])
+        elif waits and answer.handoff and answer.reason in _ITS_OWN:
+            answer = replace(answer, handoff=False, reply=OPEN)  # that part is the program's
+        if doubt and not answer.handoff and not looked[0]:
+            # The word lists hear a stop, this reading none. It is read once more.
+            looked[0] = True
+            return rules.After(False, reason="blocked_reply", notes=[OUR_LIST])
+        if ready.auto and not answer.handoff and stops.promised(intent.clauses(answer.reply)):
+            # Our own words are never their stop. Whether they want none, the model says with its
+            # reason; without it nothing is promised that nobody keeps.
+            if _alone(ready) and not said_so[0]:
+                said_so[0] = True
+                return rules.After(False, reason="blocked_reply", notes=[SAID_SO])
+            parts = intent.sentences(answer.reply)
+            left = "".join(one for one in parts if not stops.promised(intent.clauses(one))).strip()
+            answer = (
+                replace(answer, reply=left)
+                if left
+                else replace(answer, handoff=True, reason="unsure")
+            )
         steps[0], heard[0] = None, answer.heard if ready.card is not None else ()
+        if ready.auto and not _alone(ready) and answer.reason == "unsure" and not answer.handoff:
+            # "A person will write the answer here" is only true where a person is told. Where the
+            # AI leads the runner tells one, and the chat goes on.
+            answer = replace(answer, handoff=True)
+        if (
+            answer.handoff
+            and answer.reason == "complaint"
+            and not twice[0]
+            and intent.of_before_us(ready.last_in_text or "")
+        ):
+            twice[0] = True
+            return rules.After(False, reason="blocked_reply", notes=[NOT_US])
         offer = offers.Offer()
+        if answer.handoff and _alone(ready) and (why := _stays(ready, answer.reason)):
+            return rules.After(False, reason="blocked_reply", notes=[why])
+        if soft_no and not answer.handoff:
+            answer = replace(answer, reply=_lets_go(answer.reply, asked), send=None, step="none")
+        if waits and not answer.handoff:
+            left = price.without(answer.reply, but=ready.last_in_text or "")
+            answer = replace(answer, reply=left or OPEN)
+        if _alone(ready) and not answer.handoff and (ours := _ours_for_theirs(ready, answer.reply)):
+            left = "".join(one for one in intent.sentences(answer.reply) if one not in ours).strip()
+            if not again[0] or len(re.findall(r"[^\W_]+", left)) < 4:
+                again[0] = True
+                return rules.After(False, reason="blocked_reply", notes=[THEIR_OWN])
+            answer = replace(answer, reply=left)
         if not answer.handoff:
             chosen = offers.chosen(answer.send, answer.buttons, shelf)
             if chosen is None and ready.auto:
@@ -578,6 +1073,8 @@ async def _thought(model: Model, ready: Prepared, heard: list[tuple[str, ...]]) 
                     False, reason="blocked_reply", notes=["promises something that isn't ready"]
                 )
             offer = _goes_along(ready, asked, shelf, chosen, answer)
+            if ready.auto and offer.thing and _half_open(ready, answer.reply):
+                return rules.After(False, reason="blocked_reply", notes=[HALF])
             fitted = fits.fit(
                 answer.reply,
                 asked,
@@ -587,15 +1084,60 @@ async def _thought(model: Model, ready: Prepared, heard: list[tuple[str, ...]]) 
             )
             if fitted.notes:
                 return rules.After(False, reason="blocked_reply", notes=list(fitted.notes))
-            answer = replace(answer, reply=fitted.words)
+            answer = replace(answer, reply=holding.one_script(fitted.words, asked.how))
+            # Where a person reads it first (also each answer with an amount), that person sees it.
+            known = f"{ready.settings.knowledge()} {ready.lead_name}"
+            if (
+                ready.auto
+                and not intent.money(fitted.words)
+                and not (
+                    holding.in_their_letters(fitted.words, asked.how, known)
+                    and holding.in_their_tongue(fitted.words, asked.how)
+                )
+            ):
+                return rules.After(
+                    False,
+                    reason="blocked_reply",
+                    notes=[LETTERS.format(tongue=prompt.TONGUES[asked.how or "en"])],
+                )
+            if _alone(ready) and _where_from(ready) and intent.says_where_from(fitted.words):
+                return rules.After(False, reason="blocked_reply", notes=[NOT_KNOWN])
+            if _alone(ready) and price.speaks_of_facts(fitted.words):
+                return rules.After(False, reason="blocked_reply", notes=[price.FACTS])
+            if _alone(ready) and price.said_again(fitted.words, ready.turns):
+                left = price.without_again(fitted.words, ready.turns)
+                if not again[0] or len(re.findall(r"[^\W_]+", left)) < 4:
+                    again[0] = True
+                    return rules.After(False, reason="blocked_reply", notes=[price.SAME])
+                answer = replace(answer, reply=left)  # the second draft, without that sentence
+            if _alone(ready) and _only_a_promise(fitted.words):
+                return rules.After(False, reason="blocked_reply", notes=[ONLY_LATER])
+        if (
+            _alone(ready)
+            and not answer.handoff
+            and not longer[0]
+            and _one_long(ready, answer.reply)
+        ):
+            longer[0] = True
+            return rules.After(False, reason="blocked_reply", notes=[TOO_LONG])
+        if not answer.handoff and no_calls(ready):
+            parts = intent.sentences(answer.reply)
+            kept = "".join(one for one in parts if not closing.offers_a_call(one)).strip()
+            if not kept:
+                return rules.After(False, reason="blocked_reply", notes=[HERE_ONLY])
+            answer = replace(answer, reply=kept)
         words = answer.reply
         if ready.talk is not None and not answer.handoff:
             words = _led_words(ready, ready.talk, answer, asked)
-        elif later(_unanswered(ready) or [ready.last_in_text or ""]):
+            if ready.auto:
+                words = closing.once(
+                    words, [turn.text for turn in ready.turns if turn.direction == "out"]
+                )
+        elif not answer.handoff and later(_theirs(ready)):
             # Who says later or goodbye is not asked one more thing.
             words = closing.no_question(words) or words
         checked = rules.after(
-            words,
+            closing.laid_out(words),
             ready.settings,
             model_handoff=answer.handoff,
             model_reason=answer.reason,
@@ -603,9 +1145,12 @@ async def _thought(model: Model, ready: Prepared, heard: list[tuple[str, ...]]) 
             links=links,
         )
         if checked.ok and ready.talk is not None:
-            over = closing.overstates(checked.reply, ready.settings.known())
-            if over is not None:
-                return rules.After(False, reason="blocked_reply", notes=[over])
+            known = ready.settings.known()
+            if (over := closing.overstated(checked.reply, known)) is not None:
+                note = f'{over[0]} ("{over[1]}")'
+                return rules.After(False, reason="blocked_reply", notes=[note])
+            if (free := closing.free_unsaid(checked.reply, known)) is not None:
+                return rules.After(False, reason="blocked_reply", notes=[free])
             checked, steps[0] = _with_offer(ready, ready.talk, answer, checked, asked)
         if not checked.ok:
             return checked
@@ -622,10 +1167,29 @@ async def _thought(model: Model, ready: Prepared, heard: list[tuple[str, ...]]) 
             completion = await model.complete(tenant_id=ready.tenant_id, system=system, user=user)
             checked = check(completion.text)
     except ModelUnavailable as error:
+        if ready.auto and ready.lead_id is not None and error.reason != "off":
+            # They wait for an answer and none comes: a person is called, and they hear it.
+            return Outcome("handoff", "budget", completion=error.completion)
         outcome = "paused" if error.reason in ("budget", "off") else "failed"
         return Outcome(outcome, error.reason, completion=error.completion)
+    if checked.reason in rules.STOPS.values() or READ_AGAIN in checked.notes:
+        # However often a model reads a stop, that ends no chat: it also reads one in "no more
+        # photos, this one is final". What is automatic rests, and a person reads it. Only a plain
+        # command of theirs, a tap, or their no to our question ends it (``decide``).
+        why = once_read[0] if READ_AGAIN in checked.notes else checked.reason
+        why = "call_only" if why == "call_only" else brain.MAY_STOP
+        return Outcome("handoff", why, completion=completion, rests=True)
+    if doubt and not checked.ok and checked.reason not in _FIRST_A_PERSON:
+        # Nothing of ours goes out on words that may be a stop unless both readings found none.
+        return Outcome("handoff", brain.MAY_STOP, completion=completion, notes=checked.notes)
+    if waits and (checked.ok or checked.reason in ("blocked_reply", *_ITS_OWN)):
+        ended = _price_told(ready, asked, checked.reply if checked.ok else "", steps[0])
+        along = checked.offer if ended.outcome == "drafted" and ended.step is None else None
+        return replace(ended, completion=completion, notes=checked.notes, offer=along)
     if not checked.ok:
         given = _from_facts(ready, asked, shelf, checked)
+        if given is None and _alone(ready):
+            given = _by_itself(ready, asked, checked)
         if given is not None:
             return replace(given, completion=completion, notes=checked.notes)
         return Outcome("handoff", checked.reason, completion=completion, notes=checked.notes)
@@ -636,7 +1200,28 @@ async def _thought(model: Model, ready: Prepared, heard: list[tuple[str, ...]]) 
             # The company's own price list answers it, or a person is told to write the price
             # and the rest is answered: no amount stands in our words.
             return Outcome("drafted", draft=checked.reply, completion=completion, offer=offer)
-    priced = intent.asks_price(ready.last_in_text or "") or intent.money(checked.reply)
+    said = ready.last_in_text or ""
+    # "Too costly" asks for no amount: an answer without one may go.
+    priced = intent.money(checked.reply) or (
+        intent.asks_price(said) and not intent.only_costly(said)
+    )
+    if _alone(ready) and priced and not intent.money(checked.reply):
+        # No amount in it: the price is said to be missing, and a person is called for it.
+        reply = checked.reply
+        if not (intent.promises(reply) or asked.promised or price.OF_PRICE.search(reply)):
+            reply = f"{_no_price(ready, asked)}\n\n{reply}"
+        if _owes_less(ready, reply):
+            # Where the answer names the talk as the way to it, nobody has to write as well.
+            told = asked.told or closing.speaks_of_a_call(reply)
+            reply = f"{holding.no_discount(asked.tongue, told=told)}\n\n{reply}"
+        return Outcome(
+            "drafted", draft=reply, completion=completion, offer=checked.offer, step=steps[0]
+        )
+    if _alone(ready) and _owes_less(ready, checked.reply):
+        reply = f"{holding.no_discount(asked.tongue, told=asked.told)}\n\n{checked.reply}"
+        return Outcome(
+            "drafted", draft=reply, completion=completion, offer=checked.offer, step=steps[0]
+        )
     if ready.auto and priced and not _price_as_written(ready, checked.reply):
         # No amount goes out by itself: a person sends it, with the draft ready.
         return Outcome("handoff", "price", draft=checked.reply, completion=completion)
@@ -648,6 +1233,31 @@ async def _thought(model: Model, ready: Prepared, heard: list[tuple[str, ...]]) 
         offer=checked.offer,
         step=steps[0],
     )
+
+
+_OF_LESS: Final = re.compile(
+    r"discount|\bless\b|cheaper|lower|\bkami?\b|sasta|svasta|savlat|sawalat|chhoot|डिस्काउंट|छूट|"
+    r"छुट|"
+    r"सवलत|कम|कमी|सस्त|स्वस्त",
+    re.IGNORECASE,
+)
+
+
+def _owes_less(ready: Prepared, reply: str) -> bool:
+    """They asked us for less, and neither this reply nor one since then says a word about it."""
+    since = [reply]
+    for turn in reversed(ready.turns[-8:]):
+        if turn.direction == "out":
+            if price.OF_PRICE.search(turn.text):
+                return False  # that was about the price: what they wrote before it had its answer
+            since.append(turn.text)
+        elif intent.bargains(turn.text):
+            # "Whether 15 thousand will do I can't say here": the amount they named is answered.
+            theirs = set(re.findall(r"\d{2,}", turn.text))
+            if theirs & set(re.findall(r"\d{2,}", reply)):
+                return False
+            return not any(map(_OF_LESS.search, since))
+    return False
 
 
 def _goes_along(
@@ -662,6 +1272,8 @@ def _goes_along(
     the model forgot it."""
     if not ready.auto:
         return chosen
+    if ready.booked is not None:
+        return offers.Offer()
     if shelf is None or (
         ready.talk is not None
         and ready.talk.may_offer
@@ -672,6 +1284,414 @@ def _goes_along(
     if thing is None or not fits.fits(thing, asked):
         thing = fits.direct(asked, shelf)
     return offers.Offer(thing.id if thing is not None else None)
+
+
+def _where_from(ready: Prepared) -> bool:
+    """They ask in this chat how we have their number, or say that they never wrote."""
+    return any(intent.asks_where_from(one.text) for one in ready.turns if one.direction == "in")
+
+
+def _stays(ready: Prepared, reason: str | None) -> str | None:
+    """The model wants to leave the chat over something it can answer itself: what it is told."""
+    if reason in rules.STOPS:
+        return None  # no more messages: nothing of ours comes before that
+    said = ready.last_in_text or ""
+    if reason == "complaint" and (
+        intent.bad_time(said)
+        or intent.asks_money_back(said)
+        or closing.soft_no(said)
+        or (_tells_a_story(ready) and not intent.names_us(said))
+    ):
+        return ITS_NOT_US
+    if reason == "complaint" and not intent.complains(said) and not intent.angry(said):
+        # What they say about our words, or what their own customers do, is no complaint.
+        if intent.same_again(said):
+            return SAID_BEFORE
+        if intent.corrects(said):
+            return PUT_RIGHT
+        if intent.of_their_customers(said) and not intent.names_us(said):
+            return THEIR_WORK
+    if reason == "off_topic" and not closing.gives_orders(said) and intent.asks_who_we_are(said):
+        return WHO_WE_ARE
+    if reason in ("complaint", "human", "off_topic"):
+        return None
+    return ANSWER_IT
+
+
+HERE_ONLY: Final = "offers a call, and they want none. Answer what they ask here, in words"
+ANSWER_IT: Final = (
+    "leaves the chat. Answer it yourself: what the facts say about it, then plainly that the "
+    "rest "
+    "isn't with you here and a person of the team will write it here, then go on with the chat"
+)
+ONLY_LATER: Final = (
+    "only says that a person will write. Say first what the facts do say about it and what isn't "
+    "written here, and go on with the chat"
+)
+SAID_BEFORE: Final = (
+    "leaves the chat, but they only say that you repeat yourself. One word of sorry, then "
+    "something new that fits what they told, or one question you have not asked yet"
+)
+PUT_RIGHT: Final = (
+    "leaves the chat, but they only put right what you misread. One word of sorry, take their "
+    "words as they stand, and answer what they told or asked before that"
+)
+THEIR_WORK: Final = (
+    "leaves the chat, but they tell what their own customers do, and nothing of it is against "
+    "you. Answer what they ask about it, or give one small tip, and go on"
+)
+WHO_WE_ARE: Final = (
+    "leaves the chat, but they only ask who this is. Say it in one sentence, and plainly when it "
+    "is not what they look for; then a kind word, and nothing is sold"
+)
+NOT_KNOWN: Final = (
+    "tells how their number came here or who wrote first. Nobody wrote that down for you: say "
+    "plainly that it isn't written here and that a person of the team will write it here"
+)
+ITS_NOT_US: Final = (
+    "leaves the chat, but they don't complain about this business. Understand it in a few words, "
+    "say one true fact from the business facts, and ask one question"
+)
+
+
+TOO_LONG: Final = (
+    "is one sentence of a whole screen. Say the same in two short sentences, together at most 200 "
+    "letters, and leave out what they did not ask"
+)
+OUR_LIST: Final = (
+    "comes after words that may be a wish to get no more messages from this business. Read their "
+    "last message once more and settle only this. Do they want no more messages from us, however "
+    'they say it? Then hand off with the reason "stop". Is it about something else (an offer they '
+    "ask for, a payment, a drawing, their own ads, somebody else, one thing or one time only)? "
+    "Then give the same answer again"
+)
+SAID_SO: Final = (
+    "tells them that we will write no more. Only they can want that. If their own words ask for no "
+    'more messages, hand off with the reason "stop". If not, answer what they wrote and promise '
+    "nothing about our messages"
+)
+READ_AGAIN: Final = (
+    "takes their last message for a wish to get no more messages here. Read it once more "
+    "and ask only this: is it plainly about something else? That is so when it is about a "
+    "service, a delivery, a class or their own work that stops, about messages between "
+    "other people, about one thing or one time only, about messages that did not come, or "
+    "when it only asks for a call. Then it is an ordinary message: answer it kindly. In "
+    "every other case give the same hand-off again: cross or tired words about what they "
+    'keep getting (photos, offers, reminders, forwards, the daily fuss) and "I want '
+    'nothing more" are that wish, also when they name a thing this business never sent'
+)
+NO_STOP: Final = (
+    "takes their last message for a wish to get no more messages. It is none: they want something "
+    "sent or want to be phoned, or tell of somebody else. Answer it kindly"
+)
+THEIR_OWN: Final = (
+    "speaks of our own price or free trial, but the rate, quotation or trial in their words is "
+    "their own, for their own customers. Answer about theirs, and say nothing of ours"
+)
+
+
+def _shall_we_go_on(ready: Prepared, result: Outcome) -> Outcome:
+    """One reading said that they want no more messages, the other did not: the kind answer goes,
+    and once in a chat one short line asks them. Only a plain stop ends the chat."""
+    if not ready.doubted or result.outcome not in ("drafted", "handoff"):
+        return result
+    if result.outcome == "handoff" and result.reason not in ("blocked_reply", "unsure"):
+        return result
+    ours = [turn.text for turn in ready.turns if turn.direction == "out"]
+    if any(map(holding.asked_to_keep_writing, ours)):
+        return result
+    how = fits.read(ready.turns, _asked(ready)).tongue
+    draft = result.draft if result.outcome == "drafted" and result.draft else holding.heard(how)
+    words, _ = _apart(ready, draft, result.step)
+    words = closing.no_question(words) or holding.heard(how)
+    asks = holding.keep_writing(how)
+    return replace(
+        result, outcome="drafted", reason=None, draft=f"{words}\n\n{asks}", step=None, rests=True
+    )
+
+
+def _apart(ready: Prepared, draft: str, step: closing.Step | None) -> tuple[str, str]:
+    """The words, and the offer of times that stands under them."""
+    if step is None or step.does != "offer":
+        return draft, ""
+    offer = closing.offer_words(step.what, step.times, voice(ready))
+    if offer not in draft:
+        return draft, ""
+    return draft.replace(offer, "").strip(), offer
+
+
+# No answer is longer, with the offer and the line that says who writes, unless they want details.
+LONGEST: Final = 300
+
+
+def _who_writes(ready: Prepared) -> int:
+    """So long is the line ``runner`` puts under the first words, and under the first ones after
+    a person's."""
+    ours = [turn for turn in ready.turns if turn.direction == "out"]
+    if ours and not ours[-1].person and any(not turn.person for turn in ours):
+        return 0
+    said = voice(ready) or ready.last_in_text
+    who = len(holding.i_am(said, ready.settings.business_name)) + 2
+    if any(not turn.person for turn in ours):
+        return who
+    return who + 1 + len(closing.person_words(said))
+
+
+# Where a long sentence may end: in front of the next part of it.
+_PARTS_AT: Final = re.compile(
+    r"[;:]\s|\s[\u2013\u2014-]\s|,\s|\s(?=(?:and|so|which|while|aur|isliye|ani|aani|mhanun|और|"
+    r"इसलिए|आणि|म्हणून)\s)"
+)
+# What would tell something else without its end: "free, but only the first week".
+_HANGS_ON: Final = re.compile(
+    r"(?<!\S)(?:but|only|if|unless|except|until|till|not|no|plus|extra|gst|tax\S*|after|before|from|"
+    r"lekin|magar|sirf|agar|nahi|bina|pan|fakt|phakt|jar|shivay|लेकिन|मगर|सिर्फ|अगर|नहीं|बिना|पण|"
+    r"फक्त|जर|नाही|शिवाय)(?!\w)|\d",
+    re.IGNORECASE,
+)
+
+
+def _ended_early(sentence: str, room: int) -> str:
+    """This sentence, ended behind the last whole part of it that fits. It stays as it is where no
+    part does: half a thought is worse than a long one."""
+    said = sentence.rstrip()
+    tail, stop = sentence[len(said) :], "।" if said.endswith("।") else "."
+    ends = [at.start() for at in _PARTS_AT.finditer(said) if at.start() < room - len(tail)]
+    for end in reversed(ends):
+        kept = said[:end].rstrip(" ,;:-\u2013\u2014")
+        if _HANGS_ON.search(said[end:]):
+            return sentence
+        whole = kept.count("(") == kept.count(")") and not intent.open_quote(kept)
+        if whole and len(re.findall(r"[^\W_]+", kept)) >= 5:
+            return f"{kept}{stop}{tail}"
+    return sentence
+
+
+def _one_long(ready: Prepared, reply: str) -> bool:
+    """One sentence of it alone is longer than a whole answer may be, and they asked for no
+    details."""
+    if "details" in fits.read(ready.turns, _asked(ready)).wants or closing.is_read_back(reply):
+        return False
+    room = LONGEST - _who_writes(ready)
+    return any(len(one.strip()) > room for one in intent.sentences(reply))
+
+
+def _in_short(ready: Prepared, result: Outcome) -> Outcome:
+    """What the model wrote, no longer than people read: the last plain sentences go first. The
+    first one stays, and so does a question, the offer, and what the program says itself. One long
+    sentence ends where a part of it ends (``_ended_early``)."""
+    if result.outcome != "drafted" or not result.draft or result.completion is None:
+        return result
+    if result.step is not None and result.step.does != "offer":
+        return result
+    asked = fits.read(ready.turns, _asked(ready))
+    if "details" in asked.wants or closing.is_read_back(result.draft):
+        return result
+    words, offer = _apart(ready, result.draft, result.step)
+    if result.step is not None and not offer:
+        return result
+    parts = [
+        piece
+        for one in intent.sentences(words)
+        for piece in re.split(r"(?<=[.?!][\"\u201d])(?=\s)", one)
+    ]
+    quoted = any("?" in one and not closing.questions(one) for one in parts)
+    if quoted and not offer:
+        # A line to say ends with a question already: ours beside it would be a second one.
+        said = [one for one in parts if not closing.questions(one)]
+        parts = said if len(re.findall(r"[^\W_]+", "".join(said))) > 5 else parts
+    room = LONGEST - _who_writes(ready) - (len(offer) + 2 if offer else 0)
+    first = next((n for n, one in enumerate(parts) if len(one.split()) > 3), 0)
+    fixed = [  # our own question stays, a line for them to say may go
+        n <= first or bool(closing.questions(one)) or holding.fixed(one.strip())
+        for n, one in enumerate(parts)
+    ]
+    for n in reversed(range(len(parts))):
+        if len("".join(parts).strip()) <= room:
+            break
+        if not fixed[n] and parts[n].strip():
+            parts[n] = "\n" if parts[n].endswith("\n\n") and n else ""
+    for n in reversed(range(len(parts))):
+        over = len("".join(parts).strip()) - room
+        if over <= 0:
+            break
+        if not holding.fixed(parts[n].strip()) and not closing.questions(parts[n]):
+            parts[n] = _ended_early(parts[n], len(parts[n]) - over)
+    kept = re.sub(r"\n{3,}", "\n\n", "".join(parts)).strip()
+    if any(len(one.strip()) > room and not holding.fixed(one.strip()) for one in parts):
+        # One sentence of a whole screen that cannot end sooner without saying something else, a
+        # condition at its end for one: a person shortens it.
+        return replace(
+            result, outcome="handoff", reason="blocked_reply", draft=kept, offer=None, step=None
+        )
+    if kept == words.strip() and not offer:
+        return replace(result, draft=kept)
+    return replace(result, draft=closing.under(kept, offer) if offer else kept)
+
+
+def _ours_for_theirs(ready: Prepared, reply: str) -> list[str]:
+    """Sentences about our price or our trial, where the only price or trial in what waits for an
+    answer is their own or one that others ask them for."""
+    theirs = _theirs(ready)
+    told = " ".join(one for text in theirs for one in intent.said_of_others(text))
+    to_us = " ".join(one for text in theirs for one in intent.said_to_us(text))
+    if any(map(price.asks, theirs)) or intent.only_costly(to_us):
+        return []
+    heard = " ".join(theirs)
+    out = []
+    for one in intent.sentences(reply):
+        named = price.OF_PRICE.search(told) or intent.own_price(heard)
+        of_price = named and price.of_ours(one)
+        trial = _TRIAL.search(told) and _TRIAL.search(one) and _FREE_OURS.search(one)
+        if of_price or trial:
+            out.append(one)
+    return out
+
+
+_TRIAL: Final = re.compile(r"\btrials?\b|\bdemos?\b|ट्रायल|डेमो", re.IGNORECASE)
+_FREE_OURS: Final = re.compile(r"\b(?:free|our|hamara|amcha|aamcha)\b|फ्री|मोफत|मुफ्त", re.IGNORECASE)
+
+
+def _price_again(ready: Prepared) -> bool:
+    """They ask what it costs once more, the AI leads, and no amount may be said."""
+    if not _alone(ready) or ready.booked is not None:
+        return False
+    if ready.settings.quote_prices and ready.settings.priced():
+        return False
+    # Where our answer said no word about it, they still wait for the first one.
+    heard = price.times(ready.turns) > 0 and bool(price.told(ready.turns))
+    return heard and any(map(price.asks, _theirs(ready)))
+
+
+def _asks_more_too(ready: Prepared) -> bool:
+    theirs = _theirs(ready)
+    return any(map(intent.asks_more, theirs)) or any(
+        intent.asks_something(one) and not price.asks(one) for one in theirs
+    )
+
+
+def _after_a_call(ready: Prepared) -> str | None:
+    """The line for the second time, in their tongue: only where the company's own facts bear it,
+    and once in a chat."""
+    goes_by = price.goes_by(ready.settings.known())
+    ours = (turn.text for turn in ready.turns if turn.direction == "out")
+    if goes_by is None or no_calls(ready) or any(map(holding.said_after_a_call, ours)):
+        return None
+    how = fits.read(ready.turns, _asked(ready)).tongue
+    return holding.after_a_call(how, team=goes_by == "team")
+
+
+def _price_told(
+    ready: Prepared, asked: fits.Asked, reply: str, step: closing.Step | None
+) -> Outcome:
+    """The second time they hear when and why the price is told, and two free times; behind that,
+    or where the facts say nothing about it, a person answers."""
+    words, _ = _apart(ready, reply, step)
+    words = closing.no_question("" if words == OPEN else words)
+    line = _after_a_call(ready)
+    if line is None:
+        return Outcome("handoff", "price", draft=words or None)
+    return _and_a_call(ready, f"{words}\n\n{line}".strip())
+
+
+def _no_price(ready: Prepared, asked: fits.Asked) -> str:
+    """That no price stands here, the first time and each time after it."""
+    written, count = bool(ready.settings.priced()), price.times(ready.turns)
+    if count or asked.told:
+        return holding.price_again(asked.tongue, max(count, 1), written=written)
+    return holding.no_price(asked.tongue, written=written)
+
+
+def _and_a_call(ready: Prepared, words: str) -> Outcome:
+    """The program's own words, and two free times for a call under them where that fits."""
+    talk = ready.talk
+    if talk is None or not _may_offer(ready) or len(talk.offered) >= MOST_OFFERS:
+        return Outcome("drafted", draft=words)
+    if no_calls(ready):
+        return Outcome("drafted", draft=words)
+    times = talk.times("call")
+    if len(times) < 2:
+        return Outcome("drafted", draft=words)
+    offer = closing.offer_words("call", times, voice(ready))
+    return Outcome(
+        "drafted", draft=closing.under(words, offer), step=closing.Step("offer", "call", times)
+    )
+
+
+def _only_a_promise(reply: str) -> bool:
+    """ "The team will write to you" and nothing else: no answer to anybody."""
+    said = intent.sentences(reply)
+    rest = " ".join(one for one in said if not intent.promises(one))
+    return len(re.findall(r"[^\W_]+", rest)) < 2 and any(map(intent.promises, said))
+
+
+def _lets_go(reply: str, asked: fits.Asked) -> str:
+    """After a soft no: one or two kind sentences, no list, no question, no figure."""
+    words = closing.no_question(reply)
+    said = [one for one in intent.sentences(words) if one.strip()]
+    if not said or len(said) > 2 or "- " in words or intent.promises(words):
+        return holding.let_go(asked.tongue)
+    return words
+
+
+def _by_itself(ready: Prepared, asked: fits.Asked, checked: rules.After) -> Outcome | None:
+    """No words of the model may go, and the AI leads: the program's own honest line, so the chat
+    goes on. None: a person takes over."""
+    said, how = ready.last_in_text or "", asked.tongue
+    if checked.reason == "off_topic" or closing.gives_orders(said):
+        words = holding.only_here(ready.settings.business_name, how)
+        if any(turn.direction == "out" and words in turn.text for turn in ready.turns):
+            # "Listen": they go on, and so do we. Anything else is a person's now.
+            short = len(said.split()) <= 3 and not intent.asks_something(said)
+            return Outcome("drafted", draft=holding.listening(how)) if short else None
+        return Outcome("drafted", draft=words)
+    if checked.reason != "blocked_reply" and checked.reason not in _ITS_OWN:
+        return None
+    if HALF in checked.notes:
+        return None
+    if intent.asks_where_from(said):
+        words = holding.number_from(how)
+        again = any(words in turn.text for turn in ready.turns if turn.direction == "out")
+        return None if again else Outcome("drafted", draft=words)
+    if closing.soft_no(said):
+        return Outcome("drafted", draft=holding.let_go(how))
+    if intent.bad_time(said) and not intent.asks_price(said) and not asked.before:
+        return Outcome("drafted", draft=holding.their_story(how))
+    ours = [turn.text for turn in ready.turns if turn.direction == "out"]
+    if intent.same_again(said) and not any(holding.said_twice(how) in text for text in ours):
+        return _and_a_call(ready, holding.said_twice(how))
+    if calls_now(ready) and not any(map(price.asks, _theirs(ready))):
+        return _and_a_call(ready, holding.at_once(how))
+    if _price_again(ready):
+        return _price_told(ready, asked, "", None)
+    if price.asks(said) and asked.told:
+        words = _no_price(ready, asked)
+        return None if any(words in text for text in ours) else _and_a_call(ready, words)
+    if intent.bargains(said) or _owes_less(ready, ""):
+        words = f"{holding.no_discount(how, told=asked.told)} {holding.till_then(how)}"
+    elif intent.asks_price(said) and not intent.only_costly(said):
+        words = f"{_no_price(ready, asked)} {holding.till_then(how)}"
+    elif intent.bad_time(said) and not intent.asks_something(said):
+        words = holding.their_story(how)
+    elif intent.asks_something(said) or _OR_NOT.search(said):
+        if asked.told:
+            words = holding.not_here_either(how)
+            return None if any(words in text for text in ours) else _and_a_call(ready, words)
+        words = holding.not_written(how, again=asked.promised)
+    elif closing.asks(said) or rules.wants_time(said) or intent.asks_person(said):
+        return None
+    else:
+        words = holding.heard(how)
+    if any(words in text for text in ours):
+        return None  # said once already: a person takes over
+    return Outcome("drafted", draft=words)
+
+
+_OR_NOT: Final = re.compile(  # "milega ya nahi"
+    r"(?<!\S)(?:or not|(?:ya|ki|ka|kinva) (?:nahi|nhi|nahin)|(?:या|की|का|किंवा) (?:नहीं|"
+    r"नाही))(?!\w)",
+    re.IGNORECASE,
+)
 
 
 # A wish of a few words asks for no fact that only a person knows.
@@ -689,6 +1709,8 @@ def _from_facts(
     if not ready.auto and not (checked.notes and fits.WHY.issuperset(checked.notes)):
         return None
     if checked.reason == "unsure" and len(asked.said.split()) > FEW_WORDS:
+        return None
+    if HALF in checked.notes:
         return None
     given = fits.from_facts(asked, ready.settings, shelf)
     if given is None:
@@ -730,21 +1752,69 @@ def later(theirs: Sequence[str]) -> bool:
     return False
 
 
+def _hesitates(ready: Prepared) -> bool:
+    """Not now, first somebody at home, after the wedding, or too costly: no yes and no no."""
+    if later(_theirs(ready)):
+        return True
+    said = ready.last_in_text or ""
+    return intent.only_costly(said) and not closing.asks(said) and not ready.auto
+
+
+def _let_go(ready: Prepared) -> bool:
+    """A soft no now, or one just before with nothing asked since: "not now" "when the flats are
+    sold"."""
+    theirs = [turn.text for turn in ready.turns if turn.direction == "in"]
+    return closing.let_go(ready.last_in_text, theirs)
+
+
+def _small_step(ready: Prepared, talk: closing.Talk) -> bool:
+    """Who puts it off gets one small step with a day, once in a chat, where nobody reads it. A
+    soft no and "too costly for me" are let go: no day."""
+    before = (turn.text for turn in ready.turns if turn.direction == "out")
+    return (
+        ready.auto
+        and talk.may_offer
+        and ready.booked is None
+        and _hesitates(ready)
+        and not _busy(ready)
+        and not closing.leaves_it(ready.last_in_text)
+        and not _let_go(ready)
+        and not no_calls(ready)
+        and not talk.offered
+        and not any(map(closing.is_small_step, before))
+    )
+
+
+# So often the next step is offered without a sign that they want one.
+MOST_OFFERS: Final = 2
+
+
 def _goal(
     ready: Prepared, talk: closing.Talk, answer: prompt.Answer, asked: fits.Asked
 ) -> closing.Goal:
     """What this message is for. The model says it; the rules have the last word."""
-    if later(_unanswered(ready) or [ready.last_in_text or ""]):
+    if ready.booked is not None or later(_theirs(ready)) or _busy(ready):
         return "none"
+    if _small_step(ready, talk):
+        return "none"
+    if closing.leaves_it(ready.last_in_text) or _let_go(ready):
+        return "none"  # "Too costly, leave it"
     if not ready.auto and closing.is_offer(_last_ours(ready)):
         return "none"  # they answer the times: the person who reads it books
-    if answer.step == "agree" and answer.agreed:
+    read = any(turn.direction == "out" and closing.is_read_back(turn.text) for turn in ready.turns)
+    if answer.step == "agree" and answer.agreed and not read:
         return "agree"
-    wants = rules.wants_time(ready.last_in_text)
-    if not wants and (asked.gives or asked.pushed):
+    wants = rules.wants_time(ready.last_in_text) or calls_now(ready)
+    points = ready.auto and answer.step == "offer" and closing.points_below(answer.reply)
+    if not wants and not points and (asked.gives or asked.pushed):
         # They asked to be given something, or left the last offer alone: no next step now.
         return "ask" if closing.questions(answer.reply) else "none"
     asks = answer.step == "ask" or bool(closing.questions(answer.reply))
+    if ready.auto and not wants and len(talk.offered) >= MOST_OFFERS:
+        # Twice they left it alone: it is not pushed a third time.
+        return "ask" if asks else "none"
+    if talk.what == "call" and no_calls(ready):
+        return "ask" if asks else "none"
     if (
         wants
         or answer.step in ("offer", "agree")
@@ -760,9 +1830,14 @@ def _led_words(
     """The model's words with one goal: one question at most, none beside an offer."""
     goal, known = _goal(ready, talk, answer, asked), ready.settings.known()
     if goal == "agree":
-        return closing.read_back(answer.agreed, ready.last_in_text)
+        return closing.read_back(answer.agreed, voice(ready))
     if goal == "offer" and talk.may_offer:
-        return closing.no_question(closing.without_own_times(answer.reply, known, talk.now)) or OPEN
+        words = closing.no_question(closing.without_own_times(answer.reply, known, talk.now))
+        if calls_now(ready):
+            # The call is the way to it: nobody "will write" beside two free times.
+            said = intent.sentences(words)
+            words = "".join(one for one in said if not intent.promises(one)).strip()
+        return words or OPEN
     words = answer.reply
     if ready.auto:
         # The time that stands may be said; any other one is the program's to name.
@@ -770,8 +1845,9 @@ def _led_words(
             at = talk.planned[1]
             known = f"{known}\n{when.clock(at)}\n{closing.button(at, 'en')}"
         words = closing.without_own_times(words, known, talk.now, days=False)
-    if later(_unanswered(ready) or [ready.last_in_text or ""]):
-        return closing.no_question(words)
+    left = later(_theirs(ready)) or _busy(ready)
+    if ready.booked is not None or left or _small_step(ready, talk):
+        return closing.no_question(words) or OPEN
     return closing.one_question(words)
 
 
@@ -786,20 +1862,43 @@ def _with_offer(
     checked: rules.After,
     asked: fits.Asked,
 ) -> tuple[rules.After, closing.Step | None]:
-    """The two times under the words the rules let through."""
+    """The two times, or the one small step, under the words the rules let through."""
+    if _small_step(ready, talk):
+        theirs = "\n".join(_theirs(ready))
+        times = talk.small(closing.back_on(theirs, talk.now))
+        if times:
+            said = voice(ready)
+            words = "" if checked.reply == OPEN else checked.reply
+            step = closing.small_words(times[0], said, together=closing.together(theirs))
+            return (
+                replace(checked, reply=closing.under(words, step)),
+                closing.Step("offer", "call", times),
+            )
+    if _goal(ready, talk, answer, asked) != "offer" or not talk.may_offer:
+        words = closing.without_empty_offer(checked.reply)
+        checked = replace(checked, reply=words or OPEN)
+    if checked.reply == OPEN and _goal(ready, talk, answer, asked) != "offer":
+        waits = ready.booked is not None or _price_again(ready)
+        return (checked, None) if waits else (rules.After(False, reason="unsure"), None)
     if _goal(ready, talk, answer, asked) != "offer" or not talk.may_offer:
         return checked, None
     said = ready.last_in_text
     named = when.asked(said, talk.now)
     first = named.at if named is not None and named.exact else None
     day = named.at.astimezone(work_hours.IST).date() if named is not None else None
-    what: closing.What = "call" if intent.wants_call(said or "") else talk.what
-    times = talk.times(what, first, day)
+    at_once = calls_now(ready)
+    what: closing.What = "call" if at_once or intent.wants_call(said or "") else talk.what
+    seen = [at for one in talk.offered for at in one.times] if named is None else []
+    # "5 January 2028" is no day to offer times on: a person writes back.
+    far = named is not None and named.at > talk.now + timedelta(days=closing.DAYS)
+    times = () if far else talk.times(what, first, day, but=seen)
+    if len(times) < 2 and not far:
+        times = talk.times(what, first, day)
     words = "" if checked.reply == OPEN else checked.reply
     if len(times) < 2:
         return (checked, None) if words else (rules.After(False, reason="unsure"), None)
-    offer = closing.offer_words(what, times, said)
-    return replace(checked, reply=f"{words} {offer}".strip()), closing.Step("offer", what, times)
+    offer = closing.offer_words(what, times, voice(ready))
+    return replace(checked, reply=closing.under(words, offer)), closing.Step("offer", what, times)
 
 
 def company_used_up(ready: Prepared) -> Outcome:
@@ -807,7 +1906,9 @@ def company_used_up(ready: Prepared) -> Outcome:
     settled = decide(ready)
     if settled is not None:
         return settled
-    return Outcome("handoff" if ready.auto else "paused", "budget")
+    out = Outcome("handoff" if ready.auto else "paused", "budget")
+    own = _own_time(ready, ready.talk) if ready.auto and ready.talk is not None else None
+    return out if own is None else _with_the_time(ready, own, out)
 
 
 def audit(
@@ -927,11 +2028,36 @@ async def prepare_try(
     return ready
 
 
+async def prepare_practice(
+    db: AsyncSession, row: LeadAiReply, *, now: datetime | None = None
+) -> Prepared:
+    """One turn of a training chat (``practice``): the talk so far is read from its own rows, and
+    the AI answers as it does when nobody reads it first."""
+    at = now or datetime.now(UTC)
+    ready = await prepare_try(db, row.tenant_id, row.channel, row.sample or "", now=at)
+    ready.auto = True
+    if row.message_id is None:
+        return ready
+    before = await practice.rows_of(db, row.tenant_id, row.message_id, before=row.created_at)
+    ready.turns = [*practice.turns_of(before, ready.settings), *ready.turns]
+    if ready.talk is not None:
+        last = before[-1] if before else None
+        offered = practice.offered(before, ready.talk)
+        if not offered and last is not None and last.outcome == "drafted":
+            # Times they named, or the small step: they stand in our words.
+            read = closing.read_offer(last.draft, last.created_at)
+            offered = (read,) if read is not None else ()
+        ready.talk = replace(ready.talk, asked=_questions_asked(ready.turns), offered=offered)
+    return ready
+
+
 async def prepare_row(db: AsyncSession, row: LeadAiReply, *, now: datetime) -> Prepared | None:
     """The reply a queued row asks for, read again (None: the lead has left)."""
     if row.mode == "try":
         if not row.sample:
             return None
+        if row.message_id is not None:
+            return await prepare_practice(db, row, now=now)
         return await prepare_try(db, row.tenant_id, row.channel, row.sample, now=now)
     if row.lead_id is None:
         return None
@@ -964,9 +2090,42 @@ def gone_by(row: LeadAiReply, ready: Prepared) -> str | None:
     return None
 
 
-async def record_stop(desk: LeadDesk, lead: Lead, channel: str) -> None:
-    """They said STOP: their recorded no, where every automatic message looks (``gate``)."""
-    await gate.record_stop(desk, lead, channel, "They asked to stop (AI replies)")
+ASKED_TO_STOP: Final = "They asked to stop (AI replies)"
+
+
+async def record_stop(db: AsyncSession, lead: Lead, row: LeadAiReply, now: datetime) -> bool:
+    """They said STOP in this message: their recorded no, where every automatic message looks
+    (``gate``). False: they said yes since, or it was none, or nobody can say which came first,
+    and the row says no stop any more."""
+    desk = system_desk(db, lead, now)
+    if await gate.settle_stop(desk, lead, row.channel, ASKED_TO_STOP, row.message_id):
+        return True
+    calls = row.reason == "call_only"
+    row.outcome = "handoff"  # while it says a stop, it is one for whoever looks
+    await db.flush()
+    waits = (await gate.turn(db, lead, row.channel, now)).newest_id == row.message_id
+    if calls:
+        row.outcome, row.reason = "handoff", "human"  # the call is still wanted
+    elif waits or await gate.holds(db, lead, row.message_id):
+        row.outcome, row.reason = "handoff", brain.MAY_STOP
+    else:
+        row.outcome, row.reason = "failed", "superseded"
+    return False
+
+
+async def record_word(db: AsyncSession, row: LeadAiReply, result: Outcome, now: datetime) -> None:
+    """What the reading of this message says about writing to them, kept on the lead at once: a
+    stop, or that nobody is sure and what is automatic rests."""
+    if row.lead_id is None or not (result.outcome == "opted_out" or result.rests):
+        return
+    lead = await db.get(Lead, row.lead_id, with_for_update=True)
+    if lead is None:
+        return
+    if result.outcome == "opted_out":
+        await record_stop(db, lead, row, now)
+    elif (await gate.turn(db, lead, row.channel, now)).newest_id == row.message_id:
+        # Had they written something else meanwhile, that would have lifted it.
+        await gate.rest(db, lead, row.channel, row.message_id, now=now)
 
 
 async def drafted_before(
@@ -1336,7 +2495,7 @@ async def ready_now(
 ) -> Ready | None:
     """What a person could send at once: the AI's draft for this very message, else, for what
     the AI may not answer, a plain line in the buyer's own language."""
-    if turn.newest_id is None or turn.why == "opt_out":
+    if turn.newest_id is None or turn.why == "opt_out" or turn.rests:
         return None
     settings = await _settings(db, lead.tenant_id)
     if settings.mode == "off" or channel not in settings.channels:
@@ -1573,14 +2732,23 @@ async def without_profile(db: AsyncSession, *, now: datetime) -> list[UUID]:
 
 
 async def close_stale(db: AsyncSession, *, now: datetime) -> int:
-    """Automatic answers still not written after ten minutes go to a person: never a late
-    answer, not even once there is budget again."""
+    """Automatic answers still not written after ten minutes go to a person, those without
+    budget a little earlier: never a late answer, not even once there is budget again."""
     done = await db.execute(
         update(LeadAiReply)
         .where(
             LeadAiReply.mode == "auto",
-            LeadAiReply.outcome.in_(("queued", "waiting")),
-            LeadAiReply.created_at < now - AUTO_WITHIN,
+            or_(
+                and_(
+                    LeadAiReply.outcome.in_(("queued", "waiting")),
+                    LeadAiReply.created_at < now - AUTO_WITHIN,
+                ),
+                # Early enough for the line that tells them a person will write.
+                and_(
+                    LeadAiReply.outcome == "waiting",
+                    LeadAiReply.created_at < now - BUDGET_WITHIN,
+                ),
+            ),
             # Paid for already: its answer is settled where it was asked.
             func.coalesce(LeadAiReply.reason, "") != "route_reserved",
         )

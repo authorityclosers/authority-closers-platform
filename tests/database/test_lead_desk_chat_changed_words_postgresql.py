@@ -210,7 +210,7 @@ def test_a_button_that_stops_by_its_id_is_as_quiet_as_the_word(
         await world.tick()
         await world.tick()
         heard += await rings(world)
-        assert FakeCloud.sent == []
+        assert FakeCloud.sent == []  # nothing is sent after it, as after the word
         assert (await turn(world)).state == "quiet" and not await in_list(world)
         assert heard == [] and await world.bell() == []
 

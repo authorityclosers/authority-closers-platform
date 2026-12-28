@@ -4,11 +4,7 @@
 import { ArrowUp } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import {
-  tryReply,
-  tryStatus,
-  type AiDraft,
-} from "../../leads/ai-replies-client";
+import { tryReply, type AiDraft } from "../../leads/ai-replies-client";
 import flow from "../../welcome/company/company-flow.module.css";
 import {
   Heading,
@@ -18,9 +14,7 @@ import {
 import type { TrainingView } from "../client";
 import styles from "../training.module.css";
 import { WHY } from "../words";
-
-const EVERY = 2_000;
-const LONGEST = 60_000;
+import { written } from "../written";
 
 type Draft = AiDraft & { alone?: boolean | null };
 type Line = Readonly<{
@@ -28,20 +22,6 @@ type Line = Readonly<{
   /** Undefined while it writes. */
   answer?: Draft | "late";
 }>;
-
-/** The answer once it is written; "late" when that takes too long. */
-async function written(
-  found: Draft,
-  gone: () => boolean,
-): Promise<Draft | "late"> {
-  const until = Date.now() + LONGEST;
-  while (found.status === "queued" && found.replyId && !gone()) {
-    if (Date.now() > until) return "late";
-    await new Promise((resolve) => setTimeout(resolve, EVERY));
-    if (!gone()) found = await tryStatus(found.replyId);
-  }
-  return found;
-}
 
 export function TrialScreen({
   view,

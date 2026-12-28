@@ -38,7 +38,7 @@ async def said_stop(desk: LeadDesk, lead: Lead) -> bool:
     it with the reminder."""
     from ac_platform.lead_desk.ai_replies import gate
 
-    return await gate.standing(desk.db, lead) == "stop"
+    return await gate.standing(desk.db, lead) in ("stop", "firm")
 
 
 async def soon(desk: LeadDesk) -> Soon:

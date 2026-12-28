@@ -1,0 +1,510 @@
+/* The training chat: a customer at the left, the company's AI at the right,
+   the two taps in reach of the thumb. Its colours are the training's own
+   (training.module.css, company-flow.module.css). */
+.page.page {
+  display: flex;
+  width: 100%;
+  max-width: 640px;
+  min-height: 100%;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding: env(safe-area-inset-top, 0px) 0 0;
+  margin-inline: auto;
+}
+
+.page[data-talk] {
+  height: 100%;
+}
+
+.bar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  min-height: 60px;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 20px 8px 8px;
+}
+
+.bar h1 {
+  min-width: 0;
+  flex: 1;
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 780;
+  letter-spacing: -0.012em;
+  line-height: var(--sx-leading-24);
+  outline: none;
+  overflow-wrap: anywhere;
+}
+
+.bar > span:last-child {
+  flex: none;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+.face {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--lx-focus-on-film) 30%, var(--sx-paper));
+  color: var(--sx-ink);
+  place-items: center;
+}
+
+/* ---------- Where it begins ---------- */
+.start {
+  display: grid;
+  container-type: inline-size;
+  gap: 22px;
+  padding: 0 16px calc(24px + env(safe-area-inset-bottom, 0px));
+  animation: rise 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.start h1 {
+  margin: 0;
+}
+
+.label {
+  margin: 0 2px 10px;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 750;
+  line-height: var(--sx-leading-20);
+}
+
+.next {
+  display: grid;
+  overflow: hidden;
+  padding: 4px 0;
+  margin: 0;
+  border-radius: 24px;
+  background: linear-gradient(178deg, var(--card-1), var(--card-2));
+  box-shadow:
+    0 4px 0 var(--card-edge),
+    0 18px 30px -20px color-mix(in oklab, black 60%, transparent);
+  color: var(--card-ink);
+  list-style: none;
+}
+
+.page .next button {
+  display: flex;
+  width: 100%;
+  min-height: 54px;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 16px 6px 18px;
+  background: none;
+  color: inherit;
+  font-size: var(--sx-text-md);
+  line-height: var(--sx-leading-24);
+  text-align: left;
+}
+
+.next strong {
+  min-width: 0;
+  flex: 1;
+  font-weight: 730;
+  letter-spacing: -0.012em;
+}
+
+.next svg {
+  flex: none;
+}
+
+.next svg:last-child {
+  color: var(--card-soft);
+}
+
+.tongues {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 24px;
+  margin-bottom: 12px;
+  background: color-mix(in oklab, var(--sx-ink) 8%, transparent);
+}
+
+.page .tongues button {
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 2px;
+  border-radius: 20px;
+  background: none;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+.page .tongues [aria-checked="true"] {
+  background: var(--plate);
+  box-shadow: var(--edge);
+  color: var(--sx-ink);
+}
+
+.people {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.page .people button {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  min-height: 104px;
+  align-content: start;
+  justify-items: start;
+  padding: 14px 16px 12px;
+  border-radius: 22px;
+  background: var(--plate);
+  box-shadow: var(--edge);
+  color: var(--sx-ink);
+  text-align: left;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.people svg {
+  flex: none;
+}
+
+.people button > svg {
+  margin-bottom: 8px;
+  color: var(--lx-home-orange);
+}
+
+.people strong {
+  font-size: var(--sx-text-md);
+  font-weight: 750;
+  letter-spacing: -0.016em;
+  line-height: var(--sx-leading-20);
+}
+
+.people span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+}
+
+.people [data-can] > svg,
+.people [data-can] span {
+  color: var(--sx-accent);
+}
+
+.taught {
+  display: grid;
+  gap: 10px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.taught li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 8px 12px 18px;
+  border-radius: 22px;
+  background: var(--plate);
+  box-shadow: var(--edge);
+}
+
+.taught p {
+  min-width: 0;
+  flex: 1;
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+  line-height: var(--sx-leading-24);
+  overflow-wrap: anywhere;
+}
+
+.taught p span {
+  display: block;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+.taught [data-gone] p {
+  color: var(--sx-ink-2);
+}
+
+.page .taught button {
+  display: grid;
+  min-width: 48px;
+  min-height: 48px;
+  flex: none;
+  padding: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 750;
+  place-items: center;
+}
+
+.page .taught [data-gone] button {
+  padding: 0 14px;
+  border-radius: 24px;
+  color: var(--sx-accent);
+}
+
+/* ---------- The talk ---------- */
+.thread {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* A short talk stands near the thumb. */
+.thread > :first-child {
+  margin-top: auto;
+}
+
+.customer,
+.ai {
+  max-width: 86%;
+  padding: 11px 16px;
+  margin: 0;
+  font-size: var(--sx-text-md);
+  font-weight: 600;
+  line-height: var(--sx-leading-24);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  animation: rise 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.customer {
+  align-self: flex-start;
+  border-radius: 22px 22px 22px 6px;
+  background: linear-gradient(178deg, var(--card-1), var(--card-2));
+  box-shadow: 0 3px 0 var(--card-edge);
+  color: var(--card-ink);
+}
+
+.customer:not(:first-child) {
+  margin-top: 14px;
+}
+
+.ai,
+.page .ours {
+  align-self: flex-end;
+  border-radius: 22px 22px 6px;
+}
+
+.ai {
+  background: var(--plate);
+  box-shadow: var(--edge);
+}
+
+.ai[data-done="taught"] {
+  opacity: 0.6;
+}
+
+.ai[data-left] {
+  color: var(--sx-ink-2);
+}
+
+.why {
+  display: inline-flex;
+  max-width: 86%;
+  align-items: center;
+  align-self: flex-end;
+  gap: 5px;
+  margin: 0 6px;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+  text-align: right;
+}
+
+.why[data-done] {
+  color: var(--sx-accent);
+  font-weight: 750;
+}
+
+.foot {
+  width: 100%;
+  flex: none;
+  padding: 0 16px calc(14px + env(safe-area-inset-bottom, 0px));
+}
+
+/* One answer alone takes the whole row. */
+.foot > div > button:only-child {
+  grid-column: 1 / -1;
+}
+
+/* ---------- Say it better ---------- */
+.teach {
+  display: grid;
+  gap: 10px;
+  animation: rise 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.box {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 10px 12px 10px 18px;
+  border-radius: 26px;
+  background: color-mix(in oklab, var(--sx-ink) 8%, transparent);
+}
+
+.box:focus-within {
+  outline: 2px solid var(--sx-accent);
+}
+
+.box textarea {
+  width: 100%;
+  min-width: 0;
+  max-height: 30dvh;
+  align-self: center;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--sx-ink);
+  font-family: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+  line-height: var(--sx-leading-24);
+  outline: none;
+  overflow-y: auto;
+  resize: none;
+}
+
+.box textarea::placeholder {
+  color: var(--sx-muted);
+  opacity: 1;
+}
+
+.page .box button {
+  width: 52px;
+  height: 52px;
+  flex: none;
+  margin: 6px;
+}
+
+.page .teach > button {
+  min-height: 52px;
+}
+
+/* ---------- All his lines are said ---------- */
+.over {
+  position: relative;
+  display: grid;
+  flex: 1;
+  align-content: center;
+  justify-items: center;
+  gap: 18px;
+  padding: 24px;
+  color: var(--sx-accent);
+  text-align: center;
+}
+
+.over h1 {
+  position: relative;
+  color: var(--sx-ink);
+}
+
+/* ---------- A teammate's better words, in Settings ---------- */
+.better {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border-radius: 26px;
+  background: linear-gradient(178deg, var(--card-1), var(--card-2));
+  box-shadow:
+    0 5px 0 var(--card-edge),
+    0 18px 34px -18px color-mix(in oklab, black 45%, transparent);
+  color: var(--card-ink);
+  animation: rise 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.better h3 {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 4px 4px;
+  font-size: var(--sx-text-md);
+  font-weight: 780;
+  letter-spacing: -0.012em;
+  line-height: var(--sx-leading-24);
+}
+
+.better h3 span {
+  flex: none;
+  color: var(--card-soft);
+  font-size: var(--sx-text-sm);
+}
+
+.better p {
+  margin: 0 4px;
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+  line-height: var(--sx-leading-24);
+  overflow-wrap: anywhere;
+}
+
+.better p span {
+  display: block;
+  color: var(--card-soft);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+.better .theirs {
+  font-weight: 750;
+}
+
+.better .draft {
+  color: var(--card-soft);
+}
+
+.better > div {
+  margin-top: 8px;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .start,
+  .customer,
+  .ai,
+  .teach,
+  .better {
+    animation: none;
+  }
+}

@@ -199,6 +199,8 @@ export const WHY: Readonly<Record<string, string>> = {
   contract: "It is about an agreement",
   guarantee: "Only you can give a promise",
   opt_out: "They want no more messages",
+  may_stop: "They may want no more messages",
+  call_only: "They want a call, not messages",
   not_interested: "They said no",
   thanks: "No reply needed",
 };

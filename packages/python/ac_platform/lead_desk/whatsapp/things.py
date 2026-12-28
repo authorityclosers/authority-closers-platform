@@ -26,6 +26,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.lead_desk import hours as work_hours
+from ac_platform.lead_desk.ai_replies import intent
 from ac_platform.lead_desk.ai_replies import rules as ai_rules
 from ac_platform.lead_desk.company_profile import profile
 from ac_platform.lead_desk.models import LeadSite, LeadSocialAccount, LeadWhatsAppMedia
@@ -632,7 +633,11 @@ class Built:
 def says_stop(words: str) -> bool:
     from ac_platform.lead_desk.whatsapp import template_rules
 
-    return ai_rules.opt_out(words) or template_rules.is_stop_button(words)
+    return (
+        intent.tapped_stop(words)
+        or ai_rules.may_stop(words)
+        or template_rules.is_stop_button(words)
+    )
 
 
 def options(now: Shelf, asked: Sequence[Option], open_words: str = "") -> dict[str, Any] | None:

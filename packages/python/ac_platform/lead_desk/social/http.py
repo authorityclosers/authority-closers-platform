@@ -536,6 +536,7 @@ def install_social_http(application: FastAPI, ctx: RouteContext) -> None:
                 body=command.text,
                 human_agent=command.human_agent,
                 queue=True,
+                seen_id=command.seen_id,
             )
             await desk.db.flush()
             status = message.status

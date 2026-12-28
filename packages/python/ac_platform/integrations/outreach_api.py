@@ -58,6 +58,7 @@ from ac_platform.http.routes import RouteContext
 from ac_platform.integrations.api_http import PRIVATE, ApiError, Reader, make_opener
 from ac_platform.lead_desk import outreach
 from ac_platform.lead_desk import tags as lead_tags
+from ac_platform.lead_desk.ai_replies import gate
 from ac_platform.lead_desk.capture import first_email, normalise_phone
 from ac_platform.lead_desk.contracts import OutreachGuard
 from ac_platform.lead_desk.errors import DeskError
@@ -426,7 +427,13 @@ def _touch_json(touch: LeadTouch) -> dict[str, Any]:
 
 async def _after(call: Call, lead: Lead, channel: str) -> OutreachGuard:
     result, _, _ = await outreach.check_lead(
-        call.reader.session, call.reader.key.tenant_id, lead, channel, call.sender_type, call.now
+        call.reader.session,
+        call.reader.key.tenant_id,
+        lead,
+        channel,
+        call.sender_type,
+        call.now,
+        outside=True,
     )
     return result
 
@@ -911,6 +918,9 @@ async def opt_out(reader: Reader, body: OptOutBody) -> dict[str, Any]:
     lead, _, _ = await _match(call, body.to)
     if lead is None:
         return {"lead_id": None, "recorded": False}
+    # Behind a yes that was kept while this request was on its way (``gate.arrival``).
+    await gate.hold(call.desk, lead.id)
+    call.desk.now = await gate.behind(call.desk.db, lead, call.desk.now)
     recorded = await outreach.record_opt_out(
         call.desk, lead, body.channel, f"Said stop ({call.sender.label})"
     )

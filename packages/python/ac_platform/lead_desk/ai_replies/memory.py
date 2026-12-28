@@ -425,6 +425,25 @@ def _line(fact: Fact) -> str:
     return out
 
 
+def in_short(card: Card, limit: int = 120) -> str:
+    """What they are after and what holds them back, in their words, for whoever takes over. No
+    amount: this is read on a locked phone."""
+    said = [
+        f"{word}: {'; '.join(values)}."
+        for about, word in (("wants", "They want"), ("doubt", "Doubt"))
+        if (
+            values := [
+                one.value
+                for one in card.facts
+                if one.about == about and not intent.money(one.value)
+            ]
+        )
+    ]
+    while said and len(" ".join(said)) > limit:
+        said.pop()
+    return " ".join(said)
+
+
 def lines(card: Card) -> list[str]:
     """The card for the user message; nothing when nothing is known."""
     rows = [_line(one) for one in card.facts]

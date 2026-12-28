@@ -54,6 +54,7 @@ import {
   attachmentLabel,
   composerState,
   fileSize,
+  readThread,
   recordOptIn,
   type ChatDetail,
   type ChatMessage,
@@ -679,7 +680,17 @@ export function Composer({
   };
 
   const agreed = async (how: string) => {
-    if (leadId) onChat(await recordOptIn(leadId, how));
+    if (!leadId) return;
+    try {
+      onChat(await recordOptIn(leadId, how, detail.noAt));
+    } catch (reason) {
+      // They wrote a new no meanwhile: it stands here before a yes is noted.
+      if (reason instanceof LeadsError && reason.status === 409)
+        void readThread({ ...to, leadId })
+          .then((next) => next && onChat(next))
+          .catch(() => undefined);
+      throw reason;
+    }
   };
   const recording = voice.state.status !== "idle";
   const open = state.canWrite && !held && !(whatsapp && detail.stopped);
@@ -825,6 +836,7 @@ export function Composer({
           writes={aiWrites}
           news={news}
           beside={roomy ? goesOut : null}
+          shows={(id) => detail.messages.some((message) => message.id === id)}
           onAi={put}
           onStale={again}
         />

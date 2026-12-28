@@ -169,6 +169,45 @@ def test_the_ai_takes_over_again_when_nobody_answers_in_time(
     play(postgres_harness, tmp_path, monkeypatch, story)
 
 
+def test_the_first_answer_after_a_person_says_who_writes(
+    postgres_harness: Fixture, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def last(world: World) -> str:
+        async with world.setup.sessions() as db:
+            body = await db.scalar(
+                select(LeadWhatsAppMessage.body)
+                .where(
+                    LeadWhatsAppMessage.lead_id == world.ids.asha,
+                    LeadWhatsAppMessage.auto == "ai_reply",
+                )
+                .order_by(LeadWhatsAppMessage.created_at.desc())
+                .limit(1)
+            )
+        return body or ""
+
+    who = "This is the AI assistant of Fictional Homes."
+
+    async def story(world: World) -> None:
+        await back_date(world, timedelta(hours=2))
+        await world.writes("whatsapp", "Is parking covered?")
+        world.later(seconds=30)
+        assert (await world.tick())["sent"] == 1
+        assert who in await last(world)
+        world.later(minutes=1)
+        await world.writes("whatsapp", "And is there a lift?")
+        world.later(seconds=30)
+        assert (await world.tick())["sent"] == 1
+        assert who not in await last(world)  # said once
+        world.later(minutes=1)
+        await world.phone_writes("Rohan here. Yes, there is a lift.")
+        await world.writes("whatsapp", "Ok, is parking covered?")
+        world.later(minutes=5, seconds=10)
+        assert (await world.tick())["sent"] == 1
+        assert who in await last(world)
+
+    play(postgres_harness, tmp_path, monkeypatch, story)
+
+
 def test_opening_and_typing_move_the_ais_time(
     postgres_harness: Fixture, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

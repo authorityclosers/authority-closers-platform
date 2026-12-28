@@ -66,7 +66,17 @@ SCHEMA: Final[dict[str, Any]] = {
         "handoff": {"type": "boolean"},
         "reason": {
             "type": "string",
-            "enum": ["ok", "human", "complaint", "price", "discount", "unsure", "off_topic"],
+            "enum": [
+                "ok",
+                "human",
+                "complaint",
+                "price",
+                "discount",
+                "unsure",
+                "off_topic",
+                "stop",
+                "call_only",
+            ],
         },
         # Ids of the company's own things to send (``offers``); left out where there are none.
         "send": {"type": "string"},

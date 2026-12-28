@@ -1,6 +1,7 @@
 """AI reply routes for the Sales XRay CRM (/v1/lead-desk).
 
-- ``/ai-replies/training...``: teaching the AI, question by question (``training_http``);
+- ``/ai-replies/training...``: teaching the AI, question by question (``training_http``), and
+  in a training chat (``practice_http``);
 - ``/ai-replies/settings``: off, suggest or auto, the channels, price answers, and the
   business profile the AI answers from (owners and admins).
 - ``/leads/{id}/ai``: this lead's AI state (mode, channels, recent hand-offs, and whose chat
@@ -52,6 +53,8 @@ from ac_platform.lead_desk.ai_replies import (
     intent,
     memory_http,
     offers,
+    practice,
+    practice_http,
     rules,
     runner,
     service,
@@ -93,6 +96,8 @@ WORDS: dict[str, str] = {
     "unsure": "The answer isn't in your business profile.",
     "off_topic": "It isn't about your business.",
     "opt_out": "They asked to stop messages. Nothing automatic goes to them now.",
+    "call_only": "They want a call, not messages. Nothing automatic goes to them now.",
+    "may_stop": "They may want no more messages. Read it first.",
     "not_text": "They sent something other than words.",
     "window": "It's more than 24 hours since their last message.",
     "no_profile": "Teach the AI first: Settings → AI replies.",
@@ -223,6 +228,8 @@ class TurnCommand(_Command):
     channel: Channel
     who: Literal["ai", "person"]
     keep: bool = False
+    # The newest message on their screen; without it nothing that rests is lifted.
+    message_id: UUID | None = Field(default=None, alias="messageId")
 
 
 class AnswerCommand(_Command):
@@ -231,8 +238,11 @@ class AnswerCommand(_Command):
     our own message that promised an answer."""
 
     channel: Channel
-    what: Literal["send_ready", "let_ai", "mine", "keep", "done", "put_away"]
+    # "go_on": they may be written to all the same, so what is automatic goes again.
+    what: Literal["send_ready", "let_ai", "mine", "keep", "done", "put_away", "go_on"]
     message_id: UUID | None = Field(default=None, alias="messageId")
+    # Which wish for no more messages the screen showed, for "go_on" (``TurnView.held``).
+    held: datetime | None = None
     # The answer that was read, for "send_ready": another one may stand there by now.
     text: str | None = Field(default=None, max_length=4096)
 
@@ -275,6 +285,8 @@ class DraftView(BaseModel):
     earlier: bool = False
     # "Try it" only: in Auto this answer would go by itself; False: a person would send it.
     alone: bool | None = None
+    # The training chat only: what the customer reads where a person has to answer.
+    told: str | None = None
 
 
 def _alone(row: LeadAiReply, value: rules.Settings) -> bool | None:
@@ -587,7 +599,14 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
         """Take the chat over from the AI, or give it to the AI: a line in the history."""
         async with desk_for(request, response, write=True) as desk:
             lead = await service.lead_for(desk, lead_id)
-            await gate.hand(desk, lead, command.channel, command.who, keep=command.keep)
+            await gate.hand(
+                desk,
+                lead,
+                command.channel,
+                command.who,
+                keep=command.keep,
+                seen_id=command.message_id,
+            )
             shown = await lead_view(desk, lead)
         if command.who == "ai":
             wake.nudge(new=False)  # an answer put aside is asked for now
@@ -609,11 +628,17 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
                     raise DeskError(409, "Open the chat and look again.")
                 await turns.put_away(desk, lead, channel, command.message_id)
                 return await lead_view(desk, lead)
+            if command.what == "go_on":
+                await gate.go_on(
+                    desk, lead, channel, message_id=command.message_id, held=command.held
+                )
+                return await lead_view(desk, lead)
             turn = await gate.fresh(desk, lead, channel)
-            if command.message_id is not None and turn.newest_id != command.message_id:
+            named = command.message_id is not None or command.what == "done"
+            if named and turn.newest_id != command.message_id:
                 raise DeskError(
                     409,
-                    "They wrote again. Read it first."
+                    gate.WROTE_AGAIN
                     if turn.newest_id is not None
                     else "Somebody answered them already.",
                 )
@@ -626,7 +651,7 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
             elif command.what == "let_ai":
                 if turn.newest_id is not None and turn.why in brain.ONLY_A_PERSON:
                     raise DeskError(409, "Only a person can answer this one.")
-                await gate.hand(desk, lead, channel, "ai")
+                await gate.hand(desk, lead, channel, "ai", seen_id=command.message_id)
             else:
                 if command.message_id is None or command.text is None:
                     raise DeskError(409, "Open the chat and read the answer first.")
@@ -729,9 +754,7 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
                 row.sample = "{}"  # the runner may put something along with it
             desk.db.add(row)
             if row.outcome == "opted_out":
-                await service.record_stop(
-                    service.system_desk(desk.db, lead, desk.now), lead, command.channel
-                )
+                await service.record_stop(desk.db, lead, row, desk.now)
             await desk.db.flush()
             shown, gone = await along(desk, row)
             return draft_view(
@@ -774,7 +797,7 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
             )
             settled = service.decide(ready)
             if settled is not None and settled.outcome == "opted_out":
-                settled = service.Outcome("handoff", "opt_out")  # a sample records no stop
+                settled = service.Outcome("handoff", settled.reason)  # a sample records no stop
             if settled is None and paused:
                 settled = service.Outcome("paused", "budget")
             row = service.audit(
@@ -803,9 +826,15 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
             available, _ = await switch(desk.db, desk.tenant_id)
             value = rules.read((await desk.settings())[1])
             shown = draft_view(row, enabled=available)
+            if row.message_id is not None:  # a turn of the training chat
+                told = (
+                    practice.told(row, value) if row.outcome in ("handoff", "opted_out") else None
+                )
+                return shown.model_copy(update={"told": told})
             return shown.model_copy(update={"alone": _alone(row, value)})
 
     training_http.add_training_routes(router, desk_for, switch)
+    practice_http.add_practice_routes(router, desk_for, switch)
     memory_http.add_memory_routes(router, desk_for)
     application.include_router(router)
     runner.attach(

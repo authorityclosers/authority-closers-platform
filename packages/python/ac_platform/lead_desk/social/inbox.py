@@ -347,13 +347,27 @@ async def receive(
             )
             .returning(LeadSocialMessage.id)
         )
-        if inserted.first() is not None:
+        first = inserted.first()
+        if first is not None:
             out.messages += 1
             out.leads_created += created
             if lead is not None:
                 lead.updated_at = now
+                came = await gate.arrival(db, lead, message.channel, first[0], now)
+                if came > now:
+                    its = LeadSocialMessage.id == first[0]
+                    await db.execute(update(LeadSocialMessage).where(its).values(created_at=came))
                 # A stop or a plain no counts whether or not AI replies are on.
-                await gate.heard(db, lead, message.channel, message.body, now=now)
+                if message.body or message.kind not in ("audio", "reaction", "unsupported"):
+                    await gate.heard(
+                        db,
+                        lead,
+                        message.channel,
+                        message.body,
+                        message_id=first[0],
+                        written=message.at,
+                        now=came,
+                    )
     for echo in delivery.echoes:
         # Sales Xray's own sends are stored already; this keeps replies a person typed in
         # Meta's own inbox on the conversation too (no event: Sales Xray didn't send it).
@@ -363,6 +377,8 @@ async def receive(
         if row is None:
             continue
         lead_id = await _chat_lead(db, row, echo.channel, echo.user_id)
+        # It may be another tool's text or an away text of the page: nobody can say that a person
+        # has read what they wrote, so no doubt is lifted by it (``gate.answered``).
         await db.execute(
             insert(LeadSocialMessage)
             .values(
@@ -649,13 +665,15 @@ async def send(
     reply_to: LeadSocialMessage | None = None,
     queue: bool = False,
     before: Save | None = None,
+    seen_id: UUID | None = None,
 ) -> LeadSocialMessage:
     """Send one message to a lead on Messenger or Instagram, inside Meta's rules.
 
     With ``queue`` (a person's message from Chats or Leads) it is kept as queued under
     the request's own id and the answer comes back at once; the runner sends it and
     records it on the lead (``queued_sends``). Automations and tests send at once;
-    ``before`` is called right before Meta is asked, so a message that left is on record."""
+    ``before`` is called right before Meta is asked, so a message that left is on record.
+    ``seen_id``: the newest message on the screen of the person who writes."""
     if queue:
         earlier = await desk.db.get(LeadSocialMessage, command_id)
         if earlier is not None:
@@ -721,11 +739,18 @@ async def send(
     desk.db.add(message)
     if queue:
         await desk.db.flush()
+        if not auto:
+            # It may still fail: what rests waits until Meta has taken it (``queued_sends``).
+            from ac_platform.lead_desk.ai_replies import gate
+
+            await gate.answers(desk, lead, channel, message.id, seen_id)
         return message
     if before is not None:
         await before()
     await _deliver(cfg, api, chat.account, message, now=desk.now)
     _record(desk, lead, message, command_id=command_id)
+    if not auto and message.status != "failed":
+        await _answered_by_hand(desk, lead, channel, seen_id)
     await desk.db.flush()
     return message
 
@@ -785,6 +810,10 @@ async def queued_sends(
     if row is not None and lead is not None:
         # When the person wrote it, under their request's id (a repeat finds it).
         _record(_system(row, db, now), lead, message, command_id=message.id, at=message.created_at)
+        if message.status == "sent":
+            from ac_platform.lead_desk.ai_replies import gate
+
+            await gate.reached(db, lead, message.id, message.created_at, now=now)
     await db.flush()
     return 1
 
@@ -833,6 +862,15 @@ def refused(error: graph.SocialError, *, channel: str, what: str) -> None:
         kind=error.kind,
         trace=error.trace,
     )
+
+
+async def _answered_by_hand(desk: LeadDesk, lead: Lead, channel: str, seen_id: UUID | None) -> None:
+    """A person answered: what rested because they may want no more messages may go again, if that
+    was on their screen."""
+    from ac_platform.lead_desk.ai_replies import gate
+
+    by, name = desk.viewer.person_id, desk.viewer.name
+    await gate.answered(desk.db, lead, channel, seen_id, by=by, name=name, now=desk.now)
 
 
 def _record(

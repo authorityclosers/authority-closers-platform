@@ -90,6 +90,7 @@ async def send_ready(
             template=None,
             language=None,
             values=[],
+            seen_id=turn.newest_id,
         )
         await desk.db.flush()
         return (sent.error_title or "It didn't go. Try again.") if _refused(sent) else None
@@ -106,6 +107,7 @@ async def send_ready(
         account_id=None,
         body=ready.text,
         queue=True,
+        seen_id=turn.newest_id,
     )
     if message.status == "queued":
         social_runner.wake()

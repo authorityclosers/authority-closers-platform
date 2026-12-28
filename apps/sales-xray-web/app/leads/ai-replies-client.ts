@@ -79,6 +79,14 @@ export type AiTurnState = {
   /** The newest message that waits: every tap names the one it was shown for. */
   newestId?: string | null;
   count?: number;
+  /** They may want no more messages: nothing automatic goes until they write
+   *  something else, a person answers or says that it was no stop. */
+  rests?: boolean;
+  /** They wrote so inside a longer message: what they write next and an answer
+   *  don't lift it, only their yes or the tap "Not a stop". */
+  firm?: boolean;
+  /** Which wish of theirs that is: "Not a stop" names the one it was shown for. */
+  held?: string | null;
 };
 /** The answer that stands ready for the newest message; `byAi` false: a plain line. */
 export type AiReady = { messageId: string; text: string; byAi: boolean };
@@ -145,6 +153,9 @@ export const HANDOFF_WORDS: Record<string, string> = {
   unsure: "The answer isn't in your business profile.",
   off_topic: "Not a sales question — AI left this one for you.",
   opt_out: "They asked to stop messages. Nothing automatic goes to them now.",
+  may_stop: "They may want no more messages. Read it first.",
+  call_only:
+    "They want a call, not messages. Nothing automatic goes to them now.",
   not_text: "Not a text message — AI left this one for you.",
   window: "It's more than 24 hours since their last message.",
   no_profile:
@@ -214,10 +225,16 @@ export function setAiTurn(
   leadId: string,
   channel: AiChannel,
   who: AiTurnState["who"],
+  /** The newest message on the screen. */
+  messageId?: string | null,
 ): Promise<AiLeadState> {
   return waCall<AiLeadState>(`/leads/${leadId}/ai-turn`, {
     method: "POST",
-    body: JSON.stringify({ channel, who }),
+    body: JSON.stringify({
+      channel,
+      who,
+      ...(messageId ? { messageId } : {}),
+    }),
   });
 }
 
@@ -226,10 +243,19 @@ export function setAiTurn(
 export function answerChat(
   leadId: string,
   channel: AiChannel,
-  what: "send_ready" | "let_ai" | "mine" | "keep" | "done" | "put_away",
+  what:
+    | "send_ready"
+    | "let_ai"
+    | "mine"
+    | "keep"
+    | "done"
+    | "put_away"
+    | "go_on",
   messageId?: string | null,
   /** With "send_ready": the words that were read; others never go. */
   text?: string,
+  /** With "go_on": the wish for no more messages that was read (`held`). */
+  held?: string | null,
 ): Promise<AiLeadState> {
   return waCall<AiLeadState>(`/leads/${leadId}/chat-answer`, {
     method: "POST",
@@ -238,6 +264,7 @@ export function answerChat(
       what,
       messageId: messageId ?? null,
       ...(text ? { text } : {}),
+      ...(held ? { held } : {}),
     }),
   });
 }

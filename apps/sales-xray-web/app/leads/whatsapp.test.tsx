@@ -390,6 +390,7 @@ it("asks for the person's yes before the first message", async () => {
     optedIn: false,
     optInHow: null,
     messages: [],
+    noAt: "2026-12-27T10:00:00.123456Z",
   });
   await act(async () => root.render(<WhatsAppThread leadId="l1" canSend />));
   expect(host.textContent).toContain("Not agreed yet");
@@ -406,6 +407,7 @@ it("asks for the person's yes before the first message", async () => {
   ).toMatchObject({
     agreed: true,
     how: "Said yes on the call",
+    noAt: "2026-12-27T10:00:00.123456Z",
   });
   expect(host.textContent).toContain("Agreed · Said yes on the call");
 });

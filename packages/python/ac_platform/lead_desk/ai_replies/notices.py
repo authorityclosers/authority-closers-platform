@@ -48,6 +48,8 @@ WORDS: Final[dict[str, str]] = {
     "payment": "They wrote about a payment. Please check it and answer.",
     "price": "They asked about price. Ask for the AI's draft, check it and send it.",
     "discount": "They want a better price.",
+    "call_only": "They want a call, not messages. Please call them.",
+    "may_stop": "They may want no more messages. Read it first, then answer them yourself.",
     "opt_out": "They asked to stop messages and wrote again. Only you can answer.",
     "not_interested": "They said they don't need this. Nothing automatic goes to them now.",
     "not_text": "They sent something other than words.",
@@ -69,8 +71,24 @@ WORDS: Final[dict[str, str]] = {
     "tapped": "They tapped an answer in your message. Open the chat to send what they want.",
     "no_number": "WhatsApp hides this number. Add their phone number to reply.",
 }
+# What they said about themselves has no place beside these.
+SAY_NO_MORE: Final[tuple[str, ...]] = (
+    "child",
+    "private",
+    "papers",
+    "opt_out",
+    "may_stop",
+    "not_interested",
+)
 # Told even when another line about this lead went out today.
-BY_ITSELF: Final[tuple[str, ...]] = ("complaint", "human", "payment", "changed", "close")
+BY_ITSELF: Final[tuple[str, ...]] = (
+    "complaint",
+    "human",
+    "call_only",
+    "payment",
+    "changed",
+    "close",
+)
 TITLES: Final[dict[str, str]] = {"close": "Ready to close: {name}", "set": "{name}: a time is set"}
 # Their stop came with a change of an earlier message: they wrote nothing since.
 STOPPED: Final = "They asked to stop messages."
@@ -179,12 +197,17 @@ async def _tell(
     )
 
 
-async def handed_over(db: AsyncSession, lead: Lead, row: LeadAiReply, now: datetime) -> int:
+async def handed_over(
+    db: AsyncSession, lead: Lead, row: LeadAiReply, now: datetime, *, short: str = ""
+) -> int:
+    """``short``: what they are after, in one line, for whoever takes over."""
     why = row.reason or ""
     sort = why if why in BY_ITSELF else "handoff"
     body = WORDS.get(why, UNSURE)
     if why == "opt_out" and await _wrote_nothing_since(db, lead, row):
         body = STOPPED
+    elif short and why not in SAY_NO_MORE:
+        body = f"{body} {short}"
     return await tell(db, lead, row, sort=sort, body=body, now=now)
 
 
@@ -195,7 +218,7 @@ async def _wrote_nothing_since(db: AsyncSession, lead: Lead, row: LeadAiReply) -
     if row.channel != "whatsapp" or row.message_id is None:
         return False
     message = await db.get(LeadWhatsAppMessage, row.message_id)
-    stopped = await whatsapp.stopped_at(db, lead)
+    stopped = await whatsapp.stopped_at(db, lead, by_hand=True)
     return message is not None and stopped is not None and stopped > message.created_at
 
 

@@ -151,7 +151,7 @@ def test_an_answer_is_short_in_short_paragraphs_and_ends_with_a_fitting_question
     ):
         assert rule in said
     # Every answer pays for these words.
-    assert len(prompt.SYSTEM) < 4_600
+    assert len(prompt.SYSTEM) < 5_100
 
 
 def test_the_fixed_rules_stand_beside_the_style() -> None:

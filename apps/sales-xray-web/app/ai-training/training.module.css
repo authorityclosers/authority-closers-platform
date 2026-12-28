@@ -1068,6 +1068,14 @@ a.row {
   letter-spacing: -0.012em;
 }
 
+.ways .score {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  white-space: nowrap;
+}
+
 .ways svg {
   flex: none;
   color: var(--sx-muted);

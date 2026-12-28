@@ -370,6 +370,24 @@ def test_whatsapp_conversations_from_connect_to_sla(
                 )
                 assert agreed.json()["optedIn"] is True
                 assert agreed.json()["optInHow"] == "Said yes on the call"
+                assert agreed.json()["noAt"] is None
+                # A yes answers the no that was on the screen, and no other one.
+                where = f"{BASE}/leads/{quiet_id}/whatsapp"
+                yes = {"agreed": True, "how": "Said yes on the call again"}
+                no = await client.post(
+                    f"{where}/opt-in",
+                    json={"commandId": str(uuid4()), "agreed": False, "how": "Said no on a call"},
+                    headers=WRITE,
+                )
+                assert no.status_code == 200 and no.json()["noAt"]
+                for named, status in ((None, 409), (no.json()["noAt"], 200)):
+                    again = await client.post(
+                        f"{where}/opt-in",
+                        json={"commandId": str(uuid4()), **yes, "noAt": named},
+                        headers=WRITE,
+                    )
+                    assert again.status_code == status, again.text
+                assert again.json()["optedIn"] is True and again.json()["noAt"] is None
                 allowed = await client.post(
                     f"{BASE}/leads/{quiet_id}/whatsapp",
                     json={

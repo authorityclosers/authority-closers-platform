@@ -33,8 +33,9 @@ from pydantic.alias_generators import to_camel
 from sqlalchemy import exists, or_, select
 
 from ac_platform.ask_dipak import founders_brain
+from ac_platform.identity.models import Person
 from ac_platform.lead_desk import hours as work_hours
-from ac_platform.lead_desk.ai_replies import asked, closing, intent, rules, service
+from ac_platform.lead_desk.ai_replies import asked, closing, intent, practice, rules, service
 from ac_platform.lead_desk.company_profile import heard, told
 from ac_platform.lead_desk.company_profile.trades import COUNTS, OTHER, Branch, Count, Trade
 from ac_platform.lead_desk.contracts import DEAL_AMOUNT_MAX
@@ -44,7 +45,7 @@ from ac_platform.lead_desk.models import (
     LeadSocialAccount,
     LeadWhatsAppNumber,
 )
-from ac_platform.lead_desk.store import DeskError, LeadDesk
+from ac_platform.lead_desk.store import DeskError, LeadDesk, person_name
 from ac_platform.lead_desk.websites import normalise_host
 from ac_platform.lead_desk.whatsapp import thing_starters, things
 from ac_platform.tenancy.models import Tenant
@@ -211,6 +212,51 @@ class TrialView(_View):
     starters: list[str]
 
 
+class CustomerView(_View):
+    """One customer of the training chat: how many of his lines the AI answers well."""
+
+    id: practice.Kind
+    good: int
+    of: int
+    can: bool
+
+
+class LessonView(_View):
+    kind: Literal["place", "asked", "customer"]
+    id: str
+    count: int = 0
+
+
+class WayView(_View):
+    moment: rules.Moment
+    words: str
+
+
+class PracticeView(_View):
+    can: int
+    of: int
+    customers: list[CustomerView]
+    next: list[LessonView]
+    ways: list[WayView]
+
+
+class BetterCard(_View):
+    """Somebody of the team answered in other words than the AI's draft."""
+
+    id: str
+    question: str
+    draft: str
+    words: str
+    by: str
+    # What stands on this card: a yes or no to any other one is refused.
+    mark: str
+
+
+class BetterView(_View):
+    count: int
+    cards: list[BetterCard]
+
+
 class TrainingView(_View):
     can_edit: bool
     available: bool
@@ -225,6 +271,8 @@ class TrainingView(_View):
     facts: list[FactView]
     things: list[ThingLine]
     asked: AskedView
+    better: BetterView
+    practice: PracticeView
     website: WebsiteView
     trial: TrialView
 
@@ -828,6 +876,117 @@ async def asked_for(desk: LeadDesk, lead_id: UUID, channel: str) -> AskedCard | 
     return await asked_card(desk, max(mine, key=lambda one: one[0])[1])
 
 
+# ----- the training chat ----------------------------------------------------------------
+
+
+def practice_view(now: Stand, places: Mapping[PlaceId, bool], open_questions: int) -> PracticeView:
+    """What it can do already: the places the gate asks for, and the six customers."""
+    done = practice.marks(now.data)
+    known = [one for one in NEEDED if places[one]]
+    kinds = [
+        CustomerView(
+            id=kind,
+            good=len(done[kind]),
+            of=len(practice.customers()[kind].lines),
+            can=practice.handles(done[kind]),
+        )
+        for kind in practice.KINDS
+    ]
+    left = [one for one in NEEDED if not places[one]]
+    return PracticeView(
+        can=len(known) + sum(one.can for one in kinds),
+        of=len(NEEDED) + len(kinds),
+        customers=kinds,
+        next=[
+            LessonView(kind=one.kind, id=one.id, count=one.count)
+            for one in practice.lessons(left, open_questions, done)
+        ],
+        ways=[WayView(moment=moment, words=words) for moment, words in now.ai.ways],
+    )
+
+
+async def _betters(desk: LeadDesk, now: Stand) -> list[asked.Better]:
+    closed = set(_list(now.data, "closed"))
+    return await asked.better(
+        desk.db, desk.tenant_id, desk.now, prices=now.ai.quote_prices, closed=closed
+    )
+
+
+def _asks(now: Stand, one: asked.Better) -> str:
+    """Where the same question has an answer, the better one takes its place."""
+    return next((q for q, _ in now.ai.faqs if asked.same(q, one.question)), one.question)
+
+
+def _better_mark(now: Stand, one: asked.Better) -> str:
+    """The question, the draft, the teammate's words, and the answer they would replace."""
+    asks = _asks(now, one)
+    stands = [one.question, one.draft, one.words, asks, dict(now.ai.faqs).get(asks)]
+    return hashlib.sha256(json.dumps(stands).encode()).hexdigest()[:16]
+
+
+async def better_view(desk: LeadDesk, now: Stand) -> BetterView:
+    found = await _betters(desk, now)
+    cards = []
+    for one in found[: asked.SHOWN]:
+        person = await desk.db.get(Person, one.person_id) if one.person_id else None
+        cards.append(
+            BetterCard(
+                id=one.id,
+                question=one.question,
+                draft=one.draft,
+                words=one.words,
+                by=person_name(person).split()[0] if person is not None else "Your team",
+                mark=_better_mark(now, one),
+            )
+        )
+    return BetterView(count=len(found), cards=cards)
+
+
+async def settle_better(desk: LeadDesk, better_id: str, keep: bool, seen: str | None) -> None:
+    """The one yes or no to a teammate's words: kept as the answer, or never shown again.
+    ``seen``: the mark of the card it was tapped on. Another answer may stand there by now, and
+    nobody says yes to one they haven't read."""
+    row = await desk.settings_for_edit()
+    now = await load(desk, row.config or {}, brain=False)
+    one = next((one for one in await _betters(desk, now) if one.id == better_id), None)
+    if one is None:
+        raise DeskError(409, CLOSED)
+    if seen != _better_mark(now, one) and (keep or seen is not None):
+        raise DeskError(409, CHANGED)
+    if keep:
+        await _settle(desk, row, _asks(now, one), one.words)
+    closed = _list(stored(row.config or {}), "closed")
+    await _write(desk, row, data={"closed": [*closed, one.id]})
+
+
+async def mark_line(desk: LeadDesk, kind: practice.Kind, line: str, good: bool | None) -> None:
+    """The trainer's own word on one answer (None: taken back)."""
+    row = await desk.settings_for_edit()
+    mark = practice.GOOD if good else None
+    await _write(desk, row, data=practice.marked(stored(row.config or {}), kind, line, mark))
+
+
+async def save_way(desk: LeadDesk, kind: practice.Kind, words: str, line: str | None) -> None:
+    """The company's own words for such a moment, from now on."""
+    row = await desk.settings_for_edit()
+    ways = practice.with_way(rules.read(row.config or {}), kind, words)
+    data = stored(row.config or {})
+    done = practice.marked(data, kind, line, practice.TAUGHT) if line else None
+    await _write(desk, row, ai={"ways": ways}, data=done)
+
+
+async def drop_way(desk: LeadDesk, words: str) -> None:
+    row = await desk.settings_for_edit()
+    await _write(desk, row, ai={"ways": practice.without_way(rules.read(row.config or {}), words)})
+
+
+async def taught_line(desk: LeadDesk, kind: practice.Kind, line: str) -> None:
+    """The answer to this one question was kept (``save_fact``)."""
+    row = await desk.settings_for_edit()
+    data = stored(row.config or {})
+    await _write(desk, row, data=practice.marked(data, kind, line, practice.TAUGHT))
+
+
 # ----- the whole view -------------------------------------------------------------------
 
 
@@ -837,6 +996,7 @@ async def view(
     now = now or await stand(desk)
     places = now.places()
     left = [one for one in NEEDED if not places[one]]
+    questions = await asked_view(desk, now)
     return TrainingView(
         can_edit=can(desk.viewer.role, "org.manage"),
         available=available,
@@ -857,7 +1017,9 @@ async def view(
         cards=[card(now, one, places[one]) for one in get_args(CardId)],
         facts=facts(now),
         things=tray(now),
-        asked=await asked_view(desk, now),
+        asked=questions,
+        better=await better_view(desk, now),
+        practice=practice_view(now, places, questions.count),
         website=WebsiteView(host=now.host, read=bool(now.site)),
         trial=TrialView(starters=list(now.lesson.trial)),
     )
@@ -957,6 +1119,8 @@ async def save_card(
             return
         if stands.found is None or stands.found.value is None:
             raise DeskError(422, NOTHING)
+        if seen is None:
+            raise DeskError(409, CHANGED)  # nobody says yes to what they haven't read
         raw, ref = stands.found.value, stands.found.ref
         keep = raw == {"keep": True}
     save = {
@@ -1068,9 +1232,17 @@ async def _save_next(desk: LeadDesk, row: LeadDeskSettings, now: Stand, raw: Raw
 
 
 async def save_fact(
-    desk: LeadDesk, question: str, answer: str | None, *, person: bool, ref: str | None
+    desk: LeadDesk,
+    question: str,
+    answer: str | None,
+    *,
+    person: bool,
+    ref: str | None,
+    shown: bool = False,
+    seen: str | None = None,
 ) -> None:
-    """One question answered, or kept for a person: never both."""
+    """One question answered, or kept for a person: never both. ``seen``: the answer that stood
+    on the screen (``shown``: the screen says which one); a newer one is never written over."""
     row = await desk.settings_for_edit()
     said = things._text(answer)
     if not _line(question) or (not person and not said):
@@ -1083,6 +1255,11 @@ async def save_fact(
         and ref not in {one for one, _, _ in await _brain(desk)}
     ):
         raise DeskError(409, PRIVATE_NOW)
+    if shown:
+        faqs = rules.read(row.config or {}).faqs
+        stands = next((things._text(a) for q, a in faqs if asked.same(q, question)), "")
+        if stands not in ("", things._text(seen), said):
+            raise DeskError(409, CHANGED)
     await _settle(desk, row, _line(question), None if person else said)
 
 

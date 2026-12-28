@@ -51,6 +51,8 @@ class FactCommand(_Command):
     person: bool = False
     source: Source = "typed"
     ref: str | None = Field(default=None, max_length=80)
+    # The answer that stood on their screen, or none; a page from before this doesn't say.
+    seen: str | None = Field(default=None, max_length=4000)
 
 
 class WebsiteCommand(_Command):
@@ -120,7 +122,13 @@ def add_training_routes(router: APIRouter, desk_for: DeskFor, switch: Switch) ->
         async with desk_for(request, response, write=True) as desk:
             training.teaches(desk)
             await training.save_fact(
-                desk, command.question, command.answer, person=command.person, ref=command.ref
+                desk,
+                command.question,
+                command.answer,
+                person=command.person,
+                ref=command.ref,
+                shown="seen" in command.model_fields_set,
+                seen=command.seen,
             )
             return await shown(desk)
 

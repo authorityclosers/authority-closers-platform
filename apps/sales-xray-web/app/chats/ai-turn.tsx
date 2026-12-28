@@ -60,13 +60,28 @@ export const WAITS_FOR: Record<string, string> = {
   changed: "they changed a message",
   tapped: "what they tapped",
   opt_out: "they said stop",
+  may_stop: "may want no more messages",
+  call_only: "they want a call, not messages",
   not_interested: "they said no",
   window: "more than 24 hours",
   blocked_reply: "read AI's draft",
   chat_cap: "AI wrote enough today",
 };
 
-type Change = "take" | "give" | "keep" | "done";
+/** What a wish for no more messages holds, and what ends it. Firm: they wrote it
+ *  inside a longer message. */
+const heldBack = (why: string | null | undefined, firm?: boolean) => {
+  const ends = firm
+    ? "until they say yes or you tap “Not a stop”"
+    : "until you answer";
+  if (why === "call_only")
+    return `${capital(WAITS_FOR.call_only)}. Automatic ones wait ${ends}.`;
+  return firm
+    ? `No automatic messages ${ends}. You can still answer.`
+    : `${capital(WAITS_FOR.may_stop)}. Automatic ones wait ${ends}.`;
+};
+
+type Change = "take" | "give" | "keep" | "done" | "go_on";
 export type Line = {
   /** What the light says: whose move it is. */
   tone: "ai" | "person" | "waiting";
@@ -77,6 +92,9 @@ export type Line = {
   since?: string;
   /** AI comes back by itself: one tap keeps the chat. */
   keep?: boolean;
+  /** They may want no more messages, so nothing automatic goes (`heldBack`): one
+   *  tap says that this was no stop. */
+  rests?: boolean;
   /** What stands at the right: the two seats, or "No reply needed". */
   change?: "seats" | "done";
 };
@@ -98,17 +116,31 @@ export function lineOf(
   const { name } = turn;
   if (turn.writing)
     return { turn, tone: "person", words: `${turn.writing} is writing` };
+  const rests = turn.rests || undefined;
   if (state === "waiting_for_person") {
     const why = turn.why && WAITS_FOR[turn.why];
     return {
       turn,
       tone: "waiting",
       words: `Needs ${name || "you"}`,
-      note: why ? capital(why) : undefined,
+      note: rests
+        ? heldBack(turn.why, turn.firm)
+        : why
+          ? capital(why)
+          : undefined,
       since: turn.waitingSince ?? undefined,
+      rests,
       change: "done",
     };
   }
+  if (rests && (turn.firm || state !== "ai"))
+    return {
+      turn,
+      tone: "person",
+      words: has(name),
+      note: heldBack(turn.why, turn.firm),
+      rests,
+    };
   if (state === "person" && turn.backAt && auto)
     return {
       turn,
@@ -143,8 +175,15 @@ const withSpare = (words: string, spare: RegExp) =>
     ),
   );
 
-/** "12 min": after the reason where there is room for it. */
-function Waited({ since, after }: { since: string; after: boolean }) {
+/** "12 min": after the reason where there is room for it, and as a sentence of its
+ *  own after whole ones. */
+function Waited({
+  since,
+  after,
+}: {
+  since: string;
+  after?: "reason" | "sentence";
+}) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 30_000);
@@ -152,7 +191,13 @@ function Waited({ since, after }: { since: string; after: boolean }) {
   }, []);
   const words = waitedFor(since, now);
   return words === "now" ? null : (
-    <span className={styles.since}>{after ? `, ${words}` : words}</span>
+    <span className={styles.since}>
+      {after === "sentence"
+        ? ` Waiting ${words}.`
+        : after
+          ? `, ${words}`
+          : words}
+    </span>
   );
 }
 
@@ -233,6 +278,7 @@ export function AiTurn({
   writes = false,
   news,
   beside,
+  shows,
   onAi,
   onStale,
 }: {
@@ -247,6 +293,9 @@ export function AiTurn({
   news?: string | null;
   /** The one helper that fits next to the words. */
   beside?: ReactNode;
+  /** Whether this message stands in the chat above: a turn is read by itself, and
+   *  on Messenger and Instagram it can be about another conversation of theirs. */
+  shows?: (messageId: string) => boolean;
   /** The state after a tap, from the server. */
   onAi: (next: AiLeadState) => void;
   /** The tap came too late: what stands here is old. */
@@ -287,8 +336,18 @@ export function AiTurn({
         };
   const note = line.note ?? (line.tone === "waiting" ? null : news);
 
+  const unseen = Boolean(turn.newestId && shows && !shows(turn.newestId));
   const act = async (what: Change, callFirst = false) => {
     if (working.current) return;
+    if (what === "go_on" && unseen) {
+      notify({
+        id: "chats-ai-turn",
+        tone: "info",
+        title: "They wrote again. Read it first.",
+      });
+      onStale?.();
+      return;
+    }
     working.current = true;
     setBusy(true);
     if (what === "take") setAims("person");
@@ -309,13 +368,34 @@ export function AiTurn({
           return;
         }
       if (call) setCall({ ...call, open: false });
-      onAi(
+      const next =
         what === "take"
           ? await setAiTurn(leadId, channel, "person")
           : what === "give"
-            ? await setAiTurn(leadId, channel, "ai")
-            : await answerChat(leadId, channel, what, turn.newestId),
-      );
+            ? await setAiTurn(
+                leadId,
+                channel,
+                "ai",
+                unseen ? null : turn.newestId,
+              )
+            : what === "go_on"
+              ? await answerChat(
+                  leadId,
+                  channel,
+                  what,
+                  turn.newestId,
+                  undefined,
+                  turn.held,
+                )
+              : await answerChat(leadId, channel, what, turn.newestId);
+      onAi(next);
+      if (what === "go_on" && next.turns?.[channel]?.rests)
+        notify({
+          id: "chats-ai-turn",
+          tone: "info",
+          title: "Automatic messages still wait",
+          message: "They wrote in another chat too. Read it there first.",
+        });
     } catch (reason) {
       const late = reason instanceof LeadsError && reason.status === 409;
       notify({
@@ -358,7 +438,11 @@ export function AiTurn({
         data-writes={writes && line.tone === "ai" ? "" : undefined}
         aria-hidden="true"
       />
-      <div className={styles.line} data-tone={line.tone}>
+      <div
+        className={styles.line}
+        data-tone={line.tone}
+        data-rests={line.rests ? "" : undefined}
+      >
         <div className={styles.words}>
           <span role="status">
             <strong key={line.words}>
@@ -367,20 +451,42 @@ export function AiTurn({
             {note || line.since ? (
               <small
                 key={note ?? "since"}
-                data-why={note && line.since ? "" : undefined}
+                data-why={note && line.since && !line.rests ? "" : undefined}
+                data-whole={line.rests ? "" : undefined}
               >
-                {note ? (
+                {line.rests ? (
+                  note
+                ) : note ? (
                   <SlideText>
                     {line.keep ? withSpare(note, /(is |at )/) : note}
                   </SlideText>
                 ) : null}
                 {line.since ? (
-                  <Waited since={line.since} after={!!note} />
+                  <Waited
+                    since={line.since}
+                    after={
+                      line.rests ? "sentence" : note ? "reason" : undefined
+                    }
+                  />
                 ) : null}
               </small>
             ) : null}
           </span>
-          {line.keep ? (
+          {line.rests ? (
+            <button
+              data-sx-feature="chats_ai_turn"
+              data-sx-kind="change"
+              data-sx-value="okay"
+              type="button"
+              className={styles.keep}
+              aria-label="Not a stop: automatic messages may go again"
+              title="Automatic messages may go again"
+              aria-busy={busy}
+              onClick={() => void act("go_on")}
+            >
+              Not a stop
+            </button>
+          ) : line.keep ? (
             <button
               data-sx-feature="chats_ai_turn"
               data-sx-kind="change"

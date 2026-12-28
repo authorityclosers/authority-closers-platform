@@ -81,6 +81,9 @@ SKIP_WORDS: Final[dict[str, str]] = {
     "outreach_limit": "held by the outreach limits",
 }
 OUTREACH_LIMIT: Final = "outreach_limit"
+# Who may want no more messages waits this long in a broadcast for somebody to read it.
+DOUBT_FOR: Final = timedelta(hours=24)
+DOUBT_AGAIN: Final = timedelta(minutes=30)
 # A person whose message is on its way. Due again (inbox.IN_FLIGHT later) only when a restart
 # came in between: then it is settled, never sent a second time.
 SENDING: Final = "sending"
@@ -709,9 +712,14 @@ async def _send_one(
     rules = inbox.number_config(number)["first_reply"]
     lead = await db.get(Lead, row.lead_id)
     reason = await _stop_reason(db, campaign, row, lead, rules, now=now)
+    begins = max(row.created_at, campaign.send_at or row.created_at)
+    if reason == "may_stop" and campaign.kind == "broadcast" and now < begins + DOUBT_FOR:
+        # Nobody has read it yet: they keep their place, and are looked at again.
+        row.reason, row.next_at = reason, now + DOUBT_AGAIN
+        return "stopped"
     if reason:
         row.status, row.reason, row.next_at = (
-            "skipped" if reason in ("no_yes", "no_whatsapp") else "stopped",
+            "skipped" if reason in ("no_yes", "no_whatsapp", "may_stop") else "stopped",
             reason,
             None,
         )
@@ -828,6 +836,8 @@ async def _stop_reason(
         return "merged"
     if await inbox.said_no(db, lead):
         return "said_stop"
+    if await inbox.may_stop(db, lead):
+        return "may_stop"
     if cloud.wa_id(lead.phone) is None:
         return "no_whatsapp"
     if campaign.kind == "sequence":

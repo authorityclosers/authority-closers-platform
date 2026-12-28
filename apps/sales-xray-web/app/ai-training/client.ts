@@ -4,7 +4,7 @@
  * answer. Every write answers with the whole state, so the next question
  * needs no second read.
  */
-import type { AiChannel, AiMode } from "../leads/ai-replies-client";
+import type { AiChannel, AiDraft, AiMode } from "../leads/ai-replies-client";
 import { LeadsError } from "../leads/leads-client";
 import { waCall } from "../leads/whatsapp-client";
 import type { Count } from "../welcome/company/company-client";
@@ -124,6 +124,64 @@ export type TrainingThing = Readonly<{
   /** Seen on the website and not taken over yet. */
   found?: Found | null;
 }>;
+/* ---------- The training chat ---------- */
+export const CUSTOMERS = [
+  "cold",
+  "price",
+  "burnt",
+  "confused",
+  "twisted",
+  "angry",
+] as const;
+export type CustomerId = (typeof CUSTOMERS)[number];
+export type Tongue = "mr" | "hi" | "en" | "mix";
+/** What to teach next: a place of the training, the questions customers asked,
+ *  or one of the six customers. */
+export type Lesson = Readonly<{
+  kind: "place" | "asked" | "customer";
+  id: string;
+  count: number;
+}>;
+export type Practice = Readonly<{
+  can: number;
+  of: number;
+  customers: readonly Readonly<{
+    id: CustomerId;
+    /** His lines that it answers well. */
+    good: number;
+    of: number;
+    can: boolean;
+  }>[];
+  /** The weakest three. */
+  next: readonly Lesson[];
+  ways: readonly Readonly<{ moment: CustomerId; words: string }>[];
+}>;
+export type CustomerSaid = Readonly<{
+  talk: string;
+  /** Null: he has said everything. */
+  replyId: string | null;
+  words: string;
+  /** What an answer is kept for. */
+  asks: string;
+  line: string | null;
+  more: boolean;
+}>;
+/** The answer in the training chat. */
+export type Reply = AiDraft & {
+  /** What the customer reads while a person takes over. */
+  told?: string | null;
+};
+/** Somebody of the team wrote other words than the AI's draft. */
+export type Better = Readonly<{
+  id: string;
+  question: string;
+  draft: string;
+  words: string;
+  by: string;
+  /** What stands on this card now: a yes to an older one is refused. */
+  mark?: string;
+}>;
+
 export type TrainingView = Readonly<{
   canEdit: boolean;
   /** Switched on for messages in Admin. */
@@ -152,6 +210,9 @@ export type TrainingView = Readonly<{
   asked: AskedList;
   website: Readonly<{ host: string | null; read: boolean }>;
   trial: Readonly<{ starters: readonly string[] }>;
+  /** Not there on an older server. */
+  practice?: Practice;
+  better?: Readonly<{ count: number; cards: readonly Better[] }>;
 }>;
 
 export type AskedAnswer = Readonly<{
@@ -222,6 +283,8 @@ export const saveFact = (
     person: boolean;
     source: Source;
     ref?: string | null;
+    /** The answer that stood here: a newer one is not written over. */
+    seen: string | null;
   }>,
 ) =>
   put<TrainingView>("/facts", { ...body, ref: body.ref ?? null }).then(whole);
@@ -245,6 +308,36 @@ export const readAskedOf = (
   );
 export const answerAsked = (id: string, body: AskedAnswer) =>
   post<AskedDone>(`/asked/${encodeURIComponent(id)}`, body);
+/** The customer's next words: his own line, the same one again, or yours. */
+export const customerSays = (
+  body: Readonly<{
+    talk: string | null;
+    kind: CustomerId;
+    tongue: Tongue;
+    words?: string;
+    line?: string;
+    used: readonly string[];
+  }>,
+) => post<CustomerSaid>("/practice/say", body);
+export const markLine = (kind: CustomerId, line: string, good: boolean) =>
+  put<TrainingView>("/practice/mark", { kind, line, good }).then(whole);
+/** What it should have said: for this one question, or for every such moment. */
+export const keepWords = (
+  body: Readonly<{
+    kind: CustomerId;
+    scope: "question" | "moment";
+    words: string;
+    question: string;
+    line: string | null;
+  }>,
+) => put<TrainingView>("/practice/keep", body).then(whole);
+export const dropWay = (words: string) =>
+  post<TrainingView>("/practice/drop", { words }).then(whole);
+export const settleBetter = (card: Better, keep: boolean) =>
+  post<TrainingView>(`/better/${encodeURIComponent(card.id)}`, {
+    keep,
+    ...(card.mark ? { seen: card.mark } : {}),
+  }).then(whole);
 export const readTeachCard = (signal?: AbortSignal) =>
   waCall<TeachCard>(`${BASE}/card`, { signal });
 export const teachLater = () => post<TeachCard>("/card/later", {});

@@ -21,6 +21,7 @@ from sqlalchemy.dialects import postgresql
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.lead_desk import outreach
+from ac_platform.lead_desk.ai_replies import gate
 from ac_platform.lead_desk.models import Lead, LeadWhatsAppMessage, LeadWhatsAppNumber
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer
 from ac_platform.lead_desk.whatsapp import cloud, dispatch, inbox, not_leads
@@ -107,6 +108,14 @@ def filed(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
     async def link_reply(*args: Any, **kwargs: Any) -> None:
         calls.append({"linked": args[2]})
 
+    async def heard(*args: Any, **kwargs: Any) -> None:
+        return None  # what they want of our messages: test_ai_reply_soft_stops_postgresql
+
+    async def arrival(*args: Any) -> datetime:
+        return cast(datetime, args[-1])  # no other message is here: ..._late_stops_postgresql
+
+    monkeypatch.setattr(gate, "heard", heard)
+    monkeypatch.setattr(gate, "arrival", arrival)
     monkeypatch.setattr(LeadDesk, "ingest", ingest)
     monkeypatch.setattr(not_leads, "ignored", ignored)
     monkeypatch.setattr(outreach, "link_reply", link_reply)

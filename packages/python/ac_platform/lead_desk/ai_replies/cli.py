@@ -316,15 +316,13 @@ async def _answer(
             service.apply(row, ready, result, now=now)
         else:
             row.outcome, row.reason = result.outcome, result.reason
-        if result.outcome == "opted_out" and ready is not None and row.lead_id is not None:
-            lead = await db.get(Lead, row.lead_id, with_for_update=True)
-            if lead is not None:
-                await service.record_stop(service.system_desk(db, lead, now), lead, row.channel)
+        if ready is not None:
+            await service.record_word(db, row, result, now)
         if ready is not None:
             await _remember(db, row, ready, result, now=now)
         # A suggestion (or a try) is final here; an automatic reply waits for the API to
-        # send it or to alert the seller.
-        if mode != "auto" or result.outcome in ("failed", "opted_out", "paused"):
+        # send it, to keep a stop, or to alert the seller.
+        if mode != "auto" or result.outcome in ("failed", "paused"):
             row.settled_at = now
     return {"reply": str(reply_id), "mode": mode, "outcome": result.outcome}
 

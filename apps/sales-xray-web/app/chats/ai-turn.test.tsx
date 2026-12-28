@@ -119,6 +119,7 @@ it("says AI answers, and one tap takes over, one gives it back", async () => {
     "fictional",
     "whatsapp",
     "ai",
+    undefined,
   );
   expect([words(), lit(), light()]).toEqual(["AI answers", "AI answers", "ai"]);
 });
@@ -141,6 +142,153 @@ it("moves the seat at once, and back when the server says no", async () => {
   expect([words(), lit(), light()]).toEqual(["AI answers", "AI answers", "ai"]);
   expect(calls.notify).toHaveBeenCalledWith(
     expect.objectContaining({ title: "Not changed" }),
+  );
+});
+
+it("says that they may want no more messages, and one tap that it was no stop", async () => {
+  const waits: AiTurnState = {
+    who: "ai",
+    state: "waiting_for_person",
+    why: "may_stop",
+    newestId: "m1",
+    rests: true,
+    held: "2026-12-27T10:00:00.123456Z",
+  };
+  const note =
+    "May want no more messages. Automatic ones wait until you answer.";
+  calls.answerChat.mockResolvedValueOnce(
+    state({ ...waits, why: "unsure", rests: false }),
+  );
+  await show(state(waits));
+  expect([words(), light()]).toEqual([`Needs you${note}`, "needs"]);
+  await tap("okay");
+  expect(calls.answerChat).toHaveBeenCalledExactlyOnceWith(
+    "fictional",
+    "whatsapp",
+    "go_on",
+    "m1",
+    undefined,
+    "2026-12-27T10:00:00.123456Z",
+  );
+  expect(words()).toBe("Needs youAI doesn't know this");
+  expect(host.querySelector('[data-sx-value="okay"]')).toBeNull();
+  // Whatever else they asked for, and also when nothing waits any more.
+  await show(state({ ...waits, why: "price" }));
+  expect(words()).toBe(`Needs you${note}`);
+  await show(state({ ...waits, state: "quiet", why: null }));
+  expect(words()).toBe(`You answer${note}`);
+  await show(state({ ...waits, why: "opt_out", rests: false }));
+  expect(words()).toBe("Needs youThey said stop");
+  expect(host.querySelector('[data-sx-value="okay"]')).toBeNull();
+});
+
+it("says that a firm stop waits for their yes or the tap, and that a person can answer", async () => {
+  const note =
+    "No automatic messages until they say yes or you tap “Not a stop”. You can still answer.";
+  const firm: AiTurnState = {
+    who: "ai",
+    state: "waiting_for_person",
+    why: "may_stop",
+    newestId: "m1",
+    rests: true,
+    firm: true,
+  };
+  await show(state(firm));
+  expect([words(), light()]).toEqual([`Needs you${note}`, "needs"]);
+  // The words stand in full, and an answer doesn't take them away.
+  expect(host.querySelector("small")?.dataset.whole).toBe("");
+  for (const after of ["quiet", "person", "ai"] as const) {
+    await show(state({ ...firm, state: after, why: null }));
+    expect(words()).toBe(`You answer${note}`);
+    expect(host.querySelector('[data-sx-value="okay"]')).not.toBeNull();
+  }
+  calls.answerChat.mockResolvedValueOnce(
+    state({ ...firm, state: "quiet", why: null, rests: false, firm: false }),
+  );
+  await tap("okay");
+  expect(words()).toBe("AI answers");
+});
+
+it.each([
+  [true, "until they say yes or you tap “Not a stop”"],
+  [false, "until you answer"],
+])(
+  "shows that they want a call, not messages (firm: %s)",
+  async (firm, ends) => {
+    await show(
+      state({
+        who: "ai",
+        state: "waiting_for_person",
+        why: "call_only",
+        rests: true,
+        firm,
+      }),
+    );
+    expect(words()).toBe(
+      `Needs youThey want a call, not messages. Automatic ones wait ${ends}.`,
+    );
+    expect(host.querySelector('[data-sx-value="okay"]')).not.toBeNull();
+  },
+);
+
+it("says since when they wait in a sentence of its own after whole ones", async () => {
+  const since = new Date(Date.now() - 12 * 60_000).toISOString();
+  const waits: AiTurnState = {
+    who: "ai",
+    state: "waiting_for_person",
+    why: "may_stop",
+    rests: true,
+    firm: true,
+    waitingSince: since,
+  };
+  await show(state(waits));
+  expect(words()).toMatch(/You can still answer\. Waiting 12 min\.$/);
+  expect(line()?.getAttribute("data-rests")).toBe("");
+  await show(state({ ...waits, why: "price", rests: false, firm: false }));
+  expect(words()).toBe("Needs youPrice, 12 min");
+  expect(line()?.hasAttribute("data-rests")).toBe(false);
+});
+
+it("lifts nothing that is not on the screen", async () => {
+  const firm: AiTurnState = {
+    who: "ai",
+    state: "waiting_for_person",
+    why: "may_stop",
+    newestId: "m2",
+    rests: true,
+    firm: true,
+    held: "2026-12-27T10:00:00.123456Z",
+  };
+  const mount = (shown: string[]) =>
+    act(async () =>
+      root.render(
+        <AiTurn
+          key={(round += 1)}
+          ai={state(firm)}
+          leadId="fictional"
+          channel="whatsapp"
+          shows={(id) => shown.includes(id)}
+          onAi={() => undefined}
+          onStale={stale}
+        />,
+      ),
+    );
+  await mount(["m1"]);
+  await tap("okay");
+  expect(calls.answerChat).not.toHaveBeenCalled();
+  expect(stale).toHaveBeenCalledOnce();
+  expect(calls.notify).toHaveBeenCalledWith(
+    expect.objectContaining({ title: "They wrote again. Read it first." }),
+  );
+  // On another channel something of theirs still stands unread.
+  calls.answerChat.mockResolvedValueOnce(state({ ...firm, newestId: null }));
+  await mount(["m1", "m2"]);
+  await tap("okay");
+  expect(calls.answerChat).toHaveBeenCalledOnce();
+  expect(calls.notify).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      message: "They wrote in another chat too. Read it there first.",
+    }),
   );
 });
 

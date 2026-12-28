@@ -23,6 +23,7 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.lead_desk import hours as work_hours
+from ac_platform.lead_desk import outreach
 from ac_platform.lead_desk.models import (
     Lead,
     LeadDeskSettings,
@@ -518,22 +519,32 @@ def _since(rule: Mapping[str, Any], now: datetime) -> tuple[datetime, bool]:
 
 async def _said_no(db: AsyncSession, tenant_id: UUID, lead_ids: Sequence[UUID]) -> set[UUID]:
     """Those whose latest recorded WhatsApp answer is no (``inbox.said_no``, many at once)."""
-    latest: dict[UUID, bool] = {}
-    for lead_id, data in (
+    lines: dict[UUID, list[tuple[Any, datetime]]] = {}
+    for lead_id, data, at in (
         await db.execute(
-            select(LeadEvent.lead_id, LeadEvent.data)
+            select(LeadEvent.lead_id, LeadEvent.data, LeadEvent.created_at)
             .where(
                 LeadEvent.tenant_id == tenant_id,
                 LeadEvent.lead_id.in_(lead_ids),
-                LeadEvent.kind == "edited",
+                outreach.said_lines(),
             )
             .order_by(LeadEvent.created_at.desc())
         )
     ).tuples():
-        answer = data.get(inbox.OPT_IN) if isinstance(data, dict) else None
-        if isinstance(answer, bool):
-            latest.setdefault(lead_id, answer)
-    return {lead_id for lead_id, agreed in latest.items() if not agreed}
+        if lead_id is not None:
+            lines.setdefault(lead_id, []).append((data, at))
+    return {
+        lead_id
+        for lead_id, said in lines.items()
+        if next(
+            (
+                data[inbox.OPT_IN] is False
+                for data, _ in outreach.still_said(said)
+                if isinstance(data.get(inbox.OPT_IN), bool)
+            ),
+            False,
+        )
+    }
 
 
 async def missed(db: AsyncSession, row: LeadWhatsAppNumber, *, now: datetime) -> list[Missed]:

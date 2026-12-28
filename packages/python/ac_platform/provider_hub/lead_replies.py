@@ -597,6 +597,7 @@ class Runtime:
                 if current_source != plan.source.source_sha256:
                     result = service.Outcome("failed", "source_changed", completion=completion)
                 self.apply(row, ready, result, now)
+                await self.stop(db, row, result, now)
         else:
             assert result is not None
             async with sessions() as db, db.begin():
@@ -604,13 +605,16 @@ class Runtime:
                 if row is None:
                     return {"reply": str(reply_id), "outcome": "gone"}
                 self.apply(row, ready, result, now)
-                if result.outcome == "opted_out" and ready is not None and row.lead_id is not None:
-                    lead = await db.get(Lead, row.lead_id, with_for_update=True)
-                    if lead is not None:
-                        await service.record_stop(
-                            service.system_desk(db, lead, now), lead, row.channel
-                        )
+                await self.stop(db, row, result, now)
         return {"reply": str(reply_id), "mode": mode, "outcome": result.outcome}
+
+    @staticmethod
+    async def stop(
+        db: AsyncSession, row: LeadAiReply, result: service.Outcome, now: datetime
+    ) -> None:
+        """A stop is on the lead at once, whether the rules or the model read it, and so is a
+        doubt: what is automatic rests."""
+        await service.record_word(db, row, result, now)
 
     @staticmethod
     def apply(
@@ -629,7 +633,7 @@ class Runtime:
             row.input_tokens = row.output_tokens = None
         if row.cost_inr is not None and row.cost_inr > Decimal("99999999.9999"):
             row.cost_inr = None
-        if row.mode != "auto" or result.outcome in {"failed", "opted_out", "paused"}:
+        if row.mode != "auto" or result.outcome in {"failed", "paused"}:
             row.settled_at = now
 
 

@@ -59,11 +59,12 @@ export const SUB_SCREENS: readonly SubScreen[] = [
   ...apps("websites", "Websites and sheets", { test: "Send a test" }),
   ...apps("phone-calls", "Phone calls", { test: "Send a test" }),
   { section: "selling", slug: "number", title: "Company number" },
-  // Teaching the AI (ai-training/): the first four lie over the whole app.
+  // Teaching the AI (ai-training/): the first five lie over the whole app.
   { section: "ai-replies", slug: "train", title: "Teach the AI" },
   { section: "ai-replies", slug: "things", title: "Things to send" },
   { section: "ai-replies", slug: "try", title: "Try it" },
   { section: "ai-replies", slug: "asked", title: "New questions" },
+  { section: "ai-replies", slug: "practice", title: "Training chat" },
   { section: "ai-replies", slug: "uses", title: "What the AI may use" },
   { section: "ai-replies", slug: "details", title: "All details" },
 ];
