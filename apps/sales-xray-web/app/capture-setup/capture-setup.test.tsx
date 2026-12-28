@@ -9,10 +9,15 @@ vi.mock("../leads/native-phone", async (original) => ({
   ...(await original<typeof import("../leads/native-phone")>()),
   openDialer: vi.fn(),
 }));
+vi.mock("../notice-center", async (original) => {
+  const real = await original<typeof import("../notice-center")>();
+  return { ...real, notify: vi.fn(real.notify) };
+});
 
 import { REPORT_PROBLEM_EVENT } from "../bug-report/open";
 import { SELECT_WORKSPACE_EVENT } from "../call-ownership";
 import { openDialer } from "../leads/native-phone";
+import { notify } from "../notice-center";
 import { resetBackCloseForTests } from "../ui/back-close";
 import { WorkspaceAccessContext } from "../workspace-access";
 import type { CaptureSetup } from "./capture-setup-client";
@@ -703,6 +708,17 @@ describe("CaptureSetupFlow", () => {
     },
   };
 
+  const NO_NOTICES = {
+    checks: {
+      calls: true,
+      notifications: false,
+      recordings: true,
+      recorder: true,
+      battery: true,
+      autostart: true,
+    },
+  };
+
   it("lets a seller whose Phone app keeps recordings private leave uploads for tomorrow", async () => {
     fakePhone(PRIVATE, { on: false });
     const calls = fakeServer(setup({ consent: "on" }), "on");
@@ -735,20 +751,26 @@ describe("CaptureSetupFlow", () => {
     expect(() => button("Not now")).toThrow();
   });
 
+  it.each([
+    [true, "Uploads stay on"],
+    [false, "Uploads are off"],
+  ])("says after Not now whether uploads are on (%s)", async (on, words) => {
+    // Uploads on and only the notices missing: Not now turns nothing off.
+    fakePhone(NO_NOTICES, { on });
+    fakeServer(setup({ consent: "on" }), "on");
+    vi.mocked(notify).mockClear();
+    await flow(setup({ consent: "on" }), { role: "admin" });
+    await act(async () => button("Continue").click());
+    await settle();
+    await act(async () => button("Not now").click());
+    expect(notify).toHaveBeenCalledOnce();
+    const told = vi.mocked(notify).mock.calls[0]![0];
+    expect(told.title).toBe(words);
+    expect(String(told.message).includes("Calls stay on your phone")).toBe(!on);
+  });
+
   it("lets an admin whose recordings work leave uploads for tomorrow, before notices are allowed too", async () => {
-    fakePhone(
-      {
-        checks: {
-          calls: true,
-          notifications: false,
-          recordings: true,
-          recorder: true,
-          battery: true,
-          autostart: true,
-        },
-      },
-      { on: false },
-    );
+    fakePhone(NO_NOTICES, { on: false });
     fakeServer(setup({ consent: "on" }), "on");
     const { finished } = await flow(setup({ consent: "on" }), {
       role: "admin",

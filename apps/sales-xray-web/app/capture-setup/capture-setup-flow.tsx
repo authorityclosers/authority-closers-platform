@@ -1655,10 +1655,16 @@ export function CaptureSetupFlow({
           onLater={
             required && phone.facts && uploadsCanWait(role, phone.facts)
               ? () =>
-                  later(
-                    "Uploads are off",
-                    "Calls stay on your phone. We'll ask again tomorrow, or turn it on any time in Settings, Selling.",
-                  )
+                  // Only the notices may be missing: this turns nothing off.
+                  phone.facts?.uploadsOn
+                    ? later(
+                        "Uploads stay on",
+                        "We'll ask about the rest tomorrow. Change it any time in Settings, Selling.",
+                      )
+                    : later(
+                        "Uploads are off",
+                        "Calls stay on your phone. We'll ask again tomorrow, or turn it on any time in Settings, Selling.",
+                      )
               : undefined
           }
           required={required}
