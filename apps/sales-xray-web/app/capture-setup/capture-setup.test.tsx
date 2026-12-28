@@ -228,7 +228,8 @@ async function flow(
   {
     inApp = true,
     required = true,
-  }: { inApp?: boolean; required?: boolean } = {},
+    role = "member",
+  }: { inApp?: boolean; required?: boolean; role?: string } = {},
 ) {
   const finished = vi.fn();
   const declined = vi.fn();
@@ -239,6 +240,7 @@ async function flow(
         phone={inApp ? { status: null } : null}
         inApp={inApp}
         required={required}
+        role={role}
         organisation="Fictional Homes"
         onFinish={finished}
         onDeclined={declined}
@@ -688,6 +690,76 @@ describe("CaptureSetupFlow", () => {
     expect(posts(calls, "/capture-setup")).toEqual([]);
   });
 
+  const PRIVATE = {
+    family: "other",
+    autostartNeeded: false,
+    recorderProfile: {
+      kind: "private",
+      maker: "google",
+      dialerLabel: "Phone by Google",
+      recording: "unknown",
+      folders: [],
+      newestMs: null,
+    },
+  };
+
+  it("lets a seller whose Phone app keeps recordings private leave uploads for tomorrow", async () => {
+    fakePhone(PRIVATE, { on: false });
+    const calls = fakeServer(setup({ consent: "on" }), "on");
+    const { finished } = await flow(setup({ consent: "on" }));
+    await act(async () => button("Continue").click());
+    await settle();
+    await act(async () => button("Continue without recordings").click());
+    await settle();
+    expect(title()).toBe("Turn uploads on");
+    expect(host.textContent).not.toContain("asks every seller");
+    await act(async () => button("Not now").click());
+    expect(finished).toHaveBeenCalledOnce();
+    expect(
+      window.localStorage.getItem(`sx-recordings-later:${DEVICE}`),
+    ).not.toBeNull();
+    // Nothing is recorded as finished, and the phone was never asked to upload.
+    expect(posts(calls, "/capture-setup")).toEqual([]);
+  });
+
+  it("still asks a seller whose recordings work to turn uploads on", async () => {
+    fakePhone({}, { on: false });
+    fakeServer(setup({ consent: "on" }), "on");
+    await flow(setup({ consent: "on" }));
+    await act(async () => button("Continue").click());
+    await settle();
+    expect(title()).toBe("Turn uploads on");
+    expect(host.textContent).toContain(
+      "Fictional Homes asks every seller to turn this on.",
+    );
+    expect(() => button("Not now")).toThrow();
+  });
+
+  it("lets an admin whose recordings work leave uploads for tomorrow, before notices are allowed too", async () => {
+    fakePhone(
+      {
+        checks: {
+          calls: true,
+          notifications: false,
+          recordings: true,
+          recorder: true,
+          battery: true,
+          autostart: true,
+        },
+      },
+      { on: false },
+    );
+    fakeServer(setup({ consent: "on" }), "on");
+    const { finished } = await flow(setup({ consent: "on" }), {
+      role: "admin",
+    });
+    await act(async () => button("Continue").click());
+    await settle();
+    expect(button("Allow upload notices")).toBeTruthy();
+    await act(async () => button("Not now").click());
+    expect(finished).toHaveBeenCalledOnce();
+  });
+
   it("has no close button while required, and Skip when it isn't", async () => {
     fakeServer(setup());
     await flow(setup(), { inApp: false });
@@ -750,6 +822,49 @@ describe("CaptureSetupGate", () => {
     expect(document.documentElement.hasAttribute(CAPTURE_SETUP_ATTRIBUTE)).toBe(
       true,
     );
+  });
+
+  it("opens Leads for an admin with a lead call and a private Phone app after Not now, and stays open", async () => {
+    // The server requires the setup of an admin who called a lead lately.
+    fakePhone(
+      {
+        family: "other",
+        autostartNeeded: false,
+        recorderProfile: {
+          kind: "private",
+          maker: "google",
+          dialerLabel: "Phone by Google",
+          recording: "unknown",
+          folders: [],
+          newestMs: null,
+        },
+      },
+      { on: false },
+    );
+    const admin = [{ ...HOMES, role: "admin" as const }];
+    await gate(setup({ consent: "on" }), admin as never);
+    await act(async () => button("Continue").click());
+    await settle();
+    await act(async () => button("Continue without recordings").click());
+    await settle();
+    expect(title()).toBe("Turn uploads on");
+    await act(async () => button("Not now").click());
+    await settle();
+    expect(host.querySelector("dialog")).toBeNull();
+    // The app starts again: nothing stands before Leads that day.
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await gate(setup({ consent: "on" }), admin as never);
+    expect(host.querySelector("dialog")).toBeNull();
+    // A day later it asks again.
+    window.localStorage.setItem(
+      `sx-recordings-later:${DEVICE}`,
+      new Date(Date.now() - 25 * 60 * 60_000).toISOString(),
+    );
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await gate(setup({ consent: "on" }), admin as never);
+    expect(host.querySelector("dialog")).not.toBeNull();
   });
 
   it("leaves Settings open", async () => {

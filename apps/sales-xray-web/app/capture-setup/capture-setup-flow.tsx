@@ -95,6 +95,7 @@ import {
   stepsWith,
   type CaptureStep,
   type PhoneFacts,
+  uploadsCanWait,
 } from "./capture-setup-rules";
 import own from "./capture-setup.module.css";
 import { batterySaidDone } from "./permissions-rules";
@@ -998,6 +999,7 @@ function UploadsStep({
   refresh,
   onDone,
   onProblem,
+  onLater,
   required = false,
   organisation = null,
 }: {
@@ -1007,6 +1009,8 @@ function UploadsStep({
   refresh: () => Promise<Phone>;
   onDone: () => void;
   onProblem: (step: "profile" | "consent") => void;
+  /** Not now: into the app, asked again tomorrow. Absent for whoever can't skip this step. */
+  onLater?: () => void;
   /** An organisation's seller, who can't skip this step. */
   required?: boolean;
   organisation?: string | null;
@@ -1047,42 +1051,56 @@ function UploadsStep({
       // A required step says why it can't be skipped: Back here leaves the app
       // (bug sweep N1, 8 Nov 2026: it closed with no word of why).
       line={
-        required
+        required && !onLater
           ? `${organisation ?? "Your company"} asks every seller to turn this on. Calls with your leads then upload by themselves, with 60 seconds to Undo each one.`
-          : "Calls with your leads upload by themselves. A notice gives you 60 seconds to Undo each one."
+          : facts.privateDialler
+            ? "Your Phone app keeps its recordings private, so calls from this phone don't upload yet. You can turn this on now or later."
+            : "Calls with your leads upload by themselves. A notice gives you 60 seconds to Undo each one."
       }
       actions={
-        !facts.notifications ? (
-          <Button
-            data-sx-feature="capture_setup_flow_allow_upload_notices"
-            variant="primary"
-            disabled={busy}
-            onClick={() => {
-              if (facts.notificationsBlocked) {
-                void setupOpen("notifications").then((opened) => {
-                  if (opened) leave(async () => void (await refresh()));
-                });
-                return;
-              }
-              setBusy(true);
-              void askNotifications()
-                .then(() => refresh())
-                .finally(() => setBusy(false));
-            }}
-          >
-            Allow upload notices
-          </Button>
-        ) : (
-          <Button
-            data-sx-feature="capture_setup_flow_turn_uploads_on"
-            variant="primary"
-            disabled={busy}
-            aria-busy={busy || undefined}
-            onClick={() => void turnOn()}
-          >
-            Turn uploads on
-          </Button>
-        )
+        <>
+          {!facts.notifications ? (
+            <Button
+              data-sx-feature="capture_setup_flow_allow_upload_notices"
+              variant="primary"
+              disabled={busy}
+              onClick={() => {
+                if (facts.notificationsBlocked) {
+                  void setupOpen("notifications").then((opened) => {
+                    if (opened) leave(async () => void (await refresh()));
+                  });
+                  return;
+                }
+                setBusy(true);
+                void askNotifications()
+                  .then(() => refresh())
+                  .finally(() => setBusy(false));
+              }}
+            >
+              Allow upload notices
+            </Button>
+          ) : (
+            <Button
+              data-sx-feature="capture_setup_flow_turn_uploads_on"
+              variant="primary"
+              disabled={busy}
+              aria-busy={busy || undefined}
+              onClick={() => void turnOn()}
+            >
+              Turn uploads on
+            </Button>
+          )}
+          {onLater ? (
+            <Button
+              data-sx-feature="setup_uploads_later"
+              variant="ghost"
+              disabled={busy}
+              onClick={onLater}
+            >
+              Not now
+            </Button>
+          ) : null}
+        </>
       }
     >
       <label className={own.choice}>
@@ -1429,6 +1447,7 @@ export function CaptureSetupFlow({
   phone: start,
   inApp,
   required,
+  role = null,
   organisation,
   onFinish,
   onDeclined,
@@ -1442,6 +1461,8 @@ export function CaptureSetupFlow({
   inApp: boolean;
   /** An organisation's seller: no close, and Not now is recorded. */
   required: boolean;
+  /** Their role in this workspace: owners and admins may leave uploads for later. */
+  role?: string | null;
   organisation: string | null;
   onFinish: (next: CaptureSetup | null) => void;
   /** The workspace the seller came from: always one tap away (ph2-15). */
@@ -1550,6 +1571,14 @@ export function CaptureSetupFlow({
     setSteps([...steps.slice(0, index), fix, ...steps.slice(index)]);
   };
 
+  // Not now: into the app, and this phone asks again a day later.
+  const later = (title: string, words: string) => {
+    if (phone.facts) markRecordingsLater(phone.facts.device);
+    if (inApp) markPhoneOnboarded();
+    notify({ id: "capture-setup", tone: "info", title, message: words });
+    onFinish(setup);
+  };
+
   let screen: ReactNode;
   switch (step) {
     case "profile":
@@ -1623,6 +1652,15 @@ export function CaptureSetupFlow({
           refresh={refresh}
           onDone={next}
           onProblem={problem}
+          onLater={
+            required && phone.facts && uploadsCanWait(role, phone.facts)
+              ? () =>
+                  later(
+                    "Uploads are off",
+                    "Calls stay on your phone. We'll ask again tomorrow, or turn it on any time in Settings, Selling.",
+                  )
+              : undefined
+          }
           required={required}
           organisation={organisation}
         />
@@ -1642,18 +1680,12 @@ export function CaptureSetupFlow({
             onFinish(saved ?? setup);
           }}
           onRecordings={() => problem("recordings")}
-          onLater={() => {
-            if (phone.facts) markRecordingsLater(phone.facts.device);
-            if (inApp) markPhoneOnboarded();
-            notify({
-              id: "capture-setup",
-              tone: "info",
-              title: "Recording isn't set up",
-              message:
-                "We'll ask again tomorrow. Set it up any time in Settings, Selling.",
-            });
-            onFinish(setup);
-          }}
+          onLater={() =>
+            later(
+              "Recording isn't set up",
+              "We'll ask again tomorrow. Set it up any time in Settings, Selling.",
+            )
+          }
         />
       );
       break;

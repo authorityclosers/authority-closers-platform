@@ -139,9 +139,8 @@ export function CaptureSetupGate() {
   const personId = context?.personId ?? "";
   const tenantId = context?.tenantId ?? "";
   const key = context ? `${personId}:${tenantId}:${context.sessionId}` : "";
-  const organisation =
-    access?.workspaces?.find((item) => item.tenant_id === tenantId)?.name ??
-    null;
+  const here = access?.workspaces?.find((item) => item.tenant_id === tenantId);
+  const organisation = here?.name ?? null;
   const [decision, setDecision] = useState<Decision | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [asked, setAsked] = useState(0);
@@ -312,6 +311,7 @@ export function CaptureSetupGate() {
       phone={inPhoneApp() ? { status: current.status } : null}
       inApp={inPhoneApp()}
       required={current.required}
+      role={here?.role}
       organisation={
         current.setup.workspace === "organisation" ? organisation : null
       }

@@ -1627,6 +1627,7 @@ The screen headings describe where the control is defined. Shared controls repor
 | `setup_consent_decline`                           | `tap`           | —           |
 | `setup_phone_continue`                            | `tap`           | —           |
 | `setup_recordings_continue`                       | `tap`           | —           |
+| `setup_uploads_later`                             | `tap`           | —           |
 | `source_waveform_clip_listen_button_click`        | `toggle`        | `off`, `on` |
 
 ### Outreach
