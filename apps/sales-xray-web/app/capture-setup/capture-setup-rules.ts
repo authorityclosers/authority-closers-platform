@@ -182,6 +182,19 @@ export function recordingsLater(device: string, now: number): boolean {
   }
 }
 
+/**
+ * Who may put "Turn uploads on" off for a day while the setup is required: owners
+ * and admins, who came to look at their team's work as often as to call, and
+ * anyone whose Phone app keeps its recordings private, where nothing could upload
+ * anyway. A seller whose recordings work still turns uploads on.
+ */
+export function uploadsCanWait(
+  role: string | null | undefined,
+  phone: PhoneFacts,
+): boolean {
+  return role === "owner" || role === "admin" || phone.privateDialler;
+}
+
 const ORDER: CaptureStep[] = [
   "profile",
   "consent",
