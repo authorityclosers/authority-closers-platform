@@ -1,0 +1,12 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "6d4ae27971f4f55e8b4a1a025d1bafdeb350464c",
+  "full": true,
+  "checks": ["web", "migrations", "control"],
+  "changed_files": [],
+  "routes": [],
+  "py_tests": [],
+  "include_paths": [],
+  "py_shards": 17,
+  "requested_by": "sales-xray-release"
+}
