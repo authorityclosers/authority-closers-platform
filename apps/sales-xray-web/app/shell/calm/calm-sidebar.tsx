@@ -19,6 +19,8 @@ import {
   useWaitingPairs,
 } from "../../settings/duplicates/duplicates-client";
 import { useBrainOn } from "../../ask-dipak/brain-on";
+import { useMapDoor } from "../../map/map-door";
+import { useMarketOn } from "../../market/market-on";
 import { useWorkspaceAccess } from "../../workspace-access";
 import { OLDER_CHANGED } from "./older/older-client";
 import { can } from "../../organisation/roles";
@@ -111,7 +113,9 @@ function Sidebar({
   ...rail
 }: CalmSidebarProps & { search: string }) {
   const brain = useBrainOn();
-  const options = { homeHref, uploadHref, brain };
+  const map = useMapDoor();
+  const market = useMarketOn();
+  const options = { homeHref, uploadHref, brain, map, market };
   const areas = calmAreas(viewer, options);
   // An area this role has no place in (a seller on a Manage address) lights
   // nothing; the panel keeps Home's shortcuts.

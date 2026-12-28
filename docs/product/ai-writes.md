@@ -459,3 +459,70 @@ number. Now the rule is written once, in `integrations/write_policy.py` (`REVIEW
   is a known gap, not yet closed.
 - A person importing a file in the app is not an app: their Fill blanks and Replace follow the
   edit screen's rules for the number (a lead's old number is kept among its more numbers).
+
+## Amended 26 Dec (labels, answers and the picture)
+
+- **Labels.** `destructiveHint` is true for every tool that replaces, moves, ends or takes away
+  something that stands, also where an undo exists. Only `add_note`, `add_task` and
+  `create_recording_upload` add and nothing else. `openWorldHint` is true only where an e-mail
+  goes to an address the caller names (`invite_member`, `resend_invite`).
+- **What an app is shown.** A connected app no longer lists the tools that take an organisation's
+  own key. `assign_lead`, `update_leads` and `move_to_list` are listed once an owner or admin
+  allowed them.
+- **Answers.** A connected app gets the records and the ids its tools take, without what only the
+  app's pages use (`integrations/mcp_shape.py`). API keys and `/v1/api` answer as before.
+- **Introduction.** `serverInfo` carries the title, the website and the brand's picture
+  (`integrations/mcp_icon.py`); the MCP host serves the picture's files and OpenAI's domain proof
+  itself.
+
+## Amended 26 Dec: lists beside Sales
+
+A company may keep partners, suppliers and experts in lists of their own
+([lead-desk/lead-management-api.md](lead-desk/lead-management-api.md), section 7). Keys and
+connected apps follow the same rule about who may open one: the person's own access, read at every
+call.
+
+- **Nothing named means Sales.** `GET /v1/api/leads`, a bulk change's filter, an import and
+  `add_lead` mean sales leads unless they name a list. A company without other lists sees no change:
+  the answers are the same as before.
+- **Naming one:** `pipeline`, or `list`, its other name: a key or a name from `GET /v1/api/lists`
+  (MCP `list_lists`, `sx lists`; `leads:read`). A list the caller may not open is answered like one
+  that doesn't exist: 422 `list_unknown`. Leads in other lists carry `list: {key, name, purpose,
+  word}`.
+- **Moving people:** `POST /v1/api/lists/move`, MCP `move_to_list`, `sx move-to-list`. An owner's or
+  admin's organisation key with `leads:stage`, or their connection with `leads:manage`. Up to 1,000
+  people, by id or by a filter; always `preview: true` first above 5, then the same request with its
+  `preview_sha`. Won money that leaves Sales is repeated in `confirm_amount`, or the answer is 409.
+  Each person moved counts toward the day's limits.
+- **Undo, 48 hours:** `undo_change` with the move's `change_id`, or `undo_request` with its
+  `request_id`. Somebody moved again since stays where they are.
+- **What a stage counts as:** a stage move's answer has `counts_as`, such as `interested` or
+  `contacted_no_reply`. A lead somebody only wrote to is not interested yet, whatever stage they
+  stand in; no request is refused for it.
+- **A click to pay:** `POST /v1/api/leads/{lead_id}/signals` with `{kind: "pay_click", at?, ref?}`
+  (`leads:notes`): something the lead did, so it counts as interest from them. The same `ref` again
+  changes nothing.
+- **Text from outside:** a form's field called `list` files a new lead in the list of that name. Any
+  other value is a form answer like the rest.
+
+## Amended 26 Dec (owner: "what if the sales cost is variable")
+
+What an open lead may bring, and money given back, can come from an app too. Both are lines of
+the lead's history; nothing is written over.
+
+- `POST /v1/api/leads/{id}/worth` with `may_bring` (whole rupees) or `pieces` (how many it wants,
+  times the company's price for that many); with neither, what was said is taken off.
+  `leads:update`. An estimate, never revenue. A new lead and an import row take `may_bring` and
+  `pieces` as well.
+- `POST /v1/api/leads/{id}/refund` with `amount` for a part, or without it for the whole sale,
+  which puts the lead back in an open stage. `leads:stage`, and only where the connection may
+  close a lead. The `request_id` is the refund's own id: the same one sent twice counts once.
+- A refund that Razorpay told of in the last 14 days, of the same amount, is not written a second
+  time without asking: 409 `already_came_back`, with `came_back` (each `refund_id`, `amount`, `at`).
+  Ask your person. Only when it is another refund, send the same request again with those ids in
+  `another_than`. A preview says it too.
+- All that came in goes back while a part of the sale is still to pay (4,975 of 9,950): 409
+  `rest_open`, with `came_in` and `still_to_pay`. Ask your person, and send the same request again
+  with `rest`: `off` (the sale is off, the lead opens again and nothing is left to collect) or
+  `still_due` (the sale stays, the rest is still to pay). In every other case `rest` isn't needed.
+- Neither has an Undo: the next line said takes its place.

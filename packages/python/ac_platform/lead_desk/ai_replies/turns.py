@@ -73,6 +73,8 @@ class TurnView(_View):
     firm: bool = False
     # Which one of these the screen shows: that tap names it.
     held: datetime | None = None
+    # A teammate answered: it is lifted once their answer has arrived.
+    answered: bool = False
 
 
 class ReadyView(_View):
@@ -172,6 +174,7 @@ def view(turn: brain.Turn, names: Mapping[UUID, str], me: UUID) -> TurnView:
         rests=turn.rests,
         firm=turn.firm,
         held=turn.held,
+        answered=turn.answered,
     )
 
 

@@ -2,7 +2,9 @@
 tables of made-up messages in English, Hindi and Marathi, in both scripts."""
 
 import asyncio
+import re
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -646,6 +648,10 @@ Tomorrow at 5 hmm
 Umm tomorrow at 5
 Tomorrow at 5... let me see
 """
+COMING = re.compile(
+    r"\b(?:visit|come|coming|be there|meet|milte|aa (?:jayenge|jaunga|sakta)|aata|aaunga|aayenge|"
+    r"yeto|yeu|yein|yenar|bhetu)\b|flat dekhna|मिलते|आ जाऊंगा|आऊंगा|आएंगे|येतो|येऊ|येणार|भेटू"
+)
 PLAIN = [(said, at) for at, lines in BOOKED.items() for said in lines.strip().splitlines()]
 OPEN = LEFT_TO_A_PERSON.strip().splitlines()
 KINDS = ((PROPERTY, "visit", "property"), (SOLAR, "call", "agency"), (TOPPERS, "demo", "coaching"))
@@ -695,6 +701,9 @@ def test_the_tables_are_long_enough() -> None:
 def test_a_plain_time_is_booked(said: str, at: str) -> None:
     for chat in _chats(said, kinds=3)[::4]:
         out = service.decide(chat.ready()) or _answers(chat)[0]
+        if chat.what == "call" and COMING.search(said):
+            assert (out.reason, out.step) == ("time", None)  # they come, and we offered a call
+            continue
         assert out.step is not None and out.step.does == "book", (chat.what, out)
         assert [local(one) for one in out.step.times] == [at]
 
@@ -719,6 +728,236 @@ def test_a_doubt_in_the_message_beside_it_counts_too(doubt: str, time: str) -> N
     for said in ((doubt, time), (time, doubt)):
         for chat in _chats(*said, kinds=1)[:2]:
             assert not any(map(_books, _answers(chat))), (said, chat.what)
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        ("Thursday 4 is good, Friday 11 is better",),
+        ("I prefer Saturday to Friday 11",),
+        ("Friday 11 and Saturday 12",),
+        ("tomorrow at 11 is good, 12 is better",),
+        ("the first, Friday 11",),
+        ("Friday 11", "Saturday"),
+        ("Friday 11", "Saturday 11"),
+        ("Friday 11", "4 pm"),
+        ("kal 11 baje", "parso 11 baje"),
+        ("first one", "second one"),
+        ("last one", "Thursday 4"),
+    ],
+)
+def test_of_two_times_a_person_asks_which(said: tuple[str, ...]) -> None:
+    for chat in _chats(*said, kinds=3):
+        assert not any(map(_books, _answers(chat))), chat.what
+        assert not service.still_plain(chat.ready())
+
+
+def test_one_time_said_twice_is_one() -> None:
+    for said in (("Friday", "11 am"), ("Friday 11", "Friday at 11 am please"), ("Friday 11", "ok")):
+        assert _books(_answers(_chats(*said)[1])[0]), said
+    for one in ("Friday 11 (Friday 13 March)", "tomorrow morning at 11", "Friday 11, 2 BHK price?"):
+        assert _books(_answers(_chats(one)[0])[0]), one
+
+
+SURVEY = (SOLAR, "survey", "solar")
+# One of ours goes to them, they come to us, or it may be either.
+WE_COME = """
+aap aao kal 11 baje
+aap kal 11 baje aa jaiye
+kal 11 baje aa jaiye
+kal 11 baje aana
+you come tomorrow at 11
+Please come tomorrow at 11
+Can someone come tomorrow at 11?
+Are you coming tomorrow at 11?
+You can visit tomorrow at 11
+aap kal 11 baje visit kar lo
+tumhi udya 11 vajta yeu shakta ka
+tumhi udya 11 vajta yenar ka
+आप कल 11 बजे आइए
+कल 11 बजे आ जाओ
+तुम्ही उद्या 11 वाजता येणार का
+"""
+THEY_COME = """
+I will come tomorrow at 11
+We are coming tomorrow at 11
+Can I visit tomorrow at 11?
+I'll be there tomorrow at 11
+main kal 11 baje aata hoon
+kal 11 baje hum aa jayenge
+hum kal 11 baje aa sakte hain
+kal 11 baje aana hai
+mi udya 11 vajta yeto
+aamhi udya 11 vajta yeu shakto
+मैं कल 11 बजे आऊंगा
+उद्या 11 वाजता येतो
+"""
+EITHER = """
+kal 11 baje aa sakte hain?
+कल 11 बजे आ सकते हैं
+"""
+
+
+def _of(kind: Any, said: str) -> list[service.Outcome]:
+    """In answer to our offer of this step, and to our question for a time."""
+    business, what, trade = kind
+    offer = Chat(business, what, trade)
+    offer.offered = (closing.Offered(what, offer.ready_times()),)
+    ours = closing.offer_words(what, offer.ready_times(), "yes")
+    out = []
+    for words in (ours, "Which day and what time suit you?"):
+        offer.turns = [prompt.Turn("in", "Hi"), prompt.Turn("out", words), prompt.Turn("in", said)]
+        out.append(_answers(offer)[0])
+    return out
+
+
+def test_only_the_step_the_company_has_is_booked() -> None:
+    """ "Can someone come tomorrow?" is a survey, and no visit at our place."""
+    for lines, right in ((WE_COME, SURVEY), (THEY_COME, KINDS[0]), (EITHER, None)):
+        for said in lines.strip().splitlines():
+            for kind in (KINDS[0], KINDS[1], SURVEY):
+                steps = [out.step.what for out in _of(kind, said) if _books(out) and out.step]
+                want = [kind[1]] if kind == right else []
+                assert sorted(set(steps)) == want, (said, kind[1], steps)
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        *(("Yeah right Friday 11",), ("Yeah right, Friday 11",), ("Yeah, right. Friday 11",)),
+        *(("Friday 11 is the last date",), ("Friday 11 last date",), ("last day Friday 11",)),
+        *(("I'm done Friday 11",), ("I am done. Friday 11",), ("Friday 11", "I'm done")),
+        *(("Will I be free tomorrow at 11?",), ("Am I free tomorrow at 11?",)),
+        *(("You want me tomorrow at 11?",), ("Friday 11", "ek minute"), ("ek min", "Friday 11")),
+        *(("Friday 11", "1 min"), ("Friday 11", "एक मिनट"), ("Friday 11, ek minute",)),
+        *(("survey ki kal 11 baje",), ("kal 11 baje survey hai",)),
+    ],
+)
+def test_plain_words_that_say_something_else_together(said: tuple[str, ...]) -> None:
+    for chat in _chats(*said, kinds=3):
+        assert not any(map(_books, _answers(chat))), chat.what
+        assert not service.still_plain(chat.ready())
+
+
+def test_their_plain_words_for_a_survey_and_a_visit() -> None:
+    for lines, right in (
+        ("survey tomorrow at 11 please\nPlease book a survey for tomorrow at 11", SURVEY),
+        ("main kal 11 baje visit karunga\nmai kal 11 baje visit karunga", KINDS[0]),
+        ("hum kal 11 baje visit karenge\nमैं कल 11 बजे विजिट करूंगा", KINDS[0]),
+    ):
+        for said in lines.splitlines():
+            for kind in (KINDS[0], KINDS[1], SURVEY):
+                steps = {out.step.what for out in _of(kind, said) if _books(out) and out.step}
+                assert steps == ({kind[1]} if kind == right else set()), (said, kind[1])
+    for said in ("Yes right, Friday 11", "Friday 11 done", "Friday 11 is right", "last one"):
+        out = service.decide(_chats(said)[0].ready())
+        assert out is not None and out.step is not None and out.step.does == "book", said
+
+
+def test_a_call_they_ask_for_is_a_call_whatever_we_offered() -> None:
+    for said in ("Call me tomorrow at 11", "kal 11 baje call kar lena", "उद्या 11 वाजता कॉल करा"):
+        for kind in (*KINDS, SURVEY):
+            out = _of(kind, said)[0]
+            assert out.step is not None and out.step.what == "call", (said, kind[1])
+            assert [local(at) for at in out.step.times] == ["Fri 13 Mar 11:00"]
+
+
+def test_who_comes_counts_from_the_message_before_as_well() -> None:
+    chat = Chat(PROPERTY, "visit", "property")
+    for asks, booked in (("Can someone come to us?", False), ("Can we come and see it?", True)):
+        chat.turns = [prompt.Turn("in", asks), prompt.Turn("out", "When can you come and see it?")]
+        chat.turns.append(prompt.Turn("in", "tomorrow at 11"))
+        assert _books(_answers(chat)[0]) is booked, asks
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        *(
+            "last Friday 11",
+            "last thursday 4 pm visit",
+            "last week Friday 11",
+            "previous Friday 11",
+        ),
+        *("kal 11 baje visit ki", "kal 11 baje visit ki thi", "pichle shukrawar 11 baje"),
+        *("कल 11 बजे विजिट की", "पिछले शुक्रवार 11 बजे", "gelya shukravari 11 vajta"),
+        *("I visit a flat tomorrow at 11", "We see a flat tomorrow at 11"),
+        *("I am visiting a site tomorrow at 11", "main kal 11 baje ek flat dekhne aa raha hu"),
+    ],
+)
+def test_what_was_or_is_their_own_plan_is_not_booked(said: str) -> None:
+    for chat in _chats(said, kinds=3):
+        assert not any(map(_books, _answers(chat))), chat.what
+
+
+@pytest.mark.parametrize(
+    "face",
+    [
+        *(
+            ":(",
+            ":-(",
+            ":((",
+            ":'(",
+            ":\u2019(",
+            ":/",
+            ":-/",
+            ":\\",
+            ":|",
+            ":[",
+            "=(",
+            "=/",
+            ";(",
+            "):",
+        ),
+        *(
+            ">:(",
+            "</3",
+            "-_-",
+            "._.",
+            "T_T",
+            "T.T",
+            "-.-",
+            "!_!",
+            ":S",
+            ":o",
+            "D:",
+            "(:",
+            "\U0001f615",
+        ),
+    ],
+)
+def test_a_face_of_signs_counts_like_a_picture(face: str) -> None:
+    for said in (f"Friday 11 {face}", f"{face} Friday 11", f"Friday 11 am{face}"):
+        for chat in _chats(said):
+            assert not any(map(_books, _answers(chat))), (said, chat.what)
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        *("Friday 11 is convenient", "2nd one is fine", "the 2nd is fine", "2nd option please"),
+        *(
+            "Friday 11 :)",
+            "Friday 11 am :-)",
+            "OK :) Friday 11",
+            "Friday 11...",
+            "Friday 11 (please)",
+        ),
+        *("Friday 11 ;)", "Great.Thanks, Friday 11", "kal 11 baje phone kar lena"),
+    ],
+)
+def test_more_that_is_plain_after_our_offer(said: str) -> None:
+    out = service.decide(_chats(said)[0].ready())
+    assert out is not None and out.step is not None and out.step.does == "book"
+    assert [local(at) for at in out.step.times] == ["Fri 13 Mar 11:00"]
+
+
+def test_the_second_of_a_month_may_be_the_first_time_we_offered() -> None:
+    first, second = (datetime(2026, 4, day, 5, 30, tzinfo=UTC) for day in (2, 3))
+    now = first - timedelta(days=1)
+    assert closing.pick("2nd one is fine", (first, second), now) == closing.Pick()
+    later = (second, second + timedelta(days=1))
+    assert closing.pick("2nd one is fine", later, now) == closing.Pick(at=later[1])
 
 
 def test_after_our_offer_a_person_gets_the_time_for_one_tap() -> None:

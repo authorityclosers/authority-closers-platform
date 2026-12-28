@@ -1,0 +1,190 @@
+/* Settings, Delete: what goes, then the one thing it asks for now. */
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  min-width: 0;
+}
+
+.inside,
+.typing {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+
+.inside {
+  container-type: inline-size;
+}
+
+.goes {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  justify-content: start;
+  gap: 4px 16px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+/* A narrow phone or large text: two and two. */
+@container (max-width: 20rem) {
+  .goes {
+    grid-template-columns: repeat(2, auto);
+    gap: 8px 28px;
+  }
+}
+
+.goes li {
+  display: grid;
+}
+
+.goes strong {
+  color: var(--sx-ink);
+  font-size: var(--sx-text-xl);
+  font-variant-numeric: tabular-nums;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  line-height: var(--sx-leading-28);
+}
+
+.goes span,
+.words {
+  margin: 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.first {
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-24);
+  overflow-wrap: anywhere;
+}
+
+.typing {
+  gap: 8px;
+}
+
+.typing input {
+  width: 100%;
+  min-height: 48px;
+  box-sizing: border-box;
+  padding: 0 14px;
+  border: 1px solid var(--sx-line-strong, var(--lx-line-strong));
+  border-radius: 14px;
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font-family: inherit;
+  font-size: max(16px, var(--sx-text-md));
+  font-weight: 650;
+}
+
+.typing input:focus-visible {
+  outline: 2px solid var(--lx-danger);
+  outline-offset: -1px;
+}
+
+/* Its line is always there, so a refusal moves nothing. */
+.fault {
+  min-height: 20px;
+  margin: 0;
+  color: var(--lx-danger);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+}
+
+.keys {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, 150px), max-content)
+  );
+  gap: 8px;
+}
+
+.key.key,
+.destroy {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 16px;
+  border: 0;
+  border-radius: 24px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-24);
+  text-decoration: none;
+  transition: transform 140ms ease;
+}
+
+.key.key {
+  background: var(--sx-fill);
+  color: var(--sx-ink);
+}
+
+.destroy {
+  width: 100%;
+  background: var(--lx-danger);
+  color: var(--lx-surface);
+}
+
+.destroy:disabled {
+  background: var(--sx-fill);
+  color: var(--sx-muted);
+  cursor: default;
+}
+
+.key:active,
+.destroy:active {
+  transform: scale(0.98);
+}
+
+.waits {
+  display: grid;
+  gap: 10px;
+}
+
+.waits span {
+  height: 16px;
+  border-radius: 8px;
+  background: var(--sx-fill);
+}
+
+.waits span:first-child {
+  width: 46%;
+  height: 44px;
+  border-radius: 14px;
+}
+
+.waits span:last-child {
+  height: 48px;
+  border-radius: 14px;
+}
+
+@media (min-width: 900px) {
+  .destroy {
+    width: fit-content;
+    padding-inline: 26px;
+  }
+
+  .typing input {
+    max-width: 420px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .key,
+  .destroy {
+    transition: none;
+  }
+}

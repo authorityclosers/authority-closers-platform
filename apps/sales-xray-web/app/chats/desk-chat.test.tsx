@@ -190,6 +190,19 @@ it("says who this is only from what the lead and its calls say", () => {
   expect(lines.at(-1)?.tone).toBe("late");
 });
 
+it("the products a lead wants go before what its form said", () => {
+  const want = { name: "Fictional Lamp", version: null, pieces: 1200 };
+  const detail = {
+    ...lead(),
+    sales: { wants: [want, want], total: 24_000 },
+  } as unknown as LeadDetail;
+  expect(whoLines(detail, [], now)[0]).toEqual({
+    label: "Wants",
+    value: "1,200 × Fictional Lamp",
+    more: "and 1 more · ₹24,000",
+  });
+});
+
 function Keys({ onClose }: { onClose: () => void }) {
   useDeskKeys(onClose, {
     search: '[data-sx-feature="chats_filter_search"]',

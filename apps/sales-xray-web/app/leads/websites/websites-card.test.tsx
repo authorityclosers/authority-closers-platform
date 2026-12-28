@@ -376,28 +376,32 @@ it("tags: a tile, the ID only, one save, and it keeps the others", async () => {
   expect(document.body.textContent).toContain("GTM-FICT123");
 });
 
-it("tags: a site without a Pixel says it runs the company's, and can take its own", async () => {
+const link = (name: string) =>
+  document.querySelector<HTMLAnchorElement>(`dialog a[aria-label="${name}"]`);
+
+it("tags: the Pixel is seen here, and its ID has one place", async () => {
   const sites = [site({ tag_news: {} })];
   answers = [card({ sites, company_pixel: "555555555555555" })];
   await openFirst();
   expect(document.body.textContent).toContain(
     "555555555555555 · your company's",
   );
-  expect(button("Add Meta Pixel")).toBeUndefined();
-  await act(async () => button("Change Meta Pixel").click());
-  // The company's is not this site's to take off here.
-  expect(button("Take it off")).toBeUndefined();
-  await type("Meta Pixel ID", "123456789012345");
-  await act(async () => button("Save").click());
-  await settle();
-  expect(calls.at(-1)).toMatchObject({
-    url: "/v1/lead-desk/websites/s1/tags",
-    method: "PUT",
-    body: { meta_pixel: "123456789012345" },
-  });
+  expect(button("Change Meta Pixel")).toBeUndefined();
+  expect(link("Change Meta Pixel")!.getAttribute("href")).toBe(
+    "/reports/campaigns/tracking?site=s1",
+  );
 });
 
-it("tags: the same as another site in one tap", async () => {
+it("tags: a site with no Pixel at all is taken to the same place", async () => {
+  answers = [card({ sites: [site()] })];
+  await openFirst();
+  expect(button("Add Meta Pixel")).toBeUndefined();
+  expect(link("Add Meta Pixel")!.getAttribute("href")).toBe(
+    "/reports/campaigns/tracking?site=s1",
+  );
+});
+
+it("tags: the same as another site in one tap, but not its Pixel", async () => {
   const tags = {
     meta_pixel: "123456789012345",
     google_analytics: null,
@@ -416,12 +420,10 @@ it("tags: the same as another site in one tap", async () => {
   await press("Same as second.example.com");
   expect(calls.at(-1)).toMatchObject({
     method: "PUT",
-    body: {
-      meta_pixel: "123456789012345",
-      google_ads: "AW-123456789",
-      google_ads_label: "FictLabel_01",
-    },
+    body: { google_ads: "AW-123456789", google_ads_label: "FictLabel_01" },
   });
+  // An older server takes all of them at once: this site's own then, never the other's.
+  expect(calls.at(-1)!.body).toMatchObject({ meta_pixel: null });
 });
 
 it("Test my tags: what is on the page, what ran in a visit, and one repair", async () => {

@@ -72,6 +72,7 @@ def test_admin_sees_where_ai_money_goes_and_raises_caps_in_one_click(
                     "partner_quote_facts",
                     "one_pass",
                     "brain4_shadow",
+                    "market_watch",
                 }
                 ask = next(line for line in view["caps"] if line["target"] == "ask_dipak")
                 assert ask["cap_inr"] == 500 and ask["window"] == "IST day"

@@ -1,0 +1,236 @@
+.flow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+}
+
+.drop {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 240px;
+  box-sizing: border-box;
+  padding: 24px;
+  border: 0;
+  border-radius: 28px;
+  background:
+    radial-gradient(
+      70% 80% at 50% 116%,
+      color-mix(in oklab, var(--lx-home-emerald) 24%, transparent),
+      transparent 72%
+    ),
+    var(--sx-fill-soft);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklab, var(--lx-home-emerald) 42%, transparent);
+  color: var(--sx-ink);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+
+.drop svg {
+  margin-bottom: 8px;
+  color: var(--lx-home-emerald);
+}
+
+.drop strong {
+  font-size: var(--sx-text-xl);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: var(--sx-leading-28);
+}
+
+.drop span {
+  max-width: 260px;
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+  text-wrap: balance;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.head p {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+}
+
+.head b {
+  font-size: var(--sx-text-2xl);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: var(--sx-leading-36);
+}
+
+.head span {
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.rows {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rows > li {
+  min-width: 0;
+}
+
+.rows > :is(li, span) + :is(li, span) {
+  border-top: 1px solid var(--sx-hairline);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 80px;
+  box-sizing: border-box;
+  padding: 10px 0;
+  border: 0;
+  background: none;
+  color: var(--sx-ink);
+  font: inherit;
+  text-align: start;
+}
+
+button.row {
+  cursor: pointer;
+  transition: opacity 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.row[aria-pressed="false"] {
+  opacity: 0.55;
+}
+
+.row:disabled {
+  cursor: default;
+}
+
+.name {
+  display: grid;
+  min-width: 0;
+}
+
+.name strong {
+  min-width: 0;
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-24);
+}
+
+.name small {
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+}
+
+.row > b {
+  display: grid;
+  justify-items: end;
+  font-size: var(--sx-text-md);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: var(--sx-leading-24);
+}
+
+.row del {
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+}
+
+.faults {
+  padding: 14px 16px;
+  border-radius: 20px;
+  background: color-mix(in oklab, var(--lx-home-orange) 12%, transparent);
+}
+
+.faults h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--lx-home-orange);
+  font-size: var(--sx-text-md);
+  font-weight: 750;
+  line-height: var(--sx-leading-24);
+}
+
+.faults ul {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.faults li {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.faults b {
+  color: var(--sx-ink);
+}
+
+/* The button stays in reach under a long list. */
+.go {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: grid;
+  padding-top: 8px;
+}
+
+.go::before {
+  position: absolute;
+  inset: -14px -24px -24px;
+  z-index: -1;
+  background: color-mix(in oklab, var(--sx-surface) 94%, transparent);
+  backdrop-filter: blur(16px);
+  content: "";
+  mask-image: linear-gradient(transparent, black 34%);
+  pointer-events: none;
+}
+
+:is(.drop, .row):focus-visible {
+  outline: none;
+  border-radius: 16px;
+  box-shadow: var(--sx-focus-ring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button.row {
+    transition: none;
+  }
+}

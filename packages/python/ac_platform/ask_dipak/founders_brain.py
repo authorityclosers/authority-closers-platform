@@ -21,6 +21,11 @@ An answer can be for the owner and admins only. Every reader here leaves those o
 is told ``private=True``, which only ``sees_private`` may decide. In the store such an answer
 is a passage at ``CLOSED`` instead of the first place, behind an access entry nobody holds, so
 neither the general knowledge search nor a reader of first passages ever meets it.
+
+An answer can have a last day (Indian time). From the next day no reader here returns it, for
+anybody, unless told ``ended=True``, which is for the screen where owners and admins renew it.
+Who said yes to it, and when, stands beside it once a company trains its sellers from the brain
+(``founders_brain_review``); without that nothing of this is written.
 """
 
 from __future__ import annotations
@@ -30,8 +35,8 @@ import json
 import re
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
-from typing import Any
+from datetime import date, datetime, timedelta
+from typing import Any, Final
 from uuid import UUID, uuid4, uuid5
 
 from sqlalchemy import func, select
@@ -50,6 +55,7 @@ from ac_platform.knowledge.models import (
     KnowledgeSourceVersion,
     KnowledgeVersionPurpose,
 )
+from ac_platform.lead_desk.hours import IST
 from ac_platform.lead_desk.models import LeadDeskSettings
 from ac_platform.tenancy.models import Membership
 from ac_platform.tenancy.roles import can
@@ -66,11 +72,19 @@ MAX_QUESTION = 300
 MAX_TOPIC = 60
 MAX_HITS = 8
 # Where a passage stands in its version: open to the team, for the owner and admins only, and
-# what is noted beside a question of the company's own.
-OPEN, CLOSED, NOTED = 0, 1, 2
+# what is noted beside it. An open answer with a last day stands at ``OPEN`` like any other, so a
+# release that knows nothing of last days reads it; only the general knowledge search, which knows
+# nothing of them either, is kept from it. ``DATED`` is where such answers stood for a while.
+OPEN, CLOSED, NOTED, DATED = 0, 1, 2, 3
+# Who may see an answer, or its last day, stays as it was.
+AS_IT_IS: Final = object()
 
 
 BY_ID = {question.id: question for question in QUESTIONS}
+
+
+class Busy(RuntimeError):
+    """Somebody else kept other words here at this very moment: send it again."""
 
 
 async def _now(db: AsyncSession) -> datetime:
@@ -188,6 +202,43 @@ async def _active(
     return list(found.values())
 
 
+def today() -> date:
+    """The day it is in India: a last day ends there."""
+    return datetime.now(IST).date()
+
+
+@dataclass(frozen=True, slots=True)
+class Approval:
+    """The yes to an answer: whose, and when."""
+
+    by: UUID
+    at: datetime
+
+
+def _noted(passages: Mapping[int, str] | None) -> dict[str, Any]:
+    found = json.loads((passages or {}).get(NOTED, "{}"))
+    return found if isinstance(found, dict) else {}
+
+
+def _approval(noted: Mapping[str, Any]) -> Approval | None:
+    if not noted.get("by") or not noted.get("yes"):
+        return None
+    return Approval(UUID(noted["by"]), datetime.fromisoformat(noted["yes"]))
+
+
+def _last_day(noted: Mapping[str, Any]) -> date | None:
+    return date.fromisoformat(noted["last_day"]) if noted.get("last_day") else None
+
+
+def _over(noted: Mapping[str, Any]) -> bool:
+    last = _last_day(noted)
+    return last is not None and last < today()
+
+
+def _said(passages: Mapping[int, str]) -> str:
+    return next(passages[place] for place in (CLOSED, OPEN, DATED) if place in passages)
+
+
 def _answer_of(question_id: str, passage: str) -> str:
     question = BY_ID.get(question_id)
     head = f"{question.text}\n\n" if question else ""
@@ -197,12 +248,21 @@ def _answer_of(question_id: str, passage: str) -> str:
 @dataclass(frozen=True, slots=True)
 class Kept:
     """One question's current answer: its words, since when, whether it changed an earlier
-    one, and whether only the owner and admins may see it."""
+    one, whether only the owner and admins may see it, who said yes to it, and its last day."""
 
     text: str
     at: datetime
     edited: bool
     owner_only: bool = False
+    approval: Approval | None = None
+    last_day: date | None = None
+    ended: bool = False
+    # The version these words stand in: a yes is a yes to this one.
+    version: str = ""
+
+
+def _since(noted: Mapping[str, Any], version: KnowledgeSourceVersion) -> datetime:
+    return datetime.fromisoformat(noted["since"]) if noted.get("since") else version.valid_from
 
 
 async def _open_before(db: AsyncSession, tenant: UUID) -> set[str]:
@@ -215,27 +275,42 @@ async def _open_before(db: AsyncSession, tenant: UUID) -> set[str]:
             KnowledgeSource.tenant_id == tenant,
             KnowledgeSource.source_kind == SOURCE_KIND,
             KnowledgeSourceVersion.status == "superseded",
-            KnowledgeChunk.ordinal == OPEN,
+            KnowledgeChunk.ordinal.in_((OPEN, DATED)),
         )
     )
     return {key.removeprefix(KEY_PREFIX) for key in keys}
 
 
-async def kept(db: AsyncSession, tenant: UUID, *, private: bool = False) -> dict[str, Kept]:
+async def kept(
+    db: AsyncSession, tenant: UUID, *, private: bool = False, ended: bool = False
+) -> dict[str, Kept]:
     """The founder's current answer to each interview question answered so far, with its
     date; the owner-only ones only with ``private``. Without it an answer counts as changed
     only when an earlier one was open: "edited" never tells of an owner-only one before it."""
     changed = None if private else await _open_before(db, tenant)
-    return {
-        qid: Kept(
-            _answer_of(qid, passages[CLOSED if CLOSED in passages else OPEN]),
-            version.valid_from,
-            version.version_no > 1 if changed is None else qid in changed,
+    found: dict[str, Kept] = {}
+    for qid, passages, version in await _active(db, tenant, KEY_PREFIX):
+        noted = _noted(passages)
+        over = _over(noted)
+        if (over and not ended) or (CLOSED in passages and not private):
+            continue
+        # Only a yes or a last day came with this version: the words are as old as they were.
+        quiet = noted.get("edited")
+        found[qid] = Kept(
+            _answer_of(qid, _said(passages)),
+            _since(noted, version),
+            bool(quiet["all" if private else "team"])
+            if isinstance(quiet, dict)
+            else version.version_no > 1
+            if changed is None
+            else qid in changed,
             CLOSED in passages,
+            _approval(noted),
+            _last_day(noted),
+            over,
+            version.id.hex,
         )
-        for qid, passages, version in await _active(db, tenant, KEY_PREFIX)
-        if private or CLOSED not in passages
-    }
+    return found
 
 
 async def answers(db: AsyncSession, tenant: UUID) -> dict[str, str]:
@@ -257,18 +332,26 @@ class Own:
     source: str = ""
     # Whether the words come from an imported file, unchanged in the app since.
     imported: bool = False
+    approval: Approval | None = None
+    last_day: date | None = None
+    ended: bool = False
+    # The version these words stand in: a yes is a yes to this one.
+    version: str = ""
 
 
-async def own(db: AsyncSession, tenant: UUID, *, private: bool = False) -> list[Own]:
+async def own(
+    db: AsyncSession, tenant: UUID, *, private: bool = False, ended: bool = False
+) -> list[Own]:
     """The company's own questions with their answers, the newest first; the owner-only ones
     only with ``private``."""
     found: list[Own] = []
     for own_id, passages, version in await _active(db, tenant, OWN_PREFIX):
         closed = CLOSED in passages
-        if closed and not private:
+        noted = _noted(passages)
+        over = _over(noted)
+        if (closed and not private) or (over and not ended):
             continue
-        question, _, answer = passages[CLOSED if closed else OPEN].partition("\n\n")
-        noted = json.loads(passages.get(NOTED, "{}"))
+        question, _, answer = _said(passages).partition("\n\n")
         found.append(
             Own(
                 id=own_id,
@@ -276,13 +359,27 @@ async def own(db: AsyncSession, tenant: UUID, *, private: bool = False) -> list[
                 question=question,
                 answer=answer,
                 owner_only=closed,
-                at=version.valid_from,
+                at=_since(noted, version),
                 language=str(noted.get("language", "")),
                 source=str(noted.get("source", "")),
                 imported=noted.get("imported") is True,
+                approval=_approval(noted),
+                last_day=_last_day(noted),
+                ended=over,
+                version=version.id.hex,
             )
         )
     return found
+
+
+async def ended_ids(db: AsyncSession, tenant: UUID) -> set[str]:
+    """Which answers had their last day (an own question as ``own:<id>``)."""
+    return {
+        f"{mark}{found}"
+        for prefix, mark in ((KEY_PREFIX, ""), (OWN_PREFIX, "own:"))
+        for found, passages, _ in await _active(db, tenant, prefix)
+        if _over(_noted(passages))
+    }
 
 
 async def private_ids(db: AsyncSession, tenant: UUID) -> set[str]:
@@ -305,6 +402,14 @@ async def private_ids(db: AsyncSession, tenant: UUID) -> set[str]:
         else key.removeprefix(KEY_PREFIX)
         for key in keys
     }
+
+
+async def lock(db: AsyncSession, tenant: UUID) -> None:
+    """One change at a time of what is kept for this workspace, until the transaction ends:
+    for a change that reads several entries before it writes, and for an entry's first words."""
+    await db.execute(
+        select(func.pg_advisory_xact_lock(func.hashtextextended(f"founders-brain:{tenant}", 0)))
+    )
 
 
 async def _source(db: AsyncSession, tenant: UUID, key: str) -> KnowledgeSource | None:
@@ -349,10 +454,17 @@ async def _write(
     title: str,
     locator: str,
     kind: str,
+    backdated: timedelta = timedelta(0),
 ) -> bool:
     """Keeps the passages as the source's newest version; the one before is superseded, never
-    rewritten. False when they are what stands already."""
+    rewritten. False when they are what stands already. A version has to begin before the
+    next one's transaction does: ``backdated`` leaves room for several in one moment, where
+    nobody reads since when it stands."""
     source = await _source(db, tenant, key)
+    if source is None:
+        # Two first answers at the same moment: the second finds the first and follows it.
+        await lock(db, tenant)
+        source = await _source(db, tenant, key)
     now = await _now(db)
     previous = None
     if source is None:
@@ -371,6 +483,8 @@ async def _write(
     if previous is not None and previous.status == "active":
         if await _passages(db, previous) == passages:
             return False
+        if previous.valid_from >= now:
+            raise Busy(key)
         previous.status = "superseded"
         previous.valid_until = now
         await db.flush()
@@ -380,7 +494,7 @@ async def _write(
         tenant_id=tenant,
         version_no=(previous.version_no + 1) if previous is not None else 1,
         status="active",
-        valid_from=now,
+        valid_from=now - backdated,
         valid_until=None,
         content_sha256=canonical_knowledge_version_digest(
             [(place, locator, passage) for place, passage in passages.items()]
@@ -390,6 +504,7 @@ async def _write(
     db.add(version)
     await db.flush()
     db.add(KnowledgeVersionPurpose(source_version_id=version.id, tenant_id=tenant, purpose=PURPOSE))
+    ends = kind in (SOURCE_KIND, OWN_KIND) and _last_day(_noted(passages)) is not None
     closed = []
     for place, passage in passages.items():
         chunk = KnowledgeChunk(
@@ -402,7 +517,7 @@ async def _write(
             content_sha256=hashlib.sha256(passage.encode("utf-8")).hexdigest(),
         )
         db.add(chunk)
-        if place != OPEN:
+        if place != OPEN or ends:
             closed.append(chunk.id)
     await db.flush()
     for chunk_id in closed:
@@ -426,29 +541,97 @@ def _clean(text: str, most: int, what: str, *, line: bool = False) -> str:
     return text
 
 
+def _bare(passages: Mapping[int, str]) -> tuple[bool, str, dict[str, Any]]:
+    """What an answer says, to whom, without the yes to it and its last day."""
+    marks = {"by", "yes", "last_day", "since", "edited"}
+    noted = {key: value for key, value in _noted(passages).items() if key not in marks}
+    return CLOSED in passages, _said(passages), noted
+
+
+async def _put(
+    db: AsyncSession,
+    tenant: UUID,
+    key: str,
+    words: str,
+    *,
+    owner_only: bool | None,
+    noted: Mapping[str, Any],
+    approval: Approval | None,
+    last_day: Any,
+    title: str,
+    locator: str,
+    kind: str,
+) -> bool:
+    """Keeps an answer, with the yes to it and its last day if it has them. Whether its words,
+    or who may see them, changed: a yes or a last day alone is no news to the team."""
+    source = await _source(db, tenant, key)
+    version = await _newest(db, source) if source is not None else None
+    before = await _passages(db, version) if version is not None else {}
+    if owner_only is None:
+        owner_only = CLOSED in before
+    stands = version is not None and version.status == "active"
+    was = _noted(before) if stands else {}
+    if last_day is AS_IT_IS:
+        last_day = None if _over(was) else _last_day(was)
+    marks: dict[str, Any] = {"last_day": last_day.isoformat()} if last_day else {}
+    if approval is not None:
+        marks |= {"by": str(approval.by), "yes": approval.at.isoformat()}
+    place = CLOSED if owner_only else OPEN
+
+    def laid(marks: Mapping[str, Any]) -> dict[int, str]:
+        beside = {**noted, **marks}
+        return {
+            place: words,
+            **(
+                {NOTED: json.dumps(beside, ensure_ascii=False, sort_keys=True)}
+                if beside or NOTED in before
+                else {}
+            ),
+        }
+
+    same = stands and _bare(before) == _bare(laid(marks))
+    if same:
+        assert version is not None
+        if _last_day(was) == last_day and (approval is None or _approval(was) is not None):
+            return False
+        if approval is None and _approval(was) is not None:
+            marks |= {"by": was["by"], "yes": was["yes"]}
+        marks["since"] = _since(was, version).isoformat()
+        if kind == SOURCE_KIND:
+            marks["edited"] = was.get("edited") or {
+                "all": version.version_no > 1,
+                "team": key.removeprefix(KEY_PREFIX) in await _open_before(db, tenant),
+            }
+    await _write(db, tenant, key, laid(marks), title=title, locator=locator, kind=kind)
+    return not same
+
+
 async def save(
     db: AsyncSession,
     tenant: UUID,
     question_id: str,
     text: str,
     owner_only: bool | None = None,
+    *,
+    approval: Approval | None = None,
+    last_day: Any = AS_IT_IS,
 ) -> bool:
     """Keeps the founder's answer to an interview question; who may see it stays as it was
-    unless ``owner_only`` says so. Returns False when nothing changed."""
+    unless ``owner_only`` says so, and so does its last day. Returns False when nothing
+    changed for the team."""
     question = BY_ID.get(question_id)
     if question is None:
         raise KeyError(question_id)
     answer = _clean(text, MAX_ANSWER, "answer")
-    key = f"{KEY_PREFIX}{question.id}"
-    if owner_only is None:
-        source = await _source(db, tenant, key)
-        version = await _newest(db, source) if source is not None else None
-        owner_only = version is not None and CLOSED in await _passages(db, version)
-    return await _write(
+    return await _put(
         db,
         tenant,
-        key,
-        {CLOSED if owner_only else OPEN: _passage(question, answer)},
+        f"{KEY_PREFIX}{question.id}",
+        _passage(question, answer),
+        owner_only=owner_only,
+        noted={},
+        approval=approval,
+        last_day=last_day,
         title=question.text[:200],
         locator=f"founders-brain/{question.id}",
         kind=SOURCE_KIND,
@@ -467,22 +650,26 @@ async def save_own(
     language: str = "",
     source: str = "",
     imported: bool = False,
+    approval: Approval | None = None,
+    last_day: Any = AS_IT_IS,
 ) -> bool:
-    """Keeps one of the company's own questions with its answer. False when nothing changed."""
+    """Keeps one of the company's own questions with its answer. False when nothing changed
+    for the team."""
     question = _clean(question, MAX_QUESTION, "question", line=True)
     answer = _clean(answer, MAX_ANSWER, "answer")
     topic = " ".join(topic.replace("\x00", "").split())
     if len(topic) > MAX_TOPIC:
         raise ValueError("topic")
     noted = {"topic": topic, "language": language, "source": source, "imported": imported}
-    return await _write(
+    return await _put(
         db,
         tenant,
         f"{OWN_PREFIX}{own_id}",
-        {
-            CLOSED if owner_only else OPEN: f"{question}\n\n{answer}",
-            NOTED: json.dumps(noted, ensure_ascii=False, sort_keys=True),
-        },
+        f"{question}\n\n{answer}",
+        owner_only=owner_only,
+        noted=noted,
+        approval=approval,
+        last_day=last_day,
         # The source's own line never changes and is open: it holds none of the words.
         title="A question of the company's own",
         locator=f"founders-brain/own/{own_id}",
@@ -490,16 +677,24 @@ async def save_own(
     )
 
 
-async def archive_own(db: AsyncSession, tenant: UUID, own_id: str) -> bool:
-    """Puts one of the company's own questions away: kept in the store, shown nowhere."""
-    source = await _source(db, tenant, f"{OWN_PREFIX}{own_id}")
+async def _withdraw(db: AsyncSession, tenant: UUID, key: str) -> bool:
+    """Puts what stands under a key away: kept in the store, shown nowhere."""
+    source = await _source(db, tenant, key)
     version = await _newest(db, source) if source is not None else None
     if version is None or version.status != "active":
         return False
+    now = await _now(db)
+    if version.valid_from >= now:
+        raise Busy(key)
     version.status = "withdrawn"
-    version.valid_until = await _now(db)
+    version.valid_until = now
     await db.flush()
     return True
+
+
+async def archive_own(db: AsyncSession, tenant: UUID, own_id: str) -> bool:
+    """Puts one of the company's own questions away: kept in the store, shown nowhere."""
+    return await _withdraw(db, tenant, f"{OWN_PREFIX}{own_id}")
 
 
 async def put_away_ids(db: AsyncSession, tenant: UUID) -> set[str]:
@@ -529,7 +724,7 @@ class Entry:
     at: datetime
 
     def fit(self, asked: str) -> Fit | None:
-        return fit(asked, self.question, self.answer, own=self.kind == "own")
+        return fit(asked, self.question, self.answer, own=self.kind == "own", parts=True)
 
 
 async def _entries(db: AsyncSession, tenant: UUID, private: bool) -> list[Entry]:

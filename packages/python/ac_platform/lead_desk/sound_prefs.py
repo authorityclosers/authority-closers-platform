@@ -1,5 +1,5 @@
 """Sounds, one pick per moment (owner's round-2 board 4, option B, 20 Nov 2026): the sound
-library's six Sales XRay moments, each with the team's sound and each person's own.
+library's seven Sales XRay moments, each with the team's sound and each person's own.
 
 - The owner or an admin (``leads.manage``) sets the team's sound for each moment and
   whether sellers may pick their own (on by default).
@@ -37,6 +37,7 @@ EventId = Literal[
     "sx.follow_up_due",
     "sx.report_ready",
     "sx.upload_failed",
+    "sx.payment",
 ]
 EVENTS: Final[tuple[EventId, ...]] = get_args(EventId)
 # Each moment's kind and the library's default for it (library.json events[]; a test reads
@@ -48,6 +49,7 @@ KIND: Final[Mapping[str, str]] = {
     "sx.follow_up_due": "reminder",
     "sx.report_ready": "success",
     "sx.upload_failed": "error",
+    "sx.payment": "success",
 }
 # Warm V2 for every moment (owner, live bench, 12 Dec 2026: "Use Warm V2"; Glass's
 # "tong" was bad). Kept equal to public/sounds/library.json's defaults.
@@ -58,6 +60,8 @@ DEFAULT: Final[Mapping[str, str]] = {
     "sx.follow_up_due": "warm-v2.reminder",
     "sx.report_ready": "warm-v2.success",
     "sx.upload_failed": "warm-v2.error",
+    # Not Report ready's: a payment is told apart by ear.
+    "sx.payment": "warm-v1.success",
 }
 PACKS: Final = (
     "A",

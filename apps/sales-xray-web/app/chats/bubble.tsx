@@ -15,6 +15,7 @@ import {
   MapPin,
   Mic,
   Paperclip,
+  Pencil,
   Phone,
   RotateCcw,
   Sticker,
@@ -222,6 +223,9 @@ function Contacts({ message }: { message: ChatMessage }) {
 export type BubbleActs = {
   /** One that didn't go: once more, as it was. */
   onRetry?: () => void;
+  /** Held for a price, day or promise: back into the box, or (the owner) as it is. */
+  onCorrect?: () => void;
+  onAsItIs?: () => void;
   /** Taken back before it went. */
   onRemove?: () => void;
   /** An automatic message that didn't go: reach the lead by phone instead. */
@@ -240,6 +244,8 @@ export function Bubble({
   last,
   fresh = false,
   onRetry,
+  onCorrect,
+  onAsItIs,
   onRemove,
   callLink,
   leadLink,
@@ -401,14 +407,38 @@ export function Bubble({
       {failed || local?.state === "ask" ? (
         <p
           className={styles.failedLine}
-          data-ask={failed ? undefined : ""}
+          data-ask={failed && !local?.held ? undefined : ""}
+          data-held={local?.held ? "" : undefined}
           role={local && failed ? "alert" : undefined}
         >
           {failed ? (
-            <span>{notSentWords(message.error)}</span>
+            <span>
+              {local?.held ? message.error : notSentWords(message.error)}
+            </span>
           ) : message.error ? (
             // Somebody answered them meanwhile: read that first.
             <span role="status">{message.error}</span>
+          ) : null}
+          {onCorrect ? (
+            <button
+              data-sx-feature="say_held_correct"
+              type="button"
+              className={styles.retryButton}
+              onClick={onCorrect}
+            >
+              <Pencil size={13} aria-hidden="true" />
+              Correct it
+            </button>
+          ) : null}
+          {onAsItIs ? (
+            <button
+              data-sx-feature="say_held_as_it_is"
+              type="button"
+              className={styles.retryButton}
+              onClick={onAsItIs}
+            >
+              Send as it is
+            </button>
           ) : null}
           {onRetry ? (
             <button

@@ -253,6 +253,13 @@ li[data-unread="false"] .words strong {
   -webkit-line-clamp: 3;
 }
 
+/* A payment: who paid and what for, all of it. */
+.row[data-kind="payment"] .words :is(strong, small) {
+  display: block;
+  overflow: visible;
+  overflow-wrap: anywhere;
+}
+
 .side {
   display: grid;
   justify-items: end;

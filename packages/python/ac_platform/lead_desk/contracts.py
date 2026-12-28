@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import re
 from datetime import date, datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import (
+    AliasChoices,
     AwareDatetime,
     BaseModel,
     ConfigDict,
@@ -27,6 +28,9 @@ Contact = Literal["call", "reply", "seller_said"]
 SCHEMA: Literal["lead-desk/1"] = "lead-desk/1"
 # A deal amount or revenue target, in whole rupees (migration 0150's checks).
 DEAL_AMOUNT_MAX = 1_000_000_000_000
+# How many of a thing one lead may want, and the lines of a price list (worth.py).
+PIECES_MAX = 1_000_000
+PRICE_LINES_MAX = 8
 # The phone setup checklist (UX study item 7), in the order the app shows it.
 PHONE_CHECKS: tuple[str, ...] = (
     "calls",
@@ -39,6 +43,10 @@ PHONE_CHECKS: tuple[str, ...] = (
     "testCall",
     "callLog",
 )
+# The history line that links a lead to a question asked from it (say/say.py): never shown.
+SAY_ASK = "say_ask"
+# A special price asked of the founder for this lead, and the answer (say/prices.py).
+SPECIAL = "special"
 _Short = Field(default=None, max_length=200)
 
 
@@ -51,6 +59,44 @@ class Command(BaseModel):
 
 
 # ----- views -----------------------------------------------------------------
+
+
+class CallsClosed(Model):
+    """What a seller who may not call yet reads instead of Start calling (permission.py)."""
+
+    words: str
+    href: str
+    label: str
+
+
+PermitState = Literal["not_asked", "asked", "yes", "no", "stop"]
+
+
+class RowPermit(Model):
+    """A lead's phone call and WhatsApp states, and whether Start calling takes it."""
+
+    call: PermitState
+    whatsapp: PermitState
+    may_call: bool
+
+
+class PermitLine(Model):
+    """One channel's answer on the lead's page: how, when, and who noted it."""
+
+    state: PermitState
+    how: str | None = None
+    said_on: date | None = None
+    noted_at: datetime | None = None
+    by: str | None = None
+    call_at: datetime | None = None
+
+
+class LeadPermit(Model):
+    call: PermitLine
+    whatsapp: PermitLine
+    # False after a no or a stop to calls: the page has no Call button.
+    may_call: bool
+    can_note: bool
 
 
 class Me(Model):
@@ -66,6 +112,10 @@ class Me(Model):
     taking_leads: bool = True
     # Outside the workspace's work hours with the pause on: new leads wait until then.
     paused_until: datetime | None = None
+    # A new seller who may not call yet. Left out of the JSON for everyone else.
+    calls_closed: CallsClosed | None = Field(default=None, exclude_if=lambda v: v is None)
+    # The owner switched "Ask before calling" on (permission.py); left out while off.
+    asks_first: bool | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class Unanswered(Model):
@@ -153,6 +203,29 @@ class SlaSignal(Model):
 ActivityKind = Literal["came_in", "call", "stage_change", "given_to"]
 
 
+class ListName(Model):
+    """The list a lead stands in when it is not Sales (purposes.py), in the company's words."""
+
+    key: str
+    name: str
+    purpose: str
+    # What one of its people is called: "creator", "printer".
+    word: str
+
+
+class ListLine(Model):
+    """One of the company's lists: Sales first (every sales pipeline together, no key), then
+    the others this person may open, with how many wait for an answer and how many are late."""
+
+    key: str | None
+    name: str
+    purpose: str
+    word: str
+    leads: int
+    waiting: int | None = Field(default=None, exclude_if=lambda v: v is None)
+    late: int | None = Field(default=None, exclude_if=lambda v: v is None)
+
+
 class LeadRow(Model):
     lead_id: UUID
     revision: int
@@ -228,6 +301,17 @@ class LeadRow(Model):
     last_activity_at: datetime | None = Field(default=None, exclude_if=lambda v: v is None)
     last_activity_kind: ActivityKind | None = Field(default=None, exclude_if=lambda v: v is None)
     owner_left: bool | None = Field(default=None, exclude_if=lambda v: v is None)
+    # Only where the owner switched "Ask before calling" on (permission.py).
+    permit: RowPermit | None = Field(default=None, exclude_if=lambda v: v is None)
+    # Its list, when that is not Sales; and "contacted, no reply yet": it stands where a
+    # letter puts it, and nothing has come from them (interest.py).
+    list_: ListName | None = Field(
+        default=None,
+        validation_alias=AliasChoices("list", "list_"),
+        serialization_alias="list",
+        exclude_if=lambda v: v is None,
+    )
+    no_reply: bool = Field(default=False, exclude_if=lambda v: not v)
 
 
 class MessageTemplate(Model):
@@ -428,13 +512,16 @@ class Desk(Model):
     # Leads page hands the badge the same number (#9 option A).
     badge: Badge | None = None
     older: int | None = Field(default=None, exclude_if=lambda v: v is None)
+    # Sales and the lists beside it; empty while every list is Sales.
+    lists: tuple[ListLine, ...] = Field(default=(), exclude_if=lambda v: not v)
 
 
 # Leads sorted and filtered on the server, so a long list sorts as a whole, not
 # one page at a time (owner, 24 Oct 2026).
 LeadSort = Literal["next_action", "last_contact", "name", "created"]
 LeadDue = Literal["late", "today", "week", "none"]
-LeadSince = Literal["today", "week", "month", "never"]
+# "no_reply": contacted, still open, and nothing has come from them (interest.py).
+LeadSince = Literal["today", "week", "month", "never", "no_reply"]
 # "history": old leads brought in as history, which no other filter lists (2 Nov 2026).
 # "yesterday": the business's day before today (owner, 16 Nov 2026: a date filter beside the
 # stages, by when each lead came in).
@@ -466,6 +553,13 @@ class ActivityItem(Model):
     side: str | None = None
     # A talked call's report, so its row opens it in one tap (calls only; else null).
     report: CallReportState | None = None
+    # The lead's list, when that is not Sales.
+    list_: ListName | None = Field(
+        default=None,
+        validation_alias=AliasChoices("list", "list_"),
+        serialization_alias="list",
+        exclude_if=lambda v: v is None,
+    )
 
 
 class ActivityPage(Model):
@@ -485,6 +579,11 @@ class ActivityPage(Model):
     timezone: str = "Asia/Kolkata"
 
 
+class StageWorth(Model):
+    leads: int
+    amount: int
+
+
 class LeadPage(Model):
     schema_: Literal["lead-desk/1"] = Field(SCHEMA, alias="schema")
     leads: tuple[LeadRow, ...]
@@ -501,6 +600,9 @@ class LeadPage(Model):
     # Each work view's count ("to_call", "follow_ups", "interested", "all") for the same
     # filters, on a side's first page: the work views' tabs (competitor teardown #9).
     view_counts: dict[str, int] = Field(default_factory=dict)
+    # ``worth=1``: in each open stage, the leads with a figure of their own (worth.py) and what
+    # those may bring together. Every other lead counts as the usual sale.
+    stage_worth: dict[str, StageWorth] | None = Field(default=None, exclude_if=lambda v: v is None)
     older: int | None = Field(default=None, exclude_if=lambda v: v is None)
     age_counts: dict[str, int] | None = Field(default=None, exclude_if=lambda v: v is None)
     older_after_days: int | Literal["never"] | None = Field(
@@ -652,11 +754,152 @@ class FieldValue(Model):
 
 class MoneyLine(Model):
     """What happened to the money a customer owes, on one line of their history: "added",
-    "changed", "paid", "undone", "promised", "removed", "back" or "reminded" (money/book.py)."""
+    "changed", "paid", "undone", "promised", "removed", "back", "reminded", "same" or "another"
+    (money/book.py)."""
 
     did: str
     amount: int | float | None = None  # rupees
     day: date | None = None
+
+
+class SpecialLine(Model):
+    """A special price for this lead, on one line of its history: "asked", "yes", "other",
+    "no", "ended" or "back" (say/prices.py). Whole rupees for one piece."""
+
+    did: str
+    pieces: int | None = None
+    each: int | None = None
+    name: str | None = None
+    until: date | None = None
+
+
+class SaleLine(Model):
+    """What happened to what a lead buys, on one line of its history: "wants", "wants_none",
+    "offered", "link", "link_off", "paid", "back" or "other", money in another currency
+    (products/line.py)."""
+
+    did: str
+    words: str | None = None
+    amount: int | None = None  # whole rupees
+
+
+class WantView(Model):
+    """One product a lead wants, with what it costs today (products/wants.py)."""
+
+    # None: the product is no longer among the company's.
+    product_id: str | None
+    name: str
+    version_id: str | None = None
+    version: str | None = None
+    pieces: int
+    each: int | None = None
+    amount: int | None = None
+    # The price was given by a person, not read from the price list.
+    by_hand: bool = False
+    picture: UUID | None = None
+    selling: bool = True
+
+
+class SamePayment(Model):
+    """A payment by link and a typed one of the same amount: one, or two? (money/same.py)."""
+
+    pay_id: str
+    amount: int | float  # rupees
+    typed_at: datetime
+    link_at: datetime
+
+
+class OtherMoney(Model):
+    """What came by a link in another currency: shown, and counted nowhere."""
+
+    amount: str  # "USD 25.00"
+    back: bool = False
+
+
+class PayLinkView(Model):
+    """One payment link of the company's own Razorpay (razorpay/links.py)."""
+
+    link_id: str
+    url: str
+    amount: int
+    words: str
+    state: Literal["open", "part", "paid", "back", "ended"]
+    paid: int = 0
+    back: int = 0
+    made_at: datetime | None = None
+    paid_at: datetime | None = None
+    ends_at: datetime | None = None
+    # Made with test keys: no real money.
+    test: bool = False
+    by_name: str | None = None
+    other: tuple[OtherMoney, ...] = ()
+
+
+class NamedView(Model):
+    """A buyer's name, or logo, on a picture of the product (products/offers.py)."""
+
+    name_id: str
+    product_id: str
+    product: str
+    # Which of its pictures: "Hindi".
+    label: str = ""
+    # None: a logo.
+    text: str | None = None
+    at: datetime | None = None
+    by_name: str | None = None
+    # An offer shows it: it stays.
+    used: bool = False
+
+
+class OfferView(Model):
+    """One offer as it was made: its price and its words never change after that."""
+
+    offer_id: str
+    product_id: str
+    product: str
+    version_id: str | None = None
+    version: str | None = None
+    language: str | None = None
+    languages: tuple[str, ...] = ()
+    buyer: str
+    company: str = ""
+    pieces: int
+    each: int
+    total: int
+    # To pay first, where the company asks for a part.
+    first: int | None = None
+    includes: str = ""
+    last_order: date | None = None
+    delivery: date | None = None
+    until: date
+    ended: bool
+    name_id: str | None = None
+    # How to pay: the company's own link, else its UPI address.
+    pay_url: str | None = None
+    upi: str | None = None
+    payee: str | None = None
+    made_at: datetime | None = None
+    by_name: str | None = None
+    sent_at: datetime | None = None
+
+
+class LeadSales(Model):
+    """What a lead wants to buy and how it pays; there only where the company has products
+    or its own Razorpay."""
+
+    products: bool
+    pay: bool
+    # A product of theirs has its part for offers filled in, or a picture for a buyer's name.
+    can_offer: bool = False
+    can_name: bool = False
+    names: tuple[NamedView, ...] = ()
+    offers: tuple[OfferView, ...] = ()
+    wants: tuple[WantView, ...] = ()
+    # None while one of them has no price.
+    total: int | None = None
+    links: tuple[PayLinkView, ...] = ()
+    # Asked beside what is left to pay, until somebody answers.
+    same: tuple[SamePayment, ...] = ()
 
 
 class PriceView(Model):
@@ -675,6 +918,37 @@ class LeadPrice(PriceView):
     by_person_id: UUID | None = None
     by_name: str | None = None
     by_photo_url: str | None = None
+
+
+class LeadWorth(Model):
+    """What an open lead may bring, by the one rule (worth.py). Always an estimate, never
+    revenue. ``by``: "set" by a person, "quoted" to the lead, "file", "pieces" times the
+    company's price for so many, its "kind" of sale, or the "usual" sale; None: not known."""
+
+    amount: int | None
+    by: Literal["set", "quoted", "file", "pieces", "kind", "usual"] | None
+    pieces: int | None = None
+    pieces_from: Literal["person", "form"] | None = None
+    each: int | None = None
+    # The usual sale of a company whose sales lie far apart: its lowest and its highest.
+    low: int | None = None
+    high: int | None = None
+    # The company has a price for each number of pieces: the lead may take a number.
+    by_pieces: bool = False
+
+
+class WorthSaid(Model):
+    """What a history line says a lead may bring; neither: it was taken off."""
+
+    amount: int | None = None
+    pieces: int | None = None
+
+
+class RefundView(Model):
+    """Money given back on a sale: how much, and what is left of it (0: the sale is undone)."""
+
+    amount: int | None = None
+    left: int = 0
 
 
 class LeadEventView(Model):
@@ -746,6 +1020,8 @@ class LeadEventView(Model):
     action: str | None = None
     from_label: str | None = None
     move_source: str | None = None
+    # Something they did elsewhere, told by an app: "pay_click" (interest.py).
+    signal: str | None = Field(default=None, exclude_if=lambda v: v is None)
     outcome_reason: str | None = None
     outcome_reason_label: str | None = None
     # A move to Won: what the deal was worth, in whole rupees, as that move said.
@@ -755,6 +1031,13 @@ class LeadEventView(Model):
     price: PriceView | None = None
     # Money they owe: put in, paid, promised. Left out of the JSON while there is none.
     money: MoneyLine | None = None
+    # A product they want, an offer, a payment link. Left out of the JSON while there is none.
+    sale: SaleLine | None = None
+    # A special price asked of the founder. Left out of the JSON while there is none.
+    special: SpecialLine | None = Field(default=None, exclude_if=lambda v: v is None)
+    # A line that says what the lead may bring, or that money of its sale was given back.
+    worth: WorthSaid | None = Field(default=None, exclude_if=lambda v: v is None)
+    refund: RefundView | None = Field(default=None, exclude_if=lambda v: v is None)
     # A meeting's history: scheduled, rescheduled, done, missed or cancelled.
     meeting_action: str | None = None
     starts_at: datetime | None = None
@@ -792,6 +1075,8 @@ class LeadEventView(Model):
             out.pop("price", None)
         if out.get("money") is None:
             out.pop("money", None)
+        if out.get("sale") is None:
+            out.pop("sale", None)
         return out
 
 
@@ -1121,6 +1406,13 @@ class MyDayItem(Model):
     due_at: datetime | None = None
     score: float
     because: tuple[str, ...]
+    # The lead's list, when that is not Sales.
+    list_: ListName | None = Field(
+        default=None,
+        validation_alias=AliasChoices("list", "list_"),
+        serialization_alias="list",
+        exclude_if=lambda v: v is None,
+    )
 
 
 class UpcomingItem(Model):
@@ -1164,6 +1456,8 @@ class DistributeLeads(Command):
     command_id: UUID
     lead_ids: tuple[UUID, ...] = Field(default=(), max_length=1000)
     unassigned: bool = False
+    # Which list's leads nobody holds; none: Sales.
+    pipeline: str | None = Field(default=None, max_length=40)
     rule: Literal["even", "balanced", "by_source", "by_city"] = "even"
     # Even and Balanced: these sellers, in this order (none: every seller taking leads).
     sellers: tuple[UUID, ...] = Field(default=(), max_length=200)
@@ -1367,6 +1661,31 @@ class UndoResultView(Model):
     until: datetime
 
 
+class LeadSpecial(Model):
+    """A special price asked for this lead, as it stands. What was asked and what was given;
+    a no carries nothing more."""
+
+    id: str
+    state: Literal["waits", "yes", "other", "no", "ended"]
+    product_id: str | None = None
+    product: str | None = None
+    pieces: int
+    asked: int
+    each: int | None = None
+    until: date | None = None
+    by: str
+    asked_at: datetime
+    mine: bool = False
+
+
+class LeadSay(Model):
+    """ "What do I say?" is on here; ``hold``: a message with a wrong price, date or promise
+    waits before it goes. ``price``: the special price that waits or was answered last."""
+
+    hold: bool
+    price: LeadSpecial | None = Field(default=None, exclude_if=lambda v: v is None)
+
+
 class LeadDetail(Model):
     schema_: Literal["lead-desk/1"] = Field(SCHEMA, alias="schema")
     lead: LeadRow
@@ -1411,6 +1730,10 @@ class LeadDetail(Model):
     # POST /leads/{id}/price is there; a page sends either only where it reads this.
     price: LeadPrice | None = None
     takes_price: bool = True
+    # What an open lead may bring, where the company's one usual price does not say it already.
+    worth: LeadWorth | None = Field(default=None, exclude_if=lambda v: v is None)
+    # POST /leads/{id}/worth and /refund are there: a page offers either only where it reads this.
+    takes_worth: bool = True
     # A seller may give this lead of theirs to a colleague, with a reason (the workspace's
     # "Sellers can reassign leads", owner, Wise Life, 19 Nov 2026); ``reps`` lists who.
     # Owners and admins use ``can_assign`` instead.
@@ -1422,6 +1745,20 @@ class LeadDetail(Model):
     # The touch counter and cadence guard for the lead's main channel (v1.95): WhatsApp when
     # it has a phone, else email. GET /leads/{id}/outreach?channel= gives another channel.
     outreach: OutreachGuard | None = None
+    # What it wants to buy and its payment links (26 Dec 2026). Left out of the JSON where the
+    # company has no products and no Razorpay of its own.
+    sales: LeadSales | None = None
+    # Only where the owner switched "Ask before calling" on (permission.py).
+    permit: LeadPermit | None = Field(default=None, exclude_if=lambda v: v is None)
+    # Only where the owner switched "What do I say?" on (say/switch.py).
+    say: LeadSay | None = Field(default=None, exclude_if=lambda v: v is None)
+
+    @model_serializer(mode="wrap")
+    def _sales_only_where_used(self, handler: Any) -> dict[str, Any]:
+        out: dict[str, Any] = handler(self)
+        if out.get("sales") is None:
+            out.pop("sales", None)
+        return out
 
 
 class PhoneHealth(Model):
@@ -1986,6 +2323,39 @@ class PriceCommand(Command):
         return self
 
 
+class WorthCommand(Command):
+    """What an open lead may bring: an amount, or how many it wants where the price goes by
+    the number. Neither: take off what was said."""
+
+    command_id: UUID
+    amount: int | None = Field(default=None, ge=1, le=DEAL_AMOUNT_MAX)
+    pieces: int | None = Field(default=None, ge=1, le=PIECES_MAX)
+
+
+RefundId = Annotated[str, Field(min_length=1, max_length=64)]
+
+
+SaleRest = Literal["off", "still_due"]
+
+
+class RefundCommand(Command):
+    """Money given back on a Won lead. Left out, ``amount`` is all of it: the sale leaves
+    revenue and the lead goes back to an open stage (``step``, else where it was won from).
+
+    ``another_than``: refunds that Razorpay told of already, by its own ids, which a person was
+    asked about and said this is not one of them.
+
+    ``rest``: only where all that came in goes back while a part of the sale is still to pay
+    (a 409 with ``rest_open`` asks for it): is the sale off, or do they still pay the rest?"""
+
+    command_id: UUID
+    amount: int | None = Field(default=None, ge=1, le=DEAL_AMOUNT_MAX)
+    note: str | None = Field(default=None, max_length=500)
+    step: str | None = Field(default=None, max_length=40)
+    another_than: tuple[RefundId, ...] = Field(default=(), max_length=20)
+    rest: SaleRest | None = None
+
+
 class Disposition(Command):
     """'Was the call connected?' and what follows (NeoDove's dispose screen)."""
 
@@ -2198,6 +2568,11 @@ class LeadFilter(Command):
     moved: Moved | None = Field(default=None, exclude_if=lambda v: v is None)
     moved_from: date | None = Field(default=None, exclude_if=lambda v: v is None)
     moved_to: date | None = Field(default=None, exclude_if=lambda v: v is None)
+    # What they said to a phone call and to WhatsApp (permission.py).
+    call_permit: PermitState | Literal["yes_not_called"] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    whatsapp_permit: PermitState | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class BulkJobCommand(Command):
@@ -2876,6 +3251,29 @@ class RevenueSettingsCommand(Command):
     wins_in_100: int | None = Field(default=None, ge=1, le=100)
 
 
+class PriceListLine(Command):
+    """From this many pieces on, each costs this much."""
+
+    start: int = Field(alias="from", ge=1, le=PIECES_MAX)
+    price: int = Field(ge=1, le=DEAL_AMOUNT_MAX)
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+
+class PriceListCommand(Command):
+    """The company's whole price list, for one that sells at more than one price; empty: one
+    price is enough."""
+
+    expected_revision: int = Field(ge=0)
+    prices: tuple[PriceListLine, ...] = Field(max_length=PRICE_LINES_MAX)
+
+    @field_validator("prices")
+    @classmethod
+    def _each_once(cls, lines: tuple[PriceListLine, ...]) -> tuple[PriceListLine, ...]:
+        if len({line.start for line in lines}) != len(lines):
+            raise ValueError("Each number of pieces has one price.")
+        return lines
+
+
 class RevenueNeedsView(Model):
     """What it takes to reach the rest of the target this month."""
 
@@ -2935,7 +3333,7 @@ class RevenueTargetLine(Model):
 class OneSaleView(Model):
     """What one sale is worth in every estimate (``one_sale.py``)."""
 
-    # None: nothing is known, and an estimate says that its amount is a guess.
+    # None: nothing is known, and a page says how many leads, never an amount.
     amount: int | None
     source: Literal["own", "typed", "few"] | None
     # The sales an average is of.
@@ -2946,6 +3344,9 @@ class OneSaleView(Model):
     stays: bool
     # One sale is worth what the company earns on it, not the price of what it sold.
     earned: bool
+    # The sales lie far apart: their lowest and their highest; ``amount`` is the middle one.
+    low: int | None = Field(default=None, exclude_if=lambda v: v is None)
+    high: int | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class RevenueTargetsView(Model):
@@ -2958,6 +3359,8 @@ class RevenueTargetsView(Model):
     one_sale: OneSaleView
     # What the workspace set for Home's money card, or None: the usual 5 in 100.
     wins_in_100: int | None = None
+    # The company's price list, where one price is not enough.
+    prices: tuple[PriceListLine, ...] = Field(default=(), exclude_if=lambda v: not v)
     revision: int
     can_manage: bool
 

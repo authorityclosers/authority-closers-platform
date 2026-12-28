@@ -2135,3 +2135,61 @@ describe("one page, one tap", () => {
     expect(host.querySelector("#account-password")).not.toBeNull();
   });
 });
+
+it("goes back one step for each press of the browser's Back", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      if (url.includes("/config")) return Response.json(config);
+      if (url.includes("/email-code/request"))
+        return Response.json({
+          accepted: true,
+          expires_in_seconds: 600,
+          resend_after_seconds: 60,
+        });
+      throw new Error(`Unexpected ${url}`);
+    }),
+  );
+  window.history.replaceState(null, "", "/login");
+  const steps: unknown[] = [];
+  const push = vi
+    .spyOn(window.history, "pushState")
+    .mockImplementation((state) => {
+      steps.push(state);
+      window.history.replaceState(state, "");
+    });
+  const go = vi.spyOn(window.history, "go").mockImplementation(() => {});
+  const back = async (state: unknown) => {
+    await act(async () => {
+      window.dispatchEvent(new PopStateEvent("popstate", { state }));
+    });
+    await flush();
+  };
+  await act(async () => root.render(<AccountAuth onAuthenticated={vi.fn()} />));
+  await flush();
+  await act(async () =>
+    host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(),
+  );
+  await click("Email me a code");
+  await changeInput("#account-email", "first@example.test");
+  await submit("#account-email-form");
+  expect(host.querySelector("#account-code")).not.toBeNull();
+  expect(push).toHaveBeenCalledTimes(1);
+  await back({ sxSignIn: ["email"] });
+  expect(host.querySelector("#account-code")).toBeNull();
+  expect(host.querySelector<HTMLInputElement>("#account-email")?.value).toBe(
+    "first@example.test",
+  );
+  // An entry that is not a step of this page changes nothing.
+  await back(null);
+  expect(host.textContent).toContain("Continue with Google");
+
+  // The page's own way back leaves no second copy of the page behind.
+  window.history.replaceState({ sxSignIn: ["email"] }, "");
+  await click("Use my existing password");
+  expect(host.querySelector("#account-password")).not.toBeNull();
+  await click("Other sign-in options");
+  expect(go).toHaveBeenCalledExactlyOnceWith(-1);
+  expect(host.querySelector("#account-password")).toBeNull();
+  window.history.replaceState(null, "");
+});

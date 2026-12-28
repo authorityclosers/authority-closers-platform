@@ -70,10 +70,12 @@ export const WAITS_FOR: Record<string, string> = {
 
 /** What a wish for no more messages holds, and what ends it. Firm: they wrote it
  *  inside a longer message. */
-const heldBack = (why: string | null | undefined, firm?: boolean) => {
+const heldBack = ({ why, firm, answered }: AiTurnState) => {
   const ends = firm
     ? "until they say yes or you tap “Not a stop”"
-    : "until you answer";
+    : answered
+      ? "until the answer has reached them"
+      : "until you answer";
   if (why === "call_only")
     return `${capital(WAITS_FOR.call_only)}. Automatic ones wait ${ends}.`;
   return firm
@@ -124,7 +126,7 @@ export function lineOf(
       tone: "waiting",
       words: `Needs ${name || "you"}`,
       note: rests
-        ? heldBack(turn.why, turn.firm)
+        ? heldBack(turn)
         : why
           ? capital(why)
           : undefined,
@@ -138,7 +140,7 @@ export function lineOf(
       turn,
       tone: "person",
       words: has(name),
-      note: heldBack(turn.why, turn.firm),
+      note: heldBack(turn),
       rests,
     };
   if (state === "person" && turn.backAt && auto)

@@ -599,6 +599,7 @@
   font-size: var(--sx-text-sm);
   font-weight: 600;
   line-height: var(--sx-leading-20);
+  text-wrap: balance;
 }
 
 .known b {
@@ -621,6 +622,25 @@
   justify-content: center;
   gap: 7px;
   margin-bottom: 26px;
+  justify-self: center;
+}
+
+/* The other way to say it: everything at once. */
+.freely {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: none;
+  color: var(--sx-accent);
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-24);
   justify-self: center;
 }
 
@@ -902,7 +922,7 @@
   display: inline-grid;
   min-height: 48px;
   align-items: center;
-  grid-template-columns: 18px auto 44px;
+  grid-template-columns: 18px auto 50px;
   gap: 10px;
   padding: 4px 8px;
   border: 0;
@@ -927,39 +947,9 @@
   line-height: var(--sx-leading-16);
 }
 
-.only i {
-  position: relative;
-  width: 44px;
-  height: 26px;
-  border-radius: 13px;
-  background: var(--sx-line-strong);
-  transition: background 200ms ease;
-}
-
-.only i::after {
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: white;
-  box-shadow: 0 1px 3px color-mix(in oklab, black 40%, transparent);
-  content: "";
-  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
 .only[aria-checked="true"],
 .only[aria-checked="true"] small {
   color: var(--sx-accent);
-}
-
-.only[aria-checked="true"] i {
-  background: var(--sx-accent);
-}
-
-.only[aria-checked="true"] i::after {
-  transform: translateX(18px);
 }
 
 .words > .only {
@@ -1432,18 +1422,39 @@
       [data-at="find"],
       [data-at="own"],
       [data-at="say"],
-      [data-at="pick"]
+      [data-at="pick"],
+      [data-at="piece"],
+      [data-at="asked"],
+      [data-at="wonder"],
+      [data-at="yes"],
+      [data-at="file"]
     ):not([data-busy])
     > .brain {
     display: none;
   }
 
-  .stage:is([data-at="ask"], [data-at="today"]) > .brain {
+  .stage:is(
+      [data-at="ask"],
+      [data-at="today"],
+      [data-at="talk"],
+      [data-at="pieces"],
+      [data-at="quiet"],
+      [data-at="reply"],
+      [data-at="sent"]
+    )
+    > .brain {
     width: min(100%, 268px);
   }
 
   .stage[data-at="part"] > .brain {
     width: min(100%, 310px);
+  }
+
+  /* A short phone: his words need the room more than the glass does. */
+  @media (max-height: 799.98px) {
+    .stage[data-at="talk"] > .brain {
+      width: 204px;
+    }
   }
 
   .stage[data-at="find"] {
@@ -1514,6 +1525,11 @@
     order: -1;
   }
 
+  .words > .freely {
+    justify-self: start;
+    margin-left: -16px;
+  }
+
   .words > :is(.primary, .only) {
     justify-self: start;
   }
@@ -1549,6 +1565,7 @@
 
   :is(.themes, .open) li button:hover,
   .edit:hover,
+  .freely:hover,
   .only:hover,
   .list button:hover {
     background: var(--sx-fill-soft);
@@ -1571,9 +1588,7 @@
   .box,
   .micDisc,
   .primary,
-  .secondary,
-  .only i,
-  .only i::after {
+  .secondary {
     transition: none;
   }
 

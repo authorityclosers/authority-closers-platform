@@ -1,7 +1,9 @@
 /**
  * Lead stages and "Where your stages go" with a fictional business: made-up
  * people counts, a made-up dataset. `?section=stages&road=full|empty|many|
- * seller|fault|alone` and `&ads=1`. Answered in the browser; nothing leaves it.
+ * seller|fault|alone` and `&ads=1`; `&lists=1` has lists for other people than
+ * buyers (`&pipeline=printers` opens one). Answered in the browser; nothing
+ * leaves it.
  */
 const at = (minutes: number) =>
   new Date(Date.now() - minutes * 60_000).toISOString();
@@ -202,6 +204,91 @@ function ads(road: string) {
   };
 }
 
+const SUPPLIER_STAGES: Row[] = [
+  ["ask", "To ask", "new", "lead", 8],
+  ["none", "No answer", "not_connected", "unreachable", 3],
+  ["asked", "Price asked", "follow_up", "contacted", 6],
+  ["price", "Price received", "follow_up", "contacted", 4],
+  ["sample", "Sample", "follow_up", "contacted", 2],
+  ["chosen", "Chosen", "follow_up", "contacted", 1],
+  ["unfit", "Not a fit", "lost", "lost", 0],
+];
+
+const list = (
+  key: string,
+  name: string,
+  leads: number,
+  position: number,
+  more: object = {},
+) => ({
+  key,
+  name,
+  position,
+  main: position === 0,
+  sources: [],
+  industry: position === 0 ? "simple" : null,
+  leads,
+  ...more,
+});
+
+/** Lists with a purpose; null for what they don't answer. */
+function lists(path: string, purpose: unknown): object | null {
+  if (path.endsWith("/purpose/preview"))
+    return {
+      key: "printers",
+      purpose,
+      was: "suppliers",
+      people: 24,
+      joins: purpose === "sales",
+      won: 0,
+      amount: 0,
+      owners_without_access: [],
+      new_stages: true,
+      stages_to_map: [
+        {
+          key: "printers:ask",
+          from_pipeline: "printers",
+          from_step: "ask",
+          label: "To ask",
+          count: 8,
+          to: "ask",
+          choices: ["ask", "asked"],
+        },
+      ],
+      targets: SUPPLIER_STAGES.map(([key, label, kind]) => ({
+        key,
+        label,
+        kind,
+      })),
+    };
+  if (path.startsWith("/v1/lead-desk/pipelines"))
+    return {
+      canEdit: true,
+      sources: { meta: "Ad forms", manual: "Added by hand" },
+      pipelines: [
+        list("main", "Sales", 1240, 0),
+        list("creators", "Partners", 318, 1, {
+          purpose: "partners",
+          word: "creator",
+          people: [],
+        }),
+        list("printers", "Suppliers", 24, 2, {
+          purpose: "suppliers",
+          word: "printer",
+          people: [],
+        }),
+      ],
+    };
+  if (path === "/v1/lead-desk/journey?pipeline=printers")
+    return {
+      ...journey("full"),
+      pipeline: "printers",
+      stages: SUPPLIER_STAGES.map((row) => stage(row)),
+    };
+  if (path === "/v1/lead-desk/leads/bulk-jobs") return { jobs: [] };
+  return null;
+}
+
 /** Answers for the stages pages; a save comes back as it was sent. */
 export function stagesFixture() {
   if (typeof window === "undefined") return false;
@@ -215,6 +302,12 @@ export function stagesFixture() {
       /^https?:\/\/[^/]+/,
       "",
     );
+    if (query.get("lists")) {
+      const sent =
+        typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
+      const said = lists(path, sent?.purpose);
+      if (said) return Response.json(said);
+    }
     if (path === "/v1/lead-desk/journey" && init?.method === "PUT") {
       const body = JSON.parse(String(init.body)) as {
         stages: { key?: string; label: string }[];

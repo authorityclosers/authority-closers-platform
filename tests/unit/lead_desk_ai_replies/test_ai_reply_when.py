@@ -204,5 +204,10 @@ def test_a_day_far_away_shows_its_year_and_one_that_is_over_is_no_wish() -> None
     assert far is not None and far.words == "5 Jan 2028 11:00 am"
     near = when.asked("Call me on 5/1/2027 at 11 am", NOW)
     assert near is not None and near.words == "5 Jan 11:00 am"
+    for none in ("30 Feb 2027", "Feb 30, 2027 at 11", "31/2 at 11", "29 Feb 2027", "३० फरवरी 2027"):
+        assert when.no_such_day(none, NOW), none
+    for some in ("28 Feb 2027", "29 Feb 2028 at 11", "Friday at 11"):
+        assert not when.no_such_day(some, NOW), some
+    assert not when.one_time(["monday 30 feb 11 am"], NOW)
     for over in ("Call me on 5/1/2025 at 11 am", "Call me on 31/2 at 11 am"):
         assert when.asked(over, NOW) is None

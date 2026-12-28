@@ -10,6 +10,7 @@
  */
 import { controlChoiceValue } from "../ui/kit";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   useCallback,
   useEffect,
@@ -41,6 +42,7 @@ import { notify } from "../notice-center";
 import { useAppConnect, type ConnectOutcome } from "../leads/app-connect";
 import { readSalesXrayWorkspaces } from "../sales-xray-workspaces";
 import { goToProvider } from "../sign-in-connect";
+import { CONNECT_PAGE, tripSearch } from "./whatsapp-connect-client";
 import { parseSignInMethods, type ConnectOption } from "../sign-in-methods";
 import { Badge, Button, Empty, Skeleton, type Tone } from "../ui/kit";
 import { BrandTile } from "../ui/brand-tile";
@@ -67,6 +69,7 @@ import { useDesk } from "../ui/desk";
 import { appHref } from "./app-screen-links";
 import { keepHealth } from "./apps-store";
 import { GoogleFilesCard } from "./google-files-card";
+import { RazorpayCard } from "./razorpay";
 import { PhoneRowsGhost } from "./phone-rows";
 import styles from "./connected-apps.module.css";
 
@@ -105,7 +108,7 @@ export const MORE: Partial<Record<AppKey, { href: string; label: string }>> = {
 
 // Set up step by step on its own screen, so each step shows before the trip to
 // Facebook (owner, 22 Oct 2026).
-const GUIDED = new Set<AppKey>(["meta_leads"]);
+const GUIDED = new Set<AppKey>(["meta_leads", "whatsapp"]);
 
 const NEED_LABELS: Record<string, string> = {
   pageId: "Page",
@@ -195,6 +198,10 @@ export function appReturnNotice(
     timeout: code === "cancelled" ? 6000 : undefined,
   };
 }
+
+/** Where its connecting is shown step by step, instead of straight to Meta. */
+export const connectPage = (app: AppHealth): string | null =>
+  app.app === "whatsapp" && app.connect ? CONNECT_PAGE : null;
 
 /** A full-page connect, remembering which card it started from. */
 export function connectApp(app: AppHealth) {
@@ -445,30 +452,37 @@ function AppCard({
       app.connect &&
       app.lastError?.connect !== false ? (
       // Its own words ask to connect again: that is the one filled button.
-      <Button
-        data-sx-feature="settings_connected_apps_reconnect"
-        variant="primary"
-        onClick={() => connectApp(app)}
-      >
-        <PlugZap size={15} aria-hidden="true" />
-        Reconnect
-      </Button>
+      connectPage(app) ? (
+        <Link
+          data-sx-feature="settings_connected_apps_reconnect"
+          href={CONNECT_PAGE}
+          className={styles.linkButton}
+          data-variant="primary"
+        >
+          Reconnect
+        </Link>
+      ) : (
+        <Button
+          data-sx-feature="settings_connected_apps_reconnect"
+          variant="primary"
+          onClick={() => connectApp(app)}
+        >
+          <PlugZap size={15} aria-hidden="true" />
+          Reconnect
+        </Button>
+      )
     ) : screen && GUIDED.has(app.app) && !connected && app.connect ? (
       <Link
         data-sx-feature="settings_connected_apps_set_up"
-        href={screen}
+        href={connectPage(app) ?? screen}
         className={styles.linkButton}
         data-variant={lead ? "primary" : "tinted"}
       >
-        Set up
+        {app.app === "whatsapp" ? "Connect" : "Set up"}
       </Link>
     ) : !connected && app.connect && app.state !== "off" ? (
       <Button
-        data-sx-feature={
-          app.app === "whatsapp"
-            ? "settings_whatsapp_connect"
-            : "settings_apps_connect"
-        }
+        data-sx-feature="settings_apps_connect"
         data-sx-value={controlChoiceValue(
           [
             "meta_leads",
@@ -889,6 +903,7 @@ export function ConnectedApps() {
   const [drawn, setDrawn] = useState<SheetState>(null);
   if (sheet && sheet !== drawn) setDrawn(sheet);
   const lastRead = useRef(0);
+  const router = useRouter();
   const workspace = useWorkspaceName(attempt);
   // Read once from the address; the chips render only after the apps load,
   // so the first paint never depends on it.
@@ -978,7 +993,10 @@ export function ConnectedApps() {
     if (notice) notify(notice);
     setAttempt((value) => value + 1);
   };
-  useAppConnect("whatsapp", finished("whatsapp"));
+  // WhatsApp's goes on where its steps are shown.
+  useAppConnect("whatsapp", (outcome) =>
+    router.replace(`${CONNECT_PAGE}${tripSearch(outcome.result)}`),
+  );
   useAppConnect("messaging", finished("messenger"));
 
   // Back from a connect: say how it went once, then drop the query so a reload
@@ -1299,7 +1317,10 @@ export function ConnectedApps() {
                     {/* Its own state and actions (Lead OS, 27 Oct 2026); the
                         chips don't count it, so a filter leaves it out. */}
                     {group.title === "Leads and ads" && !show ? (
-                      <GoogleFilesCard />
+                      <>
+                        <GoogleFilesCard />
+                        <RazorpayCard />
+                      </>
                     ) : null}
                   </div>
                 </section>

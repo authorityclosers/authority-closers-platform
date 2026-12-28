@@ -394,6 +394,20 @@ def test_the_team_will_write_is_never_the_whole_answer() -> None:
         )
 
 
+def test_the_times_beside_an_open_price_go_as_buttons() -> None:
+    """The rest is answered, a person writes the price, and the two times stay on record."""
+    chat = Chat(PROPERTY, "visit", "property")
+    out = chat.says(
+        "What is the price of a 2 BHK, and is the parking covered?",
+        reply="Yes, the parking is covered. Our team will write the price to you here.",
+        step="offer",
+    )
+    assert out.outcome == "drafted" and out.step is not None and out.step.does == "offer"
+    assert closing.offer_words("visit", out.step.times, "yes") in (out.draft or "")
+    picked = chat.says("Friday 11")
+    assert picked.step is not None and picked.step.does == "book"
+
+
 def test_a_doubt_without_a_fact_is_answered_honestly_and_a_person_is_called() -> None:
     chat = Chat(SOLAR, "survey", "solar")
     out = chat.says("Will it work in the rain?", handoff=True, reason="unsure")

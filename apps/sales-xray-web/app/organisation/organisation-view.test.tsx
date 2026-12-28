@@ -5,7 +5,6 @@ import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import type { SalesXrayWorkspace } from "../sales-xray-workspaces";
 import { resetInvitesForTests } from "../shell/invites-store";
 import { setKeptStoreForTests } from "../shell/kept-data";
-import { CREATE_ORGANISATION_EVENT } from "../shell/shell-store";
 import { WorkspaceAccessContext } from "../workspace-access";
 import type { OrgMember } from "./organisation-api";
 import { needsManager, OrganisationView } from "./organisation-view";
@@ -838,12 +837,11 @@ it("offers Personal one action the server can keep: an invitation first, else Cr
     (item) => item.kind === "personal",
   );
   routes["/v1/organisation/invites"] = { invites: [] };
-  const create = vi.fn();
-  window.addEventListener(CREATE_ORGANISATION_EVENT, create);
   await render();
-  await act(async () => button("Create an organisation").click());
-  expect(create).toHaveBeenCalledTimes(1);
-  window.removeEventListener(CREATE_ORGANISATION_EVENT, create);
+  const create = [...host.querySelectorAll("a")].find(
+    (link) => link.textContent === "Create an organisation",
+  );
+  expect(create?.getAttribute("href")).toBe("/welcome?company=new");
 
   await act(async () => root.unmount());
   root = createRoot(host);

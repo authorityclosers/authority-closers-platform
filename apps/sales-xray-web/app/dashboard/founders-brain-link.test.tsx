@@ -104,6 +104,35 @@ it("stands from the first frame, then asks today's one question and opens it", a
   );
 });
 
+it("puts what the team waits for before the guide's question", async () => {
+  await draw(false);
+  await answer(
+    brain(3, {
+      asks: {
+        waiting: [
+          {
+            id: "a1",
+            question: "Can I give EMI on ten chairs?",
+            also: [],
+            who: ["Rohan Kulkarni", "Isha Mehta"],
+            people: 2,
+            times: 3,
+            asked_at: "2026-12-25T06:00:00Z",
+            only_them: false,
+          },
+        ],
+        answered: [],
+      },
+    }),
+  );
+  expect(link()?.textContent).toContain(
+    "Rohan and Isha: Can I give EMI on ten chairs?",
+  );
+  expect(link()?.getAttribute("href")).toBe(
+    "/ask-dipak?view=brain&ask=asks&from=home",
+  );
+});
+
 it("stays when the read fails", async () => {
   keepBrain("t:p", brain(12));
   await draw(true);
@@ -214,4 +243,40 @@ it("shows a seller nothing while no question has its answer", async () => {
   await draw(false);
   await answer(answered(null));
   expect(link()).toBeNull();
+});
+
+const learning = (training: Record<string, unknown>) =>
+  brain(1, {
+    can_edit: false,
+    training: {
+      state: "learning",
+      may_call: false,
+      day: 2,
+      title: "Made-up day",
+      changed: 0,
+      ...training,
+    },
+  });
+
+it("leads a new seller to their own day, and keeps nothing of it but who", async () => {
+  await draw(false);
+  await answer(learning({}));
+  expect(link()?.textContent).toBe("Day 2: Made-up dayLearn");
+  expect(link()?.getAttribute("href")).toBe("/ask-dipak?view=train&from=home");
+  expect(window.localStorage.getItem("sx:seller-path")).toBe("t:p");
+  await act(async () => root.render(<FoundersBrainOutline />));
+  expect(host.childElementCount).toBe(1);
+  expect(host.textContent).toBe("");
+});
+
+it("tells a seller who is ready only of an answer that changed", async () => {
+  window.localStorage.setItem("sx:seller-path", "t:p");
+  await draw(false);
+  await answer(learning({ state: "ready", changed: 1 }));
+  expect(link()?.textContent).toBe("One answer changedLearn");
+  await act(async () => root.render(null));
+  await draw(false);
+  await answer(learning({ state: "ready" }));
+  expect(link()).toBeNull();
+  expect(window.localStorage.getItem("sx:seller-path")).toBeNull();
 });

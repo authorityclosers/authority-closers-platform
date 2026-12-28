@@ -9,6 +9,7 @@
  */
 import {
   ArrowRight,
+  AudioLines,
   ChevronRight,
   Keyboard,
   Lock,
@@ -53,7 +54,9 @@ import {
   type OwnAnswer,
   type OwnWords,
 } from "./founders-brain-client";
+import { LastDay } from "./brain-last-day";
 import { useDictation } from "./use-dictation";
+import knob from "../ui/knob.module.css";
 import styles from "./founders-brain.module.css";
 
 export const said = (problem: unknown) =>
@@ -84,7 +87,7 @@ export function OnlyYou({
         Only you
         <small>{on ? "Owners and admins" : "Your team sees it"}</small>
       </span>
-      <i aria-hidden="true" />
+      <i className={knob.knob} data-on={on || undefined} aria-hidden="true" />
     </button>
   );
 }
@@ -146,6 +149,8 @@ export type Care = Readonly<{
   edit: (item: Kept) => void;
   /** Missing where the server keeps no private answers. */
   hide?: (item: Kept, on: boolean) => Promise<void>;
+  /** Who said yes to it and its last day, where that is kept. */
+  stamp?: (item: Kept) => ReactNode;
 }> | null;
 
 /** The question in small and its answer; a tap opens the rest of it. */
@@ -192,6 +197,7 @@ export function Answer({
           </em>
         ) : null}
       </button>
+      {open && care?.stamp ? care.stamp(item) : null}
       {open && care ? (
         <div className={styles.care}>
           {care.hide ? (
@@ -251,6 +257,10 @@ export function Hub({
   onSkip,
   onAsk,
   onAdd,
+  onTalk = null,
+  waits = "",
+  team = null,
+  onWonder = null,
 }: {
   brain: OpenBrain;
   /** Where the interview goes on; null once all are answered. */
@@ -262,6 +272,14 @@ export function Hub({
   onSkip: () => void;
   onAsk: () => void;
   onAdd: () => void;
+  /** One long talk about everything; not with an older server. */
+  onTalk?: (() => void) | null;
+  /** Such a talk was begun and is not kept yet: what the button says. */
+  waits?: string;
+  /** What the team asked, or a seller's own questions. */
+  team?: ReactNode;
+  /** A seller asks what the brain does not know. */
+  onWonder?: (() => void) | null;
 }) {
   const titleId = useId();
   const known = knownOf(brain);
@@ -277,6 +295,13 @@ export function Hub({
             : "No answers yet. They show here once your founder adds them."}
         </p>
         {known ? <AskField big onAsk={onAsk} /> : null}
+        {onWonder ? (
+          <button type="button" className={styles.add} onClick={onWonder}>
+            <MessageCircleQuestion size={20} aria-hidden="true" />
+            Ask your founder something new
+          </button>
+        ) : null}
+        {team}
         {fresh}
       </section>
     );
@@ -332,6 +357,18 @@ export function Hub({
           Add your own question
         </button>
       )}
+      {onTalk ? (
+        <button
+          type="button"
+          className={styles.freely}
+          disabled={busy}
+          onClick={onTalk}
+        >
+          <AudioLines size={20} aria-hidden="true" />
+          {waits || "Or talk freely"}
+        </button>
+      ) : null}
+      {team}
       {known ? (
         <AskField big={false} onAsk={onAsk} />
       ) : (
@@ -377,7 +414,9 @@ export function Themes({
                 <strong>{part.name}</strong>
                 <span>
                   {edits
-                    ? `${part.answered} of ${part.questions.length}`
+                    ? `${part.answered} of ${part.questions.length}${
+                        part.own.length ? ` and ${part.own.length} own` : ""
+                      }`
                     : known}
                 </span>
                 <ChevronRight size={18} aria-hidden="true" />
@@ -491,6 +530,7 @@ export function Find({
   care,
   onTeach,
   onChat,
+  onFounder = null,
 }: {
   brain: OpenBrain;
   parts: readonly BrainPart[];
@@ -502,6 +542,8 @@ export function Find({
   /** Answer it now, where one may. */
   onTeach: ((question: string) => void) | null;
   onChat: (question: string) => void;
+  /** Someone who only reads may ask the founder. */
+  onFounder?: ((question: string) => void) | null;
 }) {
   const field = useRef<HTMLInputElement>(null);
   const fieldId = useId();
@@ -655,10 +697,20 @@ export function Find({
                 >
                   Answer it now
                 </button>
+              ) : onFounder ? (
+                <button
+                  type="button"
+                  className={styles.primary}
+                  onClick={() => onFounder(asked)}
+                >
+                  Ask your founder
+                </button>
               ) : null}
               <button
                 type="button"
-                className={onTeach ? styles.secondary : styles.primary}
+                className={
+                  onTeach || onFounder ? styles.secondary : styles.primary
+                }
                 onClick={() => onChat(asked)}
               >
                 <MessageCircleQuestion size={18} aria-hidden="true" />
@@ -691,6 +743,8 @@ export function Own({
   voice,
   onVoice,
   busy,
+  lastDay,
+  over = false,
   onSave,
   onArchive,
 }: {
@@ -708,6 +762,10 @@ export function Own({
   voice: Voice;
   onVoice: (next: Voice) => void;
   busy: boolean;
+  /** The day it ends, null for none; missing where the training is off. */
+  lastDay?: string | null;
+  /** Its last day is over: saving it as it is brings it back. */
+  over?: boolean;
   onSave: (words: OwnWords) => Promise<void>;
   onArchive: (() => Promise<void>) | null;
 }) {
@@ -716,6 +774,7 @@ export function Own({
     item ? placeOfTopic(item.topic, brain) : (starts ?? 2),
   );
   const [hidden, setHidden] = useState(item?.owner_only ?? false);
+  const [last, setLast] = useState(lastDay ?? null);
   const [error, setError] = useState("");
   const [sure, setSure] = useState(false);
   const questionId = useId();
@@ -730,6 +789,8 @@ export function Own({
     asked !== item.question ||
     words !== item.answer ||
     hidden !== item.owner_only ||
+    last !== (lastDay ?? null) ||
+    over ||
     moved;
   return (
     <form
@@ -747,6 +808,10 @@ export function Own({
           answer: words.slice(0, MAX_ANSWER),
           topic: moved ? (parts[topic]?.name ?? "") : item.topic,
           owner_only: hidden,
+          // A day that is over is no last day: unchanged, it is left alone.
+          ...(lastDay === undefined || last === lastDay
+            ? {}
+            : { last_day: last }),
         }).catch((problem: unknown) => setError(said(problem)));
       }}
     >
@@ -813,6 +878,9 @@ export function Own({
               ))}
             </fieldset>
             <OnlyYou on={hidden} disabled={busy} onChange={setHidden} />
+            {lastDay === undefined ? null : (
+              <LastDay day={last} disabled={busy} onChange={setLast} />
+            )}
           </>
         }
         side={

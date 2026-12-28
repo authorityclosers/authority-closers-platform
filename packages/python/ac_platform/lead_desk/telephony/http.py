@@ -49,7 +49,9 @@ from ac_platform.http.auth import require_safe_origin
 from ac_platform.http.routes import RouteContext
 from ac_platform.identity.models import Person
 from ac_platform.kernel.errors import DomainError
+from ac_platform.lead_desk import permission
 from ac_platform.lead_desk.capture import normalise_phone
+from ac_platform.lead_desk.company_marks import is_open
 from ac_platform.lead_desk.models import Lead, LeadDeskSettings
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer, person_name
 from ac_platform.lead_desk.telephony import (
@@ -485,6 +487,9 @@ def install_telephony_http(application: FastAPI, ctx: RouteContext) -> None:
                     reason="not_yours",
                     words="Only the lead's owner or a manager can call this lead.",
                 )
+            said = await permission.refuse_call(desk, lead)
+            if said is not None:
+                return LeadCheck(available=False, reason="no_permission", words=said)
             _, config = await desk.settings()
             value = policy.read(config)
             refusal = (
@@ -808,6 +813,8 @@ def install_telephony_http(application: FastAPI, ctx: RouteContext) -> None:
             lead = await db.get(Lead, call.lead_id)
             value = policy.read(await service.company_config(db, tenant_id))
             lead_phone = lead.phone if lead is not None and lead.tenant_id == tenant_id else None
+            if not await is_open(db, tenant_id):
+                lead_phone = None  # closed since the seller's phone rang: the lead's never does
             asked = await ledger.request_of(db, tenant_id, call_id)
             sid = form.get("CallUUID") or ""
             if sid and sid != call.sid:

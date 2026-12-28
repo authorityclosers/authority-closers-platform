@@ -87,6 +87,8 @@ export type AiTurnState = {
   firm?: boolean;
   /** Which wish of theirs that is: "Not a stop" names the one it was shown for. */
   held?: string | null;
+  /** A teammate answered: automatic messages wait until that has reached them. */
+  answered?: boolean;
 };
 /** The answer that stands ready for the newest message; `byAi` false: a plain line. */
 export type AiReady = { messageId: string; text: string; byAi: boolean };
@@ -140,6 +142,8 @@ export type AiLeadState = {
   meanwhile?: Partial<Record<AiChannel, { answered: number; words: string }>>;
   /** This person may teach AI what it didn't know. */
   canTeach?: boolean;
+  /** "What do I say?" is on for this company (leads/say/). */
+  say?: boolean;
 };
 
 /** Why a person should answer, in the seller's words. */

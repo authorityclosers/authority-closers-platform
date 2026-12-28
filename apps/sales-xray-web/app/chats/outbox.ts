@@ -16,7 +16,7 @@
 import { useEffect, useState } from "react";
 
 import { heldByLimits, LeadsError } from "../leads/leads-client";
-import { ChatCrossed } from "../leads/whatsapp-client";
+import { ChatCrossed, MessageHeld } from "../leads/whatsapp-client";
 import {
   noWhatsApp,
   sendOnWhatsApp,
@@ -28,7 +28,12 @@ import {
   type ChatThread,
   type ThreadAddress,
 } from "./chats-client";
-import { asList, OPEN_WORDS, type Choice } from "./things-client";
+import {
+  asList,
+  OPEN_WORDS,
+  type Choice,
+  type ProductOffer,
+} from "./things-client";
 
 export type Outgoing = {
   /** The send's own id: every try carries it. */
@@ -67,6 +72,10 @@ export type Outgoing = {
    *  answers to tap; `text` holds the words alone, `shows` the whole message. */
   thing?: string;
   mark?: string;
+  /** The product it offers, for the lead (leads/products/offer.tsx). */
+  offer?: ProductOffer;
+  /** The lead's offer this file is (leads/products/offer-sheet.tsx). */
+  offerId?: string;
   options?: Choice[];
   shows?: string;
   place?: ChatMessage["place"];
@@ -81,6 +90,10 @@ export type Outgoing = {
   line?: boolean;
   /** Held by the outreach limits: the lead's own page can send past them. */
   limits?: boolean;
+  /** A price, day or promise in it isn't the approved one; `error` says which. */
+  held?: boolean;
+  /** The owner sends it past that. */
+  asItIs?: boolean;
   /** Its file is gone: it can't go again. */
   lost?: boolean;
   /** Refused for what it is (a kind or size of file, no WhatsApp): the same
@@ -100,6 +113,8 @@ export type NewOutgoing = Omit<
   | "error"
   | "lost"
   | "limits"
+  | "held"
+  | "asItIs"
   | "useless"
 >;
 
@@ -334,13 +349,15 @@ export function enqueue(what: NewOutgoing, file?: File): string {
 }
 
 /** One more try now, asked for by a person. */
-export function retry(id: string): void {
+export function retry(id: string, asItIs = false): void {
   const entry = entries.find((each) => each.id === id && mine(each));
   if (!entry || entry.lost || entry.useless) return;
   if (entry.state === "failed" || entry.state === "ask")
     change(id, {
       state: "waiting",
       error: undefined,
+      held: undefined,
+      ...(asItIs ? { asItIs } : {}),
       tries: 0,
       at: new Date().toISOString(),
     });
@@ -357,6 +374,22 @@ export function withdraw(id: string): void {
   forget(id);
   drop(id);
   emit();
+}
+
+type Corrected = (entry: Outgoing) => void;
+const corrected = new Set<Corrected>();
+/** A held one goes back to where it was written: its words are changed there. */
+export function onCorrected(listener: Corrected): () => void {
+  corrected.add(listener);
+  return () => {
+    corrected.delete(listener);
+  };
+}
+export function correct(id: string): void {
+  const entry = entries.find((each) => each.id === id && mine(each));
+  if (!entry || !corrected.size) return;
+  withdraw(id);
+  corrected.forEach((listener) => listener(entry));
 }
 
 /** Everything still waiting tries now: the line is back, or they are looking. */
@@ -468,6 +501,7 @@ async function attempt(entry: Outgoing): Promise<"done" | "later" | "offline"> {
         state: "failed",
         error: (reason as LeadsError).message,
         limits: heldByLimits(reason),
+        held: reason instanceof MessageHeld,
         useless:
           (!!entry.upload && [413, 415, 422].includes(status)) ||
           CHANGED.test((reason as LeadsError).message) ||
@@ -513,7 +547,11 @@ function notTaken(entry: Outgoing, chat: ChatDetail | null): Outgoing | null {
 
 function go(entry: Outgoing, signal: AbortSignal): Promise<ChatDetail | null> {
   const { to, text, numberId } = entry;
-  const sending = { commandId: entry.id, signal };
+  const sending = {
+    commandId: entry.id,
+    signal,
+    ...(entry.asItIs ? { asItIs: true } : {}),
+  };
   const replyToId = entry.replyTo?.id;
   const seen = {
     ...(entry.seenId ? { seenId: entry.seenId } : {}),
@@ -533,7 +571,14 @@ function go(entry: Outgoing, signal: AbortSignal): Promise<ChatDetail | null> {
       return sendPhoneFile(
         to,
         file,
-        { text, voice: entry.voice, replyToId, numberId, seenId: entry.seenId },
+        {
+          text,
+          voice: entry.voice,
+          replyToId,
+          numberId,
+          seenId: entry.seenId,
+          ...(entry.offerId ? { offerId: entry.offerId } : {}),
+        },
         sending,
       );
     if (entry.template) {
@@ -551,6 +596,7 @@ function go(entry: Outgoing, signal: AbortSignal): Promise<ChatDetail | null> {
           text,
           thing: entry.thing,
           mark: entry.mark,
+          ...(entry.offer ? { offer: entry.offer } : {}),
           options: entry.options,
           opens: asList(entry.options ?? []) ? OPEN_WORDS : undefined,
           replyToId,
@@ -632,6 +678,7 @@ export function asMessage(entry: Outgoing): ChatMessage {
       stuck: entry.state === "waiting" && entry.tries > 0,
       line: Boolean(entry.line),
       lost: Boolean(entry.lost),
+      ...(entry.held ? { held: true } : {}),
     },
   };
 }

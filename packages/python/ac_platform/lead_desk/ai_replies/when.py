@@ -6,7 +6,7 @@ there, or has passed, gives nothing.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
@@ -70,7 +70,13 @@ _IN: Final = re.compile(
 )
 _PAST: Final = re.compile(
     r"(?<!\S)(?:yesterday|was|were|called|came|visited|tha|thi|the hum|kiya|hua|aaya|kela|"
-    r"था|थी|किया|केला|केले|काल)(?!\S)"
+    r"था|थी|किया|केला|केले|काल|"
+    r"(?:last|previous|pichh?l[aei]|gay[aei]|gel(?:ya|a|i)|maagch\S*|magch\S*|पिछल[ाेी]|गेल्या|"
+    r"मागच\S*) (?:mon|tue|wed|thu|fri|sat|sun|som|so+mv|mangal|budh|guru|shuk|shani|ravi|itv|"
+    r"week|month|night|evening|hafte|mahine|सोम|मंगल|मंगळ|बुध|गुरु|शुक्र|शनि|रवि|हफ्ते|आठवड)\S*|"
+    r"(?:visit|call|baat|meeting|demo|booking|survey|विजिट|व्हिजिट|कॉल|बात|मीटिंग|डेमो) "
+    r"(?:ki|kee|kari|की)"
+    r"(?= (?:hai|h|thi|tha|है|थी)(?!\S)|$))(?!\S)"
 )
 _WISH: Final = re.compile(
     r"(?<!\S)(?:call(?= (?:at|by|on|after))|message|msg|text|whatsapp|ping|"
@@ -301,7 +307,7 @@ def _dates(said: str, local: datetime) -> list[date]:
 
 def no_such_day(said: str, now: datetime) -> bool:
     """ "31/2 at 11": the only day in it is none, so the hour alone says nothing."""
-    local = now.astimezone(IST)
+    local, said = now.astimezone(IST), _spelled(flat(said))
     read = list(_read_dates(said, local))
     return None in read and not _days_in(said, local)
 
@@ -518,6 +524,22 @@ def _days_in(said: str, local: datetime) -> set[date]:
             if not any(one.weekday() == number for one in found):
                 found.add(on)
     return found
+
+
+def one_time(parts: Sequence[str], now: datetime) -> bool:
+    """One day and one hour at most stand in all of these thoughts together."""
+    local = now.astimezone(IST)
+    hours: set[tuple[int, int]] = set()
+    for part in parts:
+        rest = without_a_while(part)
+        dates = [match.span() for match in _DATE.finditer(rest)]
+        if None in _read_dates(rest, local):
+            return False  # "Monday 30 Feb": the day is not the one they mean
+        for match in CLOCK.finditer(rest):
+            named_ = match.group("half") or match.group("word") or match.group("minute")
+            if named_ or not any(low <= match.start() < high for low, high in dates):
+                hours.add((int(match.group("hour")) % 12, int(match.group("minute") or 0)))
+    return len(hours) <= 1 and len(_days_in(" ".join(parts), local)) <= 1
 
 
 def names_day(text: str | None, now: datetime) -> bool:

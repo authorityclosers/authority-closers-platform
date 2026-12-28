@@ -1,0 +1,25 @@
+/* Your market on Home (market-link.tsx): the strip of Founders Brain, in the
+   app's own green. */
+.strip.strip {
+  --tone: var(--lx-home-emerald);
+
+  min-height: 3.75rem;
+  margin-top: 10px;
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+@supports (color: oklch(from white 0.5 c h)) {
+  .strip.strip {
+    --body: oklch(from var(--lx-home-emerald) 0.44 0.09 h);
+    --lit: oklch(from var(--lx-home-emerald) 0.54 0.1 h);
+    --low: oklch(from var(--lx-home-emerald) 0.36 0.08 h);
+    --hot: oklch(from var(--lx-home-emerald) 0.7 0.12 h);
+  }
+}
+
+.sign {
+  display: grid;
+  place-items: center;
+}

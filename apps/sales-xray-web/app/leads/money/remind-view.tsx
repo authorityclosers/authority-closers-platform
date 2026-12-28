@@ -27,7 +27,9 @@ import {
   type PersonMoney,
 } from "./money-client";
 import { upiLink } from "./money-words";
-import { sayFailed } from "./person-sheet";
+import { SameQuestion } from "./same-question";
+import { sayFailed } from "./say-failed";
+import knob from "../../ui/knob.module.css";
 import styles from "./person-sheet.module.css";
 import { pngBytes, qrPicture } from "./qr-picture";
 import { useOnce } from "./use-once";
@@ -43,11 +45,14 @@ const BY_HAND = new Set(["number", "template", "day"]);
 export function RemindView({
   money,
   setup,
+  put,
   onSent,
   onCall,
 }: {
   money: PersonMoney;
   setup: MoneySettings | null;
+  /** What is left changed here: the reminder is written anew. */
+  put: (next: PersonMoney) => void;
   onSent: (next: PersonMoney) => void;
   onCall: () => void;
 }) {
@@ -82,7 +87,7 @@ export function RemindView({
       },
     );
     return () => controller.abort();
-  }, [lead, language, again]);
+  }, [lead, language, again, person.left]);
   // Another language keeps the last words until its own arrive.
   const ask = answer?.ask ?? null;
   const upi = ask?.upi && ask.payee ? { upi: ask.upi, payee: ask.payee } : null;
@@ -168,6 +173,9 @@ export function RemindView({
   const byHand = BY_HAND.has(ask.why ?? "") && ask.text && digits.length > 9;
   return (
     <div className={styles.view}>
+      {person.same?.map((one) => (
+        <SameQuestion key={one.pay_id} lead={lead} ask={one} onDone={put} />
+      ))}
       {ask.text ? (
         <div className={styles.chat} data-off={ask.why ? "" : undefined}>
           <div className={styles.bubble}>
@@ -202,7 +210,7 @@ export function RemindView({
           <input
             type="checkbox"
             role="switch"
-            className={styles.switch}
+            className={knob.knob}
             checked={agreed}
             data-sx-feature="money_remind_agreed"
             onChange={(event) => setAgreed(event.target.checked)}

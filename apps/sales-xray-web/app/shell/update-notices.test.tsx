@@ -328,6 +328,7 @@ it("sounds each bell line as its library moment, and What's new not at all", asy
     task_given: "sx.new_message",
     ai_reply: "sx.new_message",
     whatsapp_template: "sx.new_message",
+    payment: "sx.payment",
   });
   expect(LINE_SOUND.updates).toBeUndefined();
 });

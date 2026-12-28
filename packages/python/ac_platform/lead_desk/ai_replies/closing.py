@@ -734,6 +734,13 @@ def pick(text: str | None, offered: Sequence[datetime], now: datetime) -> Pick |
     only from words that are plain through and through (``plain_time``)."""
     plain = plain_time.settles((text or "",), offered=True)
     found = _read_pick(text, offered, now, plain=plain)
+    if found is not None and found.at is not None:
+        said = when.flat(text or "")
+        order = [bool(_FIRST.search(said)), bool(_SECOND.search(said))]
+        if any(order) and not any(
+            wanted and at == found.at for at, wanted in zip(offered, order, strict=False)
+        ):
+            return Pick()  # "The first one, Friday 11", and that is the second
     return found if plain or found is None else Pick()
 
 
@@ -754,7 +761,13 @@ def _read_pick(
         return Pick()  # "Tomorrow at 5, if I am free": none is taken for them
     if when.no_such_day(said, now):
         return Pick()
-    dates = {int(match.group("day")) for match in _DATE.finditer(said)}
+    days_ = {at.astimezone(IST).day for at in offered}
+    dates = {
+        int(match.group("day"))
+        for match in _DATE.finditer(said)
+        # "2nd one is fine": the second, unless we offered the second of a month.
+        if match.group(0) not in ("1st", "2nd") or int(match.group("day")) in days_
+    }
     order = [bool(_FIRST.search(said)), bool(_SECOND.search(said))]
     fits = list(offered)
     if named.day is not None:
@@ -817,11 +830,13 @@ _CALLS: Final = re.compile(
 _COMES: Final = re.compile(
     r"(?<!\S)(?:visit(?:ing)?|come|coming|appointment|meet(?:ing)?|aa?unga|aa?ungi|aa?yenge|aa?u|"
     r"aana|"
-    r"aata|aate|aa (?:raha|rahe|rahi|sakta|sakte|sakti|jau|jaun)|ye(?:to|te|u|in|en|nar|ila|il)|"
+    r"aata|aate|aati|aao|aaiye|aa (?:raha|rahe|rahi|sakta|sakte|sakti|ja\S*)|"
+    r"ye(?:to|te|u|in|en|nar|ila|il)|"
     r"yeun|"
     r"milna|milte|milenge|bhet\S*|विजिट|भेट\S*|येतो|येते|येऊ|येऊन|येईन|येणार|आऊंगा|आऊंगी|आएंगे|आऊं|"
-    r"आना|मिलना|मिलते|मिलेंगे)(?!\S)"
+    r"आना|आओ|आइए|आ (?:जा\S*|रहा|रहे|रही|सकता|सकते|सकती)|मिलना|मिलते|मिलेंगे)(?!\S)"
 )
+_SURVEYS: Final = re.compile(r"(?<!\S)(?:survey|सर्वे|सर्व्हे)(?!\S)")
 _SHOWS: Final = re.compile(r"(?<!\S)(?:demo|डेमो)(?!\S)")
 # Their own call, a call that was, or a call as a thing: no wish that we ring them.
 _NO_WISH: Final = re.compile(
@@ -988,6 +1003,8 @@ def step_named(text: str, usual: What, ours: str | None) -> What | None:
         return "call"
     if names_a_call(text) and not _COMES.search(said):
         return "call"
+    if _SURVEYS.search(said):
+        return "survey" if usual == "survey" else None
     if usual in ("visit", "survey") and _COMES.search(said) and not _NO_WISH.search(said):
         return usual
     if _CALLS.search(said) or _COMES.search(said) or _SHOWS.search(said):
@@ -1000,6 +1017,90 @@ def step_named(text: str, usual: What, ours: str | None) -> What | None:
     if _CALLS.search(asked) or (_SHOWS.search(asked) and usual != "demo"):
         return "call"
     return usual if _SHOWS.search(asked) or _COMES.search(asked) else None
+
+
+# Who comes to whom, in the words beside the day and the hour.
+_YOU: Final = (
+    r"(?:you|u|someone|somebody|anyone|anybody|person|team|"
+    r"(?:aap|tum|koi|आप|तुम|कोई)(?! (?:se|ke|ki|ka|ko|kade|के|से|की|का|को|कडे))|aapko|tumhala|"
+    r"tumhi|tumi|aapan|apan|तुम्ही|तुम्हाला|आपको|आपण)"
+)
+_COME: Final = (
+    r"(?:come|coming|visit(?! (?:fix|book|kar(?:wa|va)|confirm|set|schedule|rakh|dila))|visiting|"
+    r"meet|see|aana|aane|aao|aaiye|aaiyega|aaoge|aayenge|aaenge|aate|aa \S+|"
+    r"mil(?:o|iye|ne|na|te|enge)?|"
+    r"ye[tuin]\S*|yaal|yayla|yaych\S*|bhet\S*|आना|आने|आओ|आइए|आओगे|आएंगे|आएँगे|आते|आ \S+|मिल\S*|"
+    r"ये[तणईऊ]\S*|येऊ\S*|याल|यायला|यायच\S*|भेट\S*|विजिट|व्हिजिट)"
+)
+_COMES_TO_THEM: Final = re.compile(
+    rf"(?<!\S)(?:{_YOU}(?: \S+){{0,5}}? {_COME}|"
+    # "Please come", "aa jaiye", "visit karo", "yeu shakta ka"
+    r"(?:please|pls|plz|kindly) visit(?= (?:at|on|by|me|us)(?!\S)|$)|meet me|visit (?:me|us)|"
+    r"(?<!i )(?<!we )(?<!will )(?<!'ll )(?<!can )(?<!shall )(?<!to )(?<!may )(?<!could )"
+    r"(?<!also )come|"
+    r"aao|aaiye|aaiyega|aaoge|aa (?:jao|jaiye|jaiyega|jaana|jana)(?! (?:hai|h|chah\S*)(?!\S))|"
+    r"aana$|yeu shakt?[ae]l?(?: ka)?$|yaal|yenar (?:ka|kay)|(?:bhet|visit) dya|"
+    r"visit (?:karo|kariye|karein?|kara|kijiye|kar (?:lo|lijiye|lena))|"
+    r"आओ|आइए|आओगे|आ (?:जाओ|जाइए|जाना)(?! (?:है|चाह\S*)(?!\S))|आना$|येऊ शक(?:ता|ाल|ेल)(?: का)?$|"
+    r"याल|येणार (?:का|काय)|भेट द्या|(?:विजिट|व्हिजिट) (?:करो|करिए|करें|करा|कीजिए|कर (?:लो|लीजिए)))"
+    r"(?!\S)"
+)
+# "Kal 11 baje aa sakte hain?": either of us.
+_ONE_OF_US: Final = re.compile(r"(?<!\S)(?:aa sakte|आ सकते)(?!\S)")
+_WE_HI: Final = re.compile(r"(?<!\S)(?:main?|mai|hum|mi|aamhi|amhi|मैं|हम|मी|आम्ही)(?!\S)")
+_COMES_TO_US: Final = re.compile(
+    r"(?<!\S)(?:come|coming|be there|visiting|(?:i|we|i'll|we'll|will|can|shall|may|to) visit|"
+    r"(?:to|i|we|can i|can we) see|(?:your|ur|aapke|tumchya|आपके|तुमच्या) \S+|"
+    r"aa?u?u?ng[ai]|aa?yenge|aa?enge|aana|aane|aat[aei]|aau|aa \S+|"
+    r"ye(?:to|te|u|in|en|een|nar|naar)|"
+    r"yaych\S*|yayla|dekhn\S+|bagh\S+|pah[au]\S+|visit (?:karna|karun|karte|karenge|karung[ai])|"
+    r"आ(?:ऊं|ऊँ)\S*|आएंगे|आएँगे|आना|आने|आत[ाेी]|आ \S+|येतो|येते|येऊ|येईन|येणार|यायच\S*|यायला|"
+    r"देखन\S+|बघ\S+|पाह\S+|(?:विजिट|व्हिजिट) (?:करना|करेंगे|करूंगा|करूंगी))(?!\S)"
+)
+# On a call nobody goes anywhere.
+_ON_A_CALL: Final = re.compile(
+    r"(?<!\S)(?:come|get|join|connect|meet) (?:on|over) (?:a |the )?(?:call|phone)(?!\S)"
+)
+
+
+def right_way(texts: Iterable[str], what: What, *, before: str | None = None) -> bool:
+    """Who comes to whom in their words is as the step has it: to a visit they come to us, for a
+    survey one of ours goes to them, and for a call nobody goes. "Can someone come tomorrow at
+    11?" is no visit at our place: a person agrees on it. ``before``: what they had written
+    before our last message."""
+    for text in texts:
+        parts = [when.without_time(when.flat(part)) for part in re.split(r"[,;.!?\n\u0964]", text)]
+        said = [part for one in parts if (part := _ON_A_CALL.sub(" ", one).strip())]
+        here = any(map(_COMES_TO_US.search, said))
+        there = any(map(_COMES_TO_THEM.search, said))
+        if what != "survey" and any(map(_SURVEYS.search, said)):
+            return False  # we have none
+        if any(_ONE_OF_US.search(part) and not _WE_HI.search(part) for part in said):
+            return False
+        if what == "call":
+            calls = any(map(_CALLS.search, said))
+            if here or there or (not calls and any(map(_COMES.search, said))):
+                return False
+            continue
+        if there if what != "survey" else here and not there:
+            return False
+        if any(map(_rung, said)) and (here or there):
+            return False  # a call and a visit in one
+    if what not in ("visit", "demo") or not before:
+        return True
+    return not _COMES_TO_THEM.search(when.without_time(when.flat(before)))
+
+
+def _rung(said: str) -> bool:
+    return bool(_CALLS.search(said)) and not _NO_WISH.search(said)
+
+
+def rather_a_call(texts: Iterable[str]) -> bool:
+    """ "Call me tomorrow at 3", after we offered a visit or a demo: a call is what they want."""
+    said = [_ON_A_CALL.sub(" ", when.flat(text)) for text in texts]
+    return any(map(_rung, said)) and not any(
+        _COMES.search(one) or _SHOWS.search(one) for one in said
+    )
 
 
 _NO_CALL: Final = re.compile(

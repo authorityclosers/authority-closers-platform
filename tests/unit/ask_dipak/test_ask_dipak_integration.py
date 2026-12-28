@@ -84,7 +84,9 @@ def test_every_tool_says_what_it_does_to_the_directories() -> None:
     for tool in integration.TOOLS:
         hints = tool["annotations"]
         assert hints["readOnlyHint"] is (tool["name"] not in WRITES)
-        assert hints["destructiveHint"] is False and hints["openWorldHint"] is False
+        # Each write can also take away or replace what the person set before.
+        assert hints["destructiveHint"] is (tool["name"] in WRITES)
+        assert hints["openWorldHint"] is False
         assert tool["inputSchema"]["type"] == "object" and tool["title"]
         assert tool["scope"] == (
             None

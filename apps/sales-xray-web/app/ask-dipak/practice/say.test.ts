@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 
 import data from "../../review-fixture/ask-dipak/sample-test.json";
 import { parentOf, parseView, viewHref } from "../nav";
-import { piecesOf, sector } from "./ring";
+import { cutsOf, piecesOf, sector } from "./ring";
 import {
   clock,
   dateWords,
@@ -112,4 +112,21 @@ it("keeps every screen in the address", () => {
   expect(parentOf({ kind: "practice", screen: "today" })).toEqual({
     kind: "home",
   });
+});
+
+it("cuts a ring of any number so that each piece fills its own share", () => {
+  for (const count of [1, 2, 3, 4, 6, 7, 8])
+    for (const at of [0, count - 1]) {
+      const middle = (at * 360) / count;
+      const half = 180 / count;
+      const cuts = cutsOf(at, count)
+        .map(({ from, to, turn }) => [turn + from, turn + to])
+        .sort(([one], [other]) => one - other);
+      expect(cuts[0][0]).toBeCloseTo(middle - half);
+      expect(cuts.at(-1)![1]).toBeCloseTo(middle + half);
+      // No gap inside a piece.
+      cuts.slice(1).forEach(([from], n) => {
+        expect(from).toBeLessThan(cuts[n][1]);
+      });
+    }
 });

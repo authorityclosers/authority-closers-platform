@@ -30,6 +30,7 @@ from ac_platform.lead_desk.ai_replies import intent
 from ac_platform.lead_desk.ai_replies import rules as ai_rules
 from ac_platform.lead_desk.company_profile import profile
 from ac_platform.lead_desk.models import LeadSite, LeadSocialAccount, LeadWhatsAppMedia
+from ac_platform.lead_desk.products import catalogue
 from ac_platform.lead_desk.store import DeskError, LeadDesk
 from ac_platform.lead_desk.whatsapp import media as files
 from ac_platform.lead_desk.whatsapp import thing_starters as starters
@@ -164,6 +165,11 @@ class Thing:
         return self.id.startswith("own_")
 
     @property
+    def product(self) -> bool:
+        """One of the company's products (``products``), read from there each time."""
+        return is_product(self.id)
+
+    @property
     def person_only(self) -> bool:
         return self.id in PERSON_ONLY
 
@@ -188,9 +194,15 @@ class Shelf:
     questions: tuple[Thing, ...]
     # Questions buyers of this trade ask that nobody answered yet.
     open_questions: tuple[str, ...]
+    # The products this moment is about: the one being sent, or those a customer asks about.
+    # They are never all here: a company may have hundreds.
+    products: tuple[Thing, ...] = ()
+    # Whether the AI may put those products forward (``with_products``).
+    puts_products: bool = False
 
     def get(self, thing_id: str) -> Thing | None:
-        return next((one for one in (*self.things, *self.questions) if one.id == thing_id), None)
+        known = (*self.things, *self.questions, *self.products)
+        return next((one for one in known if one.id == thing_id), None)
 
     @property
     def ready(self) -> tuple[Thing, ...]:
@@ -199,7 +211,8 @@ class Shelf:
     @property
     def offered(self) -> tuple[Thing, ...]:
         """What may stand on a button and what the AI may put forward."""
-        return tuple(one for one in self.things if one.ready and not one.person_only)
+        products = self.products if self.puts_products else ()
+        return tuple(one for one in (*self.things, *products) if one.ready and not one.person_only)
 
 
 def question_id(question: str) -> str:
@@ -351,9 +364,63 @@ async def load(db: AsyncSession, tenant_id: UUID, config: Mapping[str, Any], now
     return build(config, media, known)
 
 
-async def shelf(desk: LeadDesk) -> Shelf:
+async def shelf(desk: LeadDesk, thing_id: str | None = None, *, prices: bool = True) -> Shelf:
+    """The shelf; with the product of that id on it, when ``thing_id`` is one. ``prices``: with
+    its prices in the words."""
     _, config = await desk.settings()
-    return await load(desk.db, desk.tenant_id, config, desk.now)
+    now = await load(desk.db, desk.tenant_id, config, desk.now)
+    if thing_id is None or not is_product(thing_id):
+        return now
+    wanted = thing_id.removeprefix(catalogue.PREFIX)
+    products = [one for one in catalogue.read(config) if one.id == wanted and one.selling]
+    return await with_products(desk.db, desk.tenant_id, now, products, prices=prices)
+
+
+async def with_products(
+    db: AsyncSession,
+    tenant_id: UUID,
+    now: Shelf,
+    products: Sequence[catalogue.Product],
+    *,
+    prices: bool,
+    put: bool = False,
+) -> Shelf:
+    """The same shelf with these products on it. ``prices``: their prices go along in the words.
+    ``put``: the AI may put them forward."""
+    wanted = {one.picture for one in products if one.picture is not None}
+    pictures = (
+        {
+            row.id: row
+            for row in await db.scalars(
+                select(LeadWhatsAppMedia).where(
+                    LeadWhatsAppMedia.tenant_id == tenant_id, LeadWhatsAppMedia.id.in_(wanted)
+                )
+            )
+        }
+        if wanted
+        else {}
+    )
+    found = tuple(
+        as_thing(one, pictures.get(one.picture) if one.picture else None, prices=prices)
+        for one in products
+    )
+    return replace(now, products=found, puts_products=put)
+
+
+def is_product(thing_id: str | None) -> bool:
+    return thing_id is not None and thing_id.startswith(catalogue.PREFIX)
+
+
+def as_thing(one: catalogue.Product, picture: LeadWhatsAppMedia | None, *, prices: bool) -> Thing:
+    """A product as something to send: its picture with its words, else its page, else words."""
+    words = catalogue.message(one, prices=prices)
+    thing = Thing(id=f"{catalogue.PREFIX}{one.id}", kind="text", name=one.name)
+    if picture is not None:
+        words = "\n".join(part for part in (words, one.link) if part)
+        return replace(thing, kind="file", media=picture, words=words)
+    if one.link:
+        return replace(thing, kind="link", url=one.link, words=words)
+    return replace(thing, text=words)
 
 
 # ----- filling it -----------------------------------------------------------------------
@@ -605,6 +672,8 @@ class Ask:
     mark: str | None = None
     options: tuple[Option, ...] = ()
     open_words: str = ""
+    # Off where the AI sends it and the company leaves prices to people.
+    prices: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -704,7 +773,10 @@ def compose(now: Shelf, asked: Ask, words: str | None) -> Built:
         # A pin carries no words and no buttons: then its link goes under them.
         body, kind, joins = _under(said, thing), "text", True
     else:
-        body = _under(said, thing) if thing is not None else said
+        # A product's own words stand in for the seller's, never under them: the offer says the
+        # name and the price already.
+        whole = thing is None or bool(said and thing.product and thing.text)
+        body = said if thing is None or whole else _under(said, thing)
         kind, joins = "text", bool(thing and (thing.url or thing.place))
     if not body and (choices or kind == "text"):
         raise DeskError(422, "Write a line to go with it." if choices else "Write a message.")
@@ -764,9 +836,11 @@ __all__ = [
     "add",
     "again",
     "answer",
+    "as_thing",
     "build",
     "change",
     "compose",
+    "is_product",
     "link",
     "load",
     "options",
@@ -774,4 +848,5 @@ __all__ = [
     "shelf",
     "stored",
     "tapped",
+    "with_products",
 ]

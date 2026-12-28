@@ -33,7 +33,7 @@ from sqlalchemy import and_, or_, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from ac_platform.lead_desk import outbound
+from ac_platform.lead_desk import outbound, permission
 from ac_platform.lead_desk.ai_replies import (
     admin_settings,
     booking,
@@ -53,6 +53,7 @@ from ac_platform.lead_desk.ai_replies import (
     wake,
 )
 from ac_platform.lead_desk.chats import typing
+from ac_platform.lead_desk.company_marks import is_open, open_company, open_ones
 from ac_platform.lead_desk.hours import IST
 from ac_platform.lead_desk.models import (
     Lead,
@@ -92,7 +93,11 @@ async def claim(db: AsyncSession, *, now: datetime, asked: list[UUID] | None = N
     ``asked`` takes the replies the model is asked for."""
     claimed = 0
     late = await service.missed(db, now=now)
-    for item in [*late, *await service.waiting(db, now=now)]:
+    found = [*late, *await service.waiting(db, now=now)]
+    working = await open_ones(db, {item.tenant_id for item in found})
+    for item in found:
+        if item.tenant_id not in working:
+            continue  # the company was closed: nothing is answered in its name
         if await _fixed_text_answers(db, item, now=now):
             continue
         reply_id = uuid4()
@@ -326,6 +331,8 @@ async def _file_at_meta(
             row = await db.get(LeadAiReply, reply_id)
             if row is None or row.channel != "whatsapp" or row.outcome != "drafted":
                 return
+            if not await is_open(db, row.tenant_id):
+                return
             if (picked := offers.load(row.sample).thing) is None:
                 return
             ready, cfg = await service.prepare_row(db, row, now=now), cloud.config()
@@ -361,9 +368,20 @@ async def _settle_one(
         lead = await db.get(Lead, row.lead_id, with_for_update={"skip_locked": True})
         if lead is None and await db.scalar(select(Lead.id).where(Lead.id == row.lead_id)):
             return False
-    if lead is not None and row.outcome == "drafted" and await _not_yet(db, lead, row, now):
+    working = await is_open(db, row.tenant_id)
+    waits = working and lead is not None and row.outcome == "drafted"
+    if waits and lead is not None and await _not_yet(db, lead, row, now):
         return False
     row.settled_at = now
+    if not working:
+        # The company was closed since: nobody is written to or alerted. A stop still stands.
+        stop = row.outcome == "opted_out" and lead is not None
+        if stop and lead is not None and await service.record_stop(db, lead, row, now):
+            out["stopped"] += 1
+            return True
+        row.outcome, row.reason, row.draft = "failed", "late", None
+        out["failed"] += 1
+        return True
     if row.created_at < now - LATE:
         if row.outcome == "drafted":
             row.outcome, row.reason, row.draft = "failed", "late", None
@@ -397,6 +415,7 @@ async def _settle_one(
         pass  # what they said against messages is lifted: nobody is called for it
     elif row.outcome == "handoff":
         # The phone hears it once, as the chat that needs a person (chat_push).
+        await _asks_a_call(db, lead, row, now)
         short = await service.in_short(db, lead)
         await notices.handed_over(db, lead, row, now, short=short)
         if row.reason == brain.CLOSE:
@@ -516,7 +535,7 @@ async def _send(
             before=on_its_way,
             offer=None
             if row.channel != "whatsapp"
-            else things.Ask(thing=thing.id, mark=thing.mark)
+            else things.Ask(thing=thing.id, mark=thing.mark, prices=ready.settings.quote_prices)
             if thing is not None
             else booking.buttons(step, words, service.voice(ready)),
             store=store,
@@ -796,10 +815,18 @@ async def _stopped(db: AsyncSession, lead: Lead, row: LeadAiReply, *, now: datet
     wants a call instead gets a person, and so does a stop that is dated before a yes and came
     after it. False: it is no stop, or that one."""
     calls = row.reason == "call_only"
+    await _asks_a_call(db, lead, row, now)
     stopped = await service.record_stop(db, lead, row, now)
     if calls or (row.outcome == "handoff" and not await _over(db, lead, row, now)):
         await notices.handed_over(db, lead, row, now)
     return stopped
+
+
+async def _asks_a_call(db: AsyncSession, lead: Lead, row: LeadAiReply, now: datetime) -> None:
+    """ "Don't message, call me": their own yes to a call, where the company asks first."""
+    if row.reason == "call_only":
+        desk = service.system_desk(db, lead, now)
+        await permission.asked_for_a_call(desk, lead, "Asked to be phoned instead of messages")
 
 
 # How long our question stands before the AI writes once more, and when it may.
@@ -827,7 +854,11 @@ async def ask_once_more(
     asked = 0
     async with sessions() as db:
         found: list[UUID] = []
-        for saved in (await db.scalars(select(LeadDeskSettings))).all():
+        for saved in (
+            await db.scalars(
+                select(LeadDeskSettings).where(open_company(LeadDeskSettings.tenant_id))
+            )
+        ).all():
             settings = rules.read(saved.config or {})
             if settings.mode == "auto" and settings.leads:
                 values = {
@@ -865,6 +896,8 @@ async def _ask_once_more(
     if row is None or row.lead_id is None or row.outcome != "sent" or row.reason is not None:
         return False
     if row.settled_at is None or row.settled_at > now - QUIET_FOR or not _its_time(row, now):
+        return False
+    if not await is_open(db, row.tenant_id):
         return False
     lead = await db.get(Lead, row.lead_id, with_for_update={"skip_locked": True})
     if lead is None or lead.binned_at is not None:

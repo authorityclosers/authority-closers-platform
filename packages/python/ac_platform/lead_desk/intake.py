@@ -14,7 +14,7 @@ import secrets
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Final
 from urllib.parse import parse_qs, urlsplit
 from uuid import UUID, uuid4, uuid5
@@ -28,7 +28,15 @@ from ac_platform.conversation_intelligence.synthetic_import_models import (
     ConversationSyntheticRecord,
 )
 from ac_platform.identity.models import Person
-from ac_platform.lead_desk import enquiry_dates, imports, intake_memory, outbound, sheet_rows
+from ac_platform.lead_desk import (
+    enquiry_dates,
+    imports,
+    intake_memory,
+    outbound,
+    paid_push,
+    purposes_write,
+    sheet_rows,
+)
 from ac_platform.lead_desk.capture import (
     CRM_EXPORTS,
     FIELDS,
@@ -364,6 +372,8 @@ def match_stage(journey: journeys.Journey, text: str) -> journeys.Stage | None:
         if wanted in (header_key(stage.label), header_key(stage.key)):
             return stage
     kind = wanted if any(stage.kind == wanted for stage in live) else STATUS_KINDS.get(wanted)
+    if kind == "lost" and not journey.sells:
+        live.reverse()  # "Not a fit" is the last of a partner list's closed stages.
     return next((stage for stage in live if stage.kind == kind), None)
 
 
@@ -642,6 +652,7 @@ class Intake:
         ``door``: an app, API key or the CLI sent it, not a person in the app."""
         if command.refs and len(command.refs) != len(command.rows):
             raise DeskError(422, "Send one id per row, or none.")
+        command = await self._open(command)
         mapping = {
             name: header for name, header in command.mapping.items() if name in FIELDS and header
         }
@@ -699,6 +710,7 @@ class Intake:
         )
         journeys_read: dict[str, journeys.Journey] = {}
         staged = owned = 0
+        sold: list[Lead] = []
         missing_stages: dict[str, None] = {}
         missing_owners: dict[str, None] = {}
         outcomes: list[str] = []
@@ -872,7 +884,18 @@ class Intake:
                     # An old lead's stage is where it already stood: nobody's move today.
                     actor=None if history else "viewer",
                 )
+                if stage.kind == "won":
+                    sold.append(lead)
         await self.db.flush()
+        if sold and not history:
+            await paid_push.listed(
+                self.desk,
+                sold,
+                batch=command.command_id,
+                since=self.desk.now - timedelta(hours=1),
+                app=door.label if door is not None else None,
+            )
+            await self.db.flush()
         # The choices made here start the workspace's next import (owners and admins).
         if self.desk.viewer.can_manage and any(outcome == "created" for outcome in outcomes):
             await intake_memory.remember(
@@ -1046,6 +1069,12 @@ class Intake:
             return taken or "That number is already on another lead."
         return before, after
 
+    async def _open(self, command: ImportCommand) -> ImportCommand:
+        """The file with its list named, when that is one of the company's lists that are not
+        sales; refused when this person may not open it."""
+        key = await purposes_write.for_import(self.desk, command.pipeline)
+        return command if key == command.pipeline else command.model_copy(update={"pipeline": key})
+
     async def _start(self, command: ImportCommand) -> str | None:
         """The stage new leads start in when the owner picked one past the first (section 5):
         an in-talks or interested stage of the pipeline they go to. None: the first stage."""
@@ -1122,6 +1151,7 @@ class Intake:
         them that owner whatever the owner picked, so only the rest are shared); and what
         becomes of every column. Reads the rows as commit does; writes nothing."""
         history = command.side == HISTORY
+        command = await self._open(command)
         journey, placed, words, by_memory = await self._old_leads(command)
         start = None if history else await self._start(command)
         fallback = journey.stage_for(start) if start else journey.resolve("new", None)
@@ -1292,6 +1322,7 @@ class Intake:
         """What a file of old leads would bring in, before anything is written (the import's
         Check step): its stage words and their stages, how its dates read, its campaigns."""
         self.desk._require_manager()
+        command = await self._open(command)
         _, placed, words, _ = await self._old_leads(command)
         dates = command.mapping.get("received") or None
         cells = [row.get(dates) for row in command.rows] if dates else []
@@ -1645,6 +1676,7 @@ class Intake:
                 source_ref=source_ref,
                 actor=None,
                 test_data=test_data,
+                pipeline=await purposes_write.from_form(desk, record) if kind is None else None,
                 kind=kind,
                 received_at=received_at,
                 once=record_id,

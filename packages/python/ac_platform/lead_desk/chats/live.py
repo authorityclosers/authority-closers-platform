@@ -21,6 +21,7 @@ from uuid import UUID
 from sqlalchemy import text
 
 from ac_platform.identity.models import Person
+from ac_platform.lead_desk import purposes
 from ac_platform.lead_desk.ai_replies import here
 from ac_platform.lead_desk.store import LeadDesk, person_name
 
@@ -57,9 +58,10 @@ _WRITING = """
       AND r.mode = 'auto' AND r.outcome = 'queued' AND r.created_at >= :since
     LIMIT 1
 """
-_MINE = """ AND m.lead_id IN (
+_MINE = f""" AND m.lead_id IN (
         SELECT l.id FROM lead_desk_leads l
-        WHERE l.tenant_id = :tenant AND l.owner_person_id = :me)"""
+        WHERE l.tenant_id = :tenant AND l.owner_person_id = :me
+          AND {purposes.open_sql("l", person=":me_text")})"""  # noqa: S608 - fixed words
 _LIST = """
     SELECT (SELECT MAX(m.created_at) FROM lead_desk_whatsapp_messages m
             WHERE m.tenant_id = :tenant AND m.created_at >= :since{mine}) AS whatsapp,
@@ -133,5 +135,6 @@ async def _list(desk: LeadDesk) -> str:
     params: dict[str, Any] = {"tenant": desk.tenant_id, "since": desk.now - LIST_BACK}
     if own:
         params["me"] = desk.viewer.person_id
+        params["me_text"] = str(desk.viewer.person_id)
     row = (await desk.db.execute(text(_LIST.format(mine=_MINE if own else "")), params)).one()
     return hashlib.sha256(f"{row.whatsapp}|{row.social}".encode()).hexdigest()[:12]

@@ -12,7 +12,7 @@ import contextlib
 import hashlib
 import json
 from collections import Counter
-from collections.abc import AsyncIterator, Iterable, Mapping, Sequence
+from collections.abc import AsyncIterator, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Final, Literal, NamedTuple
@@ -39,18 +39,24 @@ from ac_platform.lead_desk import (
     choices,
     deletion,
     duplicate_queue,
+    list_lines,
     months,
     older_leads,
     outreach,
     owner_words,
+    permission,
     price_talk,
+    purposes,
     reassign_guard,
     recording_guard,
+    refunds,
     reports,
     routing_rules,
+    worths,
 )
 from ac_platform.lead_desk import breaks as call_breaks
 from ac_platform.lead_desk import hours as work_hours
+from ac_platform.lead_desk import interest as interests
 from ac_platform.lead_desk import meetings as meeting_rows
 from ac_platform.lead_desk import tags as lead_tags
 from ac_platform.lead_desk import tasks as task_book
@@ -70,6 +76,7 @@ from ac_platform.lead_desk.contracts import (
     DEAL_AMOUNT_MAX,
     PHONE_CHECKS,
     REASSIGN_REASONS,
+    SAY_ASK,
     ActivityItem,
     ActivityKind,
     ActivityPage,
@@ -116,10 +123,13 @@ from ac_platform.lead_desk.contracts import (
     LeadPage,
     LeadPrice,
     LeadRow,
+    LeadSales,
     LeadsDeleted,
     LeadSince,
     LeadSort,
     LeadsPerDay,
+    ListLine,
+    ListName,
     Me,
     MeetingClosed,
     MeetingCommand,
@@ -134,6 +144,7 @@ from ac_platform.lead_desk.contracts import (
     Numbers,
     Outcomes,
     Performance,
+    PermitState,
     PhoneBook,
     PhoneHealth,
     PhoneLog,
@@ -178,6 +189,7 @@ from ac_platform.lead_desk.contracts import (
 
 # Re-exported: many modules import DeskError from here.
 from ac_platform.lead_desk.errors import DeskError as DeskError
+from ac_platform.lead_desk.facets import rupees
 from ac_platform.lead_desk.history import HISTORY, NOT_INBOUND, inbound_only, on_desk, worked
 from ac_platform.lead_desk.journey import model as journeys
 from ac_platform.lead_desk.journey import pipelines, signals, transitions
@@ -202,6 +214,9 @@ from ac_platform.lead_desk.models import (
     LeadSource,
 )
 from ac_platform.lead_desk.money.line import money_line, promise_task
+from ac_platform.lead_desk.products import wants as lead_wants
+from ac_platform.lead_desk.products.line import sale_line
+from ac_platform.lead_desk.say import prices as say_prices
 from ac_platform.lead_desk.scheduler import OVERDUE_FROM as TASK_OVERDUE_FROM
 from ac_platform.lead_desk.sides import Side, is_cold, older_enquiry, on_side
 from ac_platform.lead_desk.vocabulary import (
@@ -1034,9 +1049,13 @@ class LeadDesk:
         self._sequence = 0
         # Which leads the numbers count, read once per request (_counted_leads).
         self._counted: tuple[Any, ...] | None = None
+        self._test_company: bool | None = None
+        self._interest: interests.Interest | None = None
         # Each pipeline's own stages, read once per request (lists build many rows).
         self._journeys: dict[str, journeys.Journey] = {}
         self._pipelines: tuple[pipelines.Pipeline, ...] | None = None
+        # While an app moves many leads at once: its sales, told in one line (paid_push.py).
+        self.sales: list[tuple[Lead, LeadEvent]] | None = None
         # A bulk change's frozen selection (``leads(freeze=...)``).
         self.frozen_ids: list[UUID] = []
         # Per routing split, the leads it gave each person, read once and kept current
@@ -1168,6 +1187,8 @@ class LeadDesk:
                         Lead.owner_person_id.is_not(None),
                         Lead.stage.in_(OPEN_STAGES),
                         inbound_only(),
+                        # Nor does a test lead.
+                        *await self._counted_leads(),
                     )
                     .group_by(Lead.owner_person_id)
                 )
@@ -1253,6 +1274,8 @@ class LeadDesk:
             return Lead.tenant_id == self.tenant_id
         return and_(
             Lead.tenant_id == self.tenant_id,
+            # Their own leads, in the lists they may open.
+            purposes.open_to(self.viewer),
             or_(
                 Lead.owner_person_id == self.viewer.person_id,
                 and_(
@@ -1267,7 +1290,7 @@ class LeadDesk:
         team (Viewers read them, Roles B), else exactly ``_visible()``. Writes never use
         this: every write finds its lead through ``_lead()``."""
         if self.viewer.can_see_team:
-            return Lead.tenant_id == self.tenant_id
+            return and_(Lead.tenant_id == self.tenant_id, purposes.open_to(self.viewer))
         return self._visible()
 
     def works(self, lead: Lead) -> bool:
@@ -1328,6 +1351,20 @@ class LeadDesk:
             seen.add(survivor.id)
             lead = survivor
         return lead
+
+    async def joined(self, lead_id: UUID) -> list[UUID]:
+        """The leads merged into this one, and into those, down to the last."""
+        found: list[UUID] = []
+        last = [lead_id]
+        while last:
+            rows = await self.db.scalars(
+                select(Lead.id).where(
+                    Lead.tenant_id == self.tenant_id, Lead.merged_into_id.in_(last)
+                )
+            )
+            last = [one for one in rows.all() if one != lead_id and one not in found]
+            found += last
+        return found
 
     async def number_leads(
         self, phones: set[str], country: str, *, own: bool = False, lock: bool = False
@@ -1419,7 +1456,10 @@ class LeadDesk:
                 raise
         lead: Lead | None = await self.db.scalar(
             select(Lead).where(
-                Lead.tenant_id == self.tenant_id, Lead.id == lead_id, Lead.binned_at.is_(None)
+                Lead.tenant_id == self.tenant_id,
+                Lead.id == lead_id,
+                Lead.binned_at.is_(None),
+                purposes.open_to(self.viewer),
             )
         )
         if lead is None:
@@ -1445,10 +1485,78 @@ class LeadDesk:
         return self._pipelines
 
     async def _pipeline(self, key: str) -> pipelines.Pipeline:
+        """The list named, for somebody who may open it; to anybody else it isn't there."""
+        shut = not purposes.may_open(
+            (await self.settings())[1],
+            key,
+            # A form or a webhook is the company's own source: it files where it is sent.
+            manages=self.viewer.can_manage or self.viewer.role == "system",
+            person_id=self.viewer.person_id,
+        )
         try:
-            return pipelines.find(await self._pipeline_list(), key)
+            return pipelines.find(() if shut else await self._pipeline_list(), key)
         except journeys.JourneyError as error:
             raise DeskError(422, str(error)) from None
+
+    # ----- what a list is for (purposes.py) and who is interested (interest.py) ------------
+
+    async def list_leads(self, pipeline: str | None) -> tuple[Any, ...]:
+        """SQL for the leads of the list on screen: the one named, else all of Sales."""
+        key = (await self._pipeline(pipeline)).key if pipeline is not None else None
+        return (purposes.shown(self.tenant_id, key),)
+
+    async def may_open(self, lead: Lead) -> bool:
+        """Whether this person may open the list this lead is in."""
+        return self.viewer.role == "system" or purposes.may_open(
+            (await self.settings())[1],
+            lead.pipeline_key,
+            manages=self.viewer.can_manage,
+            person_id=self.viewer.person_id,
+        )
+
+    async def lists(self) -> tuple[ListLine, ...]:
+        """Sales and the other lists this person may open, with what waits in each; empty
+        while every list is Sales."""
+        return await list_lines.lines(self)
+
+    async def _list_names(self) -> dict[str, ListName]:
+        """The lists that are not Sales, by key."""
+        rules = purposes.read((await self.settings())[1])
+        if not rules:
+            return {}
+        return {
+            item.key: ListName(
+                key=item.key,
+                name=item.name,
+                purpose=rules[item.key].purpose,
+                word=rules[item.key].word,
+            )
+            for item in await self._pipeline_list()
+            if item.key in rules
+        }
+
+    async def interest(self) -> interests.Interest:
+        """Who counts as Interested in this company, its stages read once per request."""
+        if self._interest is None:
+            self._interest = await interests.whole(self)
+        return self._interest
+
+    async def _no_reply(self, leads: Sequence[Lead]) -> frozenset[UUID]:
+        """Those of these leads who were only written to: contacted, no reply yet."""
+        asked = [lead.id for lead in leads if lead.stage == "interested"]
+        rule = self._interest
+        if asked and rule is None:
+            # A few are asked one by one; many in the one question the numbers ask.
+            rule = await (self.interest() if len(asked) > 100 else interests.rule(self))
+        if not asked or rule is None or rule.plain:
+            return frozenset()
+        return frozenset(
+            await self.db.scalars(
+                select(Lead.id).where(
+                    Lead.tenant_id == self.tenant_id, Lead.id.in_(asked), rule.sent_only
+                )
+            )
+        )
 
     def _stage_label(self, lead: Lead) -> str:
         """The business's own name for the lead's stage (in its pipeline), else the desk's. A
@@ -1597,6 +1705,9 @@ class LeadDesk:
         from ac_platform.lead_desk.response_ladder import signals
 
         summaries = await signals(self, leads)
+        permits = await permission.rows(self, leads)
+        names_of = await self._list_names()
+        quiet = await self._no_reply(leads)
         return tuple(
             self._row(
                 lead,
@@ -1609,9 +1720,12 @@ class LeadDesk:
                 update={
                     **summaries[lead.id].model_dump(exclude={"sla"}),
                     "sla": summaries[lead.id].sla,
+                    "list_": names_of.get(journeys.pipeline_of(lead)),
+                    "no_reply": lead.id in quiet,
                     "owner_photo_url": photos.get(lead.owner_person_id)
                     if lead.owner_person_id
                     else None,
+                    "permit": permits.get(lead.id),
                 }
             )
             for lead in leads
@@ -1652,9 +1766,8 @@ class LeadDesk:
         day_start = self._day_start()
         day_end = day_start + timedelta(days=1)
         in_pipeline = and_(
-            journeys.lead_in((await self._pipeline(pipeline)).key)
-            if pipeline is not None
-            else true(),
+            # The list named, else Sales: a printer is in no sales number (26 Dec 2026).
+            *await self.list_leads(pipeline),
             # Old leads kept as history are nobody's work today (2 Nov 2026).
             worked(),
         )
@@ -1676,12 +1789,13 @@ class LeadDesk:
             # A test lead is nobody's work: not in the queue, the cards, the countdown or
             # the next lead (Redmi tester, 17 Nov 2026: Meta's "<test lead: dummy data for
             # full_name>" sat in AC's To Call 7 and led Call Next Lead).
-            *await self._counted_leads(),
+            *await self.no_tests(),
         )
+        to_ring = await self._to_ring()
         due = (
             await self.db.scalars(
                 select(Lead)
-                .where(mine, Lead.next_action_at <= self.now)
+                .where(mine, *to_ring, Lead.next_action_at <= self.now)
                 .order_by(Lead.next_action_at, Lead.created_at)
                 .limit(QUEUE_LIMIT)
             )
@@ -1689,7 +1803,7 @@ class LeadDesk:
         uncalled = (
             await self.db.scalars(
                 select(Lead)
-                .where(mine, Lead.stage == "new", Lead.next_action_at.is_(None))
+                .where(mine, *to_ring, Lead.stage == "new", Lead.next_action_at.is_(None))
                 .order_by(Lead.created_at)
                 .limit(QUEUE_LIMIT)
             )
@@ -1697,7 +1811,9 @@ class LeadDesk:
         later = (
             await self.db.scalars(
                 select(Lead)
-                .where(mine, Lead.next_action_at > self.now, Lead.next_action_at < day_end)
+                .where(
+                    mine, *to_ring, Lead.next_action_at > self.now, Lead.next_action_at < day_end
+                )
                 .order_by(Lead.next_action_at)
                 .limit(QUEUE_LIMIT)
             )
@@ -1743,6 +1859,7 @@ class LeadDesk:
                         Lead.owner_person_id.is_(None),
                         Lead.stage.in_(OPEN_STAGES),
                         in_pipeline,
+                        *await self.no_tests(),
                     )
                 )
                 or 0
@@ -1756,7 +1873,10 @@ class LeadDesk:
         pool = (
             await self.db.execute(
                 select(func.count(), func.count().filter(Lead.owner_person_id.is_(None))).where(
-                    Lead.tenant_id == self.tenant_id, Lead.stage.in_(OPEN_STAGES), in_pipeline
+                    Lead.tenant_id == self.tenant_id,
+                    Lead.stage.in_(OPEN_STAGES),
+                    in_pipeline,
+                    *await self.no_tests(),
                 )
             )
         ).one()
@@ -1775,6 +1895,9 @@ class LeadDesk:
                 "month": (month_start, end),
             },
         )
+        if pipeline is not None and pipeline in await self._list_names():
+            # The day's numbers are of sales. A list beside it counts its own calls down.
+            calls = await self._call_rows(week_start, end, pipeline=pipeline)
         today_calls = [row for row in calls if row.at >= day_start]
         to_call = await self._to_call_today(mine, day_end, today_calls)
         journey = await self._labels(
@@ -1813,6 +1936,11 @@ class LeadDesk:
                     select(Lead.source_label)
                     .where(
                         Lead.tenant_id == self.tenant_id,
+                        # Every sales list's files on each of them, as always.
+                        purposes.shown(
+                            self.tenant_id,
+                            pipeline if pipeline in await self._list_names() else None,
+                        ),
                         Lead.source == "csv",
                         Lead.source_label.not_like("File: %"),
                         Lead.source_label.not_like("% export: %"),
@@ -1860,6 +1988,7 @@ class LeadDesk:
             unanswered=await self._unanswered(calls),
             # The badge as the Leads page hands it over (the whole day's, never one pipeline's).
             badge=await self.badge(waiting, fresh=fresh) if pipeline is None else None,
+            lists=await self.lists(),
         )
 
     async def _unanswered(self, calls: Sequence[CallRow]) -> tuple[Unanswered, ...]:
@@ -1957,15 +2086,17 @@ class LeadDesk:
         person: UUID | None = None,
         team: bool = False,
         counted: bool = True,
+        pipeline: str | None = None,
         limit: int | None = CALL_ROWS,
     ) -> list[CallRow]:
         """The calls Recent Calls and My work list between two moments, newest first:
         mine, a seller's (``person``) or the whole team's (``team``), for those who may
         see them. A call its seller made private (a personal call) stays out. The numbers
         (``counted``, the default) leave calls on test leads out (_counted_leads); a feed
-        that lists the calls passes ``counted=False``."""
+        that lists the calls passes ``counted=False``. ``pipeline``: one list's calls, for
+        a list that is not Sales."""
         rows, _ = await self._calls_page(
-            start, end, person=person, team=team, counted=counted, limit=limit
+            start, end, person=person, team=team, counted=counted, limit=limit, pipeline=pipeline
         )
         return rows
 
@@ -2006,12 +2137,17 @@ class LeadDesk:
         counted: bool,
         limit: int | None,
         older: tuple[datetime, UUID] | None = None,
+        pipeline: str | None = None,
     ) -> tuple[list[CallRow], tuple[datetime, UUID] | None]:
         """At most ``limit`` calls of ``_call_rows``, those before ``older``; and where the
         next page starts, None when these were the last."""
         from ac_platform.lead_desk.activity_summary import activity_window
 
         only = await self._counted_leads() if counted else ()
+        if pipeline is not None:
+            only = (journeys.lead_in(pipeline), *await self.no_tests())
+        elif not counted:
+            only = (purposes.open_to(self.viewer),)
         if older is not None:
             last_at, last_id = older
             end = min(end, last_at + timedelta(microseconds=1))
@@ -2157,6 +2293,7 @@ class LeadDesk:
                 select(Lead.id, Lead.pipeline)
                 .where(
                     mine,
+                    *await self._to_ring(),
                     or_(
                         Lead.next_action_at < day_end,
                         and_(
@@ -2209,6 +2346,7 @@ class LeadDesk:
                     Lead.tenant_id == self.tenant_id,
                     Lead.owner_person_id == me,
                     Lead.assigned_at >= earliest,
+                    purposes.sales(self.tenant_id),
                 )
                 .limit(CALL_ROWS)
             )
@@ -2224,6 +2362,7 @@ class LeadDesk:
                     LeadEvent.actor_person_id == me,
                     LeadEvent.kind.in_(("note", "message")),
                     LeadEvent.created_at >= earliest,
+                    purposes.sales(self.tenant_id),
                 )
                 .limit(CALL_ROWS)
             )
@@ -2289,7 +2428,12 @@ class LeadDesk:
         held = waiting or {}
         found: Lead | None = await self.db.scalar(
             select(Lead)
-            .where(mine, on_side(side), in_view("to_call", day_end, held))
+            .where(
+                mine,
+                on_side(side),
+                in_view("to_call", day_end, held),
+                *await self._to_ring(),
+            )
             .order_by(*call_backs_first(held), *call_order(self.now, day_start))
             .limit(1)
         )
@@ -2337,7 +2481,9 @@ class LeadDesk:
             ),
             None,
         )
+        rule = await self.interest()
         side_of = case((Lead.pipeline == "cold", "cold"), else_="inbound")
+        to_ring = await self._to_ring()
         found: dict[str, SideCounts] = {
             side: SideCounts(new=0, open_leads=0, follow_ups_today=0) for side in SIDES
         }
@@ -2348,6 +2494,7 @@ class LeadDesk:
                     func.count().filter(
                         and_(
                             in_view("to_call", day_end),
+                            *to_ring,
                             in_step(journey, new_key) if new_key else false(),
                         )
                     ),
@@ -2355,7 +2502,10 @@ class LeadDesk:
                     func.count().filter(
                         and_(in_view("follow_ups", day_end), in_when("today", day_start))
                     ),
-                    func.count().filter(in_step(journey, keen.key) if keen else false()),
+                    func.count().filter(
+                        # A letter alone is no interest (interest.py).
+                        and_(in_step(journey, keen.key), rule.not_a_letter) if keen else false()
+                    ),
                     func.count().filter(in_step(journey, held.key) if held else false()),
                 )
                 .where(mine)
@@ -2492,20 +2642,26 @@ class LeadDesk:
         return waiting
 
     async def badge(
-        self, waiting: dict[UUID, tuple[datetime, int]] | None = None, *, fresh: bool = False
+        self,
+        waiting: dict[UUID, tuple[datetime, int]] | None = None,
+        *,
+        fresh: bool = False,
+        pipeline: str | None = None,
     ) -> Badge:
         """What is due for me: the Leads tab's badge and the phone's icon count. It counts
         exactly the rows of my Inbound To Call list (orchestrator, 1 Nov 2026, #9 option A:
         the badge said 4 over a list of 8), a lead who called and wasn't reached among them,
         once. Inbound leads only, as on Home: a Cold lead is never late or due on it
-        (persona QA, 31 Oct 2026: "99+" over 7 leads)."""
+        (persona QA, 31 Oct 2026: "99+" over 7 leads). Sales alone, or the list named."""
+        in_list = await self.list_leads(pipeline)
         mine = and_(
             Lead.tenant_id == self.tenant_id,
             Lead.owner_person_id == self.viewer.person_id,
             Lead.stage.in_(OPEN_STAGES),
             on_side("inbound"),
+            *in_list,
             # As its To Call list: test leads aren't due for anyone.
-            *await self._counted_leads(),
+            *await self.no_tests(),
         )
         older_count = None
         if fresh:
@@ -2513,13 +2669,15 @@ class LeadDesk:
             older_count = await self.older_count(mine, predicate=older)
             mine = and_(mine, ~older)
         if waiting is None:
-            waiting = await self._waiting_call_back()
+            waiting = await self._waiting_call_back(and_(*in_list))
         day_end = self._day_start() + timedelta(days=1)
         row = (
             await self.db.execute(
                 select(
                     func.count().filter(overdue_filter(self.now)),
-                    func.count().filter(in_view("to_call", day_end, waiting)),
+                    func.count().filter(
+                        in_view("to_call", day_end, waiting), *await self._to_ring()
+                    ),
                 ).where(mine)
             )
         ).one()
@@ -2527,22 +2685,53 @@ class LeadDesk:
             overdue=int(row[0]), to_call=int(row[1]), generated_at=self.now, older=older_count
         )
 
+    async def _to_ring(self, person: UUID | None = None, *, once: bool = False) -> tuple[Any, ...]:
+        """SQL for whom Start calling takes: nothing more than ever, until the owner says that
+        people are asked first (permission.py). Nobody, for a seller who still learns.
+        ``person``: another seller, whose list this is. ``once``: read now, for many counts."""
+        if await permission.closed(self, person) is not None:
+            return (false(),)
+        rule = permission.read((await self.settings())[1])
+        if once:
+            return await permission.callable_now(self.db, rule, self.tenant_id)
+        clause = permission.callable_clause(rule, self.tenant_id)
+        return () if clause is None else (clause,)
+
+    async def not_to_ring(
+        self, lead_ids: Collection[UUID], person: UUID | None = None
+    ) -> frozenset[UUID]:
+        """Those of these leads that no list and no alert asks this seller to call."""
+        ring = await self._to_ring(person)
+        if not ring or not lead_ids:
+            return frozenset()
+        found = await self.db.scalars(
+            select(Lead.id).where(Lead.tenant_id == self.tenant_id, Lead.id.in_(lead_ids), *ring)
+        )
+        return frozenset(lead_ids) - frozenset(found.all())
+
     async def next_lead(
         self, skip: UUID | None = None, pipeline: str | None = None, *, fresh: bool = False
     ) -> LeadDetail | None:
         """'Start calling': the one lead to call now (follow-ups due, then new leads), in
         one pipeline when ``pipeline`` is given."""
         me = self.viewer.person_id
+        closed = await permission.closed(self)
+        if closed is not None:
+            # A new seller who may not call yet (permission.may_call).
+            raise DeskError(403, closed.words)
         mine = and_(
             Lead.tenant_id == self.tenant_id,
             Lead.owner_person_id == me,
             Lead.stage.in_(OPEN_STAGES),
             worked(),
+            # The list they stand in, else Sales; never a list they may not open.
+            *await self.list_leads(pipeline),
+            purposes.open_to(self.viewer),
             # "Start calling" never dials a test lead (Redmi tester, 17 Nov 2026).
-            *await self._counted_leads(),
+            *await self.no_tests(),
+            # Nor anyone the company's own rule leaves out.
+            *await self._to_ring(),
         )
-        if pipeline is not None:
-            mine = and_(mine, journeys.lead_in((await self._pipeline(pipeline)).key))
         if skip is not None:
             mine = and_(mine, Lead.id != skip)
         if fresh:
@@ -2605,14 +2794,25 @@ class LeadDesk:
         moved: Moved | None = None,
         moved_from: date | None = None,
         moved_to: date | None = None,
+        call_permit: permission.PermitFilter | None = None,
+        whatsapp_permit: PermitState | None = None,
+        worth: bool = False,
     ) -> LeadPage:
-        """One page of leads. ``freeze``: a bulk change's selection instead (bulk_jobs.py):
+        """One page of leads. ``worth``: also what the open ones may bring (worths.py).
+        ``freeze``: a bulk change's selection instead (bulk_jobs.py):
         no rows or counts, only ``total``, and up to ``freeze`` matching ids kept in
         ``self.frozen_ids`` (none when more match)."""
         limit = max(1, min(PAGE_SIZE, limit))
         if scope != "mine" and not self.viewer.can_see_team:
             raise DeskError(403, "Your role sees your own leads only.")
-        where: list[Any] = [self._seen()]
+        # The list named, else Sales. A search looks through every list the person may open, as
+        # the Bin and the review of possible duplicates do.
+        in_list = (
+            ()
+            if pipeline is None and (search or shelf == "bin" or duplicates)
+            else await self.list_leads(pipeline)
+        )
+        where: list[Any] = [self._seen(), *in_list]
         # The leads a person moved in a period, as Growth counts them: theirs by who moved
         # them, not by whose they are now; archived and older ones too (months.py).
         mover: UUID | None = None
@@ -2638,7 +2838,7 @@ class LeadDesk:
             # its demo in August stays in its stage's list and count, however quiet since.
             # A promise to an interested lead that is long past is late, on a computer as on
             # a phone: it is never a lead that can still come.
-            quiet = and_(older, Lead.stage != "interested")
+            quiet = and_(older, ~(await self.interest()).interested)
             day_old = quiet if due == "late" else older
             stage_old = quiet if due is None or due == "late" else older
             kept_out = day_old if view in ("to_call", "follow_ups") else stage_old
@@ -2649,8 +2849,6 @@ class LeadDesk:
                 older_scope.append(Lead.owner_person_id.is_(None))
             if side is not None:
                 older_scope.append(on_side(side))
-            if pipeline is not None:
-                older_scope.append(journeys.lead_in((await self._pipeline(pipeline)).key))
             older_count = await self.older_count(*older_scope, predicate=older)
             if inactive_only:
                 where.append(older)
@@ -2706,15 +2904,22 @@ class LeadDesk:
         # carries the tabs' and the stages' numbers.
         first_page = offset == 0 and (side is not None or view is not None)
         if view == "to_call" or first_page:
-            waiting = await self._waiting_call_back(team=scope != "mine")
+            waiting = await self._waiting_call_back(
+                and_(*in_list) if in_list else None, team=scope != "mine"
+            )
         day_end = self._day_start() + timedelta(days=1)
         # The late ones are money Home counts, and its number is this list's length: without
         # the test leads an older import left unmarked too.
-        counted = await (self.real_leads() if due == "late" else self._counted_leads())
+        counted = await self.no_tests(money=due == "late")
+        keen = (await self.interest()).interested
         view_clause: Any = None
+        counting = first_page and freeze is None
+        ring = await self._to_ring(once=True) if view == "to_call" or counting else ()
         if view is not None and view != "all":
             # A work view (Dipak's mockup, 31 Oct 2026): what to call today, the follow-ups.
-            view_clause = in_view(view, day_end, waiting)
+            view_clause = in_view(view, day_end, waiting, interested=keen)
+            if view == "to_call":
+                view_clause = and_(view_clause, *ring)
             if not test_only:
                 # Test leads are in no one's To Call, Follow-ups or Interested, as on the badge and
                 # Home (Redmi tester, 17 Nov 2026); All Leads and Test data still list them.
@@ -2726,7 +2931,6 @@ class LeadDesk:
             when_clause = in_when(when, self._day_start())
             where.append(when_clause)
         # The stage picker's numbers come with a side's first page (owner, 31 Oct 2026).
-        counting = first_page and freeze is None
         journey: journeys.Journey | None = None
         if step is not None or counting:
             journey_key = (
@@ -2740,9 +2944,6 @@ class LeadDesk:
             # One of the owner's stages; a lead with no step counts in its kind's stage.
             step_clause = in_step(journey, step)
             where.append(step_clause)
-        if pipeline is not None:
-            # One pipeline's leads: its stage tabs, counts and calling queue.
-            where.append(journeys.lead_in((await self._pipeline(pipeline)).key))
         chosen: Any = None
         if owner is not None:
             # One seller's leads, for their profile (owner, 21 Oct 2026): the team list only.
@@ -2757,7 +2958,7 @@ class LeadDesk:
             where.append(or_(Lead.test_data.is_(True), Lead.name.like(META_TEST_LEAD)))
         elif no_test:
             # Home's money card and the lists it opens: the same leads in both.
-            where.extend(await self.real_leads())
+            where.extend(await self.no_tests(money=True))
         if older_only:
             # Older enquiries from a Facebook Page, to give out in bulk or leave on Cold.
             where.append(older_enquiry())
@@ -2780,6 +2981,7 @@ class LeadDesk:
             if len(digits) >= 4:
                 terms.append(Lead.phone.like(f"%{digits}%"))
             where.append(or_(*terms))
+        where.extend(await permission.filter_clauses(self, call_permit, whatsapp_permit))
         if interest is not None and interest.strip():
             where.append(interest_key(Lead.interest) == allocation.key(interest))
         where.extend(
@@ -2792,6 +2994,8 @@ class LeadDesk:
                 until=until,
             )
         )
+        if contact == "no_reply":
+            where.append((await self.interest()).quiet)
         from ac_platform.lead_desk.list_tools import source_clauses
 
         where.extend(
@@ -2849,6 +3053,9 @@ class LeadDesk:
                 )
             ).all()
         }
+        stage_worth = None
+        if worth:
+            stage_worth = await worths.by_stage(self, where)
         # Each work view's count for the same people, search and filters, on a side's first
         # page: the tabs read "To Call 7 · Follow-ups 4 · All Leads 1,178", and a seller's own
         # Inbound To Call is the badge's number (competitor teardown #9). Not the stage
@@ -2869,9 +3076,9 @@ class LeadDesk:
                 and item is not step_clause
                 and item is not fresh_clause
             ]
-            to_call = in_view("to_call", day_end, waiting)
+            to_call = and_(in_view("to_call", day_end, waiting), *ring)
             follow_ups = in_view("follow_ups", day_end)
-            interested = in_view("interested", day_end)
+            interested = in_view("interested", day_end, interested=keen)
             if not test_only:
                 # The tabs count their lists: no test leads ("To Call 7" over a Meta test
                 # lead, Redmi tester, 17 Nov 2026).
@@ -2981,6 +3188,7 @@ class LeadDesk:
             step_counts=step_counts,
             owner_counts=owner_counts,
             view_counts=view_counts,
+            stage_worth=stage_worth,
             older=older_count,
             age_counts=age_counts,
             older_after_days=(threshold or "never") if inactive_only else None,
@@ -3027,7 +3235,7 @@ class LeadDesk:
             )
         if contact == "never":
             where.append(Lead.last_contact_at.is_(None))
-        elif contact is not None:
+        elif contact is not None and contact != "no_reply":  # which leads() reads itself
             where.append(Lead.last_contact_at >= day - timedelta(days=BACK_DAYS[contact]))
         if created == "yesterday":
             # The day before today, by when it came in (owner, 16 Nov 2026).
@@ -3076,6 +3284,7 @@ class LeadDesk:
         where: list[Any] = [
             self._seen(),
             worked(),
+            purposes.sales(self.tenant_id),
             business_day(since) <= ARRIVED,
             business_day(until + timedelta(days=1)) > ARRIVED,
         ]
@@ -3138,6 +3347,7 @@ class LeadDesk:
         # call" is never a call, for its seller too: in no count and on no page.
         alone = None if team and person is None else who
         window.append(~await never_placed(self, after, who=alone))
+        window.append(purposes.open_to(self.viewer))
         joined = and_(Lead.id == LeadEvent.lead_id, Lead.tenant_id == LeadEvent.tenant_id)
         hidden = await self._private_calls(after)
         aggregate = (
@@ -3549,6 +3759,7 @@ class LeadDesk:
                 and not (event.kind == "edited" and event.data.get(PRIVATE_CALL))
                 and not (event.kind == "edited" and event.data.get(TIMED_CALL))
                 and not (event.kind == "edited" and UNDO_OF in event.data)
+                and not (event.kind == "edited" and SAY_ASK in event.data)
                 # What the AI remembers of a chat stands in its own place (ai_replies.memory).
                 and not (event.kind == "suggestion" and AI_MEMORY in event.data)
                 and not (event.kind == "note" and str(event.id) in undone)
@@ -3590,9 +3801,31 @@ class LeadDesk:
             undo_result=await self._undoable(lead),
             won_amount=await self._won_amount(lead),
             price=self._lead_price(priced, names, photos),
+            worth=await worths.of_lead(self, lead),
             # Read by any member (v1.93.1): the next try after a call falls in them.
             work_hours=hours_view(work_hours.parse((await self.settings())[1]), self.now),
             outreach=await outreach.for_lead(self, lead),
+            sales=await self._sales(lead, config),
+            permit=await permission.of_lead(self, lead, can_note=can_edit),
+            say=await say_prices.flags(self, lead.id),
+        )
+
+    async def _sales(self, lead: Lead, config: Mapping[str, Any]) -> LeadSales | None:
+        """What it wants to buy and its payment links, also of leads merged into it."""
+        merged: Sequence[Lead] = ()
+        if lead_wants.looks_back(config):
+            merged = (
+                await self.db.scalars(select(Lead).where(Lead.id.in_(await self.joined(lead.id))))
+            ).all()
+        # Whose money isn't asked for has no question either (money/book.py).
+        from ac_platform.lead_desk.money.book import apart
+
+        return lead_wants.sales(
+            config,
+            lead.payload,
+            more=[one.payload for one in merged],
+            asks=[one.payload for one in merged if not apart(lead, one)],
+            today=self.now.astimezone(IST).date(),
         )
 
     @staticmethod
@@ -3619,7 +3852,11 @@ class LeadDesk:
             return None
         amount: int | None = await self.db.scalar(
             select(LeadDealAmount.amount)
-            .where(LeadDealAmount.tenant_id == self.tenant_id, LeadDealAmount.lead_id == lead.id)
+            .where(
+                LeadDealAmount.tenant_id == self.tenant_id,
+                LeadDealAmount.lead_id == lead.id,
+                refunds.kept(),
+            )
             .order_by(LeadDealAmount.created_at.desc(), LeadDealAmount.id.desc())
             .limit(1)
         )
@@ -3837,6 +4074,7 @@ class LeadDesk:
             action=text("action") if moved or meeting else None,
             from_label=text("from_label") if moved else None,
             move_source=text("source") if moved else None,
+            signal=text(interests.SIGNAL) if event.kind == "edited" else None,
             outcome_reason=text("outcome_reason") if moved else None,
             outcome_reason_label=text("outcome_reason_label") if moved else None,
             amount=int(data["amount"])
@@ -3846,6 +4084,10 @@ class LeadDesk:
             else None,
             price=price_talk.read(data) if event.kind in ("result", "edited") else None,
             money=money_line(data) if event.kind == "edited" else None,
+            sale=sale_line(data) if event.kind in ("edited", "stage") else None,
+            special=say_prices.history_line(data) if event.kind == "edited" else None,
+            worth=worths.read(data) if event.kind == "edited" else None,
+            refund=refunds.read(data) if event.kind in ("edited", "stage") else None,
             meeting_action=text("action") if meeting else None,
             task_id=self._uuid(data.get("task_id")) if event.kind == "task" else None,
             task_action=text("action") if event.kind == "task" else None,
@@ -3905,6 +4147,7 @@ class LeadDesk:
         submission): a record that joined a lead already here is "known" too when its source
         sends it again, and the lead stays as it was set since."""
         _, config = await self.settings()
+        test_data = test_data or await self.test_company()
         found = extract(record, mapping, default_country=config["default_country"])
         if not (found.name or found.phone or found.email):
             return None, "skipped"
@@ -4034,6 +4277,7 @@ class LeadDesk:
             await self._set_owner(lead, actor, f"Added by {await self._name(actor)}", "self")
         elif assign == "person" and person_id is not None:
             await self._require_seller(person_id)
+            await self.require_opens(person_id, (lead,))
             await self._set_owner(
                 lead, person_id, f"Chosen by {await self._name(actor)}", "manual", actor=actor
             )
@@ -4088,9 +4332,30 @@ class LeadDesk:
         target = await self._pipeline(pipeline)
         if journeys.pipeline_of(lead) == target.key:
             raise DeskError(409, f"This lead is already in {target.name}.")
+        if (worth := await self._leaves_revenue(lead, target)) is not None:
+            raise DeskError(409, worth)
         await self._to_pipeline(lead, target, command_id=command_id)
         await self.db.flush()
         return await self.detail(lead_id)
+
+    async def _leaves_revenue(self, lead: Lead, target: pipelines.Pipeline) -> str | None:
+        """What to say when this move would take a won deal out of Sales: that is asked with
+        its amount, on the Leads screen, never done on the side. None: nothing leaves."""
+        others = await self._list_names()
+        if lead.stage != "won" or target.key not in others or journeys.pipeline_of(lead) in others:
+            return None
+        amount = await self.db.scalar(
+            select(LeadDealAmount.amount)
+            .where(
+                LeadDealAmount.tenant_id == self.tenant_id,
+                LeadDealAmount.lead_id == lead.id,
+                refunds.kept(),
+            )
+            .order_by(LeadDealAmount.created_at.desc(), LeadDealAmount.id)
+            .limit(1)
+        )
+        worth = f"This deal is worth {rupees(amount)}." if amount else "This lead is won."
+        return f"{worth} Move it from the new Leads screen."
 
     async def _to_pipeline(
         self, lead: Lead, target: pipelines.Pipeline, *, command_id: UUID
@@ -4099,6 +4364,13 @@ class LeadDesk:
         pipeline's stage for it, and its history says so."""
         previous = journeys.pipeline_of(lead)
         before = (await self._labels(previous)).resolve(lead.stage, lead.step)
+        was = lead.stage
+        if target.key in await self._list_names():
+            # A list that is not sales has no Interested, Won or Junk: they stand where it
+            # talks to people, or in its closed stage.
+            lead.stage = {"interested": "follow_up", "won": "follow_up", "junk": "lost"}.get(
+                was, was
+            )
         after = (await self._labels(target.key)).resolve(lead.stage, None)
         landed = after.label if after else STAGE_LABELS[lead.stage]
         lead.pipeline_key = target.key
@@ -4110,7 +4382,7 @@ class LeadDesk:
             "stage",
             {
                 "stage": lead.stage,
-                "from_stage": lead.stage,
+                "from_stage": was,
                 "step": after.key if after else None,
                 "from_step": before.key if before else None,
                 "step_label": f"{target.name} · {landed}",
@@ -4444,7 +4716,7 @@ class LeadDesk:
         )
         move = self._check(journey, lead, step, given, source=source)
         meeting_id, starts = await self._meeting_for(lead, move, meeting, note=note)
-        return self._move(
+        event = self._move(
             lead,
             journey,
             move,
@@ -4463,6 +4735,18 @@ class LeadDesk:
             amount=amount,
             by_app=by_app,
         )
+        await self._sold(lead, event)
+        return event
+
+    async def _sold(self, lead: Lead, event: LeadEvent) -> None:
+        """A lead that was won: what its money earned until now is written down, and those who
+        want to know of a sale are told."""
+        if lead.stage == "won":
+            from ac_platform.lead_desk import paid_push
+            from ac_platform.lead_desk.money import commission
+
+            await commission.came_in(self, lead)
+            await paid_push.won(self, lead, event)
 
     async def _writable(self, lead_id: UUID, command_id: UUID, revision: int) -> Lead | None:
         """The lead for a write, locked; None when this request was already done."""
@@ -4738,25 +5022,39 @@ class LeadDesk:
                 ConversationSandboxOrganisation.tenant_id == self.tenant_id
             )
         )
-        return found is not None
+        return found is not None or await self.test_company()
 
-    async def real_leads(self) -> tuple[Any, ...]:
-        """SQL for the leads money is counted from: no test lead, nor one that Meta's testing
-        tool named and an older import left unmarked. A sandbox organisation's leads are all
-        test data, so there they count."""
-        if self.sandbox or await self._sandbox_organisation():
-            return ()
-        return (Lead.test_data.is_(False), Lead.name.not_like(META_TEST_LEAD))
+    async def test_company(self) -> bool:
+        """The company was made as a test: every lead that comes into it is a test lead."""
+        if self._test_company is None:
+            from ac_platform.lead_desk.company_marks import is_test_company
 
-    async def _counted_leads(self) -> tuple[Any, ...]:
-        """SQL for the leads every number counts: test leads stay out of totals, rates,
-        seller bars and charts (owner, 17 Nov 2026: "test leads pollute karuu naye data ...
-        data clean disaayalaa paahije"), except in a sandbox organisation, whose leads are
-        all test data. Lists still show test leads; only counting leaves them out."""
+            self._test_company = await is_test_company(self.db, self.tenant_id)
+        return self._test_company
+
+    async def no_tests(self, *, money: bool = False) -> tuple[Any, ...]:
+        """SQL for leads that are no test: for a list that is named, and what is counted of
+        it. A sandbox organisation's leads are all test data, so there they count. ``money``:
+        nor one that Meta's testing tool named and an older import left unmarked."""
         if self._counted is None:
             sandbox = self.sandbox or await self._sandbox_organisation()
             self._counted = () if sandbox else (Lead.test_data.is_(False),)
+        if money and self._counted:
+            return (*self._counted, Lead.name.not_like(META_TEST_LEAD))
         return self._counted
+
+    async def real_leads(self) -> tuple[Any, ...]:
+        """SQL for the leads money is counted from: sales leads (purposes.py), and no test
+        lead, nor one that Meta's testing tool named and an older import left unmarked."""
+        return (*await self.no_tests(money=True), purposes.sales(self.tenant_id))
+
+    async def _counted_leads(self) -> tuple[Any, ...]:
+        """SQL for the leads every number counts: sales leads alone (26 Dec 2026: a printer
+        is no lead; purposes.py), and test leads stay out of totals, rates, seller bars and
+        charts (owner, 17 Nov 2026: "test leads pollute karuu naye data ... data clean
+        disaayalaa paahije"), except in a sandbox organisation, whose leads are all test
+        data. Lists still show test leads; only counting leaves them out."""
+        return (*await self.no_tests(), purposes.sales(self.tenant_id))
 
     async def pipeline_report(
         self,
@@ -4775,6 +5073,8 @@ class LeadDesk:
         if mine:
             owner = self.viewer.person_id
         key = (await self._pipeline(pipeline or journeys.MAIN_PIPELINE)).key
+        if key in await self._list_names():
+            raise DeskError(422, "This list has no sales report.")
         journey = await self._labels(key)
         found = await reports.pipeline_report(
             self.db,
@@ -5137,6 +5437,7 @@ class LeadDesk:
                     skipped += 1
                     continue
                 else:
+                    await self.require_opens(command.person_id, (lead,))
                     await self._set_owner(
                         lead,
                         command.person_id,
@@ -5149,6 +5450,10 @@ class LeadDesk:
             elif command.action == "pipeline" and target is not None:
                 if journeys.pipeline_of(lead) == target.key:
                     skipped += 1
+                    continue
+                if (worth := await self._leaves_revenue(lead, target)) is not None:
+                    skipped += 1
+                    why[worth] = why.get(worth, 0) + 1
                     continue
                 await self._to_pipeline(lead, target, command_id=one)
                 label = target.name
@@ -5239,7 +5544,9 @@ class LeadDesk:
             return LeadMatch(found=False)
         lead = await self._live(lead)  # Merged into another lead: Add lead joins that one.
         mine = lead.owner_person_id == self.viewer.person_id
-        if not (self.viewer.can_manage or mine):
+        if not (self.viewer.can_manage or mine) or (
+            await self.closed_list(self.viewer.person_id, (lead,)) is not None
+        ):
             return LeadMatch(found=True)
         await self._labels(journeys.pipeline_of(lead))
         names = await self._names([lead.owner_person_id]) if lead.owner_person_id else {}
@@ -5370,6 +5677,25 @@ class LeadDesk:
         if member is None:
             raise DeskError(422, "Choose someone who is an active member of this workspace.")
 
+    async def closed_list(self, person_id: UUID, leads: Iterable[Lead]) -> ListName | None:
+        """The list one of these leads is in that this person may not open, if any."""
+        keys = {journeys.pipeline_of(lead) for lead in leads} - {journeys.MAIN_PIPELINE}
+        if not keys:
+            return None
+        names = await self._list_names()
+        for key in sorted(keys & names.keys()):
+            config = (await self.settings())[1]
+            if not await purposes.opens(self.db, self.tenant_id, config, key, person_id):
+                return names[key]
+        return None
+
+    async def require_opens(self, person_id: UUID, leads: Iterable[Lead]) -> None:
+        """A lead is given by hand only to who may open its list."""
+        if (shut := await self.closed_list(person_id, leads)) is not None:
+            raise DeskError(
+                422, f"{await self._name(person_id)} can't open {shut.name}. Give access first."
+            )
+
     async def _set_owner(
         self,
         lead: Lead,
@@ -5495,6 +5821,12 @@ class LeadDesk:
             )
             return allocation.Allocation(None, reason, "hours")
         team = reps if reps is not None else await self._reps()
+        rule = purposes.read(config).get(journeys.pipeline_of(lead))
+        if rule is not None:
+            # Only people who may open its list are in line for it.
+            team = [
+                rep for rep in team if rep.role in MANAGERS or rep.state.person_id in rule.people
+            ]
         # Routing rules first (owner, 27 Oct 2026); a returning lead goes back to its seller.
         decision = None if previous_owner is not None else await self._routed(lead, team, exclude)
         if decision is None or decision.person_id is None:
@@ -5779,7 +6111,7 @@ class LeadDesk:
             if starts is not None:
                 follow_now = starts
                 call["follow_up_at"] = starts.isoformat()
-            self._move(
+            event = self._move(
                 lead,
                 journey,
                 move,
@@ -5798,6 +6130,7 @@ class LeadDesk:
             if lead.stage not in CLOSED_STAGES:
                 lead.next_action_at, lead.next_action_note = follow_now, note_now
             lead.step = step_now if chosen is not None else lead.step
+            await self._sold(lead, event)
         else:
             if command.meeting is not None:
                 raise DeskError(422, "Book the meeting from the lead's Meeting button.")
@@ -6408,6 +6741,7 @@ class LeadDesk:
             if not self.viewer.can_delete:
                 raise DeskError(403, "Only owners and admins can choose who should call.")
             await self._require_seller(command.person_id)
+            await self.require_opens(command.person_id, (lead,))
             await self._set_owner(
                 lead,
                 command.person_id,
@@ -6498,6 +6832,8 @@ class LeadDesk:
             raise DeskError(404, "This lead isn't waiting on you.")
         name = _proper(_short(lead.name))
         source = lead.source_label or SOURCE_LABELS.get(lead.source, lead.source)
+        if (named := (await self._list_names()).get(journeys.pipeline_of(lead))) is not None:
+            source = named.name  # a reminder of a supplier says so
         if told:
             seller = (
                 (await self._names([lead.owner_person_id])).get(lead.owner_person_id)
@@ -6529,7 +6865,15 @@ class LeadDesk:
 
         # A reminder of somebody who said stop says so first.
         stopped = await due_soon.said_stop(self, lead)
-        no_more = "They asked for no more messages" if stopped else None
+        no_call = await permission.no_call(self, lead)
+        no_more = (
+            " · ".join(
+                part
+                for part in ("They asked for no more messages" if stopped else None, no_call)
+                if part
+            )
+            or None
+        )
         meeting = await meeting_rows.open_meeting(self.db, self.tenant_id, lead.id)
         if meeting is not None and meeting.starts_at - self.now <= 2 * meeting_rows.REMIND_BEFORE:
             mode = meeting_rows.MODE_LABELS.get(meeting.mode, "Meeting")
@@ -6545,7 +6889,11 @@ class LeadDesk:
         # A task due about now speaks for itself (work-memory engine): "Call back Asha at
         # 5:30 PM", its note and place.
         task = next(iter(await task_book.TaskBook(self).open_for(lead.id)), None)
-        if task is not None and abs(task.starts_at - self.now) <= TASK_ALERT_WINDOW:
+        if (
+            task is not None
+            and abs(task.starts_at - self.now) <= TASK_ALERT_WINDOW
+            and (no_call is None or task.kind not in task_book.CALLING_KINDS)
+        ):
             return AlertText(
                 title=f"{task.title} at {clock_text(task.starts_at)}"[:120],
                 body=" · ".join(
@@ -6571,8 +6919,15 @@ class LeadDesk:
             _, why = self._why(lead, self._day_start() + timedelta(days=1))
             when = f"was {clock_text(lead.next_action_at)}" if lead.next_action_at else None
             # What the call is for (owner, 11 Dec 2026, G11: the 7 PM push had no context).
-            body = " · ".join(part for part in (no_more, why, lead.next_action_note, when) if part)
-            title = f"Follow-up: {name} said stop" if stopped else f"Call {name} now"
+            parts = (no_more, "" if no_call is not None else why, lead.next_action_note, when)
+            body = " · ".join(part for part in parts if part)
+            title = (
+                f"Follow-up: {name} said stop"
+                if stopped
+                else f"Follow-up: {name}"
+                if no_call is not None
+                else f"Call {name} now"
+            )
             urgency = None
         return AlertText(
             title=title[:120],
@@ -6598,6 +6953,7 @@ class LeadDesk:
                     func.coalesce(Lead.assigned_at, Lead.created_at) > self.now - JUST_IN,
                     # An old lead brought in now is not new (dev report #7).
                     self.now - timedelta(days=1) < ARRIVED,
+                    *await self._counted_leads(),
                     *(
                         (
                             Lead.owner_person_id == self.viewer.person_id,
@@ -6619,12 +6975,15 @@ class LeadDesk:
         leads", "40+ new leads"; an owner's count is the organisation's), else who to call
         now. Counts only: a grouped alert names nobody."""
         fresh = await self._just_in()
+        ring = await self._to_ring()
         if fresh >= 2:
             owner = self.viewer.can_manage
             return AlertText(
                 title=f"{MANY_NEW}+ new leads" if fresh >= MANY_NEW else f"{fresh} new leads",
                 body="Your lead rules gave them out. Tap to see who has them."
                 if owner
+                else "Tap to open Leads."
+                if ring
                 else "Waiting for your first call. Tap to open Leads.",
                 lead_id=None,
                 url="/leads",
@@ -6641,6 +7000,8 @@ class LeadDesk:
                         Lead.next_action_at <= self.now,
                         and_(Lead.stage == "new", Lead.next_action_at.is_(None)),
                     ),
+                    *ring,
+                    *await self._counted_leads(),
                 )
                 .order_by(func.coalesce(Lead.next_action_at, Lead.created_at).desc())
                 .limit(3)
@@ -6650,6 +7011,14 @@ class LeadDesk:
         rest = badge.to_call - len(shown)
         body = ", ".join(shown) + (f" and {rest} more" if rest > 0 else "")
         count = max(badge.to_call, len(names))
+        if count == 0 and ring:
+            # None of them is to be called.
+            return AlertText(
+                title="Follow-ups are due",
+                body="Open Sales XRay to see who.",
+                lead_id=None,
+                url="/leads",
+            )
         return AlertText(
             title=f"{count} lead{'' if count == 1 else 's'} to call now",
             body=body or "Open Sales XRay to see who.",
@@ -6760,6 +7129,7 @@ class LeadDesk:
             await self._require_seller(command.person_id)
             if command.person_id == lead.owner_person_id:
                 return await self.detail(lead.id)
+            await self.require_opens(command.person_id, (lead,))
             why = f"{'Given' if giving else 'Moved'} by {self.viewer.name}"
             extra: dict[str, Any] = {}
             if command.reason is not None:
@@ -8167,6 +8537,8 @@ class LeadDesk:
                     # An answer its seller undid moved nobody (ph1-40), nor did a merge's own move.
                     not_undone(),
                     func.coalesce(wrote["source"].as_string(), "").not_in(transitions.BOOKKEEPING),
+                    # Nor did a letter: a program that sent one made nobody interested.
+                    (await self.interest()).move_counts,
                 )
             )
         ).all()
@@ -8403,6 +8775,17 @@ class LeadDesk:
                         # production, 10 Nov 2026: Growth said 4 tasks overdue, Tasks 2).
                         LeadTask.starts_at <= self.now - TASK_OVERDUE_FROM,
                         LeadTask.kind.not_in(task_book.CALLING_KINDS),
+                        # A task on somebody in another list is no sales work.
+                        or_(
+                            LeadTask.lead_id.is_(None),
+                            select(Lead.id)
+                            .where(
+                                Lead.tenant_id == LeadTask.tenant_id,
+                                Lead.id == LeadTask.lead_id,
+                                purposes.sales(self.tenant_id),
+                            )
+                            .exists(),
+                        ),
                         *(() if team else (LeadTask.owner_person_id == me,)),
                     )
                     .group_by(LeadTask.owner_person_id)
@@ -8544,6 +8927,7 @@ class LeadDesk:
                 Lead.tenant_id == self.tenant_id,
                 true() if self.sandbox else Lead.test_data.is_(False),
                 Lead.merged_into_id.is_(None),
+                purposes.sales(self.tenant_id),
                 Lead.binned_at.is_(None),
                 Lead.interest.is_not(None),
             )
@@ -8565,6 +8949,7 @@ class LeadDesk:
                 Lead.tenant_id == self.tenant_id,
                 Lead.test_data.is_(False),
                 Lead.merged_into_id.is_(None),
+                purposes.sales(self.tenant_id),
                 Lead.created_at >= self.now - timedelta(days=days),
             )
             .group_by(Lead.city, Lead.language, Lead.interest)
@@ -8604,12 +8989,13 @@ class LeadDesk:
             if call_answered(row.data):
                 connected[row.actor] = connected.get(row.actor, 0) + 1
         # The team's work now: old leads kept as history are in Analytics, not here.
+        stage_now = (await self.interest()).stage()
         by_stage: dict[str, int] = dict(
             (
                 await self.db.execute(
-                    select(Lead.stage, func.count())
+                    select(stage_now, func.count())
                     .where(Lead.tenant_id == self.tenant_id, worked(), *counted)
-                    .group_by(Lead.stage)
+                    .group_by(stage_now)
                 )
             )
             .tuples()
@@ -8838,6 +9224,7 @@ class LeadDesk:
                     LeadEvent.actor_person_id.is_not(None),
                     Lead.binned_at.is_(None),
                     *await self._counted_leads(),
+                    (await self.interest()).move_counts,
                 )
             )
         ).all()
@@ -8978,11 +9365,12 @@ class LeadDesk:
         key = func.coalesce(Lead.pipeline_key, journeys.MAIN_PIPELINE)
         pipeline: dict[str, int] = {}
         pipelines: dict[str, dict[str, int]] = {}
+        stage_now = (await self.interest()).stage()
         for owner_pipeline, stage, count in (
             await self.db.execute(
-                select(key, Lead.stage, func.count())
+                select(key, stage_now, func.count())
                 .where(Lead.tenant_id == self.tenant_id, Lead.stage.in_(OPEN_STAGES), *counted)
-                .group_by(key, Lead.stage)
+                .group_by(key, stage_now)
             )
         ).all():
             pipeline[str(stage)] = pipeline.get(str(stage), 0) + int(count)
@@ -9066,7 +9454,8 @@ class LeadDesk:
     async def me(self) -> Me:
         """Me on the desk: whether new leads come to me, and until when they wait."""
         rules = await self.db.get(LeadRep, (self.tenant_id, self.viewer.person_id))
-        hours = work_hours.parse((await self.settings())[1])
+        _, config = await self.settings()
+        hours = work_hours.parse(config)
         return Me(
             person_id=self.viewer.person_id,
             name=self.viewer.name,
@@ -9077,6 +9466,8 @@ class LeadDesk:
             paused_until=work_hours.next_start(hours, self.now)
             if hours is not None and work_hours.paused(hours, self.now)
             else None,
+            calls_closed=await permission.closed(self),
+            asks_first=permission.read(config).on or None,
         )
 
     async def save_settings(self, command: SettingsCommand) -> Team:
