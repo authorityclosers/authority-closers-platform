@@ -26,9 +26,10 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     Uuid,
+    event,
     text,
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, ORMExecuteState, Session, mapped_column
 from sqlalchemy.sql.elements import conv
 
 from ac_platform.db.base import Base
@@ -829,6 +830,24 @@ class LeadDeskSettings(Base):
     config: Mapped[dict[str, Any]] = mapped_column(JSON)
     updated_by_person_id: Mapped[UUID | None] = mapped_column(Uuid, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+@event.listens_for(Session, "do_orm_execute")
+def _locked_settings_are_current(state: ORMExecuteState) -> None:
+    """A locked read of the settings row answers with the row as it is in the database.
+
+    Every part of a company's settings is saved by writing ``config`` back whole, by many
+    writers. A request that had read the row before it took the lock would otherwise get its
+    own earlier copy again, and its save would undo what someone else saved in between. A
+    change of the request's own that isn't saved yet is written first, so it stays.
+    """
+    if (
+        state.is_select
+        and getattr(state.statement, "_for_update_arg", None) is not None
+        and state.bind_mapper is not None
+        and state.bind_mapper.class_ is LeadDeskSettings
+    ):
+        state.update_execution_options(populate_existing=True)
 
 
 class LeadMetaConversion(Base):
