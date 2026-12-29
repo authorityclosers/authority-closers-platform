@@ -3,12 +3,19 @@ Description=Authority Closers bounded logical PostgreSQL backups for installed e
 After=network-online.target docker.service
 Wants=network-online.target
 Requires=docker.service
+# One failed run is followed by the next in five minutes: ac-backup-age tells when none has
+# finished well for an hour. A good run ends that streak.
+OnSuccess=ac-backup-alert@%N.service
 
 [Service]
 CacheDirectory=authority-closers-restic
 CacheDirectoryMode=0750
 Type=oneshot
 ExecStart=/usr/local/sbin/ac-postgres-backup
+# When it last finished well, for ac-backup-age.
+StateDirectory=authority-closers/backup-good
+StateDirectoryMode=0750
+ExecStartPost=-/usr/bin/touch /var/lib/authority-closers/backup-good/%N
 User=root
 Group=acops
 UMask=0077

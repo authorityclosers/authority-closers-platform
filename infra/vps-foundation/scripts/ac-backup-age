@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""ac-backup-age: says it when the newest good backup or restore check is too old.
+
+``ac-backup-alert`` tells of a job that ran and failed. This looks from the other side, every
+15 minutes: how long ago did each job last finish well, and how old is the newest production
+database copy on this server? So it also tells of a job that no longer runs at all, and of a
+five-minute backup that keeps failing (one failed run in between is not news).
+
+Each backup job touches ``GOOD/<unit>`` when it finished well. A job whose timer is on and that
+never finished well counts from when this first saw it. One note per streak, through
+``ac-backup-alert``; when that can't leave its note, through ``ac-notify-owner``. It reads times
+only: no backup, database or bucket is opened or changed.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+GOOD = Path("/var/lib/authority-closers/backup-good")
+STATE = Path("/var/lib/authority-closers/backup-alerts")
+COPIES = Path("/srv/authority-closers/backups/application/production/logical")
+SYSTEMCTL = "/usr/bin/systemctl"
+ALERT = "/usr/local/sbin/ac-backup-alert"
+NOTIFY = "/usr/local/sbin/ac-notify-owner"
+
+HOUR = 3600
+# How old the last good run may be: the job's own interval, one missed run, and its run time.
+LIMITS = {
+    "ac-postgres-backup": 1 * HOUR,  # every 5 minutes
+    "ac-restic-backup": 30 * HOUR,  # daily
+    "ac-restic-restore-check": 8 * 24 * HOUR,  # weekly
+    "ac-restic-postgres-restore-proof@production": 8 * 24 * HOUR,  # weekly
+    "ac-restic-postgres-restore-proof@staging": 8 * 24 * HOUR,  # weekly
+}
+# One failed run of the five-minute backup is followed by the next: only its age is told.
+AGE_ONLY = {"ac-postgres-backup"}
+COPY = "ac-postgres-production-copy"
+COPY_LIMIT = 1 * HOUR
+COPY_NAME = re.compile(r"([0-9]{8}T[0-9]{6})\.[0-9]{6}Z-[0-9]+-production")
+
+
+def systemctl(question: str, unit: str) -> bool:
+    answer = subprocess.run(  # noqa: S603 - fixed host executable and unit names
+        [SYSTEMCTL, question, "--quiet", unit], timeout=20, check=False
+    )
+    return answer.returncode == 0
+
+
+def words(seconds: float) -> str:
+    hours = seconds / HOUR
+    return f"{hours / 24:.0f} days" if hours >= 72 else f"{hours:.0f} hours"
+
+
+def since_good(unit: str, now: float) -> float | None:
+    """Seconds since the job last finished well; None when it isn't one of this server's."""
+    good = GOOD / unit
+    if good.exists():
+        return now - good.stat().st_mtime
+    if not systemctl("is-enabled", f"{unit}.timer"):
+        return None
+    first_seen = STATE / f"{unit}.first-seen"
+    if not first_seen.exists():
+        first_seen.touch()
+        os.utime(first_seen, (now, now))
+    return now - first_seen.stat().st_mtime
+
+
+def copy_age(now: float) -> float | None:
+    """Seconds since the newest production database copy; None when none belongs here."""
+    if not COPIES.is_dir():
+        return None
+    taken = [
+        dt.datetime.strptime(found.group(1), "%Y%m%dT%H%M%S").replace(tzinfo=dt.UTC).timestamp()
+        for item in COPIES.iterdir()
+        if (found := COPY_NAME.fullmatch(item.name)) and (item / "metadata.json").is_file()
+    ]
+    return now - max(taken) if taken else float("inf")
+
+
+def tell(unit: str, why: str) -> bool:
+    """One note per streak (``ac-backup-alert`` keeps the count). Whether it left."""
+    told = STATE / f"{unit}.alerted"
+    if told.exists():
+        return True
+    try:
+        left = subprocess.run(  # noqa: S603 - fixed host executable
+            [ALERT, unit],
+            env={**os.environ, "AC_BACKUP_ALERT_RESULT": why},
+            timeout=60,
+            check=False,
+        )
+        if left.returncode == 0:
+            return True
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    try:
+        sent = subprocess.run(  # noqa: S603 - fixed host executable, plain words
+            [NOTIFY, f"AC backups: {unit}: {why}. Look at journalctl -u {unit} on ac."],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    if sent.returncode or sent.stdout.strip() != "sent":
+        return False
+    told.touch()
+    return True
+
+
+def check(now: float) -> int:
+    STATE.mkdir(mode=0o750, parents=True, exist_ok=True)
+    due: list[tuple[str, str]] = []
+    for unit, limit in LIMITS.items():
+        age = since_good(unit, now)
+        if age is None:
+            continue
+        if age > limit:
+            due.append((unit, f"no good run for {words(age)}"))
+        elif unit not in AGE_ONLY and systemctl("is-failed", f"{unit}.service"):
+            # Its own note may not have left (ac-backup-alert keeps it to one).
+            due.append((unit, "the last run failed"))
+    age = copy_age(now)
+    if age is not None and age > COPY_LIMIT:
+        old = "none is there" if age == float("inf") else f"the newest is {words(age)} old"
+        due.append((COPY, f"production database copies on the server: {old}"))
+    elif age is not None:
+        (STATE / f"{COPY}.alerted").unlink(missing_ok=True)
+    for unit, why in due:
+        print(f"{unit}: {why}")
+    # Every one is tried; a note that didn't leave is due again next time.
+    left = [tell(unit, why) for unit, why in due]
+    return 0 if all(left) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(check(dt.datetime.now(dt.UTC).timestamp()))

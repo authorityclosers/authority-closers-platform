@@ -2,12 +2,19 @@
 Description=Authority Closers Restic restore and integrity drill
 After=network-online.target
 Wants=network-online.target
+# One alert per failure streak.
+OnFailure=ac-backup-alert@%N.service
+OnSuccess=ac-backup-alert@%N.service
 
 [Service]
 CacheDirectory=authority-closers-restic
 CacheDirectoryMode=0750
 Type=oneshot
 ExecStart=/usr/local/sbin/ac-restic-restore-check
+# When it last finished well, for ac-backup-age.
+StateDirectory=authority-closers/backup-good
+StateDirectoryMode=0750
+ExecStartPost=-/usr/bin/touch /var/lib/authority-closers/backup-good/%N
 TimeoutStartSec=75min
 TimeoutStopSec=30s
 KillMode=mixed

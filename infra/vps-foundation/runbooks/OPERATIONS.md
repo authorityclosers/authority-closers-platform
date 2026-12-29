@@ -128,6 +128,13 @@ An activated writer captures and verifies each local pair before checking the of
 
 Before each capture, the environment lock protects cleanup and validation of the existing root-owned ring. After capture, retention protects the exact new pair even when the wall clock moved backward. A failed retention may leave one additional bounded pair; if cleanup cannot safely complete, or valid pairs still exceed the configured count, the next run preserves them and refuses another capture. Repair the reported filesystem/retention condition through reviewed recovery code; do not rename timestamps, delete arbitrary pairs, edit paired metadata, lift the R2 quota, or report the failed upload as a successful backup.
 
+The backup jobs say it themselves when something is wrong:
+
+- The daily backup, the weekly restore check and the weekly off-site restore proof have `OnFailure=`/`OnSuccess=ac-backup-alert@%N.service`: the first failure writes one `ALERT-ac-backup-<YYYYMMDD>-<hhmm>.md` into `/var/spool/ac-janitor/outbox` (the janitor relay takes it to the operator); later failures stay silent until a success clears `/var/lib/authority-closers/backup-alerts/<unit>.alerted`.
+- `ac-backup-age.timer` looks every 15 minutes at when each job last finished well (`/var/lib/authority-closers/backup-good/<unit>`, touched by the job) and at the newest production copy on the server. It tells when the five-minute backup has not finished well for 1 hour, the daily one for 30 hours, a weekly one for 8 days, or the newest production copy is over 1 hour old, also when the job no longer runs at all. When `ac-backup-alert` can't leave its note, it goes through `ac-notify-owner`.
+
+After installing a backup release that brings them for the first time: `sudo systemctl enable --now ac-backup-age.timer`, then `sudo systemctl start ac-backup-age.service` and read its journal. To see one alert arrive without touching a backup: `sudo AC_BACKUP_ALERT_RESULT="test, nothing is wrong" ac-backup-alert ac-backup-test`, then remove `/var/lib/authority-closers/backup-alerts/ac-backup-test.alerted`.
+
 Before enabling it on the VPS, use the exact reviewed release archive and run:
 
 ```bash

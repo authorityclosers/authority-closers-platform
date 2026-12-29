@@ -422,7 +422,7 @@ phase_activate() {
       /usr/local/sbin/ac-postgres-backup --capture-only
       /usr/local/sbin/ac-r2-usage-guard
       systemctl daemon-reload
-      systemctl enable --now ac-postgres-backup.timer
+      systemctl enable --now ac-postgres-backup.timer ac-backup-age.timer
       systemctl is-enabled --quiet ac-postgres-backup.timer
       systemctl is-active --quiet ac-postgres-backup.timer
       ;;
@@ -437,7 +437,8 @@ phase_activate() {
       systemctl enable --now \
         ac-r2-usage-guard.timer \
         ac-restic-backup.timer \
-        ac-restic-restore-check.timer
+        ac-restic-restore-check.timer \
+        ac-backup-age.timer
       ;;
     *)
       printf 'Usage: %s activate {cloudflared|r2-jobs|postgres-backup}\n' "$0" >&2

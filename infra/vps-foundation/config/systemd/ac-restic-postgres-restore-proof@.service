@@ -12,6 +12,10 @@ CacheDirectory=authority-closers-restic
 CacheDirectoryMode=0750
 Type=oneshot
 ExecStart=/usr/local/sbin/ac-restic-postgres-restore-proof --environment %i
+# When it last finished well, for ac-backup-age.
+StateDirectory=authority-closers/backup-good
+StateDirectoryMode=0750
+ExecStartPost=-/usr/bin/touch /var/lib/authority-closers/backup-good/%N
 User=root
 Group=root
 Environment=AC_IPV4_ONLY=1

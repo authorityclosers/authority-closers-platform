@@ -1,0 +1,10 @@
+[Unit]
+Description=Check every 15 minutes that the newest good backup is not too old
+
+[Timer]
+OnCalendar=*:7/15
+RandomizedDelaySec=30s
+Persistent=true
+
+[Install]
+WantedBy=timers.target
