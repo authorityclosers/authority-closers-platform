@@ -205,6 +205,13 @@ export function WriteSync() {
     }
   }, [waiting, sending, signIn, check.length, stuck.length, failed]);
 
+  // A stuck one is not in that count: once it has gone, the lists read again too.
+  const held = useRef(0);
+  useEffect(() => {
+    if (stuck.length < held.current) tasksChanged();
+    held.current = stuck.length;
+  }, [stuck.length]);
+
   // The phone's storage refused: say so, never lose it silently (orchestrator,
   // 24 Oct 2026). The changes wait in the app while it runs; Try again stores them.
   useEffect(() => {

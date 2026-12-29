@@ -448,3 +448,29 @@ it("sets the next round after each one, though its time stays the same", async (
   expect(urls).toContain(DISPOSE);
   vi.useRealTimers();
 });
+
+it("has the task lists read again once a stuck change is saved", async () => {
+  setWriteIdentity("p-asha:t-homes");
+  const fetchMock = vi.fn().mockRejectedValue(new TypeError("offline"));
+  vi.stubGlobal("fetch", fetchMock);
+  const read = vi.fn();
+  window.addEventListener("sx:tasks-changed", read);
+  await sendWrite(DISPOSE, body("c-1"));
+  await sendWrite("/v1/lead-desk/tasks", body("t-1"));
+  fetchMock.mockImplementation(async (url: string) =>
+    answer(url === DISPOSE ? 200 : 500),
+  );
+  await act(async () => root.render(<WriteSync />));
+  await settle();
+  for (let round = 0; round < ASIDE_AFTER; round++)
+    await act(async () => await replayWrites({ force: true }));
+  await settle();
+  expect(unsentWrites().map((item) => item.stuck)).toEqual([true]);
+  read.mockClear();
+  fetchMock.mockImplementation(async () => answer(200));
+  await act(async () => await replayWrites({ force: true }));
+  await settle();
+  window.removeEventListener("sx:tasks-changed", read);
+  expect(unsentWrites()).toEqual([]);
+  expect(read).toHaveBeenCalledTimes(1);
+});
