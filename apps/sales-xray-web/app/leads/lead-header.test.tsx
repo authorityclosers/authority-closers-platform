@@ -20,7 +20,7 @@ vi.mock("../notice-center", () => ({
 }));
 
 import { resetBackCloseForTests } from "../ui/back-close";
-import { LeadSheet } from "./lead-sheet";
+import { LeadSheet, type LeadIntent } from "./lead-sheet";
 import { contactSoFar } from "./lead-signals";
 import type { LeadDetail, LeadEvent, OutreachGuard } from "./leads-client";
 
@@ -107,6 +107,7 @@ async function open(
   phone: string | null = "+919876543210",
   email: string | null = null,
   extra: Partial<LeadDetail> = {},
+  intent: LeadIntent | null = null,
 ) {
   shown = { ...detail(next, phone), email, ...extra };
   await act(async () =>
@@ -114,6 +115,7 @@ async function open(
       <LeadSheet
         leadId={ONE}
         me={null}
+        intent={intent}
         onClose={() => undefined}
         onChanged={() => undefined}
       />,
@@ -195,6 +197,27 @@ it("greys a box that can't work, and a tap says why with its fix", async () => {
   await act(async () => email.click());
   expect(notices.at(-1)?.title).toBe("No email on this lead");
   expect(notices.at(-1)?.action?.label).toBe("Add an email");
+});
+
+it("opens with the box for the number when Home asked for one", async () => {
+  const settle = () =>
+    act(async () => {
+      await new Promise((done) => window.setTimeout(done, 20));
+    });
+  const field = () =>
+    document.querySelector<HTMLInputElement>('[data-edit-key="phone"] input');
+  await open(null, null, null, {}, "number");
+  await settle();
+  expect(field()).not.toBeNull();
+  expect(document.activeElement).toBe(field());
+});
+
+it("leaves a lead that has its number as it is", async () => {
+  await open(null, "+919876543210", null, {}, "number");
+  await act(async () => {
+    await new Promise((done) => window.setTimeout(done, 20));
+  });
+  expect(document.querySelector('[data-edit-key="phone"] input')).toBeNull();
 });
 
 // More closes on the tap and the limits are read first: on a slow phone nothing
