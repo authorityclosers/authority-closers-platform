@@ -213,6 +213,32 @@ it("replies on Messenger inside the 24-hour window", async () => {
   expect(host.textContent).toContain("Priya · Sent");
 });
 
+it("sends a reply whose answer was lost under the same id, and the next one under its own", async () => {
+  const answer = vi.mocked(fetch).getMockImplementation()!;
+  let lost = 1;
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    const response = await answer(input, init);
+    if (init?.method === "POST" && lost-- > 0)
+      throw new TypeError("Failed to fetch");
+    return response;
+  });
+  await render(<SocialThread leadId="l1" canSend />);
+  const field = () => host.querySelector("textarea") as HTMLTextAreaElement;
+  await type(field(), "Yes, it is!");
+  await act(async () => button("Send").click());
+  expect(host.textContent).toContain("nobody gets it twice");
+  await act(async () => button("Send").click());
+  await type(field(), "Shall I hold it for you?");
+  await act(async () => button("Send").click());
+  const ids = calls
+    .filter((call) => call.method === "POST")
+    .map((call) => call.body?.commandId);
+  expect(ids).toHaveLength(3);
+  expect(ids[0]).toBeTruthy();
+  expect(ids[1]).toBe(ids[0]);
+  expect(ids[2]).not.toBe(ids[0]);
+});
+
 it("after 24 hours lets a person answer with Meta's Human Agent rule, or waits", async () => {
   chat = {
     ...chat,

@@ -23,8 +23,15 @@ vi.mock("../workspace-access", () => ({
   }),
 }));
 
-const { discardWrite, resetWrites, sendWrite, setWriteIdentity, unsentWrites } =
-  await import("./write-queue");
+const {
+  ASIDE_AFTER,
+  discardWrite,
+  replayWrites,
+  resetWrites,
+  sendWrite,
+  setWriteIdentity,
+  unsentWrites,
+} = await import("./write-queue");
 const { announceWorkspaceChange } = await import("../workspace-change");
 const { WriteSync, WAITING_NOTICE, WAITING_GRACE_MS } = await import(
   "./write-sync"
@@ -374,4 +381,42 @@ it("takes a card away when its change is closed or the workspace changes", async
   // A switch in place: the rest go at once.
   await act(async () => announceWorkspaceChange("leaving"));
   expect(mocks.dismissed).toContain("writes-check-c-6");
+});
+
+it("shows a change the server keeps failing on, to send again or to drop", async () => {
+  setWriteIdentity("p-asha:t-homes");
+  const other = "22222222-2222-4222-8222-222222222222";
+  const fetchMock = vi.fn().mockRejectedValue(new TypeError("offline"));
+  vi.stubGlobal("fetch", fetchMock);
+  await sendWrite(DISPOSE, body("c-1"));
+  await sendWrite(`/v1/lead-desk/leads/${other}/notes`, body("c-2"));
+  fetchMock.mockImplementation(async (url: string) =>
+    answer(url === DISPOSE ? 500 : 200),
+  );
+  await act(async () => root.render(<WriteSync />));
+  await settle();
+  for (let round = 0; round < ASIDE_AFTER; round++)
+    await act(async () => await replayWrites({ force: true }));
+  await settle();
+  const cards = () =>
+    mocks.notices.filter((notice) => notice.id === "writes-check-c-1") as {
+      title: string;
+      message: string;
+      action: { label: string; run: () => void };
+      onDismiss: () => Promise<void>;
+    }[];
+  const card = cards().at(-1)!;
+  expect(card.title).toBe("A call result isn't saved yet");
+  expect(card.message).toContain("Wants a site visit");
+  expect(card.action.label).toBe("Send again");
+  // The rest is through: no card that something waits to go by itself.
+  expect(mocks.dismissed).toContain(WAITING_NOTICE);
+  expect(titles()).not.toContain("All changes saved");
+
+  await act(async () => card.action.run());
+  await settle();
+  expect(titles()).toContain("Not sent yet");
+  expect(unsentWrites()).toHaveLength(1);
+  await act(async () => await cards().at(-1)!.onDismiss());
+  expect(unsentWrites()).toEqual([]);
 });

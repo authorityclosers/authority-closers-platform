@@ -9,6 +9,7 @@ import {
 } from "../leads/leads-client";
 import { announceWorkspaceChange } from "../workspace-change";
 import {
+  ASIDE_AFTER,
   confirmLogOutWithUnsent,
   discardWrite,
   replayWrites,
@@ -16,6 +17,7 @@ import {
   resetWrites,
   SAVE_WAIT_MS,
   SENDER_HEADER,
+  STUCK_AFTER_MS,
   sendWrite,
   loadWriteMirror,
   ONE_WAIT_MS,
@@ -789,5 +791,96 @@ describe("the IndexedDB copy", () => {
     await writesMirrored();
     await expect(loadWriteMirror()).resolves.toBeUndefined();
     expect(unsentWrites().map((item) => item.id)).toEqual(["c-1"]);
+  });
+});
+
+describe("a change the server keeps failing on", () => {
+  const note = (lead: string) => `/v1/lead-desk/leads/${lead}/notes`;
+  const THIRD = "33333333-3333-4333-8333-333333333333";
+  /** Notes on three leads made without internet; then only `bad` fails. */
+  const offlineThenFailing = async (bad: string, answer: () => Response) => {
+    const fetchMock = vi.fn().mockRejectedValue(new TypeError("offline"));
+    vi.stubGlobal("fetch", fetchMock);
+    await sendWrite(note(LEAD), post("a-1"));
+    await sendWrite(note(OTHER), post("b-1"));
+    await sendWrite(note(THIRD), post("c-1"));
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(async (url: string) =>
+      url === note(bad) ? answer() : ok(),
+    );
+    return fetchMock;
+  };
+  const ids = (fetchMock: ReturnType<typeof vi.fn>) =>
+    sentBodies(fetchMock).map((body) => body.command_id);
+
+  it("lets the other leads' changes go, and shows the one that stays", async () => {
+    const fetchMock = await offlineThenFailing(LEAD, () => status(500));
+    for (let round = 0; round <= ASIDE_AFTER; round++)
+      await replayWrites({ force: true });
+    expect(ids(fetchMock)).toEqual(["a-1", "a-1", "a-1", "b-1", "c-1", "a-1"]);
+    expect(unsentWrites().map((item) => item.id)).toEqual(["a-1"]);
+    expect(writesNow().waiting).toBe(0);
+    expect(writesNow().stuck.map((item) => item.id)).toEqual(["a-1"]);
+  });
+
+  it("keeps later changes to the same lead behind it, in their order", async () => {
+    const fetchMock = await offlineThenFailing(LEAD, () => status(500));
+    await sendWrite(note(LEAD), post("a-2", "Second"));
+    for (let round = 0; round <= ASIDE_AFTER; round++)
+      await replayWrites({ force: true });
+    expect(ids(fetchMock)).not.toContain("a-2");
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(async () => ok());
+    await replayWrites({ force: true });
+    expect(ids(fetchMock)).toEqual(["a-1", "a-2"]);
+    expect(unsentWrites()).toEqual([]);
+  });
+
+  it("sends it again when asked, or lets it go when closed", async () => {
+    const fetchMock = await offlineThenFailing(LEAD, () => status(500));
+    for (let round = 0; round <= ASIDE_AFTER; round++)
+      await replayWrites({ force: true });
+    expect(await resendWrite("a-1")).toBe(false);
+    expect(writesNow().stuck).toHaveLength(1);
+    fetchMock.mockImplementation(async () => ok());
+    expect(await resendWrite("a-1")).toBe(true);
+    expect(unsentWrites()).toEqual([]);
+  });
+
+  it("doesn't call it stuck in a short outage, and stops at the first that doesn't arrive", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn().mockImplementation(async () => status(503));
+    vi.stubGlobal("fetch", fetchMock);
+    await sendWrite(note(LEAD), post("a-1"));
+    await sendWrite(note(OTHER), post("b-1"));
+    for (let round = 0; round < ASIDE_AFTER; round++)
+      await replayWrites({ force: true });
+    expect(writesNow()).toMatchObject({ waiting: 2, stuck: [] });
+    // Down for long: shown, though nothing else has gone through either.
+    vi.setSystemTime(Date.now() + STUCK_AFTER_MS);
+    await replayWrites({ force: true });
+    await replayWrites({ force: true });
+    expect(writesNow().stuck.map((item) => item.id)).toContain("a-1");
+    vi.useRealTimers();
+  });
+
+  it("never sets a change aside for having no internet", async () => {
+    const fetchMock = await offlineThenFailing(LEAD, () => {
+      throw new TypeError("offline");
+    });
+    for (let round = 0; round < 8; round++) await replayWrites({ force: true });
+    expect(new Set(ids(fetchMock))).toEqual(new Set(["a-1"]));
+    expect(writesNow()).toMatchObject({ waiting: 3, stuck: [] });
+  });
+
+  it("goes on by itself when the first of the line is due", async () => {
+    vi.useFakeTimers();
+    await offlineThenFailing(LEAD, () => status(500));
+    await sendWrite(note(LEAD), post("a-2", "Second"));
+    for (let round = 0; round <= ASIDE_AFTER; round++)
+      await replayWrites({ force: true });
+    const first = unsentWrites().find((item) => item.id === "a-1");
+    expect(writesNow().nextAt).toBe(first?.nextAt);
+    vi.useRealTimers();
   });
 });
