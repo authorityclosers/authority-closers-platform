@@ -198,6 +198,26 @@ it("says what is deleted, and deletes only once DELETE is typed", async () => {
   expect(keptNow("me", "chats:list")).toBeNull();
 });
 
+it("names the paid plans that end with the account", async () => {
+  preview = {
+    ...ready,
+    closes_with_account: [{ id: "o1", name: "Solo Desk" }],
+    plans_ending: [
+      { id: "s1", name: "Personal", organisation: null },
+      { id: "s2", name: "Team", organisation: "Solo Desk" },
+      { id: 3 },
+      null,
+    ],
+  };
+  const region = await openDelete();
+  expect(region.textContent).toContain(
+    "Your Personal plan ends too. It won’t renew.",
+  );
+  expect(region.textContent).toContain(
+    "Solo Desk’s Team plan ends too. It won’t renew.",
+  );
+});
+
 it("asks for another owner first when the person's organisation has other members", async () => {
   preview = {
     ...ready,

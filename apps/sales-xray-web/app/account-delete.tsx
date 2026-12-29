@@ -33,6 +33,7 @@ type Preview = {
   freshSignIn: boolean;
   freshMinutes: number;
   staff: boolean;
+  plansEnding: Plan[];
   transferFirst: Organisation[];
   closesWithAccount: Organisation[];
 };
@@ -40,6 +41,25 @@ type Step =
   | { state: "loading" }
   | { state: "error" }
   | { state: "ready"; preview: Preview };
+
+/** A paid plan that ends with the account; the organisation's name if it is theirs. */
+type Plan = { id: string; name: string; organisation: string | null };
+
+function plans(value: unknown): Plan[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item: Record<string, unknown> | null) =>
+    typeof item?.id === "string" && typeof item.name === "string"
+      ? [
+          {
+            id: item.id,
+            name: item.name,
+            organisation:
+              typeof item.organisation === "string" ? item.organisation : null,
+          },
+        ]
+      : [],
+  );
+}
 
 function organisations(value: unknown): Organisation[] {
   if (!Array.isArray(value)) return [];
@@ -70,6 +90,7 @@ export function parsePreview(value: unknown): Preview | null {
         ? body.fresh_minutes
         : 10,
     staff: body.staff === true,
+    plansEnding: plans(body.plans_ending),
     transferFirst: organisations(body.transfer_first),
     closesWithAccount: organisations(body.closes_with_account),
   };
@@ -298,6 +319,12 @@ function DeleteAccountFlow({
           <li>Your leads, with their notes and call history</li>
           <li>The connection to any Facebook Page you linked</li>
         </ul>
+        {preview.plansEnding.map((plan) => (
+          <p key={plan.id} className={styles.muted}>
+            {plan.organisation ? `${plan.organisation}’s ` : "Your "}
+            <strong>{plan.name}</strong> plan ends too. It won’t renew.
+          </p>
+        ))}
         {preview.closesWithAccount.map((organisation) => (
           <p key={organisation.id} className={styles.muted}>
             <strong>{organisation.name}</strong> closes too, because you’re its

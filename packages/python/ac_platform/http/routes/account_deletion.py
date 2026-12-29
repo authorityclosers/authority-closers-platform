@@ -19,6 +19,7 @@ from fastapi import APIRouter, FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from ac_platform.audit.service import AuditRepository
+from ac_platform.billing.account_closing import EndingPlan, end_plans, plans_ending
 from ac_platform.http.auth import (
     AuthenticatedTransaction,
     _delete_session_cookie,
@@ -66,6 +67,20 @@ def _organisations(check: DeletionCheck) -> dict[str, list[dict[str, Any]]]:
     }
 
 
+def _plans(plans: tuple[EndingPlan, ...], check: DeletionCheck) -> list[dict[str, Any]]:
+    """The plans that end with the account, as the panel names them."""
+    names = {item.tenant_id: item.name for item in check.closes_with_account}
+    return [
+        {
+            "id": str(plan.subscription_id),
+            "name": plan.name,
+            "organisation": names.get(plan.organisation_id) if plan.organisation_id else None,
+        }
+        for plan in plans
+        if plan.started
+    ]
+
+
 def install(app: FastAPI, ctx: RouteContext) -> None:
     router = APIRouter(prefix="/v1/me/account-deletion", tags=["identity"])
     settings = ctx.settings
@@ -105,6 +120,11 @@ def install(app: FastAPI, ctx: RouteContext) -> None:
         async with account(request, response) as auth:
             actor = auth.resolved.actor
             check = await deletion_check(auth.database, actor.person_id)
+            plans = await plans_ending(
+                auth.database,
+                actor.person_id,
+                [item.tenant_id for item in check.closes_with_account],
+            )
             return {
                 "confirm_word": CONFIRM_WORD,
                 "fresh_sign_in": await session_is_fresh(
@@ -112,6 +132,7 @@ def install(app: FastAPI, ctx: RouteContext) -> None:
                 ),
                 "fresh_minutes": int(FRESH_SIGN_IN.total_seconds() // 60),
                 "staff": check.staff,
+                **({"plans_ending": ending} if (ending := _plans(plans, check)) else {}),
                 **_organisations(check),
             }
 
@@ -143,6 +164,12 @@ def install(app: FastAPI, ctx: RouteContext) -> None:
                 str(organisation): [str(owner) for owner in owners]
                 for organisation, owners in check.remaining_owners
             }
+            plans = await end_plans(
+                auth.database,
+                actor.person_id,
+                [item.tenant_id for item in check.closes_with_account],
+                now=now,
+            )
             request_row, revoked = await auth.identity.close_account(
                 auth.token, reason=reason, now=now
             )
@@ -156,6 +183,11 @@ def install(app: FastAPI, ctx: RouteContext) -> None:
                 payload={
                     "deletion_request_id": str(request_row.id),
                     "sessions_revoked": revoked,
+                    **(
+                        {"renewals_ending": [str(plan.subscription_id) for plan in plans]}
+                        if plans
+                        else {}
+                    ),
                     "organisations_closing": [
                         str(item.tenant_id) for item in check.closes_with_account
                     ],

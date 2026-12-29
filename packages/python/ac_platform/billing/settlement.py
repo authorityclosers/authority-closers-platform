@@ -1138,7 +1138,7 @@ class Settlement:
                         subscription.provider_subscription_ref, at_period_end=True
                     )
                 except ProviderError:
-                    await owe_stop(database, self.service, subscription.id, now)
+                    await owe_stop(database, subscription.id, now)
                 else:
                     await self._subscription_state(
                         database, subscription, "cancelled", None, "refunded", now

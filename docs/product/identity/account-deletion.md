@@ -40,6 +40,11 @@ All of the following happens in one transaction, in `http/routes/account_deletio
   - Email code and password sign-in answer 403 `account_closed`.
   - Google, Apple and Facebook sign-in come back as `auth_result=account_closed`.
   - The sign-in screen says the account is closed and gives the address to write to.
+- **Paid plans.** Their own plan, and the plan of each organisation that closes with the
+  account, end here. The renewal stop is written down as owed in the same transaction, and the
+  API asks the payment provider every ten minutes until it confirms
+  (`billing/account_closing.py`, `billing/renewal_stops.py`). The panel names these plans
+  first. A plan of an organisation that other owners keep goes on, and they manage it.
 - **Audit.** It writes `identity.account_closed_for_deletion.v1`, with the request id, the
   number of sessions revoked, the organisations that close with the account and the client
   address.
@@ -72,6 +77,13 @@ The request arrives in the admin@ inbox. Follow AGENTS.md, OWNER-APPROVED DELETI
    - ends their memberships;
    - leaves audit history in place.
 
+**A paid plan.** The audit event lists the plans that ended as `renewals_ending`. Before step 5,
+look in Admin → Platform → Billing: none of the person's or the closing organisations' plans may
+say **Stop not confirmed yet**. If one does, cancel that subscription in the payment provider's
+dashboard. Staff also get one email a day about any that has waited for more than a day. An
+ended plan doesn't start again when the request is cancelled: the person chooses it again. A
+refund they ask for follows the normal refund path. Invoices stay.
+
 **If the person changes their mind before step 3:** cancel the request, which opens the
 account again. Today this needs an owner-approved data change, because the in-app
 `cancel_deletion` needs the person's own session, and that session is closed.
@@ -79,6 +91,7 @@ account again. Today this needs an owner-approved data change, because the in-ap
 ## Tests
 
 - `tests/integration/test_sales_xray_account_deletion_postgresql.py`
+- `tests/integration/test_account_closing_plans_postgresql.py`
 - `tests/unit/http/test_account_deletion_email.py`
 - `apps/sales-xray-web/app/account-delete.test.tsx`
 - the account-closed case in `apps/sales-xray-web/app/account-auth-client.test.ts`

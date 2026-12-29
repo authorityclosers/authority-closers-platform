@@ -1,11 +1,12 @@
 """Renewal stops still owed to a customer, retried until the payment provider confirms.
 
-When a plan ends here (its payment was refunded), its renewals must end at the provider
-too. If the provider doesn't confirm that at once, the stop is written down as owed on the
-subscription's append-only events: status ``cancelled``, cancel state ``requested`` and
-``OWED`` as the detail. A pass every ten minutes inside the API asks the provider again and
-closes it with cancel state ``confirmed`` once the provider itself says the subscription is
-over. One owed for more than a day is told to staff once a day (``renewal_stop_email``).
+When a plan ends here (its payment was refunded, or the account closed), its renewals must
+end at the provider too. If the provider doesn't confirm that at once, the stop is written
+down as owed on the subscription's append-only events: status ``cancelled``, cancel state
+``requested`` and ``OWED`` as the detail. A pass every ten minutes inside the API asks the
+provider again and closes it with cancel state ``confirmed`` once the provider itself says
+the subscription is over. One owed for more than a day is told to staff once a day
+(``renewal_stop_email``).
 
 Nothing here grants, takes or refunds minutes: access follows the ledger alone.
 """
@@ -28,7 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased
 
 from ac_platform.billing import renewal_stop_email
-from ac_platform.billing.checkout import CheckoutService, recurring_provider
+from ac_platform.billing.checkout import CheckoutService, one, recurring_provider
 from ac_platform.billing.order_models import BillingSubscription, BillingSubscriptionEvent
 from ac_platform.kernel.events import EventCategory, EventEnvelope
 from ac_platform.outbox.repository import DuplicateIntentError, OutboxRepository
@@ -77,15 +78,28 @@ async def owed_stops(database: AsyncSession) -> list[OwedStop]:
     return [OwedStop(subscription_id, moment) for subscription_id, moment in since.items()]
 
 
+async def latest_event(
+    database: AsyncSession, subscription_id: UUID
+) -> BillingSubscriptionEvent | None:
+    """The subscription's current state: its newest event."""
+
+    return await one(
+        database,
+        select(BillingSubscriptionEvent)
+        .where(BillingSubscriptionEvent.subscription_id == subscription_id)
+        .order_by(BillingSubscriptionEvent.created_at.desc(), BillingSubscriptionEvent.id.desc())
+        .limit(1),
+    )
+
+
 async def _write(
     database: AsyncSession,
-    service: CheckoutService,
     subscription_id: UUID,
     cancel_state: str,
     detail: str,
     now: datetime,
 ) -> None:
-    latest = await service.latest_subscription_event(database, subscription_id)
+    latest = await latest_event(database, subscription_id)
     if latest is not None:
         now = max(now, latest.created_at + timedelta(microseconds=1))
     database.add(
@@ -105,12 +119,10 @@ async def _write(
     await database.flush()
 
 
-async def owe_stop(
-    database: AsyncSession, service: CheckoutService, subscription_id: UUID, now: datetime
-) -> None:
+async def owe_stop(database: AsyncSession, subscription_id: UUID, now: datetime) -> None:
     """The plan has ended here and the provider hasn't confirmed it: keep that on record."""
 
-    await _write(database, service, subscription_id, "requested", OWED, now)
+    await _write(database, subscription_id, "requested", OWED, now)
 
 
 async def _over_at_provider(provider: RecurringPaymentProvider, reference: str) -> bool:
@@ -137,7 +149,7 @@ async def _settle(
         provider, subscription.provider_subscription_ref
     ):
         return False
-    await _write(database, service, subscription.id, "confirmed", CONFIRMED, now)
+    await _write(database, subscription.id, "confirmed", CONFIRMED, now)
     return True
 
 
@@ -267,4 +279,13 @@ def attach(
     application.router.lifespan_context = lifespan
 
 
-__all__ = ["CONFIRMED", "OWED", "OwedStop", "attach", "owe_stop", "owed_stops", "stops_pass"]
+__all__ = [
+    "CONFIRMED",
+    "OWED",
+    "OwedStop",
+    "attach",
+    "latest_event",
+    "owe_stop",
+    "owed_stops",
+    "stops_pass",
+]

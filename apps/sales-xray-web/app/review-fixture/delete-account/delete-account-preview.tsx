@@ -22,6 +22,13 @@ const READY = {
 const STATES: Record<string, Record<string, unknown>> = {
   ready: {
     ...READY,
+    plans_ending: [
+      {
+        id: "00000000-0000-4000-8000-000000000021",
+        name: "Personal",
+        organisation: null,
+      },
+    ],
     closes_with_account: [
       { id: "00000000-0000-4000-8000-000000000011", name: "Fictional Desk" },
     ],
