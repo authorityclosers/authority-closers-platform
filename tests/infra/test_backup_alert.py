@@ -23,8 +23,12 @@ def _alert(tmp_path: Path, result: str) -> subprocess.CompletedProcess[str]:
         AC_BACKUP_ALERT_OUTBOX=str(outbox),
         AC_BACKUP_ALERT_RESULT=result,
     )
-    return subprocess.run(
-        ["bash", str(SCRIPT), UNIT], env=env, check=True, capture_output=True, text=True
+    return subprocess.run(  # noqa: S603 - the reviewed script, fixed arguments
+        ["bash", str(SCRIPT), UNIT],  # noqa: S607
+        env=env,
+        check=True,
+        capture_output=True,
+        text=True,
     )
 
 
@@ -58,7 +62,10 @@ def test_success_without_a_streak_writes_nothing(tmp_path: Path) -> None:
 
 
 def test_invalid_unit_name_is_refused(tmp_path: Path) -> None:
-    result = subprocess.run(["bash", str(SCRIPT), "../etc/passwd"], capture_output=True)
+    result = subprocess.run(  # noqa: S603 - the reviewed script, a fixed bad name
+        ["bash", str(SCRIPT), "../etc/passwd"],  # noqa: S607
+        capture_output=True,
+    )
     assert result.returncode == 2
 
 
