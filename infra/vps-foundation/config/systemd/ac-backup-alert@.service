@@ -1,0 +1,10 @@
+[Unit]
+Description=Authority Closers backup alert for %i (one per failure streak)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ac-backup-alert %i
+User=root
+Group=root
+NoNewPrivileges=true
+PrivateTmp=true
