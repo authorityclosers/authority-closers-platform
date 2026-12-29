@@ -27,6 +27,7 @@ from ac_platform.ai_spend import credit_email
 from ac_platform.application.asyncio_runtime import run_async
 from ac_platform.application.logging_setup import configure_logging
 from ac_platform.application.settings import Settings, get_settings
+from ac_platform.billing import renewal_stop_email
 from ac_platform.billing.expiry_jobs import ExpirySignal, MinuteExpiryWorker
 from ac_platform.billing.trial import TrialPolicy
 from ac_platform.conversation_intelligence.models import (
@@ -168,6 +169,7 @@ OUTBOX_JOB_ROUTES: Mapping[str, OutboxJobRoute] = MappingProxyType(
         ORGANISATION_INVITATION_EVENT: ORGANISATION_INVITATION_ROUTE,
         SALES_XRAY_TESTER_WELCOME_EVENT: SALES_XRAY_TESTER_WELCOME_ROUTE,
         AI_CREDIT_RUNWAY_EVENT: credit_email.ROUTE,
+        renewal_stop_email.EVENT: renewal_stop_email.ROUTE,
         OWNERSHIP_EVENT: OWNERSHIP_ROUTE,
         OWNERS_EVENT: OWNERS_ROUTE,
         STAFF_KEY_CREATED_EVENT: STAFF_KEY_CREATED_ROUTE,
@@ -576,6 +578,7 @@ def build_default_dispatcher(
             ORGANISATION_INVITATION_JOB: handler,
             SALES_XRAY_TESTER_WELCOME_JOB: handler,
             AI_CREDIT_RUNWAY_JOB: handler,
+            renewal_stop_email.JOB: handler,
             OWNERSHIP_JOB: handler,
             OWNERS_JOB: handler,
             STAFF_KEY_CREATED_JOB: handler,
@@ -752,6 +755,7 @@ class DurableWorker:
                 ORGANISATION_INVITATION_JOB,
                 SALES_XRAY_TESTER_WELCOME_JOB,
                 AI_CREDIT_RUNWAY_JOB,
+                renewal_stop_email.JOB,
                 OWNERSHIP_JOB,
                 OWNERS_JOB,
                 STAFF_KEY_CREATED_JOB,
@@ -894,6 +898,10 @@ class DurableWorker:
         if job.kind == AI_CREDIT_RUNWAY_JOB:
             return await credit_email.resolve_runway_message(
                 session, self._settings, job, provider_key=provider_key
+            )
+        if job.kind == renewal_stop_email.JOB:
+            return renewal_stop_email.resolve_message(
+                self._settings, job, provider_key=provider_key
             )
         if job.kind == ORGANISATION_INVITATION_JOB:
             from ac_platform.organisations.invite_email import (

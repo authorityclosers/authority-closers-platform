@@ -84,6 +84,7 @@ _KNOWN_VALUES: dict[str, frozenset[str]] = {
             "email.sales_xray_tester_welcome.v1",
             "email.admin_staff_key_created.v1",
             "email.ai_credit_runway.v1",
+            "email.billing_renewal_stops.v1",
             "internal.test.v1",
         }
     ),

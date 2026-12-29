@@ -438,11 +438,14 @@ export function BillingPanel({
                 <td>
                   {subscription.renews_at
                     ? date.format(new Date(subscription.renews_at))
-                    : subscription.cancel_at_period_end &&
-                        subscription.current_period_end
-                      ? "Cancelled at period end, " +
-                        date.format(new Date(subscription.current_period_end))
-                      : "—"}
+                    : subscription.status === "cancelled" &&
+                        subscription.cancel_state === "requested"
+                      ? "Stop not confirmed yet"
+                      : subscription.cancel_at_period_end &&
+                          subscription.current_period_end
+                        ? "Cancelled at period end, " +
+                          date.format(new Date(subscription.current_period_end))
+                        : "—"}
                 </td>
                 <td>
                   {subscription.provider_subscription_ref ?? "—"}

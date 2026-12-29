@@ -8,7 +8,6 @@ applied in the caller's transaction under the tenant admission lock.
 
 from __future__ import annotations
 
-import contextlib
 import hashlib
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
@@ -58,6 +57,7 @@ from ac_platform.billing.reducers import (
     reduce_order_event,
     reduce_subscription_event,
 )
+from ac_platform.billing.renewal_stops import owe_stop
 from ac_platform.billing.views import OrderView, RefundView
 from ac_platform.conversation_intelligence.admission_lock import take_admission_lock
 from ac_platform.kernel.authz import ActorContext
@@ -1131,15 +1131,18 @@ class Settlement:
                 and subscription.provider_subscription_ref is not None
                 and recurring is not None
             ):
-                # The refund is already verified; a provider hiccup on the
-                # renewal stop is retried by reconciliation, never by the customer.
-                with contextlib.suppress(ProviderError):
+                # The refund is already verified; a renewal stop the provider didn't
+                # confirm is kept as owed and retried (renewal_stops), never by the customer.
+                try:
                     await recurring.cancel_subscription(
                         subscription.provider_subscription_ref, at_period_end=True
                     )
-                await self._subscription_state(
-                    database, subscription, "cancelled", None, "refunded", now
-                )
+                except ProviderError:
+                    await owe_stop(database, self.service, subscription.id, now)
+                else:
+                    await self._subscription_state(
+                        database, subscription, "cancelled", None, "refunded", now
+                    )
 
 
 __all__ = ["VERIFY_INTERVAL_SECONDS", "Settlement"]

@@ -407,6 +407,45 @@ def _credit_runway(variables: Mapping[str, Any]) -> RenderedEmail:
     return RenderedEmail(subject=subject, text=text, html=page)
 
 
+def _renewal_stops(message: EmailMessage) -> RenderedEmail:
+    """Staff: renewals a provider hasn't confirmed as stopped (billing/renewal_stops.py)."""
+    from datetime import date
+
+    from ac_platform.billing import renewal_stop_email
+
+    if message.communication_class != "verification_security":
+        raise PermanentProviderError("renewal stops has the wrong communication class")
+    if message.to.lower() != renewal_stop_email.EMAIL_TO:
+        raise PermanentProviderError("renewal stops goes to staff only")
+    values = renewal_stop_email.checked(message.variables)
+    since = date.fromisoformat(values["since"])
+    count = values["waiting"]
+    plans = "1 ended plan" if count == 1 else f"{count} ended plans"
+    link = _action_link(message.variables)
+    subject = f"Renewals to stop by hand: {plans}"
+    facts = (
+        f"The payment provider hasn't confirmed that renewals have stopped for {plans}, the "
+        f"oldest since {since.day} {since:%b %Y}. We keep asking every ten minutes.",
+        "Open Admin, Platform, Billing and look for “Stop not confirmed yet”. Cancel that "
+        "subscription in the provider's own dashboard, before its next renewal date. This "
+        "email stops by itself once the provider confirms.",
+    )
+    return RenderedEmail(
+        subject=subject,
+        text="Hi team,\n\n" + "\n\n".join(facts) + f"\n\n{link}",
+        html=_email_layout(
+            preheader=html.escape(subject),
+            eyebrow="Billing",
+            heading="Renewals to stop by hand.",
+            greeting="Hi team,",
+            paragraphs=tuple(html.escape(item) for item in facts),
+            action_label="Open Admin",
+            action_link=html.escape(link, quote=True),
+            security_note="Access and refunds are already settled. Only the renewal is open.",
+        ),
+    )
+
+
 def _owners_email(message: EmailMessage, first_name: str) -> RenderedEmail:
     """A company's owners changed (organisations/owners_email.py): one mail per person told."""
     if message.communication_class != "verification_security":
@@ -995,6 +1034,9 @@ def render_email(message: EmailMessage) -> RenderedEmail:
         if message.to.lower() != "admin@authorityclosers.com":
             raise PermanentProviderError("credit runway goes to the owner only")
         return _credit_runway(message.variables)
+
+    if message.template == "billing-renewal-stops":
+        return _renewal_stops(message)
 
     raise PermanentProviderError("email template is not implemented by the Resend adapter")
 

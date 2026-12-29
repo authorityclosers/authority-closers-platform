@@ -16,6 +16,7 @@ from ac_platform.application.logging_setup import configure_logging
 from ac_platform.application.loop_watchdog import DUMP_AFTER, LoopWatchdog, settle_startup_heap
 from ac_platform.application.request_warmup import warmup
 from ac_platform.application.settings import Settings, get_settings
+from ac_platform.billing import renewal_stops
 from ac_platform.billing.compose import compose_billing
 from ac_platform.conversation_intelligence.hosted_runtime import compose_hosted_intake
 from ac_platform.conversation_intelligence.internal_tester import (
@@ -422,6 +423,8 @@ def create_app(
         application, settings=settings, require_actor=require_actor, commands=billing
     )
     install_billing_webhook_http(application, sessions=session_factory, commands=billing)
+    if billing is not None:
+        renewal_stops.attach(application, session_factory, settings.environment, billing.service)
     install_plans_http(application, sessions=session_factory)
     # Inside the body-size limit, which bounds a body and hands it over whole: half an emoji
     # leaves a JSON body before any route reads it (whole_text.py).

@@ -63,6 +63,21 @@ it("shows orders, payments, refunds and subscriptions from the fixture", async (
   ).toHaveLength(1);
 });
 
+it("says when the provider hasn't confirmed that renewals stopped", async () => {
+  const [subscription] = billingFixture.subscriptions;
+  await mount(
+    vi.fn().mockResolvedValue(
+      Response.json({
+        ...billingFixture,
+        subscriptions: [{ ...subscription, status: "cancelled" }],
+      }),
+    ),
+  );
+  const text = container.textContent ?? "";
+  expect(text).toContain("Stop not confirmed yet");
+  expect(text).not.toContain("Cancelled at period end");
+});
+
 it("states empty lists honestly", async () => {
   await mount(
     vi.fn().mockResolvedValue(

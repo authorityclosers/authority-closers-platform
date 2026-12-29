@@ -14,6 +14,7 @@ from ac_platform.admin_settings.staff_key_email import (
     STAFF_KEY_CREATED_EVENT,
     STAFF_KEY_CREATED_JOB,
 )
+from ac_platform.billing import renewal_stop_email
 from ac_platform.identity.account_deletion import (
     ACCOUNT_CLOSED_EVENT,
     ACCOUNT_CLOSED_JOB,
@@ -237,6 +238,7 @@ def test_outbox_route_is_exact_and_contains_no_unsafe_default_email_kind() -> No
         PASSWORD_EMAIL_RESET_EVENT_V3,
         SALES_XRAY_TESTER_WELCOME_EVENT,
         AI_CREDIT_RUNWAY_EVENT,
+        renewal_stop_email.EVENT,
     }
     assert OUTBOX_JOB_ROUTES[ENROLLMENT_WELCOME_EVENT].job_kind == ENROLLMENT_WELCOME_JOB
     assert OUTBOX_JOB_ROUTES[EMAIL_LOGIN_REQUEST_EVENT].job_kind == EMAIL_LOGIN_REQUEST_JOB
@@ -892,6 +894,7 @@ def test_default_worker_provider_is_fake_and_unconfigured_resend_is_rejected() -
             PASSWORD_EMAIL_RESET_JOB_V3,
             SALES_XRAY_TESTER_WELCOME_JOB,
             AI_CREDIT_RUNWAY_JOB,
+            renewal_stop_email.JOB,
         }
     )
     with pytest.raises(PermanentProviderError, match="injected API key"):
