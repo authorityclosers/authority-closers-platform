@@ -53,6 +53,7 @@ from ac_platform.integrations.models import (
     IntegrationOAuthGrant,
     IntegrationOAuthToken,
 )
+from ac_platform.integrations.standing import account_open
 from ac_platform.tenancy.models import Membership
 
 _ALPHABET = string.ascii_letters + string.digits
@@ -399,6 +400,8 @@ def exchange_code(
                 person_id=row.person_id if is_platform(client) else None,
             )
         raise IntegrationError("invalid_grant", 400)
+    if not account_open(connection, row.person_id):
+        raise IntegrationError("invalid_grant", 400)
     connection.execute(update(CODES).where(CODES.c.id == row.id).values(used_at=now))
     grant_id = uuid4()
     connection.execute(
@@ -469,6 +472,10 @@ def refresh(
         raise IntegrationError("invalid_grant", 400)
     if row.grant_revoked is not None or row.expires_at <= now:
         raise IntegrationError("invalid_grant", 400)
+    if not account_open(connection, row.person_id):
+        # Whichever kind of app: the person's account is closed.
+        revoke_grant(connection, grant_id=row.grant_id, by="security:account_closed", now=now)
+        raise IntegrationError("invalid_grant", 400)
     if not is_platform(client) and not _is_member(connection, row.tenant_id, row.person_id):
         # The organisation's own app renews while the person who connected it is a member.
         revoke_grant(connection, grant_id=row.grant_id, by="security:access_ended", now=now)
@@ -513,6 +520,7 @@ def authenticate(connection: Any, presented: str, *, now: datetime) -> TokenCont
         or row.revoked_at is not None
         or row.grant_revoked is not None
         or row.expires_at <= now
+        or not account_open(connection, row.person_id)
     ):
         return None
     connection.execute(

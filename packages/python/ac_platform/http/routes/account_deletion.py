@@ -35,6 +35,7 @@ from ac_platform.identity.account_deletion import (
 )
 from ac_platform.identity.sign_in_methods import FRESH_SIGN_IN, session_is_fresh
 from ac_platform.kernel.errors import DomainError
+from ac_platform.organisations.member_exit import end_account_access
 from ac_platform.organisations.owners_email import enqueue_owners_emails
 
 ORDER = 1266
@@ -146,6 +147,7 @@ def install(app: FastAPI, ctx: RouteContext) -> None:
             request_row, revoked = await auth.identity.close_account(
                 auth.token, reason=reason, now=now
             )
+            keys, connections = await end_account_access(auth.database, actor.person_id, now=now)
             event = await AuditRepository(auth.database).append(
                 tenant_id=tenant_id,
                 actor_person_id=actor.person_id,
@@ -164,6 +166,12 @@ def install(app: FastAPI, ctx: RouteContext) -> None:
                         trusted_proxy_addresses=settings.rate_limit_trusted_proxy_addresses,
                     ),
                     **({"owners_told": told} if told else {}),
+                    **({"api_keys_revoked": [str(key) for key in keys]} if keys else {}),
+                    **(
+                        {"app_connections_ended": [str(grant) for grant in connections]}
+                        if connections
+                        else {}
+                    ),
                 },
                 reason=(
                     "The person asked in Settings for their account to be deleted, "

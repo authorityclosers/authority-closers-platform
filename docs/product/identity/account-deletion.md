@@ -34,6 +34,10 @@ All of the following happens in one transaction, in `http/routes/account_deletio
   status `requested`).
 - **Sign-out everywhere.** It revokes every session of theirs, with the reason
   `account closed for deletion`.
+- **Keys and connected apps.** Every API key they made and every app they connected ends, in
+  every workspace, also in Personal (`organisations/member_exit.py`, `end_account_access`).
+  Each request, renewal and new connection also checks that the person's account is open
+  (`integrations/standing.py`).
 - **Account closed.** Every sign-in path issues sessions through `_issue_session`, which now
   refuses a person with an open deletion request (`AccountClosedError`). Each path shows the
   refusal its own way:

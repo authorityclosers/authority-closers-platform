@@ -24,6 +24,7 @@ from sqlalchemy import Table, and_, func, insert, or_, select, update
 from ac_platform.integrations import scopes as scope_rules
 from ac_platform.integrations.errors import IntegrationError
 from ac_platform.integrations.models import IntegrationApiKey
+from ac_platform.integrations.standing import account_open
 
 ALPHABET = string.ascii_letters + string.digits
 SECRET_CHARS = 40
@@ -177,12 +178,15 @@ def revoke(
 def authenticate(
     connection: Any, presented: str, *, environment: str, now: datetime
 ) -> KeyContext | None:
-    """The key's context, or None for any wrong, unknown, expired or revoked key."""
+    """The key's context, or None for any wrong, unknown, expired or revoked key, and for
+    one whose maker's account is closed."""
     match = KEY_PATTERN.fullmatch(presented)
     if match is None or match.group(1) != mode(environment):
         return None
     row = connection.execute(select(_TABLE).where(_TABLE.c.key_sha256 == digest(presented))).first()
     if row is None or state(row, now) != "active":
+        return None
+    if not account_open(connection, row.created_by_person_id):
         return None
     connection.execute(
         update(_TABLE)

@@ -11,6 +11,9 @@ A removal, in the same transaction:
   ``unassign_open_leads`` can put open leads back in the unassigned pool; nothing calls it.
 
 The counts and ids (never a lead's or key's content) go into the removal's audit event.
+
+Closing one's own account ends the same keys and connections everywhere
+(``end_account_access``).
 """
 
 from __future__ import annotations
@@ -108,6 +111,49 @@ async def end_member_app_connections(
     return ids
 
 
+async def end_account_access(
+    database: AsyncSession, person_id: UUID, *, now: datetime
+) -> tuple[tuple[UUID, ...], tuple[UUID, ...]]:
+    """The person closes their account: every API key they made and every app connection
+    they gave ends, in every workspace, their own (Personal) one included. In the closing's
+    transaction; which ones, for its audit event."""
+    keys = tuple(
+        await database.scalars(
+            update(IntegrationApiKey)
+            .where(
+                IntegrationApiKey.created_by_person_id == person_id,
+                IntegrationApiKey.revoked_at.is_(None),
+            )
+            .values(revoked_at=now, revoked_by_person_id=person_id)
+            .returning(IntegrationApiKey.id)
+            .execution_options(synchronize_session=False)
+        )
+    )
+    grants = tuple(
+        await database.scalars(
+            update(IntegrationOAuthGrant)
+            .where(
+                IntegrationOAuthGrant.person_id == person_id,
+                IntegrationOAuthGrant.revoked_at.is_(None),
+            )
+            .values(revoked_at=now, revoked_by="account_closed")
+            .returning(IntegrationOAuthGrant.id)
+            .execution_options(synchronize_session=False)
+        )
+    )
+    if grants:
+        await database.execute(
+            update(IntegrationOAuthToken)
+            .where(
+                IntegrationOAuthToken.grant_id.in_(grants),
+                IntegrationOAuthToken.revoked_at.is_(None),
+            )
+            .values(revoked_at=now)
+            .execution_options(synchronize_session=False)
+        )
+    return keys, grants
+
+
 async def unassign_open_leads(
     database: AsyncSession,
     tenant_id: UUID,
@@ -191,6 +237,7 @@ async def release_member_work(
 __all__ = [
     "LEFT_REASON",
     "ReleasedWork",
+    "end_account_access",
     "end_member_app_connections",
     "release_member_work",
     "revoke_member_keys",
