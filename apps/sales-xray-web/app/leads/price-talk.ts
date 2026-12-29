@@ -86,9 +86,7 @@ export function unitChoices(bare: string): { label: string; text: string }[] {
 
 /** Whole rupees, or null while it is empty, unclear or a bare small number. */
 export function typedAmount(text: string): number | null {
-  // "2,5" is as likely 2.5: a comma never stands in so small a number.
-  if (bareNumber(text) || /^\D*\d,\d{1,2}\D*$/.test(text)) return null;
-  return amountOf(text);
+  return bareNumber(text) ? null : amountOf(text);
 }
 
 /** What can't be read as one amount, as typed; null for nothing, or a 0. */

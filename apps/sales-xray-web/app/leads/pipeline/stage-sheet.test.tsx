@@ -306,7 +306,11 @@ it("asks a Won deal's amount and sends it in whole rupees", async () => {
     amountOf("45k"),
     amountOf("abc"),
     amountOf("0"),
-  ]).toEqual([60000, 200000, 10000000, 45000, null, null]);
+    // No deal is worth three rupees: its lakh was left out.
+    amountOf("2.5"),
+    amountOf("₹2.5"),
+    amountOf("1,180.50"),
+  ]).toEqual([60000, 200000, 10000000, 45000, null, null, null, null, 1181]);
 
   const sent: { url: string; body: unknown }[] = [];
   vi.stubGlobal(
@@ -342,13 +346,25 @@ it("asks a Won deal's amount and sends it in whole rupees", async () => {
   const input = document.querySelector<HTMLInputElement>(
     'input[inputmode="decimal"]',
   )!;
-  act(() => {
-    Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype,
-      "value",
-    )!.set!.call(input, "1.5 L");
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  const type = (text: string) =>
+    act(() => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!.call(input, text);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  // A phone's number keys have no "lakh": asked, never three rupees.
+  type("2.5");
+  expect(save.disabled).toBe(true);
+  act(() =>
+    document
+      .querySelector<HTMLButtonElement>('[aria-label="2.5 lakh"]')!
+      .click(),
+  );
+  expect(document.body.textContent).toContain("₹2,50,000");
+  expect(save.disabled).toBe(false);
+  type("1.5 L");
   expect(document.body.textContent).toContain("₹1,50,000");
   expect(save.disabled).toBe(false);
   await act(async () => save.click());

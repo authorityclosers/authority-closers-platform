@@ -346,6 +346,21 @@ describe("a Won deal after a call (revenue targets, with the asks above)", () =>
       amount.dispatchEvent(new Event("input", { bubbles: true }));
     });
     expect(host.textContent).toContain("₹1,50,000");
+    // "2.5" alone is no deal of three rupees: it asks, and Save waits.
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!.call(amount, "2.5");
+      amount.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(host.textContent).toContain("Pick thousand, lakh or crore to save");
+    expect(host.textContent).not.toContain("₹3");
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>('[aria-label="2.5 lakh"]')!.click(),
+    );
+    expect(host.textContent).toContain("₹2,50,000");
+    expect(host.textContent).not.toContain("Pick thousand");
   });
 });
 

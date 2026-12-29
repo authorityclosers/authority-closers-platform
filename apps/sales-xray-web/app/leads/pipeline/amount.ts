@@ -32,13 +32,15 @@ const GROUPS = /^\d{1,3}(?:[,\s]\d{2,3})*[,\s]\d{3}(?!\d)/;
 function oneNumber(text: string): boolean {
   const from = text.search(/\d/);
   const number = /^\d(?:[\d,\s]*\d)?/.exec(text.slice(from))?.[0] ?? "";
+  // "2,5" is as likely 2.5: a comma never stands in so small a number.
+  if (/^\d,\d{1,2}$/.test(number)) return false;
   if (!/[,\s]/.test(number) || GROUPS.exec(number)?.[0] === number) return true;
   return !/\s/.test(number) && !/[a-z\u0900-\u097f]/.test(text.slice(from));
 }
 
-/** Whole rupees from what a seller types: "60,000", "₹1.5 L", "2 lakh",
- *  "1cr", "50,000/-", "2 लाख". */
-export function amountOf(text: string): number | null {
+/** Rupees and paise from what is typed, by the one reader every form shares;
+ *  `unit` false when no "lakh" or the like stood with the number. */
+function read(text: string): { rupees: number; unit: boolean } | null {
   const written = text
     .toLowerCase()
     // हज़ार and हजार, करोड़ and करोड are one word each.
@@ -53,6 +55,24 @@ export function amountOf(text: string): number | null {
   if (!match || !oneNumber(written)) return null;
   const unit = match[2] ? UNITS[match[2]] : 1;
   if (!unit) return null;
-  const value = Math.round(Number(match[1]) * unit);
+  return { rupees: Number(match[1]) * unit, unit: match[2] !== "" };
+}
+
+/** Whole rupees from what a seller types: "60,000", "₹1.5 L", "2 lakh",
+ *  "1cr", "50,000/-", "2 लाख". Not from "2.5" alone: no deal is worth three
+ *  rupees, so its lakh or thousand was left out. */
+export function amountOf(text: string): number | null {
+  const said = read(text);
+  if (!said) return null;
+  const { rupees, unit } = said;
+  if (!unit && rupees < 1_000 && !Number.isInteger(rupees)) return null;
+  const value = Math.round(rupees);
   return value >= 1 && value <= AMOUNT_MAX ? value : null;
+}
+
+/** The same to the paisa, for money that is paid: "1,180.50", "₹2.50". */
+export function exactAmountOf(text: string): number | null {
+  const said = read(text);
+  const value = said ? Math.round(said.rupees * 100) / 100 : 0;
+  return value > 0 && value <= AMOUNT_MAX ? value : null;
 }

@@ -15,6 +15,8 @@ import {
   type CallTime,
 } from "../leads-client";
 import { lastReminderDay } from "../reminder-times";
+import { bareNumber, typedAmount } from "../price-talk";
+import { DealUnits } from "../unit-choices";
 import { amountOf } from "./amount";
 import {
   MEETING_MODES,
@@ -365,23 +367,27 @@ export function AmountBlock({
   value: string;
   onChange: (value: string) => void;
 }) {
-  const amount = amountOf(value);
+  const amount = typedAmount(value);
+  const bare = bareNumber(value);
   return (
-    <label className={`${styles.block} ${styles.field}`}>
-      <span className={styles.blockLabel}>Deal amount</span>
-      <input
-        inputMode="decimal"
-        autoComplete="off"
-        placeholder="₹60,000"
-        maxLength={24}
-        value={value}
-        aria-invalid={value.trim() !== "" && amount === null}
-        onChange={(event) => onChange(event.target.value)}
-      />
-      {amount !== null ? (
-        <span className={styles.optional}>{RUPEES.format(amount)}</span>
-      ) : null}
-    </label>
+    <div className={styles.block}>
+      <label className={styles.field}>
+        <span className={styles.blockLabel}>Deal amount</span>
+        <input
+          inputMode="decimal"
+          autoComplete="off"
+          placeholder="₹60,000"
+          maxLength={24}
+          value={value}
+          aria-invalid={value.trim() !== "" && amount === null && !bare}
+          onChange={(event) => onChange(event.target.value)}
+        />
+        {amount !== null ? (
+          <span className={styles.optional}>{RUPEES.format(amount)}</span>
+        ) : null}
+      </label>
+      {bare ? <DealUnits bare={bare} onPick={onChange} /> : null}
+    </div>
   );
 }
 

@@ -309,7 +309,7 @@ import {
   type SimulationStep,
 } from "./simulated-call";
 import { SuggestedStage, SuggestionHint } from "./journey/stage-suggestion";
-import { amountOf, RUPEES } from "./pipeline/blocks";
+import { RUPEES } from "./pipeline/blocks";
 import { inr } from "../dashboard/revenue-client";
 import { MeetingCard } from "./pipeline/meeting-card";
 import type { Moved } from "./pipeline/pipeline-client";
@@ -346,9 +346,12 @@ import { MissReasons, NextTry } from "./not-connected";
 import { PriceAsk } from "./price-ask";
 import { PriceLine, PriceSheet, usePriceHeard } from "./price-line";
 import {
+  bareNumber,
   NO_PRICE,
   priceOf,
   recordingAsked,
+  typedAmount,
+  typedWords,
   type PriceDraft,
 } from "./price-talk";
 import { headerSource, sourceKind, SourceMark } from "./source-mark";
@@ -357,6 +360,7 @@ import { wallClock } from "./zone-clock";
 import { SteadyWord } from "./steady-word";
 import { useTradeWords } from "./trade-words";
 import { LeadTagsLine } from "./tag-sheet";
+import { DealUnits } from "./unit-choices";
 
 // Sources whose leads arrive with a form's own answers worth showing.
 /**
@@ -1852,8 +1856,16 @@ export function CallOutcome({
         : null;
   const at = timeNow();
   // A Won deal says what it was worth (revenue targets, owner meeting 28 Oct 2026).
-  const worth = amountOf(deal);
+  // A small number alone is asked about first: "2.5" is never three rupees.
+  const worth = typedAmount(deal);
+  const dealBare = bareNumber(deal);
   const needsAmount = talk === "talked" && stage === "won" && worth === null;
+  const asksDeal =
+    stage === "won" ||
+    (stage === "interested" && !wrapUp && !detail.takes_price);
+  // The optional deal value may stay empty, but not half said.
+  const dealUnclear =
+    talk === "talked" && asksDeal && worth === null && !!typedWords(deal);
   // A call that didn't connect needs only why (Dipak for Kavita's sellers, 22
   // Dec 2026): its next try is optional; with none chosen, the desk picks it
   // and the line under the time says when.
@@ -1865,7 +1877,8 @@ export function CallOutcome({
         (!needsTime || at !== null) &&
         (!wantsMeeting || meetingReady(meeting)) &&
         (!wantsReason || reasonReady) &&
-        !needsAmount;
+        !needsAmount &&
+        !dealUnclear;
   // Owner, 22 Oct 2026: Save looked dead after "We talked" until a next step
   // was picked, and nothing said so. It now says what is missing, and a tap
   // on it scrolls there.
@@ -1879,9 +1892,11 @@ export function CallOutcome({
           ? "Pick when the meeting is to save"
           : wantsReason && !reasonReady
             ? "Pick why to save"
-            : needsAmount
-              ? "Add the deal amount to save"
-              : "Pick when to call next to save";
+            : dealUnclear && dealBare
+              ? "Pick thousand, lakh or crore to save"
+              : needsAmount || dealUnclear
+                ? "Add the deal amount to save"
+                : "Pick when to call next to save";
   // Each Save tap with a step missing lights that step once (Redmi, 22 Oct
   // 2026: the hint was on screen already; the step itself should say "here").
   const [nudges, setNudges] = useState(0);
@@ -2109,7 +2124,12 @@ export function CallOutcome({
               ? false
               : undefined,
           remark: note.trim() || undefined,
-          deal_value: worth !== null ? String(worth) : deal.trim() || undefined,
+          deal_value:
+            worth !== null
+              ? String(worth)
+              : dealBare
+                ? undefined
+                : deal.trim() || undefined,
           interest:
             talk === "talked" &&
             interest?.trim() &&
@@ -2812,8 +2832,7 @@ export function CallOutcome({
           ) : null}
           {/* The wrap-up asks only what Save needs: an optional deal value
               waits for the lead's stage sheet (v1.93, board 1 option B). */}
-          {(stage === "interested" && !wrapUp && !detail.takes_price) ||
-          stage === "won" ? (
+          {asksDeal ? (
             <Field
               label={
                 stage === "won" ? "Deal amount (₹)" : "Deal value (₹, optional)"
@@ -2824,13 +2843,16 @@ export function CallOutcome({
                 placeholder="60,000"
                 value={deal}
                 maxLength={24}
-                aria-invalid={stage === "won" && needsAmount && deal !== ""}
+                aria-invalid={dealUnclear && !dealBare}
                 onChange={(event) => setDeal(event.target.value)}
               />
             </Field>
           ) : null}
           {/* The amount read back, as the Move sheet does: a phone's number
               keypad has no L (phone personas, 1 Nov 2026). */}
+          {asksDeal && dealBare ? (
+            <DealUnits bare={dealBare} onPick={setDeal} />
+          ) : null}
           {stage === "won" && worth !== null ? (
             <p className={styles.hint} aria-live="polite">
               {RUPEES.format(worth)}

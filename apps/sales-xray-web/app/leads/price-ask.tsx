@@ -20,12 +20,12 @@ import {
   readBack,
   typedAmount,
   typedWords,
-  unitChoices,
   type HeardPrice,
   type PriceAnswer,
   type PriceDraft,
 } from "./price-talk";
 import type { TradeWords } from "./trade-words";
+import { UnitChoices } from "./unit-choices";
 
 const ANSWERS: { said: PriceAnswer; label: string }[] = [
   { said: "none", label: "No" },
@@ -123,17 +123,10 @@ export function PriceAsk({
           />
           <div className={styles.back} id={`${id}-back`} aria-live="polite">
             {bare ? (
-              unitChoices(bare).map((unit) => (
-                <button
-                  key={unit.label}
-                  type="button"
-                  className={styles.unit}
-                  aria-label={unit.text}
-                  onClick={() => change({ said, text: unit.text })}
-                >
-                  {unit.label}
-                </button>
-              ))
+              <UnitChoices
+                bare={bare}
+                onPick={(picked) => change({ said, text: picked })}
+              />
             ) : amount !== null ? (
               <strong>{readBack(amount)}</strong>
             ) : typedWords(text) ? (

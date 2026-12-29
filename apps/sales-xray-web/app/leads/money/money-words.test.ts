@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { amountOf } from "../pipeline/amount";
+import { typedAmount as priceAmount } from "../price-talk";
 import { moneyGlyphs } from "./money-glyphs";
 import {
   bigRupees,
@@ -39,6 +41,17 @@ describe("amounts", () => {
     expect(["", "0", "abc", "12 may", "-5", "999cr"].map(typedAmount)).toEqual(
       Array(6).fill(null),
     );
+  });
+  it("reads an amount as every other form does", () => {
+    expect(
+      ["50 thousand", "२.५ लाख", "2 50 000", "₹2.50"].map(typedAmount),
+    ).toEqual([50_000, 250_000, 250_000, 2.5]);
+    // A comma in no known place: never ten times what was meant.
+    for (const text of ["1,5 lakh", "2,50 lakh", "1,2 cr", "2,5", "50 60k"]) {
+      expect(typedAmount(text)).toBeNull();
+      expect(amountOf(text)).toBeNull();
+      expect(priceAmount(text)).toBeNull();
+    }
   });
   it("keeps the paise", () => {
     expect([1180.5, 0.05, 5000, 120_000.1].map(rupees)).toEqual([

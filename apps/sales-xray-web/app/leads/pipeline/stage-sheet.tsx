@@ -28,9 +28,9 @@ import {
   type LeadDetail,
   type LeadRow,
 } from "../leads-client";
+import { typedAmount } from "../price-talk";
 import {
   AmountBlock,
-  amountOf,
   EMPTY_MEETING,
   MeetingBlock,
   NcReasonBlock,
@@ -147,7 +147,7 @@ export function missing(move: MoveOption, draft: Draft): string[] {
     if (need === "meeting" && !meetingReady(draft.meeting)) out.push(need);
     if (need === "reason" && !draft.reason) out.push(need);
     if (need === "nc_reason" && !draft.ncReason) out.push(need);
-    if (need === "amount" && amountOf(draft.amount) === null) out.push(need);
+    if (need === "amount" && typedAmount(draft.amount) === null) out.push(need);
   }
   if (draft.reason === "other" && !draft.reasonNote.trim())
     out.push("reason_note");
@@ -168,7 +168,7 @@ export function moveInput(move: MoveOption, draft: Draft): MoveInput {
         : undefined,
     ncReason: asks.has("nc_reason") ? (draft.ncReason ?? undefined) : undefined,
     amount: asks.has("amount")
-      ? (amountOf(draft.amount) ?? undefined)
+      ? (typedAmount(draft.amount) ?? undefined)
       : undefined,
     nextActionAt: at ? at.toISOString() : undefined,
     meeting:

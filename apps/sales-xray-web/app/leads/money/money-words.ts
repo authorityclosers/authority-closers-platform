@@ -1,4 +1,5 @@
 /** How money and days are said on Money to collect, and the UPI link. */
+import { exactAmountOf } from "../pipeline/amount";
 import type { How, Pay, PersonRow } from "./money-client";
 
 const WHOLE = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
@@ -166,17 +167,9 @@ export function upiLink(pay: {
   ].join("&")}`;
 }
 
-/** What is typed for an amount: "1,20,000", "1,180.50", "1.2 lakh", "50k";
- *  null: none. */
+/** What is typed for an amount, as every other form reads it, to the paisa
+ *  (pipeline/amount.ts): "1,20,000", "1,180.50", "1.2 lakh", "50k"; null: none. */
 export function typedAmount(text: string): number | null {
-  const said = text
-    .toLowerCase()
-    .replace(/[₹,\s]|rs\.?|\/-/g, "")
-    .match(/^(\d+(?:\.\d+)?)(k|l|lac|lakh|lakhs|cr|crore|crores)?$/);
-  if (!said) return null;
-  const unit = said[2]?.[0];
-  const times =
-    unit === "k" ? 1000 : unit === "l" ? LAKH : unit === "c" ? CRORE : 1;
-  const amount = exact(Number(said[1]) * times);
-  return amount > 0 && amount <= 1_000_000_000 ? amount : null;
+  const amount = exactAmountOf(text);
+  return amount !== null && amount <= 1_000_000_000 ? amount : null;
 }
