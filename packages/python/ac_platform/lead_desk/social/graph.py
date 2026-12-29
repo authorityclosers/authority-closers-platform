@@ -82,7 +82,8 @@ class SocialError(ValueError):
         self.code = code
         self.subcode = subcode
         self.detail = detail  # Meta's own words, for owners and admins
-        # "timeout" (no answer in time) or "meta_side" (Meta's own problem); None: refused.
+        # "timeout" (no answer in time), "unreached" (the line failed) or "meta_side" (Meta's
+        # own problem); None: refused.
         self.kind = kind
         self.trace = trace  # Meta's fbtrace_id, for asking Meta about one call
 
@@ -500,7 +501,9 @@ class Graph:
         except httpx.TimeoutException:
             raise SocialError(TIMEOUT_WORDS, kind="timeout") from None
         except httpx.HTTPError:
-            raise SocialError("Meta didn't answer. Try again in a minute.") from None
+            raise SocialError(
+                "Meta didn't answer. Try again in a minute.", kind="unreached"
+            ) from None
         try:
             body = response.json()
         except ValueError:
@@ -719,6 +722,7 @@ OTHER_APP_WORDS: Final[str] = (
     " Business Suite."
 )
 GONE_WORDS: Final[str] = "Meta can't find this person any more."
+ALREADY_REPLIED: Final[int] = 10900  # a comment has had the one private reply Meta allows
 PERMISSION_WORDS: Final[str] = "Meta didn't give permission for this. Connect the Page again."
 # Meta's Messenger and Instagram codes (developers.facebook.com/docs/messenger-platform/
 # error-codes), in words a seller or manager can act on: a subcode first, then the code.
@@ -749,12 +753,22 @@ _BY_CODE: Final[dict[int, str]] = {
     551: AWAY_WORDS,
     1545041: AWAY_WORDS,
     2022: PAUSED_WORDS,
-    10900: "This comment already had its private reply. Meta allows one.",
+    ALREADY_REPLIED: "This comment already had its private reply. Meta allows one.",
     4: LIMIT_WORDS,
     17: LIMIT_WORDS,
     32: LIMIT_WORDS,
     613: LIMIT_WORDS,
 }
+
+
+def limiting(error: SocialError) -> bool:
+    """Meta takes no more from this Page for a while."""
+    return str(error) == LIMIT_WORDS
+
+
+def temporary(error: SocialError) -> bool:
+    """The same send can go through later: no answer, Meta's own trouble, or its limit."""
+    return error.kind is not None or limiting(error)
 
 
 def _refusal(code: int | None, subcode: int | None) -> SocialError:

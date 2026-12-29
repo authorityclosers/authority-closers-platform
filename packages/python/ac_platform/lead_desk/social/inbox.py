@@ -27,8 +27,8 @@ from typing import Any, Final
 from uuid import UUID, uuid4
 
 import structlog
-from sqlalchemy import and_, exists, func, or_, select, text, update
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import JSON, and_, cast, delete, exists, func, or_, select, text, update
+from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.lead_desk import hours as work_hours
@@ -54,6 +54,22 @@ IN_FLIGHT: Final[timedelta] = timedelta(minutes=5)
 INTERRUPTED: Final[str] = "interrupted"
 NOT_CONFIRMED: Final[str] = (
     "Not confirmed: the app restarted while this was being sent. It may have reached them."
+)
+# A comment's private reply that Meta couldn't take just now goes again after these waits.
+AGAIN_AFTER: Final[tuple[timedelta, ...]] = (
+    timedelta(minutes=1),
+    timedelta(minutes=5),
+    timedelta(minutes=15),
+    timedelta(hours=1),
+    timedelta(hours=3),
+    timedelta(hours=6),
+)
+# Meta takes 750 private replies to comments an hour from one Page: this stays under it. The
+# rest of a busy post's comments wait for the next hour, oldest first.
+COMMENTS_AN_HOUR: Final[int] = 700
+COMMENTS_A_PASS: Final[int] = 10  # of one Page, so no Page keeps the others waiting
+UNCONFIRMED: Final[str] = (
+    "Not confirmed: Meta didn't answer when this was sent. It may have reached them."
 )
 Save = Callable[[], Awaitable[None]]
 GONE_WORDS: Final[str] = "Not sent: this conversation isn't here any more."
@@ -251,11 +267,21 @@ class Received:
 SKIP_KEY = "last_comment_skip"
 
 
-def note_skip(row: LeadSocialAccount, channel: str, reason: str, now: datetime) -> None:
-    """The Page's last comment not taken, and why, for Settings → Connected apps."""
-    config = dict(row.config or {})
-    config[SKIP_KEY] = {"at": now.isoformat(), "channel": channel, "why": reason}
-    row.config = config
+async def note_skip(
+    db: AsyncSession, row: LeadSocialAccount, channel: str, reason: str, now: datetime
+) -> None:
+    """The Page's last comment not taken, and why, for Settings → Connected apps. Only this
+    note is written, on the settings as they are in the database: the rules a manager saves in
+    the same moment stay."""
+    note = {SKIP_KEY: {"at": now.isoformat(), "channel": channel, "why": reason}}
+    await db.execute(
+        update(LeadSocialAccount)
+        .where(LeadSocialAccount.id == row.id)
+        .values(
+            config=cast(cast(LeadSocialAccount.config, JSONB).op("||")(cast(note, JSONB)), JSON)
+        )
+        .execution_options(synchronize_session=False)
+    )
 
 
 def chat_key(channel: str, account_id: str, user_id: str) -> tuple[str, str, str]:
@@ -447,7 +473,7 @@ async def receive(
         )
         if index is None:
             # Only comments a rule asks for are kept.
-            note_skip(row, comment.channel, "no_rule", now)
+            await note_skip(db, row, comment.channel, "no_rule", now)
             out.skipped.append("no_rule")
             continue
         lead, created = await lead_for(
@@ -485,7 +511,7 @@ async def receive(
     for skip in delivery.skipped:
         row = await find(skip.channel, skip.account_id)
         if row is not None:
-            note_skip(row, skip.channel, skip.reason, now)
+            await note_skip(db, row, skip.channel, skip.reason, now)
         out.skipped.append(skip.reason)
     if delivery.unsent:
         result = await db.execute(
@@ -1027,28 +1053,154 @@ async def inbox(desk: LeadDesk, *, days: int = 30) -> list[InboxThread]:
 # ----- automations (the runner) -----------------------------------------------------------
 
 
-async def comment_replies(
-    db: AsyncSession, cfg: graph.SocialConfig, api: graph.Graph, *, now: datetime
-) -> int:
-    """One private reply (and the rule's public answer) to each comment a rule matched."""
-    from ac_platform.lead_desk.ai_replies import gate
+@dataclass(frozen=True, slots=True)
+class _Tried:
+    """What a waiting comment's earlier tries came to, kept in its ``error_code``."""
 
-    sent = 0
-    pending = (
+    times: int = 0
+    limited: bool = False  # Meta took no more from the Page then
+    unsure: bool = False  # one try got no answer: it may have reached them
+
+    @classmethod
+    def read(cls, code: str | None) -> _Tried:
+        word, _, rest = (code or "").partition(":")
+        times, *marks = rest.split(":")
+        if word != "again" or not times.isdigit():
+            return cls()
+        return cls(int(times), "limited" in marks, "unsure" in marks)
+
+    def __str__(self) -> str:
+        marks = [name for name in ("limited", "unsure") if getattr(self, name)]
+        return ":".join(["again", str(self.times), *marks])
+
+
+async def _cut_off(db: AsyncSession, now: datetime) -> None:
+    """Comment replies a restart cut off go again. Meta allows one private reply to a comment,
+    so one that did leave is refused then, and is known to have reached them."""
+    gone = await db.scalars(
+        delete(LeadSocialMessage)
+        .where(
+            LeadSocialMessage.auto == "comment_reply",
+            LeadSocialMessage.status == "queued",
+            LeadSocialMessage.created_at < now - IN_FLIGHT,
+        )
+        .returning(LeadSocialMessage.comment_id)
+    )
+    if found := [comment_id for comment_id in gone.all() if comment_id is not None]:
+        await db.execute(
+            update(LeadSocialMessage)
+            .where(
+                LeadSocialMessage.comment_id.in_(found),
+                LeadSocialMessage.kind == "comment",
+                LeadSocialMessage.reply_state == "pending",
+            )
+            .values(error_code=str(_Tried(1, unsure=True)), status_at=now)
+        )
+
+
+async def _comments_due(db: AsyncSession, now: datetime) -> list[tuple[UUID, UUID]]:
+    """The comments to answer in this pass: a few of each Page, oldest first, within what Meta
+    takes from a Page in an hour, and none of a Page that Meta is limiting. Page and comment."""
+    waiting = (LeadSocialMessage.reply_state == "pending", LeadSocialMessage.kind == "comment")
+    under_way = LeadSocialMessage.__table__.alias("under_way")
+    due = (
+        *waiting,
+        or_(LeadSocialMessage.status_at.is_(None), LeadSocialMessage.status_at <= now),
+        ~exists().where(
+            under_way.c.auto == "comment_reply",
+            under_way.c.comment_id == LeadSocialMessage.comment_id,
+        ),
+    )
+    pages = (
         await db.scalars(
-            select(LeadSocialMessage)
-            .where(LeadSocialMessage.reply_state == "pending", LeadSocialMessage.kind == "comment")
-            .order_by(LeadSocialMessage.created_at)
-            .limit(50)
-            .with_for_update(skip_locked=True)
+            select(LeadSocialMessage.account_id)
+            .where(*due)
+            .group_by(LeadSocialMessage.account_id)
+            .order_by(func.min(LeadSocialMessage.created_at))
         )
     ).all()
-    for comment in pending:
-        row = await db.get(LeadSocialAccount, comment.account_id)
-        rules = account_config(row)["comments"] if row is not None else []
-        rule = (
-            rules[comment.rule] if comment.rule is not None and comment.rule < len(rules) else None
+    out: list[tuple[UUID, UUID]] = []
+    for page in pages:
+        limited = await db.scalar(
+            select(
+                exists().where(
+                    *waiting,
+                    LeadSocialMessage.account_id == page,
+                    LeadSocialMessage.status_at > now,
+                    LeadSocialMessage.error_code.like("again:%:limited%"),
+                )
+            )
         )
+        if limited:
+            continue
+        lately = int(
+            await db.scalar(
+                select(func.count()).where(
+                    LeadSocialMessage.account_id == page,
+                    LeadSocialMessage.auto == "comment_reply",
+                    LeadSocialMessage.created_at > now - timedelta(hours=1),
+                )
+            )
+            or 0
+        )
+        found = await db.scalars(
+            select(LeadSocialMessage.id)
+            .where(*due, LeadSocialMessage.account_id == page)
+            .order_by(LeadSocialMessage.created_at)
+            .limit(max(0, min(COMMENTS_A_PASS, COMMENTS_AN_HOUR - lately)))
+        )
+        out.extend((page, comment_id) for comment_id in found.all())
+    return out
+
+
+def _rule_for(comment: LeadSocialMessage, rules: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The rule that took this comment, or, when the rules changed while it waited, the one
+    that takes it now."""
+
+    def takes(rule: Mapping[str, Any]) -> bool:
+        return rule.get("on") is not False and graph.matches(
+            list(rule.get("keywords") or []), comment.body
+        )
+
+    if comment.rule is not None and comment.rule < len(rules) and takes(rules[comment.rule]):
+        return rules[comment.rule]
+    return next((rule for rule in rules if takes(rule)), None)
+
+
+async def comment_replies(
+    db: AsyncSession,
+    cfg: graph.SocialConfig,
+    api: graph.Graph,
+    *,
+    now: datetime,
+    save: Save | None = None,
+) -> int:
+    """One private reply (and the rule's public answer) to each comment a rule matched. ``save``
+    (the loop's commit) puts each one on record before it leaves and what came of it after. One
+    that Meta couldn't take just now goes again later; its Page waits for the next pass."""
+    from ac_platform.lead_desk.ai_replies import gate
+
+    async def keep() -> None:
+        await (save() if save is not None else db.flush())
+
+    sent = 0
+    resting: set[UUID] = set()  # Pages Meta couldn't take one from in this pass
+    await _cut_off(db, now)
+    for page_id, waiting_id in await _comments_due(db, now):
+        if page_id in resting:
+            continue
+        # As both are now: each save above lets go of them, and people work meanwhile.
+        comment = await db.scalar(
+            select(LeadSocialMessage)
+            .where(LeadSocialMessage.id == waiting_id, LeadSocialMessage.reply_state == "pending")
+            .with_for_update(skip_locked=True)
+            .execution_options(populate_existing=True)
+        )
+        if comment is None:
+            continue
+        row = await db.get(LeadSocialAccount, page_id, populate_existing=True)
+        rules = account_config(row)["comments"] if row is not None else []
+        rule = _rule_for(comment, rules)
         written = comment.meta_time or comment.created_at
         why = (
             "page_off"
@@ -1067,9 +1219,11 @@ async def comment_replies(
             reason = why or "bad_id"
             comment.reply_state, comment.error_code = "skipped", reason
             if row is not None:
-                note_skip(row, comment.channel, reason, now)
+                await note_skip(db, row, comment.channel, reason, now)
             events_log.info("lead_desk_comment_skipped", channel=comment.channel, why=reason)
+            await keep()
             continue
+        tried = _Tried.read(comment.error_code)
         words = graph.fill(str(rule["reply"]), comment.user_name)
         reply = LeadSocialMessage(
             id=uuid4(),
@@ -1088,8 +1242,9 @@ async def comment_replies(
             created_at=now,
         )
         db.add(reply)
-        token = page_token(cfg, row)
+        await keep()
         try:
+            token = page_token(cfg, row)
             mid, recipient = await api.private_reply(
                 row.page_id,
                 token,
@@ -1102,15 +1257,35 @@ async def comment_replies(
             reply.user_id = recipient or comment.user_id
             reply.status = "sent"
             reply.status_at = now
-            comment.reply_state = "replied"
+            comment.reply_state, comment.error_code = "replied", None
             sent += 1
         except graph.SocialError as error:
-            reply.status = "failed"
-            reply.error_code = error_code(error)
-            reply.error_title = error_text(error)
-            comment.reply_state = "failed"
-            comment.error_title = error_text(error)
             refused(error, channel=comment.channel, what="private_reply")
+            unsure = tried.unsure or error.kind is not None
+            if graph.temporary(error) and tried.times < len(AGAIN_AFTER):
+                # Not on record as sent or failed: it goes again, and is the comment's one reply.
+                await db.delete(reply)
+                again = _Tried(tried.times + 1, graph.limiting(error), unsure)
+                comment.error_code = str(again)
+                comment.status_at = now + AGAIN_AFTER[tried.times]
+                resting.add(row.id)
+                await keep()
+                continue
+            if tried.unsure and error.code == graph.ALREADY_REPLIED:
+                # The try that got no answer did reach them.
+                reply.status, reply.status_at = "sent", now
+                comment.reply_state, comment.error_code = "replied", None
+            else:
+                reply.status = "failed"
+                reply.error_code = error_code(error)
+                reply.error_title = UNCONFIRMED if unsure else error_text(error)
+                comment.reply_state, comment.error_code = "failed", None
+                comment.error_title = reply.error_title
+        if comment.lead_id is not None:
+            lead = await db.get(Lead, comment.lead_id)
+            if lead is not None:
+                _record(_system(row, db, now), lead, reply, command_id=None)
+        await keep()
         public = rule.get("public_reply")
         if public and reply.status == "sent":
             try:
@@ -1122,11 +1297,7 @@ async def comment_replies(
                 )
             except graph.SocialError as error:
                 comment.error_title = f"Public answer: {error}"[:200]
-        if comment.lead_id is not None:
-            lead = await db.get(Lead, comment.lead_id)
-            if lead is not None:
-                _record(_system(row, db, now), lead, reply, command_id=None)
-        await db.flush()
+                await keep()
     return sent
 
 

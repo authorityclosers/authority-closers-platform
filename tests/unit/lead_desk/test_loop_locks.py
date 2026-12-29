@@ -18,6 +18,7 @@ def test_every_lead_desk_loop_has_its_own_lock() -> None:
         "meta conversions sender": meta_capi._LOCK,
         "whatsapp and sla runner": runner._LOCK,
         "messenger and instagram runner": social_runner._LOCK,
+        "messenger and instagram sends": social_runner._SENDS_LOCK,
         "meta ad spend reader": meta_spend._LOCK,
         "google ads spend reader": google_spend._LOCK,
         "ai replies runner": ai_runner._LOCK,
