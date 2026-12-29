@@ -255,6 +255,22 @@ it("has one thing to press on every step", () => {
   ).toMatchObject({ head: "The first sale", press: "Call Ravi" });
 });
 
+it("asks for the number of a lead that has none, and calls nobody", () => {
+  const nameless = lead("Asha Rao", { phone_last4: null, phone: null });
+  const now = { leads: 1, called: false, warm: 0, sold: 0 };
+  const one = data({ near: [nameless], waiting: 1, company: company(now) });
+  expect(pathWords(one)).toMatchObject({
+    head: "The first call",
+    press: "Add phone number",
+    lead: null,
+    ask: { name: "Asha Rao" },
+  });
+  expect(freshWords(one, 1)).toEqual({
+    head: "Your first lead",
+    more: "Needs a phone number",
+  });
+});
+
 it("brings back who waits when a company has gone quiet", () => {
   const quiet = week([0, 0, 0, 0, 0, 0, 0]);
   const at = (now: Partial<HomeNow>) =>
