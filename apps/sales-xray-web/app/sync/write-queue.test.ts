@@ -883,4 +883,41 @@ describe("a change the server keeps failing on", () => {
     expect(writesNow().nextAt).toBe(first?.nextAt);
     vi.useRealTimers();
   });
+
+  it("goes when due though the queue's first isn't due yet", async () => {
+    vi.useFakeTimers();
+    const fetchMock = await offlineThenFailing(LEAD, () => status(500));
+    for (let round = 0; round <= ASIDE_AFTER; round++)
+      await replayWrites({ force: true });
+    // Only the one set aside is left; another change then waits for its turn.
+    const aside = unsentWrites().find((item) => item.id === "a-1")!;
+    vi.setSystemTime(aside.nextAt - 1_000);
+    fetchMock.mockImplementation(async () => {
+      throw new TypeError("offline");
+    });
+    await sendWrite(note(OTHER), post("b-2"));
+    const queued = unsentWrites().find((item) => item.id === "b-2")!;
+    expect(queued.nextAt).toBeGreaterThan(aside.nextAt);
+    vi.setSystemTime(aside.nextAt);
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(async () => ok());
+    await replayWrites();
+    expect(ids(fetchMock)).toEqual(["a-1"]);
+    expect(unsentWrites().map((item) => item.id)).toEqual(["b-2"]);
+    expect(writesNow().nextAt).toBe(queued.nextAt);
+    vi.useRealTimers();
+  });
+
+  it("asks to look at the lead first when it is refused in the end", async () => {
+    const fetchMock = await offlineThenFailing(LEAD, () => status(500));
+    for (let round = 0; round <= ASIDE_AFTER; round++)
+      await replayWrites({ force: true });
+    expect(writesNow().stuck).toHaveLength(1);
+    fetchMock.mockImplementation(async () => status(409));
+    await replayWrites({ force: true });
+    expect(writesNow().stuck).toEqual([]);
+    expect(writesNow().check).toMatchObject([
+      { id: "a-1", status: 409, stuck: false },
+    ]);
+  });
 });

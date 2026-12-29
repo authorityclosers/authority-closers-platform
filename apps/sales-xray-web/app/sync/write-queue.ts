@@ -763,7 +763,11 @@ export function replayWrites({ force = false } = {}): Promise<void> {
       const { queue, aside } = inOrder(who);
       /** Lines whose earlier change didn't go: the rest of each waits. */
       const held = new Set<string>();
+      const behind = new Set(aside.map((item) => item.id));
+      /** The queue's first isn't due yet: the queue waits, those aside go. */
+      let queueWaits = false;
       for (const { id } of [...queue, ...aside]) {
+        if (queueWaits && !behind.has(id)) continue;
         // The person moved on meanwhile: the rest waits for their return.
         if (switching || identity !== who) break;
         // As it is now: an earlier one's answer may have moved its version.
@@ -771,12 +775,12 @@ export function replayWrites({ force = false } = {}): Promise<void> {
         if (!item || item.state !== "waiting" || held.has(lineOf(item)))
           continue;
         if (Date.now() - item.at > WRITE_MAX_AGE_MS) {
-          update(item.id, (old) => ({ ...old, state: "check" }));
+          update(item.id, (old) => ({ ...old, state: "check", stuck: false }));
           continue;
         }
         if (!force && item.nextAt > Date.now()) {
-          if (!isAside(item)) break;
-          held.add(lineOf(item));
+          if (behind.has(id)) held.add(lineOf(item));
+          else queueWaits = true;
           continue;
         }
         const body = parseBody(item.body);
@@ -821,6 +825,8 @@ export function replayWrites({ force = false } = {}): Promise<void> {
         update(item.id, (old) => ({
           ...old,
           state: "check",
+          // Refused now, not stuck: its card asks to look at the lead first.
+          stuck: false,
           status: response.status,
         }));
       }

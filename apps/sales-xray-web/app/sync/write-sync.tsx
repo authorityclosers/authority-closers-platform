@@ -139,15 +139,16 @@ export function WriteSync() {
     if (elsewhere) lookAgain.current?.();
   }, [elsewhere, nextAt]);
 
-  // And when the next retry is due.
+  // And when the next retry is due; set anew after each round, whose next one
+  // may be due at the very same time.
   useEffect(() => {
-    if (!nextAt) return;
+    if (!nextAt || sending) return;
     const timer = window.setTimeout(
       () => void replayWrites(),
       Math.max(1_000, nextAt - Date.now()),
     );
     return () => window.clearTimeout(timer);
-  }, [nextAt]);
+  }, [nextAt, sending]);
 
   const shown = useRef(0);
   useEffect(() => {

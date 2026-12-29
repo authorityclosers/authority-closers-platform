@@ -420,3 +420,31 @@ it("shows a change the server keeps failing on, to send again or to drop", async
   await act(async () => await cards().at(-1)!.onDismiss());
   expect(unsentWrites()).toEqual([]);
 });
+
+it("sets the next round after each one, though its time stays the same", async () => {
+  setWriteIdentity("p-asha:t-homes");
+  await act(async () => root.render(<WriteSync />));
+  await settle();
+  vi.useFakeTimers();
+  const other = "22222222-2222-4222-8222-222222222222";
+  const fetchMock = vi.fn().mockImplementation(async () => answer(500));
+  vi.stubGlobal("fetch", fetchMock);
+  await act(async () => {
+    await sendWrite(DISPOSE, body("c-1"));
+    for (let round = 0; round < ASIDE_AFTER; round++)
+      await replayWrites({ force: true });
+  });
+  // Another change comes due (5 s after its first try) at the same moment as
+  // the one set aside. It goes first and fails; the one aside is still due.
+  const due = unsentWrites()[0].nextAt;
+  await act(async () => {
+    vi.setSystemTime(due - 5_000);
+    await sendWrite(`/v1/lead-desk/leads/${other}/notes`, body("c-2"));
+  });
+  expect(unsentWrites().map((item) => item.nextAt)).toEqual([due, due]);
+  fetchMock.mockClear();
+  await act(async () => await vi.advanceTimersByTimeAsync(12 * 60_000));
+  const urls = fetchMock.mock.calls.map(([url]) => url);
+  expect(urls).toContain(DISPOSE);
+  vi.useRealTimers();
+});
