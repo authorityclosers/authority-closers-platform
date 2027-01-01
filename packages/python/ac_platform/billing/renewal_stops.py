@@ -23,9 +23,10 @@ from zoneinfo import ZoneInfo
 
 import structlog
 from fastapi import FastAPI
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased
+from sqlalchemy.sql.selectable import Subquery
 
 from ac_platform.billing import renewal_stop_email
 from ac_platform.billing.checkout import CheckoutService, recurring_provider
@@ -53,12 +54,15 @@ class OwedStop:
     since: datetime
 
 
-async def owed_stops(database: AsyncSession) -> list[OwedStop]:
-    """Every stop owed and not confirmed since, the longest owed first."""
+def pending_stops() -> Subquery:
+    """One row per unresolved stop, shared by the retry loop and the staff page."""
 
     closed = aliased(BillingSubscriptionEvent)
-    rows = await database.execute(
-        select(BillingSubscriptionEvent.subscription_id, BillingSubscriptionEvent.created_at)
+    return (
+        select(
+            BillingSubscriptionEvent.subscription_id,
+            func.min(BillingSubscriptionEvent.created_at).label("since"),
+        )
         .where(
             BillingSubscriptionEvent.detail == OWED,
             ~select(closed.id)
@@ -69,12 +73,21 @@ async def owed_stops(database: AsyncSession) -> list[OwedStop]:
             )
             .exists(),
         )
-        .order_by(BillingSubscriptionEvent.created_at, BillingSubscriptionEvent.id)
+        .group_by(BillingSubscriptionEvent.subscription_id)
+        .subquery()
     )
-    since: dict[UUID, datetime] = {}
-    for subscription_id, created_at in rows:
-        since.setdefault(subscription_id, created_at)
-    return [OwedStop(subscription_id, moment) for subscription_id, moment in since.items()]
+
+
+async def owed_stops(database: AsyncSession) -> list[OwedStop]:
+    """Every stop owed and not confirmed since, the longest owed first."""
+
+    pending = pending_stops()
+    rows = await database.execute(
+        select(pending.c.subscription_id, pending.c.since).order_by(
+            pending.c.since, pending.c.subscription_id
+        )
+    )
+    return [OwedStop(subscription_id, moment) for subscription_id, moment in rows]
 
 
 async def _write(
@@ -271,4 +284,13 @@ def attach(
     application.router.lifespan_context = lifespan
 
 
-__all__ = ["CONFIRMED", "OWED", "OwedStop", "attach", "owe_stop", "owed_stops", "stops_pass"]
+__all__ = [
+    "CONFIRMED",
+    "OWED",
+    "OwedStop",
+    "attach",
+    "owe_stop",
+    "owed_stops",
+    "pending_stops",
+    "stops_pass",
+]

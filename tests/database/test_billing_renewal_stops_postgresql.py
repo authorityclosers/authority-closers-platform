@@ -215,3 +215,24 @@ def test_a_stop_never_crosses_payment_modes(postgres_harness, world, monkeypatch
         assert (await ask_again(lab))["confirmed"] == 1
 
     scenario(postgres_harness, world, exercise)
+
+
+def test_admin_can_find_an_older_stop_beyond_the_newest_page(postgres_harness, world, monkeypatch):
+    from ac_platform.staff_billing import read
+
+    async def exercise(lab: Lab) -> None:
+        older = await refunded_without_a_confirmed_stop(lab, monkeypatch)
+        newer = await lab.subscribe_and_pay(await lab.learner())
+        monkeypatch.setattr(read, "PAGE_LIMIT", 1)
+
+        async def first_id() -> UUID:
+            async with lab.sessions() as database:
+                overview = await read.billing_overview(database, now=lab.now)
+                (row,) = overview.subscriptions
+                return row.subscription_id
+
+        assert await first_id() == older.subscription_id
+        assert (await ask_again(lab))["confirmed"] == 1
+        assert await first_id() == newer.subscription_id
+
+    scenario(postgres_harness, world, exercise)

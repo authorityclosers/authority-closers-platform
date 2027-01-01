@@ -29,6 +29,7 @@ from ac_platform.billing.order_models import (
     BillingSubscriptionEvent,
 )
 from ac_platform.billing.projection import REFUND_WINDOW
+from ac_platform.billing.renewal_stops import pending_stops
 from ac_platform.identity.models import Person
 from ac_platform.tenancy.models import Tenant
 
@@ -172,7 +173,7 @@ async def _customers(database: AsyncSession, account_ids: Iterable[UUID]) -> dic
 
 
 async def billing_overview(database: AsyncSession, *, now: datetime) -> BillingOverview:
-    """The newest ``PAGE_LIMIT`` rows of each kind, newest first."""
+    """Up to ``PAGE_LIMIT`` of each kind, unresolved stops first, then newest first."""
 
     orders = list(
         await database.scalars(
@@ -219,10 +220,18 @@ async def billing_overview(database: AsyncSession, *, now: datetime) -> BillingO
             .limit(REFUND_SCAN_LIMIT)
         )
     )
+    # The daily alert sends no customer details. Even a years-old subscription
+    # must be findable here until its stop is confirmed.
+    pending = pending_stops()
     subscriptions = list(
         await database.scalars(
             select(BillingSubscription)
-            .order_by(BillingSubscription.created_at.desc(), BillingSubscription.id.desc())
+            .outerjoin(pending, pending.c.subscription_id == BillingSubscription.id)
+            .order_by(
+                pending.c.since.asc().nulls_last(),
+                BillingSubscription.created_at.desc(),
+                BillingSubscription.id.desc(),
+            )
             .limit(PAGE_LIMIT)
         )
     )

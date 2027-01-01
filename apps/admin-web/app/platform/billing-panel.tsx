@@ -255,8 +255,9 @@ export function BillingPanel({
       {data && (
         <>
           <p className={styles.note}>
-            Newest {data.page_limit} of each, as of{" "}
-            {dateTime.format(new Date(data.generated_at))}.
+            Up to {data.page_limit} of each, as of{" "}
+            {dateTime.format(new Date(data.generated_at))}. Unconfirmed stops
+            come first, then the newest subscriptions.
           </p>
           <Table
             id="billing-orders"
