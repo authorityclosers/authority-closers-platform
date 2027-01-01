@@ -74,6 +74,7 @@ function LoginDialog({
   tenant: string;
   close: () => void;
 }) {
+  const self = useWorkspaceAccess()?.context?.personId;
   const [rows, setRows] = useState<OrgMember[] | null>(null);
   const [logins, setLogins] = useState<Login[]>([]);
   const [issued, setIssued] = useState<Issued | null>(null);
@@ -103,7 +104,9 @@ function LoginDialog({
         setRows(
           people.filter(
             (person) =>
-              person.status === "active" && mayManage(role, person.role),
+              person.status === "active" &&
+              (mayManage(role, person.role) ||
+                (role === "owner" && person.personId === self)),
           ),
         );
       })
@@ -114,7 +117,7 @@ function LoginDialog({
           );
       });
     return () => request.abort();
-  }, [role, attempt]);
+  }, [role, attempt, self]);
   useEffect(() => {
     function leave() {
       pending.current?.abort();

@@ -107,6 +107,7 @@ export function AccessMessage({
 }
 
 type Entry = {
+  issued?: boolean;
   expanded?: boolean;
   needsLogin?: boolean;
   login: string;
@@ -133,6 +134,7 @@ export async function companyEntry(
       : ((await readPendingInvites(signal)) ?? []);
   return {
     login: data.login,
+    issued: data.issued,
     invites,
     needsLogin: data.needs_company_login === true,
     expanded: data.expanded_areas === true,
@@ -201,7 +203,12 @@ export function CompanyChoices({
       setJoining(false);
     }
   }
-  const stale = !!asked && !invites.length;
+  const stale =
+    (!!asked ||
+      (typeof window !== "undefined" &&
+        window.location.pathname.replace(/\/$/, "") ===
+          "/organisation/invites")) &&
+    !invites.length;
   if (!ended && !invites.length && !workspaces.length)
     return (
       <ConnectCompany

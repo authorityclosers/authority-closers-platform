@@ -44,7 +44,9 @@ function CompanySettings() {
     ...(can(access?.context?.role, "members.manage")
       ? [["Your team", "/settings/team"]]
       : []),
-    ["Invitations and companies", "/organisation/invites"],
+    ...(access?.issuedCompanyLogin
+      ? []
+      : [["Invitations and companies", "/organisation/invites"]]),
     ["Privacy policy", "/privacy"],
     ["Terms", "/terms"],
     ["Help and contact", "/contact"],

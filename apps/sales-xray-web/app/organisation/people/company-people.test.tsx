@@ -297,3 +297,36 @@ it("keeps the same request key for a new seller until the reply arrives", async 
   expect(posts[1][2]).toBe(posts[0][2]);
   expect(posts[2][2]).not.toBe(posts[0][2]);
 });
+
+it("gives company credentials a website handoff before any management request", async () => {
+  await show({ ...access, issuedCompanyLogin: true });
+  expect(host.textContent).toContain("Use the website with your own sign-in");
+  expect(host.textContent).not.toContain("Invite a teammate");
+  expect(readOrganisation).not.toHaveBeenCalled();
+  expect(organisationRequest).not.toHaveBeenCalled();
+});
+it("allows an owner to create their own login without offering self removal", async () => {
+  vi.mocked(readOrganisation).mockResolvedValue({
+    tenantId: "org",
+    name: "Team",
+    role: "owner",
+    verifiedDomains: [],
+    autoJoin: false,
+    memberCount: states.length,
+  });
+  await show({
+    ...access,
+    context: { ...access.context!, personId: "member-1", role: "owner" },
+  });
+  await tap("Seller 1");
+  expect(document.body.textContent).not.toContain("Remove from team");
+  await tap("Give company login");
+  expect(organisationRequest).toHaveBeenCalledWith(
+    "/company-logins",
+    expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ action: "create", person_id: "member-1" }),
+    }),
+    expect.any(String),
+  );
+});

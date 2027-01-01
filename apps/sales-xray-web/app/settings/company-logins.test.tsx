@@ -23,7 +23,7 @@ vi.mock("../workspace-access", () => ({
   useWorkspaceAccess: () => ({
     status: "ready",
     confirmed: api.confirmed,
-    context: { sessionId: "session", tenantId: "selected" },
+    context: { personId: "two", sessionId: "session", tenantId: "selected" },
     workspaces: [
       { tenant_id: "selected", role: api.role, kind: "organisation" },
     ],
@@ -124,4 +124,13 @@ it("only appears after confirming the administrator’s company", async () => {
   await act(async () => root.render(<CompanyLogins />));
   expect(host.textContent).toBe("");
   expect(api.request).not.toHaveBeenCalled();
+});
+
+it("lets an owner choose their own login from the web directory", async () => {
+  api.role = "owner";
+  api.request.mockResolvedValueOnce({ logins: [] });
+  await mount();
+  await tap("Manage company logins");
+  expect(host.textContent).toContain("Owner");
+  expect(host.textContent).toContain("Give company login");
 });

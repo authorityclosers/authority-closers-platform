@@ -16,6 +16,7 @@ export type WorkspaceAccessStatus =
 
 export type WorkspaceAccessValue = Readonly<{
   status: WorkspaceAccessStatus;
+  issuedCompanyLogin?: boolean;
   /** True only after the server has confirmed an authenticated AC session. */
   authenticated: boolean | null;
   /** Strictly parsed Sales Xray directory; never the operations workspace list. */

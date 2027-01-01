@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AppSession } from "./app-session";
 import { companyRoute } from "./company-access";
-import { invitationStore } from "./company-store";
+import { InvitationLanding, invitationStore } from "./company-store";
 import { APP_STORE_URL } from "./apps/iphone";
 import { PLAY_STORE_URL } from "./apps/release";
 import { LAST_ACCESS_KEY, startAgainForTests } from "./last-access";
@@ -551,4 +551,42 @@ it("supports expanded company navigation only when enabled by the server", async
   await mount();
   expect(host.querySelector("[data-content]")?.textContent).toBe("team");
   expect(companyRoute("/plans", true)).toBe(false);
+});
+
+it.each([
+  "Android SalesXrayApp/1",
+  "iPhone SalesXrayApp/1",
+  "Android SalesXrayApp/2 SalesXrayCompany/1",
+])("lists an invitation from the phone link on %s", async (ua) => {
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue(ua);
+  choices = [];
+  selected = null;
+  invited = true;
+  path = "/organisation/invites";
+  history.replaceState(null, "", path);
+  await mount();
+  expect(calls).toContain("/v1/organisation/invites");
+  expect(host.textContent).toContain("Join First");
+  expect(calls).not.toContain("/v1/context");
+});
+it("keeps the invitation address when continuing in the phone browser", async () => {
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue("iPhone");
+  history.replaceState(null, "", "/organisation/invites?invite_id=" + person);
+  await act(async () =>
+    root.render(
+      <InvitationLanding>
+        <span>Sign in here</span>
+      </InvitationLanding>,
+    ),
+  );
+  expect(host.querySelector("a")?.href).toBe(APP_STORE_URL);
+  await act(async () =>
+    host
+      .querySelector<HTMLButtonElement>(
+        'button[data-sx-feature="company_invitation_browser"]',
+      )!
+      .click(),
+  );
+  expect(host.textContent).toBe("Sign in here");
+  expect(location.search).toBe("?invite_id=" + person);
 });

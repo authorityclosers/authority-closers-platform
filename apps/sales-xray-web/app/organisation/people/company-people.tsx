@@ -69,6 +69,13 @@ export function CompanyPeople() {
     !can(ctx.role, "members.manage")
   )
     return <p>Only administrators can manage people.</p>;
+  if (access.issuedCompanyLogin)
+    return (
+      <p>
+        Use the website with your own sign-in to invite people, manage company
+        logins or remove members.
+      </p>
+    );
   return (
     <DirectoryView
       key={[ctx.tenantId, ctx.personId, ctx.sessionId, ctx.role].join(":")}
@@ -216,8 +223,9 @@ function DirectoryView({
     if (
       member &&
       (!member.personId ||
-        !mayManage(data?.role, member.role) ||
-        member.personId === personId)
+        !(member.personId === personId
+          ? data?.role === "owner" && member.role === "owner"
+          : mayManage(data?.role, member.role)))
     )
       return;
     void run(async (signal) => {
@@ -308,6 +316,11 @@ function DirectoryView({
   const stale = offline || failed;
   const editable =
     member && member.personId !== personId && mayManage(data.role, member.role);
+  const canIssue =
+    editable ||
+    (member?.personId === personId &&
+      member.role === "owner" &&
+      data.role === "owner");
   const login = member?.personId ? logins.get(member.personId) : null;
   const title =
     action?.step === "invite"
@@ -498,7 +511,7 @@ function DirectoryView({
                       : "Active"}
                 </p>
               )}
-              {editable &&
+              {canIssue &&
                 member.personId &&
                 data.logins &&
                 (login ? (
