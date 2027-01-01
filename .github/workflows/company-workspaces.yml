@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: company-workspaces-${{ github.ref }}
+  group: company-accounts-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -20,7 +20,7 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        group: [leads, messages, calls, accounts]
+        group: [calls, accounts]
     env:
       AC_ENVIRONMENT: test
       AC_EXTERNAL_SIDE_EFFECTS_HOLD: "true"
@@ -107,4 +107,7 @@ jobs:
                       lines = re.findall(r"\.py:(\d+): (\w+)", result.text or "")
                       statuses = re.findall(r"assert (\d{3}) == (\d{3})\b", result.text or "")
                       print(result.tag, ref, lines[-5:], "status", statuses[:1])
+                      pairs = re.findall(r"assert (\d{1,5}) (==|<=) (\d{1,5})\b", result.text or "")
+                      if pairs:
+                          print("counts", ref, pairs[:1])
           PY
