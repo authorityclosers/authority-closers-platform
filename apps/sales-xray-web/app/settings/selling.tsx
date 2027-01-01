@@ -29,6 +29,7 @@ import { openSetupStep } from "../capture-setup/permissions-gate";
 import { AlertsCard } from "../leads/alerts-card";
 import { readMe, type Desk } from "../leads/leads-client";
 import { inPhoneApp } from "../leads/native-phone";
+import { useCompanyApp } from "../company-app";
 import { PhoneLogCard } from "../leads/phone-log-card";
 import { TakingSwitch } from "../leads/taking-switch";
 import { MyLeave } from "../leads/leave-control";
@@ -103,6 +104,7 @@ type Read<T> =
     };
 
 export function SellingSettings() {
+  const company = useCompanyApp();
   // Phone setup opens over the page, inside the phone app only.
   const phoneApp = useSyncExternalStore(never, inPhoneApp, () => false);
   const [me, setMe] = useState<Read<Desk["me"]>>({ status: "loading" });
@@ -223,7 +225,7 @@ export function SellingSettings() {
         <PhoneSlot>
           <PhoneLogCard />
         </PhoneSlot>
-        {phoneApp ? (
+        {phoneApp && !company ? (
           <PhoneAction
             feature="settings_selling_phone_setup"
             icon={PhoneCall}

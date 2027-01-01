@@ -1,5 +1,7 @@
 "use client";
 
+import { useCompanyApp } from "../company-app";
+import { CompanyPeople } from "./people/company-people";
 import { everyWhileSeen } from "../ui/while-seen";
 import { controlChoiceValue } from "../ui/kit";
 import { LeaveForm, leaveLine } from "../leads/leave-control";
@@ -274,7 +276,20 @@ function useOptionalRouter() {
 }
 
 /** Company, members and the organisation's calls in the last 30 days. */
-export function OrganisationView({
+export function OrganisationView(
+  props: React.ComponentProps<typeof OrganisationDetails>,
+) {
+  if (
+    useCompanyApp() &&
+    props.embedded &&
+    props.sections?.length === 1 &&
+    props.sections[0] === "members"
+  )
+    return <CompanyPeople />;
+  return <OrganisationDetails {...props} />;
+}
+
+function OrganisationDetails({
   initial = null,
   embedded = false,
   sections,
@@ -456,7 +471,8 @@ export function OrganisationView({
   const seesTeam = live && can(myRole, "team.view");
   const managesOrg = live && can(myRole, "org.manage");
   // Each person's phone, for Team's hero and rows (owners, admins, managers).
-  const seesPhones = live && can(myRole, "leads.manage");
+  const companyApp = useCompanyApp();
+  const seesPhones = !companyApp && live && can(myRole, "leads.manage");
   const capture = useCaptureTeam(seesPhones && shows("members"));
   const captureByPerson = useMemo(
     () =>
@@ -687,25 +703,29 @@ export function OrganisationView({
 
             {shows("members") && (
               <SectionBoundary name="Members">
-                <MembersPanel
-                  members={members}
-                  reload={() => {
-                    reloadMembers();
-                    reloadOrg();
-                    setSeatsVersion((value) => value + 1);
-                  }}
-                  canManage={canManage}
-                  seesTeam={seesTeam}
-                  isOwner={live && myRole === "owner"}
-                  viewerRole={myRole}
-                  orgName={name}
-                  yourPersonId={access?.context?.personId ?? null}
-                  onMissing={() => setMissing(true)}
-                  inviteBlocked={seesSeats ? inviteBlock(orgSeats) : null}
-                  inviteOnOpen={inviteOnOpen}
-                  onInviteOpened={() => setInviteOnOpen(false)}
-                  capture={captureByPerson}
-                />
+                {companyApp ? (
+                  <CompanyPeople />
+                ) : (
+                  <MembersPanel
+                    members={members}
+                    reload={() => {
+                      reloadMembers();
+                      reloadOrg();
+                      setSeatsVersion((value) => value + 1);
+                    }}
+                    canManage={canManage}
+                    seesTeam={seesTeam}
+                    isOwner={live && myRole === "owner"}
+                    viewerRole={myRole}
+                    orgName={name}
+                    yourPersonId={access?.context?.personId ?? null}
+                    onMissing={() => setMissing(true)}
+                    inviteBlocked={seesSeats ? inviteBlock(orgSeats) : null}
+                    inviteOnOpen={inviteOnOpen}
+                    onInviteOpened={() => setInviteOnOpen(false)}
+                    capture={captureByPerson}
+                  />
+                )}
               </SectionBoundary>
             )}
 

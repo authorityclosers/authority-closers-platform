@@ -8,6 +8,7 @@ from uuid import UUID, uuid5
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.call_ai import capture_stopped
 from ac_platform.lead_desk.models import Lead, LeadDeskSettings, LeadEvent
@@ -71,10 +72,24 @@ def utc(at: datetime) -> datetime:
     return at.replace(tzinfo=UTC) if at.tzinfo is None else at.astimezone(UTC)
 
 
-async def report(db: Any, tenant: UUID, person: UUID, command: StateReport, now: datetime) -> None:
-    # The shared settings row serializes phone reports and manager edits; never replace peers.
-    from ac_platform.lead_desk.store import PHONE_DEVICES_KEY, keep_device
+CALL_LOG_KEY = "call_log_health"
 
+
+class CallLogHealth(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, hide_input_in_errors=True)
+    state: Literal[
+        "on", "paused_signed_out", "paused_permission", "paused_other_company", "off", "unsupported"
+    ]
+    last_checked_at: int | None = Field(alias="lastCheckedAt", ge=0, le=253402300799999)
+    waiting: int = Field(ge=0, le=2147483647)
+    app_version: str = Field(
+        alias="appVersion",
+        max_length=64,
+        pattern=r"^[0-9]{1,6}(\.[0-9]{1,6})+([-+][a-zA-Z0-9.+-]+)?$",
+    )
+
+
+async def _locked_settings(db: AsyncSession, tenant: UUID, now: datetime) -> LeadDeskSettings:
     row = await db.get(LeadDeskSettings, tenant, with_for_update=True)
     if row is None:
         # Serialize concurrent first reports on the tenant, before creating settings.
@@ -87,6 +102,38 @@ async def report(db: Any, tenant: UUID, person: UUID, command: StateReport, now:
                 tenant_id=tenant, revision=1, config={}, updated_by_person_id=None, updated_at=now
             )
             db.add(row)
+    return row
+
+
+async def heartbeat(
+    db: Any, tenant: UUID, person: UUID, command: CallLogHealth, now: datetime
+) -> None:
+    # A snapshot per member. Never mix this with recording permissions or trigger alerts.
+    row = await _locked_settings(db, tenant, now)
+    config = row.config or {}
+    people = dict(config.get(CALL_LOG_KEY) or {})
+    if command.state in {"off", "unsupported"}:
+        people.pop(str(person), None)
+    else:
+        people[str(person)] = {**command.model_dump(by_alias=True), "received": now.isoformat()}
+    row.config = {**config, CALL_LOG_KEY: people}
+    await db.flush()
+
+
+def phone_state(config: dict[str, Any], person: UUID, now: datetime) -> str:
+    report = (config.get(CALL_LOG_KEY) or {}).get(str(person))
+    if not report:
+        return "never"
+    if now - utc(datetime.fromisoformat(report["received"])) >= timedelta(days=1):
+        return "silent"
+    return str(report["state"])
+
+
+async def report(db: Any, tenant: UUID, person: UUID, command: StateReport, now: datetime) -> None:
+    # The shared settings row serializes phone reports and manager edits; never replace peers.
+    from ac_platform.lead_desk.store import PHONE_DEVICES_KEY, keep_device
+
+    row = await _locked_settings(db, tenant, now)
     config = row.config or {}
     people = dict(config.get(PHONE_DEVICES_KEY) or {})
     before = ((people.get(str(person)) or {}).get(str(command.device)) or {}).get(KEY)

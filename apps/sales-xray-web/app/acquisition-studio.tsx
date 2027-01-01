@@ -39,6 +39,8 @@ import {
   type ProcessingPlan,
 } from "./processing-plan-contract";
 import { AcquisitionShell } from "./acquisition-shell";
+import { CompanyWeek } from "./calls/company-week";
+import { CALLS_PATH } from "./analysis-routes";
 import { CallsLibrary } from "./calls-library";
 import {
   AcquisitionGuideRail,
@@ -387,7 +389,23 @@ export function remainingAllowanceLabel(
   return null;
 }
 
-export function AcquisitionStudio({
+export function AcquisitionStudio(props: React.ComponentProps<typeof Studio>) {
+  const company = useCompanyApp();
+  if (
+    company &&
+    !props.requestedCallId &&
+    !props.initialSavedReport &&
+    !(props.deferRouteSelection && requestedSubmissionId())
+  )
+    return (
+      <AcquisitionShell active="calls" authenticated mobileFit={false}>
+        <CompanyWeek />
+      </AcquisitionShell>
+    );
+  return <Studio {...props} />;
+}
+
+function Studio({
   variant = "standalone",
   homeHref = "/",
   requestedCallId,
@@ -411,6 +429,7 @@ export function AcquisitionStudio({
   noticeDock?: boolean;
 }) {
   const embedded = variant === "embedded";
+  const companyCallsOnly = useCompanyApp();
   // The standalone shell owns the page landmark; embedded mounts inherit one.
   const access = useWorkspaceAccess();
   // Plans are for whoever pays: nobody inside the Play app (purchase-policy),
@@ -2330,6 +2349,10 @@ export function AcquisitionStudio({
   }
 
   function startAnotherCall() {
+    if (isCompanyApp()) {
+      router.push(CALLS_PATH);
+      return;
+    }
     if (inFlight.current || uploadUnresolved) return;
     if (uploadSnapshot.phase === "saved")
       uploadStore?.settle(uploadSnapshot.intentId);
@@ -2946,6 +2969,18 @@ export function AcquisitionStudio({
             : busy
               ? "uploading"
               : "upload";
+    if (
+      companyCallsOnly &&
+      studioStage === "upload" &&
+      !deletionOnlyId &&
+      !routeSelectionPending &&
+      !activeRequestedCallId
+    )
+      return (
+        <AcquisitionShell active="calls" authenticated mobileFit={false}>
+          <CompanyWeek />
+        </AcquisitionShell>
+      );
     // What a chosen call still needs before it is sent: its report's language
     // and yes to these terms (call-choices.tsx draws them under its voice).
     const callChoices =
@@ -3436,7 +3471,7 @@ export function AcquisitionStudio({
             className={`${styles.layout} ${!embedded && !report && !submission && !deletionOnlyId ? styles.quietIntake : ""} ${report ? styles.withReport : submission ? styles.withProcessing : busy && !submission ? styles.withBusy : ""}`}
           >
             <div className={styles.primaryColumn}>
-              {studioStage === "upload" && !embedded ? (
+              {!companyCallsOnly && studioStage === "upload" && !embedded ? (
                 <NewAnalysisHero />
               ) : null}
               <section
@@ -3461,7 +3496,10 @@ export function AcquisitionStudio({
                     addFiles(event.dataTransfer.files);
                 }}
               >
-                {!submission && !deletionOnlyId && studioStage === "upload" ? (
+                {!companyCallsOnly &&
+                !submission &&
+                !deletionOnlyId &&
+                studioStage === "upload" ? (
                   <h2 className="visually-hidden">Add a call to review</h2>
                 ) : null}
                 {!submission && !deletionOnlyId && studioStage !== "upload" && (
@@ -4105,7 +4143,7 @@ export function AcquisitionStudio({
                   </div>
                 )}
               </section>
-              {studioStage === "upload" && !embedded ? (
+              {!companyCallsOnly && studioStage === "upload" && !embedded ? (
                 <NewAnalysisFooter
                   allowanceLabel={
                     minutesOut && !purchasesAllowed ? null : allowanceLine

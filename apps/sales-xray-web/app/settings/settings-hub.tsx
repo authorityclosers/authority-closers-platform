@@ -43,6 +43,7 @@ import { LayoutChoice } from "../shell/layout-choice/layout-choice";
 import styles from "./settings-hub.module.css";
 import shellStyles from "./settings-shell.module.css";
 import { Skeleton } from "../ui/kit";
+import { CompanyHistory } from "../capture-setup/company-start";
 
 /**
  * Whether the open workspace is an organisation: true outside the app frame
@@ -306,7 +307,13 @@ function groupSections(group: SettingsGroup, listed: SettingsSection[]) {
 export function SettingsHub() {
   const kind = useHubKind();
   const desk = useDesk();
-  if (kind !== "unknown") return <SettingsIndex kind={kind} desk={desk} />;
+  if (kind !== "unknown")
+    return (
+      <>
+        <CompanyHistory />
+        <SettingsIndex kind={kind} desk={desk} />
+      </>
+    );
   return (
     <div className={styles.hub} data-hub={kind}>
       {/* The top bar already says Settings: the heading is for readers. */}

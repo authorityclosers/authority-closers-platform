@@ -11,6 +11,7 @@
  * phone before.
  */
 
+import { useCompanyApp } from "../company-app";
 import { useEffect, useRef, useState } from "react";
 
 import { CAPTURE_SETUP_ATTRIBUTE } from "../capture-setup/capture-setup-rules";
@@ -78,6 +79,11 @@ export function usePhoneOnboarded(): boolean {
 }
 
 export function PhoneOnboarding() {
+  if (useCompanyApp()) return null;
+  return <LegacyPhoneOnboarding />;
+}
+
+function LegacyPhoneOnboarding() {
   const access = useWorkspaceAccess();
   const signedIn = access?.authenticated === true;
   const [open, setOpen] = useState(false);

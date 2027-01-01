@@ -73,6 +73,7 @@ import { UpdateRating } from "../feedback/update-rating";
 import { useFirstCallGuideSwitch } from "../guide-toggle";
 import { phoneCallsOpener, useInApp } from "../in-app-client";
 import { inPhoneApp } from "../leads/native-phone";
+import { useCompanyApp } from "../company-app";
 import { openPhoneSetup } from "../leads/phone-onboarding";
 import { useTheme } from "../lightbox/theme-provider";
 import {
@@ -315,6 +316,7 @@ export function SettingsMenu({
   const guide = useFirstCallGuideSwitch();
   const pathname = plainPath(usePathname() ?? "/");
   const inApp = useInApp();
+  const companyApp = useCompanyApp();
   // Plan & usage only for whoever pays (persona QA, 31 Oct 2026: a seller saw
   // prices and Top up); hidden while your role is unknown.
   const pays = useCanHere()("billing.view") === true;
@@ -431,7 +433,7 @@ export function SettingsMenu({
 
   // Phones: the pages that are not tabs, one tap each (computers have them
   // in the rail).
-  const openPhoneCalls = inApp ? phoneCallsOpener() : null;
+  const openPhoneCalls = inApp && !companyApp ? phoneCallsOpener() : null;
   const goTo = [
     // Owner, 23 Oct 2026: "All leads one tap from anywhere".
     ...(organisation
@@ -557,7 +559,7 @@ export function SettingsMenu({
           <ChevronRight className={styles.tileEnd} aria-hidden="true" />
         </button>
       ) : null}
-      {phoneApp ? (
+      {phoneApp && !companyApp ? (
         <button
           data-sx-feature="shell_settings_menu_phone_setup"
           type="button"

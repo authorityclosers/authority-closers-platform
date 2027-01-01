@@ -568,3 +568,61 @@ def test_after_call_sheet_saves_over_call_writes_but_not_a_persons_change(
             assert refused.status_code == 409, refused.text
 
     run(exercise())
+
+
+def test_call_log_heartbeat_is_member_bound_and_minimal(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            install(here)
+            url = PATH + "/call-log-health"
+            person = str(here.seller.person_id)
+            headers = WRITE | {"X-Auto-Capture-Identity": f"{here.tenant_id}:{person}"}
+            body = {"state": "on", "waiting": 1, "lastCheckedAt": None, "appVersion": "1.0.1"}
+            for invalid in (WRITE, WRITE | {"X-Auto-Capture-Identity": f"{uuid4()}:{person}"}):
+                assert (await here.client.post(url, json=body, headers=invalid)).status_code == 409
+            for extra in (
+                {"number": "private"},
+                {"name": "private"},
+                {"waiting": True},
+                {"lastCheckedAt": -1},
+                {"state": "unknown"},
+                {"appVersion": "private"},
+            ):
+                bad = await here.client.post(url, json=body | extra, headers=headers)
+                assert bad.status_code == 422 and "private" not in bad.text
+            assert (await here.client.get(url)).status_code == 403
+            for state in ("on", "paused_permission", "paused_signed_out", "paused_other_company"):
+                saved = await here.client.post(url, json=body | {"state": state}, headers=headers)
+                assert saved.json() == {"ok": True}
+                assert saved.headers["cache-control"] == "private, no-store"
+                async with here.setup.sessions() as db:
+                    row = await db.get(LeadDeskSettings, here.tenant_id)
+                    report = row.config[capture_health.CALL_LOG_KEY][person]
+                    assert set(report) == set(body) | {"received"}
+                    assert report["state"] == state
+                    at = datetime.fromisoformat(report["received"])
+                    assert capture_health.phone_state(row.config, UUID(person), at) == state
+                    assert capture_health.phone_state(row.config, uuid4(), at) == "never"
+                    assert (
+                        capture_health.phone_state(row.config, UUID(person), at + timedelta(days=1))
+                        == "silent"
+                    )
+            here.as_admin()
+            team = await here.client.get(url)
+            assert team.json()["tenantId"] == str(here.tenant_id)
+            item = next(row for row in team.json()["people"] if row["personId"] == person)
+            assert set(item) == {"personId", "name", "state", "lastCheckedAt"}
+            assert item["state"] == "paused_other_company"
+            assert (await here.client.post(url, json=body, headers=headers)).status_code == 409
+            here.as_seller()
+            off = await here.client.post(url, json=body | {"state": "off"}, headers=headers)
+            assert off.status_code == 200
+            async with here.setup.sessions() as db:
+                row = await db.get(LeadDeskSettings, here.tenant_id)
+                assert person not in row.config[capture_health.CALL_LOG_KEY]
+            here.client.cookies.clear()
+            assert (await here.client.post(url, json=body, headers=headers)).status_code == 401
+
+    run(exercise())

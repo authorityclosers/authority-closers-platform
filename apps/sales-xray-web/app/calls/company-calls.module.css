@@ -1,0 +1,192 @@
+.page {
+  display: grid;
+  align-content: start;
+  gap: 18px;
+  width: min(100%, 760px);
+  min-width: 0;
+  margin-inline: auto;
+  padding-block: 12px calc(28px + env(safe-area-inset-bottom, 0px));
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  overflow-wrap: anywhere;
+}
+.page :is(h1, h2, p, dl, dd) {
+  margin: 0;
+}
+.page h1 {
+  margin: 0;
+  font-family: var(--lx-font-display, inherit);
+  font-size: var(--sx-text-3xl);
+  letter-spacing: -0.035em;
+  line-height: var(--sx-leading-36);
+  font-weight: 800;
+}
+.page h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+}
+.page :is(a, button),
+.form :is(input, button) {
+  min-height: 46px;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.page :is(button, a):focus-visible {
+  outline: 2px solid var(--sx-accent);
+  outline-offset: 2px;
+}
+.page :is(small, time, dt),
+.sub {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+.page :is(time, dd) {
+  font-variant-numeric: tabular-nums;
+}
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 14px 8px;
+}
+.stats > div {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: flex-start;
+  justify-content: flex-end;
+  min-width: 0;
+}
+.stats dd {
+  font-weight: 800;
+  font-size: var(--sx-text-xl);
+  letter-spacing: -0.025em;
+}
+.good,
+.stats > div:nth-child(2) dd {
+  color: var(--sx-accent-words, var(--sx-accent));
+}
+.section,
+.form {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.card {
+  display: grid;
+  min-width: 0;
+  padding-inline: 14px;
+  background: var(--sx-surface);
+  border-radius: var(--lx-radius-lg, var(--sx-radius-lg));
+  box-shadow: var(--sx-tile-depth);
+}
+.item {
+  min-width: 0;
+  padding-block: 14px;
+  display: grid;
+  gap: 6px;
+}
+.item + .item {
+  border-top: 1px solid var(--sx-line);
+}
+.row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 0;
+  gap: 10px;
+  border: 0;
+  color: inherit;
+  text-align: start;
+  text-decoration: none;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+.row > :is(i, svg) {
+  flex-shrink: 0;
+}
+.info {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 2px;
+}
+.info svg,
+.when svg {
+  vertical-align: middle;
+  margin-inline-end: 4px;
+}
+.when {
+  display: grid;
+  gap: 4px;
+  max-width: 36%;
+  text-align: end;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.actions > button[data-variant="primary"] {
+  flex: 1 1 100%;
+  justify-content: center;
+}
+.form input {
+  box-sizing: border-box;
+  border: 1px solid var(--sx-line);
+  border-radius: var(--sx-radius-md);
+  color: var(--sx-ink);
+  background: var(--sx-surface);
+  padding-inline: 12px;
+  font: inherit;
+  font-size: max(16px, var(--sx-text-md));
+  width: 100%;
+}
+.form {
+  padding: 12px 2px;
+}
+.form :is(button, input) {
+  min-width: 0;
+}
+.form p {
+  margin: 0;
+}
+.toggle {
+  width: 48px;
+  flex: none;
+  border-radius: 20px;
+  background: var(--sx-muted);
+  padding: 3px;
+  box-sizing: border-box;
+}
+.toggle::after {
+  display: block;
+  content: "";
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--sx-surface);
+}
+[aria-checked="true"] > .toggle {
+  background: var(--sx-accent);
+}
+[aria-checked="true"] > .toggle::after {
+  margin-inline-start: auto;
+}
+
+.item .row {
+  min-height: 50px;
+}
+.page header {
+  display: grid;
+  gap: 6px;
+}
+.actions > button[data-variant="primary"] {
+  min-height: 54px;
+}

@@ -6,6 +6,8 @@
  * simpler least steps workflows"). This file holds the phone's two parts:
  * what the phone still needs, each line one tap from its fix, and vibration.
  */
+import { useCompanyApp } from "../company-app";
+import { CompanyHistory } from "../capture-setup/company-start";
 import {
   CheckCircle2,
   CircleAlert,
@@ -54,6 +56,11 @@ const WALK_STEP: Readonly<Record<string, AskStep>> = {
  * opens it at that screen (the dialer's own recording keeps its guide).
  */
 export function PhoneSetupPanel() {
+  if (useCompanyApp()) return <CompanyHistory />;
+  return <LegacyPhoneSetupPanel />;
+}
+
+function LegacyPhoneSetupPanel() {
   const [status, setStatus] = useState<SetupStatus | null>(null);
   // null: closed; "all": everything still to do; a line: just that one.
   const [flow, setFlow] = useState<FlowStep | "all" | null>(null);
