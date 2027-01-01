@@ -61,6 +61,12 @@ SALES_STAGING_HOST = "salesxray-staging.authorityclosers.com"
 
 
 class _CompletionIdentityApplication(_CallbackIdentityApplication):
+    async def company_context(
+        self, resolved: ResolvedActorContext, *, excluded: set[UUID | None]
+    ) -> ResolvedActorContext:
+        assert resolved.actor.tenant_id is None
+        return resolved
+
     async def resolve_actor(self, token: str) -> ResolvedActorContext:
         session_id = (
             UUID("22222222-2222-4222-8222-222222222222")
