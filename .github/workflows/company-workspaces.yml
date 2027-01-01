@@ -1,0 +1,78 @@
+name: Company workspace checks
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/company-app-on-suite]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: company-workspaces-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  workspace:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        group: [leads, messages, calls, accounts]
+    env:
+      AC_ENVIRONMENT: test
+      AC_EXTERNAL_SIDE_EFFECTS_HOLD: "true"
+      AC_EMAIL_PROVIDER: fake
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: "3.12"
+      - name: Prepare server checks
+        run: |
+          python -m pip install -q uv==0.12.7
+          uv sync --frozen --quiet
+          if ! command -v ffmpeg; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq ffmpeg
+          fi
+          uv run --frozen python -c 'from ac_platform.conversation_intelligence.signals import build_native; build_native()'
+      - name: Check workspaces on disposable PostgreSQL
+        env:
+          GROUP: ${{ matrix.group }}
+        run: |
+          export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$POSTGRES_PASSWORD"
+          docker run -d --name workspace-db -e POSTGRES_PASSWORD -p 127.0.0.1:5432:5432 \
+            mirror.gcr.io/library/postgres@sha256:1c59e2c3c818eaa0f0628f695b36e7c9e362d6b219b36a54a32df645cbd7e1af
+          trap 'docker rm -f workspace-db' EXIT
+          for attempt in {1..30}; do
+            if docker exec workspace-db pg_isready -h 127.0.0.1 -U postgres; then break; fi
+            sleep 1
+          done
+          export AC_CONVERSATION_POSTGRES_TEST_URL="postgresql+psycopg://postgres:$POSTGRES_PASSWORD@127.0.0.1:5432/postgres"
+          uv run --frozen python -m tests.company_workspaces "$GROUP" -q --disable-warnings \
+            --junitxml="$RUNNER_TEMP/workspace.xml" > "$RUNNER_TEMP/pytest.log" 2>&1
+      - name: Report test totals and source locations
+        if: always()
+        run: |
+          python - <<'PY'
+          import hashlib, os, pathlib, re, xml.etree.ElementTree as ET
+          report = pathlib.Path(os.environ["RUNNER_TEMP"]) / "workspace.xml"
+          if not report.exists():
+              raise SystemExit("No workspace report")
+          for suite in ET.parse(report).iter("testsuite"):
+              print({key: suite.get(key) for key in ("tests", "failures", "errors", "skipped", "time")})
+              for case in suite.iter("testcase"):
+                  for result in case:
+                      if result.tag not in ("failure", "error", "skipped"):
+                          continue
+                      name = case.get("classname") + "." + case.get("name")
+                      ref = hashlib.sha256(name.encode()).hexdigest()[:12]
+                      lines = re.findall(r"\.py:(\d+): (\w+)", result.text or "")
+                      print(result.tag, ref, lines[-4:])
+          PY
