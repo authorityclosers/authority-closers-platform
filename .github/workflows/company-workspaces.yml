@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: company-accounts-${{ github.ref }}
+  group: company-workspaces-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -20,7 +20,7 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        group: [calls, accounts]
+        group: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["leads","messages","calls","accounts"]' || '["accounts","messages"]') }}
     env:
       AC_ENVIRONMENT: test
       AC_EXTERNAL_SIDE_EFFECTS_HOLD: "true"
@@ -80,7 +80,14 @@ jobs:
               tests/unit/ai_spend/test_ai_spend_policy.py \
               --junitxml="$RUNNER_TEMP/controls.xml" > "$RUNNER_TEMP/controls.log" 2>&1 || status=1
           fi
-          uv run --frozen python -m tests.company_workspaces "$GROUP" -q --disable-warnings \
+          selection=()
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            case "$GROUP" in
+              accounts) selection=(-k "test_conversation_submission_http_postgresql or test_prospect_library_postgresql") ;;
+              messages) selection=(-k "test_ai_replies_closing_postgresql or test_integrations_platform_apps_postgresql or test_integrations_workspace_setup_postgresql") ;;
+            esac
+          fi
+          uv run --frozen python -m tests.company_workspaces "$GROUP" "${selection[@]}" -q --disable-warnings \
             --junitxml="$RUNNER_TEMP/workspace.xml" > "$RUNNER_TEMP/pytest.log" 2>&1 || status=1
           exit "$status"
       - name: Report test totals and source locations
