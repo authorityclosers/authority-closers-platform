@@ -1,0 +1,53 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "b8f97c85a718fb3e6adfb94247e11345f68057e2",
+  "full": false,
+  "checks": [
+    "web",
+    "control"
+  ],
+  "changed_files": [
+    "apps/sales-xray-web/app/calls/call-rows.test.tsx",
+    "apps/sales-xray-web/app/calls/call-rows.tsx",
+    "apps/sales-xray-web/app/dashboard/me-desk.tsx",
+    "apps/sales-xray-web/app/dashboard/seller-home.tsx",
+    "apps/sales-xray-web/app/leads/calls-closed-note.module.css",
+    "apps/sales-xray-web/app/leads/calls-closed-note.tsx",
+    "apps/sales-xray-web/app/leads/go.module.css",
+    "apps/sales-xray-web/app/leads/list-view.tsx",
+    "apps/sales-xray-web/app/leads/money/person-sheet.module.css",
+    "apps/sales-xray-web/app/leads/permission.module.css",
+    "apps/sales-xray-web/app/leads/permission.test.tsx",
+    "apps/sales-xray-web/app/leads/permission.tsx",
+    "apps/sales-xray-web/app/welcome/company/company-flow.test.tsx",
+    "apps/sales-xray-web/app/welcome/setup-flow.tsx",
+    "packages/python/ac_platform/http/auth.py",
+    "packages/python/ac_platform/identity/application.py",
+    "packages/python/ac_platform/identity/repositories.py",
+    "packages/python/ac_platform/lead_desk/http.py",
+    "packages/python/ac_platform/lead_desk/razorpay/client.py",
+    "packages/python/ac_platform/lead_desk/razorpay/http.py",
+    "packages/python/ac_platform/lead_desk/razorpay/links.py",
+    "packages/python/ac_platform/organisations/closing.py",
+    "tests/database/test_company_razorpay_postgresql.py",
+    "tests/database/test_new_company_postgresql.py",
+    "tests/database/test_workspace_switch_locks_postgresql.py",
+    "tests/e2e/test_sales_xray_standalone_browser.py"
+  ],
+  "routes": [
+    "/review-fixture/home?role=seller",
+    "/review-fixture/home?role=owner",
+    "/review-fixture/sign-in?step=places-many&chrome=0",
+    "/review-fixture/sign-in?step=signed-in&chrome=0",
+    "/review-fixture/product-use?show=given",
+    "/review-fixture/money?show=samelinks",
+    "/review-fixture/commission",
+    "/review-fixture/products",
+    "/review-fixture/map",
+    "/review-fixture/report"
+  ],
+  "py_tests": [],
+  "include_paths": [],
+  "py_shards": 17,
+  "requested_by": "sales-xray-release"
+}
