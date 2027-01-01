@@ -28,7 +28,7 @@ from ac_platform.identity.models import Person, ProviderAuthorizationTransaction
 from ac_platform.identity.models import Session as IdentitySession
 from ac_platform.identity.sales_xray_profile_models import SalesXrayProfile
 from ac_platform.identity.services import ProviderAuthorizationType, VerifiedProviderAssertion
-from ac_platform.tenancy.models import Membership, Tenant
+from ac_platform.tenancy.models import Membership, Organisation, Tenant
 from tests.integration.test_password_identity_http_postgresql import (
     _Harness,
     _run_async,
@@ -176,8 +176,10 @@ async def _start_and_callback(
     )
 
 
+@pytest.mark.parametrize("companies_only", [False, True])
 def test_sales_xray_google_full_ack_supersession_is_audited_and_transactional(
     postgres_harness: _Harness,
+    companies_only: bool,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     async def scenario() -> None:
@@ -209,6 +211,18 @@ def test_sales_xray_google_full_ack_supersession_is_audited_and_transactional(
                     ),
                 ]
             )
+            if companies_only:
+                company_id = uuid4()
+                database.add(Tenant(id=company_id, slug=company_id.hex, name="Synthetic team"))
+                database.flush()
+                database.add(
+                    Organisation(
+                        tenant_id=company_id,
+                        creation_command_id=uuid4(),
+                        domain_verification_token=uuid4().hex * 2,
+                    )
+                )
+                database.add(Membership(tenant_id=company_id, person_id=person_id, role="member"))
         async_engine = create_async_engine(postgres_harness.schema_url, pool_pre_ping=True)
         sessions = async_sessionmaker(async_engine, expire_on_commit=False)
         settings = _settings(
@@ -216,6 +230,7 @@ def test_sales_xray_google_full_ack_supersession_is_audited_and_transactional(
             tenant_id=tenant_id,
             consent_version=current_version,
         )
+        settings.sales_xray_companies_only = companies_only
         provider = _GoogleProvider(
             email=email,
             subject=subject,
@@ -292,7 +307,11 @@ def test_sales_xray_google_full_ack_supersession_is_audited_and_transactional(
                         "terms_path": "/terms",
                         "privacy_path": "/privacy",
                     }
-                    assert database.get(Membership, (tenant_id, person_id)) is not None
+                    if companies_only:
+                        assert database.get(Membership, (tenant_id, person_id)) is None
+                        assert database.get(Membership, (company_id, person_id)) is not None
+                    else:
+                        assert database.get(Membership, (tenant_id, person_id)) is not None
                     sales_xray_profile = database.scalar(
                         select(SalesXrayProfile).where(SalesXrayProfile.person_id == person_id)
                     )
@@ -424,6 +443,7 @@ def test_sales_xray_google_full_ack_supersession_is_audited_and_transactional(
                 tenant_id=rollback_tenant_id,
                 consent_version=current_version,
             )
+            rollback_settings.sales_xray_companies_only = companies_only
             rollback_provider = _GoogleProvider(
                 email=rollback_email,
                 subject=rollback_subject,

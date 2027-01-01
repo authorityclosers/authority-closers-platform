@@ -117,6 +117,7 @@ async def _sign_in(
     *,
     tenant_id: UUID,
     provider: _Provider,
+    companies_only: bool = True,
 ) -> tuple[str, httpx.Response]:
     """One full Sales XRay sign-in; returns the bounded result and the final response."""
 
@@ -127,7 +128,9 @@ async def _sign_in(
         google = provider if provider.name == "google" else None
         install_identity_http(
             application,
-            settings=_settings(harness, tenant_id=tenant_id),
+            settings=_settings(harness, tenant_id=tenant_id).model_copy(
+                update={"sales_xray_companies_only": companies_only}
+            ),
             sessions=async_sessionmaker(async_engine, expire_on_commit=False),
             provider=google,
             extra_providers={} if google is not None else {provider.name: provider},
@@ -256,8 +259,9 @@ def _sessions_of(harness: _Harness, person_id: UUID) -> int:
 
 
 @pytest.mark.parametrize("provider_name", ["google", "apple"])
+@pytest.mark.parametrize("companies_only", [False, True])
 def test_verified_email_links_a_first_provider_sign_in_to_the_existing_account(
-    postgres_harness: _Harness, provider_name: str
+    postgres_harness: _Harness, companies_only: bool, provider_name: str
 ) -> None:
     email = f"Existing.{uuid4().hex}@Example.test"
     tenant_id, person_id = _seed(postgres_harness, email=email)
@@ -266,7 +270,9 @@ def test_verified_email_links_a_first_provider_sign_in_to_the_existing_account(
     provider = _Provider(provider_name, email=email.lower(), subject=subject)
 
     result, finished = _run_async(
-        _sign_in(postgres_harness, tenant_id=tenant_id, provider=provider)
+        _sign_in(
+            postgres_harness, tenant_id=tenant_id, provider=provider, companies_only=companies_only
+        )
     )
 
     assert result == "success"
@@ -278,7 +284,11 @@ def test_verified_email_links_a_first_provider_sign_in_to_the_existing_account(
     with Session(postgres_harness.engine) as database:
         person = database.get(Person, person_id)
         assert person is not None and person.consent_version == CONSENT_VERSION
-        assert database.get(Membership, (tenant_id, person_id)) is not None
+        membership = database.get(Membership, (tenant_id, person_id))
+        if companies_only:
+            assert membership is None
+        else:
+            assert membership is not None
         [event] = database.scalars(
             select(AuditEvent).where(
                 AuditEvent.tenant_id == tenant_id,
@@ -295,7 +305,11 @@ def test_verified_email_links_a_first_provider_sign_in_to_the_existing_account(
     assert notice.payload == {"audit_event_id": str(event_id)}
 
     # The next sign-in uses the link itself and adds nothing.
-    again, _ = _run_async(_sign_in(postgres_harness, tenant_id=tenant_id, provider=provider))
+    again, _ = _run_async(
+        _sign_in(
+            postgres_harness, tenant_id=tenant_id, provider=provider, companies_only=companies_only
+        )
+    )
     assert again == "success"
     assert len(_identities(postgres_harness, ISSUERS[provider_name], subject)) == 1
     assert _sessions_of(postgres_harness, person_id) == 2
@@ -364,16 +378,25 @@ def test_an_email_that_may_not_be_linked_is_refused_and_changes_nothing(
         ("apple", "{}@privaterelay.appleid.com"),
     ],
 )
+@pytest.mark.parametrize("companies_only", [False, True])
 def test_a_new_email_creates_one_account_and_the_next_sign_in_reuses_it(
-    postgres_harness: _Harness, provider_name: str, email: str
+    postgres_harness: _Harness, companies_only: bool, provider_name: str, email: str
 ) -> None:
     tenant_id, _ = _seed(postgres_harness)
     address = email.format(uuid4().hex)
     subject = f"{provider_name}-subject-{uuid4().hex}"
     provider = _Provider(provider_name, email=address, subject=subject)
 
-    first, _ = _run_async(_sign_in(postgres_harness, tenant_id=tenant_id, provider=provider))
-    second, _ = _run_async(_sign_in(postgres_harness, tenant_id=tenant_id, provider=provider))
+    first, _ = _run_async(
+        _sign_in(
+            postgres_harness, tenant_id=tenant_id, provider=provider, companies_only=companies_only
+        )
+    )
+    second, _ = _run_async(
+        _sign_in(
+            postgres_harness, tenant_id=tenant_id, provider=provider, companies_only=companies_only
+        )
+    )
 
     assert (first, second) == ("success", "success")
     [identity] = _identities(postgres_harness, ISSUERS[provider_name], subject)
@@ -382,7 +405,11 @@ def test_a_new_email_creates_one_account_and_the_next_sign_in_reuses_it(
         person = database.get(Person, identity.person_id)
         assert person is not None and person.email == address
         assert person.email_verified_at is not None
-        assert database.get(Membership, (tenant_id, identity.person_id)) is not None
+        membership = database.get(Membership, (tenant_id, identity.person_id))
+        if companies_only:
+            assert membership is None
+        else:
+            assert membership is not None
         assert (
             database.scalar(
                 select(func.count())
