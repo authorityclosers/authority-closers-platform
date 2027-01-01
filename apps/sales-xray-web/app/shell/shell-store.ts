@@ -5,6 +5,7 @@
 
 import type { Allowance } from "../acquisition-client";
 import type { CallTone } from "../call-status";
+import type { LeadList } from "../leads/lists/lists";
 
 export interface ShellSummaryCounts {
   total: number;
@@ -157,9 +158,6 @@ export const OPEN_SWITCHER_EVENT = "sales-xray:open-switcher";
  *  + does: the Leads header's + on a computer (Dipak's handoff, item 41). */
 export const OPEN_ADD_EVENT = "sales-xray:open-add";
 
-/** Pages dispatch this to open "Create an organisation" (where it is offered). */
-export const CREATE_ORGANISATION_EVENT = "sales-xray:create-organisation";
-
 /** The side Leads shows now (Inbound or Cold), for Add lead's default wherever it
  *  opens from (phone QA, 1 Nov 2026, ph2-21: from the Cold list it said Inbound). */
 let viewedSide: "inbound" | "cold" = "inbound";
@@ -167,3 +165,11 @@ export const setViewedLeadsSide = (side: "inbound" | "cold") => {
   viewedSide = side;
 };
 export const viewedLeadsSide = () => viewedSide;
+
+/** The list Leads shows now, when it is not Sales: Add puts the person there,
+ *  in that list's own word, wherever it opens from. */
+let viewedList: LeadList | null = null;
+export const setViewedLeadList = (list: LeadList | null) => {
+  viewedList = list;
+};
+export const viewedLeadList = () => viewedList;

@@ -3,7 +3,7 @@
 /**
  * Money to collect with made-up people and amounts, for looking at it:
  * `?show=empty` nobody yet, `clear` all paid, `seller` one seller's own,
- * `noupi` no UPI address, `cold` outside the 24 hours, `nowa` no number.
+ * `links` payment links of the company's own Razorpay, `samelinks` with a "Same?" question, `noupi` no UPI address, `cold` outside the 24 hours, `nowa` no number.
  * What is pressed changes this page's own copy; nothing is sent anywhere.
  */
 
@@ -23,6 +23,7 @@ import {
   daysTo,
   rupees,
 } from "../../leads/money/money-words";
+import type { PayLink } from "../../leads/products/products-client";
 import { FixtureWorkspace } from "../leads/leads-preview";
 
 const SELLERS = [
@@ -141,6 +142,7 @@ function world(show: string) {
       "Hi Asha, a small reminder from Fictional Homes: your payment of ₹5,000 is due on 28 Dec. If you have already paid, please ignore this.",
     can_set_upi: show !== "seller",
     can_manage: show !== "seller",
+    pay_link: show.endsWith("links"),
   };
   const page = (): MoneyPageData => {
     const rows = [...all.values()]
@@ -157,6 +159,7 @@ function world(show: string) {
         .length,
       came_in: came.reduce((sum, one) => sum + one.amount, 0),
       rows: structuredClone(rows),
+      asks: structuredClone(rows.filter((row) => row.same?.length)),
       more: 0,
       came: structuredClone(came),
       sold: 2,
@@ -250,7 +253,67 @@ function world(show: string) {
     ],
     not_in_count: 2,
   };
-  return { all, came, setup, page, ask, check, pay };
+  const link = (n: number, part: Partial<PayLink>) => ({
+    lead_id: id(n),
+    lead_name: PEOPLE[n][0],
+    link: {
+      link_id: `plink_${n}`,
+      amount: 40_000,
+      words: "The Quiet Habit × 100",
+      url: "https://rzp.io/i/made-up",
+      state: "open",
+      paid: 0,
+      back: 0,
+      made_at: new Date(Date.now() - 86_400_000).toISOString(),
+      by_name: SELLERS[0][1],
+      paid_at: null,
+      ends_at: new Date(Date.now() + 6 * 86_400_000).toISOString(),
+      test: false,
+      ...part,
+    } as PayLink,
+  });
+  const yesterday = new Date(Date.now() - 86_400_000).toISOString();
+  const links = !setup.pay_link
+    ? []
+    : [
+        link(5, {}),
+        link(3, {
+          state: "part",
+          amount: 1_250_000,
+          paid: 400_000,
+          paid_at: yesterday,
+          words: "Shelves for the second shop, first of three parts",
+        }),
+        link(6, { state: "paid", paid: 40_000, paid_at: yesterday }),
+        ...(show === "samelinks"
+          ? [
+              {
+                ...link(2, { state: "paid", paid: 700, amount: 700 }),
+                place: "bin" as const,
+              },
+              {
+                ...link(4, {
+                  state: "paid",
+                  paid: 900,
+                  amount: 900,
+                  other: [{ amount: "USD 25.00", back: false }],
+                }),
+                lead_name: "",
+                place: "gone" as const,
+              },
+            ]
+          : []),
+      ];
+  if (show === "samelinks")
+    all.get(id(1))!.person.same = [
+      {
+        pay_id: "same-1",
+        amount: 4000,
+        typed_at: new Date(Date.now() - 3 * 86_400_000).toISOString(),
+        link_at: yesterday,
+      },
+    ];
+  return { all, came, setup, page, ask, check, pay, links };
 }
 
 function install() {
@@ -268,6 +331,53 @@ function install() {
       String(input instanceof Request ? input.url : input),
       window.location.origin,
     );
+    // The links of the company's own Razorpay, and one lead as its link needs it.
+    if (url.pathname === "/v1/lead-desk/razorpay")
+      return say({ account: {}, links: here.links });
+    const of = url.pathname.match(
+      /^\/v1\/lead-desk\/(razorpay\/)?leads\/([0-9a-f-]{36})/,
+    );
+    if (of) {
+      const made = JSON.parse(String(init?.body ?? "{}"));
+      if (url.pathname.endsWith("/links"))
+        here.links.unshift({
+          ...here.links[0],
+          lead_id: of[2],
+          lead_name: here.all.get(of[2])?.person.name ?? "",
+          link: {
+            ...here.links[0].link,
+            link_id: `plink_${here.links.length + 10}`,
+            amount: made.amount,
+            words: made.words ?? "",
+          },
+        });
+      const sales = {
+        products: true,
+        pay: true,
+        wants: [],
+        total: null,
+        links: here.links
+          .filter(({ lead_id }) => lead_id === of[2])
+          .map(({ link: one }) => one),
+      };
+      if (url.pathname.endsWith("/links"))
+        return say({
+          link_id: sales.links[0].link_id,
+          url: sales.links[0].url,
+          message: `${sales.links[0].words}\n${sales.links[0].url}`,
+          sales,
+        });
+      return say(
+        of[1]
+          ? sales
+          : {
+              lead: { lead_id: of[2] },
+              phone: here.all.get(of[2])?.person.phone ?? null,
+              can_edit: true,
+              sales,
+            },
+      );
+    }
     const at = url.pathname.match(/^\/v1\/lead-desk\/money(\/.*)?$/)?.[1];
     if (!url.pathname.startsWith("/v1/lead-desk/money"))
       return real(input, init);
@@ -310,6 +420,11 @@ function install() {
       return say({ sent: true, problem: null, money: structuredClone(one) });
     }
     if (act === "reminded") one.person.reminded_at = new Date().toISOString();
+    if (at.endsWith("/same")) {
+      if (!body.same) here.pay(one, 4000, "link");
+      delete one.person.same;
+      return say(structuredClone(one));
+    }
     if (act === "paid" && !at.endsWith("/undo"))
       here.pay(one, body.amount ?? one.person.left, body.how, body.command_id);
     if (at.endsWith("/undo")) {

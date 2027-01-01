@@ -34,6 +34,7 @@ from ac_platform.conversation_intelligence.reports import (
     plan_transcript_chunks,
 )
 from tests.conversation_overview_fixtures import overview_for
+from tests.unit.conversation_intelligence.pricing_clock import LAST_SECOND, NEW_YEAR, price_at
 from tests.unit.conversation_intelligence.test_broker_router import (
     SOURCE_SHA,
     FakeChild,
@@ -268,7 +269,10 @@ def test_other_model_report_limits_are_unchanged(provider: str, model: str) -> N
 @pytest.mark.parametrize("full_call", [False, True])
 async def test_gemini_broker_and_reconstruction_enforce_the_same_byte_envelope(
     full_call: bool,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # The original 500/1000 paise approvals use the September 2026 rates.
+    price_at(monkeypatch, LAST_SECOND)
     transcript, packet = _full_call_c5_case(repetitions=6) if full_call else _many_fact_case()
     if not full_call:
         # Selective C4 facts are legitimate; keep the complete source context.
@@ -461,5 +465,67 @@ def test_larger_c5_envelope_stays_inside_existing_five_rupee_pricing_basis() -> 
                 "promptTokenCount": GEMINI_FLASH_COACHING_TOTAL_LIMIT - maximum,
                 "candidatesTokenCount": maximum,
             },
+            at=LAST_SECOND,
         )
         assert estimate["paise"] <= 500
+
+
+@pytest.mark.asyncio
+async def test_rate_change_blocks_a_previously_covered_request_before_dispatch(monkeypatch):
+    transcript, packet = _many_fact_case()
+    packet = packet.model_copy(update={"observations": packet.observations[:4]})
+    prepared = prepare_coaching_input(
+        transcript,
+        [packet],
+        provider="gemini",
+        model="gemini-3.8-flash",
+        max_completion_tokens=1800,
+    )
+    body = prepared.as_provider_body()
+    system = body["systemInstruction"]["parts"][0]["text"]
+    part = body["contents"][0]["parts"][0]
+    schema_bytes = len(canonical(body["generationConfig"]["responseJsonSchema"]))
+    part["text"] += " " * (
+        48000 - 1800 - 128 - schema_bytes - len((system + part["text"]).encode())
+    )
+    payload = canonical(body)
+    stage = _stage(
+        stage="C5",
+        provider_id="gemini",
+        model_id=prepared.model,
+        recipe_revision=COACHING_RECIPE,
+        profile_sha256=hashlib.sha256(canonical(load_report_profile())).hexdigest(),
+    )
+    value = _bundle(stage).model_dump(mode="json")
+    value.update(budget_cap_paise=10000, paid_approval_ref="ref:owner/synthetic-test")
+    value["stages"][0].update(
+        max_cost_paise=500,
+        max_completion_tokens=1800,
+        zero_cost_basis="paid_pricing_evidence",
+        free_allowance_ref=None,
+    )
+    bundle = HostedApprovalBundle.model_validate_json(canonical(value))
+    reservation = _reservation(
+        bundle,
+        provider_id="gemini",
+        provider_model=prepared.model,
+        recipe_revision=COACHING_RECIPE,
+        operation="extract_context_evidence",
+        input_sha256=hashlib.sha256(payload).hexdigest(),
+        entitlement_seconds=0,
+    )
+    quote = replace(reservation.quote, max_cost_paise=500)
+    reservation = replace(
+        reservation,
+        quote=quote,
+        permission=replace(reservation.permission, quote_fingerprint=quote.fingerprint),
+    )
+    child = FakeChild()
+    router = _router({"bundle": bundle}, child)
+    price_at(monkeypatch, NEW_YEAR)
+    with pytest.raises(ProviderRouterError, match="broker_router_payload_mismatch"):
+        await router.execute(reservation, payload)
+    assert child.calls == []
+    price_at(monkeypatch, LAST_SECOND)
+    await router.execute(reservation, payload)
+    assert len(child.calls) == 1

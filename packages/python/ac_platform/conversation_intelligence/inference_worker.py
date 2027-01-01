@@ -1114,16 +1114,14 @@ class ConversationInferenceWorker:
                 prior_usage: dict[str, int] = {}
                 duration_ms = (scope.task.intent or {}).get("duration_ms")
                 split_audio = retry or await self._split_from_predecessor(db, scope)
-                # Asked only on a half-price listening route: any other never waits in a queue.
-                waits = (
-                    scope.task.stage == "C2"
-                    and gemini_tiers.is_flex(reservation.quote.provider_model)
-                    and await person_waits(
-                        db,
-                        scope.recording,
-                        quote_id=scope.task.quote_id,
-                        checkpoint=scope.plan.checkpoint.as_dict(),
-                    )
+                # Asked only on a half-price route: any other never waits in a queue.
+                waits = gemini_tiers.is_flex(
+                    reservation.quote.provider_model
+                ) and await person_waits(
+                    db,
+                    scope.recording,
+                    quote_id=scope.task.quote_id,
+                    checkpoint=scope.plan.checkpoint.as_dict(),
                 )
                 if retry:
                     if before.has_overrun or budget_before.has_overrun:

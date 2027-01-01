@@ -965,6 +965,22 @@
   white-space: nowrap;
 }
 
+/* The stage, and under it a list outside Sales or a letter nobody answered. */
+.stageTwo {
+  display: grid;
+  min-width: 0;
+}
+
+.stageTwo small {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  font-weight: 500;
+  line-height: var(--sx-leading-16);
+  white-space: nowrap;
+}
+
 .owner,
 .source {
   max-width: 100%;

@@ -4875,3 +4875,33 @@ body:has([data-lead-head]):not(:has([data-lead-page][data-left-behind]))
     line-height: var(--sx-leading-24);
   }
 }
+
+/* A page on the way in (door/door.tsx) stands alone: no bars, no menus. */
+.shell.shell.shell:has([data-door]) {
+  display: block;
+  padding: 0;
+}
+
+.shell.shell.shell:has([data-door])
+  :is(
+    .sidebar,
+    .rail,
+    .mobileBar,
+    .pageRow,
+    .topBar,
+    .pageDescription,
+    .bottomNav,
+    .barAdd
+  ) {
+  display: none;
+}
+
+.shell.shell.shell:has([data-door]) .content {
+  padding-bottom: 0;
+}
+
+.shell.shell.shell:has([data-door]) .main {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}

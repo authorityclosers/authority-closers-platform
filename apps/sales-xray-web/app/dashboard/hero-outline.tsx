@@ -28,8 +28,9 @@ export function useRunsTeam(): boolean {
   return on && (role === undefined || can(role, "leads.manage"));
 }
 
-/** The page before it has read anything: every part at its own height. */
-export function HeroOutline() {
+/** The page before it has read anything: every part at its own height. `own`:
+ *  somebody without a company, one picture with their seven days. */
+function Waiting({ own }: { own: boolean }) {
   return (
     <div className={styles.home} aria-busy="true">
       <div className={deck.deck}>
@@ -39,19 +40,24 @@ export function HeroOutline() {
             <i />
           </div>
           <div className={styles.waitSteps}>
-            {Array.from({ length: 14 }, (_, index) => (
-              <i key={index} style={{ height: `${24 + index * 5}%` }} />
+            {Array.from({ length: own ? 7 : 14 }, (_, index) => (
+              <i
+                key={index}
+                style={{ height: `${24 + index * (own ? 10 : 5)}%` }}
+              />
             ))}
           </div>
         </div>
-        <div className={deck.foot} />
+        {own ? null : <div className={deck.foot} />}
       </div>
-      <div className={styles.panels} data-first="todo">
-        <div className={styles.plate} data-wait="todo" />
-        <div className={styles.team}>
-          <div className={styles.plate} data-wait="team" />
-        </div>
+      <div className={styles.waitNames} />
+      <div className={styles.panels}>
+        <div className={styles.plate} data-wait="" />
+        <div className={styles.plate} data-wait="" data-second="" />
       </div>
     </div>
   );
 }
+
+export const HeroOutline = () => <Waiting own={false} />;
+export const OwnHeroOutline = () => <Waiting own />;

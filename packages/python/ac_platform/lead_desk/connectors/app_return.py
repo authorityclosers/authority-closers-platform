@@ -56,6 +56,8 @@ RETURN_PATHS: Final[dict[str, str]] = {
     "whatsapp": "/settings/apps",
     "messaging": "/settings/apps",
 }
+# A WhatsApp connect that came back in the browser goes on at its own page, step by step.
+WHATSAPP_PAGE: Final[str] = "/settings/apps/whatsapp/connect"
 # A connect started on a page of its own comes back to it, not to Connected apps.
 OWN_PAGES: Final[dict[str, str]] = {"campaigns": "/reports/campaigns"}
 
@@ -212,13 +214,15 @@ def settings_card(
 
 
 def settings_url(app_url: str, card: str, outcome: str) -> str:
-    """``?connected=<card>``, or ``?connect_error=<code>``, on the Connected apps page;
-    a page of its own (``OWN_PAGES``) reads ``?google=<outcome>``."""
+    """``?connected=<card>``, or ``?connect_error=<code>``, on the Connected apps page
+    (WhatsApp: on its own "Connect WhatsApp" page); a page of its own
+    (``OWN_PAGES``) reads ``?google=<outcome>``."""
     if card in OWN_PAGES:
         return f"{app_url}{OWN_PAGES[card]}?google={outcome}"
+    page = WHATSAPP_PAGE if card == "whatsapp" else SETTINGS_APPS
     if outcome == "connected":
-        return f"{app_url}{SETTINGS_APPS}?connected={card}"
-    return f"{app_url}{SETTINGS_APPS}?connect_error={_CONNECT_ERRORS.get(outcome, 'failed')}"
+        return f"{app_url}{page}?connected={card}"
+    return f"{app_url}{page}?connect_error={_CONNECT_ERRORS.get(outcome, 'failed')}"
 
 
 def card_of(body: Mapping[str, Any] | None, allowed: tuple[str, ...]) -> str | None:

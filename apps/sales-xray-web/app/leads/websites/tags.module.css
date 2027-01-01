@@ -193,6 +193,12 @@
   font-weight: 700;
 }
 
+.tags a.repair {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
 /* On a card with no fault it is an offer, not an alarm. */
 .rows > li[data-tone="good"] .repair {
   background: var(--sx-ink);
@@ -219,15 +225,15 @@
   grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 
-.add[data-count="5"] > button {
+.add[data-count="5"] > * {
   grid-column: span 2;
 }
 
-.add[data-count="5"] > button:nth-child(n + 4) {
+.add[data-count="5"] > :nth-child(n + 4) {
   grid-column: span 3;
 }
 
-.add > button {
+.add > :is(button, a) {
   display: grid;
   align-content: center;
   justify-items: center;
@@ -245,11 +251,12 @@
   font-weight: 650;
   line-height: var(--sx-leading-16);
   text-align: center;
+  text-decoration: none;
   cursor: pointer;
   touch-action: manipulation;
 }
 
-.add > button:active,
+.add > :is(button, a):active,
 .pencil:active {
   transform: scale(var(--sx-press-scale));
 }
@@ -259,7 +266,7 @@
   color: var(--lx-home-emerald);
 }
 
-.add > button:focus-visible,
+.add > :is(button, a):focus-visible,
 .pencil:focus-visible,
 .open:focus-visible {
   outline: 2px solid var(--sx-focus-ring);

@@ -298,14 +298,15 @@ it.each(["/dashboard/", "/analysis/new/", "/analysis/calls/"])(
     expect(
       container.querySelector('[data-testid="protected-page"]'),
     ).toBeNull();
-    expect(container.textContent).toContain(
-      "Choose your Sales XRay workspace.",
-    );
+    expect(container.textContent).toContain("Where do you want to work?");
     expect(container.querySelectorAll("button[data-tenant-id]")).toHaveLength(
       2,
     );
-    expect(fetchMock).toHaveBeenCalledOnce();
-    expect(fetchMock.mock.calls[0][0]).toBe("/v1/me/workspaces");
+    // The places, and whose they are: nothing of a company is read.
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      "/v1/me/workspaces",
+      "/v1/me/sales-xray-profile",
+    ]);
   },
 );
 
@@ -408,15 +409,19 @@ it("never auto-selects a sole workspace and posts only a listed tenant on explic
     `button[data-tenant-id="${firstTenantId}"]`,
   );
   expect(button?.textContent).toContain("Only Synthetic Academy");
-  expect(fetchMock).toHaveBeenCalledOnce();
+  expect(
+    fetchMock.mock.calls.filter(([, init]) => init?.method === "POST"),
+  ).toHaveLength(0);
 
   fetchMock.mockResolvedValueOnce(response({ tenant_id: firstTenantId }));
   await act(async () => button?.click());
   await flush();
-  expect(fetchMock).toHaveBeenCalledTimes(2);
-  const [path, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+  const posts = fetchMock.mock.calls.filter(
+    ([, init]) => init?.method === "POST",
+  );
+  expect(posts).toHaveLength(1);
+  const [path, init] = posts[0] as [string, RequestInit];
   expect(path).toBe("/v1/context");
-  expect(init.method).toBe("POST");
   expect(init.credentials).toBe("same-origin");
   expect(JSON.parse(String(init.body))).toEqual({ tenant_id: firstTenantId });
   expect(container.querySelector('[data-testid="call-studio"]')).not.toBeNull();
@@ -439,7 +444,9 @@ it("dismisses a late context response after unmount", async () => {
   contextRequest.resolve(response({ tenant_id: firstTenantId }));
   await flush();
   expect(container.querySelector('[data-testid="call-studio"]')).toBeNull();
-  const contextInit = fetchMock.mock.calls[1]?.[1] as RequestInit;
+  const contextInit = fetchMock.mock.calls.find(
+    ([url]) => url === "/v1/context",
+  )?.[1] as RequestInit;
   expect(contextInit.signal).toBeInstanceOf(AbortSignal);
   expect(contextInit.signal?.aborted).toBe(true);
 });
@@ -459,9 +466,11 @@ it("keeps the studio closed after a forbidden context selection", async () => {
   );
   await flush();
   expect(container.querySelector('[data-testid="call-studio"]')).toBeNull();
-  expect(container.querySelector('[role="alert"]')?.textContent).toContain(
-    "could not be selected",
-  );
+  // Said in that company's own row; the others stay to tap.
+  expect(
+    container.querySelector(`button[data-tenant-id="${secondTenantId}"]`)
+      ?.textContent,
+  ).toContain("You can’t open this one");
   expect(container.textContent).not.toContain("sensitive denial");
   expect(
     fetchMock.mock.calls.some(([path]) =>

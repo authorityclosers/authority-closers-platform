@@ -16,6 +16,25 @@
   touch-action: pan-y;
 }
 
+/* The drawn thing steps back as the page is scrolled past it, on the scroll's
+   own clock; its words and buttons keep their edges. */
+@supports (animation-timeline: view()) {
+  @media (max-width: 899.98px) and (prefers-reduced-motion: no-preference) {
+    .stage {
+      transform-origin: 50% 100%;
+      animation: step-back linear both;
+      animation-timeline: view();
+      animation-range: exit 0% exit 100%;
+    }
+  }
+}
+
+@keyframes step-back {
+  to {
+    scale: 0.8;
+  }
+}
+
 /* The next one is there for the finger alone. */
 .slide {
   position: absolute;
@@ -46,24 +65,45 @@
   height: 100%;
 }
 
-/* Which one it is: thin marks, the one in front longer. */
+/* Which one it is, and what the next one is about: its word leads to it. */
 .foot {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  justify-content: center;
-  height: 24px;
-  margin-top: 4px;
+  gap: 8px;
+  height: 32px;
+  margin-top: 2px;
 }
 
 .marks {
+  position: relative;
   display: flex;
+}
+
+/* The bright one goes with the finger. */
+.marks::after {
+  position: absolute;
+  top: 50%;
+  left: 4px;
+  width: 18px;
+  height: 4px;
+  margin-top: -2px;
+  border-radius: 2px;
+  background: var(--sx-ink);
+  transform: translateX(calc(var(--turn, 0) * 26px));
+  content: "";
+  pointer-events: none;
+}
+
+.deck[data-glide] .marks::after {
+  transition: transform 340ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .mark {
   position: relative;
   display: grid;
   place-items: center;
-  height: 24px;
+  height: 32px;
   padding: 0 4px;
   border: 0;
   background: none;
@@ -73,28 +113,53 @@
 
 .mark::after {
   position: absolute;
-  inset: -10px 0;
+  inset: -6px 0;
   content: "";
 }
 
 .mark i {
   width: 18px;
-  height: 3px;
+  height: 4px;
   border-radius: 2px;
   background: color-mix(in oklab, var(--sx-ink) 22%, transparent);
-  transition:
-    width 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    background 240ms linear;
 }
 
-.mark[aria-current] i {
-  width: 30px;
-  background: var(--sx-ink);
-}
-
-/* A finger needs none. */
 .arrow {
-  display: none;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 2px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--sx-ink-2);
+  font-family: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.arrow::after {
+  position: absolute;
+  inset: -6px -8px;
+  content: "";
+}
+
+.arrow:last-child {
+  justify-self: end;
+}
+
+.arrow svg {
+  flex: none;
+}
+
+.arrow:disabled {
+  visibility: hidden;
 }
 
 :is(.mark, .arrow):focus-visible {
@@ -109,49 +174,30 @@
   }
 
   .foot {
-    gap: 6px;
+    gap: 14px;
     height: 36px;
     margin-top: 6px;
   }
 
-  .mark {
-    height: 36px;
-  }
-
-  .mark i {
-    width: 24px;
-  }
-
-  .mark[aria-current] i {
-    width: 38px;
-  }
-
   .arrow {
-    display: grid;
-    place-items: center;
-    width: 36px;
-    height: 36px;
-    padding: 0;
-    border: 0;
-    border-radius: 50%;
-    background: none;
-    color: var(--sx-ink-3);
-    cursor: pointer;
+    justify-self: end;
+    min-height: 36px;
+    padding-inline: 8px;
+    border-radius: 18px;
+  }
+
+  .arrow:last-child {
+    justify-self: start;
   }
 
   .arrow:hover:not(:disabled) {
     background: color-mix(in oklab, var(--sx-ink) 8%, transparent);
     color: var(--sx-ink);
   }
-
-  .arrow:disabled {
-    opacity: 0.3;
-    cursor: default;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mark i,
+  .deck[data-glide] .marks::after,
   .stage[data-live] {
     transition: none;
   }

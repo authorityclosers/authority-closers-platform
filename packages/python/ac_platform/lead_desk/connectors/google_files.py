@@ -449,6 +449,8 @@ async def send_copies(
     are recorded so each goes once."""
     if cfg is None:
         return 0
+    from ac_platform.lead_desk import purposes
+    from ac_platform.lead_desk.company_marks import is_open, open_company
     from ac_platform.lead_desk.history import worked
     from ac_platform.lead_desk.models import GoogleConnection, Lead, SheetRow
     from ac_platform.lead_desk.store import LeadDesk, Viewer
@@ -462,7 +464,10 @@ async def send_copies(
             async with sessions() as database:
                 connections = (
                     await database.scalars(
-                        select(GoogleConnection).where(GoogleConnection.revoked_at.is_(None))
+                        select(GoogleConnection).where(
+                            GoogleConnection.revoked_at.is_(None),
+                            open_company(GoogleConnection.tenant_id),
+                        )
                     )
                 ).all()
             for connection in connections:
@@ -486,13 +491,14 @@ async def send_copies(
                                 # The copy is of new leads; old ones brought in as history
                                 # stay out of the sheet (2 Nov 2026).
                                 worked(),
+                                purposes.sales(connection.tenant_id),
                                 Lead.id.not_in(done),
                             )
                             .order_by(Lead.created_at, Lead.id)
                             .limit(COPY_BATCH)
                         )
                     ).all()
-                    if not leads:
+                    if not leads or not await is_open(database, connection.tenant_id):
                         continue
                     desk = LeadDesk(
                         database,

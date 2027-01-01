@@ -410,40 +410,39 @@ def require_long_coaching_cost_approval(
     pricing_ref: str,
     price_evidence_sha256: str,
 ) -> None:
-    """Admit added long-call context only inside its exact reviewed cost cap.
+    """Check the paid cap at quote and dispatch, even for retained requests.
 
-    This is a pre-dispatch upper bound, not billing or settlement. One UTF-8
-    input byte is allocated one token, including the schema and wrapper. The
-    provider's total output cap already includes thinking. Old bounded inputs
-    retain their prior approval rules and saved request bytes.
+    One UTF-8 input byte is allocated one token, including the schema and wrapper.
+    The output cap includes thinking. At the original price the 48k and 96k
+    envelopes fit their approvals by construction. A later price can exceed them.
     """
     if base_model(model) != "gemini-3.8-flash":
         return
     gemini_prompt_view(body, model=model, maximum=maximum, task="coaching")
     config = body["generationConfig"]
-    if "responseJsonSchema" not in config or maximum <= 4_000:
-        return
     system = body["systemInstruction"]["parts"][0]["text"]
     user = body["contents"][0]["parts"][0]["text"]
-    input_units = (
-        len((system + user).encode("utf-8")) + len(canonical(config["responseJsonSchema"])) + 128
-    )
-    if input_units + maximum <= GEMINI_FLASH_EXTENDED_COACHING_TOTAL_LIMIT:
+    input_units = len((system + user).encode("utf-8")) + 128
+    if "responseJsonSchema" in config:
+        input_units += len(canonical(config["responseJsonSchema"]))
+    if input_units + maximum > GEMINI_FLASH_EXTENDED_COACHING_TOTAL_LIMIT:
+        # Extra context still needs the exact sealed evidence, never a free allowance.
+        snapshot = PRICING_SNAPSHOTS[("gemini", model)]
+        if (
+            cost_basis != "paid_pricing_evidence"
+            or pricing_ref != snapshot.pricing_ref
+            or price_evidence_sha256 != snapshot.evidence_sha256
+        ):
+            raise GeminiTaskError("long_coaching_cost_approval_required")
+    elif cost_basis != "paid_pricing_evidence":
         return
-    snapshot = PRICING_SNAPSHOTS[("gemini", model)]
     # At standard rates: a Flex request that falls back is billed at standard.
     estimate = estimate_provider_usage(
         "gemini",
         base_model(model),
         {"promptTokenCount": input_units, "candidatesTokenCount": maximum},
     )["paise"]
-    if (
-        cost_basis != "paid_pricing_evidence"
-        or pricing_ref != snapshot.pricing_ref
-        or price_evidence_sha256 != snapshot.evidence_sha256
-        or type(estimate) is not int
-        or estimate > cost_paise
-    ):
+    if type(estimate) is not int or estimate > cost_paise:
         raise GeminiTaskError("long_coaching_cost_approval_required")
 
 

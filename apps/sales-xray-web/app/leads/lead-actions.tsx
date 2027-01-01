@@ -22,6 +22,7 @@ import {
   when,
   type LeadDetail,
   type LeadRow,
+  noCallsTo,
 } from "./leads-client";
 import { buzz } from "./native-phone";
 import { ReminderTime, reminderAt, type ReminderPick } from "./reminder-time";
@@ -133,7 +134,7 @@ export function LeadActions({
           type="button"
           className={styles.quickAction}
           data-kind="call"
-          disabled={!reachable}
+          disabled={!reachable || noCallsTo(row.permit?.call)}
           onClick={() => onCall(row)}
         >
           <Phone size={20} aria-hidden="true" />

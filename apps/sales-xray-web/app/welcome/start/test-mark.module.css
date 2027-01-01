@@ -1,0 +1,30 @@
+.test {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 10px;
+  flex: none;
+  margin-inline-end: 7px;
+  background: color-mix(in oklab, var(--lx-home-violet) 22%, var(--sx-surface));
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklab, var(--lx-home-violet) 42%, transparent);
+  color: color-mix(in oklab, var(--lx-home-violet) 62%, var(--sx-ink));
+  font-size: var(--sx-text-xs);
+  font-style: normal;
+  font-weight: 750;
+  letter-spacing: 0;
+  line-height: var(--sx-leading-16);
+  text-transform: none;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.test[data-after] {
+  margin-inline: 3px 0;
+}
+
+@supports not (color: color-mix(in oklab, red, blue)) {
+  .test {
+    background: var(--sx-fill-soft);
+    color: var(--sx-ink);
+  }
+}

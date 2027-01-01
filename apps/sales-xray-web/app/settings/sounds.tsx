@@ -24,6 +24,7 @@ import {
   TriangleAlert,
   UsersRound,
   Info,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -80,6 +81,7 @@ const ROW_ICON: Record<SxEventId, { icon: LucideIcon; tone: RowTone }> = {
   "sx.follow_up_due": { icon: CalendarClock, tone: "leads" },
   "sx.report_ready": { icon: CircleCheck, tone: "calls" },
   "sx.upload_failed": { icon: TriangleAlert, tone: "problem" },
+  "sx.payment": { icon: Wallet, tone: "company" },
 };
 
 /** One line a row at 390 px: the short names; the sheet keeps the full ones. */
@@ -99,6 +101,7 @@ const NEXT: Record<SxEventId, string> = {
   "sx.follow_up_due": "your next follow-up",
   "sx.report_ready": "your next call report",
   "sx.upload_failed": "the next recording problem",
+  "sx.payment": "your next payment",
 };
 
 const failed = (error: unknown) =>
@@ -437,7 +440,7 @@ export function MySounds() {
   return (
     <DsScope className={styles.page}>
       {!view ? (
-        <PhoneRowsGhost rows={[6, 2]} label="Loading" />
+        <PhoneRowsGhost rows={[7, 2]} label="Loading" />
       ) : (
         <>
           <PhoneRows name={locked ? "Set by your owner" : "Your sounds"}>
@@ -629,7 +632,7 @@ export function TeamSounds() {
   return (
     <DsScope className={styles.page}>
       {!view ? (
-        <PhoneRowsGhost rows={[1, 6]} label="Loading" />
+        <PhoneRowsGhost rows={[1, 7]} label="Loading" />
       ) : (
         <>
           <PhoneRows name="Who picks">

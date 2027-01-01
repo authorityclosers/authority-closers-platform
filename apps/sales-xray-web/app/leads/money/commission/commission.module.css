@@ -1,0 +1,253 @@
+/* Commission: one number, when it comes, and each payment it is made of. */
+.page {
+  --tone-late: var(--lx-home-orange);
+  --tone-came: var(--lx-home-emerald);
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px;
+  min-width: 0;
+  animation: rise 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+.page [data-tone="late"] {
+  color: var(--lx-home-orange);
+}
+
+.sum [data-tone="came"] {
+  color: var(--lx-home-emerald);
+}
+
+.side {
+  display: grid;
+  gap: 22px;
+  align-content: start;
+  min-width: 0;
+}
+
+.sum {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sum h2,
+.sum > p {
+  margin: 0;
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+  line-height: var(--sx-leading-24);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* With paise it is wide and low: no empty air above and below. */
+.sum .number {
+  height: clamp(104px, 16vh, 136px);
+}
+
+.big {
+  font-size: var(--sx-text-3xl);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  overflow-wrap: anywhere;
+}
+
+.halves {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+  margin: 14px 0 0;
+}
+
+.halves:empty {
+  display: none;
+}
+
+.halves dt {
+  font-size: var(--sx-text-xl);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: var(--sx-leading-28);
+}
+
+.halves dd {
+  margin: 0;
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+}
+
+.page .lists {
+  gap: 22px;
+}
+
+.paid h2 {
+  margin: 0;
+  font-size: var(--sx-text-xl);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: var(--sx-leading-28);
+}
+
+/* What opens under a row. */
+.turn {
+  width: 100%;
+  margin-bottom: 12px;
+}
+
+.seller {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* A question to the owner: warm glass, as the one to remind first. */
+.ask {
+  display: grid;
+  gap: 10px;
+  padding: 18px;
+  border-radius: 28px;
+  background:
+    radial-gradient(
+      80% 90% at 0% 112%,
+      color-mix(in oklab, var(--lx-home-orange) 24%, transparent),
+      transparent 72%
+    ),
+    var(--sx-tile-fill);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--lx-home-orange) 34%, transparent),
+    var(--sx-tile-depth);
+}
+
+.ask strong {
+  font-size: var(--sx-text-xl);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: var(--sx-leading-28);
+  overflow-wrap: anywhere;
+}
+
+.ask p {
+  margin: 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+}
+
+/* What an order cost, typed under its question or its line. */
+.cost {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.cost p {
+  margin: 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+}
+
+/* An order's cost put right, under its line. */
+.recost {
+  display: grid;
+  gap: 8px;
+  padding: 4px 0 16px;
+  font-size: var(--sx-text-md);
+}
+
+.recost strong {
+  font-weight: 700;
+}
+
+.setup {
+  display: grid;
+  gap: 24px;
+  max-width: 460px;
+  margin-inline: auto;
+}
+
+.setup h2 {
+  margin: 0;
+  font-size: var(--sx-text-2xl);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: var(--sx-leading-36);
+  text-wrap: balance;
+}
+
+.picks {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 8px;
+}
+
+.picks button {
+  min-width: 0;
+  min-height: 48px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--sx-fill-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--sx-ink) 9%, transparent);
+  color: var(--sx-ink-2);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.picks button[aria-pressed="true"] {
+  background: color-mix(in oklab, var(--lx-home-emerald) 16%, transparent);
+  box-shadow: inset 0 0 0 1.5px
+    color-mix(in oklab, var(--lx-home-emerald) 62%, transparent);
+  color: var(--sx-ink);
+}
+
+.two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 12px;
+}
+
+@media (min-width: 900px) {
+  .sum .number {
+    height: clamp(160px, 24vh, 240px);
+  }
+
+  .page {
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 1.1fr);
+    align-items: start;
+    gap: clamp(32px, 4vw, 64px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page {
+    animation: none;
+  }
+}

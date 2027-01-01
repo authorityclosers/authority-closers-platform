@@ -19,7 +19,7 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 import structlog
@@ -37,6 +37,7 @@ from ac_platform.lead_desk.ai_replies import gate, wake
 from ac_platform.lead_desk.connectors import app_return, meta
 from ac_platform.lead_desk.connectors.app_return import AppComplete, AppCompleted
 from ac_platform.lead_desk.models import LeadSocialAccount
+from ac_platform.lead_desk.say import held
 from ac_platform.lead_desk.social import graph, inbox, runner
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer, person_name
 from ac_platform.tenancy.models import Membership, Organisation
@@ -510,11 +511,22 @@ def install_social_http(application: FastAPI, ctx: RouteContext) -> None:
         "/leads/{lead_id}/social", response_model=SocialConversation, response_model_by_alias=True
     )
     async def lead_social_send(
-        lead_id: UUID, command: SendCommand, request: Request, response: Response
+        lead_id: UUID,
+        command: SendCommand,
+        request: Request,
+        response: Response,
+        as_it_is: Annotated[bool, Query(alias="asItIs")] = False,
     ) -> SocialConversation:
         cfg = social_config()
         async with desk_for(request, response, write=True) as desk:
             await gate.hold(desk, lead_id)
+            await held.hold(
+                desk,
+                lead_id,
+                [command.text],
+                command_id=command.command_id,
+                as_it_is=as_it_is,
+            )
             crossed = await gate.crossed(
                 desk,
                 lead_id,

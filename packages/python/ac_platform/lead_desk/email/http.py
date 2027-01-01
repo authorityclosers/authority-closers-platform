@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 import httpx
@@ -29,6 +29,7 @@ from ac_platform.lead_desk.email.models import (
     EmailTemplate,
 )
 from ac_platform.lead_desk.errors import DeskError
+from ac_platform.lead_desk.say import held
 from ac_platform.lead_desk.store import LeadDesk, Viewer, person_name
 from ac_platform.outbox.repository import RecoveryStateRepository
 from ac_platform.tenancy.models import Membership, Organisation
@@ -290,9 +291,33 @@ def install(application: FastAPI, ctx: RouteContext) -> None:
 
     @router.post("/leads/{lead_id}/send", status_code=202)
     async def send(
-        lead_id: UUID, command: service.Send, request: Request, response: Response
+        lead_id: UUID,
+        command: service.Send,
+        request: Request,
+        response: Response,
+        as_it_is: Annotated[bool, Query(alias="asItIs")] = False,
     ) -> dict[str, Any]:
         async with desk_for(request, response, write=True) as desk:
+
+            async def sent() -> bool:
+                return bool(
+                    await desk.db.scalar(
+                        select(EmailMessage.id).where(
+                            EmailMessage.tenant_id == desk.tenant_id,
+                            EmailMessage.command_id == command.command_id,
+                        )
+                    )
+                )
+
+            read = render(command.subject, command.body, dict.fromkeys(VARIABLES, ""))
+            await held.hold(
+                desk,
+                lead_id,
+                [read.subject, read.text],
+                command_id=command.command_id,
+                sent=sent,
+                as_it_is=as_it_is,
+            )
             return message_view(await service.queue(desk, lead_id, command))
 
     @router.post("/leads/{lead_id}/consent")

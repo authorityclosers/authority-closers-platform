@@ -32,7 +32,8 @@ import { callTitle } from "../call-label";
 import { useGo } from "../calls/call-rows";
 import { CallRowsSkeleton } from "../calls/call-rows-skeleton";
 import { displayName } from "../display-name";
-import { eventText } from "../leads/event-text";
+import { useIPhoneApp } from "../in-app-client";
+import { eventText, linesHere } from "../leads/event-text";
 import { handOverLead } from "../leads/lead-handoff";
 import { clockTime } from "../leads/phone-call-text";
 import {
@@ -401,6 +402,7 @@ export function TeamActivity({
   /** "calls": the team's calls and Reports only (Home's Recent calls). */
   only?: "calls";
 }) {
+  const iPhone = useIPhoneApp();
   const [work, setWork] = useState<Work>({ status: "loading" });
   const [now] = useState(() => new Date());
   const [all, setAll] = useState(false);
@@ -426,7 +428,9 @@ export function TeamActivity({
       <p className={homeStyles.quiet}>The team&apos;s day shows here.</p>
     ) : null;
   const rows =
-    work.status === "ready" ? teamRows(work.items, saved ?? [], now) : [];
+    work.status === "ready"
+      ? teamRows(linesHere(work.items, iPhone), saved ?? [], now)
+      : [];
   const every =
     only === "calls" ? rows.filter((row) => CALL_KINDS.has(row.kind)) : rows;
   const sheet = (

@@ -17,8 +17,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.audit.models import AuditEvent
 from ac_platform.audit.service import append_audit_event
-from ac_platform.billing.ledger import BillingLedger
-from ac_platform.billing.models import OrganisationTrialClaim
 from ac_platform.identity.models import Person, PersonStatus
 from ac_platform.identity.person_emails import (
     canonical,
@@ -33,6 +31,7 @@ from ac_platform.kernel.errors import (
     ResourceConflict,
     ResourceNotFound,
 )
+from ac_platform.organisations import trial as organisation_trial
 from ac_platform.organisations.invitations import (
     INVITATION_LIFETIME,
     INVITATION_POLICY_SCHEMA,
@@ -184,7 +183,9 @@ class OrganisationService:
         *,
         reason: str | None = None,
         actor_person_id: UUID | None = None,
+        trial: bool = True,
     ) -> OrganisationResult:
+        """``trial`` off: a test company, which leaves its maker's one free trial unused."""
         name = name.strip()
         if not 2 <= len(name) <= 80:
             raise OrganisationCommandError("organisation name must contain 2 to 80 characters")
@@ -211,6 +212,8 @@ class OrganisationService:
         }
         if actor_person_id is not None:
             intent["actor_person_id"] = str(actor_person_id)
+        if not trial:
+            intent["trial"] = "none"
         prior = await self.session.scalar(
             select(Organisation).where(Organisation.creation_command_id == command_id)
         )
@@ -273,23 +276,17 @@ class OrganisationService:
             raise OrganisationCommandConflict(
                 "The create command is already in use; retry with the same request."
             ) from error
-        trial_eligible = False
-        if actor_person_id is not None:
-            prior_trial = await self.session.get(OrganisationTrialClaim, owner_person_id)
-            trial_eligible = prior_trial is None and not await BillingLedger(
-                self.session, trial_enabled=False
-            ).consumed_organisation_trial(person_id=owner_person_id, now=datetime.now(UTC))
-            if trial_eligible:
-                self.session.add(
-                    OrganisationTrialClaim(
-                        creator_person_id=owner_person_id,
-                        tenant_id=tenant_id,
-                        creation_command_id=command_id,
-                        policy="organisation-v1",
-                        created_at=datetime.now(UTC),
-                    )
-                )
-                await self.session.flush()
+        trial_eligible = (
+            actor_person_id is not None
+            and trial
+            and await organisation_trial.claim(
+                self.session,
+                person_id=owner_person_id,
+                tenant_id=tenant_id,
+                command_id=command_id,
+                now=datetime.now(UTC),
+            )
+        )
         await self._audit(
             tenant_id,
             command_id,

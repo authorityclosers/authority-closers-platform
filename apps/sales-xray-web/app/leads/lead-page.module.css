@@ -1226,6 +1226,21 @@ button.stepButton:focus-visible {
   border-radius: var(--sx-radius-sm);
 }
 
+/* The list they stand in, when it is not Sales, and a letter that nobody
+   answered yet: quiet words by the stage, never the look of interest. */
+/* The list it stands in over the stage, a letter nobody answered under it. */
+.stageQuiet {
+  display: grid;
+  min-width: 0;
+}
+
+.noReply {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+  line-height: var(--sx-leading-16);
+}
+
 /* The one Call band look: the Leads band's glossy finish. */
 a.callBand {
   background: var(--sx-gloss);

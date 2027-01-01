@@ -87,11 +87,14 @@ async def test_under_a_limit_nothing_leaves_without_its_place(
     monkeypatch.setenv("AC_WHATSAPP_DISPATCH_POLICY_ON", "0")
     monkeypatch.setenv("AC_WHATSAPP_STOP_FILE", "/nonexistent/stop")
     found = SimpleNamespace(config={budget.KEY: {"rupees": 500, "revision": 1}}, status="active")
-    db: Any = SimpleNamespace(execute=AsyncMock(return_value=Mock()), info={})
+    tenant = uuid4()
+    db: Any = SimpleNamespace(
+        execute=AsyncMock(return_value=Mock()), scalars=AsyncMock(return_value=[tenant]), info={}
+    )
     db.execute.return_value.one_or_none.return_value = found
     message = uuid4()
     about: dict[str, Any] = {
-        "tenant_id": uuid4(),
+        "tenant_id": tenant,
         "number_id": uuid4(),
         "to": INDIA,
         "automatic": False,

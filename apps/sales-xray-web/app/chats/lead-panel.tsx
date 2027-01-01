@@ -13,6 +13,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { sourceText } from "../leads/desk-view";
 import { useDraft, wordsLeft } from "../leads/drafts";
+import { AsksToBuy } from "../leads/lists/asks-to-buy";
 import {
   addNote,
   ago,
@@ -23,7 +24,9 @@ import {
   reassign,
   when,
   type LeadDetail,
+  noCallsTo,
 } from "../leads/leads-client";
+import { NoCalls } from "../leads/permission";
 import { notify } from "../notice-center";
 import { SlideText } from "../report-library/call-parts";
 import { useOnPhone } from "../ui/desk";
@@ -393,12 +396,17 @@ export function LeadPanel({
               >
                 {lead.stage_label}
               </Badge>
+              {lead.list ? <Badge>{lead.list.name}</Badge> : null}
               {lead.test_data ? <Badge>Test lead</Badge> : null}
             </span>
           </span>
         </div>
 
-        {detail.phone ? (
+        {lead.list ? <AsksToBuy detail={detail} onMoved={again} /> : null}
+
+        {detail.permit && noCallsTo(detail.permit.call.state) ? (
+          <NoCalls permit={detail.permit} />
+        ) : detail.phone ? (
           <Link
             data-sx-feature="chats_lead_call"
             className={styles.callAction}
@@ -421,12 +429,16 @@ export function LeadPanel({
         <dl className={styles.facts}>
           {detail.phone ? (
             <Fact label="Phone">
-              <a
-                data-sx-feature="chats_lead_phone_call"
-                href={`tel:${dialPhone(detail.phone)}`}
-              >
-                {displayPhone(detail.phone)}
-              </a>
+              {noCallsTo(detail.permit?.call.state) ? (
+                displayPhone(detail.phone)
+              ) : (
+                <a
+                  data-sx-feature="chats_lead_phone_call"
+                  href={`tel:${dialPhone(detail.phone)}`}
+                >
+                  {displayPhone(detail.phone)}
+                </a>
+              )}
             </Fact>
           ) : null}
           {detail.email ? (

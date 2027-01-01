@@ -15,6 +15,7 @@ from ac_platform.http.request_limits import (
     request_body_limit,
 )
 from ac_platform.identity.person_photos import MAX_BYTES
+from ac_platform.lead_desk.products import http as products_http
 from ac_platform.lead_desk.whatsapp.chatfile import MOST
 from ac_platform.lead_desk.whatsapp.media import LIMITS
 from ac_platform.media.local_avatar_processing import MAX_LOGO_BYTES
@@ -275,3 +276,15 @@ async def test_untrusted_host_is_rejected() -> None:
         response = await client.get("/health/live")
 
     assert response.status_code == 400
+
+
+def test_a_shop_sends_its_list_and_pictures_whole_and_a_payment_message_is_small() -> None:
+    company = "00000000-0000-4000-8000-000000000009"
+    for path, most in (
+        ("/v1/lead-desk/products/list/check", 2 * 1024 * 1024),
+        ("/v1/lead-desk/products/aaaaaaaaaaaa/picture", 12 * 1024 * 1024),
+        (f"/v1/lead-desk/razorpay/{company}/webhook", 256 * 1024),
+        ("/v1/lead-desk/products", MAX_REQUEST_BODY_BYTES),
+    ):
+        assert request_body_limit({"path": path}) == most
+    assert products_http.MAX_FILE_BYTES == 2 * 1024 * 1024

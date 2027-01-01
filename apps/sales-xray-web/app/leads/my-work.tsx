@@ -23,7 +23,8 @@ import { Fragment, useEffect, useState } from "react";
 import { displayName } from "../display-name";
 import { notify } from "../notice-center";
 import { Button, Empty, Segmented, Skeleton } from "../ui/kit";
-import { eventText } from "./event-text";
+import { useIPhoneApp } from "../in-app-client";
+import { eventText, linesHere } from "./event-text";
 import {
   LeadsError,
   readActivity,
@@ -190,7 +191,8 @@ export function MyWork({
     }
   };
 
-  const items = shown?.items ?? [];
+  const iPhone = useIPhoneApp();
+  const items = linesHere(shown?.items ?? [], iPhone);
   return (
     <section className={styles.work} aria-label="My work">
       <div className={styles.head}>

@@ -5,6 +5,6 @@
 - ``remind``: the kind words on WhatsApp, by hand or by the ladder a manager switched on.
 - ``http``: ``/v1/lead-desk/money``.
 
-No money goes through Sales XRay: a customer pays the company's own UPI address, and a person
-says when it came in.
+No money goes through Sales XRay: a customer pays the company's own UPI address and a person
+says when it came in, or pays by a link of its own Razorpay, which says so itself (``razorpay``).
 """

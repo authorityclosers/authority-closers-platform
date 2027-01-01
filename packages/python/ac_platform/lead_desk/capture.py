@@ -382,6 +382,16 @@ def first_phone(raw: object, *, default_country: str = "91") -> str | None:
     return None
 
 
+def phones_in(raw: object, *, default_country: str = "91") -> tuple[str, ...]:
+    """Every usable number in a cell, each once, the first one first (``first_phone``)."""
+    first = first_phone(raw, default_country=default_country)
+    if first is None:
+        return ()
+    parts = _SEVERAL.split(clean(raw, 200) or "")
+    found = (normalise_phone(part, default_country=default_country) for part in parts)
+    return tuple(dict.fromkeys((first, *(one for one in found if one is not None))))
+
+
 def first_email(raw: str | None) -> str | None:
     """The first valid address in a cell that may hold several, in lower case."""
     if raw is None:

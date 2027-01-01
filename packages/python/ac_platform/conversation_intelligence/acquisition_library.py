@@ -360,7 +360,10 @@ async def account_library(
     )
     lead_rows = (
         await _call_lead_rows(
-            ownership.database, actor.tenant_id, [row.submission_id for row in page]
+            ownership.database,
+            actor.tenant_id,
+            [row.submission_id for row in page],
+            person_id=actor.person_id,
         )
         if include_leads or include_kind
         else {}
@@ -600,9 +603,14 @@ async def call_leads(
 
 
 async def _call_lead_rows(
-    database: AsyncSession, tenant_id: UUID | None, submission_ids: list[UUID]
+    database: AsyncSession,
+    tenant_id: UUID | None,
+    submission_ids: list[UUID],
+    *,
+    person_id: UUID | None = None,
 ) -> dict[UUID, Any]:
-    """The row of the lead each call belongs to (``call_leads``), in one statement."""
+    """The row of the lead each call belongs to (``call_leads``), in one statement. With
+    ``person_id``, only leads whose list this person may open."""
     if tenant_id is None or not submission_ids:
         return {}
     rows = (
@@ -618,6 +626,20 @@ async def _call_lead_rows(
     found: dict[str, Any] = {}
     for row in sorted(rows, key=lambda row: (row.fallback, -row.named_at.timestamp())):
         found.setdefault(row.submission_id, row)
+    keys = {row.pipeline_key for row in found.values()} - {None, "main"}
+    if person_id is not None and keys:
+        from ac_platform.lead_desk import purposes
+        from ac_platform.lead_desk.models import LeadDeskSettings
+
+        config = await database.scalar(
+            select(LeadDeskSettings.config).where(LeadDeskSettings.tenant_id == tenant_id)
+        )
+        shut = {
+            key
+            for key in keys
+            if not await purposes.opens(database, tenant_id, config, key, person_id)
+        }
+        found = {key: row for key, row in found.items() if row.pipeline_key not in shut}
     return {UUID(submission_id): row for submission_id, row in found.items()}
 
 

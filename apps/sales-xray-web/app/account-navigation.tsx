@@ -22,7 +22,8 @@ import { forgetIPhoneAddress, stopIPhoneAlerts } from "./shell/iphone-alerts";
 import { stopTalk } from "./shell/iphone-tools";
 import { confirmLogOutWithUnsent } from "./sync/write-queue";
 
-const SIGN_OUT_ERROR = "We couldn’t confirm sign out. Try again.";
+/** The server did not say the account is signed out. */
+export const SIGN_OUT_ERROR = "We couldn’t confirm sign out. Try again.";
 const SIGN_OUT_UPLOAD_WARNING = `The upload is still in progress or unconfirmed. Signing out will stop it and clear this tab’s recovery state. If the server already received it, you can find it in ${CALLS_PAGE_NAME}. Continue?`;
 
 export class UploadNeedsSignOutConfirmationError extends Error {
@@ -81,8 +82,10 @@ export async function requestSalesXrayLogout(
  * Server-confirmed sign out with the same upload guard as the account menus:
  * an unresolved upload needs explicit confirmation, and a confirmed logout
  * replaces the document so private report state cannot linger.
+ *
+ * `to`: the page that opens next, on this site; Home without it.
  */
-export function useSalesXraySignOut() {
+export function useSalesXraySignOut(to: () => string = () => "/") {
   const upload = useUploadSession();
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState("");
@@ -99,8 +102,7 @@ export function useSalesXraySignOut() {
     setError("");
     try {
       await requestSalesXrayLogout(upload, unresolved);
-      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- Confirmed sign out must discard the privileged document and route cache.
-      window.location.assign("/");
+      window.location.assign(to());
     } catch (caught) {
       setError(
         caught instanceof UploadNeedsSignOutConfirmationError

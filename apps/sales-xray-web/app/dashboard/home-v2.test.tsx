@@ -299,13 +299,28 @@ it("starts a new workspace with steps, a sample report and one first action", as
   expect(
     container.querySelector('[role="img"]')?.getAttribute("aria-label"),
   ).toBe("0 of 3 done");
-  expect(container.querySelector('a[href="/leads?app=1"]')).not.toBeNull();
+  // One thing to press, for the first step still open; the rest are rows.
+  expect(container.querySelector('a[href="/leads?app=1"]')?.textContent).toBe(
+    "Set it up",
+  );
+  expect(container.querySelectorAll("ol a")).toHaveLength(2);
   expect(
     container.querySelector('a[href="/analysis/sample"]')?.textContent,
   ).toContain("Sample");
+});
+
+it("leaves out a step that is done, and asks for the next one", async () => {
+  await render(
+    <SetupStart
+      desk={{ counts: { open: 4 }, numbers: { calls: 2 }, team_pool: null }}
+      manager
+    />,
+  );
+  expect(container.textContent).not.toContain("Add your leads");
+  expect(container.textContent).not.toContain("Make your first call");
   expect(
-    container.querySelector('a[href="/leads#add=lead"]')?.textContent,
-  ).toBe("Add your first lead");
+    container.querySelector('[role="img"]')?.getAttribute("aria-label"),
+  ).toBe("2 of 4 done");
 });
 
 it("offers the sample report by default, and leaves it out when told to", async () => {
@@ -314,5 +329,5 @@ it("offers the sample report by default, and leaves it out when told to", async 
   expect(container.querySelector('a[href="/analysis/sample"]')).not.toBeNull();
   await render(<SetupStart desk={desk} manager={false} sample={false} />);
   expect(container.querySelector('a[href="/analysis/sample"]')).toBeNull();
-  expect(container.textContent).toContain("Add your first lead");
+  expect(container.textContent).toContain("Get the phone app");
 });

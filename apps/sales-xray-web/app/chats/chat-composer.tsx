@@ -42,6 +42,7 @@ import { isIPhoneApp } from "../in-app";
 import { answerChat, type AiOffer } from "../leads/ai-replies-client";
 import { inPhoneApp, phoneStatus } from "../leads/native-phone";
 import { LeadsError } from "../leads/leads-client";
+import { SayDoor } from "../leads/say/say-door";
 import { useLeadLink } from "../leads/use-lead-link";
 import { dismissNotice, notify } from "../notice-center";
 import { useOnPhone } from "../ui/desk";
@@ -65,7 +66,14 @@ import reply from "./composer.module.css";
 import { EarlierWords } from "./earlier-words";
 import { FollowUpChip, OwedChip } from "./follow-up-chip";
 import { showDoing } from "./here";
-import { chatOf, enqueue, nudge, onAnswered, useOutgoing } from "./outbox";
+import {
+  chatOf,
+  enqueue,
+  nudge,
+  onAnswered,
+  onCorrected,
+  useOutgoing,
+} from "./outbox";
 import { OtherDraft } from "./other-draft";
 import { QuickChip, QuickReplies } from "./quick-replies";
 import { ReadyDraft } from "./ready-draft";
@@ -531,7 +539,7 @@ export function Composer({
 
   /** A message of the shelf: what the customer gets is built by the server. */
   const sendAlong = (
-    { words, thing, choices }: Along,
+    { words, thing, choices, offer }: Along,
     ready = false,
     seenId = seenNow,
   ) => {
@@ -545,6 +553,7 @@ export function Composer({
             text: words,
             shows: body,
             ...(thing ? { thing: thing.id, mark: thing.mark } : {}),
+            ...(offer && thing ? { offer } : {}),
             ...(choices.length ? { options: choices } : {}),
             ...(thing?.file?.kind === "document"
               ? { filename: thing.file.filename }
@@ -571,6 +580,27 @@ export function Composer({
     wentAt.current = Date.now();
     take(readyNow);
     setCameBackTo(null);
+    onQuoteDone();
+  };
+
+  /** A picture or an offer made for them just now, with its words. */
+  const sendMade = (file: File, words = "", offerId?: string) => {
+    const common = { to, numberId: detail.sendFrom, seenId: seenNow };
+    const apart = words.length > CAPTION_MOST;
+    enqueue(
+      {
+        ...common,
+        ...answering,
+        kind: file.type.startsWith("image/") ? "image" : "document",
+        text: apart ? "" : words,
+        upload: true,
+        filename: file.name,
+        ...(offerId ? { offerId } : {}),
+      },
+      file,
+    );
+    if (apart) enqueue({ ...common, kind: "text", text: words });
+    wentAt.current = Date.now();
     onQuoteDone();
   };
 
@@ -602,6 +632,19 @@ export function Composer({
     if (written.untouched) write("");
     return null;
   };
+
+  // A held message of this chat comes back to be corrected.
+  const putBack = useRef(add);
+  useEffect(() => {
+    putBack.current = add;
+  });
+  useEffect(
+    () =>
+      onCorrected((entry) => {
+        if (entry.chat === chat) putBack.current(entry.text);
+      }),
+    [chat],
+  );
 
   const onPaste = (event: ClipboardEvent) => {
     const file = event.clipboardData?.files?.[0];
@@ -843,7 +886,12 @@ export function Composer({
       ) : null}
       {/* A STOP first, then what else keeps a message here; then the box. */}
       {whatsapp && detail.stopped && leadId && !binned ? (
-        <OptInBox stopped callLink={leadLink(leadId, true)} onSave={agreed} />
+        <OptInBox
+          stopped
+          final={!!detail.stopFinal}
+          callLink={leadLink(leadId, true)}
+          onSave={agreed}
+        />
       ) : held ? (
         <Held held={held} manages={manages} leadId={to.leadId} />
       ) : whatsapp && leadId && !state.canWrite ? (
@@ -936,6 +984,14 @@ export function Composer({
                   onNone={again}
                 />
                 {roomy ? null : goesOut}
+                {ai?.say ? (
+                  <SayDoor
+                    lead={leadId}
+                    on
+                    className={reply.quickChip}
+                    onWords={add}
+                  />
+                ) : null}
               </>
             ) : null}
             {state.line ? (
@@ -1135,8 +1191,10 @@ export function Composer({
           start={sending.start}
           onClose={() => setSending((was) => ({ ...was, open: false }))}
           detail={detail}
+          leadId={leadId}
           leadName={leadName}
           onWords={add}
+          onFile={takesFiles ? sendMade : undefined}
           // It covered the chat: what came meanwhile is read first.
           onSend={(what) =>
             sendAlong(

@@ -1,0 +1,103 @@
+.pieces {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ask {
+  flex: none;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+/* One slab of glass; the chosen number is a lit key on it. */
+.row {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  max-width: 420px;
+  padding: 4px;
+  border-radius: 22px;
+  background: var(--sx-tile-fill);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--sx-ink) 11%, transparent),
+    var(--sx-tile-depth);
+}
+
+.row :is(button, input) {
+  flex: 1 1 0;
+  min-width: 0;
+  width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 18px;
+  background: none;
+  color: var(--sx-ink-2);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  text-align: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.row input {
+  flex-grow: 1.35;
+  cursor: text;
+}
+
+.row input::placeholder {
+  color: var(--sx-ink-3);
+  opacity: 1;
+}
+
+.row :is(button[aria-pressed="true"], input[data-on]) {
+  background: var(--sx-ink);
+  color: var(--sx-surface);
+}
+
+.row :is(button, input):focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.beside {
+  flex: 1 1 auto;
+}
+
+@media (max-width: 899.98px) {
+  .pieces {
+    display: grid;
+    gap: 6px;
+  }
+
+  /* Its question and its numbers are laid out with what stands around them. */
+  .beside {
+    display: contents;
+  }
+
+  .beside .row {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  .row {
+    max-width: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row :is(button, input) {
+    transition: none;
+  }
+}

@@ -84,7 +84,6 @@
   font-size: var(--sx-text-xs);
 }
 
-.switch input,
 .check input {
   flex: none;
   width: 20px;
