@@ -50,6 +50,8 @@ def allowed_route(path: str, method: str, scope: CompanyScope, selected: bool) -
     if not selected or path.startswith(
         (
             "/v1/organisation/billing",
+            "/v1/organisation/usage",
+            "/v1/me/analysis-time",
             "/v1/organisation/seats",
             "/v1/billing",
             "/v1/checkout",

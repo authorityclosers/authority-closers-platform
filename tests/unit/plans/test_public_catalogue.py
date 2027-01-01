@@ -155,7 +155,7 @@ class _Database:
         return self.rows
 
 
-def _get(rows: list[Plan]) -> tuple[httpx.Response, _Database]:
+def _get(rows: list[Plan], agent: str = "Browser") -> tuple[httpx.Response, _Database]:
     database = _Database(rows)
     application = FastAPI()
     install_plans_http(application, sessions=lambda: database)  # type: ignore[arg-type]
@@ -163,7 +163,7 @@ def _get(rows: list[Plan]) -> tuple[httpx.Response, _Database]:
     async def call() -> httpx.Response:
         transport = httpx.ASGITransport(app=application)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-            return await client.get("/v1/plans")
+            return await client.get("/v1/plans", headers={"user-agent": agent})
 
     return asyncio.run(call()), database
 
@@ -195,3 +195,13 @@ def test_public_rate_limit_rule_covers_only_the_catalogue_read() -> None:
     assert (rule.method, rule.capacity, rule.refill_seconds) == ("GET", 300, 60)
     assert rule.path.fullmatch("/v1/plans")
     assert not rule.path.fullmatch("/v1/plans/personal")
+
+
+@pytest.mark.parametrize("device", ["Android", "iPhone"])
+def test_company_phone_does_not_open_the_catalogue(device: str) -> None:
+    response, db = _get([_plan("active")], device + " SalesXrayApp/3 SalesXrayCompany/1")
+    assert response.status_code == 404
+    assert response.headers["cache-control"] == "no-store"
+    assert not db.statements
+    old, _ = _get([_plan("active")], device + " SalesXrayApp/2")
+    assert old.status_code == 200 and old.headers["vary"] == "User-Agent"

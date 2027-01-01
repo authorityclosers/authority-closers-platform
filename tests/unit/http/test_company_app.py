@@ -396,6 +396,9 @@ async def test_ended_company_access_keeps_the_choice_but_opens_help(state, monke
         "credit-notes",
         "payments",
         "me/usage",
+        "organisation/usage",
+        "me/analysis-time",
+        "organisation/seats",
         "me/plan",
     ):
         assert not allowed_route("/v1/" + root, "GET", scope, True)

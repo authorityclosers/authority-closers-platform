@@ -246,3 +246,24 @@ it("keeps sellers on their own activity while viewers can compare team work", as
   await render("viewer");
   expect(host.querySelector('[data-analytics="team"]')).not.toBeNull();
 });
+
+it("keeps the owner’s company tabs without a billing link or prefetch", async () => {
+  const ua = vi
+    .spyOn(navigator, "userAgent", "get")
+    .mockReturnValue("Android SalesXrayApp/3 SalesXrayCompany/1");
+  try {
+    query = "tab=analytics";
+    await render("owner");
+    expect(tabs()).toContainEqual(["Team", "/settings/team"]);
+    expect(host.querySelector('a[href="/settings/plan"]')).toBeNull();
+    query = "tab=plan";
+    prefetch.mockClear();
+    await render("owner");
+    expect(replace).toHaveBeenCalledWith("/settings");
+    expect(prefetch).not.toHaveBeenCalledWith("/settings/plan");
+  } finally {
+    ua.mockRestore();
+    document.documentElement.removeAttribute("data-sx-company");
+    document.documentElement.removeAttribute("data-sx-app");
+  }
+});
