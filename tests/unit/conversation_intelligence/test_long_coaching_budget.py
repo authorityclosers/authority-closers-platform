@@ -4,9 +4,11 @@ import hashlib
 import json
 from copy import deepcopy
 from dataclasses import replace
+from datetime import date
 
 import pytest
 
+from ac_platform.conversation_intelligence import admin_pricing
 from ac_platform.conversation_intelligence.activation_contract import HostedApprovalBundle
 from ac_platform.conversation_intelligence.admin_pricing import PRICING_SNAPSHOTS
 from ac_platform.conversation_intelligence.broker_router import ProviderRouterError
@@ -40,6 +42,18 @@ from tests.unit.conversation_intelligence.test_mixed_script_prompt_budget import
     _assert_lossless_coaching_context,
     _full_call_c5_case,
 )
+
+
+@pytest.fixture(params=[date(2026, 12, 31), date(2027, 1, 1)])
+def price_day(request, monkeypatch):
+    snapshot = admin_pricing.snapshot_on
+    day = request.param
+    monkeypatch.setattr(
+        admin_pricing,
+        "snapshot_on",
+        lambda provider, model, at=None: snapshot(provider, model, at or day),
+    )
+    return day
 
 
 def long_input(*, exact_limit=False):
@@ -78,7 +92,7 @@ def approval_fields():
     )
 
 
-def test_extended_schema_keeps_every_source_turn_and_fact_without_legacy_cap_drift():
+def test_extended_schema_keeps_every_source_turn_and_fact_without_legacy_cap_drift(price_day):
     transcript, packet, prepared = long_input()
     before = deepcopy((transcript, packet.model_dump(mode="json")))
     body = prepared.as_provider_body()
@@ -97,22 +111,23 @@ def test_extended_schema_keeps_every_source_turn_and_fact_without_legacy_cap_dri
     assert (transcript, packet.model_dump(mode="json")) == before
 
 
-def test_exact_structured_byte_bound_and_conservative_cost_boundary():
+def test_exact_structured_byte_bound_and_conservative_cost_boundary(price_day):
     _, _, prepared = long_input(exact_limit=True)
     body = prepared.as_provider_body()
-    values = {**approval_fields(), "cost_paise": 2160}
+    boundary = 2160 if price_day.year == 2026 else 4320
+    values = {**approval_fields(), "cost_paise": boundary}
     # 248000 input units at $0.75/M +8000 total output at $3.75/M,
-    # including thinking, with the pinned INR100/USD planning rate = INR21.60.
+    # including thinking, INR100/USD gives INR21.60. Both rates double in January.
     require_long_coaching_cost_approval(body, **values)
     with pytest.raises(GeminiTaskError, match="long_coaching_cost_approval_required"):
-        require_long_coaching_cost_approval(body, **{**values, "cost_paise": 2159})
+        require_long_coaching_cost_approval(body, **{**values, "cost_paise": boundary - 1})
     body["contents"][0]["parts"][0]["text"] += "x"
     payload = canonical(body)
     with pytest.raises(InferenceTaskError, match="report_prompt_budget_exceeded"):
         replace(prepared, payload=payload, input_sha256=hashlib.sha256(payload).hexdigest())
 
 
-def test_v7_sixty_minute_complete_context_fits_unchanged_input_and_completion_cap():
+def test_v7_sixty_minute_complete_context_fits_unchanged_input_and_completion_cap(price_day):
     transcript, packet = _full_call_c5_case()
     for index, segment in enumerate(transcript["segments"]):
         segment.update(start_ms=index * 23000, end_ms=index * 23000 + 22000)
@@ -139,7 +154,11 @@ def test_v7_sixty_minute_complete_context_fits_unchanged_input_and_completion_ca
     assert body["generationConfig"]["maxOutputTokens"] == 8000
     assert "speakers" in body["generationConfig"]["responseJsonSchema"]["properties"]
     assert "sensitive_segments" in body["generationConfig"]["responseJsonSchema"]["properties"]
-    require_long_coaching_cost_approval(body, **approval_fields())
+    if price_day.year == 2026:
+        require_long_coaching_cost_approval(body, **approval_fields())
+    else:
+        with pytest.raises(GeminiTaskError, match="long_coaching_cost_approval_required"):
+            require_long_coaching_cost_approval(body, **approval_fields())
 
 
 def largest_v7_value(schema, root=None):
@@ -196,7 +215,7 @@ def test_v7_largest_valid_output_fits_unchanged_completion_cap():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("change", [None, "small_cost", "pricing_ref", "price_evidence", "free"])
-async def test_dispatch_checks_exact_long_input_budget_before_child_call(change):
+async def test_dispatch_checks_exact_long_input_budget_before_child_call(change, price_day):
     _, _, prepared = long_input(exact_limit=True)
     fields = approval_fields()
     stage = _stage(
@@ -251,7 +270,7 @@ async def test_dispatch_checks_exact_long_input_budget_before_child_call(change)
     )
     child = FakeChild()
     router = _router({"bundle": bundle}, child)
-    if change is None:
+    if change is None and price_day.year == 2026:
         await router.execute(reservation, prepared.payload)
         assert len(child.calls) == 1
     else:

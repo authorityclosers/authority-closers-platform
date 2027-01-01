@@ -1,5 +1,6 @@
 import json
 import sys
+from datetime import date
 
 import pytest
 
@@ -15,12 +16,19 @@ def test_fixed_probe_fits_one_rupee_conservative_envelope():
         "gemini",
         "gemini-3.8-flash",
         {"promptTokenCount": len(canonical(body)) + 128, "candidatesTokenCount": 256},
+        at=date(2026, 12, 31),
     )
     assert estimate["paise"] <= 100
     assert body["generationConfig"]["maxOutputTokens"] == 256
 
 
-def test_probe_reserves_before_one_dispatch_and_never_retries(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("day", [date(2026, 12, 31), date(2027, 1, 1)])
+def test_probe_reserves_before_one_dispatch_and_never_retries(tmp_path, monkeypatch, capsys, day):
+    monkeypatch.setattr(
+        inference_smoke,
+        "estimate_provider_usage",
+        lambda *args: estimate_provider_usage(*args, at=day),
+    )
     receipt = tmp_path / "probe"
     monkeypatch.setattr(
         sys,
@@ -55,6 +63,13 @@ def test_probe_reserves_before_one_dispatch_and_never_retries(tmp_path, monkeypa
             raise error
 
     monkeypatch.setattr(inference_smoke, "BoundedProviders", Provider)
+    if day.year == 2027:
+        with pytest.raises(SystemExit):
+            inference_smoke.main()
+        assert "exceeds its one-rupee conservative ceiling" in capsys.readouterr().err
+        assert not receipt.exists()
+        assert calls == []
+        return
     inference_smoke.main()
     result = json.loads(capsys.readouterr().out)
     assert len(calls) == 1
