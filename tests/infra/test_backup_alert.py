@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 FOUNDATION = Path(__file__).resolve().parents[2] / "infra" / "vps-foundation"
@@ -14,7 +15,7 @@ RELAY_NAME = re.compile(
 )
 
 
-def _alert(tmp_path: Path, result: str) -> subprocess.CompletedProcess[str]:
+def _alert(tmp_path: Path, result: str, unit: str = UNIT) -> subprocess.CompletedProcess[str]:
     outbox = tmp_path / "outbox"
     outbox.mkdir(exist_ok=True)
     env = dict(
@@ -24,7 +25,7 @@ def _alert(tmp_path: Path, result: str) -> subprocess.CompletedProcess[str]:
         AC_BACKUP_ALERT_RESULT=result,
     )
     return subprocess.run(  # noqa: S603 - the reviewed script, fixed arguments
-        ["bash", str(SCRIPT), UNIT],  # noqa: S607
+        ["bash", str(SCRIPT), unit],  # noqa: S607
         env=env,
         check=True,
         capture_output=True,
@@ -78,3 +79,15 @@ def test_restore_proof_unit_alerts_on_failure_and_clears_on_success() -> None:
     scope = (FOUNDATION / "config/release/install-scope-backup.txt").read_text().split()
     assert "/usr/local/sbin/ac-backup-alert" in scope
     assert "/etc/systemd/system/ac-backup-alert@.service" in scope
+
+
+def test_simultaneous_failures_keep_one_private_note_per_unit(tmp_path: Path) -> None:
+    units = [UNIT, "ac-restic-backup", "ac-restic-restore-check"]
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(lambda unit: _alert(tmp_path, "exit-code", unit), units * 2))
+    notes = _alerts(tmp_path)
+    assert len(notes) == len(units)
+    for unit in units:
+        assert sum(f"{unit}.service" in note.read_text() for note in notes) == 1
+    assert "journalctl -u" in notes[0].read_text()
+    assert "$(journalctl" not in SCRIPT.read_text()

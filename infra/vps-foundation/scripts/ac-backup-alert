@@ -11,6 +11,10 @@ outbox="${AC_BACKUP_ALERT_OUTBOX:-/var/spool/ac-janitor/outbox}"
 result="${AC_BACKUP_ALERT_RESULT:-$(systemctl show -p Result --value "$unit.service")}"
 state="$state_dir/$unit.alerted"
 install -d -m 0750 "$state_dir"
+# A timer check and multiple failed units can all pick the same minute.
+# Serialize both streak updates and outbox name selection across units.
+exec 9>"$state_dir/.publication.lock"
+flock -x 9
 if [[ "$result" == success ]]; then
   rm -f -- "$state"
   exit 0
@@ -22,15 +26,13 @@ name="ALERT-ac-backup-$stamp.md"
 n=1
 while [[ -e "$outbox/$name" ]]; do name="ALERT-ac-backup-$stamp-$n.md"; n=$((n + 1)); done
 free_gib=$(( $(df -B1 --output=avail / | tail -1 | tr -d ' ') / 1073741824 ))
-detail="$(journalctl -u "$unit.service" -n 40 --no-pager -o cat 2>/dev/null |
-  grep -i -E 'fail|refus|error|timed out' | grep -v -i -E 'token|secret|passw|key=' | tail -3 || true)"
 tmp="$(mktemp "$outbox/.alert.XXXXXX")"
 {
   printf '# ALERT ac backup: %s %s\n\n' "$unit" "$result"
   printf -- '- host: ac\n- unit: %s.service\n- result: %s\n- at: %s\n- free on /: %s GiB\n' \
     "$unit" "$result" "$(date -u +%FT%TZ)" "$free_gib"
-  printf -- '- last failure lines:\n'
-  printf '%s\n' "${detail:-(none in the journal)}" | sed 's/^/    /'
+  # Journal lines can contain credentials or customer data. Keep them on the host.
+  printf -- '- inspect locally with journalctl -u %s.service\n' "$unit"
   printf '\nOne alert per failure streak; the next successful run clears it.\n'
 } > "$tmp"
 chmod 0600 "$tmp"

@@ -72,14 +72,25 @@ def since_good(unit: str, now: float) -> float | None:
 
 def copy_age(now: float) -> float | None:
     """Seconds since the newest production database copy; None when none belongs here."""
+    seen = STATE / f"{COPY}.seen"
     if not COPIES.is_dir():
-        return None
-    taken = [
-        dt.datetime.strptime(found.group(1), "%Y%m%dT%H%M%S").replace(tzinfo=dt.UTC).timestamp()
-        for item in COPIES.iterdir()
-        if (found := COPY_NAME.fullmatch(item.name)) and (item / "metadata.json").is_file()
-    ]
-    return now - max(taken) if taken else float("inf")
+        # A missing backup mount must not silently turn off monitoring.
+        return float("inf") if seen.exists() else None
+    if not seen.exists():
+        seen.touch()
+    newest = None
+    for item in COPIES.iterdir():
+        found = COPY_NAME.fullmatch(item.name)
+        if not found or item.is_symlink() or not (item / "metadata.json").is_file():
+            continue
+        try:
+            taken = dt.datetime.strptime(found.group(1), "%Y%m%dT%H%M%S").replace(tzinfo=dt.UTC)
+        except ValueError:
+            continue
+        stamp = taken.timestamp()
+        if stamp <= now and (newest is None or stamp > newest):
+            newest = stamp
+    return now - newest if newest is not None else float("inf")
 
 
 def tell(unit: str, why: str) -> bool:

@@ -221,3 +221,25 @@ def test_the_two_alarms_agree_on_where_a_streak_is_kept() -> None:
     kept = "/var/lib/authority-closers/backup-alerts"
     assert kept in handler and kept in SCRIPT.read_text(encoding="utf-8")
     assert 'state="$state_dir/$unit.alerted"' in handler
+
+
+def test_losing_the_production_directory_is_not_a_healthy_backup(host: Host) -> None:
+    host.all_good()
+    _copy(host, "20270115T075500.000001Z-12-production")
+    host.check()
+    host.age.COPIES.rename(host.root / "unmounted")
+    host.check()
+    host.check()
+    assert host.notes == [
+        (host.age.COPY, "production database copies on the server: none is there")
+    ]
+
+
+def test_malformed_and_future_copies_cannot_hide_a_stale_copy(host: Host) -> None:
+    host.all_good()
+    for name in ("20270115T060000", "20271380T000000", "20300115T000000"):
+        _copy(host, f"{name}.000001Z-12-production")
+    host.check()
+    assert host.notes == [
+        (host.age.COPY, "production database copies on the server: the newest is 2 hours old")
+    ]
