@@ -6,6 +6,7 @@
 //   node scripts/ci/wb_matrix.mjs <output-dir> [.wb-ci/request.json]
 //
 // The bug radar (wb_radar.mjs) reuses the fixture server, the same-origin guard and the taps from here.
+import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -162,6 +163,8 @@ export async function fixtureServer() {
   return { stop };
 }
 
+// SX supplemental layout measurements only. Readiness via visible fixture content and fonts.
+// Record networkidle independently. This is not the unmodified matrix or the host release gate.
 async function main() {
   const [output, requestPath = ".wb-ci/request.json"] = process.argv.slice(2);
   const shotsDir = resolve(output, "shots");
@@ -171,9 +174,14 @@ async function main() {
     request = JSON.parse(await readFile(requestPath, "utf8"));
   } catch {}
   const screens = pickScreens(request.routes ?? []);
-  const jobs = screens.flatMap(([key, screen]) =>
+  const combinations = screens.flatMap(([key, screen]) =>
     statesFor(screen).map((state) => ({ key, screen, state })),
   );
+  // Separate stability probe. Repeat just the six previously differing states with fresh contexts.
+  const differing = new Set(["review-fixture-report-story-example-api-clean-1 360x640 100% app light", "review-fixture-report-story-example-api-clean-1 390x844 100% app light", "review-fixture-report-story-example-api-clean-1 390x844 100% app dark", "review-fixture-report-story-example-api-clean-1 430x932 100% app dark", "review-fixture-report-story-example-api-clean-1 768x1024 100% app dark", "review-fixture-report-story-example-api-clean-1 768x1024 115% app light"]);
+  const selected = combinations.filter(({ key, state }) => differing.has(tagOf(key, state)));
+  if(selected.length !== 6) throw Error("Expected six differing report states");
+  const jobs = [1,2,3].flatMap(attempt => selected.map(job => ({ ...job, attempt })));
   let stop = () => {};
   const started = Date.now();
   const deadline = setTimeout(
@@ -190,11 +198,13 @@ async function main() {
     ({ stop } = await fixtureServer());
     browser = await chromium.launch();
     // Compile each route once, so the first measured state isn't the compile.
+    console.log("Diagnostic matrix, screens", screens.length, "states", jobs.length);
     const warm = await browser.newPage();
+    await warm.route("**/*", local);
     for (const [, screen] of screens)
       await warm
         .goto(origin + screen.path, {
-          waitUntil: "networkidle",
+          waitUntil: "load",
           timeout: 180000,
         })
         .catch(() => undefined);
@@ -202,7 +212,7 @@ async function main() {
     let next = 0;
     const worker = async () => {
       while (next < jobs.length) {
-        const { key, screen, state } = jobs[next++];
+        const { key, screen, state, attempt } = jobs[next++];
         const tag = tagOf(key, state);
         const zoom = zoomOf(state);
         const context = await browser.newContext({
@@ -232,20 +242,55 @@ async function main() {
             if (message.type() === "error")
               errors.push(message.text().slice(0, 160));
           });
-          await page.goto(origin + screen.path, {
-            waitUntil: "networkidle",
+          await page.clock.setFixedTime(new Date("2026-10-03T12:00:00Z"));
+          const response = await page.goto(origin + screen.path, {
+            waitUntil: "load",
             timeout: 90000,
           });
+          if (!response?.ok()) throw Error("Fixture failed " + response?.status());
+          const marker = {
+            home: /connected|call now|next action|needs you now|done today/i,
+            "sign-in": screen.path.includes("places-many") ? /where do you|neelmoti/i : /use another account/i,
+            "product-use": /asha fictional|ravi sample/i,
+            money: /joshi dairy/i,
+            commission: /who earns|what did these cost/i,
+            products: /the quiet habit/i,
+            map: /maharashtra|open leads in/i,
+            story: /overview|detailed call analysis|final call outcome/i,
+          }[screen.path.split("?")[0].split("/").pop()];
+          if (!marker) throw Error("Missing fixture marker");
+          await page.getByText(marker).filter({visible:true}).first().waitFor({timeout:15000});
+          await page.locator('[data-stage="report"][data-full-shell-fixture]').first().waitFor({timeout:15000});
+          await page.addStyleTag({content:"*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}nextjs-portal{display:none!important}"});
+          await page.evaluate(async () => {
+            await document.fonts.ready;
+            await Promise.all([...document.images].map(im => im.decode().catch(() => undefined)));
+          });
+          const idle = await page.waitForLoadState("networkidle", {timeout:1500}).then(() => true, () => false);
           await page.waitForTimeout(400);
           for (const item of screen.steps ?? []) await step(page, item);
           if (state.mode === "text" && state.scale !== 1)
             await page.evaluate(textZoom, state.scale);
           await page.waitForTimeout(150);
           const facts = await page.evaluate(measure);
+          let bytes;
+          const shot = async () => createHash("sha256").update(bytes = await page.screenshot({
+            animations:"disabled",caret:"hide",type:"png",timeout:15000,
+          })).digest("hex");
+          facts.png = await shot();
+          facts.stable = false;
+          for(let i=0; i<5; i++) {
+            await page.waitForTimeout(400);
+            const next = await shot();
+            if(next === facts.png) { facts.stable = true; break; }
+            facts.png = next;
+          }
+          facts.pngBytes = bytes.toString("base64");
+          facts.repeat = attempt;
           if (onSheet(state)) {
             const path = resolve(
               shotsDir,
-              `${tag.replace(/[^a-z0-9]+/gi, "-")}.jpg`,
+              `${tag.replace(/[^a-z0-9]+/gi, "-")}-${attempt}.jpg`,
             );
             await page.screenshot({
               path,
@@ -268,7 +313,7 @@ async function main() {
             await page.screenshot({
               path: resolve(
                 output,
-                `page-${key}${state.width === 1440 ? "-desktop" : ""}.jpg`,
+                `page-${key}-${attempt}${state.width === 1440 ? "-desktop" : ""}.jpg`,
               ),
               type: "jpeg",
               quality: 70,
@@ -276,8 +321,10 @@ async function main() {
               scale: "css",
             });
           }
-          rows.push({ key, tag, ...state, ...facts, errors: [...errors] });
+          rows.push({ key, tag, ...state, ...facts, idle, errors: [...errors] });
+          if (rows.length % 12 === 1) console.log("measured", rows.length, tag, "networkidle", idle);
         } catch (error) {
+          console.log("Failed",tag,String(error?.message ?? error).split("\n")[0]);
           rows.push({
             key,
             tag,
@@ -327,9 +374,9 @@ async function main() {
   if (process.env.GITHUB_STEP_SUMMARY)
     await writeFile(process.env.GITHUB_STEP_SUMMARY, text, { flag: "a" });
   console.log(text);
-  // Findings are the report; the job fails only when the matrix could not run (over a tenth of states failed).
+  // Supplemental diagnostics only. Require every requested measurement.
   const failed = rows.filter((row) => row.failed).length;
-  process.exit(failed > jobs.length / 10 ? 1 : 0);
+  process.exit(failed || rows.length !== jobs.length ? 1 : 0);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) await main();
