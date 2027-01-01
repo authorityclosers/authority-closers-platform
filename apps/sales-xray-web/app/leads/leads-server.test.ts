@@ -309,3 +309,25 @@ it("a server page never answers another identity, scope, pipeline or filter", ()
   ])
     expect(firstPageFor(seed, identity, { ...ask, ...change })).toBeNull();
 });
+
+it("leaves the rows to the browser when there are lists beside Sales", async () => {
+  // Which one this person has open here only the browser knows.
+  const answer = reads();
+  const lists = [
+    { key: null, name: "Sales", purpose: "sales", word: "lead", leads: 2 },
+    { key: "a", name: "Partners", purpose: "partners", word: "one", leads: 1 },
+  ];
+  vi.mocked(serverReads)
+    .mockReset()
+    .mockResolvedValueOnce({
+      ...answer,
+      "/v1/lead-desk": { status: 200, body: { ...desk, lists } },
+    });
+  expect(await load()).toMatchObject({
+    identity,
+    desk: { lists },
+    firstPage: null,
+    sides: null,
+  });
+  expect(serverReads).toHaveBeenCalledOnce();
+});

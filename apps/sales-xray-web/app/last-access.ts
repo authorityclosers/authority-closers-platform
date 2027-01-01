@@ -80,7 +80,13 @@ export function movedAccess(tenantId: string): void {
   rememberAccess(moved);
 }
 
+/** Somebody worked in the app on this device until this page was opened. The
+ *  sign-in page asks the server then who that is; nothing opens on it. */
+let before = false;
+export const workedHere = (): boolean => before || keptAccess() !== null;
+
 export function forgetAccess(): void {
+  before ||= keptAccess() !== null;
   opening = null;
   forgetKeptAccess();
 }
@@ -111,5 +117,6 @@ export function openingAnswered(): void {
 
 /** Tests: the app starts again. */
 export function startAgainForTests(): void {
+  before = false;
   opening = undefined;
 }

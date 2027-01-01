@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Final, Literal
@@ -28,11 +29,24 @@ from ac_platform.audit.models import AuditEvent
 from ac_platform.audit.service import AuditRepository
 from ac_platform.integrations import write_policy as policy
 from ac_platform.integrations.models import IntegrationWrite
+from ac_platform.lead_desk import (
+    bulk_jobs,
+    interest,
+    list_moves,
+    paid_push,
+    purposes,
+    purposes_write,
+    refunds,
+    worths,
+)
 from ac_platform.lead_desk.contracts import (
+    BulkJob,
     DistributeLeads,
     LeadEdit,
     NoteCommand,
     Reassign,
+    RefundCommand,
+    SaleRest,
     StageMove,
     TaskAction,
     TaskChange,
@@ -40,11 +54,13 @@ from ac_platform.lead_desk.contracts import (
     TaskKind,
     TaskSnooze,
     TaskSnoozeChoice,
+    WorthCommand,
 )
 from ac_platform.lead_desk.errors import DeskError
 from ac_platform.lead_desk.history import worked
 from ac_platform.lead_desk.journey import model as journeys
 from ac_platform.lead_desk.models import Lead, LeadDeskSettings, LeadEvent, LeadTask
+from ac_platform.lead_desk.razorpay.twice import CameBack
 from ac_platform.lead_desk.store import UNDO_OF, LeadDesk
 from ac_platform.lead_desk.tasks import TaskBook
 from ac_platform.lead_desk.team import distribute_leads
@@ -89,9 +105,38 @@ class AiWritesSettings(BaseModel):
 class AiWriteError(DeskError):
     """A refusal with a code an app can act on (``cap_reached``, ``writes_paused``…)."""
 
+    more: Mapping[str, Any] | None = None  # what the app needs beside the words
+
     def __init__(self, status: int, code: str, message: str) -> None:
         super().__init__(status, message)
         self.code = code
+
+
+class CameBackError(AiWriteError):
+    """Razorpay may have told of that money already. The app asks its person, and sends the ids
+    in ``another_than`` when it is another refund, or for what is beyond them."""
+
+    def __init__(self, asked: CameBack) -> None:
+        super().__init__(
+            409,
+            "already_came_back",
+            f"{asked} If it is, send another_than with these refund ids. If one of them is a part "
+            "of this amount, send only the rest, with these ids.",
+        )
+        self.more = {"came_back": [one.said() for one in asked.found]}
+
+
+class RestOpenError(AiWriteError):
+    """All that came in goes back while a part of the sale is still to pay. The app asks its
+    person, and sends the answer in ``rest``."""
+
+    def __init__(self, asked: refunds.RestOpen) -> None:
+        super().__init__(
+            409,
+            "rest_open",
+            f"{asked} Send rest: off (the sale is off) or still_due (they still pay the rest).",
+        )
+        self.more = {"rest_open": asked.said()}
 
 
 @dataclass(frozen=True, slots=True)
@@ -127,6 +172,9 @@ IN_APP = Door(via="app", door_id=None, label="Sales XRay")
 # always names its kind.
 TASK_DONE: tuple[str, ...] = ("status",)
 TASK_SNOOZED: tuple[str, ...] = ("starts_at",)
+# Said of a lead, each by a line of its history that a newer one corrects: no Undo.
+WORTH_SAID: tuple[str, ...] = (worths.WORTH,)
+REFUND_SAID: tuple[str, ...] = (refunds.REFUND,)
 
 
 def task_change(row: IntegrationWrite) -> Literal["added", "done", "snoozed"]:
@@ -567,6 +615,134 @@ class AiWrites:
         )
         return await self._answer(row)
 
+    async def worth(
+        self,
+        lead_id: UUID,
+        *,
+        amount: int | None,
+        pieces: int | None,
+        request_id: object,
+        preview: bool = False,
+    ) -> dict[str, Any]:
+        """Say what an open lead may bring, or how many it wants (lead_desk/worth.py); with
+        neither, take off what was said. An estimate, never revenue. A lead's detail like the
+        others, so the same scope and switch decide; the next one said takes its place."""
+        request = self._request(request_id)
+        command_id = self._command(request)
+        if (seen := await self._same(command_id, lead_id, WORTH_SAID)) is not None:
+            return seen
+        await self._check("update", lead_id)
+        lead = await self.desk._lead(lead_id)
+        if preview:
+            return {
+                "preview": True,
+                "action": "update",
+                "lead_id": str(lead_id),
+                "lead_name": lead.name,
+                "would_change": {"may_bring": amount, "pieces": pieces},
+                "via": self.door.label,
+            }
+        await worths.put(
+            self.desk,
+            lead_id,
+            WorthCommand(command_id=command_id, amount=amount, pieces=pieces),
+            by_app={"label": self.door.label[:80]},
+        )
+        return await self._said(WORTH_SAID, lead_id, request, command_id)
+
+    async def refund(
+        self,
+        lead_id: UUID,
+        *,
+        amount: int | None,
+        reason: object,
+        step: str | None,
+        request_id: object,
+        another_than: tuple[str, ...] = (),
+        rest: SaleRest | None = None,
+        preview: bool = False,
+    ) -> dict[str, Any]:
+        """Money given back on a Won lead: a part of it, or, with no amount, the whole sale,
+        which puts the lead back in an open stage (lead_desk/refunds.py). It changes what the
+        company sold, so only who may close a lead from here may say it. The request_id is the
+        refund's own: the same one sent again counts once. An amount that Razorpay told of
+        already is refused until ``another_than`` names those refunds; all that came in, while
+        a part is still to pay, until ``rest`` says whether the sale is off."""
+        request = self._request(request_id)
+        why = policy.clean_text(reason)[: policy.REASON_LIMIT] if isinstance(reason, str) else ""
+        command_id = self._command(request)
+        if (seen := await self._same(command_id, lead_id, REFUND_SAID)) is not None:
+            return seen
+        await self._check("stage", lead_id)
+        if not self.door.manages("stage"):
+            raise AiWriteError(
+                422,
+                "needs_review",
+                f"A refund from this connection waits for a person. {policy.RECONNECT}",
+            )
+        lead = await self.desk._lead(lead_id)
+        if lead.stage != "won":
+            raise AiWriteError(409, "not_won", "Only a Won lead has money to give back.")
+        if preview:
+            sale = await refunds.sale_of(self.desk, lead)
+            brought = sale.amount if sale is not None else None
+            try:
+                found = await refunds.check(self.desk, lead, amount, brought, another_than, rest)
+            except CameBack as asked:
+                raise CameBackError(asked) from None
+            except refunds.RestOpen as asked_rest:
+                raise RestOpenError(asked_rest) from None
+            return {
+                "preview": True,
+                "action": "update",
+                "lead_id": str(lead_id),
+                "lead_name": lead.name,
+                "would_refund": {"amount": amount, "all": found.whole},
+                "via": self.door.label,
+            }
+        said = RefundCommand(
+            command_id=command_id,
+            amount=amount,
+            note=why or None,
+            step=step,
+            another_than=another_than,
+            rest=rest,
+        )
+        try:
+            await refunds.refund(self.desk, lead_id, said, by_app={"label": self.door.label[:80]})
+        except CameBack as asked:
+            raise CameBackError(asked) from None
+        except refunds.RestOpen as asked_rest:
+            raise RestOpenError(asked_rest) from None
+        return await self._said(REFUND_SAID, lead_id, request, command_id)
+
+    async def _same(
+        self, command_id: UUID, lead_id: UUID, fields: tuple[str, ...]
+    ) -> dict[str, Any] | None:
+        """The answer this request had before, when it came already."""
+        seen = await self._replay(command_id)
+        if seen is None:
+            return None
+        if seen.lead_id != lead_id or tuple(seen.fields or ()) != fields:
+            message = "That request_id was used for another change."
+            raise AiWriteError(409, "request_reused", message)
+        return await self._answer(seen, replayed=True)
+
+    async def _said(
+        self, fields: tuple[str, ...], lead_id: UUID, request: str, command_id: UUID
+    ) -> dict[str, Any]:
+        row = await self._record(
+            uuid4(),
+            action="update",
+            lead_id=lead_id,
+            request_id=request,
+            command_id=command_id,
+            event_id=await self._event_for(command_id),
+            task_id=None,
+            fields=list(fields),
+        )
+        return await self._answer(row)
+
     async def stage(
         self,
         lead_id: UUID,
@@ -663,7 +839,221 @@ class AiWrites:
             task_id=None,
             fields=sorted(fields),
         )
-        return await self._answer(row)
+        answer = await self._answer(row)
+        if self._in_bulk:
+            return answer
+        return {**answer, "counts_as": await self._counts_as(lead)}
+
+    async def _counts_as(self, lead: Lead) -> str:
+        """What the numbers take this lead for now: its stage's own kind, except that one in
+        an "offer sent" stage because of our letter alone is only contacted
+        (``interest.py``), and somebody in a list that is not sales is in no sales number."""
+        _, config = await self.desk.settings()
+        if purposes.purpose_of(config, lead.pipeline_key) != purposes.SALES:
+            return "not_sales"
+        if lead.stage == "interested" and await self.db.scalar(
+            select(Lead.id).where(
+                self.desk._seen(),
+                Lead.id == lead.id,
+                (await interest.rule(self.desk)).sent_only,
+            )
+        ):
+            return "contacted_no_reply"
+        return str(lead.stage)
+
+    # ----- moving people between lists -------------------------------------------------
+
+    def _door_record(self) -> dict[str, str]:
+        return {"via": self.door.via, "id": str(self.door.door_id), "label": self.door.label[:80]}
+
+    async def _moves(self, since: datetime) -> list[AuditEvent]:
+        """The moves between lists this door made since then, newest first."""
+        rows = (
+            await self.db.scalars(
+                select(AuditEvent)
+                .where(
+                    AuditEvent.tenant_id == self.tenant_id,
+                    AuditEvent.resource_type == bulk_jobs.RESOURCE,
+                    AuditEvent.action == bulk_jobs.APPLIED,
+                    AuditEvent.occurred_at >= since,
+                )
+                .order_by(AuditEvent.sequence_no.desc())
+            )
+        ).all()
+        return [row for row in rows if self._made(row)]
+
+    def _made(self, job: AuditEvent) -> bool:
+        door = job.payload.get("door")
+        return (
+            job.payload.get("action") == list_moves.MOVE
+            and isinstance(door, dict)
+            and (door.get("via"), door.get("id")) == (self.door.via, str(self.door.door_id))
+        )
+
+    async def move_to_list(
+        self,
+        lead_ids: list[UUID],
+        to: str,
+        *,
+        request_id: object,
+        places: dict[str, str] | None = None,
+        unarchive: bool = False,
+        let_owners_open: bool = False,
+        confirm_amount: int | None = None,
+        preview: bool = False,
+        preview_sha: str | None = None,
+    ) -> dict[str, Any]:
+        """Move people to another of the company's lists, one or up to 1,000, as its owner or
+        admin: their organisation's API key, or an app they let change any lead. The preview
+        says who leaves the sales numbers, the won money that goes with them and where each
+        stage goes; above 5 people it comes first. The whole move is one change, undone for
+        48 hours (``undo`` with its change_id, or ``undo_request``)."""
+        request = self._request(request_id)
+        if not self.door.manages("stage"):
+            raise AiWriteError(
+                403,
+                "managers_only",
+                "Moving people between lists comes with an owner's or admin's OK: their "
+                f"organisation's API key, or an app they let do it. {policy.RECONNECT}",
+            )
+        command_id = self._command(request)
+        if not preview:
+            seen = await bulk_jobs.done_before(self.desk, command_id)
+            if seen is not None:
+                return {**self._moved(seen), "replayed": True}
+        ids = list(dict.fromkeys(lead_ids))
+        if not 1 <= len(ids) <= policy.BULK_MAX:
+            raise AiWriteError(422, "lead_count", f"Send 1 to {policy.BULK_MAX:,} leads.")
+        await self._bulk_allowed("stage", len(ids), preview=preview)
+        chosen = {"to": to, "places": places or {}, "unarchive": unarchive}
+        sha = self.bulk_sha(ids, {"list": chosen})
+        if preview:
+            seen_now = await list_moves.preview(
+                self.desk,
+                list_moves.MoveSelection.model_construct(
+                    lead_ids=tuple(ids),
+                    filter=None,
+                    to=to,
+                    places=places or {},
+                    unarchive=unarchive,
+                ),
+            )
+            return {
+                "preview": True,
+                "action": list_moves.MOVE,
+                **seen_now.model_dump(mode="json"),
+                **(
+                    {"confirm": list_moves.leaving_words(seen_now.won, seen_now.amount)}
+                    if seen_now.won
+                    else {}
+                ),
+                "preview_sha": sha,
+                "via": self.door.label,
+            }
+        if len(ids) > policy.PREVIEW_ABOVE and preview_sha != sha:
+            raise AiWriteError(
+                409,
+                "preview_first",
+                f"Above {policy.PREVIEW_ABOVE} people, preview first and send its preview_sha.",
+            )
+        job = await list_moves.move(
+            self.desk,
+            list_moves.MoveLists.model_construct(
+                command_id=command_id,
+                lead_ids=tuple(ids),
+                filter=None,
+                to=to,
+                places=places or {},
+                unarchive=unarchive,
+                expected_total=None,
+                confirm_amount=confirm_amount,
+                let_owners_open=let_owners_open,
+            ),
+            door=self._door_record(),
+        )
+        return {**self._moved(job), "request_id": request}
+
+    async def moved_before(self, request_id: str) -> bool:
+        """Whether this request already made its move."""
+        return await bulk_jobs.done_before(self.desk, self._command(request_id)) is not None
+
+    def _moved(self, job: BulkJob) -> dict[str, Any]:
+        return {
+            "change_id": str(job.job_id),
+            "action": job.action,
+            "words": job.words,
+            "moved": job.changed,
+            "already_there": job.unchanged,
+            "not_found": job.not_found,
+            "at": job.at.isoformat(),
+            "undo_until": job.undo_until.isoformat(),
+            "status": "undone" if job.undone_at is not None else "applied",
+            "via": self.door.label,
+        }
+
+    async def _undo_move(self, change_id: UUID) -> dict[str, Any] | None:
+        """Undo a move between lists this door made; None: no such move."""
+        job = await bulk_jobs._audit(self.desk, str(change_id), bulk_jobs.APPLIED)
+        if job is None or not self._made(job):
+            return None
+        back = await list_moves.undo(self.desk, job)
+        return {
+            "change_id": str(change_id),
+            "action": list_moves.MOVE,
+            "status": "undone",
+            "restored": back.restored,
+            "stayed": back.skipped,
+            "via": self.door.label,
+        }
+
+    # ----- a sign from them ------------------------------------------------------------
+
+    async def signal(
+        self, lead_id: UUID, kind: str, *, at: datetime | None = None, ref: str | None = None
+    ) -> dict[str, Any]:
+        """They did something the company's own system saw, such as a click to pay. One line
+        in the lead's history, and it counts as interest from them. The same ``ref`` for a
+        lead again is the same sign. A fact, not a change to the lead: it has no undo and no
+        daily cap, and the owner's pause still stops it."""
+        _, switch = await self.settings()
+        _refuse(
+            policy.decide(
+                "note",
+                scopes=self.door.scopes,
+                settings=switch,
+                counts=policy.Counts(connection={}, lead=0, workspace=0, minute=0),
+                consented="note" in self.door.consented,
+            )
+        )
+        if at is not None and at > self.now + timedelta(minutes=5):
+            raise AiWriteError(422, "at", "That time is still ahead.")
+        lead = await self.desk._lead(lead_id, lock=True)
+        same = ref or (at.isoformat() if at is not None else str(uuid4()))
+        command_id = uuid5(_NAMESPACE, f"signal:{self.tenant_id}:{lead_id}:{kind}:{same}")
+        event_id = await self._event_for(command_id)
+        replayed = event_id is not None
+        if event_id is None:
+            event = self.desk._event(
+                lead,
+                "edited",
+                {
+                    interest.SIGNAL: kind,
+                    "at": (at or self.now).isoformat(),
+                    **({"ref": ref} if ref else {}),
+                    "by_app": {"label": self.door.label[:80]},
+                },
+                actor=self.person_id,
+                command_id=command_id,
+            )
+            await self.db.flush()
+            event_id = event.id
+        return {
+            "id": str(event_id),
+            "lead_id": str(lead_id),
+            "kind": kind,
+            "counts_as": await self._counts_as(lead),
+            "replayed": replayed,
+        }
 
     async def assign(
         self,
@@ -840,6 +1230,8 @@ class AiWrites:
                 ).where(*base)
             )
         ).one()
+        moved = sum(int(job.payload.get("changed", 0)) for job in await self._moves(day))
+        mine, everyone = mine + moved, everyone + moved
         if (
             mine + leads > policy.CONSENTED_PER_CONNECTION
             or everyone + leads > policy.CONSENTED_PER_WORKSPACE
@@ -928,9 +1320,13 @@ class AiWrites:
         failed: list[dict[str, str]] = []
         changes: list[str] = []
         self._in_bulk = True
+        # The ones that are sales are told together, in one line.
+        sold: list[tuple[Lead, LeadEvent]] = []
+        self.desk.sales = sold
         try:
             for lead_id in ids:
                 each = self._each(request, lead_id)
+                counted = len(sold)
                 try:
                     async with self.db.begin_nested():
                         if kind == "stage":
@@ -951,6 +1347,7 @@ class AiWrites:
                                 request_id=each,
                             )
                 except AiWriteError as error:
+                    del sold[counted:]
                     if error.code == "no_change":
                         unchanged += 1
                         continue
@@ -959,6 +1356,7 @@ class AiWrites:
                     )
                     continue
                 except DeskError as error:
+                    del sold[counted:]
                     failed.append(
                         {"lead_id": str(lead_id), "code": "lead_desk", "message": str(error)}
                     )
@@ -967,6 +1365,8 @@ class AiWrites:
                 changes.append(str(answer["change_id"]))
         finally:
             self._in_bulk = False
+            self.desk.sales = None
+        await paid_push.many(self.desk, sold, batch=self._command(request), app=self.door.label)
         return {
             "action": kind,
             "request_id": request,
@@ -1189,10 +1589,11 @@ class AiWrites:
         if not preview:
             query = query.order_by(Lead.id).with_for_update()
         leads = list(await self.db.scalars(query))
+        opens = await purposes_write.opens(self.desk, person_id)
         moving = [
             lead
             for lead in leads
-            if lead.stage in OPEN_STAGES and lead.owner_person_id != person_id
+            if lead.stage in OPEN_STAGES and lead.owner_person_id != person_id and opens(lead)
         ]
         left = {
             "closed": sum(lead.stage not in OPEN_STAGES for lead in leads),
@@ -1200,6 +1601,11 @@ class AiWrites:
                 lead.stage in OPEN_STAGES and lead.owner_person_id == person_id for lead in leads
             ),
             "not_found": len(ids) - len(leads),
+            # In a list they may not open: give them access first.
+            "no_access": sum(
+                lead.stage in OPEN_STAGES and lead.owner_person_id != person_id and not opens(lead)
+                for lead in leads
+            ),
         }
         events = []
         if not preview:
@@ -1235,6 +1641,15 @@ class AiWrites:
         """Undo every change one bulk request made, each as its own undo; a lead someone
         changed since stays as it is and is said."""
         request = self._request(request_id)
+        back = await self._undo_move(self._command(request))
+        if back is not None:
+            return {
+                "request_id": request,
+                "changes": back["restored"] + back["stayed"],
+                "undone": back["restored"],
+                "kept": [],
+                "stayed": back["stayed"],
+            }
         rows = (
             await self.db.scalars(
                 select(IntegrationWrite)
@@ -1523,6 +1938,7 @@ class AiWrites:
                     "status": "undone" if done else "applied",
                     **({"task_change": task_change(row)} if row.action == "task" else {}),
                     "can_undo": not done
+                    and tuple(row.fields or ()) not in (WORTH_SAID, REFUND_SAID)
                     and row.lead_id in leads
                     and policy.may_undo(
                         person_id=self.person_id,
@@ -1534,7 +1950,13 @@ class AiWrites:
                     ).allowed,
                 }
             )
-        return {"changes": items}
+        moves = []
+        if lead_id is None and not self.door.is_app:
+            for job in (await self._moves(self.now - timedelta(days=30)))[:limit]:
+                seen = await bulk_jobs.done_before(self.desk, UUID(str(job.resource_id)))
+                if seen is not None:
+                    moves.append({**self._moved(seen), "can_undo": seen.undoable})
+        return {"changes": items, **({"list_moves": moves} if moves else {})}
 
     async def undo(self, change_id: UUID, *, request_id: object = None) -> dict[str, Any]:
         """Undo one change an app made: a note stops showing, an open task is cancelled.
@@ -1548,6 +1970,8 @@ class AiWrites:
             )
             .with_for_update()
         )
+        if row is None and (back := await self._undo_move(change_id)) is not None:
+            return back
         if row is None or (not self.door.is_app and self._door_of(row) != self.door.door_id):
             raise AiWriteError(404, "change_missing", "No such change from this connection.")
         request = self._request(request_id) if request_id is not None else f"undo:{row.id}"

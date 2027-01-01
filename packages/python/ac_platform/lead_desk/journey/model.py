@@ -27,6 +27,10 @@ The stage editor (stages-views-sources.md §3, owner + Dipak, 30 Oct 2026) adds,
 written only when set: ``hidden`` (sellers don't see it; it still exists and keeps its
 leads), ``color`` (one of ``COLORS``; none: by its kind) and ``cold_label`` (the first
 stage's name on the Cold Leads side; the list is the same on both sides otherwise).
+
+A list that is not sales (partners, suppliers, experts; ``purposes.py``) has no Won, Hot or
+Junk stage. A sales list always keeps a Won stage, so a saved list says which it is
+(``Journey.sells``).
 """
 
 from __future__ import annotations
@@ -65,6 +69,8 @@ MAX_LABEL: Final[int] = 40
 KEY: Final[re.Pattern[str]] = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
 ORIGINS: Final[frozenset[str]] = frozenset({"template", "custom", "pulse", "suggested"})
 OPEN_KINDS: Final[frozenset[str]] = frozenset({"follow_up", "interested"})
+# What a list that is not sales may hold: nobody in it can be a sale or an interest.
+LIST_KINDS: Final[frozenset[str]] = frozenset({"new", "not_connected", "follow_up", "lost"})
 # The desk stages a seller picks after a call that connected.
 CONNECTED_KINDS: Final[frozenset[str]] = frozenset({"follow_up", "interested", "won", "lost"})
 CLOSED_KINDS: Final[frozenset[str]] = frozenset({"won", "lost", "junk"})
@@ -160,9 +166,10 @@ class Journey:
         live = next((s for s in self.live if s.kind == kind), None)
         found = live or next((s for s in self.stages if s.kind == kind), None)
         if found is None and kind == "junk":
-            # A list that keeps Junk in Lost shows a Junk lead in Lost.
-            if self.junk_in_lost:
-                return next(s for s in self.live if s.kind == "lost")
+            # A list that keeps Junk in Lost shows a Junk lead in Lost, as does one that
+            # isn't sales (it has no Junk).
+            if self.junk_in_lost or not self.sells:
+                return next((s for s in self.live if s.kind == "lost"), JUNK)
             return JUNK
         return found
 
@@ -171,8 +178,14 @@ class Journey:
         Junk stage of its own."""
         found = self.by_key.get(step)
         if step == JUNK.key and not self.has_junk and (found is None or found.archived):
-            return None if self.junk_in_lost else JUNK
+            return None if self.junk_in_lost or not self.sells else JUNK
         return found
+
+    @property
+    def sells(self) -> bool:
+        """Whether this is a sales list: every sales list keeps a Won stage, and no other
+        list may have one (:func:`check`)."""
+        return any(stage.kind == "won" for stage in self.stages if not stage.archived)
 
     @property
     def has_junk(self) -> bool:
@@ -204,7 +217,7 @@ class Journey:
             [s for s in live if s.kind == "won"],
             [s for s in live if s.kind == "lost"],
             [s for s in live if s.kind == "junk"]
-            or ([] if self.has_junk or self.junk_in_lost else [JUNK]),
+            or ([] if self.has_junk or self.junk_in_lost or not self.sells else [JUNK]),
         )
         return tuple(stage for group in groups for stage in group)
 
@@ -440,7 +453,8 @@ def build(
     before: Journey,
     counts: Mapping[str, int],
 ) -> tuple[Stage, ...]:
-    """The new list from what the page sent, checked against the one before.
+    """The new list from what the page sent, checked against the one before. It stays the
+    kind of list it is: sales, or not.
 
     - A stage without a key is new: its key comes from its name, its meaning is guessed
       from its words when not given, and its desk kind follows from its meaning.
@@ -518,11 +532,12 @@ def build(
         if prior.key not in taken and (before.version > 0 or counts.get(prior.key, 0) > 0):
             out.append(replace(prior, archived=True))
             taken.add(prior.key)
-    return check(tuple(out))
+    return check(tuple(out), sells=before.sells)
 
 
-def check(stages: tuple[Stage, ...]) -> tuple[Stage, ...]:
-    """The rules every saved list keeps, in words a manager can act on."""
+def check(stages: tuple[Stage, ...], *, sells: bool = True) -> tuple[Stage, ...]:
+    """The rules every saved list keeps, in words a manager can act on. ``sells``: a sales
+    list, which keeps a Won stage; any other list has no sales stages at all."""
     live = [stage for stage in stages if not stage.archived]
     if len(stages) > MAX_ALL:
         raise JourneyError("That's too many stages. Remove some archived ones first.")
@@ -543,10 +558,12 @@ def check(stages: tuple[Stage, ...]) -> tuple[Stage, ...]:
         raise JourneyError("Sellers always see the first stage.")
     if any(stage.cold_label for stage in live[1:]):
         raise JourneyError("Only the first stage has a Cold Leads name.")
-    if not any(stage.kind == "won" for stage in live):
+    if not sells and any(stage.kind not in LIST_KINDS for stage in live):
+        raise JourneyError("This list has no sales stages. Pick another type for that stage.")
+    if sells and not any(stage.kind == "won" for stage in live):
         raise JourneyError("Keep at least one Won stage, so you can see your sales.")
     if not any(stage.kind == "lost" for stage in live):
-        raise JourneyError("Keep at least one Lost stage.")
+        raise JourneyError("Keep at least one Lost stage." if sells else "Keep one closed stage.")
     return stages
 
 
@@ -570,17 +587,17 @@ def journey_of(profile: Template, version: int = 1) -> Journey:
 
 
 def from_template(
-    template_id: str, before: Journey, counts: Mapping[str, int]
+    template_id: str, before: Journey, counts: Mapping[str, int], *, sells: bool = True
 ) -> tuple[Stage, ...]:
     """A profile's stages; this business's earlier stages stay, archived."""
     profile = template(template_id)
     if profile is None:
         raise JourneyError("Pick one of the listed kinds of business.")
-    return from_profile(profile, before, counts)
+    return from_profile(profile, before, counts, sells=sells)
 
 
 def from_profile(
-    profile: Template, before: Journey, counts: Mapping[str, int]
+    profile: Template, before: Journey, counts: Mapping[str, int], *, sells: bool = True
 ) -> tuple[Stage, ...]:
     """The same for stages that are not one of the listed profiles (a trade's own,
     ``company_profile/trades.py``)."""
@@ -604,6 +621,7 @@ def from_profile(
             reasons=item.reasons,
             rot_hours=item.rot_hours,
             cold_label=item.cold_label,
+            hidden=item.hidden,
         )
         taken.add(stage.key)
         out.append(stage)
@@ -618,7 +636,7 @@ def from_profile(
         if prior.key not in taken and (before.version > 0 or counts.get(prior.key, 0) > 0):
             out.append(replace(prior, archived=True))
             taken.add(prior.key)
-    return check(tuple(out))
+    return check(tuple(out), sells=sells)
 
 
 def place_choices(before: Journey, after: Journey) -> dict[str, tuple[str, ...]]:

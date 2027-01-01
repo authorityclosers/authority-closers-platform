@@ -59,7 +59,14 @@ export type OneSale = {
   /** One sale is worth what the company earns on it, not the price of what it
    *  sold. */
   earned?: boolean;
+  /** The sales lie far apart: the lowest and the highest; `amount` is the
+   *  middle one. */
+  low?: number;
+  high?: number;
 };
+
+/** From so many pieces on, each costs this much. */
+export type PriceStep = { from: number; price: number };
 
 export type RevenueTargets = {
   month: string;
@@ -79,6 +86,8 @@ export type RevenueTargets = {
   /** Leads of 100 that buy, as the workspace set it; null: the usual 5. Left
    *  out by a server that does not keep it yet. */
   wins_in_100?: number | null;
+  /** The company's prices, where one is not enough. */
+  prices?: PriceStep[];
   revision: number;
   can_manage: boolean;
 };
@@ -144,6 +153,14 @@ export function saveRevenueSettings(
       typical_deal: typicalDeal,
       ...(winsInHundred === undefined ? {} : { wins_in_100: winsInHundred }),
     }),
+  ).then(changed);
+}
+
+/** The whole price list each time; an empty one is one price for all. */
+export function savePrices(expectedRevision: number, prices: PriceStep[]) {
+  return deskRequest<RevenueTargets>(
+    "/revenue/prices",
+    deskJson("PUT", { expected_revision: expectedRevision, prices }),
   ).then(changed);
 }
 

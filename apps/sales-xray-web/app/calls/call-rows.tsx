@@ -37,7 +37,7 @@ import {
 import { storyHref, type LibrarySubmission } from "../acquisition-client";
 import { callTitle } from "../call-label";
 import { displayName } from "../display-name";
-import { AutoCaptureState } from "../leads/auto-capture-state";
+import { late } from "../ui/late";
 import { handOverLead } from "../leads/lead-handoff";
 import {
   isCallsMonth,
@@ -65,6 +65,13 @@ import {
 import { SlideText } from "../report-library/call-parts";
 import { VoiceMark } from "../voice-stage/voice-mark";
 import styles from "./phone-calls.module.css";
+
+// A row with a report or a final chip never needs the recording tools on Home.
+const AutoCaptureState = late(() =>
+  import("../leads/auto-capture-state").then(
+    (module) => module.AutoCaptureState,
+  ),
+);
 
 /** "You called · 3:12", "They called · 1:05", "Missed call": the seller's
  *  side. Where the seconds came from when the read says, and "outcome

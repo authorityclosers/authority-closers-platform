@@ -8,10 +8,14 @@ answered this, so no answer may stand as the answer.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 import pytest
 
 from ac_platform.ask_dipak import founders_brain
-from ac_platform.ask_dipak.founders_brain_match import closeness, fit
+from ac_platform.ask_dipak.founders_brain_match import closeness, fit, in_parts, named_part
+
+NOW = datetime(2027, 1, 2, 9, tzinfo=UTC)
 
 COMPANY = {
     "fees": "What are the fees of the course?",
@@ -226,3 +230,135 @@ def test_the_founders_note_says_when_it_is_only_the_closest() -> None:
     )
     assert note["closest"] is True and note["label"] == founders_brain.CLOSEST_LABEL
     assert note["founder_question"] == "Q?" and "owner_only" not in note
+
+
+WEEK = (
+    "Training: where do I start?",
+    "Training day one: Know the chair",
+    "Training day two: Learn to ask",
+    "Training day three: Hard questions",
+    "Training day four: The test",
+    "Training day five: First real talks",
+    "Training day six: Offer and money",
+    "Training day seven: Look back",
+    "Practice play one",
+    "Practice play two",
+    "Fees on day 5 of the sale",
+    "Can we deliver by day 5?",
+)
+
+
+def entries(*questions: str) -> list[founders_brain.Entry]:
+    return [
+        founders_brain.Entry(str(at), "own", "Training", text, "Made-up words.", False, NOW)
+        for at, text in enumerate(questions)
+    ]
+
+
+def found(asked: str) -> tuple[bool, str] | None:
+    fits = [
+        (fit.alone, fit.score, one.question) for one in entries(*WEEK) if (fit := one.fit(asked))
+    ]
+    return (max(fits)[0], max(fits)[2]) if fits else None
+
+
+@pytest.mark.parametrize(
+    "asked",
+    (
+        "day 5",
+        "Day-5",
+        "day5",
+        "Day no. 5",
+        "training day 5",
+        "Training day five",
+        "what do I do on day 5?",
+        "show me the 5th day of training",
+        "fifth day",
+        "din 5",
+        "training ka paanchva din",
+        "5va din",
+        "पाचवा दिवस",
+        "ट्रेनिंग का पाँचवाँ दिन",
+        "दिवस ५",
+        "day 5 real talks",
+    ),
+)
+def test_a_day_asked_for_by_its_number_is_that_day(asked: str) -> None:
+    assert found(asked) == (True, "Training day five: First real talks")
+
+
+def test_other_numbered_parts_are_found_too_and_one_that_is_missing_is_not_another() -> None:
+    assert found("play 2") == found("second play") == (True, "Practice play two")
+    assert found("training day 1") == (True, "Training day one: Know the chair")
+    for asked in ("training day 9", "practice play 7", "day 12"):
+        assert found(asked) is None, asked
+
+
+@pytest.mark.parametrize(
+    "asked",
+    (
+        "5 days",
+        "in 5 days",
+        "how many calls per day 5 or 10",
+        "per day 5 calls",
+        "every day 5 people",
+        "ek din 5 call",
+        "day 5%",
+        "day ₹5",
+        "₹5",
+        "5",
+        "5 copies",
+        "price for 5",
+        "day 1,500",
+        "day 98765 43210",
+        "98765 43215",
+        "is day delivery 5 rupees",
+        "refund by day 5",
+    ),
+)
+def test_a_count_a_price_or_a_phone_number_is_no_day(asked: str) -> None:
+    assert (found(asked) or (False,))[0] is False
+    five = "Training day five: First real talks"
+    here = entries(five)[0].fit(asked)
+    assert here == fit(asked, five, "Made-up words.", own=True)
+
+
+def test_numbers_outside_a_name_match_as_before() -> None:
+    """Every question of the made-up company, however it is asked, fits as it did."""
+    asked = [words for words, _ in RIGHT] + ["fees for 5", "refund in 7 days", "call 98765 43210"]
+    for one in asked:
+        for question in COMPANY.values():
+            plain = fit(one, question, "Made-up words.", own=True)
+            assert fit(one, question, "Made-up words.", own=True, parts=True) == plain
+    # Nor does a customer's message find a lesson: for them "day 5" is a date.
+    assert fit("day 5", "Training day five: First real talks", own=True) is None
+
+
+def test_a_name_is_only_the_name_of_a_part() -> None:
+    assert named_part("Training day five: First talks") == ("day", 5, "First talks")
+    assert named_part("Day 5 - First talks") == ("day", 5, "First talks")
+    assert named_part("Day no. 5") == ("day", 5, "")
+    assert named_part("पहिला दिवस: आमची गोष्ट") == ("day", 1, "आमची गोष्ट")
+    for text in (
+        "Follow up on day 3",
+        "Can we deliver by day 5?",
+        "What happens on the first day of a sale?",
+        "5 days",
+        "Day 1 to day 5",
+        "Each day 5 calls",
+        "Our story",
+        "",
+    ):
+        assert named_part(text) is None, text
+
+
+def test_numbered_parts_stand_by_their_number_and_all_else_where_it_was() -> None:
+    typed = ["b", "Day three", "Play two", "Day one: x", "a", "Play one", "Day 2"]
+    assert in_parts(typed, lambda _: "", lambda one: one) == [
+        *("b", "Day one: x", "Play one", "Day 2", "a", "Play two", "Day three")
+    ]
+    # Two series, each under its own topic.
+    rows = [("x", "Day 2"), ("y", "Day 1"), ("x", "Day 1")]
+    assert in_parts(rows, lambda one: one[0], lambda one: one[1]) == [
+        *(("x", "Day 1"), ("y", "Day 1"), ("x", "Day 2"))
+    ]

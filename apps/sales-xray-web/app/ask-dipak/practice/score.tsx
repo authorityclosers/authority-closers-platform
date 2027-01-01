@@ -9,6 +9,7 @@ import { ArrowRight, Check, Minus } from "lucide-react";
 
 import { useWorkspaceAccess } from "../../workspace-access";
 import { askInChat, go } from "../nav";
+import { FactsScore } from "./facts";
 import { readMine, scorePlay, type Thing } from "./client";
 import styles from "./practice.module.css";
 import { Ring, type Piece } from "./ring";
@@ -84,6 +85,32 @@ export function Score({
         onBack={back}
       />
     );
+  if (data.facts) {
+    const buyer = mine?.buyers.find((one) => one.id === data.buyer_id);
+    return (
+      <FactsScore
+        data={data}
+        facts={data.facts}
+        conversation={
+          data.score ? (
+            <ul className={styles.things}>
+              {data.score.things.map((thing) => (
+                <Told key={thing.id} thing={thing} />
+              ))}
+            </ul>
+          ) : null
+        }
+        manager={seen}
+        back={back}
+        onAgain={() =>
+          buyer
+            ? askInChat(buyer.ask, "Practice")
+            : go({ kind: "practice", screen: "buyers" })
+        }
+        onRetry={() => again(true)}
+      />
+    );
+  }
   if (data.state === "scored" && data.score) {
     const { score } = data;
     const buyer = mine?.buyers.find((one) => one.id === data.buyer_id);

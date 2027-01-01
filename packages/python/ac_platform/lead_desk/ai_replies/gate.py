@@ -37,7 +37,7 @@ from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.lead_desk import hours as work_hours
-from ac_platform.lead_desk import merging, outreach
+from ac_platform.lead_desk import merging, outreach, permission, purposes
 from ac_platform.lead_desk.ai_replies import admin_settings, brain, rules
 from ac_platform.lead_desk.ai_replies.brain import DONE, KEEP, LINE, TURN, WHY, Turn
 from ac_platform.lead_desk.errors import DeskError
@@ -64,9 +64,8 @@ _AT = "at"  # only while it is read: when the line was made
 MESSAGE: Final = "ai_message"
 # On the line of a teammate's "Not a stop": the newest message they had read.
 READ: Final = "ai_read"
-# On the line of a teammate's answer that is on its way: its message, and the newest message of
-# theirs that was on the screen.
-ANSWER: Final = "ai_answer"
+# On the line of a teammate's answer that is on its way (``brain.ANSWER``: its message): the
+# newest message of theirs that was on the screen.
 SEEN: Final = "ai_seen"
 WROTE_AGAIN: Final = "They wrote again. Read it first."
 READ_FIRST: Final = "May want no more messages. Read it first."
@@ -76,6 +75,7 @@ ASKED: Final = "They wrote of no more messages"
 FIXED_LOOK_BACK: Final = timedelta(minutes=30)
 AI_LOOK_BACK: Final = timedelta(minutes=10)
 AFTER_HOURS_EVERY: Final = timedelta(hours=12)
+TOLD_AGAIN: Final = timedelta(days=8)
 CHANNEL_WORDS: Final = {
     "whatsapp": "WhatsApp",
     "messenger": "Messenger",
@@ -473,6 +473,29 @@ async def rest(
     return True
 
 
+async def ring(
+    db: AsyncSession, lead: Lead, channel: str, now: datetime, *, always: bool = False
+) -> None:
+    """What may be a stop waits for a person. Where the AI answers by itself its runner calls one
+    (``notices.handed_over``); with the AI off nobody else would."""
+    from ac_platform.lead_desk.ai_replies import notices
+
+    if always or not await ai_on(db, lead.tenant_id, channel):
+        await notices.may_stop(db, lead, channel, now)
+
+
+async def told(db: AsyncSession, lead: Lead, how: str, at: datetime, now: datetime) -> bool:
+    """This stop, which came with no message of theirs, is a line of the history already: the
+    same words with the same moment. Meta tells a thing again for some days; one that is dated
+    further back is never taken for it, so that no stop is lost to a wrong clock."""
+    if not timedelta(0) <= now - at <= TOLD_AGAIN:
+        return False
+    return any(
+        data.get("how") == how and not data.get(MESSAGE) and _moment(data.get(_WRITTEN)) == at
+        for data, _ in await _said_since(db, lead, at)
+    )
+
+
 async def ease(
     db: AsyncSession,
     lead: Lead,
@@ -517,6 +540,8 @@ async def _saw(db: AsyncSession, lead: Lead, channel: str, seen_id: UUID | None)
         doubt = None
     if doubt is None or _changed_at(channel, doubt) is not None:
         return False  # it came on another channel, or its words are new
+    if channel != "whatsapp" and (doubt.channel, seen.channel) != (channel, channel):
+        return False  # Messenger and Instagram are two chats, side by side in one table
     return bool(doubt.created_at <= seen.created_at)
 
 
@@ -551,7 +576,7 @@ async def answers(
     desk._event(
         lead,
         LINE,
-        {ANSWER: str(message_id), SEEN: str(seen_id), "channel": channel, "note": note},
+        {brain.ANSWER: str(message_id), SEEN: str(seen_id), "channel": channel, "note": note},
         actor=desk.viewer.person_id,
     )
     await desk.db.flush()
@@ -569,7 +594,7 @@ async def reached(
                 LeadEvent.tenant_id == lead.tenant_id,
                 LeadEvent.lead_id.in_(await merging.spoken_on(db, lead.id)),
                 LeadEvent.kind == LINE,
-                LeadEvent.data[ANSWER].as_string() == str(message_id),
+                LeadEvent.data[brain.ANSWER].as_string() == str(message_id),
                 LeadEvent.created_at >= sent - timedelta(minutes=1),
             )
             .limit(1)
@@ -670,9 +695,11 @@ async def heard(
     message_id: UUID | None = None,
     written: datetime | None = None,
     now: datetime,
+    phone: str | None = None,
 ) -> None:
     """One message as it comes in: a stop, what may be one, a plain no or their later yes is kept
-    on the lead. A WhatsApp stop, plain or firm, is kept by the WhatsApp inbox itself."""
+    on the lead. A WhatsApp stop, plain or firm, is kept by the WhatsApp inbox itself. ``phone``:
+    the WhatsApp number it came from."""
     place = CHANNEL_WORDS.get(channel, channel)
     said = Wrote(message_id, written or now, now)
     if rules.opt_out(text) or rules.firm_stop(text):
@@ -681,9 +708,12 @@ async def heard(
             how = f"{ASKED if firm else 'They asked to stop'} on {place}"
             desk = _desk(db, lead, await behind(db, lead, now))
             await record_stop(desk, lead, channel, how, firm=firm, said=said)
+            if firm:
+                await ring(db, lead, channel, now)
         return
     if rules.may_stop(text):
-        await rest(db, lead, channel, message_id, text=text, written=said.written, now=now)
+        if await rest(db, lead, channel, message_id, text=text, written=said.written, now=now):
+            await ring(db, lead, channel, now)
         return
     how = f"They wrote again ({place}). Automatic messages may go again"
     if await ease(db, lead, how, written=written, now=now):
@@ -698,7 +728,8 @@ async def heard(
     if no:
         if stands is None and await yes_to(db, lead, channel, said, after="not_interested"):
             # Dated before a yes that was here already: a person reads which of them counts.
-            await rest(db, lead, channel, message_id, written=said.written, now=now)
+            if await rest(db, lead, channel, message_id, written=said.written, now=now):
+                await ring(db, lead, channel, now)
         elif stands is None:
             desk._event(
                 lead,
@@ -710,15 +741,24 @@ async def heard(
                 },
                 actor=None,
             )
-    elif await _no_since(db, lead, channel, said):
+        await db.flush()
+        return
+    if await _no_since(db, lead, channel, said):
         return  # Meta brought this yes late, and they wrote their no after it
-    elif stands in ("stop", "firm") and rules.says_yes(text, after="stop"):
+    data: dict[str, Any] | None = None
+    if rules.says_yes(text, after="stop"):
         how = f"They wrote on {place} that we may message them again"
-        data: dict[str, Any] = (
-            {outreach.WHATSAPP_OPT_IN: True, "how": how}
-            if channel == "whatsapp"
-            else {outreach.OPT_OUT: channel, "said": False, "how": how}
-        )
+        came_from = await permission.merged_from(desk, lead, phone)
+        if came_from is not None:
+            # Where people are asked first, a merged lead's number lifts its own stop only.
+            data = await permission.start(desk, lead, came_from, how)
+        elif stands in ("stop", "firm"):
+            data = (
+                {outreach.WHATSAPP_OPT_IN: True, "how": how}
+                if channel == "whatsapp"
+                else {outreach.OPT_OUT: channel, "said": False, "how": how}
+            )
+    if data is not None:
         desk._event(lead, "edited", {**data, **said.mark()}, actor=None)
     elif stands == "not_interested":
         desk._event(
@@ -978,6 +1018,12 @@ async def full(db: AsyncSession, lead: Lead, channel: str, now: datetime) -> boo
     return int(sent or 0) >= admin_settings.CHAT_DAY
 
 
+async def buys(db: AsyncSession, lead: Lead) -> bool:
+    """The company sells to them: the AI writes as its seller, so to nobody else."""
+    saved = await db.get(LeadDeskSettings, lead.tenant_id)
+    return purposes.buys(saved.config if saved else None, lead)
+
+
 async def closed(db: AsyncSession, lead: Lead, channel: str, now: datetime) -> str | None:
     """Why the AI may not write in this chat by itself, as a reply's reason (None: it may)."""
     stands, data = await _stands(db, lead, channel)
@@ -996,7 +1042,7 @@ async def closed(db: AsyncSession, lead: Lead, channel: str, now: datetime) -> s
             return brain.MAY_STOP
     if whose.why in brain.ONLY_A_PERSON and whose.state == "waiting_for_person":
         return whose.why
-    if whose.who == "person":
+    if whose.who == "person" or not await buys(db, lead):
         return "person_turn"  # somebody who only types holds the sending (runner.settle)
     return "chat_cap" if await full(db, lead, channel, now) else None
 

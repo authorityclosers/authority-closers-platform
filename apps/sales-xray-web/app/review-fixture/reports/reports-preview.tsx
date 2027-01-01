@@ -56,7 +56,7 @@ function ResultsFixture({
     };
   }, [failed, loading, quiet]);
   const data = useReportsData(manager, readers);
-  return <ReportsHub manager={manager} data={data} />;
+  return <ReportsHub manager={manager} data={data} map />;
 }
 
 function Preview() {

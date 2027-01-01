@@ -464,6 +464,21 @@ def _owners_email(message: EmailMessage, first_name: str) -> RenderedEmail:
                 f"{person} closed their Sales XRay account on {when} and can no longer sign in. "
                 f"You stay an owner of {organisation}."
             )
+        case ("closed", "subject"):
+            subject = f"You deleted {organisation} on Sales XRay"
+            what = (
+                f"You deleted {organisation} on {when}. Nobody can open it now and nothing "
+                "goes out in its name. You can take it back for 30 days."
+            )
+        case ("closed", "owner" | "actor"):
+            subject = f"{person} deleted {organisation} on Sales XRay"
+            what = (
+                f"{person} deleted {organisation} on {when}. Nobody can open it now and nothing "
+                "goes out in its name. You are an owner too: you can take it back for 30 days."
+            )
+        case ("taken_back", _):
+            subject = f"{organisation} is back on Sales XRay"
+            what = f"{person} took {organisation} back on {when}. Everything is as it was."
         case _:
             raise PermanentProviderError("owners notice names an unsupported change")
     link = _action_link(message.variables)
@@ -477,7 +492,7 @@ def _owners_email(message: EmailMessage, first_name: str) -> RenderedEmail:
             heading=html.escape(subject) + ".",
             greeting=f"Hi {html.escape(first_name)},",
             paragraphs=(html.escape(what),),
-            action_label="See your team",
+            action_label="Take it back" if change == "closed" else "See your team",
             action_link=html.escape(link, quote=True),
             security_note=html.escape(not_you).replace(
                 html.escape(support), f"<strong>{html.escape(support)}</strong>"
@@ -836,12 +851,14 @@ def render_email(message: EmailMessage) -> RenderedEmail:
         person = _required_text(message.variables, "person_id", maximum=64)
         request_id = _required_text(message.variables, "request_id", maximum=64)
         closing = _required_text(message.variables, "organisations_closing", maximum=6)
+        shut = str(message.variables.get("organisations_closed") or "").strip()
         subject = f"Account deletion request: {account}"
         facts = (
             f"{account} asked in Sales XRay on {when} for their account to be deleted. "
             "The account is closed and signed out everywhere.",
             f"Person {person}, deletion request {request_id}. Organisations that close "
             f"with it: {closing}.",
+            *((f"Closed before, and nobody can take back any more: {shut}.",) if shut else ()),
             "Carry it out through the owner-approved deletion process within 2 days: list "
             "what will be deleted, get the owner's approval, take a snapshot, then complete "
             "the request. Audit history stays.",

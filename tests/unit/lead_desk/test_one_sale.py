@@ -28,12 +28,34 @@ from ac_platform.lead_desk.one_sale import Earns, OneSale, one_sale, round_money
         ((8_000_000,) * 6, 160_000, None, OneSale(160_000, "typed", 0, True, True)),
         ((8_000_000,) * 6, None, None, OneSale(8_000_000, "own", 6, True, True)),
         ((), None, None, OneSale(None, None, 0, True, True)),
+        # Far apart: the middle sale (of two, the lower), with the lowest and the highest.
+        (
+            (300,) * 9 + (4_975, 20_000),
+            None,
+            "all",
+            OneSale(300, "own", 11, False, low=300, high=20_000),
+        ),
+        (
+            (300, 900, 20_000, 2_600),
+            None,
+            "all",
+            OneSale(900, "few", 4, True, low=300, high=20_000),
+        ),
+        # What was typed keeps its weight, however far apart the sales are.
+        ((300, 20_000) * 6, 1_500, None, OneSale(1_500, "typed", 0, True, True)),
     ],
 )
 def test_one_figure_in_one_order(
     amounts: tuple[int, ...], typed: int | None, earns: Earns | None, found: OneSale
 ) -> None:
     assert one_sale(amounts, typed, earns=earns) == found
+
+
+def test_one_big_order_does_not_pull_the_usual_sale_up() -> None:
+    before = one_sale((329,) * 10, None, earns="all")
+    after = one_sale((329,) * 10 + (2_000_000,), None, earns="all")
+    assert (before.amount, before.apart) == (329, False)
+    assert (after.amount, after.low, after.high) == (329, 329, 2_000_000)
 
 
 def test_an_average_is_as_exact_as_it_is_shown() -> None:

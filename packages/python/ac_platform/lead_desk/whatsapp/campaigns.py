@@ -41,7 +41,8 @@ from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from ac_platform.lead_desk import outreach
+from ac_platform.lead_desk import outreach, purposes
+from ac_platform.lead_desk.company_marks import is_open, open_company, still_marked
 from ac_platform.lead_desk.models import (
     Lead,
     LeadEvent,
@@ -201,6 +202,9 @@ async def audience(desk: LeadDesk, filters: Mapping[str, Any]) -> list[Lead]:
     sources = [str(s) for s in filters.get("sources") or []][:20]
     owners = [UUID(str(o)) for o in filters.get("owners") or []][:50]
     named = [UUID(str(i)) for i in filters.get("lead_ids") or []][:BROADCAST_LIMIT]
+    if not named:
+        # The list named, else Sales: an offer never goes to partners by itself.
+        query = query.where(*await desk.list_leads(filters.get("pipeline") or None))
     if stages:
         query = query.where(Lead.stage.in_(stages))
     if sources:
@@ -213,7 +217,8 @@ async def audience(desk: LeadDesk, filters: Mapping[str, Any]) -> list[Lead]:
         query = query.where(func.lower(Lead.city) == str(filters["city"]).strip().lower())
     if filters.get("since"):
         query = query.where(Lead.created_at >= datetime.fromisoformat(str(filters["since"])))
-    if not (stages or sources or owners or named or filters.get("city") or filters.get("since")):
+    chosen = ("city", "since", "pipeline")
+    if not (stages or sources or owners or named or any(filters.get(key) for key in chosen)):
         raise DeskError(422, "Choose who gets it: stages, sources, owners or leads.")
     return list(
         (await desk.db.scalars(query.order_by(Lead.created_at).limit(BROADCAST_LIMIT + 1))).all()
@@ -440,6 +445,56 @@ async def _pause_for_limit(db: AsyncSession, campaign_id: UUID, now: datetime) -
         campaign.audience = {**(campaign.audience or {}), PAUSED_BY: "budget"}
 
 
+# A company closed for longer than this sends nothing that was due meanwhile.
+CLOSED_FOR: Final[timedelta] = timedelta(hours=1)
+
+
+async def after_closing(
+    db: AsyncSession, tenant_id: UUID, closed_at: datetime, now: datetime
+) -> None:
+    """The company is open again: its campaigns go on, but no message leaves late. A step that
+    was due while it was closed is left out, and the next one comes at its usual distance. A
+    broadcast that still has people waiting is paused, so that a manager decides."""
+    if now - closed_at <= CLOSED_FOR:
+        return
+    campaigns = (
+        await db.scalars(
+            select(LeadWhatsAppCampaign)
+            .where(
+                LeadWhatsAppCampaign.tenant_id == tenant_id, LeadWhatsAppCampaign.status == "live"
+            )
+            .order_by(LeadWhatsAppCampaign.id)
+            .with_for_update()
+        )
+    ).all()
+    for campaign in campaigns:
+        overdue = (
+            await db.scalars(
+                select(LeadWhatsAppCampaignLead)
+                .where(
+                    LeadWhatsAppCampaignLead.campaign_id == campaign.id,
+                    LeadWhatsAppCampaignLead.status == "waiting",
+                    LeadWhatsAppCampaignLead.next_at <= now,
+                    # One that was on its way is settled by the sender itself.
+                    LeadWhatsAppCampaignLead.reason.is_distinct_from(SENDING),
+                )
+                .order_by(LeadWhatsAppCampaignLead.id)
+                .with_for_update()
+            )
+        ).all()
+        if not overdue:
+            continue
+        if campaign.kind == "broadcast":
+            campaign.status, campaign.updated_at = "paused", now
+            continue
+        for row in overdue:
+            row.updated_at = now
+            _next_step(campaign, row, now)
+            if row.status == "done" and row.last_message_id is None:
+                row.status, row.reason = "skipped", "closed"
+    await db.flush()
+
+
 async def _stop_waiting(db: AsyncSession, campaign_id: UUID, reason: str, *, now: datetime) -> None:
     for row in (
         await db.scalars(
@@ -490,6 +545,7 @@ async def enrol(db: AsyncSession, *, now: datetime) -> int:
             Lead.phone.is_not(None),
             Lead.binned_at.is_(None),
             Lead.merged_into_id.is_(None),
+            purposes.shown(campaign.tenant_id, (campaign.audience or {}).get("pipeline") or None),
             ~already.exists(),
         )
         if trigger.get("on") == "stage":
@@ -597,7 +653,12 @@ async def send_due(
     async with sessions() as db:
         live = (
             await db.scalars(
-                select(LeadWhatsAppCampaign).where(LeadWhatsAppCampaign.status == "live")
+                select(LeadWhatsAppCampaign).where(
+                    LeadWhatsAppCampaign.status == "live",
+                    open_company(LeadWhatsAppCampaign.tenant_id),
+                    # Opened again just now: what was due meanwhile is settled first.
+                    ~still_marked(LeadWhatsAppCampaign.tenant_id),
+                )
             )
         ).all()
     for campaign in live:
@@ -697,6 +758,8 @@ async def _send_one(
     number = await db.get(LeadWhatsAppNumber, campaign.number_id)
     if number is None or number.status != "active":
         return None
+    if not await is_open(db, campaign.tenant_id):
+        return None  # closed since the pass began: this person keeps their turn
     row.updated_at = now
     if row.reason == SENDING:
         message = await db.get(LeadWhatsAppMessage, row.last_message_id)
@@ -873,7 +936,8 @@ _COUNTS = f"""
       count(DISTINCT m.lead_id) FILTER (
         WHERE m.status <> 'failed' AND EXISTS (
           SELECT 1 FROM lead_desk_leads l
-          WHERE l.tenant_id = m.tenant_id AND l.id = m.lead_id AND l.stage = 'won')
+          WHERE l.tenant_id = m.tenant_id AND l.id = m.lead_id AND l.stage = 'won'
+            AND {purposes.sales_sql("l")})
       ) AS won
     FROM lead_desk_whatsapp_messages m
     LEFT JOIN lead_desk_whatsapp_campaign_messages c ON c.message_id = m.id

@@ -394,6 +394,20 @@ def test_the_team_will_write_is_never_the_whole_answer() -> None:
         )
 
 
+def test_the_times_beside_an_open_price_go_as_buttons() -> None:
+    """The rest is answered, a person writes the price, and the two times stay on record."""
+    chat = Chat(PROPERTY, "visit", "property")
+    out = chat.says(
+        "What is the price of a 2 BHK, and is the parking covered?",
+        reply="Yes, the parking is covered. Our team will write the price to you here.",
+        step="offer",
+    )
+    assert out.outcome == "drafted" and out.step is not None and out.step.does == "offer"
+    assert closing.offer_words("visit", out.step.times, "yes") in (out.draft or "")
+    picked = chat.says("Friday 11")
+    assert picked.step is not None and picked.step.does == "book"
+
+
 def test_a_doubt_without_a_fact_is_answered_honestly_and_a_person_is_called() -> None:
     chat = Chat(SOLAR, "survey", "solar")
     out = chat.says("Will it work in the rain?", handoff=True, reason="unsure")
@@ -1741,3 +1755,63 @@ def test_a_letter_of_a_third_alphabet_is_put_right() -> None:
     assert (
         holding.one_script("nirnay b\u0430\u0434alu shakto", "minglish") == "nirnay badalu shakto"
     )
+
+
+def _days(times: Any) -> list[str]:
+    return [f"{at.astimezone(IST):%a %H}" for at in times]
+
+
+def _offered_after(said: str, chat: Chat) -> service.Outcome:
+    *before, last = said.split(" / ")
+    chat.turns = [prompt.Turn("in", one) for one in before]
+    return chat.says(last, reply="Yes, parking is covered.", step="offer")
+
+
+@pytest.mark.parametrize(
+    ("said", "times"),
+    [
+        ("Is parking covered? Tomorrow is not possible for me", ["Thu 16", "Sat 11"]),
+        ("kal nahi aa sakta, parking hai kya", ["Thu 16", "Sat 11"]),
+        ("Is parking covered? Friday 11 doesn't suit me", ["Thu 16", "Sat 11"]),
+        ("Friday is not possible / Is parking covered?", ["Thu 16", "Sat 11"]),
+        ("Is parking covered? today is not possible", ["Fri 11", "Fri 16"]),
+        # The hour is said: the other half of that day stays free.
+        ("Is parking covered? Friday 11 am is difficult", ["Thu 16", "Fri 16"]),
+        ("Is parking covered? 11 am is difficult for me", ["Thu 16", "Fri 16"]),
+    ],
+)
+def test_a_day_they_refuse_is_not_offered_again(said: str, times: list[str]) -> None:
+    out = _offered_after(said, Chat(PROPERTY, "visit", "property"))
+    assert out.step is not None and _days(out.step.times) == times
+
+
+def test_nothing_left_but_the_refused_day_asks_which_day_suits_them() -> None:
+    after = datetime(2026, 3, 13, 18, 30, tzinfo=UTC)
+    taken = ((THURSDAY, THURSDAY + timedelta(hours=12)), (after, after + timedelta(days=60)))
+    for said, asks in (
+        (
+            "Is parking covered? Tomorrow is not possible",
+            "Which day and time suit you for a visit?",
+        ),
+        ("kal nahi aa sakta, parking hai kya", "Aap kis din aur kis time aana chahenge?"),
+    ):
+        chat = Chat(PROPERTY, "visit", "property", busy=taken)
+        assert _days(chat.ready_times()) == ["Fri 11", "Fri 16"]
+        out = _offered_after(said, chat)
+        assert out.outcome == "drafted" and out.step is None
+        assert (out.draft or "").endswith(asks) and "13 Mar" not in (out.draft or "")
+
+
+def test_the_answer_to_which_day_is_read_as_the_step_we_asked_about() -> None:
+    for business, what, trade in (
+        (PROPERTY, "visit", "property"),
+        (SOLAR, "survey", "solar"),
+        (TOPPERS, "demo", "coaching"),
+        (SOLAR, "call", "agency"),
+    ):
+        for tongue_ in holding.SAMPLE.values():
+            chat = Chat(business, what, trade)  # type: ignore[arg-type]
+            ask = closing.which_day_words(what, tongue_)  # type: ignore[arg-type]
+            chat.turns = [prompt.Turn("in", "Hi"), prompt.Turn("out", ask)]
+            out = chat.says("Saturday 11 am")
+            assert out.step is not None and (out.step.does, out.step.what) == ("book", what), ask

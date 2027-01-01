@@ -1,0 +1,232 @@
+/* The board (market-board.tsx): the drawing, the 3D over it, the prices over
+   both. It keeps one size from the first frame. */
+.board {
+  position: relative;
+  width: 100%;
+  height: clamp(270px, 76vw, 330px);
+  overflow: hidden;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.board:active {
+  cursor: grabbing;
+}
+
+/* Soft light behind the disc: no edge, no box. */
+.glow {
+  position: absolute;
+  inset: 12% 4% 4%;
+  border-radius: 50%;
+  background:
+    radial-gradient(
+      50% 46% at 38% 46%,
+      color-mix(in oklab, var(--lx-glow) 24%, transparent),
+      transparent 72%
+    ),
+    radial-gradient(
+      46% 42% at 70% 58%,
+      color-mix(in oklab, var(--xr-blue-mark) 20%, transparent),
+      transparent 74%
+    );
+  opacity: 0.8;
+  pointer-events: none;
+}
+
+.flat,
+.scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.scene canvas {
+  display: block;
+  opacity: 0;
+  transition: opacity 320ms var(--sx-ease-out);
+}
+
+.board[data-live] .scene canvas {
+  opacity: 1;
+}
+
+.flat {
+  transition: opacity 320ms var(--sx-ease-out);
+}
+
+.board[data-live] .flat {
+  opacity: 0;
+}
+
+.flat [data-disc="under"] {
+  fill: color-mix(in oklab, var(--lx-ink) 14%, var(--lx-paper));
+}
+
+.flat [data-disc="top"] {
+  fill: var(--sx-elevated);
+}
+
+:global(:root[data-theme="dark"]) .flat [data-disc="under"] {
+  fill: var(--xr-card-3);
+}
+
+:global(:root[data-theme="dark"]) .flat [data-disc="top"] {
+  fill: var(--lx-film);
+}
+
+.flat [data-disc="haze"] {
+  fill: url("#market-haze");
+}
+
+.flat [data-stop="in"] {
+  stop-color: var(--lx-glow);
+  stop-opacity: 0.36;
+}
+
+.flat [data-stop="out"] {
+  stop-color: var(--lx-glow);
+  stop-opacity: 0;
+}
+
+.flat [data-disc="ring"] {
+  fill: none;
+  stroke: color-mix(in oklab, var(--lx-teal) 42%, transparent);
+  stroke-width: 1;
+}
+
+.flat g {
+  --tone: var(--lx-muted);
+}
+
+.flat g[data-kind="you"],
+.flat g[data-kind="same"] {
+  --tone: var(--lx-teal-2);
+}
+
+.flat g[data-kind="less"] {
+  --tone: var(--lx-focus-on-film);
+}
+
+.flat g[data-kind="more"] {
+  --tone: var(--xr-blue-mark);
+}
+
+.flat [data-side="a"] {
+  fill: color-mix(in oklab, var(--tone) 74%, black);
+}
+
+.flat [data-side="b"] {
+  fill: color-mix(in oklab, var(--tone) 54%, black);
+}
+
+.flat [data-side="top"] {
+  fill: color-mix(in oklab, var(--tone) 82%, white);
+}
+
+.flat g[data-here] [data-side="top"] {
+  fill: color-mix(in oklab, var(--tone) 40%, white);
+}
+
+/* ---------- Prices and kilometres ---------- */
+.price,
+.km {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.price b {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  line-height: var(--sx-leading-16);
+  white-space: nowrap;
+  text-shadow:
+    0 0 4px var(--lx-paper),
+    0 0 9px var(--lx-paper);
+  transform: translateX(-50%);
+  transition:
+    color 180ms var(--sx-ease-out),
+    font-size 180ms var(--sx-ease-out);
+}
+
+.price[data-kind="none"] b {
+  color: var(--sx-muted);
+  font-weight: 550;
+}
+
+.price[data-kind="you"] b {
+  color: var(--lx-home-emerald);
+  font-size: var(--sx-text-md);
+  font-weight: 800;
+}
+
+.price[data-here] b {
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 800;
+}
+
+.km {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-2xs);
+  font-weight: 600;
+  line-height: var(--sx-leading-16);
+  white-space: nowrap;
+}
+
+/* While it is looked up a light goes round on the disc, once in a while. */
+.board[data-waiting] .glow {
+  animation: around 5.2s var(--sx-ease-out) infinite alternate;
+}
+
+@keyframes around {
+  from {
+    transform: translateX(-5%) scale(0.94);
+    opacity: 0.55;
+  }
+
+  to {
+    transform: translateX(5%) scale(1.04);
+    opacity: 1;
+  }
+}
+
+@media (min-width: 900px) {
+  .board {
+    height: clamp(420px, 70vh, 660px);
+  }
+
+  .price b {
+    font-size: var(--sx-text-sm);
+  }
+
+  .price[data-here] b,
+  .price[data-kind="you"] b {
+    font-size: var(--sx-text-md);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board[data-waiting] .glow {
+    animation: none;
+  }
+
+  .scene canvas,
+  .flat,
+  .price b {
+    transition: none;
+  }
+}

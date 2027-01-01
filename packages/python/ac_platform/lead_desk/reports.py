@@ -33,6 +33,7 @@ from uuid import UUID
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ac_platform.lead_desk import interest as interests
 from ac_platform.lead_desk.call_marks import not_mistake
 from ac_platform.lead_desk.campaigns import campaign_key, label_sql
 from ac_platform.lead_desk.history import HISTORY
@@ -478,14 +479,17 @@ async def pipeline_report(
     ]
     ids = [fact.lead_id for fact in leads]
     moved: list[Moved] = []
+    rule = await interests.read(db, tenant_id, [(journey.pipeline, journey)])
     meetings: list[tuple[UUID, str, datetime]] = []
     for chunk in (ids[index : index + 1000] for index in range(0, len(ids), 1000)):
         # A lead's own lines come in one chunk; what they say of it stays, not the lines.
+        lines = select(LeadEvent.lead_id, LeadEvent.kind, LeadEvent.data, LeadEvent.created_at)
+        if not rule.plain:
+            # A letter a program sent made nobody interested (interest.py).
+            lines = lines.where(rule.line_counts)
         rows = (
             await db.execute(
-                select(
-                    LeadEvent.lead_id, LeadEvent.kind, LeadEvent.data, LeadEvent.created_at
-                ).where(
+                lines.where(
                     LeadEvent.tenant_id == tenant_id,
                     LeadEvent.lead_id.in_(chunk),
                     LeadEvent.kind.in_(("stage", "result", "repeat", "call")),

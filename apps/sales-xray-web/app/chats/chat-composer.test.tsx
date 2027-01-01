@@ -409,6 +409,12 @@ it.each([
   ],
   ["a lead in the Bin", {}, true, "This lead is in the Bin."],
   ["a STOP", { stopped: true }, false, "They asked you to stop."],
+  [
+    "a STOP that is final",
+    { stopped: true, stopFinal: true },
+    false,
+    "Only their own message can change that.",
+  ],
 ])("offers no box to write in for %s", async (_, more, binned, words) => {
   await show(["files", "voice"], null, "chat:h", more, binned);
   expect(host.querySelector("textarea")).toBeNull();

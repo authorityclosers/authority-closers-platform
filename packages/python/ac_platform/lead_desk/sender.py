@@ -25,7 +25,11 @@ WORDS: Final = "This was made in another workspace. It is saved once you are bac
 def require_same(request: Request, actor: ActorContext) -> None:
     """Go on only for the person and the company this change names, if it names any."""
     said = request.headers.getlist(HEADER)
-    if said and said != [f"{actor.person_id}:{actor.tenant_id}"]:
+    # A single request can open two transactions around a provider call. Even
+    # without a header, its result must stay with the original person and company.
+    who = f"{actor.person_id}:{actor.tenant_id}"
+    if (said and said != [who]) or getattr(request.state, "desk_sender", who) != who:
         raise HTTPException(
             425, WORDS, headers={"Cache-Control": "private, no-store", "Vary": "Cookie"}
         )
+    request.state.desk_sender = who

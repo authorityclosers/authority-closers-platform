@@ -533,7 +533,7 @@ TEXT_ROUTES = ("gpt-6-luna", "gemini-2.5-flash")
 FLEX_TEXT_ROUTES = ("gpt-6-luna:flex", "gemini-3.8-flash:flex")
 
 
-def _text_answers(monkeypatch, model, *answers, takes=0):
+def _text_answers(monkeypatch, model, *answers, takes=0, **options):
     """The waits taken and the tiers asked for a text request answered in turn; every
     request but the last takes ``takes`` seconds."""
     waits, sent, turns, now = [], [], list(answers), [200.0]
@@ -581,7 +581,7 @@ def _text_answers(monkeypatch, model, *answers, takes=0):
     source = replace(source, quote=quote, permission=permission)
     adapter = client(handler)
     monkeypatch.setattr(adapter, "_clock", lambda: now[0])
-    return waits, sent, lambda: adapter.generate(source, request_body)
+    return waits, sent, lambda: adapter.generate(source, request_body, **options)
 
 
 @pytest.mark.parametrize("model", TEXT_ROUTES)
@@ -634,6 +634,25 @@ def test_a_half_price_text_request_goes_on_at_normal_speed_and_is_sent_again_whe
     assert [tier == "flex" for tier in sent] == [True, False, False, False]
     assert waits == [2, 10]
     assert result.usage["serviceTierFlex"] == result.usage["flexFellBack"] == 1
+
+
+@pytest.mark.parametrize("model", FLEX_TEXT_ROUTES)
+def test_the_text_of_a_call_somebody_waits_for_never_enters_the_half_price_queue(
+    monkeypatch, model
+):
+    waits, sent, send = _text_answers(monkeypatch, model, 503, 200, person_waits=True)
+    result = send()
+    # Refused while busy, it is sent again like any request at normal speed.
+    assert ("flex" in sent, waits, len(sent)) == (False, [2], 2)
+    assert result.usage == {"flexFellBack": 1}
+    assert result.model == model
+
+
+@pytest.mark.parametrize("model", TEXT_ROUTES)
+def test_a_normal_text_route_is_the_same_whoever_waits(monkeypatch, model):
+    _, sent, send = _text_answers(monkeypatch, model, 200, person_waits=True)
+    assert send().usage == {}
+    assert sent == ["default" if model.startswith("gpt") else None]
 
 
 @pytest.mark.parametrize("model", FLEX_TEXT_ROUTES)

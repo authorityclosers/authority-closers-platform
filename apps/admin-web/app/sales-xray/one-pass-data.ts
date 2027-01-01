@@ -144,7 +144,7 @@ export type Transcription = {
   onePass: GeminiTier;
   /** The one-pass configuration on Gemini Flex. */
   onePassFlex: GeminiTier;
-  /** One pass and C5 on OpenAI GPT-6 Luna (the cheapest; the OpenAI DPA gate). */
+  /** One pass and C5 on OpenAI GPT-6 Luna at normal speed (the OpenAI DPA gate). */
   luna: GeminiTier;
   /** Luna with only the hearing on Flex: the report itself stays fast. */
   lunaListeningFlex: GeminiTier;

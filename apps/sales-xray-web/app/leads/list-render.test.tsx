@@ -303,3 +303,37 @@ it("names its first lead for Start calling, and the next one once that lead move
   expect(top).toHaveBeenLastCalledWith("fictional-1");
   await act(async () => announceWorkspaceChange("arrived"));
 });
+
+it("never names somebody for Start calling whom the company's rule keeps out", async () => {
+  const permit = (may_call: boolean) => ({
+    call: may_call ? ("yes" as const) : ("not_asked" as const),
+    whatsapp: "not_asked" as const,
+    may_call,
+  });
+  vi.mocked(readLeads).mockResolvedValue({
+    leads: [
+      { ...rows[0], permit: permit(false) },
+      { ...rows[1], permit: permit(true) },
+    ],
+    total: 2,
+    next_offset: null,
+  });
+  const top = vi.fn();
+  await act(async () =>
+    root.render(
+      <ListView
+        canManage={false}
+        stage="new"
+        stageLabel="New"
+        scope="mine"
+        query=""
+        version={0}
+        onOpen={vi.fn()}
+        onTopLead={top}
+      />,
+    ),
+  );
+  await reveal();
+  expect(top).toHaveBeenLastCalledWith("fictional-1");
+  await act(async () => announceWorkspaceChange("arrived"));
+});

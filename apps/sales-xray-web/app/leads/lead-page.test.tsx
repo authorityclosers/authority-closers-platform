@@ -653,3 +653,86 @@ it("opens the whole path from the slim one", async () => {
     host.querySelector('ol[aria-label="Stage"]')?.parentElement?.dataset.open,
   ).toBe("");
 });
+
+it("says real lead or test in the lead's own menu, only when that is offered", async () => {
+  const slot = document.createElement("div");
+  document.body.append(slot);
+  const press = vi.fn();
+  const open = async (
+    testLead: { words: string; press: () => void } | null,
+  ) => {
+    await act(async () =>
+      root.render(
+        <LeadCard
+          detail={base}
+          stages={STAGES}
+          me={null}
+          onChanged={() => undefined}
+          outcome={null}
+          menuSlot={slot}
+          testLead={testLead}
+        />,
+      ),
+    );
+    await act(async () => slot.querySelector("button")!.click());
+    return [...document.querySelectorAll("button")].find((item) =>
+      item.textContent?.includes("This is a real lead"),
+    );
+  };
+  expect(await open(null)).toBeUndefined();
+  const button = await open({ words: "This is a real lead", press });
+  await act(async () => button!.click());
+  await act(async () => new Promise((done) => setTimeout(done, 20)));
+  expect(press).toHaveBeenCalledTimes(1);
+  slot.remove();
+});
+
+const stageRow = () =>
+  host
+    .querySelector('button[aria-label^="Change stage"]')
+    ?.parentElement?.textContent?.replace("Change", "");
+
+it("says a letter nobody answered under its stage, never as interest", async () => {
+  const sent = {
+    ...base.lead,
+    stage: "interested",
+    stage_label: "Proposal sent",
+  };
+  await show({ ...base, lead: { ...sent, no_reply: true } } as LeadDetail);
+  expect(stageRow()).toBe("StageProposal sentContacted, no reply yet");
+  // Once they answer, the stage alone, as before.
+  await show({ ...base, lead: sent } as LeadDetail);
+  expect(stageRow()).toBe("StageProposal sent");
+});
+
+it("names the list outside Sales, and offers Sales when they ask to buy", async () => {
+  const asked: string[] = [];
+  vi.stubGlobal("fetch", (url: string) => {
+    asked.push(String(url));
+    return String(url).startsWith("/v1/lead-desk/lists/leads/")
+      ? Promise.resolve(Response.json({ asks_to_buy: true, why: null }))
+      : new Promise(() => undefined);
+  });
+  const list = {
+    key: "creators",
+    name: "Partners",
+    purpose: "partners",
+    word: "creator",
+  };
+  await show({
+    ...base,
+    can_assign: true,
+    lead: { ...base.lead, list },
+  } as LeadDetail);
+  await act(async () => undefined);
+  expect(stageRow()).toBe("PartnersFollow-up");
+  expect(host.textContent).toContain("Asks to buy");
+  // Offered, never done by itself.
+  expect(named("Move to Sales")).toBeTruthy();
+  expect(asked.some((url) => url.includes("/lists/move"))).toBe(false);
+  // A lead in Sales is never asked about.
+  asked.length = 0;
+  await show(base);
+  expect(asked.some((url) => url.includes("/lists/"))).toBe(false);
+  expect(host.textContent).not.toContain("Asks to buy");
+});

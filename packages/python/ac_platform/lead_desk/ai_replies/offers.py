@@ -138,6 +138,8 @@ def chosen(send: Any, buttons: Any, shelf: things.Shelf | None) -> Offer | None:
     for one in buttons if isinstance(buttons, list) else []:
         if not isinstance(one, str) or one == thing or one in picked:
             continue
+        if things.is_product(one):
+            continue  # a product goes with its picture; its name is too long for a button
         if one in known or one == CALL:
             picked.append(one)
     return Offer(thing or None, tuple(picked[: things.MOST_BUTTONS]))
@@ -177,6 +179,8 @@ def shown(offer: Offer, shelf: things.Shelf | None, said: str | None) -> Shown |
     """What a person sees and sends. None: the thing the words speak of isn't ready any more, so
     the words are no answer either."""
     ready = {one.id: one for one in shelf.offered} if shelf is not None else {}
+    if shelf is not None:
+        ready |= {one.id: one for one in shelf.products if one.ready}
     if offer.thing is not None and offer.thing not in ready:
         return None
     options = []

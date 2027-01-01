@@ -339,19 +339,9 @@ button.step:disabled {
   width: 36px;
   height: 36px;
   place-items: center;
-  border: 1.5px dashed var(--sx-line-strong);
   border-radius: 50%;
-  color: var(--sx-accent);
-}
-
-.step[data-done] .stepIcon {
-  border: 0;
-  background: var(--sx-accent);
-  color: var(--sx-surface);
-}
-
-.step[data-done] strong {
-  color: var(--sx-ink-2);
+  background: color-mix(in oklab, var(--lx-home-emerald) 16%, transparent);
+  color: color-mix(in oklab, var(--lx-home-emerald) 78%, var(--sx-ink));
 }
 
 .sample {
@@ -407,9 +397,8 @@ button.step:disabled {
   height: 52px;
   place-items: center;
   border-radius: var(--sx-radius-lg);
-  background: var(--lx-gradient-primary, var(--sx-accent));
-  color: var(--lx-on-teal, var(--sx-surface));
-  box-shadow: var(--sx-shadow-1);
+  background: color-mix(in oklab, var(--lx-home-emerald) 16%, transparent);
+  color: color-mix(in oklab, var(--lx-home-emerald) 78%, var(--sx-ink));
 }
 
 :is(.pickUpRow, .activityRow, .step, .sample, .more):focus-visible {

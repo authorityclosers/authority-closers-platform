@@ -12,8 +12,10 @@
  */
 import { useEffect, useRef } from "react";
 
+import { isTestCompany } from "./companies/my-companies";
 import { dropEarlyReads, earlyFetch } from "./early-reads";
 import { movedAccess } from "./last-access";
+import { movedNotice, moveToWorkspace } from "./select-workspace";
 import { dismissNotice, notify } from "./notice-center";
 import { firstPaint } from "./shell/after-first-paint";
 import type { SalesXrayWorkspace } from "./sales-xray-workspaces";
@@ -65,38 +67,19 @@ export function offerWords(offer: LeadsOffer): string {
   return `You have ${offer.leads} ${offer.leads === 1 ? "lead" : "leads"} in ${offer.name}`;
 }
 
-async function switchTo(tenantId: string) {
+async function switchTo(tenantId: string, name: string) {
   dismissNotice(NOTICE);
   // Nothing read for this workspace may answer the next one's reads.
   dropEarlyReads();
-  let ok = false;
-  try {
-    const response = await fetch("/v1/context", {
-      method: "POST",
-      credentials: "same-origin",
-      cache: "no-store",
-      redirect: "error",
-      headers: {
-        "content-type": "application/json",
-        accept: "application/json",
-      },
-      body: JSON.stringify({ tenant_id: tenantId }),
-    });
-    ok = response.ok;
-    if (ok) movedAccess(tenantId);
-  } catch {
-    ok = false;
-  }
-  if (!ok) {
-    notify({
-      id: NOTICE,
-      tone: "error",
-      title: "That didn’t switch",
-      message: "Pick the workspace from the menu at the top.",
-    });
+  const end = await moveToWorkspace(tenantId);
+  if (end === "moved") {
+    movedAccess(tenantId);
+    window.location.reload();
     return;
   }
-  window.location.reload();
+  if (end === "stopped") return;
+  const said = movedNotice(end, name, () => void switchTo(tenantId, name));
+  if (said) notify(said);
 }
 
 export function WorkspaceLeadsPrompt() {
@@ -136,6 +119,8 @@ export function WorkspaceLeadsPrompt() {
       const counts = parseWorkspaceLeads(await response.json());
       const offer = counts ? leadsOffer(current, workspaces, counts) : null;
       if (!offer || control.signal.aborted) return;
+      // A test company has none on purpose.
+      if ((await isTestCompany(current)) || control.signal.aborted) return;
       try {
         window.sessionStorage.setItem(SHOWN, current);
       } catch {
@@ -146,7 +131,10 @@ export function WorkspaceLeadsPrompt() {
         tone: "info",
         title: offerWords(offer),
         message: "This workspace has none of your leads yet.",
-        action: { label: "Switch", run: () => void switchTo(offer.tenantId) },
+        action: {
+          label: "Switch",
+          run: () => void switchTo(offer.tenantId, offer.name),
+        },
         dismissLabel: "Not now",
       });
     })()

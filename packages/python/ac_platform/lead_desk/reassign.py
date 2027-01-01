@@ -22,11 +22,16 @@ log = logging.getLogger(__name__)
 
 async def reassign_due(database: AsyncSession, now: datetime) -> int:
     """Move every switched-on workspace's new leads that nobody called in time."""
+    from ac_platform.lead_desk.company_marks import open_company
     from ac_platform.lead_desk.models import LeadDeskSettings
     from ac_platform.lead_desk.store import LeadDesk, Viewer
 
     moved = 0
-    for row in (await database.scalars(select(LeadDeskSettings))).all():
+    for row in (
+        await database.scalars(
+            select(LeadDeskSettings).where(open_company(LeadDeskSettings.tenant_id))
+        )
+    ).all():
         config = row.config if isinstance(row.config, dict) else {}
         if config.get("auto_reassign") is not True:
             continue

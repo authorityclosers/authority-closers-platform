@@ -3,7 +3,7 @@
 /**
  * Settings → Security → Delete account, open, with fictional answers, for
  * screenshots on GitHub (wb-ci --visual). Nothing leaves the browser.
- * `?state=ready|transfer|fresh|staff`.
+ * `?state=ready|transfer|closed|fresh|staff`.
  */
 
 import { useState, useSyncExternalStore } from "react";
@@ -33,6 +33,17 @@ const STATES: Record<string, Record<string, unknown>> = {
         id: "00000000-0000-4000-8000-000000000012",
         name: "Fictional Homes",
         other_members: 3,
+      },
+    ],
+  },
+  closed: {
+    ...READY,
+    closed: [
+      {
+        id: "00000000-0000-4000-8000-000000000013",
+        name: "Fictional Clinics",
+        other_members: 2,
+        until: "2027-01-20T09:00:00+00:00",
       },
     ],
   },

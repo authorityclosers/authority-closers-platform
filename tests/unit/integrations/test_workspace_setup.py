@@ -60,7 +60,7 @@ def test_setup_scope_adds_only_the_two_tools(advertised: bool) -> None:
             {"type": "oauth2", "scopes": [scopes.WORKSPACE_SETUP]}
         ]
     demoted = mcp_http.tools_for(_reader(role="member", advertised=advertised))
-    assert demoted == existing
+    assert demoted == [t for t in existing if t["name"] not in mcp_http._TEAM_READS]
 
 
 @pytest.mark.asyncio

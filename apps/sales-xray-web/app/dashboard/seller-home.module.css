@@ -3810,3 +3810,183 @@ a.nextName:active::after,
     background: var(--lx-home-cold);
   }
 }
+
+/* ---------- A phone's Home, one thing at a time (26 Dec 2026) ---------- */
+
+.donePlate {
+  position: relative;
+  min-width: 0;
+}
+
+.donePast {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+}
+
+@media (max-width: 899.98px) {
+  [data-one] .me.oneByOne {
+    --hero-side: 16px;
+
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+
+  /* What stands on the Done plate is on the plate itself. */
+  [data-one] .donePlate > section {
+    border: 0;
+    outline: 0;
+    background: none;
+    box-shadow: none;
+    animation: none;
+  }
+
+  /* Whom to call next stands on the page itself, as large as the picture on
+     top of an owner's Home. */
+  [data-one] .oneByOne .next.next {
+    padding: 6px 0 0;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: none !important;
+    box-shadow: none;
+  }
+
+  [data-one] .oneByOne .next[data-lead] {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  [data-one] .oneByOne .next[data-lead] > .nextHead {
+    grid-column: 1 / -1;
+  }
+
+  [data-one] .oneByOne .nextHead h2 {
+    color: var(--sx-ink-3);
+    font-weight: 700;
+  }
+
+  [data-one] .oneByOne .next[data-lead] > .nextName {
+    grid-row: 2;
+    grid-column: 1;
+    margin: 0;
+    padding-inline: 0;
+    font-size: min(var(--sx-text-3xl), 38px);
+    font-weight: 850;
+    letter-spacing: -0.035em;
+    line-height: var(--sx-leading-36);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  [data-one] .oneByOne .next[data-lead] > .nextFace {
+    grid-row: 2 / span 2;
+    grid-column: 2;
+    align-self: center;
+    width: 64px;
+    height: 64px;
+    background: color-mix(in oklab, var(--lx-home-emerald) 18%, transparent);
+    color: color-mix(in oklab, var(--lx-home-emerald) 78%, var(--sx-ink));
+    font-size: var(--sx-text-xl);
+    font-weight: 800;
+  }
+
+  [data-one] .oneByOne .next[data-lead] > :is(.nextMeta, .nextWhy) {
+    grid-row: 3;
+    grid-column: 1;
+  }
+
+  [data-one] .oneByOne .next[data-lead] > :last-child {
+    grid-column: 1 / -1;
+    min-height: 60px;
+    margin-top: 8px;
+    font-weight: 800;
+  }
+
+  [data-one] .oneByOne .next[data-lead="wait"] > .nextName {
+    height: 32px;
+    margin-block: 4px;
+  }
+
+  /* Nobody left: one line and the way on. */
+  [data-one] .oneByOne .next:not([data-lead]) .nextHead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  [data-one] .oneByOne .nextClear {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 2px 12px;
+    padding: 0;
+    text-align: start;
+  }
+
+  [data-one] .oneByOne .next .nextClear > .nextWhy {
+    display: none;
+  }
+
+  [data-one] .oneByOne .next .nextClear > .nextName {
+    font-size: var(--sx-text-md);
+    line-height: var(--sx-leading-20);
+  }
+
+  /* Two in a row, and an odd last one across both. */
+  [data-one] .oneByOne .cards.cards > li {
+    grid-column: auto;
+  }
+
+  [data-one] .oneByOne .cards.cards > li:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  [data-one] .oneByOne .nextArt {
+    grid-row: 1;
+    margin: 0;
+  }
+
+  [data-one] .oneByOne .next .nextClear > :is(.nextName, .nextWhy) {
+    grid-column: 2;
+    justify-self: start;
+    margin: 0;
+    text-align: start;
+  }
+
+  [data-one] .oneByOne .nextClear > .tonal {
+    grid-row: 1;
+    grid-column: 3;
+    width: auto;
+    min-height: 44px;
+    margin: 0;
+    padding-inline: 14px;
+    font-size: var(--sx-text-sm);
+  }
+}
+
+/* The list on a plate of a computer's Home: rows on the plate, no box each. */
+@media (min-width: 900px) {
+  [data-home-rail] .listRow.listRow {
+    margin: 0;
+  }
+
+  [data-home-rail] .listRow.listRow > :is(div, a, [class*="row"]) {
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  [data-home-rail] .listRow.listRow .swipeFace {
+    padding-inline: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  [data-home-rail] .listRow.listRow + .listRow {
+    border-top: 1px solid var(--sx-line);
+  }
+}

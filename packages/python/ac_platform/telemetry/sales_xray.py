@@ -309,6 +309,7 @@ SOUND_EVENTS = (
     "sx.follow_up_due",
     "sx.report_ready",
     "sx.upload_failed",
+    "sx.payment",
 )
 SOUND_PACKS = (
     "glass-v1",
