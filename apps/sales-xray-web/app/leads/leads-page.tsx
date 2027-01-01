@@ -115,6 +115,7 @@ import {
   LeadsError,
   linkedAfterCall,
   linkedLead,
+  linkedPaid,
   readDesk,
   readLeads,
   readTeam,
@@ -264,7 +265,27 @@ import {
 import { displayName } from "../display-name";
 import type { LeadFace } from "./list-view";
 import styles from "./leads.module.css";
-import { OPEN_ADD_EVENT, setViewedLeadsSide } from "../shell/shell-store";
+import {
+  OPEN_ADD_EVENT,
+  setViewedLeadList,
+  setViewedLeadsSide,
+} from "../shell/shell-store";
+import { useOpenList } from "./lists/list-memory";
+import { ListSwitch } from "./lists/list-switch";
+import listStyles from "./lists/list-switch.module.css";
+import {
+  addWords,
+  emptyListWords,
+  LIST_VIEWS,
+  listHeading,
+  many,
+  listViewName,
+  NO_LISTS,
+  noReplyYet,
+  salesOnly,
+  stageInRow,
+  viewsKept,
+} from "./lists/lists";
 import { usePhoneHead } from "../shell/phone-head";
 import { cameFromTheApp } from "../shell/step-back";
 import { LEADS_SIDES_WAIT_MS, useSideNumbers } from "./side-numbers";
@@ -347,7 +368,7 @@ function viewHref(
 }
 
 const DUE = new Set(["late", "today", "week", "none"]);
-const SINCE = new Set(["today", "week", "month", "never"]);
+const SINCE = new Set(["today", "week", "month", "never", "no_reply"]);
 const MADE = new Set([
   "today",
   "yesterday",
@@ -366,6 +387,8 @@ const TAB_WIDE = new Set(["side", "view", "when", "sort", "order"]);
 const SIDE_KEYS = new Set(["inbound", "cold", "all"]);
 const VIEW_KEYS = new Set(["to_call", "follow_ups", "interested", "all"]);
 const WHEN_KEYS = new Set(["today", "overdue", "upcoming"]);
+const PERMITS = new Set(["not_asked", "asked", "yes", "no", "stop"]);
+const CALL_PERMITS = new Set([...PERMITS, "yes_not_called"]);
 
 /** The list's sort and filters from the address (a saved view, a shared link). */
 /** "Interested, 1 Oct – 31 Oct": nothing unless both days are said. */
@@ -422,6 +445,11 @@ function moreFrom(params: { get: (key: string) => string | null }): ListMore {
     since: DAY.test(params.get("since") ?? "") ? params.get("since") : null,
     until: DAY.test(params.get("until") ?? "") ? params.get("until") : null,
     ...movedFrom(params),
+    call_permit: pick("call_permit", CALL_PERMITS) as ListMore["call_permit"],
+    whatsapp_permit: pick(
+      "whatsapp_permit",
+      PERMITS,
+    ) as ListMore["whatsapp_permit"],
     test: params.get("test") === "none" ? "none" : null,
     sort,
     order: sort && (order === "asc" || order === "desc") ? order : null,
@@ -959,7 +987,8 @@ export function LeadsRoute({
   // (orchestrator, 23 Oct 2026: cold partner outreach apart from enquiries). The
   // choice is used before the pipelines are read, so the desk doesn't load twice.
   // Read after the first rows are drawn, unless the address names one.
-  const pipes = usePipelines(authenticated, { wait: !requestedPipeline });
+  const allPipes = usePipelines(authenticated, { wait: !requestedPipeline });
+  const pipes = useMemo(() => salesOnly(allPipes), [allPipes]);
   // Sellers never see pipelines: theirs are all of them, on the main stages
   // (orchestrator, 3 Nov 2026, bug 129). Owners, admins and managers pick one,
   // inside Filter.
@@ -1221,8 +1250,16 @@ export function LeadsRoute({
     pipesShown.pipelines.some((item) => item.key === requestedPipeline)
       ? requestedPipeline
       : null;
-  const pipeline: string | null =
-    (stageView || board) && several(pipesShown) && view !== TEST
+  // The list on screen: Sales, or one of the company's others (lists/).
+  const openList = useOpenList({
+    person: contextKey,
+    address: addressKey,
+    picked: picked && picked.at === addressKey ? picked.pipeline : undefined,
+  });
+  const list = (stageView || board) && view !== TEST ? openList.list : null;
+  const pipeline: string | null = list
+    ? list.key
+    : (stageView || board) && several(pipesShown) && view !== TEST
       ? picked && picked.at === addressKey && picked.pipeline !== undefined
         ? picked.pipeline
         : fromAddressPipeline
@@ -1357,6 +1394,14 @@ export function LeadsRoute({
     if (usual.person === contextKey && usual.side && usual.kept)
       rememberSide(contextKey, usual.side);
   }, [usual, contextKey]);
+  // The desk says them too, when the numbers are late or did not come.
+  openList.know(
+    numbers
+      ? (numbers.lists ?? NO_LISTS)
+      : current && desk
+        ? (desk.lists ?? NO_LISTS)
+        : null,
+  );
   const coldOnly =
     !!numbers && numbers.inbound.leads === 0 && numbers.cold.imported > 0;
   const bothSides =
@@ -1367,24 +1412,51 @@ export function LeadsRoute({
   const sideKnown = !!asked || (hydrated && (!!numbers || sidesSettled));
   // ?side=all lists both at once (Home's team numbers); what needs one side,
   // the paused round and Add lead, takes the usual one then.
-  const everySide = asked === "all";
-  const side: LeadSide =
-    asked && asked !== "all" ? asked : coldOnly ? "cold" : "inbound";
+  // Inbound and Cold are Sales' own; another list has every lead in one.
+  const everySide = !!list || asked === "all";
+  const side: LeadSide = list
+    ? "inbound"
+    : asked && asked !== "all"
+      ? asked
+      : coldOnly
+        ? "cold"
+        : "inbound";
   // The other side is one tap away wherever it holds a lead.
   const pickSide =
-    bothSides ||
-    everySide ||
-    !!more.side ||
-    (!!numbers &&
-      (side === "cold" ? numbers.inbound.leads : numbers.cold.imported) > 0);
+    !list &&
+    (bothSides ||
+      everySide ||
+      !!more.side ||
+      (!!numbers &&
+        (side === "cold" ? numbers.inbound.leads : numbers.cold.imported) > 0));
   const listSide = everySide ? ("all" as const) : side;
   // Inbound | Cold swaps the cards with a flourish, layout untouched.
-  useSideSwap(sideKnown ? listSide : null);
+  useSideSwap(
+    list ? list.key : sideKnown ? listSide : null,
+    openList.lists.map((item) => item.key ?? listSide),
+  );
   // Add lead opens on the side shown here, from the + sheet too (ph2-21).
   useEffect(() => {
     setViewedLeadsSide(side);
     return () => setViewedLeadsSide("inbound");
   }, [side]);
+  // ...and into the list shown here, in its own word: "Add creator".
+  const [listKey, listName, listPurpose, listWord] = [
+    list?.key,
+    list?.name,
+    list?.purpose,
+    list?.word,
+  ];
+  useEffect(() => {
+    if (!listKey || !listName || !listPurpose || !listWord) return;
+    setViewedLeadList({
+      key: listKey,
+      name: listName,
+      purpose: listPurpose,
+      word: listWord,
+    });
+    return () => setViewedLeadList(null);
+  }, [listKey, listName, listPurpose, listWord]);
   // A work view, not a stage (items 56-62); an old stage address is All Leads.
   const workView: WorkView = more.view ?? "to_call";
   // Every view shows the newest arrival first, Cold too, and the server orders
@@ -1400,7 +1472,8 @@ export function LeadsRoute({
           ...(calm && view !== TEST ? { fresh: "1" as const } : {}),
         };
   const warmMore = JSON.stringify(listMore);
-  const waitingForPipeline = !!requestedPipeline && !pipes;
+  const waitingForPipeline =
+    (!!requestedPipeline && !pipes && !list) || openList.waits;
   const deskReady = current && !!desk;
   // The day's desk (not a list) or an error on screen: the frame's own reads
   // may go (the list says so itself once its rows are drawn).
@@ -1630,7 +1703,15 @@ export function LeadsRoute({
   );
   useEffect(() => addressIsOurs(), []);
   const [movedTo, setMovedTo] = useState<string | null>(null);
-  if (authenticated && hydrated && !elsewhere && restoredFor !== contextKey) {
+  // Each list opens on its own last view.
+  const viewKey = viewsKept(contextKey, list?.key);
+  if (
+    authenticated &&
+    hydrated &&
+    !elsewhere &&
+    !openList.waits &&
+    restoredFor !== contextKey
+  ) {
     setRestoredFor(contextKey);
     // Another company, switched in place: its own last view, and nothing of
     // the last company's (its filters, seller, search or address).
@@ -1639,7 +1720,7 @@ export function LeadsRoute({
     const picks =
       moreParams(more).length > 0 && !(more === opening && !!serverSeed?.kept);
     const last =
-      !moved && (saysList || nudged || picks) ? null : lastView(contextKey);
+      !moved && (saysList || nudged || picks) ? null : lastView(viewKey);
     if (last || moved) setMore(moreFrom(new URLSearchParams(last ?? "")));
     if (moved) {
       setScopeChoice(null);
@@ -1693,7 +1774,7 @@ export function LeadsRoute({
             who: null,
             seller: null,
             q: "",
-            more: moreFrom(new URLSearchParams(lastView(contextKey) ?? "")),
+            more: moreFrom(new URLSearchParams(lastView(viewKey) ?? "")),
           }
         : null;
     if (
@@ -1722,6 +1803,7 @@ export function LeadsRoute({
   // The side they picked is where Leads opens from now on.
   if (
     ownView &&
+    !list &&
     more.side &&
     !onLinkSide &&
     usual.person === contextKey &&
@@ -1750,7 +1832,7 @@ export function LeadsRoute({
   useEffect(() => {
     if (!ownView) return;
     const says = rememberView(
-      contextKey,
+      viewKey,
       onLinkSide ? { ...more, side: null } : more,
     );
     if (usual.person === contextKey && usual.side && usual.kept)
@@ -1758,7 +1840,7 @@ export function LeadsRoute({
     // The view's own address too, so a refresh or Back keeps it.
     if (says && !addressKey)
       writeListAddress(
-        viewHref(OPENING_STAGE, null, {
+        viewHref(OPENING_STAGE, listKey ?? null, {
           who: sees ? scopeChoice : null,
           seller: sellerOwner,
           q: query,
@@ -1771,6 +1853,8 @@ export function LeadsRoute({
     onLinkSide,
     more,
     addressKey,
+    viewKey,
+    listKey,
     contextKey,
     usual,
     sees,
@@ -1834,7 +1918,7 @@ export function LeadsRoute({
   // The command bar (Ctrl K, the header's search) while Leads is open: Start
   // calling, Add lead, and each lead found to open or to call. A call asks
   // first, as a swipe does; nothing dials from the bar.
-  const canStart = current && !!desk && desk.counts.open > 0;
+  const canStart = current && !!desk && desk.counts.open > 0 && !list;
   const pickWork = (next: ListMore) => {
     const nextMore = { ...more, ...next };
     setMore(nextMore);
@@ -1847,6 +1931,25 @@ export function LeadsRoute({
         more: nextMore,
         // A side picked here is the usual one from now on.
         usual: next.side ?? usual.side,
+      }),
+    );
+  };
+  // Another list: on its own last view, with the words searched for kept. It
+  // is remembered; one opened by a link is not.
+  const pickList = (next: string | null) => {
+    const nextMore = moreFrom(
+      new URLSearchParams(lastView(viewsKept(contextKey, next)) ?? ""),
+    );
+    tabFilters.current = {};
+    openList.keep(next);
+    setMore(nextMore);
+    setOpenedWith(null);
+    setPicked({ view: OPENING_STAGE, at: addressKey, pipeline: next });
+    writeListAddress(
+      viewHref(OPENING_STAGE, next, {
+        ...filters,
+        more: nextMore,
+        usual: usual.side,
       }),
     );
   };
@@ -1890,7 +1993,7 @@ export function LeadsRoute({
         {
           id: "leads:add-lead",
           group: "Actions",
-          label: "Add lead",
+          label: addWords(listWord ? { word: listWord } : null),
           icon: <Plus size={16} aria-hidden="true" />,
           run: () => {
             round("adding");
@@ -1933,6 +2036,7 @@ export function LeadsRoute({
     authenticated,
     calm,
     canStart,
+    listWord,
     setAdding,
     setStartAsked,
     setDialling,
@@ -2193,9 +2297,10 @@ export function LeadsRoute({
     setQuery("");
     setMore(cleared.more);
     setOpenedWith(null);
-    setPicked({ view: cleared.stage, at: addressKey, pipeline: null });
+    const kept = list?.key ?? null;
+    setPicked({ view: cleared.stage, at: addressKey, pipeline: kept });
     writeListAddress(
-      viewHref(cleared.stage, null, {
+      viewHref(cleared.stage, kept, {
         more: cleared.more,
         usual: usual.side,
       }),
@@ -2216,7 +2321,9 @@ export function LeadsRoute({
   ];
   const heading =
     view === OPENING_STAGE
-      ? listTitle(workView, everySide ? null : side, more.when ?? null)
+      ? list
+        ? listHeading(workView, list.word)
+        : listTitle(workView, everySide ? null : side, more.when ?? null)
       : null;
   const stageLabel =
     heading ??
@@ -2229,21 +2336,30 @@ export function LeadsRoute({
     stagesShown.find((stage) => stage.key === row.step) ??
     stagesShown.find((stage) => stage.kind === row.stage && !stage.archived);
   const stageWord = (row: LeadRow) => {
-    const own = ownStage(row);
+    // Found by a search over every list: its own words, not this list's.
+    const away = !!row.list && row.list.key !== list?.key;
+    const own = away ? undefined : ownStage(row);
     const word = own ? stageName(own, row.side ?? side) : undefined;
     // All Leads keeps to its side (bc5046b26): no "Cold · " on its rows.
-    return word;
+    return away || row.no_reply
+      ? stageInRow(row, word ?? row.stage_label, list?.key)
+      : word;
   };
   // Its colour, the row's dot (Leads L1): the stage's own, as its chip has.
   const stageDot = (row: LeadRow) => {
+    if (noReplyYet(row)) return stageTone({ kind: "follow_up" });
     const own = ownStage(row);
     return own ? stageTone(own) : undefined;
   };
   // The Pipeline stage pick: every stage this person sees, in the list's order.
-  const pickable = pickableStages(
+  const everyStage = pickableStages(
     journey?.key === journeyKey ? journey.view.stages : null,
     can,
   );
+  // "No answer" is where a call goes in another list, never a stage to pick.
+  const pickable = list
+    ? everyStage.filter((stage) => stage.kind !== "not_connected")
+    : everyStage;
   // One switch (owner, 25 Oct 2026: "unclear what to focus on"): Now first,
   // All leads beside it, the other views under More.
   // Board is off More (owner's meeting, 28 Oct 2026: "nearly the same as the
@@ -2269,7 +2385,8 @@ export function LeadsRoute({
   const defaultWho: Scope = sees ? "team" : "mine";
   const shownFilters: LeadFilters = {
     who: scope,
-    pipeline,
+    // The list is the switch's, never a filter to take away.
+    pipeline: list ? null : pipeline,
     q: query,
     more,
     owner: scope === "team" ? sellerOwner : null,
@@ -2289,7 +2406,11 @@ export function LeadsRoute({
   const applyView = (spec: ViewSpec, seller: string | null = null) => {
     setSellerOwner(seller);
     const stage = stageKeys.has(spec.stage) ? spec.stage : "open";
-    const inPipeline = several(pipesShown) ? spec.pipeline : null;
+    const inPipeline = list
+      ? list.key
+      : several(pipesShown)
+        ? spec.pipeline
+        : null;
     const who = sees ? spec.who : null;
     setScopeChoice(who);
     setSearch(spec.q);
@@ -2400,7 +2521,9 @@ export function LeadsRoute({
       onPick: () => {
         setSettingsOpen(false);
         leavingOverlay();
-        router.push("/organisation/stages");
+        router.push(
+          `/organisation/stages${list ? `?pipeline=${encodeURIComponent(list.key)}` : ""}`,
+        );
       },
     },
     {
@@ -2570,7 +2693,11 @@ export function LeadsRoute({
     viewCounts?.key === viewCountsKey
       ? (viewCounts.value[workView] ?? null)
       : null;
-  const tabWords = workView === "all" ? "leads" : viewName(workView);
+  const tabWords = list
+    ? listViewName(workView, list.word)
+    : workView === "all"
+      ? "leads"
+      : viewName(workView);
   // The lead the Call band opens, in words: "Rahul Joshi · New Lead" (Leads
   // part 04). All Leads calls the side's To Call, which this list isn't.
   const upNext =
@@ -2607,9 +2734,12 @@ export function LeadsRoute({
   const stagePickEmpty =
     pickedStage && view === OPENING_STAGE
       ? {
-          title: `No ${everySide ? "" : side === "cold" ? "Cold " : "Inbound "}leads in ${stageName(pickedStage, side)}`,
-          text:
-            workView === "all"
+          title: list
+            ? `Nobody in ${pickedStage.label}`
+            : `No ${everySide ? "" : side === "cold" ? "Cold " : "Inbound "}leads in ${stageName(pickedStage, side)}`,
+          text: list
+            ? `No ${many(list.word)} are at this stage.`
+            : workView === "all"
               ? "None of your leads are at this stage."
               : `None of your ${viewName(workView)} leads are at this stage.`,
           onShowAll: () => pickWork({ step: null }),
@@ -2727,6 +2857,7 @@ export function LeadsRoute({
         shown={openLead ? opened.shown : null}
         linkedCall={!openLead && fromLink ? afterCallLink : null}
         focusAt={openLead ? focusAt : null}
+        focusPaid={!openLead && !!fromLink && linkedPaid(hash)}
         onClose={closeLead}
         onChanged={refresh}
         onCallNext={callNextFromLead}
@@ -2826,6 +2957,15 @@ export function LeadsRoute({
                         ? setHeadSyncSlot
                         : undefined
                     }
+                    lists={
+                      openList.lists.length ? (
+                        <ListSwitch
+                          lists={openList.lists}
+                          value={list?.key ?? null}
+                          onChange={pickList}
+                        />
+                      ) : null
+                    }
                     side={
                       pickSide || !desktop ? (
                         // Chats sits at the switch's end on a phone, so the
@@ -2839,6 +2979,25 @@ export function LeadsRoute({
                           data-leads-chats-here=""
                           data-direct-tabs={wide ? undefined : ""}
                         >
+                          {list && !desktop ? (
+                            // Where Sales has Inbound | Cold: one tap adds
+                            // somebody to this list, and the row keeps its shape.
+                            <span className={listStyles.add}>
+                              <button
+                                type="button"
+                                data-sx-feature="leads_list_add"
+                                aria-haspopup="dialog"
+                                onClick={() => begin("adding", setAdding)}
+                              >
+                                <Plus
+                                  size={18}
+                                  strokeWidth={2.25}
+                                  aria-hidden="true"
+                                />
+                                {addWords(list)}
+                              </button>
+                            </span>
+                          ) : null}
                           {pickSide ? (
                             <span
                               data-sx-feature="leads_mode"
@@ -2952,10 +3111,18 @@ export function LeadsRoute({
                               type="button"
                               className={styles.headAdd}
                               data-sx-feature="leads_add_open"
-                              aria-label="Add a lead, a call or a task"
+                              aria-label={
+                                list
+                                  ? addWords(list)
+                                  : "Add a lead, a call or a task"
+                              }
                               aria-haspopup="dialog"
                               onClick={() =>
-                                window.dispatchEvent(new Event(OPEN_ADD_EVENT))
+                                list
+                                  ? begin("adding", setAdding)
+                                  : window.dispatchEvent(
+                                      new Event(OPEN_ADD_EVENT),
+                                    )
                               }
                             >
                               <Plus
@@ -2963,7 +3130,7 @@ export function LeadsRoute({
                                 strokeWidth={2.5}
                                 aria-hidden="true"
                               />
-                              Add
+                              {list ? addWords(list) : "Add"}
                             </button>
                             {/* Export, share out, outreach and notes: the list
                               had no way to them on a computer. */}
@@ -2985,6 +3152,7 @@ export function LeadsRoute({
                     views={
                       <ViewTabs
                         value={workView}
+                        views={list ? LIST_VIEWS : undefined}
                         counts={
                           viewCounts?.key === viewCountsKey
                             ? viewCounts.value
@@ -3207,7 +3375,17 @@ export function LeadsRoute({
                   // The list's sort in its own row (Leads part 03), out of Filter.
                   sortPick={tableMode && !paneShown ? null : sortPick}
                   empty={
-                    view === OPENING_STAGE ? emptyWords(workView, can) : null
+                    view !== OPENING_STAGE
+                      ? null
+                      : {
+                          ...(list
+                            ? emptyListWords(workView, list.word)
+                            : emptyWords(workView, can)),
+                          closed:
+                            workView === "to_call"
+                              ? desk.me.calls_closed
+                              : undefined,
+                        }
                   }
                   canManage={can}
                   // Matched by session above; the list knows it by the page's own key.
@@ -3251,6 +3429,8 @@ export function LeadsRoute({
                   )}
                   onClearFilters={clearFilters}
                   onAdd={() => begin("adding", setAdding)}
+                  openList={list}
+                  lists={openList.lists}
                   onShowOpen={() =>
                     pickWork({ view: "all", when: null, step: null })
                   }
@@ -3274,7 +3454,10 @@ export function LeadsRoute({
                   an owner viewing the team's list has none (their own list,
                   or "Assigned to" themselves, keeps it); and with a lead open
                   beside the list, that lead's own Call is the one green. */}
-                {bandHere &&
+                {/* Another list's people are written to as often as called:
+                  each row has its own Call, and no round runs over them. */}
+                {!list &&
+                bandHere &&
                 !(
                   (paneShown && shownLead) ||
                   ((paneShown || tableFirst) && standing && !pausedRound)
@@ -3331,8 +3514,11 @@ export function LeadsRoute({
               filters={shownFilters}
               defaultWho={defaultWho}
               canPickWho={sees}
+              replies={openList.lists.length > 0}
+              word={list?.word}
               pipes={several(pipesShown) ? pipesShown.pipelines : []}
               onApply={applyFilters}
+              asksFirst={desk.me.asks_first ?? false}
               // The work views' sort is the list's own row on a computer (Leads
               // part 03); on a phone it is first in this sheet, with List |
               // Table and the stage, day and tag picks (Direct tabs, 15 Dec 2026).

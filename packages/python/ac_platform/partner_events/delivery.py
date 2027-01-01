@@ -97,14 +97,30 @@ def url_allowed(url: str, environment: str) -> bool:
     )
 
 
+# IPv6 addresses that stand for an IPv4 one: where they lead is another address's business.
+_WRAPPED = tuple(
+    ipaddress.ip_network(one)
+    for one in (
+        "::/96",
+        "::ffff:0:0/96",
+        "::ffff:0:0:0/96",
+        "64:ff9b::/96",
+        "64:ff9b:1::/48",
+        "2001::/32",
+        "2002::/16",
+    )
+)
+
+
 def public_address(value: str) -> bool:
-    """A globally routable unicast address (not private, loopback, link-local or reserved)."""
+    """A globally routable unicast address (not private, loopback, link-local or reserved), and
+    not an IPv4 address in an IPv6 one."""
     try:
         address = ipaddress.ip_address(value.split("%", 1)[0])
     except ValueError:
         return False
-    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
-        return public_address(str(address.ipv4_mapped))
+    if isinstance(address, ipaddress.IPv6Address) and any(address in one for one in _WRAPPED):
+        return False
     return address.is_global and not address.is_multicast
 
 
@@ -346,6 +362,7 @@ _CLAIM = """
     WHERE e.status = 'pending' AND e.next_attempt_at <= :now
       AND (e.leased_until IS NULL OR e.leased_until < :now)
       AND p.status = 'active'
+      AND EXISTS (SELECT 1 FROM tenants t WHERE t.id = e.tenant_id AND t.status = 'active')
     ORDER BY e.next_attempt_at, e.id
     LIMIT 1
     FOR UPDATE OF e SKIP LOCKED

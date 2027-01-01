@@ -208,13 +208,16 @@ function ScreenFrame({
               <ChevronLeft size={24} aria-hidden="true" />
             </Link>
             <h1 tabIndex={-1}>{title.name}</h1>
-            <span className={styles.scope}>
-              <ScopeChip
-                scope={title.scope}
-                short
-                ownDevice={current === "app-updates"}
-              />
-            </span>
+            {/* Delete holds the companies and the account: no one scope is true. */}
+            {current === "delete" ? null : (
+              <span className={styles.scope}>
+                <ScopeChip
+                  scope={title.scope}
+                  short
+                  ownDevice={current === "app-updates"}
+                />
+              </span>
+            )}
           </div>
         </header>
       ) : null}

@@ -62,6 +62,13 @@ it("measures nothing by itself, then reads every line before it marks one", () =
   expect(released).toBe(1);
 });
 
+it("a line with no room of its own cuts nothing off and stays still", () => {
+  const inline = line(83, 0);
+  tell([inline.box]);
+  expect(inline.box.dataset.sliding).toBeUndefined();
+  inline.stop();
+});
+
 it("a line that is gone is left alone, and the next page starts a new watch", () => {
   const one = line(150, 90);
   one.stop();

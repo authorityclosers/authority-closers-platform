@@ -105,6 +105,16 @@ export function meaningOf(stage: { kind?: Kind; milestone?: string }): Meaning {
   }
 }
 
+// A list that does not sell knows four: nobody there is won or interested.
+export const LIST_WORDS: Partial<Record<Meaning, string>> = {
+  untouched: "To contact",
+  not_reached: "No answer",
+  in_talks: "In talks",
+  lost: "Closed",
+};
+export const meaningWord = (meaning: Meaning, sells: boolean) =>
+  (sells ? null : LIST_WORDS[meaning]) ?? meaningLabel(meaning);
+
 export const meaningLabel = (meaning: Meaning) =>
   MEANINGS.find((item) => item.key === meaning)!.label;
 

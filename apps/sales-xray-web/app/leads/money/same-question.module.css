@@ -1,0 +1,59 @@
+/* "Same ₹4,000?" and its two answers. */
+.ask {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  color: var(--sx-ink);
+}
+
+.ask strong {
+  font-size: var(--sx-text-xl);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: var(--sx-leading-28);
+}
+
+.ask p {
+  margin: 0;
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+}
+
+.ask div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.ask > button {
+  margin-top: 8px;
+}
+
+.ask button {
+  min-width: 0;
+  min-height: 48px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-fill);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ask button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.ask button:focus-visible {
+  outline: 2px solid var(--sx-ink);
+  outline-offset: 2px;
+}

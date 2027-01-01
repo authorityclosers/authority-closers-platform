@@ -84,7 +84,9 @@ step AS (
                       'total_tokens', 'cached_tokens', 'cache_write_tokens', 'reasoning_tokens',
                       -- How much of a hearing went at which rate: its price depends on it.
                       'geminiAudioDurationMs', 'geminiStandardAudioDurationMs',
-                      'geminiUnansweredAudioDurationMs')
+                      'geminiUnansweredAudioDurationMs',
+                      -- A half-price text request that was answered at normal speed.
+                      'flexFellBack')
     ) AS usage
   FROM step_raw s
 ),

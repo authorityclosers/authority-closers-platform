@@ -447,7 +447,120 @@ function tracking(state: string): Tracking {
   };
 }
 
+/** Two websites, the company's Pixel on one of them. */
+const websites = (state: string) => ({
+  on: true,
+  key: "made-up",
+  script_url: "https://app.example/sx.js",
+  snippet: "<script></script>",
+  period_days: 30,
+  sites:
+    state === "first"
+      ? []
+      : ["fictional-homes.example.com", "offers.example.com"].map(
+          (host, at) => ({
+            site_id: `site-${at}`,
+            host,
+            label: host,
+            status: "active",
+            platform: null,
+            added: "person",
+            first_seen_at: back(900),
+            last_seen_at: back(4),
+            last_page: "/",
+            last_lead_at: back(80),
+            test: false,
+            views: 10,
+            forms: 1,
+            fills: 1,
+            leads: 1,
+            blocked: 0,
+            rate: 0.1,
+            pages: [],
+            tags: { meta_pixel: at ? "910000000000001" : null },
+          }),
+        ),
+  views: 10,
+  leads: 1,
+  rate: 0.1,
+  now: new Date().toISOString(),
+  company_pixel: state === "first" ? null : "284619350772018",
+});
+
+/** What Meta hears of each stage, and the last events with every ending. */
+const stagesToMeta = (state: string) => ({
+  version: 3,
+  settling: 0,
+  sendsAt: null,
+  providers: [
+    {
+      id: "meta",
+      name: "Meta",
+      naming: "stage",
+      destination:
+        state === "first"
+          ? null
+          : { id: "284619350772018", name: "Fictional Homes" },
+      on: state !== "first",
+      counts: {},
+      matches: [
+        ["new", "New enquiry", "Lead"],
+        ["talk", "Talking", "Talking"],
+        ["visit", "Site visit booked", "Site visit booked"],
+        ["won", "Won", "Won"],
+        ["lost", "Lost", null],
+      ].map(([stageKey, stageLabel, saved]) => ({
+        stageKey,
+        stageLabel,
+        kind: "interested",
+        milestone: "",
+        suggested: stageLabel,
+        saved,
+        state: saved ? "on" : "off",
+        words: null,
+      })),
+    },
+  ],
+  recent:
+    state === "first"
+      ? []
+      : (
+          [
+            ["Neha Example", "Site visit booked", "delivered", 12, null],
+            ["Farah Fictional", "Won", "rejected", 190, "meta_190"],
+            ["Rohit Sample", "Lead", "pending", 3, null],
+            ["Kabir Made Up", "Talking", "dropped", 300, "moved"],
+          ] as const
+        ).map(([leadName, stageLabel, status, minutes, error], at) => ({
+          id: `e${at}`,
+          provider: "meta",
+          leadId: `l${at}`,
+          leadName,
+          stageLabel,
+          eventName: stageLabel,
+          status,
+          attempts: 1,
+          eventTime: back(minutes),
+          deliveredAt: null,
+          error,
+          test: false,
+        })),
+});
+
 function answer(state: string, path: string, query: URLSearchParams): unknown {
+  if (path.startsWith("/v1/lead-desk/websites/") && path.endsWith("/look"))
+    return {
+      host: "offers.example.com",
+      state: "found",
+      tag_manager: false,
+      platform: null,
+      found: [{ kind: "meta", tag_id: "910000000000001", place: "page" }],
+      blocked: [],
+      unknown: [],
+      looked_at: new Date().toISOString(),
+    };
+  if (path.startsWith("/v1/lead-desk/websites")) return websites(state);
+  if (path.startsWith("/v1/lead-desk/journey/ads")) return stagesToMeta(state);
   if (path.startsWith("/v1/lead-desk/campaigns"))
     return board(state, query.get("days") === "7" ? 7 : 30);
   if (path.startsWith("/v1/lead-desk/tracking/tests"))

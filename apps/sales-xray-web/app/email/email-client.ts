@@ -57,6 +57,8 @@ export class EmailError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    /** A price, day or promise in it differs from the approved answer. */
+    readonly held = false,
   ) {
     super(message);
   }
@@ -88,7 +90,11 @@ export async function emailCall<T>(
     } catch {
       /* Keep safe fallback. */
     }
-    throw new EmailError(words, response.status);
+    throw new EmailError(
+      words,
+      response.status,
+      response.headers.get("x-message-held") === "1",
+    );
   }
   return (await response.json()) as T;
 }

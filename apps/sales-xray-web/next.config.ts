@@ -224,8 +224,9 @@ const config: NextConfig = {
               // again (AUT-1342). Pages, data and documents stay no-store, and
               // private: a page rendered on the server carries one person's
               // data, so no edge or proxy may keep it (29 Oct 2026). The
-              // website line has its own rule below.
-              source: "/:path((?!_next/static/|sx\\.js/?$).*)",
+              // website line has its own rule below. The map's streets say
+              // themselves how long they keep (app/map-tiles).
+              source: "/:path((?!_next/static/|map-tiles/|sx\\.js/?$).*)",
               headers: [
                 { key: "Referrer-Policy", value: "no-referrer" },
                 { key: "X-Content-Type-Options", value: "nosniff" },

@@ -46,6 +46,7 @@ from ac_platform.lead_desk.ai_replies import (
     registry,
     service,
 )
+from ac_platform.lead_desk.company_marks import open_company
 from ac_platform.lead_desk.models import Lead, LeadAiReply, LeadDeskSettings
 
 INNER: Final[str] = "--inner"
@@ -186,7 +187,12 @@ async def thinking_pass(
             (
                 await db.scalars(
                     select(LeadAiReply.id)
-                    .where(LeadAiReply.outcome == "queued", LeadAiReply.reason.is_(None))
+                    .where(
+                        LeadAiReply.outcome == "queued",
+                        LeadAiReply.reason.is_(None),
+                        # A closed company asks no model; what waited too long goes to a person.
+                        open_company(LeadAiReply.tenant_id),
+                    )
                     .order_by(LeadAiReply.created_at)
                     .limit(limit)
                     .with_for_update(skip_locked=True)
@@ -361,6 +367,15 @@ async def _changed(
     return len(old) != len(new) or not all(map(changed.same, old, new))
 
 
+async def take_up(db: AsyncSession) -> None:
+    """What this runner was answering when it last stopped is asked again."""
+    await db.execute(
+        update(LeadAiReply)
+        .where(LeadAiReply.outcome == "queued", LeadAiReply.reason == THINKING)
+        .values(reason=None)
+    )
+
+
 async def _run(
     arguments: argparse.Namespace,
     model_for: ModelFactory,
@@ -393,12 +408,7 @@ async def _run(
             async with sessions() as db, db.begin():
                 if routes is not None:
                     await routes.recover(db, datetime.now(UTC))
-                # What this runner was answering when it last stopped is asked again.
-                await db.execute(
-                    update(LeadAiReply)
-                    .where(LeadAiReply.outcome == "queued", LeadAiReply.reason == THINKING)
-                    .values(reason=None)
-                )
+                await take_up(db)
             print(json.dumps({"started": "lead-desk-ai", "apply": True}), flush=True)
             said: set[str] = set()
             while True:

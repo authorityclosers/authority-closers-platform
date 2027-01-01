@@ -32,6 +32,7 @@ import {
   type CallAiLevel,
   type CallAiSettings,
 } from "../../call-ai/call-ai-client";
+import knob from "../../ui/knob.module.css";
 import choice from "../../call-ai/call-ai.module.css";
 import {
   Button,
@@ -737,6 +738,8 @@ function RulesCard({
         <input
           data-sx-feature="org_people_seller_profile_available"
           type="checkbox"
+          role="switch"
+          className={knob.knob}
           checked={available}
           onChange={(event) => setAvailable(event.target.checked)}
         />

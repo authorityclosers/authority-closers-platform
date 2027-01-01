@@ -11,12 +11,16 @@ import hashlib
 import json
 from argparse import Namespace
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
 import pytest
 from sqlalchemy import select
 
+from ac_platform.ai_spend import ledger
+from ac_platform.call_ai import store as call_ai_store
 from ac_platform.call_data.models import CallDataRun
 from ac_platform.conversation_intelligence import brain4, pointer_review_cli
 from ac_platform.conversation_intelligence.activation_contract import (
@@ -108,7 +112,11 @@ class OnePassBroker(ReportingBroker):
     """Answer the one-pass C4 request (Gemini or GPT-6 Luna) with call data, a note and a
     review; everything else as the reporting broker does."""
 
-    async def execute(self, reservation: Any, payload: bytes) -> ProviderResult:
+    # What the last one-pass request was asked with, and what its answer counts.
+    asked: dict[str, Any] | None = None
+    usage: dict[str, int] = {"total_tokens": 20}
+
+    async def execute(self, reservation: Any, payload: bytes, **options: Any) -> ProviderResult:
         provider = reservation.quote.provider_id
         body = json.loads(payload) if provider in {"gemini", "openai"} else {}
         envelope: dict[str, Any] | None = None
@@ -165,7 +173,9 @@ class OnePassBroker(ReportingBroker):
                 ],
             }
         if envelope is None:
+            assert options == {}
             return await super().execute(reservation, payload)
+        self.asked = options
         self.routes.append(provider)
         self.calls += 1
         self.payloads.append(payload)
@@ -177,7 +187,7 @@ class OnePassBroker(ReportingBroker):
             response_sha256=hashlib.sha256(raw).hexdigest(),
             raw_json=raw,
             data=envelope,
-            usage={"total_tokens": 20},
+            usage=dict(self.usage),
             input_sha256=reservation.quote.input_sha256,
         )
 
@@ -188,13 +198,15 @@ def plan_publish_profile_fields() -> tuple[str, ...]:
     return tuple(PROFILE_FROM)
 
 
-async def _one_pass(setup: Any, provider: str, recipe: str = markers.RECIPE) -> Any:
+async def _one_pass(
+    setup: Any, provider: str, recipe: str = markers.RECIPE, *, luna_model: str = LUNA
+) -> Any:
     """The setup's configuration with its facts route as the one-pass request (on Gemini
     3.8 Flash, or on GPT-6 Luna with an OpenAI entry), saved, and its bundle's stages
     bound to it (C4 one request at the one-pass bound, priced by list-price evidence, as
     Root's seal does). C5 stays on Gemini."""
     gemini = PRICING_SNAPSHOTS[("gemini", MODEL)]
-    luna = PRICING_SNAPSHOTS[("openai", LUNA)]
+    luna = PRICING_SNAPSHOTS[("openai", luna_model)]
     config: RegistryConfig = setup.config
     providers = tuple(
         replace(item, pricing_ref=gemini.pricing_ref, max_cost_paise=COST)
@@ -205,7 +217,7 @@ async def _one_pass(setup: Any, provider: str, recipe: str = markers.RECIPE) -> 
     if provider == "openai":
         providers += (
             replace(
-                _provider("openai", LUNA, LUNA_ENDPOINT, max_cost_paise=COST),
+                _provider("openai", luna_model, LUNA_ENDPOINT, max_cost_paise=COST),
                 pricing_ref=luna.pricing_ref,
             ),
         )
@@ -214,7 +226,7 @@ async def _one_pass(setup: Any, provider: str, recipe: str = markers.RECIPE) -> 
             route,
             recipe_revision=recipe,
             prompt_revision=markers.PROMPT_REVISION_BY_RECIPE[recipe],
-            **({"provider_id": "openai", "model_id": LUNA} if provider == "openai" else {}),
+            **({"provider_id": "openai", "model_id": luna_model} if provider == "openai" else {}),
         )
         if route.task == "facts"
         else route
@@ -251,7 +263,7 @@ async def _one_pass(setup: Any, provider: str, recipe: str = markers.RECIPE) -> 
                 refs = _refs("openai", paid=True)
                 update.update(
                     provider_id="openai",
-                    model_id=LUNA,
+                    model_id=luna_model,
                     max_completion_tokens=20_000,
                     credential_ref=refs["credential_ref"],
                     provider_terms_ref=refs["provider_terms_ref"],
@@ -444,6 +456,60 @@ def test_a_one_pass_plan_runs_one_c4_request_and_todays_c5(
                     )
                 )
                 assert (again["review"], again["call_data"]) == ("already_saved", "already_saved")
+        finally:
+            await setup.engine.dispose()
+
+    run(exercise())
+
+
+@pytest.mark.parametrize("tapped", [False, True])
+def test_the_half_price_route_writes_at_normal_speed_only_for_somebody_who_waits(
+    postgres_harness: Any, tmp_path: Any, tapped: bool
+) -> None:
+    """The facts step on GPT-6 Luna's half-price route: the queue is for a call nobody
+    waits for. "Get full report" skips it, and Admin counts that step at the full price."""
+
+    async def exercise() -> None:
+        setup = await _setup(
+            postgres_harness, tmp_path, text_provider="gemini", funded=True, text_cost_paise=COST
+        )
+        try:
+            setup = await _one_pass(setup, "openai", luna_model=LUNA + ":flex")
+            tokens = {
+                "input_tokens": 100_000,
+                "output_tokens": 10_000,
+                "total_tokens": 110_000,
+                "cached_tokens": 0,
+                "cache_write_tokens": 0,
+                "reasoning_tokens": 0,
+            }
+            setup.broker.usage = {**tokens, "flexFellBack": 1} if tapped else tokens
+            prepared = setup.prepared
+            if tapped:
+                async with setup.sessions() as db, db.begin():
+                    call = await call_ai_store.level_for_call(
+                        db, prepared.state.tenant_id, prepared.recording_id
+                    )
+                    await call_ai_store.record_upgrade(
+                        db,
+                        tenant_id=prepared.state.tenant_id,
+                        recording_id=prepared.recording_id,
+                        call=call,
+                        actor_person_id=prepared.state.person_id,
+                        now=datetime.now(UTC),
+                    )
+            quote = await _quote(setup, "half-price-quote")
+            await _accept(setup, quote, "half-price-accept")
+            completed = await _drive_to_completion(setup, UUID(quote["id"]))
+            assert completed["state"] == "completed"
+            assert setup.broker.asked == ({"person_waits": True} if tapped else {})
+            async with setup.sessions() as db:
+                spent = await ledger.read_async(db, datetime.now(UTC) - timedelta(days=30_000))
+            (facts,) = (row for row in spent if row.feature == "call_facts")
+            # $0.10 and $0.50 a million tokens at Rs 100, or half of that in the queue.
+            assert (facts.model, facts.inr) == (
+                (LUNA, Decimal("1.5")) if tapped else (LUNA + ":flex", Decimal("0.75"))
+            )
         finally:
             await setup.engine.dispose()
 

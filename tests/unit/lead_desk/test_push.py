@@ -81,6 +81,9 @@ def test_a_message_carries_ids_and_counts_never_names() -> None:
     assert alert.data()["reminder"] == "1"
     due = push.Alert(tenant_id=tenant, person_id=person, leads=[("due", lead)])
     assert due.data()["kind"] == "due" and due.data()["reminder"] == "1"
+    assert "no_calls" not in due.data()
+    due.no_calls = True
+    assert due.data()["no_calls"] == "1"
 
 
 @pytest.mark.parametrize(

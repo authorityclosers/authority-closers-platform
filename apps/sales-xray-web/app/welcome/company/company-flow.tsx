@@ -28,6 +28,7 @@ import { newCallHref } from "../../new-call-navigation";
 import { notify } from "../../notice-center";
 import { haptic } from "../../ui/haptics";
 import { oneGreen } from "../../ui/one/one";
+import { DoorBrand } from "../../door/door";
 import { ModelWorld } from "../model/model-world";
 import type { Stage as ModelStage } from "../model/trades";
 import { stoneOf } from "../model/view";
@@ -48,6 +49,7 @@ import {
   type Sender,
   type Trades,
 } from "./company-client";
+import { TestMark } from "../start/test-mark";
 import styles from "./company-flow.module.css";
 import {
   ClosestScreen,
@@ -63,6 +65,15 @@ import { PriceScreen } from "./price-screen";
 import { TalkButton, talkOn } from "./talk";
 
 export type Screen = "name" | CompanyStep;
+
+/** Where each question stands: "2 of 4". The kind of business has two pages. */
+const COUNT: Readonly<Partial<Record<Screen, number>>> = {
+  name: 1,
+  sells: 2,
+  closest: 2,
+  usual_sale: 3,
+  path: 4,
+};
 
 const GROWN: Readonly<Record<CompanyStep, ModelStage>> = {
   sells: "chosen",
@@ -123,6 +134,14 @@ export type Naming = Readonly<{
   busy: boolean;
   /** The company was made: its name can't change here any more. */
   made: boolean;
+  /** The set-up begins here: there is no page to go back to. */
+  first: boolean;
+  /** The name itself is what's wrong, not the connection. */
+  wrong: boolean;
+  /** Another company, made to try things out: marked as a test from the start. */
+  test?: Readonly<{ on: boolean; onChange: (on: boolean) => void }> | null;
+  /** No business: their own calls only. */
+  solo: Readonly<{ opening: boolean; onPick: () => void }> | null;
   onChange: (value: string) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 }>;
@@ -136,6 +155,10 @@ export type CompanyFlowProps = Readonly<{
   sender?: Sender | null;
   /** Opened from Home by a company that is here already. */
   fromHome?: boolean;
+  /** The last part of a new company's way (start/): its count, not "2 of 3". */
+  part?: string;
+  /** A company made to try things out: said beside the count. */
+  test?: boolean;
   /** Leaves the flow: finished, or for later. */
   onLeave: (mark: "done" | "skipped", href: string) => void;
   /** The first question's Back in a sign-up: the name again. */
@@ -154,6 +177,8 @@ export function CompanyFlow({
   name,
   sender = null,
   fromHome = false,
+  part,
+  test = false,
   onLeave,
   onName,
   onScreen,
@@ -435,6 +460,8 @@ export function CompanyFlow({
       : "";
 
   const loading = asking && (!profile || !trades);
+  // A company that is here already has its name.
+  const place = COUNT[screen];
   const grown: ModelStage =
     screen === "name" || loading || !begun ? "nothing" : GROWN[at];
 
@@ -462,8 +489,8 @@ export function CompanyFlow({
           />
         </div>
         <div className={styles.bar}>
-          {screen === "ready" ? (
-            <span />
+          {screen === "ready" || naming?.first ? (
+            <DoorBrand markOnly />
           ) : (
             <button
               data-sx-feature="welcome_company_back"
@@ -476,6 +503,12 @@ export function CompanyFlow({
               <ChevronLeft size={26} aria-hidden="true" />
             </button>
           )}
+          {place ? (
+            <span className={styles.count}>
+              {part ?? (fromHome ? `${place - 1} of 3` : `${place} of 4`)}
+              {test ? <TestMark after /> : null}
+            </span>
+          ) : null}
           <button
             data-sx-feature="welcome_company_later"
             type="button"

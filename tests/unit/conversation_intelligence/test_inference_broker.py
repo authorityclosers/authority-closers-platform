@@ -225,6 +225,16 @@ def _listening(audio: bytes) -> Reservation:
     )
 
 
+def _flex_text(body: bytes) -> Reservation:
+    reservation = _reservation(body)
+    quote = replace(reservation.quote, provider_model="gemini-3.8-flash:flex")
+    return replace(
+        reservation,
+        quote=quote,
+        permission=replace(reservation.permission, quote_fingerprint=quote.fingerprint),
+    )
+
+
 @pytest.mark.parametrize("waits", [True, False])
 async def test_the_child_hears_that_somebody_waits_only_when_somebody_does(
     waits, monkeypatch
@@ -269,7 +279,50 @@ async def test_the_child_hears_that_somebody_waits_only_when_somebody_does(
     assert options == {"split_audio": False, **({"person_waits": True} if waits else {})}
 
 
-async def test_a_waiting_person_is_said_only_of_listening_and_only_as_true() -> None:
+@pytest.mark.parametrize("waits", [True, False])
+async def test_the_child_writes_at_normal_speed_only_when_somebody_waits(
+    waits, monkeypatch
+) -> None:
+    body = canonical({"input": "synthetic"})
+    reservation = _flex_text(body)
+    asked: list[dict[str, Any]] = []
+
+    class FakeProviders:
+        def __init__(self, *, credentials, authorize):
+            self.authorize = authorize
+
+        def generate(self, current, given, **options):
+            self.authorize(current)
+            assert canonical(given) == body
+            asked.append(options)
+            return ProviderResult(
+                "gemini",
+                "gemini-3.8-flash:flex",
+                "synthetic-text",
+                hashlib.sha256(b"{}").hexdigest(),
+                b"{}",
+                {},
+                {},
+                current.quote.input_sha256,
+            )
+
+    def child(header, payload):
+        assert ("person_waits" in header) is waits
+        assert "split_audio" not in header
+        with monkeypatch.context() as scope:
+            scope.setattr(os, "environ", {"GEMINI_API_KEY": "synthetic-child-key"})
+            scope.setattr(
+                "ac_platform.conversation_intelligence.inference_broker.BoundedProviders",
+                FakeProviders,
+            )
+            return _child_execute(_encode_frame(header, payload))
+
+    broker = ProcessInferenceBroker(python_executable=sys.executable, runner=FakeRunner(child))
+    await broker.execute(reservation, body, **({"person_waits": True} if waits else {}))
+    assert asked == [{"person_waits": True} if waits else {}]
+
+
+async def test_a_waiting_person_is_said_only_where_there_is_a_queue_and_only_as_true() -> None:
     body = canonical({"input": "synthetic"})
     text = _reservation(body)
     runner = FakeRunner(lambda _header, payload: _response(text, payload, b"{}"))
@@ -278,6 +331,8 @@ async def test_a_waiting_person_is_said_only_of_listening_and_only_as_true() -> 
         await broker.execute(text, body, person_waits=True)
     with pytest.raises(InferenceBrokerError, match="broker_request_invalid"):
         await broker.execute(_listening(b"audio"), b"audio", person_waits=1)  # type: ignore[arg-type]
+    with pytest.raises(InferenceBrokerError, match="broker_request_invalid"):
+        await broker.execute(_flex_text(body), body, split_audio=True)
     assert runner.calls == []
     header = _request_header(_listening(b"audio"), b"audio")
     timed = {**header, "audio_deadline_ns": 1, "split_audio": False}
@@ -285,6 +340,13 @@ async def test_a_waiting_person_is_said_only_of_listening_and_only_as_true() -> 
         answer, _ = _decode_frame(
             _child_execute(_encode_frame(wrong, b"audio")), maximum_payload=1024
         )
+        assert (answer["status"], answer["error_code"]) == ("error", "broker_request_invalid")
+    # A text request on a normal route has no queue; on a half-price one only True is said.
+    for wrong in (
+        {**_request_header(text, body), "person_waits": True},
+        {**_request_header(_flex_text(body), body), "person_waits": False},
+    ):
+        answer, _ = _decode_frame(_child_execute(_encode_frame(wrong, body)), maximum_payload=1024)
         assert (answer["status"], answer["error_code"]) == ("error", "broker_request_invalid")
 
 

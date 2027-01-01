@@ -29,6 +29,7 @@ import { stepBack } from "../../shell/step-back";
 import { useDesk } from "../../ui/desk";
 import { tick } from "../../ui/haptics";
 import { Skeleton } from "../../ui/kit";
+import { NEW_COMPANY_PATH } from "../../welcome/setup-state";
 import { useWorkspaceAccess } from "../../workspace-access";
 import type { OrgRole } from "../organisation-api";
 import { can, mayManage } from "../roles";
@@ -458,10 +459,7 @@ function Route({ at }: { at: (href: string) => string }) {
               <h1>You work alone here</h1>
               <p className={styles.sub}>A team starts with a company.</p>
               <div className={styles.act}>
-                <Go
-                  feature="team_steps_start_company"
-                  href="/settings/organisation"
-                >
+                <Go feature="team_steps_start_company" href={NEW_COMPANY_PATH}>
                   Start a company
                 </Go>
               </div>

@@ -153,6 +153,23 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Four of them stand two by two, the sign beside its word. */
+.tiles[data-four] {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.tiles[data-four] button {
+  grid-auto-flow: column;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  min-height: 60px;
+  padding: 8px;
+  text-align: start;
+  white-space: normal;
+}
+
 .tiles span {
   display: grid;
   color: var(--tone-came);
@@ -524,45 +541,6 @@ button.row {
   font-weight: 600;
 }
 
-.switch {
-  position: relative;
-  flex: none;
-  width: 50px;
-  height: 30px;
-  margin: 0;
-  border: 0;
-  border-radius: var(--sx-radius-pill);
-  background: color-mix(in oklab, var(--sx-ink) 20%, transparent);
-  cursor: pointer;
-  appearance: none;
-  transition: background-color 220ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.switch::after {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: white;
-  box-shadow: 0 2px 6px -1px color-mix(in oklab, black 40%, transparent);
-  content: "";
-  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.switch:checked {
-  background: color-mix(in oklab, var(--lx-home-emerald) 72%, black);
-}
-
-.switch:checked::after {
-  transform: translateX(20px);
-}
-
-.switch:disabled {
-  opacity: 0.5;
-}
-
 /* The message as it arrives: WhatsApp's green ground, a white bubble. */
 .chat {
   padding: 18px 14px;
@@ -609,33 +587,11 @@ button.row {
 }
 
 .go {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  min-height: 60px;
-  box-sizing: border-box;
-  padding: 8px 20px;
-  border-radius: var(--sx-radius-pill);
-  background: var(--sx-gloss);
-  box-shadow: var(--sx-gloss-depth);
-  color: var(--sx-gloss-ink);
-  font-size: var(--sx-text-md);
-  font-weight: 800;
-  line-height: var(--sx-leading-24);
-  text-align: center;
-  text-decoration: none;
-}
-
-.go svg {
-  flex: none;
-  width: 22px;
-  height: 22px;
+  composes: go from "../go.module.css";
 }
 
 .view :is(button, a):focus-visible,
-.back:focus-visible,
-.switch:focus-visible {
+.back:focus-visible {
   outline: none;
   box-shadow: var(--sx-focus-ring);
 }
@@ -643,11 +599,6 @@ button.row {
 @media (prefers-reduced-motion: reduce) {
   .view[data-step] {
     animation: none;
-  }
-
-  .switch,
-  .switch::after {
-    transition: none;
   }
 }
 

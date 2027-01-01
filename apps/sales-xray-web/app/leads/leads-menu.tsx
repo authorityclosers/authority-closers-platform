@@ -20,6 +20,7 @@ import {
   Split,
   Trash2,
   UsersRound,
+  Package,
 } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -117,6 +118,15 @@ export function LeadsMenu({
                     title="Money to collect"
                     note="Who has to pay, and a kind reminder"
                     href="/leads/money"
+                    onClick={onClose}
+                  />
+                ) : null}
+                {group.label === "Your work" && outreach ? (
+                  <ActionRow
+                    icon={<Package size={20} />}
+                    title="Products"
+                    note="What you sell, priced for any number"
+                    href="/leads/products"
                     onClick={onClose}
                   />
                 ) : null}
