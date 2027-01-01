@@ -458,7 +458,7 @@ async def test_native_credentials_recheck_canonical_person_eligibility(native, e
             change = {
                 "unverified": {"email_verified_at": None},
                 "missing_email": {"email": None},
-                "invalid_email": {"email": "invalid"},
+                "invalid_email": {"email": f"invalid-{native.person.hex}"},
             }[eligibility]
             await db.execute(update(Person).where(Person.id == native.person).values(**change))
     async with native.sessions() as db, db.begin():
@@ -470,6 +470,18 @@ async def test_native_credentials_recheck_canonical_person_eligibility(native, e
             headers={"Authorization": "Bearer " + tokens["access_token"]},
         )
     ).status_code == 401
+    if native.companies_only and eligibility == "role":
+        # The only remaining company opens automatically. It has no devices
+        # from the previous workspace. Then remove the last human role too.
+        remaining = await native.client.get(PREFIX + "/devices")
+        assert remaining.status_code == 200
+        assert remaining.json() == {"devices": [], "next_cursor": None}
+        async with native.sessions() as db, db.begin():
+            await db.execute(
+                update(Membership)
+                .where(Membership.tenant_id != native.tenant, Membership.person_id == native.person)
+                .values(role="processing")
+            )
     cookie_status = 403 if eligibility == "role" else 401
     assert (await native.client.get(PREFIX + "/devices")).status_code == cookie_status
     pairing = await start(native)
