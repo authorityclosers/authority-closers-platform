@@ -29,6 +29,8 @@ export type AskView =
   | Readonly<{ kind: "missions" }>
   /** Founders Brain v0: the owner's interview (founders-brain.tsx). */
   | Readonly<{ kind: "brain" }>
+  /** A new seller's seven days, and the owner's side of them (training/). */
+  | Readonly<{ kind: "train" }>
   /** Practice (practice/): the weekly test, a role play's score, what was heard
    *  in calls, and the team's training. `id` is a chat or a teammate. */
   | Readonly<{ kind: "practice"; screen: PracticeScreen; id?: string }>;
@@ -88,7 +90,8 @@ export function parseView(
     view === "search" ||
     view === "saved" ||
     view === "missions" ||
-    view === "brain"
+    view === "brain" ||
+    view === "train"
   )
     return { kind: view };
   return HOME;
@@ -104,6 +107,7 @@ export function viewHref(view: AskView): string {
     case "saved":
     case "missions":
     case "brain":
+    case "train":
       return `${ASK_PATH}?view=${view.kind}`;
     case "practice":
       return `${ASK_PATH}?practice=${view.screen}${view.id ? `&id=${view.id}` : ""}`;

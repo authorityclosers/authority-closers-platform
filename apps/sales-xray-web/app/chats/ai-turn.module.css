@@ -187,6 +187,11 @@
     white-space: nowrap;
   }
 
+  /* Only a block has a width to be cut at. */
+  .words strong > span {
+    display: block;
+  }
+
   .words strong > span > span,
   .words small > span > span {
     display: inline-block;

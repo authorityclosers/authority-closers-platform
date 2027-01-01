@@ -78,7 +78,7 @@ import { useCanHere } from "../workspace-role";
 import { useBranding } from "../shell/branding-store";
 import { useInvites } from "../shell/invites-store";
 import { useLastAnswer } from "../shell/last-answer";
-import { CREATE_ORGANISATION_EVENT } from "../shell/shell-store";
+import { NEW_COMPANY_PATH } from "../welcome/setup-state";
 import { OrgLogo } from "../shell/org-logo";
 import {
   CALLS_SHOWN,
@@ -116,6 +116,7 @@ import {
 } from "./organisation-api";
 import { RoleChoices, RoleGuide } from "./role-choices";
 import { can, mayManage, ROLE_HINT, ROLE_LABEL, rolesToGive } from "./roles";
+import knob from "../ui/knob.module.css";
 import styles from "./organisation.module.css";
 import { ReceiptActivitySection } from "./receipt-activity";
 import {
@@ -908,16 +909,13 @@ function PersonalState({ organisations }: { organisations: Workspace[] }) {
             : `See your ${waiting} invitations`}
         </Link>
       ) : invites.live && organisations.length === 0 ? (
-        <button
+        <Link
           data-sx-feature="org_organisation_create_an_organisation"
-          type="button"
           className={styles.primary}
-          onClick={() =>
-            window.dispatchEvent(new Event(CREATE_ORGANISATION_EVENT))
-          }
+          href={NEW_COMPANY_PATH}
         >
           Create an organisation
-        </button>
+        </Link>
       ) : null}
     </section>
   );
@@ -3001,7 +2999,11 @@ function CompanyPanel({
               }}
               disabled={!isOwner}
             />
-            <span className={styles.switch} aria-hidden="true" />
+            <span
+              className={knob.knob}
+              data-on={autoJoin || undefined}
+              aria-hidden="true"
+            />
             <span>
               <b>Join automatically</b>
               <small>

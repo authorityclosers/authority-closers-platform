@@ -14,6 +14,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Any
+from uuid import UUID
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, Field
@@ -32,6 +33,8 @@ from ac_platform.identity.account_deletion import (
     DeletionCheck,
     deletion_check,
     enqueue_account_closed_emails,
+    named,
+    request_reason,
 )
 from ac_platform.identity.sign_in_methods import FRESH_SIGN_IN, session_is_fresh
 from ac_platform.kernel.errors import DomainError
@@ -46,12 +49,18 @@ WORDS = {
     "transfer_ownership_first": (
         "Make someone else an owner of your organisation first, so your team keeps it."
     ),
+    "closed_organisations": (
+        "An organisation you deleted can still come back, and only you can take it back. Do "
+        "that and make someone else an owner, or say that nobody will be able to take it back."
+    ),
 }
 
 
 class DeleteAccountRequest(BaseModel):
     confirm: str = Field(max_length=40)
     reason: str | None = Field(default=None, max_length=500)
+    # The closed organisations this person was shown and gives up: nobody takes them back.
+    give_up: list[UUID] = Field(default_factory=list, max_length=200)
 
 
 def _organisations(check: DeletionCheck) -> dict[str, list[dict[str, Any]]]:
@@ -62,6 +71,15 @@ def _organisations(check: DeletionCheck) -> dict[str, list[dict[str, Any]]]:
         ],
         "closes_with_account": [
             {"id": str(item.tenant_id), "name": item.name} for item in check.closes_with_account
+        ],
+        "closed": [
+            {
+                "id": str(item.tenant_id),
+                "name": item.name,
+                "other_members": item.other_members,
+                "until": item.until.isoformat(),
+            }
+            for item in check.closed
         ],
     }
 
@@ -138,7 +156,15 @@ def install(app: FastAPI, ctx: RouteContext) -> None:
                     "transfer_ownership_first",
                     organisations=_organisations(check)["transfer_first"],
                 )
-            reason = (body.reason or "").strip() or None
+            if not {item.tenant_id for item in check.closed} <= set(body.give_up):
+                raise refuse(
+                    409, "closed_organisations", organisations=_organisations(check)["closed"]
+                )
+            closed = [
+                {"id": str(item.tenant_id), "name": item.name, "until": item.until.isoformat()}
+                for item in check.closed
+            ]
+            reason = request_reason((body.reason or "").strip() or None, named(closed))
             told = {
                 str(organisation): [str(owner) for owner in owners]
                 for organisation, owners in check.remaining_owners
@@ -159,6 +185,7 @@ def install(app: FastAPI, ctx: RouteContext) -> None:
                     "organisations_closing": [
                         str(item.tenant_id) for item in check.closes_with_account
                     ],
+                    **({"organisations_closed": closed} if closed else {}),
                     "ip_address": client_identity(
                         request.scope,
                         trusted_proxy_addresses=settings.rate_limit_trusted_proxy_addresses,

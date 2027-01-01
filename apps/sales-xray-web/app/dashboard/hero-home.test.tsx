@@ -350,7 +350,8 @@ it("says the late ones once where the picture is about them and nothing else wai
   });
   await draw(going);
   expect(front()).toBe("late");
-  const plate = () => box.querySelector('[aria-label="Do now"]')?.textContent;
+  const plate = () =>
+    box.querySelector('[data-plate="todo"]:not([hidden])')?.textContent;
   expect(plate()).toBeUndefined();
   read.jobs = [
     ...read.jobs,

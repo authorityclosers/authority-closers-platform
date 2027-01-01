@@ -88,78 +88,6 @@
   }
 }
 
-/* The switch itself: iOS's 51 x 31, inside a 44 px target. */
-.switch {
-  position: relative;
-  display: inline-grid;
-  width: 51px;
-  height: 44px;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.switch > span {
-  position: relative;
-  width: 51px;
-  height: 31px;
-  border-radius: var(--sx-radius-pill);
-  background: var(--sx-fill-strong);
-  transition:
-    background-color var(--sx-dur-base) var(--sx-ease-out),
-    transform var(--sx-dur-fast, 120ms) var(--sx-ease-out);
-}
-
-.switch > span::after {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 27px;
-  height: 27px;
-  border-radius: 50%;
-  background: white;
-  box-shadow:
-    0 3px 8px color-mix(in oklab, black 15%, transparent),
-    0 1px 1px color-mix(in oklab, black 16%, transparent);
-  content: "";
-  transition: transform var(--sx-dur-base) var(--sx-spring);
-}
-
-.switch[aria-checked="true"] > span {
-  background: var(--sx-good);
-}
-
-.switch[aria-checked="true"] > span::after {
-  transform: translateX(20px);
-}
-
-.switch:focus-visible {
-  outline: none;
-}
-
-/* The focus ring is a shadow token, never an outline colour: as an outline it
-   drew nothing (robot 2c14cb32, 1 Nov 2026: "Taking new leads" had no ring). */
-.switch:focus-visible > span {
-  box-shadow: var(--sx-focus-ring);
-}
-
-.switch:disabled {
-  cursor: progress;
-  opacity: 0.6;
-}
-
-/* A tap answers at once: pressed, then the new state while it saves (25 Oct 2026). */
-.switch:active:not(:disabled) > span {
-  transform: scale(0.94);
-}
-
-.switch[aria-busy="true"] {
-  cursor: progress;
-}
-
 /* The way past an automatic pause, or who can lift it. */
 .override {
   display: grid;
@@ -253,18 +181,8 @@
   content: "";
 }
 
-/* Paused by something else while switched on (work hours): the track turns
-   amber with the icon and the dot, so nothing on the row reads "on" (Redmi
-   check, 23 Oct 2026). The knob stays right: it is still the person's own
-   choice, and it takes over again when the pause ends. */
-.row[data-tone="held"] .switch[aria-checked="true"] > span {
-  background: var(--sx-warn);
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .icon,
-  .switch > span,
-  .switch > span::after {
+  .icon {
     transition: none;
   }
 }
@@ -332,26 +250,6 @@
 
 :global([data-slot]) .dot {
   display: none;
-}
-
-:global([data-slot]) .switch {
-  height: 44px;
-  margin-block: -2px;
-}
-
-:global([data-slot]) .switch > span {
-  width: 50px;
-  height: 30px;
-  background: color-mix(in oklab, var(--lx-ink) 18%, transparent);
-}
-
-:global([data-slot]) .switch > span::after {
-  width: 26px;
-  height: 26px;
-}
-
-:global([data-slot]) .switch[aria-checked="true"] > span {
-  background: var(--lx-home-primary);
 }
 
 :global([data-slot]) .override,

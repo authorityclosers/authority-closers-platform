@@ -14,7 +14,8 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import Engine, select, update
 
-from ac_platform.lead_desk import outreach
+from ac_platform.lead_desk import merging, outreach, permission
+from ac_platform.lead_desk.ai_replies import gate
 from ac_platform.lead_desk.contracts import CallPrivacy
 from ac_platform.lead_desk.errors import DeskError
 from ac_platform.lead_desk.models import (
@@ -34,6 +35,7 @@ from ac_platform.lead_desk.whatsapp import inbox as whatsapp
 from tests.database.conversation_harness import conversation_harness
 from tests.database.test_conversation_postgresql import run
 from tests.database.test_lead_desk_merge_undo_postgresql import change, merge, phone_log, undo
+from tests.database.test_lead_desk_permission_postgresql import be_owner, rule
 from tests.database.test_lead_os_acceptance_postgresql import BASE, ROOT, WRITE, World, world
 
 # A Monday, half past ten at night in India: the office is closed.
@@ -246,6 +248,95 @@ def test_a_stop_from_either_number_stands_on_both_leads(
                 with pytest.raises(DeskError):
                     await line.answer(lead_id, "One more thing")
             assert line.api.sent == []
+
+    run(exercise())
+
+
+async def may_write(here: World, *leads: str) -> list[bool]:
+    """Whether these people may be written to, as every reader of their words has it."""
+    found = []
+    async with here.setup.sessions() as db:
+        for lead_id in leads:
+            lead = await db.get(Lead, UUID(lead_id))
+            assert lead is not None
+            state = (await permission.states(db, here.tenant_id, [lead]))[lead.id][1]
+            stops = {
+                await gate.standing(db, lead, "whatsapp") == "stop",
+                await whatsapp.said_no(db, lead),
+                "whatsapp" in await outreach.opt_outs(db, here.tenant_id, lead.id),
+                state == "stop",
+            }
+            assert len(stops) == 1, (lead_id, state, stops)
+            found.append(stops == {False})
+    return found
+
+
+# What is heard, before and after the merge ("="), from the lead that stays (K) and the one
+# merged into it (G); whether they may be written to as one, and K and G once they part again.
+WORDS = {
+    "their own stop stays": ("K STOP, =, G START", False, [False, True]),
+    "a merged one's stop": ("G STOP, =, G START", True, [True, True]),
+    "both within the merge": ("=, G STOP, G START", True, [True, True]),
+    "both had stopped": ("K STOP, G STOP, =, G START", False, [False, True]),
+    "the other stops too": ("G STOP, =, K STOP, G START", False, [False, True]),
+    "and stops again": ("G STOP, =, G START, G STOP", False, [True, False]),
+    "the lead's own yes": ("K STOP, G STOP, =, K START", True, [True, False]),
+    "one after the other": ("K STOP, G STOP, =, G START, K START", True, [True, True]),
+    "a yes before the merge": ("K STOP, G STOP, G START, =", False, [False, True]),
+    "nobody stopped": ("=, G START", True, [True, True]),
+}
+
+
+async def hear(here: World, line: Line, words: str, kept: str, other: str, digits: str) -> str:
+    merge_id = ""
+    for each in words.split(", "):
+        if each == "=":
+            merge_id = await merge(here, kept, other)
+        else:
+            who, said = each.split()
+            await line.hears(said, digits + ("1" if who == "K" else "2"))
+    return merge_id
+
+
+@pytest.mark.parametrize("name", WORDS)
+def test_a_yes_lifts_only_the_stop_of_its_own_number(
+    postgres_harness: Any, tmp_path: Path, name: str
+) -> None:
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here, Line(here) as line:
+            await be_owner(here)
+            await rule(here, on=True)
+            kept, other = await two_leads(here, "7550")
+            words, as_one, apart = WORDS[name]
+            merge_id = await hear(here, line, words, kept, other, "91987607550")
+            assert await may_write(here, kept) == [as_one]
+            assert (await undo(here, merge_id)).status_code == 200
+            assert await may_write(here, kept, other) == apart
+
+    run(exercise())
+
+
+def test_while_nobody_is_asked_first_a_yes_lifts_every_stop(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here, Line(here) as line:
+            kept, other = await two_leads(here, "7560")
+            words = "K STOP, =, G START"
+            merge_id = await hear(here, line, words, kept, other, "91987607560")
+            assert await may_write(here, kept) == [True]
+            async with here.setup.sessions() as db:
+                said = await db.scalar(
+                    select(LeadEvent.data)
+                    .where(LeadEvent.lead_id == UUID(kept), LeadEvent.kind == "edited")
+                    .order_by(LeadEvent.created_at.desc())
+                    .limit(1)
+                )
+            # For everybody: the line names no number of its own.
+            assert said is not None and said["whatsapp_opt_in"] is True
+            assert merging.mark(UUID(other)).keys().isdisjoint(said)
+            assert (await undo(here, merge_id)).status_code == 200
+            assert await may_write(here, kept, other) == [True, True]
 
     run(exercise())
 

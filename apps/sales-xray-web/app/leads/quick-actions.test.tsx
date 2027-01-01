@@ -176,3 +176,23 @@ it("keeps a greyed Call silent to touches too", () => {
   });
   expect(tapped).toEqual([]);
 });
+
+it("has no Call on the row after a no or a stop to calls", () => {
+  const said = (call: "not_asked" | "yes" | "no" | "stop") => ({
+    ...ROW,
+    permit: {
+      call,
+      whatsapp: "not_asked" as const,
+      may_call: call === "yes",
+    },
+  });
+  for (const call of ["no", "stop"] as const) {
+    show(said(call));
+    expect(button("Call Asha Fictional")).toBeNull();
+    expect(button("WhatsApp Asha Fictional")).not.toBeNull();
+  }
+  for (const call of ["yes", "not_asked"] as const) {
+    show(said(call));
+    expect(button("Call Asha Fictional")).not.toBeNull();
+  }
+});

@@ -153,9 +153,9 @@ def _marked(desk: LeadDesk, after: datetime, beside: Any, key: str, *that: Any) 
     )
 
 
-def button_dial() -> Any:
+def button_dial(event: Any = LeadEvent) -> Any:
     """``store.is_dial`` in SQL: the Call button's own row, by its flag or its older shape."""
-    data = LeadEvent.data
+    data = event.data
     nothing = ("", "false")
     return or_(
         data["estimated"].as_boolean().is_(True),

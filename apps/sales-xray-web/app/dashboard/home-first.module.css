@@ -6,14 +6,16 @@
   display: contents;
 }
 
-/* Both outlines are there while nobody has said who is looking: the one this
+/* All outlines are there while nobody has said who is looking: the one this
    device had last shows, a seller's until it has had one. */
 .role[data-guess="manager"],
+.role[data-guess="none"],
 :global(html[data-home-role="manager"]) .role[data-guess="seller"],
 :global(html[data-home-role="none"]) .role[data-guess="seller"] {
   display: none;
 }
-:global(html[data-home-role="manager"]) .role[data-guess="manager"] {
+:global(html[data-home-role="manager"]) .role[data-guess="manager"],
+:global(html[data-home-role="none"]) .role[data-guess="none"] {
   display: contents;
 }
 

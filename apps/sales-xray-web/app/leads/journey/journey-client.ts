@@ -5,7 +5,14 @@
  */
 
 import { earlyFetch } from "../../early-reads";
-import { LeadsError } from "../leads-client";
+import {
+  LeadsError,
+  type BulkJob,
+  type OwnerWithout,
+  type ListStage,
+  type StageRow,
+} from "../leads-client";
+import type { Purpose } from "../lists/lists";
 
 export type Kind =
   | "new"
@@ -75,6 +82,11 @@ export type PipelineView = {
   key: string;
   name: string;
   position: number;
+  /** What it is for, when that is not Sales, with its own word for one of its
+   *  people and, for managers, who may open it. */
+  purpose?: Purpose;
+  word?: string | null;
+  people?: string[] | null;
   /** The first pipeline: it takes every lead the others don't. */
   main: boolean;
   /** The lead sources whose new leads come here (the main one lists none). */
@@ -84,6 +96,8 @@ export type PipelineView = {
 };
 
 export type PipelinesView = {
+  /** A purpose just changed: its Undo. */
+  job?: BulkJob | null;
   pipelines: PipelineView[];
   /** Every lead source a pipeline can take, in the page's words. */
   sources: Record<string, string>;
@@ -293,6 +307,32 @@ const callAds = (path: string, init?: RequestInit) =>
 
 export const readJourney = (pipeline?: string) =>
   call<JourneyView>(`/journey${inPipeline(pipeline)}`);
+/** What a new purpose does to a list, before it is done. */
+export type PurposePreview = {
+  key: string;
+  purpose: Purpose;
+  was: Purpose;
+  /** How many leave the sales numbers, or join them (`joins`). */
+  people: number;
+  joins: boolean;
+  won: number;
+  amount: number;
+  owners_without_access: OwnerWithout[];
+  /** Its stages change with it. */
+  new_stages: boolean;
+  stages_to_map: StageRow[];
+  targets: ListStage[];
+};
+
+export const previewPurpose = (
+  key: string,
+  ask: { purpose: Purpose; people?: string[] },
+) =>
+  call<PurposePreview>(
+    `/pipelines/${encodeURIComponent(key)}/purpose/preview`,
+    { method: "POST", body: JSON.stringify(ask) },
+  );
+
 export const readTemplates = () => call<TemplateView[]>("/journey/templates");
 export const readAds = () => callAds("/journey/ads");
 export const readSuggestions = (pipeline?: string) =>
@@ -302,8 +342,12 @@ export const readPipelines = () => callPipelines("/pipelines");
 
 export const createPipeline = (pipeline: {
   name: string;
-  template: string;
+  /** A kind of business; a list that is not Sales has its own stages. */
+  template?: string;
   sources: string[];
+  purpose?: Purpose;
+  word?: string;
+  people?: string[];
 }) =>
   callPipelines("/pipelines", {
     method: "POST",
@@ -312,7 +356,17 @@ export const createPipeline = (pipeline: {
 
 export const changePipeline = (
   key: string,
-  change: { name?: string; sources?: string[] },
+  change: {
+    name?: string;
+    sources?: string[];
+    commandId?: string;
+    purpose?: Purpose;
+    word?: string;
+    people?: string[];
+    places?: Record<string, string>;
+    confirmPeople?: number;
+    confirmAmount?: number;
+  },
 ) =>
   callPipelines(`/pipelines/${encodeURIComponent(key)}`, {
     method: "PATCH",
@@ -583,7 +637,7 @@ export function changed(saved: JourneyView, list: Draft[]): boolean {
 }
 
 /** What the page says is wrong before saving, or null. */
-export function problem(list: Draft[]): string | null {
+export function problem(list: Draft[], sells = true): string | null {
   const live = list.filter((item) => !item.archived);
   if (live.some((item) => !item.label.trim())) return "Give each stage a name.";
   if (live.some((item) => item.label.trim().length > 40))
@@ -591,10 +645,12 @@ export function problem(list: Draft[]): string | null {
   const names = live.map((item) => item.label.trim().toLocaleLowerCase());
   if (new Set(names).size !== names.length)
     return "Two stages have the same name. Give each its own.";
-  if (!live.some((item) => item.kind === "won"))
+  if (sells && !live.some((item) => item.kind === "won"))
     return "Keep at least one Won stage, so you can see your sales.";
   if (!live.some((item) => item.kind === "lost"))
-    return "Keep at least one Lost stage.";
+    return sells
+      ? "Keep at least one Lost stage."
+      : "Keep at least one Closed stage.";
   if (live.length > 16)
     return "Keep it to 16 stages or fewer. Fewer is easier for sellers.";
   return null;

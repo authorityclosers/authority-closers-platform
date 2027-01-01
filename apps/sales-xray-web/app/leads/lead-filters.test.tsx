@@ -782,3 +782,42 @@ it("shows Clear filters in the phone's index only once something is on", async (
   await draw({}, true);
   expect(idle()).toBe(false);
 });
+
+it("filters by what they said only where people are asked before calling", async () => {
+  const onApply = vi.fn();
+  const sheet = (asksFirst: boolean) => (
+    <FilterSheet
+      open
+      onClose={() => undefined}
+      filters={NONE}
+      defaultWho="team"
+      canPickWho
+      pipes={[]}
+      onApply={onApply}
+      asksFirst={asksFirst}
+    />
+  );
+  await act(async () => root.render(sheet(false)));
+  expect(document.body.textContent).not.toContain("Phone call");
+  await act(async () => root.render(sheet(true)));
+  await openChoices("Phone call");
+  await act(async () => option("Yes, not called yet").click());
+  expect(onApply).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      more: expect.objectContaining({ call_permit: "yes_not_called" }),
+    }),
+  );
+  const on: LeadFilters = {
+    ...NONE,
+    more: { call_permit: "yes_not_called", whatsapp_permit: "no" },
+  };
+  expect(filtersOn(on, "team")).toBe(2);
+  expect(filterNames(on, "team", [])).toEqual([
+    "Phone call: yes, not called yet",
+    "WhatsApp: no",
+  ]);
+  expect(moreParams(on.more)).toEqual([
+    ["call_permit", "yes_not_called"],
+    ["whatsapp_permit", "no"],
+  ]);
+});

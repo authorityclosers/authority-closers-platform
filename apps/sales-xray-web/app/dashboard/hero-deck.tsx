@@ -61,6 +61,16 @@ export const staysFlat = (): boolean =>
   typeof IntersectionObserver !== "function" ||
   stillReason(readPhone()) !== null;
 
+/** What each is about, in a word, beside the way to it. */
+const WORD: Record<HeroKey, string> = {
+  month: "Month",
+  closest: "Closest",
+  late: "Late",
+  week: "Week",
+  fresh: "New",
+  path: "Steps",
+};
+
 const themeNow = (): HeroTheme =>
   document.documentElement.dataset.theme === "dark" ? "dark" : "light";
 
@@ -254,6 +264,12 @@ export function HeroDeck({
   const place = useCallback(
     (by: number, glide: boolean) => {
       const width = deck?.clientWidth ?? 0;
+      // The mark under the pictures goes with the finger, on the same clock.
+      deck?.style.setProperty(
+        "--turn",
+        width ? (at - by / (width + 24)).toFixed(3) : String(at),
+      );
+      deck?.toggleAttribute("data-glide", glide);
       pictures.forEach((picture, index) => {
         const slide = slides.current.get(picture.key);
         if (!slide) return;
@@ -262,7 +278,11 @@ export function HeroDeck({
         slide.style.transition = glide
           ? `transform ${GLIDE_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`
           : "none";
-        slide.style.transform = off ? `translate3d(${off}px, 0, 0)` : "";
+        // The one that leaves steps back, the one that comes steps forward.
+        const back = width ? Math.min(1, Math.abs(off) / (width + 24)) : 0;
+        slide.style.transform = off
+          ? `translate3d(${off}px, 0, 0) scale(${(1 - back * 0.1).toFixed(3)})`
+          : "";
         slide.toggleAttribute("data-near", near || (glide && by !== 0));
       });
     },
@@ -304,6 +324,11 @@ export function HeroDeck({
     [at, count, deck, front?.key, onFront, pictures, place],
   );
   useEffect(() => () => window.clearTimeout(settling.current), []);
+
+  useLayoutEffect(() => {
+    deck?.removeAttribute("data-glide");
+    deck?.style.setProperty("--turn", String(at));
+  }, [deck, at]);
 
   const onPointerDown = (event: PointerEvent) => {
     dragged.current = false;
@@ -462,7 +487,8 @@ export function HeroDeck({
             disabled={at === 0}
             onClick={() => go(at - 1)}
           >
-            <ChevronLeft size={20} strokeWidth={2.4} aria-hidden="true" />
+            <ChevronLeft size={18} strokeWidth={2.4} aria-hidden="true" />
+            <span>{at > 0 ? WORD[pictures[at - 1].key] : null}</span>
           </button>
           <div className={styles.marks}>
             {pictures.map(({ key: name, title }, index) => (
@@ -488,7 +514,8 @@ export function HeroDeck({
             disabled={at === count - 1}
             onClick={() => go(at + 1)}
           >
-            <ChevronRight size={20} strokeWidth={2.4} aria-hidden="true" />
+            <span>{at < count - 1 ? WORD[pictures[at + 1].key] : null}</span>
+            <ChevronRight size={18} strokeWidth={2.4} aria-hidden="true" />
           </button>
         </div>
       ) : null}

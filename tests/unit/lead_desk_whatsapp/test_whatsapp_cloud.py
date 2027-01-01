@@ -51,9 +51,11 @@ def test_tokens_are_sealed_to_one_number_and_one_use() -> None:
         cloud.unseal(cfg(), box, phone_number_id="10001", what="pin")
 
 
-def test_a_pin_is_six_digits() -> None:
-    pins = {cloud.new_pin() for _ in range(20)}
+def test_a_number_keeps_its_own_six_digit_pin() -> None:
+    pins = {cloud.own_pin(cfg(), str(10001 + one)) for one in range(20)}
     assert all(len(pin) == 6 and pin.isdigit() for pin in pins) and len(pins) > 1
+    # Registering again needs the same one.
+    assert cloud.own_pin(cfg(), "10001") == cloud.own_pin(cfg(), "10001")
 
 
 def test_numbers_and_the_24_hour_window() -> None:
@@ -265,17 +267,14 @@ def test_a_template_carries_its_language_and_body_values() -> None:
     }
 
 
-def test_a_number_already_registered_is_fine_but_other_refusals_are_not() -> None:
-    def already(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(400, json={"error": {"code": 133005}})
-
-    asyncio.run(_api(already).register("10001", TOKEN, "123456"))
-
+@pytest.mark.parametrize("code", [100, 133005, 133010, 133016])
+def test_a_registration_meta_refuses_is_never_taken_for_done(code: int) -> None:
     def refused(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(400, json={"error": {"code": 100}})
+        return httpx.Response(400, json={"error": {"code": code}})
 
-    with pytest.raises(cloud.WhatsAppError):
+    with pytest.raises(cloud.WhatsAppError) as failed:
         asyncio.run(_api(refused).register("10001", TOKEN, "123456"))
+    assert failed.value.code == code
 
 
 def test_embedded_signup_code_is_swapped_for_the_business_token() -> None:

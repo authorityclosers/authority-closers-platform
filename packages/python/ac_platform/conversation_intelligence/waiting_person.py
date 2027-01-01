@@ -1,8 +1,9 @@
-"""Whether somebody waits in front of a call's screen while it is heard.
+"""Whether somebody waits in front of a call's screen while it is heard or written up.
 
-A listening route on Flex (``gemini_tiers``) may stay in the half-price queue for minutes.
+A route on Flex (``gemini_tiers``) may stay in the half-price queue for minutes.
 That suits a call that came from the phone by itself. It does not suit a call somebody added
-by hand, started with a tap or tried again: that one is heard on standard at once.
+by hand, started with a tap, tried again or asked the full report of: that one goes on
+standard at once, its listening and its text alike.
 
 The worker asks when it sends the request, from records that are already there. Nothing is
 stored for it: a call queued before this rule is read the same way, and a recording whose
@@ -18,6 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.audit.models import AuditEvent
+from ac_platform.call_ai.models import CallAiDecision
 from ac_platform.conversation_intelligence.capture_source import upload_kind
 from ac_platform.conversation_intelligence.guest_models import ConversationGuestSubmission
 from ac_platform.conversation_intelligence.models import (
@@ -40,6 +42,16 @@ async def person_waits(
 ) -> bool:
     if predecessor_id(checkpoint) is not None:
         return True  # "Try again" is always somebody's tap.
+    if await database.scalar(
+        select(CallAiDecision.id)
+        .where(
+            CallAiDecision.tenant_id == recording.tenant_id,
+            CallAiDecision.recording_id == recording.id,
+            CallAiDecision.decision == "upgraded",
+        )
+        .limit(1)
+    ):
+        return True  # "Get full report" on a call that had stopped early.
     submission = await database.scalar(
         select(ConversationGuestSubmission).where(
             ConversationGuestSubmission.tenant_id == recording.tenant_id,

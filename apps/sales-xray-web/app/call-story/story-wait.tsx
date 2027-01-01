@@ -3,8 +3,8 @@
 /**
  * The story before there is one. While the report is made: the step the server
  * is on, the time it says is left, and the call's own lines as soon as they are
- * written down; the street rises from who really spoke when. Nothing here runs
- * ahead of the server. A call that stopped, or was too short to coach, says so
+ * written down; the picture (reading-stage.tsx) takes its shape from who really
+ * spoke when. Nothing here runs ahead of the server. A call that stopped, or was too short to coach, says so
  * and leads to the call's own page, where its ways on are.
  */
 import { ArrowRight, Phone, RotateCw } from "lucide-react";
@@ -18,17 +18,20 @@ import { WhatsAppGlyph } from "../leads/whatsapp-glyph";
 import { failureReason, hasStatusAction } from "../processing-status-copy";
 import { projectProcessing } from "../processing-state";
 import { PROCESSING_STEPS, stepIndexForStage } from "../processing-steps";
+import {
+  saidSoFar,
+  voicesOfCall,
+  type Reading,
+  type ReadingStep,
+} from "./reading-land";
+import { ReadingStage } from "./reading-stage";
 import { StoryFrame } from "./story-frame";
-import { landFrom, STRETCHES, type Land } from "./voice-land";
 import type { StoryActions } from "./call-story";
 import styles from "./call-story.module.css";
 
-/** Nobody has been heard yet: the street is there, its slabs are not. */
-export const QUIET: Land = {
-  seller: new Array<number>(STRETCHES).fill(0),
-  customer: new Array<number>(STRETCHES).fill(0),
-  durationMs: 1,
-};
+/** Nothing runs: the voices lie still. */
+const RESTS: Reading = { step: "rest", voices: null, said: [] };
+const STEPS: readonly ReadingStep[] = ["listening", "finding", "writing"];
 const LINE_MS = 4_200;
 
 /** How a call without a report stands, read as the call's own page reads it:
@@ -82,22 +85,17 @@ export function StoryWait({
     sha,
   });
   const words = given === undefined ? read : given;
-  const land = useMemo(
-    () =>
-      (words &&
-        landFrom(
-          words.turns.map((turn) => ({
-            startMs: turn.from * words.durationMs,
-            endMs: turn.to * words.durationMs,
-            words: (turn.to - turn.from) * words.durationMs,
-            row: turn.voice === 0 ? "seller" : "customer",
-          })),
-          words.durationMs,
-        )) ||
-      QUIET,
-    [words],
+  const { line, seen } = useLine(words?.lines.length ?? 0);
+  const voices = useMemo(() => voicesOfCall(words), [words]);
+  const index = stepIndexForStage(progress.current_stage ?? null) ?? 0;
+  // Nothing runs until there is budget again, or until its turn comes.
+  const held = progress.failure_code === "budget_cap_reached";
+  const waiting = progress.run_state === "queued";
+  const step: ReadingStep = held || waiting ? "rest" : STEPS[index];
+  const reading = useMemo<Reading>(
+    () => ({ step, voices, said: saidSoFar(words, line, seen) }),
+    [step, voices, words, line, seen],
   );
-  const line = useLine(words?.lines.length ?? 0);
   const spoken = words?.lines[line]?.text ?? null;
 
   if (!going) {
@@ -132,22 +130,21 @@ export function StoryWait({
       />
     );
   }
-  const step = stepIndexForStage(progress.current_stage ?? null) ?? 0;
-  const now = PROCESSING_STEPS[Math.min(step, PROCESSING_STEPS.length - 1)];
-  const waiting = progress.run_state === "queued";
+  const now = PROCESSING_STEPS[index];
   const eta = progress.report?.etaSeconds ?? null;
-  // Nothing runs until there is budget again: no time is promised.
-  const held = progress.failure_code === "budget_cap_reached";
   return (
     <StoryFrame
-      land={land}
-      look={{ at: "waiting" }}
-      label={
-        words
-          ? "Who speaks when in this call."
-          : "The call, before its voices are heard."
+      picture={
+        <ReadingStage
+          reading={reading}
+          label={
+            words
+              ? "Who speaks when in this call."
+              : "The call, before its voices are heard."
+          }
+          still={still}
+        />
       }
-      still={still}
       name={name}
       full={{ href: reportHref, label: "Open the call" }}
       stepKey={waiting ? "queued" : now.id}
@@ -218,17 +215,17 @@ const SKIPPED: Record<
   },
 };
 
-/** Which of the call's lines stands now, in call order. */
+/** Which of the call's lines stands now, in call order, and how many have. */
 function useLine(count: number) {
-  const [line, setLine] = useState(0);
+  const [turn, setTurn] = useState(0);
   useEffect(() => {
     if (count < 2) return;
     const timer = window.setInterval(() => {
-      if (!document.hidden) setLine((now) => (now + 1) % count);
+      if (!document.hidden) setTurn((now) => now + 1);
     }, LINE_MS);
     return () => window.clearInterval(timer);
   }, [count]);
-  return count ? line % count : 0;
+  return { line: count ? turn % count : 0, seen: Math.min(turn + 1, count) };
 }
 
 /** One plain screen: what is so, and the way on. */
@@ -255,10 +252,13 @@ export function StoryNote({
 }) {
   return (
     <StoryFrame
-      land={QUIET}
-      look={{ at: "waiting", rests: true }}
-      label="An empty street: this call has no voices to show."
-      still={still}
+      picture={
+        <ReadingStage
+          reading={RESTS}
+          label="Two still lines: this call has no voices to show."
+          still={still}
+        />
+      }
       name={name}
       full={{ href: reportHref, label: "Open the call" }}
       stepKey="note"

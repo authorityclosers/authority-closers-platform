@@ -357,6 +357,7 @@ it.each([
   "/settings/apps/whatsapp",
   "/settings/apps/whatsapp/replies",
   "/leads/money",
+  "/leads/money/commission",
   "/reports/campaigns",
   "/reports/campaigns/tracking/",
   "/outreach",
@@ -403,6 +404,7 @@ it("keeps login and fixture routes outside both session boundaries", async () =>
 it("counts the alert list and the day's summary as app pages", () => {
   expect(isShellRoute("/leads/alerts")).toBe(true);
   expect(isShellRoute("/leads/money")).toBe(true);
+  expect(isShellRoute("/leads/products")).toBe(true);
   expect(isShellRoute("/leads/summary/")).toBe(true);
 });
 

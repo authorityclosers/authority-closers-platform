@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { learnerAuthLinksForHost } from "../account-auth";
+import { rememberAccess } from "../last-access";
 import { freshSignIn } from "../welcome/setup-state";
 import LoginPage from "./page";
 
@@ -70,6 +71,8 @@ it.each([
   ["/%0A/evil.example", "/dashboard"],
   ["/%0D/evil.example", "/dashboard"],
   ["//evil.example", "/dashboard"],
+  ["/.%2F%2Fevil.example", "/dashboard"],
+  ["/leads/..%2F%2Fevil.example", "/dashboard"],
   ["/x/..//evil.example", "/dashboard"],
   ["/.//evil.example", "/dashboard"],
   ["/%5Cevil.example", "/dashboard"],
@@ -300,4 +303,38 @@ it("keeps learner recovery URLs limited to source-owned hosts", () => {
     registerHref: null,
     forgotPasswordHref: null,
   });
+});
+
+it("says who is signed in when somebody still is, and sends nobody away", async () => {
+  rememberAccess({
+    person_id: session.person_id,
+    selected_tenant_id: "tenant-1",
+    workspaces: [],
+  });
+  const calls: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      calls.push(url);
+      if (url === "/v1/me/workspaces") return Response.json(session);
+      if (url === "/v1/me/sales-xray-profile")
+        return Response.json({
+          name: "Asha Rao",
+          email: "asha@example.test",
+          phone_number_e164: null,
+          phone_verified: false,
+          profile_complete: false,
+          revision: 1,
+        });
+      return new Response(null, { status: 503 });
+    }),
+  );
+  window.history.replaceState(null, "", "/login?next=/leads");
+  await mount();
+  await flush();
+  expect(host.textContent).toContain("You’re signed in");
+  expect(host.textContent).toContain("asha@example.test");
+  expect(assign).not.toHaveBeenCalled();
+  await click("Open Sales XRay");
+  expect(assign).toHaveBeenCalledExactlyOnceWith("/leads");
 });

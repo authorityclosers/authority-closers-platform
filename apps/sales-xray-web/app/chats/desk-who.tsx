@@ -21,8 +21,11 @@ import {
   displayPhone,
   when,
   type LeadDetail,
+  noCallsTo,
 } from "../leads/leads-client";
+import { rupees } from "../leads/money/money-words";
 import { priceLine } from "../leads/price-talk";
+import { wantWords } from "../leads/products/products-words";
 import { useLeadLink } from "../leads/use-lead-link";
 import styles from "./desk-who.module.css";
 import { Notes, Owner, PanelSkeleton, useLead } from "./lead-panel";
@@ -65,7 +68,17 @@ export function whoLines(
   const lines: Line[] = [];
   const wants = wantsOf(lead.interest, detail.source_fields ?? []);
   const goal = said("need.goal");
-  if (wants)
+  const { said: goods, more } = wantWords(detail.sales?.wants ?? []);
+  if (goods)
+    lines.push({
+      label: "Wants",
+      value: goods,
+      more:
+        [more, detail.sales?.total ? rupees(detail.sales.total) : null]
+          .filter(Boolean)
+          .join(" · ") || null,
+    });
+  else if (wants)
     lines.push({ label: "Wants", value: wants.main, more: wants.more });
   else if (goal) lines.push({ label: "Wants", value: goal });
   const price = lead.stage === "won" ? null : priceLine(detail.price);
@@ -254,12 +267,16 @@ export function DeskWho({
           <div>
             <dt>Phone</dt>
             <dd>
-              <a
-                data-sx-feature="chats_lead_phone_call"
-                href={`tel:${dialPhone(detail.phone)}`}
-              >
-                {displayPhone(detail.phone)}
-              </a>
+              {noCallsTo(detail.permit?.call.state) ? (
+                displayPhone(detail.phone)
+              ) : (
+                <a
+                  data-sx-feature="chats_lead_phone_call"
+                  href={`tel:${dialPhone(detail.phone)}`}
+                >
+                  {displayPhone(detail.phone)}
+                </a>
+              )}
             </dd>
           </div>
         ) : null}

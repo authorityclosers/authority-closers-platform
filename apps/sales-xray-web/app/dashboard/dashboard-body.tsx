@@ -95,7 +95,18 @@ export function useHomeOutline(): "manager" | "seller" | null {
   useEffect(() => {
     if (listed) noteHomeRole(live ?? "none");
   }, [listed, live]);
+  // Another workspace opens: the list says whose Home it is before the server
+  // has confirmed the change.
+  const opening = access?.workspaces?.find(
+    (workspace) => workspace.tenant_id === access.context?.tenantId,
+  );
   if (team !== null) return live;
+  if (opening)
+    return opening.kind !== "organisation"
+      ? null
+      : can(opening.role, "team.view")
+        ? "manager"
+        : "seller";
   return kept === "none" ? null : kept === "manager" ? "manager" : "seller";
 }
 

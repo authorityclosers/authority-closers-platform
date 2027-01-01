@@ -38,6 +38,7 @@ it("names the pages under Leads, one step above each", () => {
       "/leads/summary",
       "/leads/alerts",
       "/leads/money",
+      "/leads/products",
       "/prospects",
       "/outreach",
     ].map((path) => {
@@ -50,6 +51,7 @@ it("names the pages under Leads, one step above each", () => {
     ["Today’s summary", "/leads"],
     ["Alerts", "/leads"],
     ["Money to collect", "/leads"],
+    ["Products", "/leads"],
     ["Prospects", "/leads"],
     ["Outreach", "/leads"],
   ]);

@@ -17,6 +17,9 @@ vi.mock("../../leads/routing-rules", () => ({
     </section>
   ),
 }));
+vi.mock("../../leads/permission-panel", () => ({
+  PermissionPanel: () => <section>Ask before calling</section>,
+}));
 vi.mock("../../leads/seller-sheet", () => ({
   SellerSheet: ({ rep }: { rep: { name: string } | null }) =>
     rep ? (
@@ -160,6 +163,7 @@ it("puts every lead rule on one page, with no rows of tabs", async () => {
   // Groups are pills (work days, each channel's Count | Warn | Hold): no
   // row of tabs.
   expect(host.querySelector('[role="tablist"]')).toBeNull();
+  expect(host.textContent).toContain("Ask before calling");
   expect(
     [...host.querySelectorAll('[role="group"]')].map((group) =>
       group.getAttribute("aria-label"),

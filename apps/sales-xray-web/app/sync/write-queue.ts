@@ -530,6 +530,11 @@ const JSON_HEADERS = {
  *  server saves nothing and answers 425 (lead_desk/sender.py), so it waits. */
 export const SENDER_HEADER = "x-lead-desk-sender";
 
+/** Immediate requests use this tab's identity too. Keep sensitive data out
+ *  of the offline queue and reject stale tabs after a workspace change. */
+export const deskHeaders = (): Record<string, string> =>
+  identity ? { [SENDER_HEADER]: identity } : {};
+
 const sentBy = (who: string, headers?: HeadersInit) => ({
   ...Object.fromEntries(new Headers(headers)),
   [SENDER_HEADER]: who,

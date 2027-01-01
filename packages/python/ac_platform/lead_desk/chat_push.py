@@ -62,7 +62,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.lead_desk import hours as work_hours
-from ac_platform.lead_desk import notify_prefs
+from ac_platform.lead_desk import notify_prefs, purposes
 from ac_platform.lead_desk.chats.models import LeadChatRead
 from ac_platform.lead_desk.contracts import AlertText
 from ac_platform.lead_desk.models import (
@@ -743,6 +743,13 @@ async def _workspace(
             if opened:
                 entry.pop("held", None)  # somebody saw it before the day began
             for person_id in hearing:
+                if not purposes.may_open(
+                    config,
+                    lead.pipeline_key,
+                    manages=team[person_id].manager,
+                    person_id=person_id,
+                ):
+                    continue
                 if not notify_prefs.allows(config, person_id, "chats", now):
                     if not at_work and not opened:
                         overnight.append((entry, person_id))
@@ -1210,7 +1217,9 @@ async def in_app(desk: LeadDesk, config: Mapping[str, Any], now: datetime) -> li
         lead = await desk.db.get(Lead, UUID(lead_id))
         if lead is None or lead.tenant_id != desk.tenant_id or lead.binned_at is not None:
             continue
-        if not desk.viewer.can_manage and lead.owner_person_id != desk.viewer.person_id:
+        if not desk.viewer.can_manage and (
+            lead.owner_person_id != desk.viewer.person_id or not await desk.may_open(lead)
+        ):
             continue  # it went to somebody else since
         if place < len(needs[:3]):
             alert = await _alert(desk, lead, channel or "whatsapp", entry, now)
@@ -1258,7 +1267,9 @@ async def words(desk: LeadDesk, lead_id: UUID, *, now: datetime | None = None) -
     )
     if lead is None:
         return None
-    if not desk.viewer.can_manage and lead.owner_person_id != desk.viewer.person_id:
+    if not desk.viewer.can_manage and (
+        lead.owner_person_id != desk.viewer.person_id or not await desk.may_open(lead)
+    ):
         return None  # it went to somebody else since
     calls = (
         await report_push.latest_words(desk, lead_id, now=now),

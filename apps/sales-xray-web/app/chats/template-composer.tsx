@@ -557,10 +557,13 @@ function HowTheyAgreed({
 /** No yes from them yet, or a STOP: what to do, in one line. */
 export function OptInBox({
   stopped,
+  final = false,
   callLink,
   onSave,
 }: {
   stopped: boolean;
+  /** The company asks first: only their own message opens it again. */
+  final?: boolean;
   callLink?: LinkProps;
   /** Note how they agreed, in the seller's own words. */
   onSave: (how: string) => Promise<void>;
@@ -571,7 +574,9 @@ export function OptInBox({
       <div className={styles.line}>
         <p>
           {stopped
-            ? "They asked you to stop."
+            ? final
+              ? "They asked you to stop. Only their own message can change that."
+              : "They asked you to stop."
             : "Did they say yes to WhatsApp?"}
         </p>
         {stopped && callLink ? (
@@ -584,17 +589,21 @@ export function OptInBox({
             Call
           </Link>
         ) : null}
-        <button
-          data-sx-feature="chats_template_composer_agreed"
-          type="button"
-          className={stopped ? styles.lineQuiet : styles.lineGo}
-          aria-expanded={asking}
-          onClick={() => setAsking((now) => !now)}
-        >
-          {stopped ? "They said yes again" : "Yes"}
-        </button>
+        {stopped && final ? null : (
+          <button
+            data-sx-feature="chats_template_composer_agreed"
+            type="button"
+            className={stopped ? styles.lineQuiet : styles.lineGo}
+            aria-expanded={asking}
+            onClick={() => setAsking((now) => !now)}
+          >
+            {stopped ? "They said yes again" : "Yes"}
+          </button>
+        )}
       </div>
-      {asking ? <HowTheyAgreed written={stopped} onSave={onSave} /> : null}
+      {asking && !(stopped && final) ? (
+        <HowTheyAgreed written={stopped} onSave={onSave} />
+      ) : null}
     </div>
   );
 }

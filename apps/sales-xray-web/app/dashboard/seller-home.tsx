@@ -30,6 +30,7 @@ import {
   CalendarCheck,
   CalendarClock,
   CalendarDays,
+  ChartColumn,
   Check,
   ChevronRight,
   Clock,
@@ -82,6 +83,7 @@ import {
 import { CallRowsSkeleton } from "../calls/call-rows-skeleton";
 import { putAway, readGone } from "../leads/finish-row";
 import { CallBand } from "../leads/call-band";
+import { CallsClosedNote } from "../leads/calls-closed-note";
 import { indiaToday } from "./home-day";
 import { HomeLeadHost, useHomeLead } from "./home-lead";
 import { LeadMeta } from "./lead-meta";
@@ -101,6 +103,7 @@ import {
   type TaskSnoozeChoice,
   type ListedTask,
   type Unanswered,
+  type CallsClosed,
 } from "../leads/leads-client";
 import { callLogStatus, inPhoneApp } from "../leads/native-phone";
 import { notify } from "../notice-center";
@@ -110,6 +113,8 @@ import { SlideText } from "../report-library/call-parts";
 import { SideSelector, type Side } from "../ui/side-selector";
 import { SIDE_WORD, type FloorSide } from "./home-side";
 import { ChooseFaceLine } from "../people/choose-face-once";
+import { HomeRail, usePlateCount } from "./home-rail";
+import { FaceStep } from "./setup-step";
 import { SlotLayout } from "../ui/slots/slot-layout";
 import { SELLER_HOME } from "./home-slots/plans";
 import { MyTargetsCard } from "./day-cards";
@@ -623,6 +628,19 @@ export function SellerOutline({ access }: { access: SidesAccess | null }) {
   const side: Side =
     access && !access.inbound && access.cold ? "cold" : "inbound";
   const both = !access || (access.inbound && access.cold);
+  const wide = useWideHome();
+  if (!wide)
+    return (
+      <div className={`${styles.me} ${styles.oneByOne}`}>
+        {both ? (
+          <div className={styles.sideRow} data-day="">
+            <SideWait side={side} />
+          </div>
+        ) : null}
+        <NextCall side={side} own={null} state="loading" />
+        <PlatesWait side={side} />
+      </div>
+    );
   return (
     <SlotLayout
       plan={SELLER_HOME}
@@ -645,6 +663,22 @@ export function SellerOutline({ access }: { access: SidesAccess | null }) {
   );
 }
 
+/** A phone's plates before they are read, each at its own height. */
+const PlatesWait = ({ side }: { side: Side }) => (
+  <HomeRail
+    id="seller"
+    label="Today"
+    plates={[
+      { ...PLATE.list, body: <ListWait /> },
+      {
+        ...PLATE.leads,
+        body: <TodayCards side={side} own={null} tasks={null} dayBeside some />,
+      },
+      { ...PLATE.done, body: <TodayPerformance side={side} own={null} /> },
+    ]}
+  />
+);
+
 /** 2. The tiles, the leads nearest a sale first, each opening the exact list it counts (items 08-12), as
  *  H5 draws them (owner's pick, 10 Nov 2026). */
 export function TodayCards({
@@ -657,9 +691,13 @@ export function TodayCards({
   tasksFailed = failed,
   me = null,
   dayBeside = false,
+  some = false,
 }: {
   side: Side;
   own: HomeSide | null;
+  /** On a phone's plate: only those with something in them, and no tasks,
+   *  which are the list beside it. */
+  some?: boolean;
   tasks: number | null;
   /** Tasks past their time, on Tasks' Overdue: "Due today, 1 late". */
   lateTasks?: number | null;
@@ -802,7 +840,8 @@ export function TodayCards({
               ) &&
               !((own || failed) && card.key === "held" && !own?.held_key) &&
               !(own && card.key === "new" && own.new_key === null) &&
-              !(own && card.key === "open" && own.open_key === null),
+              !(own && card.key === "open" && own.open_key === null) &&
+              !(some && (card.key === "tasks" || (own && !card.value))),
           )
           .map((card) => (
             <li
@@ -874,12 +913,15 @@ function retryLeads() {
 export function NextCall({
   side,
   own,
+  closed = null,
   state = "ready",
   other = null,
   onSide,
 }: {
   side: Side;
   own: HomeSide | null;
+  /** A new seller who may not call yet (permission/). */
+  closed?: CallsClosed | null;
   /** "error": the leads, or some of them, didn't load, so nobody next here
    *  doesn't mean that nobody waits. */
   state?: "ready" | "loading" | "error";
@@ -963,6 +1005,7 @@ export function NextCall({
         data-side={side}
         className={styles.next}
         data-lead={lead ? "" : state === "loading" ? "wait" : undefined}
+        data-lost={state === "error" ? "" : undefined}
         aria-labelledby="next-title"
         aria-busy={state === "loading" || undefined}
         {...(bind as unknown as HTMLAttributes<HTMLElement>)}
@@ -986,7 +1029,9 @@ export function NextCall({
             </time>
           ) : null}
         </div>
-        {state === "loading" ? (
+        {closed ? (
+          <CallsClosedNote closed={closed} />
+        ) : state === "loading" ? (
           <Fragment key="wait">
             <span className={styles.nextFace} data-wait="" aria-hidden="true" />
             <span className={styles.nextName} data-wait="" aria-hidden="true" />
@@ -1094,7 +1139,7 @@ export function NextCall({
               </>
             ) : (
               <>
-                <p className={styles.nextName}>You&apos;re all caught up</p>
+                <p className={styles.nextName}>All caught up</p>
                 <p className={styles.nextWhy}>
                   {cold
                     ? "No cold leads to call right now. New ones show here as they come."
@@ -1804,6 +1849,7 @@ export function hasOverdue(queue: HomeDesk["queue"], side: Side): boolean {
 export function TodaysList({
   side,
   own,
+  title = "Today's list",
   me = null,
   overdue = false,
   unread = false,
@@ -1814,7 +1860,9 @@ export function TodaysList({
   onMoved,
 }: {
   side: Side;
-  own: HomeSide | null;
+  /** Both lead types' together where one list has them (home-mine.tsx). */
+  own: (Pick<HomeSide, "upcoming"> & Partial<HomeSide>) | null;
+  title?: string;
   /** Whose Home it is: a task somebody gave them says so. */
   me?: string | null;
   /** Follow-ups of earlier days are still open on this side (hasOverdue). */
@@ -1936,7 +1984,7 @@ export function TodaysList({
     const lead = item.lead;
     const name = displayName(lead.name);
     const behind = timeOf(lead.next_action_at) < now;
-    const href = leadsHref(side, {
+    const href = leadsHref(lead.side ?? side, {
       view: "follow_ups",
       when: followUpsDay(lead.next_action_at),
     });
@@ -1998,11 +2046,11 @@ export function TodaysList({
   // The Follow-ups tile's own number, less the ones moved here that the desk
   // still has under today.
   const due =
-    (own?.counts.follow_ups_today ?? 0) - (dueRows.length - follow.length);
+    (own?.counts?.follow_ups_today ?? 0) - (dueRows.length - follow.length);
   return (
     <TodayList
       id="list-title"
-      title="Today's list"
+      title={title}
       end={
         lateHere > 0 ? (
           <span className={styles.headEnd}>
@@ -2106,6 +2154,41 @@ function RowsWait() {
     </ul>
   );
 }
+
+/** Today's list on a phone's plate: a day with nothing left has none, so its
+ *  name and its room are gone too (home-rail.tsx). */
+function TodayPlate({
+  told,
+  ...props
+}: Parameters<typeof TodaysList>[0] & {
+  /** The next action over it says already that the leads didn't load. */
+  told: boolean;
+}) {
+  const { tasks, own, failed, overdue, unread } = props;
+  const queueLate = useQueueOverdue();
+  const open = (tasks ?? []).filter((task) => task.status !== "done").length;
+  const follow = (own?.upcoming ?? []).filter(
+    (lead) =>
+      lead.next_action_at !== null &&
+      followUpsDay(lead.next_action_at) === "today",
+  ).length;
+  const due = Math.max(follow, own?.counts?.follow_ups_today ?? 0);
+  usePlateCount(open + due);
+  const nothing =
+    !failed &&
+    !overdue &&
+    !due &&
+    tasks?.length === 0 &&
+    // On its way or not loaded is no "nothing left".
+    (told || (!unread && (queueLate === null || queueLate === 0)));
+  return nothing ? null : <TodaysList {...props} title="Your day" />;
+}
+
+const PLATE = {
+  list: { key: "list", name: "Today", icon: ListChecks },
+  leads: { key: "leads", name: "Leads", icon: Layers, bare: true },
+  done: { key: "done", name: "Done", icon: ChartColumn },
+};
 
 /** Today's list before the desk is read. */
 const ListWait = () => (
@@ -2365,6 +2448,13 @@ export function SellerBlocks({
     ready && !own?.next_lead && (unread || queue === "failed");
   // Nor before the Work queue has answered.
   const nextWaits = ready && !own?.next_lead && !unread && queue === "wait";
+  const nextState = nextUnknown
+    ? "error"
+    : nextWaits
+      ? "loading"
+      : ready
+        ? "ready"
+        : state;
   // On a phone a seller's past days are the round calendar beside Inbound and
   // Cold, where Leads has its filters; with one lead type, or on a computer,
   // they stay beside Today's overview.
@@ -2379,6 +2469,135 @@ export function SellerBlocks({
     setTurned(true);
     onSide(next);
   };
+  const listed =
+    tasks === null
+      ? null
+      : [
+          ...late.filter(
+            (task) => !tasks.some((item) => item.task_id === task.task_id),
+          ),
+          ...tasks,
+        ];
+  const pending = desk ? (
+    <PendingAction
+      calls={desk.unanswered}
+      onFinish={(leadId, calledAt) => {
+        handOverAnswer(leadId, calledAt);
+        go("/leads");
+      }}
+    />
+  ) : null;
+  const other = desk?.sides?.[shown === "cold" ? "inbound" : "cold"] ?? null;
+  // A phone: whom to call next, large, then one thing at a time.
+  if (!wide)
+    return (
+      <HomeLeadHost me={desk?.me ?? null} onChanged={retryHome}>
+        <div
+          className={[styles.me, styles.oneByOne, turned ? styles.turned : ""]
+            .filter(Boolean)
+            .join(" ")}
+        >
+          {pending}
+          {both ? (
+            <div
+              className={styles.sideRow}
+              data-day={dayBeside ? "" : undefined}
+            >
+              {access ? (
+                <SideBlock
+                  side={shown}
+                  access={access}
+                  own={own}
+                  inbound={desk?.sides?.inbound ?? null}
+                  onSide={turnTo}
+                />
+              ) : (
+                <SideWait side={shown} />
+              )}
+              {dayBeside && own ? (
+                <PastDayButton side={shown} me={desk?.me?.person_id ?? null} />
+              ) : null}
+            </div>
+          ) : null}
+          <NextCall
+            side={shown}
+            own={own}
+            state={nextState}
+            other={access?.inbound && access.cold ? other : null}
+            onSide={turnTo}
+          />
+          {ready ? (
+            <HomeRail
+              id="seller"
+              label="Today"
+              plates={[
+                {
+                  ...PLATE.list,
+                  body: (
+                    <TodayPlate
+                      told={nextState === "error"}
+                      side={shown}
+                      own={own}
+                      me={desk.me?.person_id ?? null}
+                      overdue={hasOverdue(desk.queue, shown)}
+                      unread={unread}
+                      tasks={listed}
+                      failed={failed}
+                      onDone={done}
+                      onRetry={reload}
+                      onMoved={reload}
+                    />
+                  ),
+                },
+                {
+                  ...PLATE.leads,
+                  body: (
+                    <TodayCards
+                      side={shown}
+                      own={own}
+                      tasks={null}
+                      failed={own === null}
+                      dayBeside
+                      some
+                    />
+                  ),
+                },
+                {
+                  ...PLATE.done,
+                  body: (
+                    <div className={styles.donePlate}>
+                      <TodayPerformance
+                        side={shown}
+                        own={own}
+                        failed={own === null}
+                        other={other}
+                      />
+                      {dayBeside || dayInRow || !own ? null : (
+                        <span className={styles.donePast}>
+                          <PastDayButton
+                            side={shown}
+                            me={desk.me?.person_id ?? null}
+                          />
+                        </span>
+                      )}
+                      <MyTargetsCard />
+                    </div>
+                  ),
+                },
+                {
+                  key: "face",
+                  name: "Set up",
+                  icon: Sparkles,
+                  body: <FaceStep />,
+                },
+              ]}
+            />
+          ) : state === "error" ? null : (
+            <PlatesWait side={shown} />
+          )}
+        </div>
+      </HomeLeadHost>
+    );
   return (
     <HomeLeadHost me={desk?.me ?? null} onChanged={retryHome}>
       <>
@@ -2389,15 +2608,7 @@ export function SellerBlocks({
             // A call still waiting for its answer comes first, as on Leads
             // (teardown 3: an answer is never lost); Finish opens it at its
             // question there.
-            finish: desk ? (
-              <PendingAction
-                calls={desk.unanswered}
-                onFinish={(leadId, calledAt) => {
-                  handOverAnswer(leadId, calledAt);
-                  go("/leads");
-                }}
-              />
-            ) : null,
+            finish: pending,
             side: access ? (
               both ? (
                 <div
@@ -2457,15 +2668,8 @@ export function SellerBlocks({
               <NextCall
                 side={shown}
                 own={own}
-                state={
-                  nextUnknown
-                    ? "error"
-                    : nextWaits
-                      ? "loading"
-                      : ready
-                        ? "ready"
-                        : state
-                }
+                closed={desk?.me?.calls_closed}
+                state={nextState}
                 other={
                   access?.inbound && access.cold
                     ? (desk?.sides?.[shown === "cold" ? "inbound" : "cold"] ??
@@ -2482,19 +2686,7 @@ export function SellerBlocks({
                 me={desk.me?.person_id ?? null}
                 overdue={hasOverdue(desk.queue, shown)}
                 unread={unread}
-                tasks={
-                  tasks === null
-                    ? null
-                    : [
-                        ...late.filter(
-                          (task) =>
-                            !tasks.some(
-                              (item) => item.task_id === task.task_id,
-                            ),
-                        ),
-                        ...tasks,
-                      ]
-                }
+                tasks={listed}
                 failed={failed}
                 onDone={done}
                 onRetry={reload}
@@ -2528,7 +2720,10 @@ export function SellerBlocks({
 
 /** The viewer's next follow-ups on the lead type shown; both types' together,
  *  soonest first, each knowing its own. */
-function nextFollowUps(sides: HomeDesk["sides"], side: FloorSide): Upcoming[] {
+export function nextFollowUps(
+  sides: HomeDesk["sides"],
+  side: FloorSide,
+): Upcoming[] {
   const of = (one: Side): Upcoming[] =>
     (sides?.[one]?.upcoming ?? []).map((lead) => ({ ...lead, side: one }));
   if (side !== "all") return of(side);

@@ -34,6 +34,19 @@ RupeesIn = Annotated[int, BeforeValidator(of_rupees)]
 Paise = Annotated[int, PlainSerializer(in_rupees, return_type=int | float, when_used="json")]
 
 
+# How many decimals a currency has, where it isn't two (ISO 4217).
+_DECIMALS: Final[dict[str, int]] = {
+    **dict.fromkeys(("JPY", "KRW", "VND", "CLP", "ISK", "UGX", "XAF", "XOF"), 0),
+    **dict.fromkeys(("BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND"), 3),
+}
+
+
+def foreign(currency: str, least: int) -> str:
+    """ "USD 25.00": another currency's own words, from its smallest part."""
+    places = _DECIMALS.get(currency, 2)
+    return f"{currency} {Decimal(least).scaleb(-places):,.{places}f}"
+
+
 def rupees(paise: int) -> str:
     """₹1,20,000 as India writes it, with the paise only when there are some."""
     whole, rest = divmod(abs(paise), PAISE)

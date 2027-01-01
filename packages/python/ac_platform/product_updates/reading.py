@@ -19,7 +19,7 @@ from ac_platform.ask_dipak.founders_brain_notice import KIND as BRAIN_KIND
 from ac_platform.call_ai.capture_stopped import DEDUPE as STOPPED_KEY
 from ac_platform.conversation_intelligence.internal_tester import InternalTesterPolicy
 from ac_platform.kernel.authz import ActorContext
-from ac_platform.lead_desk import bell
+from ac_platform.lead_desk import bell, paid_push
 from ac_platform.lead_desk.ai_replies.notices import DEDUPE as AI_REPLY_KEY
 from ac_platform.lead_desk.ai_replies.notices import KIND as AI_REPLY_KIND
 from ac_platform.lead_desk.capture_reminder import BODY as REMINDER_BODY
@@ -110,6 +110,11 @@ def shown_here(tenant_id: UUID | None) -> Any:
             ~Notification.dedupe_key.startswith(AI_REPLY_KEY),
             Notification.tenant_id == tenant_id,
         ),
+        # A sale or a payment opens its lead there.
+        or_(
+            ~Notification.dedupe_key.startswith(paid_push.DEDUPE),
+            Notification.tenant_id == tenant_id,
+        ),
         # What WhatsApp decided about a message opens in the workspace that wrote it.
         or_(
             ~Notification.dedupe_key.startswith(TEMPLATE_KEY),
@@ -173,6 +178,8 @@ def _shown_kind(event: Notification) -> str:
         return AI_REPLY_KIND
     if event.dedupe_key.startswith(TEMPLATE_KEY):
         return TEMPLATE_KIND
+    if event.dedupe_key.startswith(paid_push.DEDUPE):
+        return paid_push.KIND
     return GIVEN_KIND if event.dedupe_key.startswith(GIVEN_KEY) else event.kind
 
 
@@ -360,6 +367,14 @@ class ProductUpdatesReading:
                 ],
             )
             unread -= sum(1 for line_id, _, _ in unread_leads if line_id in stale)
+            gone = await paid_push.stale(
+                self.database,
+                self.actor.tenant_id,
+                self.actor.person_id,
+                [(event.id, event.dedupe_key, event.href) for event in events],
+            )
+            unread -= sum(1 for event in events if event.id in gone and event.read_at is None)
+            stale |= gone
         for event in events:
             # The capture reminder stays in the bell and names its day, older rows too,
             # with that day's count now: the calls it opens say the same (ph1-53).

@@ -117,12 +117,17 @@ raise SystemExit(1 if left else 0)
 PY
 }
 
-# Use the container ID so a replacement cannot look like a missing module.
+# worker_id <container>: its ID once it runs and its health check has had a first
+# result. An ID, so that a replacement cannot look like a missing module. An
+# unhealthy worker counts: it may be at a long call, and nothing restarts it then.
 worker_id() {
-  local info
-  info=$(docker inspect --format '{{.Id}} {{.State.Status}}' "$1" 2>/dev/null) || return 1
-  [[ $info == *" running" ]] || return 1
-  printf '%s\n' "${info% running}"
+  local info id status health
+  info=$(docker inspect --format \
+    '{{.Id}} {{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' \
+    "$1" 2>/dev/null) || return 1
+  read -r id status health <<<"$info" || return 1
+  [[ $status == running && $health != starting ]] || return 1
+  printf '%s\n' "$id"
 }
 
 # Exit 42 only when Python can confirm the runner module is absent.
@@ -139,6 +144,31 @@ except ModuleNotFoundError as error:
     raise
 sys.exit(42 if spec is None else 0)
 ' "$module" 2>/dev/null
+}
+
+# wait_for_runner <container>: the ID of a worker that has the runner. A release
+# swaps the worker in seconds to minutes, so it is looked at every 5 seconds, for
+# about 4 minutes. Status 42: this image has no runner; 1: no worker in that time.
+wait_for_runner() {
+  local worker probe try
+  for ((try = 0; try < 48; try++)); do
+    if ((try > 0)); then
+      ((try > 1)) || echo "AI replies wait for the worker" >&2
+      sleep 5
+    fi
+    worker=$(worker_id "$1") || continue
+    probe=0
+    probe_runner "$worker" || probe=$?
+    if [[ $probe == 0 ]]; then
+      printf '%s\n' "$worker"
+      return 0
+    fi
+    # The same container still: it is not on its way out, the module is missing.
+    if [[ $probe == 42 && $(worker_id "$1") == "$worker" ]]; then
+      return 42
+    fi
+  done
+  return 1
 }
 
 # Sourced (by the tests): the functions only.
@@ -177,21 +207,15 @@ case "$env_name" in
     ;;
   staging | production)
     container=ac-application-$env_name-sales-xray-worker-1
-    worker=$(worker_id "$container") || worker=
-    probe=1
-    if [[ -n $worker ]]; then
-      probe=0
-      probe_runner "$worker" || probe=$?
-    fi
-    if [[ $probe != 0 ]]; then
-      if [[ $probe == 42 && $(worker_id "$container") == "$worker" ]]; then
-        echo "AI replies runner is not in this release yet"
-        sleep 300
-      else
-        echo "AI replies worker is temporarily unavailable"
-        sleep 15
-      fi
+    found=0
+    worker=$(wait_for_runner "$container") || found=$?
+    if [[ $found == 42 ]]; then
+      echo "AI replies runner is not in this release yet"
+      sleep 300
       exit 0
+    elif [[ $found != 0 ]]; then
+      echo "AI replies worker is not back yet"
+      exit 0 # systemd starts this again in 15 seconds
     fi
     stop_container_runner "$worker"
     docker exec "$worker" python -m "$module" \

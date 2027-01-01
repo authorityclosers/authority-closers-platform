@@ -4,7 +4,7 @@
  * Over the question box while somebody practises with a buyer: how many answers
  * are still needed, then the way to the score. The server counts again.
  */
-import { Gauge } from "lucide-react";
+import { Drama, Gauge } from "lucide-react";
 
 import type { ChatMessage } from "../chat-state";
 import { go } from "../nav";
@@ -32,6 +32,22 @@ export function answersGiven(messages: readonly ChatMessage[]): number | null {
   }
   // The first of them only asked for the buyer.
   return Math.max(0, given - 1);
+}
+
+/** On top of a talk with the company's own buyer: it is always practice. */
+export function PracticeTop({
+  messages,
+}: {
+  messages: readonly ChatMessage[];
+}) {
+  const last = messages.findLast(({ role }) => role === "assistant");
+  const card = last?.practice ? last.buyer_card : undefined;
+  return card ? (
+    <p className={styles.top}>
+      <Drama size={16} aria-hidden="true" />
+      <span>Practice with {card.name}. Not a real buyer.</span>
+    </p>
+  ) : null;
 }
 
 export function ScoreDoor({

@@ -126,9 +126,23 @@ async def collect(database: AsyncSession, now: datetime) -> list[Lead]:
         # The lead's own due alert is this same promise: it is sent now.
         if lead.next_action_at == task.starts_at:
             lead.alerted_due_at = lead.next_action_at
-        if lead.owner_person_id == task.owner_person_id:
+        if lead.owner_person_id == task.owner_person_id and not await _call_is_off(
+            database, task, lead, now
+        ):
             leads.append(lead)
     return leads
+
+
+async def _call_is_off(database: AsyncSession, task: LeadTask, lead: Lead, now: datetime) -> bool:
+    """A task to call somebody who said no or stop to calls since, or of a seller whose calls
+    aren't open: it stays in the list and rings nobody."""
+    from ac_platform.lead_desk.store import LeadDesk, Viewer
+    from ac_platform.lead_desk.tasks import CALLING_KINDS
+
+    if task.kind not in CALLING_KINDS or task.owner_person_id is None:
+        return False
+    viewer = Viewer(task.owner_person_id, task.tenant_id, "member", "")
+    return bool(await LeadDesk(database, viewer, now=now).not_to_ring([lead.id]))
 
 
 # ----- a task of your own (no lead) ---------------------------------------------------------

@@ -80,11 +80,13 @@ async def seller_loads(desk: LeadDesk, side: Side = "inbound") -> SellerLoads:
         or_(Lead.last_contact_at.is_(None), Lead.last_contact_at < stale),
         Lead.created_at < stale,
     )
+    # One only written to is a follow-up, not Interested (interest.py).
+    stage_now = (await desk.interest()).stage()
     rows = (
         await desk.db.execute(
             select(
                 Lead.owner_person_id,
-                Lead.stage,
+                stage_now,
                 func.count(),
                 func.count().filter(late),
                 func.count().filter(
@@ -92,8 +94,14 @@ async def seller_loads(desk: LeadDesk, side: Side = "inbound") -> SellerLoads:
                 ),
                 func.count().filter(untouched),
             )
-            .where(Lead.tenant_id == desk.tenant_id, Lead.stage.in_(OPEN_STAGES), on_side(side))
-            .group_by(Lead.owner_person_id, Lead.stage)
+            .where(
+                Lead.tenant_id == desk.tenant_id,
+                Lead.stage.in_(OPEN_STAGES),
+                on_side(side),
+                # A test lead is nobody's load, nor is who is no buyer, as on every other number.
+                *await desk._counted_leads(),
+            )
+            .group_by(Lead.owner_person_id, stage_now)
         )
     ).all()
     per: dict[UUID | None, _Tally] = {}

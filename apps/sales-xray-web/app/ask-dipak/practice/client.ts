@@ -62,6 +62,8 @@ export type Buyer = Readonly<{
   /** What starts this buyer in the chat. */
   ask: string;
   lesson_id: string;
+  /** The company's own buyer (company-buyers.ts). */
+  own?: boolean;
 }>;
 export type Mine = Readonly<{
   week: string;
@@ -82,8 +84,28 @@ export type Thing = Readonly<{
   level: 0 | 1 | 2;
   line: string;
 }>;
+/** One price, total, date or promise the seller named, held by rule against the
+ *  approved answers. */
+export type FactSaid = Readonly<{
+  kind: "price" | "total" | "date" | "promise";
+  /** "unsure": it could not be read; never wrong. */
+  state: "right" | "wrong" | "unsure";
+  said: string;
+  approved: string;
+  question: string;
+  must: boolean;
+}>;
+export type PlayFacts = Readonly<{
+  /** Whether there is an approved price, day or promise at all. */
+  checks: boolean;
+  /** One wrong must-know. */
+  again: boolean;
+  said: readonly FactSaid[];
+}>;
 export type PlayScore = Readonly<{
-  state: "scored" | "too_short" | "off" | "later";
+  state: "scored" | "too_short" | "off" | "later" | "tomorrow";
+  /** With the company's own buyer only. */
+  facts?: PlayFacts | null;
   buyer: string | null;
   buyer_id: string | null;
   turns: number;

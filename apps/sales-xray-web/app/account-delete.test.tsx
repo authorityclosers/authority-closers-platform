@@ -15,6 +15,7 @@ vi.mock("next/link", () => ({
 }));
 
 import { AccountSettings } from "./account-settings";
+import { SELECT_WORKSPACE_EVENT } from "./call-ownership";
 import { UploadSessionProvider } from "./hooks/upload-session";
 import { keepData, keptNow } from "./shell/kept-data";
 import { WorkspaceAccessProvider } from "./workspace-access";
@@ -44,6 +45,7 @@ const ready = {
   staff: false,
   transfer_first: [],
   closes_with_account: [],
+  closed: [],
 };
 
 beforeEach(() => {
@@ -75,6 +77,7 @@ beforeEach(() => {
         return method === "POST"
           ? json({ closed: true, requested_at: "2026-10-23T15:05:00Z" })
           : json(preview);
+      if (path.endsWith("/return")) return json({ companies: [], closed: [] });
       return json({}, 404);
     }),
   );
@@ -201,7 +204,7 @@ it("says what is deleted, and deletes only once DELETE is typed", async () => {
 it("asks for another owner first when the person's organisation has other members", async () => {
   preview = {
     ...ready,
-    transfer_first: [{ id: "o2", name: "Bright Team", other_members: 3 }],
+    transfer_first: [{ id: "t", name: "Bright Team", other_members: 3 }],
   };
   const region = await openDelete();
   expect(region.textContent).toContain("First, make someone an owner");
@@ -228,4 +231,73 @@ it("sends staff to the owner", async () => {
   const region = await openDelete();
   expect(region.textContent).toContain("The owner closes staff accounts");
   expect(region.querySelector("input")).toBeNull();
+});
+
+it("opens the other company where its people stand, to make someone an owner", async () => {
+  preview = {
+    ...ready,
+    transfer_first: [{ id: "o2", name: "Bright Team", other_members: 3 }],
+  };
+  const asked = vi.fn();
+  window.addEventListener(SELECT_WORKSPACE_EVENT, asked);
+  const region = await openDelete();
+  await act(async () => buttonNamed(region, "Make someone an owner")!.click());
+  window.removeEventListener(SELECT_WORKSPACE_EVENT, asked);
+  expect(asked.mock.calls[0][0].detail).toEqual({
+    tenantId: "o2",
+    next: "/organisation",
+  });
+});
+
+const TARA = {
+  id: "o3",
+  name: "Tara Clinics",
+  other_members: 2,
+  until: "2027-01-20T09:00:00+00:00",
+};
+
+it("asks about each deleted company only they can take back before the last step", async () => {
+  preview = {
+    ...ready,
+    closed: [TARA, { ...TARA, id: "o4", name: "Zeal", other_members: 0 }],
+  };
+  const region = await openDelete();
+  expect(region.textContent).toContain("Tara Clinics can still come back");
+  expect(region.textContent).toContain("until 20 Jan");
+  expect(region.textContent).toContain("make someone else an owner");
+  expect(region.querySelector("input")).toBeNull();
+  await act(async () => buttonNamed(region, "Leave it deleted")!.click());
+  expect(region.textContent).toContain("Zeal can still come back");
+  await act(async () => buttonNamed(region, "Leave it deleted")!.click());
+  expect(region.textContent).toContain(
+    "Nobody can take Tara Clinics back after this.",
+  );
+
+  vi.spyOn(window.location, "assign").mockImplementation(() => undefined);
+  const input = region.querySelector("input")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )!.set!.call(input, "DELETE");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => buttonNamed(region, "Delete my account")!.click());
+  await settle();
+  expect(sent.find((item) => item.method === "POST")?.body).toEqual({
+    confirm: "DELETE",
+    give_up: ["o3", "o4"],
+  });
+});
+
+it("takes the company back from there, then asks who owns it next", async () => {
+  preview = { ...ready, closed: [TARA] };
+  const region = await openDelete();
+  preview = { ...ready, transfer_first: [TARA] };
+  await act(async () => buttonNamed(region, "Take it back")!.click());
+  await settle();
+  expect(sent.find((item) => item.method === "POST")?.path).toBe(
+    "/v1/me/companies/o3/return",
+  );
+  expect(host.textContent).toContain("First, make someone an owner");
 });

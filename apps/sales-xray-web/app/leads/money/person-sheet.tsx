@@ -10,6 +10,7 @@ import {
   Banknote,
   CalendarCheck,
   ChevronLeft,
+  Link2,
   Phone,
   Plus,
   QrCode,
@@ -65,6 +66,8 @@ import {
 } from "./money-words";
 import type { Opened } from "./money-page";
 import { RemindView } from "./remind-view";
+import { SameQuestion } from "./same-question";
+import { sayFailed } from "./say-failed";
 import { useOnce } from "./use-once";
 
 export type PersonView =
@@ -75,14 +78,7 @@ export type PersonView =
   | "add"
   | `due:${string}`;
 
-export const sayFailed = (title: string, error: unknown) =>
-  notify({
-    id: "money-failed",
-    tone: "error",
-    title,
-    message:
-      error instanceof MoneyError ? error.message : "Try again in a moment.",
-  });
+export { sayFailed };
 
 const nextTurn = (turns: Record<string, number>, lead: string) =>
   (turns[lead] = (turns[lead] ?? 0) + 1);
@@ -102,6 +98,7 @@ export function PersonSheet({
   onChanged,
   onCall,
   onQr,
+  onLink,
   onLead,
 }: {
   opened: Opened | null;
@@ -113,6 +110,8 @@ export function PersonSheet({
   onCall: (lead: string) => void;
   /** Null: no QR here (the iPhone app shows no payments). */
   onQr: ((row: PersonRow, amount: number) => void) | null;
+  /** Null: no payment links here (no Razorpay, or the iPhone app). */
+  onLink: ((money: PersonMoney) => void) | null;
   onLead: (lead: string) => void;
 }) {
   // The last one stays drawn while the sheet slides away.
@@ -250,6 +249,7 @@ export function PersonSheet({
               onView={onView}
               onCall={onCall}
               onQr={onQr}
+              onLink={onLink}
               onLead={onLead}
               put={put}
             />
@@ -257,6 +257,7 @@ export function PersonSheet({
             <RemindView
               money={money}
               setup={setup}
+              put={put}
               onSent={(next) => {
                 put(next);
                 if (still()) onClose();
@@ -309,6 +310,7 @@ function Overview({
   onView,
   onCall,
   onQr,
+  onLink,
   onLead,
   put,
 }: {
@@ -316,6 +318,7 @@ function Overview({
   onView: (view: PersonView) => void;
   onCall: (lead: string) => void;
   onQr: ((row: PersonRow, amount: number) => void) | null;
+  onLink: ((money: PersonMoney) => void) | null;
   onLead: (lead: string) => void;
   put: (next: PersonMoney) => void;
 }) {
@@ -345,6 +348,16 @@ function Overview({
           ) : null}
         </p>
       </div>
+      {person.can_change
+        ? person.same?.map((ask) => (
+            <SameQuestion
+              key={ask.pay_id}
+              lead={person.lead_id}
+              ask={ask}
+              onDone={put}
+            />
+          ))
+        : null}
       {money.note ? <p className={styles.note}>{money.note}</p> : null}
       {person.can_change && owes ? (
         <>
@@ -368,7 +381,7 @@ function Overview({
               </button>
             ) : null}
           </div>
-          <div className={styles.tiles}>
+          <div className={styles.tiles} data-four={onLink ? "" : undefined}>
             {onQr ? (
               <Tile
                 icon={<QrCode size={24} />}
@@ -376,6 +389,15 @@ function Overview({
                 onClick={() => onQr(person, person.left)}
               >
                 Show QR
+              </Tile>
+            ) : null}
+            {onLink ? (
+              <Tile
+                icon={<Link2 size={24} />}
+                name="money_person_link"
+                onClick={() => onLink(money)}
+              >
+                Payment link
               </Tile>
             ) : null}
             <Tile
