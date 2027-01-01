@@ -7,12 +7,39 @@
  * tap; Send is the second tap. Only what is ready stands here.
  */
 
-import { ChevronLeft, Plus, SendHorizontal, Zap } from "lucide-react";
+import {
+  ChevronLeft,
+  FileText,
+  Link2,
+  Plus,
+  SendHorizontal,
+  Tag,
+  Type,
+  Zap,
+} from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Skeleton } from "../ui/kit";
 import { Sheet } from "../ui/sheet";
+import { readLead } from "../leads/leads-client";
+import {
+  alongOf,
+  firstOffer,
+  OfferChoice,
+  type Offer,
+} from "../leads/products/offer";
+import { useIPhoneApp } from "../in-app-client";
+import { NameSheet } from "../leads/products/name-sheet";
+import { OfferSheet } from "../leads/products/offer-sheet";
+import { over, useOfferCopy } from "../leads/products/offer-words";
+import { PaySheet } from "../leads/products/pay-sheet";
+import {
+  onOffer,
+  ProductPick,
+  useProducts,
+} from "../leads/products/product-pick";
+import type { LeadSales } from "../leads/products/products-client";
 import type { ChatDetail } from "./chats-client";
 import reply from "./composer.module.css";
 import { MessageLook, ThingIcon } from "./message-look";
@@ -29,6 +56,7 @@ import {
   ROW_LETTERS,
   whyNot,
   type Choice,
+  type ProductOffer,
   type Shelf,
   type Thing,
 } from "./things-client";
@@ -39,6 +67,8 @@ export type Along = {
   words: string;
   thing: Thing | null;
   choices: Choice[];
+  /** The product it offers. */
+  offer?: ProductOffer;
 };
 
 /** Answers everybody may give; the shelf's own things stand beside them. */
@@ -71,6 +101,35 @@ export function useShelf(open: boolean): {
   return { shelf, failed, again: () => setRound((value) => value + 1) };
 }
 
+/** What the lead wants and paid, read when the shelf opens. */
+function useLeadSales(open: boolean, leadId?: string | null) {
+  const [sales, setSales] = useState<LeadSales | null>(null);
+  useEffect(() => {
+    if (!open || !leadId) return;
+    const controller = new AbortController();
+    readLead(leadId, controller.signal).then(
+      (lead) => !controller.signal.aborted && setSales(lead?.sales ?? null),
+      () => undefined, // The rest of the shelf works without it.
+    );
+    return () => controller.abort();
+  }, [open, leadId]);
+  return [sales, setSales] as const;
+}
+
+function Back({ onBack }: { onBack: () => void }) {
+  return (
+    <button
+      data-sx-feature="chats_things_back"
+      type="button"
+      className={styles.back}
+      onClick={onBack}
+    >
+      <ChevronLeft size={20} aria-hidden="true" />
+      Back
+    </button>
+  );
+}
+
 /** The message as they will get it, to change and to send. */
 function Look({
   start,
@@ -79,6 +138,7 @@ function Look({
   most,
   onBack,
   onSend,
+  children,
 }: {
   start: Along;
   shelf: Shelf | null;
@@ -87,6 +147,8 @@ function Look({
   most?: number;
   onBack?: () => void;
   onSend: (what: Along) => void;
+  /** What stands over the message and writes it. */
+  children?: ReactNode;
 }) {
   const { thing } = start;
   const [words, setWords] = useState(start.words);
@@ -112,18 +174,9 @@ function Look({
     ? ROW_LETTERS
     : BUTTON_LETTERS;
   return (
-    <div className={styles.step}>
-      {onBack ? (
-        <button
-          data-sx-feature="chats_things_back"
-          type="button"
-          className={styles.back}
-          onClick={onBack}
-        >
-          <ChevronLeft size={20} aria-hidden="true" />
-          Back
-        </button>
-      ) : null}
+    <div className={styles.step} data-offer={start.offer ? "" : undefined}>
+      {children}
+      {onBack ? <Back onBack={onBack} /> : null}
       <MessageLook
         words={words}
         thing={thing}
@@ -211,7 +264,7 @@ function Look({
         onClick={() => {
           if (gone.current) return;
           gone.current = true;
-          onSend({ words: words.trim(), thing, choices });
+          onSend({ words: words.trim(), thing, choices, offer: start.offer });
         }}
       >
         <SendHorizontal size={18} aria-hidden="true" />
@@ -259,8 +312,10 @@ export function ThingsSheet({
   start,
   onClose,
   detail,
+  leadId,
   leadName,
   onWords,
+  onFile,
   onSend,
 }: {
   open: boolean;
@@ -268,15 +323,29 @@ export function ThingsSheet({
   start?: Along | null;
   onClose: () => void;
   detail: ChatDetail;
+  /** Whose chat it is: what they want and paid stands on the lead. */
+  leadId?: string | null;
   leadName?: string | null;
   /** A ready message goes into the reply box. */
   onWords: (words: string) => void;
+  /** A file made here goes into this chat; missing where it takes none. */
+  onFile?: (file: File, words?: string, offerId?: string) => void;
   onSend: (what: Along) => void;
 }) {
+  const { copy } = useOfferCopy();
   const whatsapp = detail.channel === "whatsapp";
   const { shelf, failed, again } = useShelf(open);
   const [picked, setPicked] = useState<Along | null>(null);
-  const look = start ?? picked;
+  // The company's products and its own Razorpay, where it has them.
+  const [sales, setSales] = useLeadSales(open && !start, leadId);
+  const [selling, setSelling] = useState(false);
+  const [offer, setOffer] = useState<Offer | null>(null);
+  const [paying, setPaying] = useState(false);
+  const [making, setMaking] = useState<"offer" | "name" | null>(null);
+  const goods = useProducts(open && selling);
+  // The iPhone app shows no payments.
+  const pays = !useIPhoneApp() && sales?.pay;
+  const look = start ?? picked ?? (offer ? alongOf(offer, whatsapp) : null);
   // Messenger and Instagram take words from here: a link, a place, an answer.
   const fits = (thing: Thing) => whatsapp || !thing.file;
   // A pin is WhatsApp's own: elsewhere the place goes as its address and link.
@@ -288,30 +357,176 @@ export function ThingsSheet({
     setPicked({ words: thing.words, thing, choices: [] });
   const things = ready(shelf).filter(fits).map(here);
   const quick = detail.quick?.length ? detail.quick : BUILT_IN;
+  if (paying && sales && leadId)
+    return (
+      <PaySheet
+        lead={leadId}
+        sales={sales}
+        open={open}
+        onClose={onClose}
+        onSales={setSales}
+        onWords={onWords}
+      />
+    );
+  if (making && sales && leadId) {
+    const its = {
+      lead: leadId,
+      buyer: leadName ?? "",
+      sales,
+      open,
+      onClose,
+      onSales: setSales,
+    };
+    return making === "name" ? (
+      <NameSheet {...its} onFile={onFile} />
+    ) : (
+      <OfferSheet
+        {...its}
+        onFile={onFile}
+        onWords={
+          onFile
+            ? undefined
+            : (words) => onSend({ words, thing: null, choices: [] })
+        }
+      />
+    );
+  }
+  // One that stands can still go, also where nothing new is offered.
+  const offers = sales?.can_offer || sales?.offers?.some((one) => !over(one));
   return (
     <Sheet
       wide="center"
       open={open}
       onClose={onClose}
-      title={look ? (look.thing?.name ?? "Ask with buttons") : "Things to send"}
+      title={
+        offer
+          ? offer.product.name
+          : look
+            ? (look.thing?.name ?? "Ask with buttons")
+            : selling
+              ? "Products"
+              : "Things to send"
+      }
     >
       {look ? (
         <Look
-          key={look.thing?.id ?? "ask"}
+          // Another number or version writes the message anew.
+          key={
+            offer
+              ? `${offer.product.product_id}:${offer.pieces}:${offer.version}`
+              : (look.thing?.id ?? "ask")
+          }
           start={look}
           shelf={shelf}
           buttons={whatsapp}
           most={
             whatsapp ? undefined : detail.channel === "instagram" ? 1000 : 2000
           }
-          onBack={start ? undefined : () => setPicked(null)}
+          onBack={start || offer ? undefined : () => setPicked(null)}
           onSend={(what) => {
             onClose();
             onSend(what);
           }}
-        />
+        >
+          {offer ? (
+            <>
+              <Back onBack={() => setOffer(null)} />
+              <OfferChoice offer={offer} onChange={setOffer} />
+            </>
+          ) : null}
+        </Look>
+      ) : selling ? (
+        <div className={styles.step}>
+          <Back onBack={() => setSelling(false)} />
+          <ProductPick
+            products={goods.page ? onOffer(goods.page) : null}
+            failed={goods.failed}
+            onAgain={goods.again}
+            onPick={(product) => setOffer(firstOffer(product))}
+          />
+        </div>
       ) : (
         <div className={styles.body}>
+          {sales?.products || pays || offers ? (
+            <ul className={styles.rows} aria-label="To sell">
+              {sales?.products ? (
+                <li>
+                  <button
+                    data-sx-feature="chats_products"
+                    type="button"
+                    aria-haspopup="dialog"
+                    onClick={() => setSelling(true)}
+                  >
+                    <span className={styles.tile}>
+                      <Tag size={20} strokeWidth={1.9} aria-hidden="true" />
+                    </span>
+                    <span>
+                      <strong>Products</strong>
+                      <small>With the price for as many as they want</small>
+                    </span>
+                  </button>
+                </li>
+              ) : null}
+              {offers ? (
+                <li>
+                  <button
+                    data-sx-feature="chats_offer"
+                    type="button"
+                    aria-haspopup="dialog"
+                    onClick={() => setMaking("offer")}
+                  >
+                    <span className={styles.tile}>
+                      <FileText
+                        size={20}
+                        strokeWidth={1.9}
+                        aria-hidden="true"
+                      />
+                    </span>
+                    <span>
+                      <strong>{copy.offer}</strong>
+                      <small>{copy.offerAbout}</small>
+                    </span>
+                  </button>
+                </li>
+              ) : null}
+              {sales?.can_name && onFile ? (
+                <li>
+                  <button
+                    data-sx-feature="chats_name"
+                    type="button"
+                    aria-haspopup="dialog"
+                    onClick={() => setMaking("name")}
+                  >
+                    <span className={styles.tile}>
+                      <Type size={20} strokeWidth={1.9} aria-hidden="true" />
+                    </span>
+                    <span>
+                      <strong>{copy.nameOnIt}</strong>
+                      <small>{copy.nameAbout}</small>
+                    </span>
+                  </button>
+                </li>
+              ) : null}
+              {pays ? (
+                <li>
+                  <button
+                    data-sx-feature="chats_pay"
+                    type="button"
+                    aria-haspopup="dialog"
+                    onClick={() => setPaying(true)}
+                  >
+                    <span className={styles.tile}>
+                      <Link2 size={20} strokeWidth={1.9} aria-hidden="true" />
+                    </span>
+                    <span>
+                      <strong>Payment link</strong>
+                      <small>They pay you online</small>
+                    </span>
+                  </button>
+                </li>
+              ) : null}
+            </ul>
+          ) : null}
           {!shelf && !failed ? (
             <div className={styles.ghosts} role="status" aria-label="Loading">
               {[0, 1, 2].map((at) => (

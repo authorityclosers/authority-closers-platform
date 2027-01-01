@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { EmailError } from "./email-client";
 import { EmailSettingsPanel } from "./email-settings";
 import { LeadEmail } from "./lead-email";
 
@@ -9,13 +10,18 @@ const api = vi.hoisted(() => ({
   call: vi.fn(),
   leads: vi.fn(),
   notify: vi.fn(),
+  role: "owner",
 }));
 vi.mock("../notice-center", () => ({ notify: api.notify }));
 vi.mock("./email-client", async (original) => ({
   ...(await original<object>()),
   emailCall: api.call,
 }));
-vi.mock("../leads/leads-client", () => ({ readLeads: api.leads }));
+vi.mock("../leads/leads-client", () => ({
+  readLeads: api.leads,
+  LeadsError: class extends Error {},
+}));
+vi.mock("../leads/say/use-role-here", () => ({ useRoleHere: () => api.role }));
 vi.mock("next/link", () => ({
   default: ({
     href,
@@ -369,3 +375,66 @@ it("shows lead load failures through the corner notification pattern", async () 
   expect(host.querySelector('[role="alert"]')).toBeNull();
   expect(host.textContent).not.toContain("Email could not be loaded.");
 });
+
+it.each(["owner", "member"])(
+  "lets only the owner send a held email as it is (%s)",
+  async (role) => {
+    api.role = role;
+    api.call.mockImplementation(async (path: string) => {
+      if (path === "/settings")
+        return {
+          ...settings,
+          providers: [{ provider: "google", ready: true }],
+          mailboxes: [
+            {
+              id: "mailbox",
+              provider: "google",
+              status: "connected",
+              address: "sender@example.test",
+            },
+          ],
+        };
+      if (path === "/templates") return [];
+      if (path.endsWith("/send"))
+        throw new EmailError("You wrote “₹175”. Approved: ₹199.", 409, true);
+      if (path.endsWith("asItIs=true")) return { status: "queued" };
+      return { email: "buyer@example.test", more: false, messages: [] };
+    });
+    await render(<LeadEmail leadId="fictional-lead" />);
+    const details = host.querySelector("details")!;
+    await act(async () => {
+      details.open = true;
+      details.dispatchEvent(new Event("toggle"));
+    });
+    const form = host.querySelector("form")!;
+    await change(form.querySelector("input")!, "Your lamp");
+    await change(form.querySelector("textarea")!, "One lamp is ₹175.");
+    expect(host.textContent).not.toContain("Send as it is");
+    await act(async () =>
+      form.dispatchEvent(
+        new Event("submit", { bubbles: true, cancelable: true }),
+      ),
+    );
+    if (role !== "owner") {
+      expect(host.textContent).not.toContain("Send as it is");
+      return;
+    }
+    // Other words are read anew.
+    await change(form.querySelector("textarea")!, "One lamp is ₹170.");
+    expect(host.textContent).not.toContain("Send as it is");
+    await change(form.querySelector("textarea")!, "One lamp is ₹175.");
+    await click("Send as it is");
+    const sends = api.call.mock.calls.filter(([path]) =>
+      String(path).includes("/send"),
+    );
+    expect(sends.map(([path]) => path)).toEqual([
+      "/leads/fictional-lead/send",
+      "/leads/fictional-lead/send?asItIs=true",
+    ]);
+    expect(sends[1][2]).toMatchObject({
+      subject: "Your lamp",
+      body: "<p>One lamp is ₹175.</p>",
+    });
+    expect(host.textContent).not.toContain("Send as it is");
+  },
+);

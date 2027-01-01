@@ -39,6 +39,7 @@ import {
   type Selection,
 } from "./manage-bar";
 import { KIND_WORDS } from "./stage-tabs";
+import { salesOnly } from "./lists/lists";
 import { several, usePipelines } from "./use-pipelines";
 import { SendToMany } from "./wa-templates/send-to-many";
 import styles from "./leads.module.css";
@@ -102,13 +103,13 @@ export function BulkSheet({
   const [team, setTeam] = useState<RepView[] | null>(null);
   const [stages, setStages] = useState<StageView[] | null>(null);
   const [busy, setBusy] = useState(false);
-  const pipes = usePipelines(open);
+  const pipes = salesOnly(usePipelines(open));
   const n = selection ? selectionCount(selection) : leadIds.length;
   // "All N matching" goes by the list's filter: a WhatsApp send needs each lead.
   const byFilter = selection?.kind === "filter";
   const leads = `${n} lead${n === 1 ? "" : "s"}`;
   // Across several pipelines a stage belongs to one of them: pick it first.
-  const stagesFrom = several(pipes) ? pipeline : "main";
+  const stagesFrom = pipeline ?? (several(pipes) ? null : "main");
 
   useEffect(() => {
     if (step !== "assign" || team !== null) return;
@@ -222,7 +223,9 @@ export function BulkSheet({
               note="Without a call, as after a meeting"
               onPick={() => setStep("stage")}
             />
-            {several(pipes) ? (
+            {several(pipes) &&
+            (!pipeline ||
+              pipes.pipelines.some((item) => item.key === pipeline)) ? (
               <Row
                 icon={<Workflow size={20} />}
                 label="Move to a pipeline"

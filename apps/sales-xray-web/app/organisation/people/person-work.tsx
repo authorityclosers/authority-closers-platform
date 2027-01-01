@@ -7,6 +7,8 @@ import {
   rowFromWork,
   rowFromReport,
 } from "../../dashboard/team-activity";
+import { useIPhoneApp } from "../../in-app-client";
+import { linesHere } from "../../leads/event-text";
 import { readPersonWork, type ActivityPage } from "../../leads/leads-client";
 import { notify } from "../../notice-center";
 import { Skeleton } from "../../ui/kit";
@@ -77,6 +79,7 @@ export function PersonWork({
       instead of this strip (sx-redesign board, pick 04 A). */
   onToday?: (today: Readonly<Record<string, number>>) => void;
 }) {
+  const iPhone = useIPhoneApp();
   const [page, setPage] = useState<ActivityPage | null>(null);
   const [shown, setShown] = useState(10);
   const [busy, setBusy] = useState(false);
@@ -181,7 +184,7 @@ export function PersonWork({
         )}
       </section>
     );
-  const work = page.items
+  const work = linesHere(page.items, iPhone)
     .map(rowFromWork)
     .map((row) => (opens ? row : { ...row, report: null }));
   const linked = new Set(work.map((row) => row.report).filter(Boolean));

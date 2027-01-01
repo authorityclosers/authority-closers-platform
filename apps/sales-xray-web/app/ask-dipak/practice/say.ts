@@ -30,6 +30,10 @@ export function dayWords(iso: string, now = Date.now()): string {
   return `${weekday(iso)} ${dateWords(iso)}`;
 }
 
+/** A moment of the server's clock as a day in India: "today", "Mon 28 Dec". */
+export const dayOfTime = (at: string, now = Date.now()) =>
+  dayWords(today(Date.parse(at)), now);
+
 /** The next days a lesson can be given for; nobody learns on a Sunday. */
 export function daysToGive(count: number, now = Date.now()): string[] {
   const out: string[] = [];

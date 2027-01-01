@@ -329,7 +329,8 @@ it("opens the company tapped when only the answer to the switch was lost", async
   });
   vi.mocked(dismissNotice).mockClear();
   await moveTo(TWO.name, ONE.name);
-  await vi.waitFor(() => expect(shown()).toBe(TWO.tenant_id), 3_000);
+  // It is asked four times in some four seconds first (select-workspace.ts).
+  await vi.waitFor(() => expect(shown()).toBe(TWO.tenant_id), 9_000);
   // The corner no longer says that it failed.
   expect(vi.mocked(notify).mock.calls.at(-1)?.[0].id).toBe("workspace-switch");
   expect(dismissNotice).toHaveBeenCalledWith("workspace-switch");

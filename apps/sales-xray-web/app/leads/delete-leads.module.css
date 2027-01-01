@@ -358,12 +358,15 @@
 
 .leadFoot {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   justify-content: center;
   margin-top: 12px;
   padding-top: 14px;
   border-top: 1px solid var(--sx-line);
 }
 
+.testLead,
 .deleteLead {
   display: inline-flex;
   align-items: center;
@@ -381,16 +384,27 @@
   cursor: pointer;
 }
 
+.testLead {
+  border-color: var(--sx-line);
+  color: var(--sx-ink);
+}
+
+.testLead:hover {
+  background: var(--sx-fill);
+}
+
 .deleteLead:hover {
   background: var(--sx-bad-soft);
 }
 
+.testLead:focus-visible,
 .deleteLead:focus-visible {
   outline: none;
   box-shadow: var(--sx-focus-ring);
 }
 
 @media (max-width: 899px) {
+  .testLead,
   .deleteLead {
     width: 100%;
     min-height: 44px;

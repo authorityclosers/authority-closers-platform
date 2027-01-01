@@ -158,6 +158,15 @@ _AI: Final[Mapping[str, tuple[str, str]]] = {
     "start": ("AI is answering a lead", "Tap to see the chat."),
     "set": ("AI set a time with a lead", "Tap to see when."),
 }
+# Somebody paid, or a sale (``paid_push``): it goes as a nudge, which older Android apps know.
+_PAID: Final[Mapping[str, tuple[str, str]]] = {
+    "paid": ("You have a payment", "Tap to see who paid."),
+    "won": ("You have a new sale", "Tap to see it."),
+}
+_PAID_MANY: Final[Mapping[str, tuple[str, str]]] = {
+    "paid": ("You have new payments", "Tap to see them."),
+    "won": ("You have new sales", "Tap to see them."),
+}
 _REASONS: Final[Mapping[str, tuple[str, str]]] = {
     "handoff": ("A lead is waiting for you", "Tap to read and reply."),
     "sla": ("A lead is still waiting", "Nobody has answered yet. Tap to open the lead."),
@@ -175,11 +184,16 @@ def words(data: Mapping[str, str]) -> tuple[str, str]:
         return "A call to review", "Tap to open your reviews."
     if data.get("type") == "company_call_report":
         return "Your call is analysed", "Open the report and coaching in Sales XRay."
+    if data.get("what") in _PAID:
+        many = _number(data.get("lines")) > 1
+        return _PAID_MANY[data["what"]] if many else _PAID[data["what"]]
     if data.get("reason") in _REASONS:
         return _REASONS[data["reason"]]
     if kind == "chat" and data.get("ai") in _AI:
         return _AI[data["ai"]]
     if kind == "many":
+        if data.get("no_calls") == "1":
+            return "Your leads need a look", "Tap to see who."
         count = _number(data.get("count"))
         return (f"{count} leads to call now" if count > 1 else "Leads to call now"), (
             "Tap to see who."
@@ -232,6 +246,9 @@ def _same(data: Mapping[str, str]) -> str:
     """The same alert sent again takes the older one's place on the lock screen."""
     parts = [data.get(name) or "" for name in ("type", "kind", "reason", "tenant", "lead", "open")]
     parts += [data.get(name) or "" for name in ("sx_open", "assignment", "channel")]
+    if data.get("line"):
+        # Two payments of one lead are two alerts.
+        parts.append(data["line"])
     return hashlib.sha256("|".join(parts).encode()).hexdigest()[:40]
 
 

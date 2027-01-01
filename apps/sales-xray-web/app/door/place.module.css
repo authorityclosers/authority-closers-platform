@@ -1,0 +1,1004 @@
+/* One page for every step on the way in (26 Dec 2026): the bar, the picture,
+   the words and the one main button, on a phone and on a computer. Its own few
+   colours stand here because these pages keep the phone's one green on a
+   computer too (ui/one gives it to phones only). */
+.page {
+  --door-accent: var(--lx-home-primary);
+  --door-accent-ink: var(--lx-on-teal);
+  --door-main: linear-gradient(
+    180deg,
+    color-mix(in oklab, white 6%, var(--door-accent)),
+    var(--door-accent) 60%,
+    color-mix(in oklab, black 4%, var(--door-accent))
+  );
+  --door-main-depth:
+    inset 0 1px 0 color-mix(in oklab, white 30%, transparent),
+    0 14px 26px -14px color-mix(in oklab, var(--door-accent) 80%, transparent);
+  --door-plate: linear-gradient(
+    180deg,
+    var(--lx-surface),
+    color-mix(in oklab, var(--lx-surface) 94%, var(--lx-ink))
+  );
+  --door-edge:
+    inset 0 1px 0 color-mix(in oklab, white 85%, transparent),
+    0 0 0 0.5px color-mix(in oklab, var(--lx-ink) 14%, transparent),
+    0 10px 20px -12px color-mix(in oklab, var(--lx-ink) 36%, transparent),
+    0 2px 4px -1px color-mix(in oklab, var(--lx-ink) 9%, transparent);
+  --door-field: var(--lx-surface);
+  --door-hover: color-mix(in oklab, var(--lx-ink) 7%, transparent);
+  --door-ring: 0 0 0 2px var(--door-accent);
+  --door-fault: 0 0 0 2px var(--lx-danger);
+  --door-refused: color-mix(in oklab, var(--lx-danger) 9%, var(--lx-surface));
+  --door-sign: color-mix(in oklab, var(--door-accent) 14%, transparent);
+  --door-sign-ink: var(--door-accent);
+  --door-air-1: color-mix(in oklab, var(--door-accent) 34%, transparent);
+  --door-air-2: color-mix(in oklab, var(--sx-tone-calls) 30%, transparent);
+  --door-air-3: color-mix(in oklab, var(--sx-tone-problem) 24%, transparent);
+
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 100dvh;
+  box-sizing: border-box;
+  flex-direction: column;
+  overflow-x: clip;
+  padding: env(safe-area-inset-top, 0px) 0
+    calc(18px + env(safe-area-inset-bottom, 0px));
+  background: var(--lx-paper);
+  color: var(--lx-ink);
+  font-family: var(--lx-font-ui);
+  font-size: var(--sx-text-md);
+  line-height: var(--sx-leading-24);
+}
+
+:global(:root[data-theme="dark"]) .page {
+  --door-accent: var(--lx-home-emerald);
+  --door-plate:
+    radial-gradient(
+      130% 110% at 22% -20%,
+      color-mix(in oklab, white 17%, transparent),
+      transparent 60%
+    ),
+    linear-gradient(
+      168deg,
+      color-mix(in oklab, var(--lx-surface) 86%, white),
+      color-mix(in oklab, var(--lx-surface) 70%, black) 72%
+    );
+  --door-edge:
+    inset 0 1px 0 color-mix(in oklab, white 16%, transparent),
+    0 0 0 0.5px color-mix(in oklab, white 14%, transparent),
+    0 12px 22px -12px black;
+  --door-sign: color-mix(in oklab, var(--door-accent) 24%, transparent);
+}
+
+.page *,
+.page *::before,
+.page *::after {
+  box-sizing: border-box;
+}
+
+.page :is(button, input) {
+  margin: 0;
+  color: inherit;
+  font: inherit;
+}
+
+.page :is(button, a) {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.page button {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.page button:disabled {
+  cursor: default;
+}
+
+.page :is(button, a):focus-visible {
+  outline: 2px solid var(--door-accent);
+  outline-offset: 3px;
+}
+
+/* ---------- Bar ---------- */
+.bar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  height: 56px;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 12px 0 16px;
+}
+
+.side {
+  display: flex;
+  align-items: center;
+}
+
+.brand {
+  --brand-mark-size: 34px;
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 10px;
+  border-radius: 10px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.count {
+  position: absolute;
+  left: 50%;
+  color: var(--lx-ink-3);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: var(--sx-leading-20);
+  transform: translateX(-50%);
+}
+
+.page .tip {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border-radius: 22px;
+  color: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  text-decoration: none;
+}
+
+.page .icon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 50%;
+  place-items: center;
+}
+
+.side > .icon:first-child {
+  margin-left: -10px;
+}
+
+.page .face {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  margin-right: -4px;
+  border-radius: 50%;
+  place-items: center;
+}
+
+@media (hover: hover) {
+  .page :is(.tip, .icon, .face, .quiet):not(:disabled):hover {
+    background: var(--door-hover);
+  }
+}
+
+/* ---------- Picture ---------- */
+.table {
+  position: relative;
+  display: grid;
+  min-height: 124px;
+  max-height: min(96vw, 50dvh);
+  flex: 1 1 124px;
+  margin-top: auto;
+  place-items: center;
+  pointer-events: none;
+}
+
+.haze {
+  position: absolute;
+  inset: -60px -40px -10px;
+  background:
+    radial-gradient(38% 52% at 12% 42%, var(--door-air-1), transparent),
+    radial-gradient(40% 48% at 76% 20%, var(--door-air-2), transparent),
+    radial-gradient(28% 44% at 100% 56%, var(--door-air-3), transparent);
+  filter: blur(26px);
+  opacity: 0.6;
+}
+
+.table > .model {
+  position: absolute;
+  inset: 0 -12px;
+  width: calc(100% + 24px);
+  height: 100%;
+  aspect-ratio: auto;
+  animation: door-come 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.table > .off {
+  filter: grayscale(1) brightness(0.96);
+}
+
+/* ---------- Words ---------- */
+.words {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 560px;
+  flex: none;
+  margin: 0 auto auto;
+  padding: 6px 16px 0;
+  animation: door-rise 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.title {
+  margin: 0;
+  color: var(--lx-ink);
+  font-size: var(--sx-text-2xl);
+  font-weight: 760;
+  letter-spacing: -0.028em;
+  line-height: var(--sx-leading-28);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.title:focus {
+  outline: none;
+}
+
+@media (max-width: 899.98px) {
+  .title[data-long] {
+    font-size: var(--sx-text-xl);
+    line-height: var(--sx-leading-24);
+  }
+}
+
+/* The one line that speaks. A fault stands here, so nothing moves. */
+.line {
+  min-height: 26px;
+  margin-top: 6px;
+  color: var(--lx-ink-3);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.line > p {
+  margin: 0;
+}
+
+.line > .fault {
+  display: flex;
+  min-height: 26px;
+  align-items: center;
+  gap: 8px;
+  color: var(--lx-danger);
+  font-weight: 700;
+  outline: none;
+}
+
+.fault > svg {
+  flex: none;
+}
+
+.controls {
+  margin-top: 18px;
+}
+
+.controls:empty {
+  display: none;
+}
+
+.page .main {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-height: 60px;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 10px 20px;
+  border-radius: 30px;
+  background: var(--door-main);
+  box-shadow: var(--door-main-depth);
+  color: var(--door-accent-ink);
+  font-size: max(17px, var(--sx-text-md));
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  line-height: var(--sx-leading-20);
+  text-align: center;
+  text-decoration: none;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.page
+  :is(.main, .plate, .place, .way):not(
+    :disabled,
+    [aria-disabled="true"]
+  ):active {
+  transform: scale(0.975);
+}
+
+.split {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.page .plate {
+  display: inline-flex;
+  min-width: 0;
+  min-height: 52px;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: 26px;
+  background: var(--door-plate);
+  box-shadow: var(--door-edge);
+  color: var(--lx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: var(--sx-leading-20);
+  text-align: center;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.page .plate[data-size="icon"] {
+  flex: 0 0 56px;
+  padding: 0;
+}
+
+.page .plate[data-size="tall"] {
+  min-height: 60px;
+  border-radius: 30px;
+  font-size: max(17px, var(--sx-text-md));
+  font-weight: 750;
+}
+
+.room {
+  height: 60px;
+}
+
+.page .quiet {
+  display: flex;
+  width: fit-content;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 10px auto 0;
+  padding: 4px 16px;
+  border-radius: 22px;
+  color: var(--lx-ink-3);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  text-align: center;
+  text-decoration: none;
+}
+
+.turn {
+  flex: none;
+  animation: door-turn 900ms linear infinite;
+}
+
+/* ---------- Fields ---------- */
+.field {
+  display: flex;
+  width: 100%;
+  min-height: 62px;
+  align-items: stretch;
+  gap: 4px;
+  padding: 0 8px 0 18px;
+  border-radius: 18px;
+  background: var(--door-field);
+  box-shadow: var(--door-edge);
+}
+
+.field > label {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.field > label > span {
+  color: var(--lx-ink-3);
+  font-size: max(13px, var(--sx-text-xs));
+  font-weight: 650;
+  line-height: var(--sx-leading-16);
+}
+
+.page .field input {
+  width: 100%;
+  min-width: 0;
+  min-height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  font-size: max(17px, var(--sx-text-md));
+  font-weight: 650;
+  line-height: var(--sx-leading-24);
+  outline: none;
+}
+
+.page .field[data-bare] input {
+  min-height: 62px;
+  flex: 1;
+}
+
+.page .field input::placeholder {
+  color: var(--lx-muted);
+  font-weight: 550;
+  opacity: 1;
+}
+
+.field:focus-within {
+  box-shadow: var(--door-ring), var(--door-edge);
+}
+
+.field[data-wrong] {
+  box-shadow: var(--door-fault);
+}
+
+.field > .icon {
+  align-self: center;
+}
+
+.field + .field {
+  margin-top: 10px;
+}
+
+.field + .main {
+  margin-top: 14px;
+}
+
+.field[data-find] {
+  min-height: 52px;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  border-radius: 26px;
+}
+
+.field[data-find] > svg {
+  flex: none;
+  color: var(--lx-muted);
+}
+
+.page .field[data-find] input {
+  min-height: 52px;
+}
+
+/* ---------- Who, and where ---------- */
+.person {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.person > div {
+  display: grid;
+  min-width: 0;
+}
+
+.person strong {
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.person small {
+  color: var(--lx-ink-3);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.person + .main {
+  margin-top: 18px;
+}
+
+.places {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.page .place {
+  display: grid;
+  width: 100%;
+  min-height: 60px;
+  grid-template-columns: 40px minmax(0, 1fr) 20px;
+  align-items: center;
+  gap: 14px;
+  padding: 9px 16px 9px 12px;
+  border-radius: 20px;
+  background: var(--door-plate);
+  box-shadow: var(--door-edge);
+  color: var(--lx-ink);
+  text-align: left;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.page .place[data-bare] {
+  min-height: 64px;
+  grid-template-columns: minmax(0, 1fr) 20px;
+  padding-left: 20px;
+}
+
+.sign {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--door-sign);
+  color: var(--door-sign-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 800;
+  line-height: 1;
+  place-items: center;
+}
+
+.placeWords {
+  display: grid;
+  min-width: 0;
+}
+
+.placeWords > strong {
+  font-weight: 730;
+  letter-spacing: -0.012em;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.placeWords > small {
+  min-height: 20px;
+  color: var(--lx-ink-3);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.place > svg {
+  color: var(--lx-muted);
+}
+
+.page .place[data-first] {
+  min-height: 80px;
+  background: var(--door-main);
+  box-shadow: var(--door-main-depth);
+  color: var(--door-accent-ink);
+}
+
+.place[data-first] .placeWords > strong {
+  font-size: max(19px, var(--sx-text-md));
+  font-weight: 760;
+}
+
+.place[data-first] :is(small, svg) {
+  color: inherit;
+}
+
+.place[data-first] .sign {
+  background: color-mix(in oklab, white 22%, transparent);
+  color: inherit;
+}
+
+.page .place[data-refused] {
+  background: var(--door-refused);
+  box-shadow: none;
+  color: var(--lx-ink);
+  cursor: default;
+}
+
+.place[data-refused] .sign {
+  background: var(--door-sign);
+  color: var(--door-sign-ink);
+}
+
+.place[data-refused] .placeWords > small,
+.place[data-again]:not([data-first]) .placeWords > small {
+  color: var(--lx-danger);
+  font-weight: 700;
+}
+
+.places[data-tight] {
+  gap: 8px;
+}
+
+.page .places[data-tight] .place {
+  min-height: 54px;
+  padding-block: 6px;
+  border-radius: 18px;
+}
+
+.page .places[data-tight] .place[data-first] {
+  min-height: 74px;
+}
+
+.places[data-tight] .place:not([data-first]) .sign {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+}
+
+.none {
+  margin: 14px 4px;
+  color: var(--lx-ink-3);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.places + .split {
+  margin-top: 12px;
+}
+
+/* ---------- A big answer with its picture, and two smaller ones ---------- */
+.page .way {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-height: 96px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 18px 10px 116px;
+  border-radius: 26px;
+  background: var(--door-main);
+  box-shadow: var(--door-main-depth);
+  color: var(--door-accent-ink);
+  font-size: max(19px, var(--sx-text-md));
+  font-weight: 760;
+  letter-spacing: -0.015em;
+  line-height: var(--sx-leading-20);
+  text-align: left;
+  text-decoration: none;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.way > svg {
+  flex: none;
+}
+
+.wayPicture {
+  position: absolute;
+  top: 50%;
+  left: 4px;
+  width: 108px;
+  height: 96px;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: contain;
+  transform: translateY(-52%);
+}
+
+.wayPicture[data-of="lead"] {
+  background-image: url("/welcome/model/go-lead-light.webp");
+}
+
+.wayPicture[data-of="seller"] {
+  background-image: url("/welcome/model/go-seller-light.webp");
+}
+
+.wayPicture[data-of="call"] {
+  background-image: url("/welcome/model/go-call-light.webp");
+}
+
+:global(:root[data-theme="dark"]) .wayPicture[data-of="lead"] {
+  background-image: url("/welcome/model/go-lead-dark.webp");
+}
+
+:global(:root[data-theme="dark"]) .wayPicture[data-of="seller"] {
+  background-image: url("/welcome/model/go-seller-dark.webp");
+}
+
+:global(:root[data-theme="dark"]) .wayPicture[data-of="call"] {
+  background-image: url("/welcome/model/go-call-dark.webp");
+}
+
+/* ---------- The page before its answer is here ---------- */
+.words[data-waiting] {
+  min-height: 216px;
+  animation: none;
+}
+
+.words[data-waiting] > .title {
+  animation: door-come 200ms 400ms both;
+}
+
+/* ---------- Sheet ---------- */
+.sheet.sheet > div:last-child {
+  max-width: 480px;
+  margin-inline: auto;
+}
+
+.sheet.sheet h2 {
+  font-size: max(19px, var(--sx-text-md));
+  font-weight: 760;
+  letter-spacing: -0.02em;
+  line-height: var(--sx-leading-24);
+}
+
+.page .sheet.sheet header > button {
+  width: 44px;
+  height: 44px;
+  background: none;
+}
+
+.sheetBody {
+  display: grid;
+  gap: 10px;
+  padding-bottom: 4px;
+}
+
+.page .sheetBody > .plate {
+  width: 100%;
+  min-height: 56px;
+  border-radius: 28px;
+}
+
+.sheetBody > .quiet {
+  margin-top: 0;
+}
+
+.sheetBody > p {
+  margin: 0 4px 6px;
+  color: var(--lx-ink-3);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.sheetBody > p[data-fault] {
+  color: var(--lx-danger);
+  font-weight: 700;
+}
+
+@media (max-width: 379.98px) {
+  .page .plate {
+    padding-inline: 8px;
+  }
+}
+
+/* A tablet, upright: the phone's order with room to breathe. */
+@media (min-width: 600px) and (max-width: 899.98px) {
+  .page {
+    justify-content: center;
+  }
+
+  .table {
+    max-height: 46dvh;
+  }
+
+  .words {
+    padding-bottom: 6vh;
+  }
+}
+
+/* A short phone, or large letters: the picture gives way first. */
+@media (max-height: 700px) and (max-width: 899.98px) {
+  .page {
+    padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .table {
+    min-height: 84px;
+    max-height: 24dvh;
+    flex-basis: 84px;
+  }
+
+  .controls {
+    margin-top: 12px;
+  }
+
+  .page .quiet {
+    margin-top: 4px;
+  }
+}
+
+/* The keyboard is open: the field and the main button need the room. */
+@media (max-height: 520px) and (max-width: 899.98px) {
+  .table {
+    min-height: 0;
+    max-height: 60px;
+    flex-basis: 0;
+  }
+}
+
+/* ---------- Computers: the picture left, the words right ---------- */
+@media (min-width: 900px) {
+  .page {
+    display: grid;
+    max-width: 1240px;
+    grid-template-columns: minmax(0, 1fr) minmax(400px, 440px);
+    align-items: center;
+    gap: 56px;
+    margin-inline: auto;
+    padding: 88px 40px 40px;
+    overflow: visible;
+  }
+
+  .page[data-wide] {
+    grid-template-columns: minmax(0, 1fr) 560px;
+  }
+
+  .bar {
+    position: absolute;
+    top: 20px;
+    right: 28px;
+    left: 28px;
+    padding: 0;
+  }
+
+  .count {
+    right: 84px;
+    left: auto;
+    transform: none;
+  }
+
+  .side > .icon:first-child {
+    margin-left: 0;
+  }
+
+  .table {
+    height: min(620px, calc(100dvh - 180px));
+    max-height: none;
+    margin: 0;
+  }
+
+  .haze {
+    background:
+      radial-gradient(34% 38% at 36% 50%, var(--door-air-1), transparent),
+      radial-gradient(32% 34% at 62% 36%, var(--door-air-2), transparent),
+      radial-gradient(24% 30% at 72% 62%, var(--door-air-3), transparent);
+    filter: blur(40px);
+    inset: -12% -14%;
+    opacity: 0.8;
+  }
+
+  .words {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .title {
+    font-size: var(--sx-text-3xl);
+  }
+
+  .page[data-wide] .places {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .page[data-wide] .places > li:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .sheet.sheet[data-wide="center"] > div:last-child {
+    right: max(40px, calc(50vw - 580px));
+    left: auto;
+    width: 440px;
+    margin: 0;
+    translate: 0 -50%;
+  }
+}
+
+@keyframes door-come {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes door-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+@keyframes door-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .table > .model,
+  .words,
+  .words[data-waiting] > .title,
+  .turn {
+    animation: none;
+  }
+
+  .page :is(.main, .plate, .place, .way) {
+    transition: none;
+  }
+}
+
+/* Under the app's own bars. */
+.page[data-inside] {
+  min-height: 0;
+  padding: 0;
+  background: none;
+}
+
+/* Its glow would end at the edges of the content. */
+.page[data-inside] .haze {
+  display: none;
+}
+
+.page[data-inside] .table {
+  min-height: 200px;
+  max-height: 340px;
+  flex-basis: 260px;
+}
+
+@media (min-width: 900px) {
+  .page[data-inside] {
+    width: 100%;
+    padding: 24px;
+  }
+
+  .page[data-inside] .table {
+    height: min(520px, calc(100dvh - 200px));
+    max-height: none;
+  }
+}
+
+/* A WebView without dvh (before Chrome 108). */
+@supports not (height: 1dvh) {
+  .page {
+    min-height: 100vh;
+  }
+
+  .table {
+    max-height: min(96vw, 50vh);
+  }
+
+  @media (min-width: 900px) {
+    .table {
+      height: min(620px, calc(100vh - 180px));
+      max-height: none;
+    }
+
+    .page[data-inside] .table {
+      height: min(520px, calc(100vh - 200px));
+    }
+  }
+}
+
+/* A WebView without color-mix() (before Chrome 111): the nearest plain colours. */
+@supports not (color: color-mix(in oklab, red, blue)) {
+  .page,
+  :global(:root[data-theme="dark"]) .page {
+    --door-main: var(--door-accent);
+    --door-main-depth: none;
+    --door-plate: var(--lx-surface);
+    --door-edge: 0 0 0 1px var(--lx-line);
+    --door-hover: var(--lx-surface);
+    --door-refused: var(--lx-surface);
+    --door-sign: var(--lx-paper);
+    --door-air-1: transparent;
+    --door-air-2: transparent;
+    --door-air-3: transparent;
+  }
+
+  .place[data-first] .sign {
+    background: transparent;
+  }
+}

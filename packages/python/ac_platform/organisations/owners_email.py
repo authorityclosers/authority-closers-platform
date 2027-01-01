@@ -26,7 +26,7 @@ from ac_platform.organisations.ownership_email import MEMBERS_PATH, SUPPORT_EMAI
 from ac_platform.outbox.models import Job
 from ac_platform.outbox.repository import OutboxJobRoute, OutboxRepository
 from ac_platform.providers.ports import EmailMessage, PermanentProviderError
-from ac_platform.tenancy.models import Tenant
+from ac_platform.tenancy.models import Tenant, TenantStatus
 
 OWNERS_EVENT = "organisation.owners_changed.v1"
 OWNERS_JOB = "email.organisation_owners.v1"
@@ -36,11 +36,15 @@ OWNERS_ROUTE = OutboxJobRoute(
 )
 # identity/account_deletion.py ACCOUNT_CLOSED_ACTION; that module queues these emails too.
 _ACCOUNT_CLOSED = "identity.account_closed_for_deletion.v1"
+DELETE_PATH = "/settings/delete"
 CHANGES = {
     OWNER_ADDED_ACTION: "added",
     OWNER_STEPPED_DOWN_ACTION: "stepped_down",
     OWNERSHIP_TRANSFERRED_ACTION: "transferred",
     _ACCOUNT_CLOSED: "account_closed",
+    # closing.py: a company was deleted by an owner, or taken back.
+    "organisation.closed": "closed",
+    "organisation.taken_back": "taken_back",
 }
 
 
@@ -115,6 +119,9 @@ async def resolve_owners_message(
     if recipient is None or not recipient.email or tenant is None or subject is None:
         raise PermanentProviderError("owners notice has no recipient")
     origin = settings.sales_xray_app_url or settings.public_app_url
+    # A closed company has no team page: what is left to do stands under Delete.
+    shut = change == "closed" or tenant.status != TenantStatus.ACTIVE.value
+    path = DELETE_PATH if shut else MEMBERS_PATH
     return EmailMessage(
         to=recipient.email,
         template="organisation-owners",
@@ -136,7 +143,7 @@ async def resolve_owners_message(
             "actor_name": "Sales XRay support" if actor is None else person_name(actor),
             "changed_at": event.occurred_at.isoformat(),
             "support_email": SUPPORT_EMAIL,
-            "action_link": f"{str(origin).rstrip('/')}{MEMBERS_PATH}",
+            "action_link": f"{str(origin).rstrip('/')}{path}",
         },
     )
 

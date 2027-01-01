@@ -74,6 +74,22 @@ it("shows a nudge as the urgent card, once, with Start calling", async () => {
   expect(start).toHaveBeenCalledOnce();
 });
 
+// 27 Dec 2026: a payment reaches an older phone app as a nudge.
+it("opens the payment when that is the newest alert, and calls nobody", async () => {
+  const url = "/leads#lead=5f0f6d0e-9c1a-4b57-8a3d-2f6b1c7d9e10&paid=1";
+  vi.mocked(fetch).mockResolvedValueOnce(
+    new Response(
+      JSON.stringify({ title: "₹450 received", body: "Priya Sample", url }),
+      { headers: { "content-type": "application/json" } },
+    ),
+  );
+  window.history.replaceState(null, "", "/leads?nudge=1");
+  await mount();
+  expect(raised).not.toHaveBeenCalled();
+  expect(window.location.search).toBe("");
+  expect(window.location.hash).toBe(url.slice("/leads".length));
+});
+
 it("stays quiet on an ordinary visit", async () => {
   window.history.replaceState(null, "", "/leads");
   await mount();

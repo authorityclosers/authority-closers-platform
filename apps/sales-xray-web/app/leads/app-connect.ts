@@ -139,7 +139,7 @@ export async function startConnect(
     const verifier = newVerifier();
     const challenge = await challengeOf(verifier);
     const response = await fetch(
-      `${start}?app_challenge=${challenge}&format=json`,
+      `${start}${start.includes("?") ? "&" : "?"}app_challenge=${challenge}&format=json`,
       {
         credentials: "same-origin",
         cache: "no-store",

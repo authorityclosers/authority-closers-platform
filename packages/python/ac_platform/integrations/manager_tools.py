@@ -93,6 +93,14 @@ class _ManyLeads(_Change):
         return self
 
 
+class WaitingBody(_Body):
+    pipeline: str | None = Field(
+        default=None,
+        max_length=40,
+        description="One list's key, for a list beside sales; leave it out for sales leads.",
+    )
+
+
 class GiveBody(_ManyLeads):
     to: list[UUID] = Field(
         default_factory=list,
@@ -170,6 +178,8 @@ _WRITES = {
     "idempotentHint": True,
     "openWorldHint": False,
 }
+# Writes that replace, move or take away something that stands; an undo doesn't change that.
+_CHANGES = {**_WRITES, "destructiveHint": True}
 _NONE = {"type": "object", "properties": {}, "additionalProperties": False}
 
 
@@ -205,7 +215,7 @@ TOOLS: tuple[dict[str, Any], ...] = (
             "list or source they came from, the salespeople with how many open leads each has, "
             "and whether lead rules are set. Salespeople can't see a lead until it is given."
         ),
-        "inputSchema": _NONE,
+        "inputSchema": _schema(WaitingBody),
         "annotations": _READS,
         "scope": LEADS_GIVE,
     },
@@ -213,14 +223,15 @@ TOOLS: tuple[dict[str, Any], ...] = (
         "name": "give_leads",
         "title": "Give leads to salespeople",
         "description": (
-            "Gives open leads to one salesperson, or shares them out (even, balanced, by_source, "
-            "by_city). Choose them by lead_ids or where, for example "
-            '{"unassigned": true, "source": "Lead sheet: call first"}. Preview first and read '
-            "the person the numbers; above 5 leads it needs the preview's preview_sha. Closed "
+            "Gives open leads to one salesperson, or shares them out (even, balanced, "
+            'by_source, by_city), chosen by lead_ids or where, for example {"unassigned": true, '
+            '"source": "Lead sheet: call first"}. With move_given, leads a colleague already '
+            "has move too. Each new salesperson is told in Sales XRay. preview true answers the "
+            "numbers and a preview_sha; above 5 leads the change needs that preview_sha. Closed "
             "leads never move. undo_request takes it all back for 7 days."
         ),
         "inputSchema": _schema(GiveBody),
-        "annotations": _WRITES,
+        "annotations": _CHANGES,
         "scope": LEADS_GIVE,
     },
     {
@@ -238,23 +249,25 @@ TOOLS: tuple[dict[str, Any], ...] = (
         "name": "set_lead_rules",
         "title": "Set the rules for new leads",
         "description": (
-            "Saves who gets each new lead from now on; leads already here don't move. Send all "
-            "the rules. Preview, read the result back in plain words, then save with the same "
-            "request_id. undo_request puts the old rules back for 7 days."
+            "Replaces the rules for who gets each new lead from now on; leads already here "
+            "don't move. The list sent is the whole list: a rule left out is removed. preview "
+            "true answers the result without saving. undo_request puts the old rules back for 7 "
+            "days."
         ),
         "inputSchema": _schema(RulesBody),
-        "annotations": {**_WRITES, "destructiveHint": True},
+        "annotations": _CHANGES,
         "scope": LEADS_GIVE,
     },
     {
         "name": "tag_leads",
         "title": "Tag leads",
         "description": (
-            "Adds tags to one or many leads, or takes them off, by tag name. Above 5 leads, "
-            "preview first and send its preview_sha. undo_request takes it back for 7 days."
+            "Adds tags to one or many leads, or takes tags off, by tag name; a new name makes "
+            "the tag. preview true answers what would change and a preview_sha; above 5 leads "
+            "the change needs that preview_sha. undo_request takes it back for 7 days."
         ),
         "inputSchema": _schema(TagBody),
-        "annotations": _WRITES,
+        "annotations": _CHANGES,
         "scope": LEADS_MANAGE,
     },
     {
@@ -269,12 +282,13 @@ TOOLS: tuple[dict[str, Any], ...] = (
         "name": "set_stages",
         "title": "Change the lead stages",
         "description": (
-            "Adds, renames or reorders the main pipeline's stages for the whole team. Removing "
-            "a stage is done in Sales XRay. Preview, then save with the same request_id. "
-            "undo_request puts the old list back for 7 days, unless a new stage has leads."
+            "Adds, renames or reorders the main pipeline's stages for the whole team; everyone "
+            "sees the new list at once. A stage can't be removed here. preview true answers the "
+            "new list without saving. undo_request puts the old list back for 7 days, unless a "
+            "new stage has leads."
         ),
         "inputSchema": _schema(StagesBody),
-        "annotations": _WRITES,
+        "annotations": _CHANGES,
         "scope": STAGES_MANAGE,
     },
     {
@@ -286,7 +300,7 @@ TOOLS: tuple[dict[str, Any], ...] = (
             "changed since stays as it is, and the answer says so."
         ),
         "inputSchema": _schema(UndoRequestBody),
-        "annotations": {**_WRITES, "destructiveHint": True},
+        "annotations": _CHANGES,
         "scope": tuple(MANAGER_SCOPES),
     },
 )
@@ -336,7 +350,7 @@ async def run(reader: Reader, name: str, args: dict[str, Any]) -> dict[str, Any]
     _require(reader, tool["scope"])
     try:
         if name == "leads_to_give":
-            return await leads_to_give(reader)
+            return await leads_to_give(reader, _parse(WaitingBody, args).pipeline)
         if name == "give_leads":
             return await give_leads(reader, _parse(GiveBody, args))
         if name == "tag_leads":
@@ -369,8 +383,9 @@ async def _selected(reader: Reader, body: _ManyLeads) -> tuple[list[UUID], int]:
     return await reader.chosen(where)
 
 
-async def leads_to_give(reader: Reader) -> dict[str, Any]:
+async def leads_to_give(reader: Reader, pipeline: str | None = None) -> dict[str, Any]:
     desk = reader._desk()
+    in_list = await desk.list_leads(pipeline)
     side = func.coalesce(Lead.pipeline == COLD, False)
     rows = (
         await reader.session.execute(
@@ -380,6 +395,7 @@ async def leads_to_give(reader: Reader) -> dict[str, Any]:
                 Lead.owner_person_id.is_(None),
                 Lead.stage.in_(OPEN_STAGES),
                 worked(),
+                *in_list,
             )
             .group_by(side, Lead.source, Lead.source_label)
             .order_by(func.count().desc())

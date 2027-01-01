@@ -1,6 +1,6 @@
 "use client";
 import { ChevronLeft, Megaphone } from "lucide-react";
-import { useEffect, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { LeadsError } from "../../leads/leads-client";
 import { useBackClose } from "../../ui/back-close";
 import { Picker } from "../../ui/picker";
@@ -16,6 +16,9 @@ import {
   type ProviderView,
   type TemplateView,
 } from "../../leads/journey/journey-client";
+import { onOverlayEntry } from "../../leads/list-address";
+import { isSales } from "../../leads/lists/lists";
+import { ListPurpose, NewList, RecentMoves, useTeam } from "./list-purpose";
 import { StageEditor } from "./stage-editor";
 import { AdPlaces } from "./ad-places";
 import { isLearning, isSending, nameList, placeState } from "./ad-places-model";
@@ -102,6 +105,7 @@ function AdsDoor({
 export function OrganisationStages({ bare = false }: { bare?: boolean }) {
   const [view, setView] = useState<JourneyView | null>(null);
   const [pipes, setPipes] = useState<PipelinesView | null>(null);
+  const [noPipes, setNoPipes] = useState(false);
   const [templates, setTemplates] = useState<TemplateView[] | null>(null);
   const [pipeline, setPipeline] = useState(() =>
     typeof window === "undefined"
@@ -127,6 +131,12 @@ export function OrganisationStages({ bare = false }: { bare?: boolean }) {
     });
   }, [ads]);
   const [attempt, setAttempt] = useState(0);
+  // A change undone: what each list is for and its stages read again.
+  const [again, setAgain] = useState(0);
+  const undone = useCallback(() => {
+    setAgain((value) => value + 1);
+    setAttempt((value) => value + 1);
+  }, []);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
@@ -134,8 +144,16 @@ export function OrganisationStages({ bare = false }: { bare?: boolean }) {
       (next) => {
         if (live) setPipes(next);
       },
-      () => undefined,
+      () => {
+        if (live) setNoPipes(true);
+      },
     );
+    return () => {
+      live = false;
+    };
+  }, [again]);
+  useEffect(() => {
+    let live = true;
     readTemplates().then(
       (next) => {
         if (live) setTemplates(next);
@@ -194,11 +212,31 @@ export function OrganisationStages({ bare = false }: { bare?: boolean }) {
   const choosePipeline = (next: string) => {
     setPipeline(next);
     setView(null);
-    const url = new URL(window.location.href);
-    url.searchParams.set("pipeline", next);
-    window.history.replaceState(window.history.state, "", url);
+    const say = () => {
+      const url = new URL(window.location.href);
+      if (url.pathname !== path) return;
+      url.searchParams.set("pipeline", next);
+      window.history.replaceState(window.history.state, "", url);
+    };
+    const path = window.location.pathname;
+    say();
+    // Made in a sheet, which stands on an entry of its own: that one goes as
+    // the sheet closes, and the page's own entry says it then.
+    if (onOverlayEntry())
+      window.addEventListener("popstate", () => window.setTimeout(say, 0), {
+        once: true,
+      });
   };
-  if (!view)
+  const lists = pipes?.pipelines ?? [];
+  const current = lists.find((item) => item.key === pipeline);
+  const sells = isSales(current?.purpose);
+  const mixed = lists.some((item) => !isSales(item.purpose));
+  // Another list says what it is for above its stages: both come together.
+  const about = pipeline !== "main";
+  const team = useTeam(about && pipes?.canEdit === true && !sells);
+  const waits =
+    about && !noPipes && (!pipes || (pipes.canEdit && !sells && team === null));
+  if (!view || waits)
     return (
       <div className={styles.stack}>
         {error ? (
@@ -258,20 +296,42 @@ export function OrganisationStages({ bare = false }: { bare?: boolean }) {
           title="Stage list"
           ariaLabel="Stage list"
           value={pipeline}
-          options={pipes.pipelines.map((item) => ({
-            key: item.key,
-            label: item.name,
-          }))}
+          options={
+            // Sales first, then the lists beside it under a heading.
+            mixed
+              ? [
+                  ...lists.filter((item) => isSales(item.purpose)),
+                  ...lists.filter((item) => !isSales(item.purpose)),
+                ].map((item) => ({
+                  key: item.key,
+                  label: item.name,
+                  group: isSales(item.purpose) ? "Sales" : "Not in sales",
+                }))
+              : lists.map((item) => ({ key: item.key, label: item.name }))
+          }
           onChange={(key) => {
             if (key !== null) choosePipeline(key);
           }}
         />
       ) : null}
+      {pipes?.canEdit && current && !current.main && pipeline !== "main" ? (
+        <ListPurpose
+          key={current.key}
+          list={current}
+          team={team}
+          onSaved={(next, stages) => {
+            setPipes(next);
+            if (stages) setAttempt((value) => value + 1);
+          }}
+        />
+      ) : null}
       <StageEditor
-        key={pipeline}
+        key={`${pipeline}:${sells}`}
         view={view}
         pipeline={pipeline}
-        templates={templates}
+        sells={sells}
+        word={sells ? undefined : (current?.word ?? undefined)}
+        templates={sells ? templates : null}
         ads={
           pipeline === "main" && providers
             ? providers.filter((item) => item.on && item.destination)
@@ -284,6 +344,18 @@ export function OrganisationStages({ bare = false }: { bare?: boolean }) {
         <Family>
           <AdsDoor providers={providers} onOpen={() => setAds(true)} />
         </Family>
+      ) : null}
+      {pipes?.canEdit ? (
+        <NewList
+          view={pipes}
+          onMade={(next, key) => {
+            setPipes(next);
+            choosePipeline(key);
+          }}
+        />
+      ) : null}
+      {pipes?.canEdit && lists.length > 1 ? (
+        <RecentMoves onUndone={undone} />
       ) : null}
     </div>
   );

@@ -26,6 +26,7 @@ export const SCOPES = [
   "coaching:read",
   "recordings:write",
   "webhooks:manage",
+  "coaching:write",
   "workspace:setup",
   "leads:manage",
   "leads:give",

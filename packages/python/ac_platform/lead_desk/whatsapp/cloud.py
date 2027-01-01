@@ -22,7 +22,6 @@ import json
 import logging
 import os
 import re
-import secrets
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -180,9 +179,11 @@ def dialog_url(
     return f"https://www.facebook.com/{cfg.graph_version}/dialog/oauth?{query}"
 
 
-def new_pin() -> str:
-    """The two-step verification PIN Sales XRay sets when it registers a number."""
-    return f"{secrets.randbelow(1_000_000):06d}"
+def own_pin(cfg: WhatsAppConfig, phone_number_id: str) -> str:
+    """The two-step verification PIN Sales XRay sets when it registers a number. Always the
+    same one for a number: WhatsApp asks for it when the number is registered again."""
+    made = hmac.new(cfg.token_key, f"whatsapp:pin:{phone_number_id}".encode(), hashlib.sha256)
+    return f"{int.from_bytes(made.digest()[:8], 'big') % 1_000_000:06d}"
 
 
 # ----- numbers and the 24-hour window ------------------------------------------------
@@ -415,6 +416,32 @@ class Preference:
     user_id: str | None = None
 
 
+# The account's own news (``account_update``). Taken away from us, or given back: Meta is
+# asked before anything is said (``setup.check_accounts``), for another service of the same
+# business can be meant.
+MOVED: Final[frozenset[str]] = frozenset(
+    {
+        "PARTNER_REMOVED",
+        "PARTNER_APP_UNINSTALLED",
+        "ACCOUNT_OFFBOARDED",
+        "ACCOUNT_DELETED",
+        "PARTNER_ADDED",
+        "PARTNER_APP_INSTALLED",
+        "ACCOUNT_RECONNECTED",
+    }
+)
+
+
+@dataclass(frozen=True, slots=True)
+class AccountNews:
+    """``state``: "moved" (see ``MOVED``), "restricted" or "free" again."""
+
+    waba_id: str
+    event: str
+    state: str
+    until: datetime | None = None
+
+
 @dataclass(slots=True)
 class Delivery:
     inbound: list[Inbound] = field(default_factory=list)
@@ -426,6 +453,34 @@ class Delivery:
     templates: list[TemplateUpdate] = field(default_factory=list)
     quality: list[tuple[str, str]] = field(default_factory=list)  # (display number, rating)
     preferences: list[Preference] = field(default_factory=list)
+    accounts: list[AccountNews] = field(default_factory=list)
+
+
+def _account(waba_id: str, value: Mapping[str, Any]) -> AccountNews | None:
+    """``waba_id``: the entry's own id. For ``PARTNER_*`` that is our business, and the account
+    stands in ``waba_info``."""
+    event = str(value.get("event") or "")
+    about = value.get("waba_info")
+    if isinstance(about, Mapping) and about.get("waba_id"):
+        waba_id = str(about["waba_id"])
+    if not META_ID.fullmatch(waba_id):
+        return None
+    if event in MOVED:
+        return AccountNews(waba_id, event, "moved")
+    if event == "DISABLED_UPDATE":
+        ban = value.get("ban_info")
+        state = str(ban.get("waba_ban_state") or "") if isinstance(ban, Mapping) else ""
+        if state == "REINSTATE":
+            return AccountNews(waba_id, event, "free")
+        return AccountNews(waba_id, event, "restricted") if state == "DISABLE" else None
+    if event == "ACCOUNT_RESTRICTION":
+        for part in value.get("restriction_info") or []:
+            if isinstance(part, Mapping) and "MESSAGING" in str(part.get("restriction_type")):
+                ends = part.get("expiration")
+                return AccountNews(
+                    waba_id, event, "restricted", _time(ends) if ends is not None else None
+                )
+    return None
 
 
 def _time(value: Any) -> datetime:
@@ -854,6 +909,10 @@ def parse(payload: Mapping[str, Any]) -> Delivery:
                 rating = str(value.get("event") or value.get("current_limit") or "")
                 if number and rating:
                     out.quality.append((number[:32], rating[:16]))
+            elif name == "account_update":
+                news = _account(waba_id, value)
+                if news is not None:
+                    out.accounts.append(news)
     return out
 
 
@@ -954,7 +1013,8 @@ class Cloud:
             "GET",
             phone_number_id,
             token=token,
-            fields="display_phone_number,verified_name,quality_rating,is_on_biz_app",
+            fields="display_phone_number,verified_name,quality_rating,is_on_biz_app,"
+            "status,platform_type,code_verification_status",
         )
         return {
             "display_number": str(body.get("display_phone_number") or phone_number_id)[:32],
@@ -963,7 +1023,18 @@ class Cloud:
             # Also on the WhatsApp Business app: never register it again (that would take
             # it off the phone).
             "on_app": "yes" if body.get("is_on_biz_app") is True else "",
+            # On the Cloud API and working: registering it again changes nothing.
+            "live": "yes"
+            if body.get("status") == "CONNECTED" and body.get("platform_type") == "CLOUD_API"
+            else "",
+            "unverified": "yes" if body.get("code_verification_status") == "NOT_VERIFIED" else "",
         }
+
+    async def health(self, phone_number_id: str, token: str) -> dict[str, Any]:
+        """Whether Meta lets this number send now, and what stops it (``health_status``)."""
+        body = await self._call("GET", phone_number_id, token=token, fields="health_status")
+        found = body.get("health_status")
+        return dict(found) if isinstance(found, Mapping) else {}
 
     async def subscribe(self, waba_id: str, token: str) -> None:
         """AC's app gets this account's messages and statuses on its webhook."""
@@ -972,17 +1043,13 @@ class Cloud:
             raise WhatsAppError("WhatsApp didn't switch on messages for this number. Try again.")
 
     async def register(self, phone_number_id: str, token: str, pin: str) -> None:
-        """Register the number for the Cloud API. A number already registered is fine."""
-        try:
-            await self._call(
-                "POST",
-                f"{phone_number_id}/register",
-                token=token,
-                json={"messaging_product": "whatsapp", "pin": pin},
-            )
-        except WhatsAppError as error:
-            if error.code not in (133005, 133010, 133016):
-                raise
+        """Register the number for the Cloud API. Meta counts it: ten times in three days."""
+        await self._call(
+            "POST",
+            f"{phone_number_id}/register",
+            token=token,
+            json={"messaging_product": "whatsapp", "pin": pin},
+        )
 
     async def sync_app_data(self, phone_number_id: str, token: str, kind: str) -> None:
         """A number on the WhatsApp Business app: ask Meta to send its contacts

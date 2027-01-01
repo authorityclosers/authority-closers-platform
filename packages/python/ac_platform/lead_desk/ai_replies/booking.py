@@ -18,7 +18,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.lead_desk import hours as work_hours
-from ac_platform.lead_desk import leave, outreach
+from ac_platform.lead_desk import leave, outreach, permission
 from ac_platform.lead_desk.ai_replies import brain, closing, rules
 from ac_platform.lead_desk.company_profile import told
 from ac_platform.lead_desk.contracts import (
@@ -77,6 +77,7 @@ async def talk(
         busy=await _busy(db, lead, now) if owner is not None else (),
         host=owner is not None
         and lead.stage not in CLOSED_STAGES
+        and not await permission.refuses_calls(db, config, lead.tenant_id, lead)
         and owner not in await leave.away(db, lead.tenant_id, now),
         offered=tuple(
             closing.Offered(step.what, step.times)
@@ -276,6 +277,7 @@ async def book(desk: LeadDesk, lead: Lead, channel: str, what: closing.What, at:
             ),
             by_system=True,
         )
+        await permission.asked_for_a_call(desk, lead, "Picked a time for a call in the chat")
     else:
         await desk.schedule_meeting(
             lead.id,

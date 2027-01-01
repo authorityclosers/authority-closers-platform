@@ -35,7 +35,7 @@ export type MapCard = {
 export const MAP_OWNER: readonly MapCard[] = [
   { ids: ["lead-rules", "apps", "sources", "stages", "duplicates"] },
   { ids: ["phones", "call-ai", "analysis-time"] },
-  { ids: ["team", "day-summary", "organisation", "plan"] },
+  { ids: ["team", "day-summary", "organisation", "plan", "tests"] },
   { ids: ["ai-replies", "email"] },
   {
     label: "Just me",
@@ -47,7 +47,7 @@ export const MAP_OWNER: readonly MapCard[] = [
   },
   {
     label: "Set once",
-    ids: ["team-sounds", "developers", "pulse", "privacy", "help"],
+    ids: ["team-sounds", "developers", "pulse", "privacy", "help", "delete"],
   },
 ];
 
@@ -57,7 +57,7 @@ export const MAP_PERSONAL: readonly MapCard[] = [
   { ids: ["profile", "email", "security", "ai-apps"] },
   { label: "This phone", ids: ["devices", "app-updates", "look"] },
   { ids: ["team", "organisation", "plan", "analysis-time"] },
-  { ids: ["privacy", "help"] },
+  { ids: ["privacy", "help", "delete"] },
 ];
 
 const LEADS: MapCard = {
@@ -78,7 +78,7 @@ const CALLS: MapCard = {
 };
 const COMPANY: MapCard = {
   label: "Company",
-  ids: ["team", "organisation", "plan"],
+  ids: ["team", "organisation", "plan", "tests"],
 };
 const ME: MapCard = {
   label: "Just me",
@@ -90,7 +90,7 @@ const PHONE: MapCard = {
 };
 const ONCE: MapCard = {
   label: "Set once",
-  ids: ["team-sounds", "developers", "pulse", "privacy", "help"],
+  ids: ["team-sounds", "developers", "pulse", "privacy", "help", "delete"],
 };
 
 /**
@@ -100,7 +100,10 @@ const ONCE: MapCard = {
 export const MAP_DESK: readonly (readonly MapCard[])[] = [
   [LEADS, CALLS, ONCE],
   [
-    { ...COMPANY, ids: ["team", "day-summary", "organisation", "plan"] },
+    {
+      ...COMPANY,
+      ids: ["team", "day-summary", "organisation", "plan", "tests"],
+    },
     ME,
     PHONE,
   ],
@@ -115,7 +118,7 @@ const OURS: MapCard = {
   label: "Company",
   ids: ["team", "phones", "organisation", "plan", "analysis-time"],
 };
-const REST: MapCard = { label: "Set once", ids: ["privacy", "help"] };
+const REST: MapCard = { label: "Set once", ids: ["privacy", "help", "delete"] };
 
 /** A seller's computer: your own on the left, your phone and the company right. */
 export const MAP_DESK_PERSONAL: readonly (readonly MapCard[])[] = [
@@ -155,6 +158,7 @@ const TONE: Partial<Record<SettingsSectionId, SettingTone>> = {
   team: "company",
   organisation: "company",
   plan: "company",
+  tests: "company",
 };
 
 /** A sharper picture than the section's own, where that one is taken or vague. */

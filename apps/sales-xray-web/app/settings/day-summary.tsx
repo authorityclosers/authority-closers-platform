@@ -20,7 +20,7 @@ import { inPhoneApp } from "../leads/native-phone";
 import { notify } from "../notice-center";
 import { keepData, useKept } from "../shell/kept-data";
 import { haptic, tick } from "../ui/haptics";
-import switchStyles from "../ui/state-switch.module.css";
+import knob from "../ui/knob.module.css";
 import { useWorkspaceAccess } from "../workspace-access";
 import { noPhoneWords } from "./notifications-client";
 import styles from "./settings-index.module.css";
@@ -117,7 +117,7 @@ export function DaySummaryRow() {
         aria-label="Daily summary at 7 PM"
         aria-busy={asked !== null || undefined}
         disabled={!view}
-        className={switchStyles.switch}
+        className={knob.knob}
         onClick={() => void turn()}
       >
         <span aria-hidden="true" />

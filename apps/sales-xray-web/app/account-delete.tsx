@@ -1,15 +1,22 @@
 "use client";
 
-import { LogOut, RefreshCw, Trash2, Users } from "lucide-react";
+import { LogOut, RefreshCw, RotateCcw, Trash2, Users } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 
 import { leaveIPhone, useSalesXraySignOut } from "./account-navigation";
+import { requestWorkspace } from "./call-ownership";
+import {
+  lastDay,
+  takeBackCompany,
+  type MyCompanies,
+} from "./companies/my-companies";
 import { notify } from "./notice-center";
 import { PhoneFold } from "./settings/phone-rows";
 import { forgetPerson } from "./shell/forget-device";
 import { BrandTile } from "./ui/brand-tile";
 import { useDesk } from "./ui/desk";
+import { useWorkspaceAccess } from "./workspace-access";
 import styles from "./account-view.module.css";
 import own from "./account-delete.module.css";
 
@@ -19,7 +26,8 @@ import own from "./account-delete.module.css";
  *
  * It opens under its row (no sheet on top of Settings), says what happens, and
  * asks for one thing at a time: a new owner for an organisation that has other
- * members, a fresh sign-in, then DELETE typed. The server closes the account
+ * members, a word on each deleted company only they can still take back, a
+ * fresh sign-in, then DELETE typed. The server closes the account
  * and signs it out everywhere (/v1/me/account-deletion); the data goes through
  * the owner-approved deletion process within 2 days, as /data-deletion says.
  */
@@ -28,6 +36,8 @@ const PATH = "/v1/me/account-deletion";
 export const ACCOUNT_CLOSED_PATH = "/account-closed";
 
 type Organisation = { id: string; name: string; otherMembers: number };
+/** Deleted, and only this person can still take it back, until that day. */
+type Closed = Organisation & { until: string };
 type Preview = {
   confirmWord: string;
   freshSignIn: boolean;
@@ -35,6 +45,7 @@ type Preview = {
   staff: boolean;
   transferFirst: Organisation[];
   closesWithAccount: Organisation[];
+  closed: Closed[];
 };
 type Step =
   | { state: "loading" }
@@ -58,6 +69,14 @@ function organisations(value: unknown): Organisation[] {
   });
 }
 
+function closedOnes(value: unknown): Closed[] {
+  const raw = Array.isArray(value) ? value : [];
+  return organisations(value).flatMap((each) => {
+    const until = raw.find((item) => item?.id === each.id)?.until;
+    return typeof until === "string" ? [{ ...each, until }] : [];
+  });
+}
+
 export function parsePreview(value: unknown): Preview | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const body = value as Record<string, unknown>;
@@ -72,6 +91,7 @@ export function parsePreview(value: unknown): Preview | null {
     staff: body.staff === true,
     transferFirst: organisations(body.transfer_first),
     closesWithAccount: organisations(body.closes_with_account),
+    closed: closedOnes(body.closed),
   };
 }
 
@@ -82,15 +102,21 @@ function people(count: number) {
 export function DeleteAccountRow({
   defaultOpen = false,
   rows = false,
+  companies,
+  onCompanies,
 }: {
   /** Review fixtures only: start with the panel open. */
   defaultOpen?: boolean;
-  /** Inside Settings: a phone draws it as one of its rows. */
-  rows?: boolean;
+  /** Inside Settings: a phone draws it as one of its rows; "always" where a
+   *  computer has the same rows (Settings, Delete). */
+  rows?: boolean | "always";
+  /** Settings, Delete: their companies stand above and change there too. */
+  companies?: MyCompanies;
+  onCompanies?: (mine: MyCompanies) => void;
 } = {}) {
   const [open, setOpen] = useState(defaultOpen);
   const regionId = useId();
-  const phone = !useDesk() && rows;
+  const phone = !useDesk() ? Boolean(rows) : rows === "always";
   if (phone)
     return (
       <PhoneFold
@@ -101,9 +127,14 @@ export function DeleteAccountRow({
         onToggle={setOpen}
       >
         {/* Asked again each time it opens, as on a computer. */}
-        <div>
+        <div className={own.inRow}>
           {open ? (
-            <DeleteAccountFlow id={regionId} onCancel={() => setOpen(false)} />
+            <DeleteAccountFlow
+              id={regionId}
+              onCancel={() => setOpen(false)}
+              companies={companies}
+              onCompanies={onCompanies}
+            />
           ) : null}
         </div>
       </PhoneFold>
@@ -141,18 +172,29 @@ export function DeleteAccountRow({
   );
 }
 
+/** Signing in again opens the page the panel is on. */
+const thisPage = () => window.location.pathname;
+
 function DeleteAccountFlow({
   id,
   onCancel,
+  companies,
+  onCompanies,
 }: {
   id: string;
   onCancel: () => void;
+  companies?: MyCompanies;
+  onCompanies?: (mine: MyCompanies) => void;
 }) {
+  const here = useWorkspaceAccess()?.context?.tenantId ?? null;
   const [step, setStep] = useState<Step>({ state: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [typed, setTyped] = useState("");
   const [sending, setSending] = useState(false);
-  const { signOut, signingOut } = useSalesXraySignOut();
+  // Deleted companies they said may stay deleted, whatever comes.
+  const [givenUp, setGivenUp] = useState<readonly string[]>([]);
+  const [taking, setTaking] = useState<string | null>(null);
+  const { signOut, signingOut } = useSalesXraySignOut(thisPage);
   const inputId = useId();
   const hintId = useId();
 
@@ -169,18 +211,45 @@ function DeleteAccountFlow({
           ? parsePreview(await response.json())
           : null;
         if (controller.signal.aborted) return;
+        // Taken back since: it is asked about again should it go again.
+        setGivenUp((ids) =>
+          ids.filter((one) => preview?.closed.some((each) => each.id === one)),
+        );
         setStep(preview ? { state: "ready", preview } : { state: "error" });
       })
       .catch(() => {
         if (!controller.signal.aborted) setStep({ state: "error" });
       });
     return () => controller.abort();
-  }, [attempt]);
+    // One deleted or taken back above: asked again, with this step still up.
+  }, [attempt, companies]);
 
   const recheck = useCallback(() => {
     setStep({ state: "loading" });
     setAttempt((value) => value + 1);
   }, []);
+
+  async function takeBack({ id: company, name }: Closed) {
+    if (taking) return;
+    setTaking(company);
+    try {
+      const mine = await takeBackCompany(company);
+      notify({ id: "company-back", tone: "success", title: `${name} is back` });
+      if (onCompanies) onCompanies(mine);
+      else recheck();
+    } catch (error) {
+      notify({
+        id: "company-back",
+        tone: "error",
+        title: `${name} isn’t back`,
+        message:
+          error instanceof Error && error.message
+            ? error.message
+            : "Try again in a moment.",
+      });
+    }
+    setTaking(null);
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -197,7 +266,12 @@ function DeleteAccountFlow({
           accept: "application/json",
           "content-type": "application/json",
         },
-        body: JSON.stringify({ confirm: word }),
+        body: JSON.stringify({
+          confirm: word,
+          ...(step.preview.closed.length
+            ? { give_up: step.preview.closed.map((each) => each.id) }
+            : {}),
+        }),
       });
       if (response.ok) {
         // The server signed this account out everywhere; drop this document too.
@@ -215,6 +289,7 @@ function DeleteAccountFlow({
       if (
         code === "fresh_sign_in" ||
         code === "transfer_ownership_first" ||
+        code === "closed_organisations" ||
         code === "staff"
       ) {
         // Something changed since the preview: show the step it now needs.
@@ -279,6 +354,9 @@ function DeleteAccountFlow({
   }
 
   const { preview } = step;
+  // The first one they have said nothing about yet.
+  const asks = preview.closed.find((each) => !givenUp.includes(each.id));
+  const handOver = preview.transferFirst[0];
   const matches = typed.trim().toUpperCase() === preview.confirmWord;
   return (
     <div
@@ -304,6 +382,13 @@ function DeleteAccountFlow({
             only member.
           </p>
         ))}
+        {preview.closed
+          .filter((each) => givenUp.includes(each.id))
+          .map((each) => (
+            <p key={each.id} className={styles.muted}>
+              Nobody can take <strong>{each.name}</strong> back after this.
+            </p>
+          ))}
         <p className={styles.muted}>
           We keep invoices that tax law requires, a record of this request, and
           backups, which this doesn’t delete.{" "}
@@ -345,13 +430,25 @@ function DeleteAccountFlow({
             ))}
           </ul>
           <div className={styles.deleteAccountActions}>
-            <Link
-              data-sx-feature="account_delete_choose_a_new_owner"
-              className={styles.secondary}
-              href="/organisation"
-            >
-              <Users size={15} aria-hidden="true" /> Make someone an owner
-            </Link>
+            {here && handOver.id !== here ? (
+              // Its people stand in that company: it opens there.
+              <button
+                data-sx-feature="account_delete_choose_a_new_owner"
+                type="button"
+                className={styles.secondary}
+                onClick={() => requestWorkspace(handOver.id, "/organisation")}
+              >
+                <Users size={15} aria-hidden="true" /> Make someone an owner
+              </button>
+            ) : (
+              <Link
+                data-sx-feature="account_delete_choose_a_new_owner"
+                className={styles.secondary}
+                href="/organisation"
+              >
+                <Users size={15} aria-hidden="true" /> Make someone an owner
+              </Link>
+            )}
             <button
               data-sx-feature="account_delete_check_again"
               type="button"
@@ -359,6 +456,37 @@ function DeleteAccountFlow({
               onClick={recheck}
             >
               <RefreshCw size={15} aria-hidden="true" /> Check again
+            </button>
+          </div>
+        </div>
+      ) : asks ? (
+        <div className={own.step} key={asks.id}>
+          <p className={own.stepTitle}>{asks.name} can still come back</p>
+          <p className={styles.muted}>
+            Only you can take it back, until {lastDay(asks.until)}.{" "}
+            {asks.otherMembers
+              ? "Take it back and make someone else an owner, or leave it deleted: then nobody can take it back."
+              : "Leave it deleted and nobody can take it back."}
+          </p>
+          <div className={styles.deleteAccountActions}>
+            <button
+              data-sx-feature="account_delete_take_company_back"
+              type="button"
+              className={styles.secondary}
+              disabled={taking !== null}
+              onClick={() => void takeBack(asks)}
+            >
+              <RotateCcw size={15} aria-hidden="true" />
+              {taking === asks.id ? "Taking it back" : "Take it back"}
+            </button>
+            <button
+              data-sx-feature="account_delete_leave_company_deleted"
+              type="button"
+              className={styles.secondary}
+              disabled={taking !== null}
+              onClick={() => setGivenUp((ids) => [...ids, asks.id])}
+            >
+              Leave it deleted
             </button>
           </div>
         </div>

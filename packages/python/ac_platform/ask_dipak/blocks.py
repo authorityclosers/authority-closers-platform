@@ -17,7 +17,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable, Mapping
-from typing import Any
+from typing import Any, Final
 
 #: At most this many cards in one answer; a further one becomes words.
 MOST = 2
@@ -334,6 +334,91 @@ def _read(
     return data
 
 
+#: A line about the card itself: the model talking to itself.
+_ABOUT_CARDS: Final = re.compile(r"\bsx-\w+|\bfence|\bJSON\b|^</?\w+/?>$", re.I)
+
+
+def _bare_kind(line: str) -> str | None:
+    """The kind of a card that came without its three backticks, by the names in it."""
+    if not line.startswith("{") or not line.endswith("}"):
+        return None
+    try:
+        names = set(_dict(json.loads(line)))
+    except (ValueError, RecursionError):
+        return None
+    if {"id"} <= names <= {"id", "title"}:
+        return "lesson"
+    for name, kind in (
+        ("options", "choices"),
+        ("cards", "cards"),
+        ("objection", "objection"),
+        ("questions", "quiz"),
+        ("rows", "table"),
+        ("lines", "script"),
+        ("price", "price"),
+    ):
+        if name in names:
+            return kind
+    return "message" if {"text"} <= names <= {"text", "title"} else None
+
+
+#: A first sentence that speaks about the request instead of answering it.
+_ASIDE: Final = re.compile(
+    r"\s*(?:the (?:user|seller) (?:wants|asks|asked|is asking|needs|would like)\b"
+    r"|(?:an? )?(?:quiz|choices|message|script|lesson|table|price|objection) card"
+    r" (?:fits|is|works)\b"
+    r"|(?:an? )?quiz is (?:allowed|requested|appropriate)\b|(?:use|using) sx-"
+    r"|the reply language is\b|reply in (?:english|hindi|marathi|hinglish)\b"
+    r"|y[ea]h? ek (?:quiz|test) k[aei] request\b)[^\n]*?(?:[.!?](?=\s)|(?=\n)|$)",
+    re.I,
+)
+
+
+#: Words of our own instructions: a sentence with them answers no seller.
+_OURS: Final = re.compile(
+    r"\b(?:system rules|(?:the )?user's instructions?|card text|lesson codes|approved_lessons"
+    r"|(?:the )?whole (?:answer|reply) (?:is|in|must|should)\b|the question is in (?:english|hindi"
+    r"|marathi|hinglish)|i (?:should|must|need to) (?:reply|answer|write) in (?:english|hindi"
+    r"|marathi|hinglish))",
+    re.I,
+)
+
+
+def _answer_only(text: str) -> str:
+    """The answer without the sentences before it in which the model talks to itself."""
+    rest = text
+    while match := _ASIDE.match(rest):
+        rest = rest[match.end() :]
+    first, gap, more = rest.partition("\n\n")
+    if gap and "```" not in first and _OURS.search(first):
+        said = re.split(r"(?<=[.!?])\s+", first)
+        last = max((at for at, one in enumerate(said) if _OURS.search(one)), default=-1)
+        rest = " ".join(said[last + 1 :]) + gap + more
+    return rest if rest.strip() else text
+
+
+def _fenced(text: str) -> str:
+    """A card written without its backticks gets them back, and what the model says to itself
+    about cards goes."""
+    out: list[str] = []
+    at = 0
+    for match in [*FENCE.finditer(text), None]:
+        between = text[at : match.start() if match else len(text)]
+        lines = between.split("\n")
+        kinds = [_bare_kind(line.strip()) for line in lines]
+        if any(kinds):
+            lines = [
+                f"```sx-{kind}\n{line.strip()}\n```" if kind else line
+                for line, kind in zip(lines, kinds, strict=True)
+                if kind or not _ABOUT_CARDS.search(line.strip())
+            ]
+        out.append("\n".join(lines))
+        if match:
+            out.append(match[0])
+            at = match.end()
+    return "".join(out)
+
+
 def settle(
     text: str,
     *,
@@ -344,6 +429,7 @@ def settle(
     """The answer as it is saved: ``clean`` words, and only cards from the list above."""
     out: list[str] = []
     at = held = 0
+    text = _fenced(_answer_only(text))
     for match in FENCE.finditer(text):
         out.append(clean(text[at : match.start()]))
         at = match.end()

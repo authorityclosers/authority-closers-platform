@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { GET } from "./.well-known/openai-apps-challenge/route.discovery";
 import {
   challengeToken,
+  MCP_CHALLENGE,
+  MCP_HOST,
   PRODUCTION_CHALLENGE,
   PRODUCTION_HOST,
 } from "./openai-apps-challenge";
@@ -50,6 +52,25 @@ describe("ChatGPT domain verification", () => {
     expect(GET(request("salesxray-staging.authorityclosers.com")).status).toBe(
       404,
     );
+  });
+
+  it("answers the MCP host with its own token, whatever else is configured", async () => {
+    expect(MCP_HOST).toBe("mcp.salesxray.in");
+    vi.stubEnv("AC_OPENAI_APPS_CHALLENGE", TOKEN);
+    const answer = GET(request(MCP_HOST));
+    expect(answer.status).toBe(200);
+    expect(answer.headers.get("content-type")).toBe(
+      "text/plain; charset=utf-8",
+    );
+    expect(answer.headers.get("location")).toBe(null);
+    expect(await answer.text()).toBe(
+      "B8NMlB-G3vHT2PlPdAC2Ero9IOR4n-0RwWzRx4SdsbU",
+    );
+    expect(MCP_CHALLENGE).not.toBe(PRODUCTION_CHALLENGE);
+    vi.unstubAllEnvs();
+    for (const host of [PRODUCTION_HOST, "salesxray.authorityclosers.com"])
+      expect(await GET(request(host)).text()).toBe(PRODUCTION_CHALLENGE);
+    expect(GET(request("api.salesxray.in")).status).toBe(404);
   });
 
   it("keeps the production token to the production host", () => {

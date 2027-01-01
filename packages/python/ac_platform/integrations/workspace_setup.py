@@ -77,11 +77,22 @@ class SetupBody(BaseModel):
     )
 
 
+def _input() -> dict[str, Any]:
+    """What an app is asked to send. A tax number isn't: people type it in Company settings
+    (a connection that sends one it was told about before is still answered)."""
+    schema = SetupBody.model_json_schema()
+    del schema["properties"]["gstin"]
+    return schema
+
+
 TOOLS: tuple[dict[str, Any], ...] = (
     {
         "name": "get_setup",
         "title": "Read workspace setup",
-        "description": "Read this workspace's company profile, setup progress and next question.",
+        "description": (
+            "This workspace's company profile, how it says leads arrive and are handled, its "
+            "first-call goal, the setup steps done and left, and the next setup question."
+        ),
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
         "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False},
         "scope": WORKSPACE_SETUP,
@@ -90,12 +101,13 @@ TOOLS: tuple[dict[str, Any], ...] = (
         "name": "setup_workspace",
         "title": "Set up this organisation",
         "description": (
-            "Owners and admins can save company details, describe how leads arrive and are "
-            "handled, or set the first-response limit. Send only the answers given. Preview, "
-            "then save with the same request_id. For logos use the Company Settings link from "
-            "get_setup. Use undo_request_id to revert an earlier setup change."
+            "For owners and admins: saves company details, how leads arrive and are handled, or "
+            "the first-response limit, replacing what was there. Only the fields sent change; "
+            "name also renames the workspace for everyone. preview true answers the before and "
+            "after without saving. A logo is uploaded in Company settings, at the link "
+            "get_setup gives. undo_request_id puts an earlier setup change back."
         ),
-        "inputSchema": SetupBody.model_json_schema(),
+        "inputSchema": _input(),
         "annotations": {
             "readOnlyHint": False,
             "destructiveHint": True,

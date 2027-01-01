@@ -177,6 +177,12 @@ it("says that they may want no more messages, and one tap that it was no stop", 
   expect(words()).toBe(`Needs you${note}`);
   await show(state({ ...waits, state: "quiet", why: null }));
   expect(words()).toBe(`You answer${note}`);
+  // Somebody answered: it ends when that has arrived, and the tap stays.
+  await show(state({ ...waits, state: "quiet", why: null, answered: true }));
+  expect(words()).toBe(
+    "You answerMay want no more messages. Automatic ones wait until the answer has reached them.",
+  );
+  expect(host.querySelector('[data-sx-value="okay"]')).not.toBeNull();
   await show(state({ ...waits, why: "opt_out", rests: false }));
   expect(words()).toBe("Needs youThey said stop");
   expect(host.querySelector('[data-sx-value="okay"]')).toBeNull();
