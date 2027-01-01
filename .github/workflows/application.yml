@@ -306,17 +306,36 @@ jobs:
           --file infra/local/postgres/init/001-roles.sql
       - name: Apply and verify PostgreSQL migration chain
         run: uv run alembic upgrade head && uv run alembic check
-      - name: Confirm account and device journeys
+      - name: Confirm database journeys
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/company-app-checks' && inputs.site_checks == 'accounts'
         run: |
           set -euo pipefail
           output="${RUNNER_TEMP}/python-test-shard-${{ matrix.shard }}"
           mkdir -p "$output"
+          mapfile -t cases < <(uv run python - <<'PYTHON'
+          import ast
+          from pathlib import Path
+          for path in [
+              "tests/database/test_ac_test_data_delete_postgresql.py",
+              "tests/database/test_capture_choices_postgresql.py",
+              "tests/database/test_capture_health_postgresql.py",
+              "tests/database/test_import_leads_file_data_change_postgresql.py",
+              "tests/database/test_integrations_manager_tools_postgresql.py",
+              "tests/database/test_lead_desk_merge_postgresql.py",
+              "tests/database/test_onboard_organisation_data_change_postgresql.py",
+              "tests/database/test_prospect_fields_postgresql.py",
+              "tests/database/test_prospect_tags_postgresql.py",
+          ]:
+              names = [node.name for node in ast.parse(Path(path).read_text()).body
+                       if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_")]
+              assert names
+              for name in sorted(names):
+                  print(f"{path}::{name}")
+          PYTHON
+          )
+          test "${#cases[@]}" -ge 9
           uv run python -m pytest -q --tb=short -r s --junitxml="$output/junit.xml" --basetemp="$RUNNER_TEMP/affected-tests" \
-            tests/http/test_native_devices.py \
-            tests/integration/test_sales_xray_account_http_postgresql.py \
-            tests/integration/test_password_identity_http_postgresql.py \
-            tests/integration/test_dev_fixture_accounts_postgresql.py
+            "${cases[@]}"
       - name: Run affected Python cases
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/company-app-checks' && inputs.site_checks == 'python'
         run: |
