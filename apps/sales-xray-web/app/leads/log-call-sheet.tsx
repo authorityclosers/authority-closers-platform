@@ -26,9 +26,17 @@ export function LogCallSheet({
   onPick: (leadId: string) => void;
 }) {
   const [search, setSearch] = useState("");
-  const [page, setPage] = useState<LeadPage | null>(null);
-  const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  // An answer counts only for exactly the search it was asked for. Anybody
+  // found for an earlier text is gone with the first letter that changes.
+  const asking = JSON.stringify([team, search, attempt]);
+  const [answer, setAnswer] = useState<{
+    asking: string;
+    /** None: this search failed. */
+    page: LeadPage | null;
+  } | null>(null);
+  const current = answer?.asking === asking ? answer : null;
+  const page = current?.page;
   useEffect(() => {
     const controller = new AbortController();
     const timer = window.setTimeout(
@@ -48,12 +56,10 @@ export function LogCallSheet({
           controller.signal,
         ).then(
           (next) => {
-            if (controller.signal.aborted) return;
-            setPage(next);
-            setFailed(false);
+            if (!controller.signal.aborted) setAnswer({ asking, page: next });
           },
           () => {
-            if (!controller.signal.aborted) setFailed(true);
+            if (!controller.signal.aborted) setAnswer({ asking, page: null });
           },
         ),
       search ? 240 : 0,
@@ -62,7 +68,7 @@ export function LogCallSheet({
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [team, search, attempt]);
+  }, [team, search, asking]);
   return (
     <Sheet open title="Who did you call?" onClose={onClose}>
       <div className={css.page}>
@@ -76,13 +82,15 @@ export function LogCallSheet({
             onChange={(event) => setSearch(event.target.value)}
           />
         </div>
-        {failed ? (
+        {current && !page ? (
           <p role="status">
             Couldn’t load your leads.{" "}
             <Button onClick={() => setAttempt((n) => n + 1)}>Try again</Button>
           </p>
         ) : null}
-        {!page && !failed ? <CallRowsSkeleton label="Loading leads" /> : null}
+        {/* As tall as a full list: the sheet keeps its height while somebody
+            types, so a finger on its way down does not land beside it. */}
+        {!current ? <CallRowsSkeleton label="Loading leads" rows={12} /> : null}
         {page && !page.leads.length ? (
           <p>
             {search
