@@ -20,7 +20,7 @@ from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
-from sqlalchemy import Engine, delete, func, select, text, update
+from sqlalchemy import Engine, delete, func, insert, select, text, update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 
@@ -136,8 +136,10 @@ async def seed(
         await database.flush()
         database.add(Membership(tenant_id=state.tenant_id, person_id=state.person_id, role=role))
         await database.flush()
-        database.add(
-            IdentitySession(
+        # The populated 0076 and 0077 upgrade tests also use this seed.
+        # Only write the original fields, without ORM nulls for later columns.
+        await database.execute(
+            insert(IdentitySession).values(
                 id=state.session_id,
                 person_id=state.person_id,
                 selected_tenant_id=state.tenant_id,
