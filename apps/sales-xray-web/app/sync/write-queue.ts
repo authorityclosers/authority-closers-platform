@@ -91,7 +91,7 @@ export type QueuedWrite = Readonly<{
   failures?: number;
   /** When it first failed there. */
   failedAt?: number;
-  /** Another change for this person and workspace went through since failure. */
+  /** Another change for this person and workspace went through while it waited. */
   otherSaved?: boolean;
   /** Shown on its own: others get through, or it has failed for long. */
   stuck?: boolean;
@@ -567,7 +567,7 @@ function saved(id: string, who: string) {
       .map((item) =>
         item.identity === who &&
         item.state === "waiting" &&
-        item.failedAt !== undefined &&
+        item.attempts > 0 &&
         !item.otherSaved
           ? { ...item, otherSaved: true, stuck: isAside(item) }
           : item,
