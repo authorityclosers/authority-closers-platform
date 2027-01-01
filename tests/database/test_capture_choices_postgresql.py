@@ -9,7 +9,9 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import Engine, update
 
+from ac_platform.identity.models import Person, Session
 from ac_platform.lead_desk.models import Lead
+from ac_platform.tenancy.models import OrganisationDomainSetting
 from tests.database.conversation_harness import conversation_harness
 from tests.database.test_conversation_postgresql import run
 from tests.database.test_lead_os_acceptance_postgresql import BASE, ROOT, WRITE, world
@@ -18,6 +20,28 @@ from tests.database.test_lead_os_acceptance_postgresql import BASE, ROOT, WRITE,
 @pytest.fixture(scope="module")
 def postgres_harness() -> Iterator[Engine]:
     yield from conversation_harness(ROOT)
+
+
+async def _phone_sessions(here: Any) -> None:
+    """Both sides of the account switch use the same verified company domain."""
+    async with here.setup.sessions() as db, db.begin():
+        db.add(
+            OrganisationDomainSetting(
+                tenant_id=here.tenant_id,
+                version=1,
+                verified_domains=["example.test"],
+                proof={},
+                auto_join=False,
+                command_id=uuid4(),
+            )
+        )
+        for state in (here.seller, here.setup.state):
+            person = await db.get(Person, state.person_id)
+            session = await db.get(Session, state.session_id)
+            assert person and person.email_verified_at and person.email
+            assert session and session.person_id == person.id
+            session.company_platform = "android"
+            session.company_email = person.email
 
 
 def test_choose_once_replay_and_recheck_account(postgres_harness: Any, tmp_path: Path) -> None:
@@ -33,6 +57,7 @@ def test_choose_once_replay_and_recheck_account(postgres_harness: Any, tmp_path:
                     .where(Lead.id == UUID(second))
                     .values(payload={"alternate_phone": number})
                 )
+            await _phone_sessions(here)
             person = here.seller.person_id
             tenant = here.tenant_id
             headers = WRITE | {
@@ -167,6 +192,7 @@ def test_two_phones_repeating_a_hundred_calls_count_each_once(
         async with world(postgres_harness, tmp_path) as here:
             number = str(9 * 10**9 + uuid4().int % 10**9)
             lead = await here.add("Lead", number)
+            await _phone_sessions(here)
             person, tenant = here.seller.person_id, here.tenant_id
             headers = WRITE | {
                 "User-Agent": "SalesXrayApp/1.0 SalesXrayCompany/1",
