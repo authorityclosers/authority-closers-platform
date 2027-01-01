@@ -60,6 +60,9 @@ async def _start(world: Any, trade: str | None = "property") -> None:
             answers = {"sells": {"state": "typed", "value": {"trade": trade}}}
             row.config = {**row.config, "company_profile": {"answers": answers}}
     day = (datetime.now(IST) + timedelta(days=1)).date()
+    # Both the offer and "tomorrow at 11" need an open day (Monday to Saturday).
+    if day.weekday() >= 5:
+        day += timedelta(days=7 - day.weekday())
     world.now = datetime.combine(day, time(11), tzinfo=IST).astimezone(UTC)
 
 
