@@ -5,6 +5,7 @@
  * screens already exist; Settings gathers them (owner, 20 Oct), each in its own
  * section, and adds what had no home (notifications, apps and devices).
  */
+import { CompanyLogins } from "./company-logins";
 import { companySettingAllowed } from "./settings-sections";
 import { useCompanyApp } from "../company-app";
 import { EmailSettingsPanel } from "../email/email-settings";
@@ -301,7 +302,14 @@ function Section({ id, billing, screen, headless = false }: SectionProps) {
       );
     case "team":
       return (
-        <OrganisationView embedded headless={headless} sections={["members"]} />
+        <>
+          <CompanyLogins />
+          <OrganisationView
+            embedded
+            headless={headless}
+            sections={["members"]}
+          />
+        </>
       );
     // The Leads setup the Organisation hub had, in Settings again (round-2
     // board 7, 20 Nov 2026): each part its own section, so no row of tabs.

@@ -894,6 +894,8 @@ def install_organisation_http(
         require_safe_origin(request, settings)
         actor = auth.resolved.actor
         assert actor.tenant_id is not None
+        if request.headers.get("x-sx-company", str(actor.tenant_id)) != str(actor.tenant_id):
+            raise AuthorizationDenied("Open the member list again.")
         row, start = await service(auth).manage_login(
             actor.tenant_id,
             actor.person_id,

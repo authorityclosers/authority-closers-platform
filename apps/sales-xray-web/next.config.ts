@@ -113,6 +113,7 @@ const config: NextConfig = {
                   "/v1/organisation",
                   "/v1/me/company-access",
                   "/v1/organisation/company-logins",
+                  "/v1/organisation/members",
                   "/v1/organisation/invites",
                   "/v1/organisation/invites/:id/accept",
                   "/v1/me/sales-xray-workspaces",

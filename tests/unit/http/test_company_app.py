@@ -1,7 +1,7 @@
 """Phone access through real cookie, directory and membership transactions."""
 
 import secrets
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import httpx
@@ -17,7 +17,7 @@ from ac_platform.identity.password_auth import hash_password
 from ac_platform.tenancy.models import Membership, Organisation, OrganisationDomainSetting, Tenant
 from tests.unit.http.test_organisation import call
 from tests.unit.http.test_organisation import state as org_state  # noqa: F401
-from tests.unit.http.test_workspaces import workspace_state  # noqa: F401
+from tests.unit.http.test_workspaces import TOKEN, workspace_state  # noqa: F401
 
 ORIGIN = "https://salesxray.example.test"
 MARK = " SalesXrayApp/2.0 SalesXrayCompany/1"
@@ -399,3 +399,45 @@ async def test_ended_company_access_keeps_the_choice_but_opens_help(state, monke
     ):
         assert not allowed_route("/v1/" + root, "GET", scope, True)
         assert not allowed_route("/v1/" + root + "/current", "POST", scope, True)
+
+
+async def test_first_use_expires_and_reissue_replaces_the_start_password(state):
+    args = {"person_id": str(state.member)}
+    created = (await manage(state, "create", **args)).json()
+    login, first = created["login"], created["start_password"]
+    with Session(state.engine) as db, db.begin():
+        row = db.scalar(select(CompanyLogin).where(CompanyLogin.login == login))
+        assert row is not None and row.start_expires_at
+        remaining = row.start_expires_at.replace(tzinfo=UTC) - datetime.now(UTC)
+        assert timedelta(hours=23, minutes=59) < remaining <= timedelta(hours=24)
+        row.start_expires_at = datetime.now(UTC) - timedelta(seconds=1)
+    async with phone(state) as client:
+        own = secrets.token_urlsafe(18)
+        assert (await sign_in(client, login, first, own)).status_code == 401
+        second = (await manage(state, "reset", **args)).json()["start_password"]
+        third = (await manage(state, "reset", **args)).json()["start_password"]
+        assert (await sign_in(client, login, second, own)).status_code == 401
+        assert (await sign_in(client, login, third, third)).status_code == 422
+        assert (await sign_in(client, login, third)).status_code == 409
+        assert not client.cookies
+        assert (await client.get("/v1/context")).status_code == 401
+        assert (await sign_in(client, login, third, own)).status_code == 200
+
+
+async def test_admin_command_checks_the_workspace_and_never_replays_a_password(state):
+    key = uuid4()
+    body = {"action": "create", "person_id": str(state.member)}
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=state.app),
+        base_url="https://learner.authorityclosers.test",
+        cookies={"ac_session": TOKEN},
+        headers={"origin": "https://learner.authorityclosers.test", "Idempotency-Key": str(key)},
+    ) as client:
+        path = "/v1/organisation/company-logins"
+        stale = await client.post(path, json=body, headers={"X-SX-Company": str(uuid4())})
+        assert stale.status_code == 403
+        created = await client.post(path, json=body, headers={"X-SX-Company": str(state.tenant)})
+        assert created.status_code == 200
+        replay = await client.post(path, json=body)
+        assert replay.status_code == 409
+        assert "start_password" not in replay.text
