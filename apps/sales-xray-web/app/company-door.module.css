@@ -323,7 +323,10 @@
   color: white;
   border-color: black;
 }
-:global(:root[data-theme="dark"]) .page .providers button[data-provider="apple"] {
+:global(:root[data-theme="dark"])
+  .page
+  .providers
+  button[data-provider="apple"] {
   background: white;
   color: black;
   border-color: white;
