@@ -2,7 +2,6 @@
 
 import { useCompanyApp } from "../company-app";
 import { CompanyPeople } from "./people/company-people";
-import { Button } from "../ui/kit";
 import { everyWhileSeen } from "../ui/while-seen";
 import { controlChoiceValue } from "../ui/kit";
 import { LeaveForm, leaveLine } from "../leads/leave-control";
@@ -280,25 +279,13 @@ function useOptionalRouter() {
 export function OrganisationView(
   props: React.ComponentProps<typeof OrganisationDetails>,
 ) {
-  const company = useCompanyApp();
-  const access = useWorkspaceAccess();
-  const [people, setPeople] = useState(false);
   if (
+    useCompanyApp() &&
     props.embedded &&
     props.sections?.length === 1 &&
     props.sections[0] === "members"
-  ) {
-    if (company) return <CompanyPeople />;
-    if (can(access?.context?.role, "members.manage"))
-      return (
-        <>
-          <Button onClick={() => setPeople(!people)}>
-            {people ? "Back to members" : "Company logins and phones"}
-          </Button>
-          {people ? <CompanyPeople /> : <OrganisationDetails {...props} />}
-        </>
-      );
-  }
+  )
+    return <CompanyPeople />;
   return <OrganisationDetails {...props} />;
 }
 
