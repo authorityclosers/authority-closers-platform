@@ -1,4 +1,5 @@
 .frame {
+  box-sizing: border-box;
   width: min(100%, 792px);
   margin-inline: auto;
   padding: calc(12px + env(safe-area-inset-top, 0px)) 16px
