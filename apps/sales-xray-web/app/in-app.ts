@@ -9,7 +9,7 @@ export const IN_APP_ATTRIBUTE = "data-sx-app";
 const APP_TOKEN = /\bSalesXrayApp\/\d/;
 
 export const COMPANY_ATTRIBUTE = "data-sx-company";
-const COMPANY_TOKEN =
+export const COMPANY_TOKEN =
   /(?:^|\s)SalesXrayApp\/\d\S*\s+SalesXrayCompany\/1(?=\s|$)/;
 
 /** Presentation only. Membership and session scope come from the API. */

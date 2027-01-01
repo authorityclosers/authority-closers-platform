@@ -71,6 +71,7 @@ async function show(
   screen: CompanyScreen,
   role = "member",
   moves: Router = null,
+  companies = 1,
 ) {
   await act(async () =>
     root.render(
@@ -85,15 +86,15 @@ async function show(
               sessionId: "session",
               role,
             },
-            workspaces: [
-              {
-                kind: "organisation",
+            workspaces: ["org", "second"]
+              .slice(0, companies)
+              .map((tenant_id) => ({
+                kind: "organisation" as const,
                 role: "member",
-                tenant_id: "org",
+                tenant_id,
                 name: "Team",
                 sales_xray_enabled: true,
-              },
-            ],
+              })),
             retry: vi.fn(),
           }}
         >
@@ -182,6 +183,52 @@ it("goes from Home to the person picked, and closing the sheet never undoes it",
   expect(router.push).toHaveBeenCalledWith("/leads");
   expect(back).not.toHaveBeenCalled();
   back.mockRestore();
+});
+it("offers Change company to somebody in two, and never says workspace", async () => {
+  await show("settings", "member", null, 2);
+  const link = () =>
+    host.querySelector('a[href="/organisation/invites"]')?.textContent;
+  expect(link()).toBe("Change company");
+  expect(host.textContent).not.toMatch(/workspace/i);
+  await show("settings");
+  expect(link()).toBe("Invitations");
+});
+it("calls the next person from Leads by name, with one tap", async () => {
+  const dialled: unknown[] = [];
+  vi.stubGlobal("SXPhone", {
+    addEventListener: () => undefined,
+    postMessage: (raw: string) => {
+      const sent = JSON.parse(raw);
+      if (sent.method === "call") dialled.push(sent.args);
+    },
+  });
+  const answers = get.getMockImplementation()!;
+  get.mockImplementation((async (path: string) =>
+    path.startsWith("/v1/lead-desk/next")
+      ? Response.json({
+          lead: { lead_id: "amber", name: "Amber Kite", calls: 1 },
+          phone: "+910000000001",
+          events: [{ kind: "note", note: "Wants the group demo.", at: "" }],
+        })
+      : answers(path)) as typeof answers);
+  await show("leads");
+  for (let i = 0; i < 3; i++)
+    await act(async () => {
+      await vi.dynamicImportSettled();
+      await new Promise((resolve) => window.setTimeout(resolve, 15));
+    });
+  const button = host.querySelector<HTMLButtonElement>(
+    '[data-sx-feature="call_next_lead"]',
+  )!;
+  expect(button.textContent).toBe("Call Amber");
+  expect(button.previousElementSibling?.textContent).toBe(
+    "Wants the group demo.",
+  );
+  await act(async () => button.click());
+  expect(dialled).toEqual([
+    expect.objectContaining({ leadId: "amber", number: "+910000000001" }),
+  ]);
+  get.mockImplementation(answers);
 });
 it("sends a problem report from Settings", async () => {
   const sent: string[] = [];

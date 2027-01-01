@@ -388,7 +388,9 @@ function leftNotice(left: LeftWorkspace, choices: WorkspaceChoices): Notice {
   const message = landed
     ? `You're in ${landed.name} now.`
     : choices.workspaces.length
-      ? "Pick a workspace to carry on."
+      ? isCompanyApp()
+        ? "Choose a company to carry on."
+        : "Pick a workspace to carry on."
       : null;
   return {
     id: "workspace-left",

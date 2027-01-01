@@ -198,6 +198,14 @@ it("lists only companies when a choice is needed", async () => {
     host.querySelectorAll('[data-sx-feature="company_choose"]'),
   ).toHaveLength(2);
 });
+it("opens the companies to change to, not a missed invitation", async () => {
+  choices.push(team, { ...team, name: "Second", tenant_id: "second" });
+  window.history.replaceState(null, "", "/organisation/invites");
+  await mount();
+  expect(host.textContent).toContain("Choose your company");
+  expect(host.textContent).not.toContain("This invitation isn’t open");
+  window.history.replaceState(null, "", "/");
+});
 it("replaces an unavailable company's screen with administrator help", async () => {
   choices = [{ ...team, sales_xray_enabled: false }];
   selected = "team";

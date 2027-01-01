@@ -10,7 +10,11 @@ import {
   themeInitScript,
   writeThemePreference,
 } from "./theme";
-import { ThemeControl, ThemeProvider } from "./theme-provider";
+import {
+  CompanyThemeControl,
+  ThemeControl,
+  ThemeProvider,
+} from "./theme-provider";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -242,5 +246,49 @@ describe("ThemeProvider and ThemeControl", () => {
   it("renders nothing outside a provider, as in the learner-web embed", async () => {
     await act(async () => root.render(<ThemeControl />));
     expect(host.innerHTML).toBe("");
+  });
+});
+
+describe("the company app's look", () => {
+  beforeEach(() => {
+    vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(
+      "Android SalesXrayApp/1.0.219 SalesXrayCompany/1",
+    );
+  });
+  const firstPaint = () => {
+    new Function(themeInitScript())();
+    return [
+      html.getAttribute("data-theme"),
+      html.getAttribute("data-theme-preference"),
+    ];
+  };
+  it("follows the phone before the first paint, until one is picked", () => {
+    mediaQuery(true);
+    expect(firstPaint()).toEqual(["dark", "system"]);
+    localStorage.setItem(THEME_STORAGE_KEY, "light");
+    expect(firstPaint()).toEqual(["light", "light"]);
+    localStorage.clear();
+    mediaQuery(false);
+    expect(firstPaint()).toEqual(["light", "system"]);
+  });
+  it("offers the phone's own, Light and Dark, and follows the phone live", async () => {
+    const phone = mediaQuery(false);
+    await act(async () =>
+      root.render(
+        <ThemeProvider controlEnabled>
+          <CompanyThemeControl />
+        </ThemeProvider>,
+      ),
+    );
+    expect(host.textContent).toContain("Same as phone");
+    expect(radio("system").checked).toBe(true);
+    await act(async () => phone.change(true));
+    expect(html.getAttribute("data-theme")).toBe("dark");
+    await act(async () => radio("light").click());
+    expect(html.getAttribute("data-theme")).toBe("light");
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe("light");
+    await act(async () => radio("system").click());
+    expect(html.getAttribute("data-theme")).toBe("dark");
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBeNull();
   });
 });

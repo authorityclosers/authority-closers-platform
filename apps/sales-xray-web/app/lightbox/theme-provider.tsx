@@ -106,6 +106,26 @@ const themeOptions = [
   { value: "dark", label: "Dark" },
 ] as const;
 
+const companyOptions = [
+  { value: "system", label: "Same as phone" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+] as const;
+
+/** The company app's choice: the phone's own look, or one of the two. */
+export function CompanyThemeControl() {
+  const theme = useTheme();
+  if (!theme) return null;
+  return (
+    <Segmented
+      legend="Look"
+      value={theme.preference}
+      options={companyOptions}
+      onChange={theme.setPreference}
+    />
+  );
+}
+
 export function ThemeControl({ className }: { className?: string }) {
   const theme = useTheme();
   if (!theme) return null;

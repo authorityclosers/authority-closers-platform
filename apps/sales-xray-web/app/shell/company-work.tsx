@@ -18,6 +18,7 @@ import { DeleteAccountRow } from "../account-delete";
 import { CompanyCalls } from "../calls/company-calls";
 import { CallRowsSkeleton } from "../calls/call-rows-skeleton";
 import { handOverByHand } from "../leads/lead-handoff";
+import { CompanyThemeControl } from "../lightbox/theme-provider";
 import { can } from "../organisation/roles";
 import { leavingOverlay } from "../ui/back-close";
 import { Button } from "../ui/kit";
@@ -59,7 +60,14 @@ function CompanySettings() {
       : []),
     ...(access?.issuedCompanyLogin
       ? []
-      : [["Invitations and companies", "/organisation/invites"]]),
+      : [
+          [
+            (access?.workspaces?.length ?? 0) > 1
+              ? "Change company"
+              : "Invitations",
+            "/organisation/invites",
+          ],
+        ]),
     ["Privacy policy", "/privacy"],
     ["Terms", "/terms"],
     ["Help and contact", "/contact"],
@@ -95,6 +103,11 @@ function CompanySettings() {
           </div>
         ))}
       </div>
+      <div className={css.card}>
+        <div className={css.item}>
+          <CompanyThemeControl />
+        </div>
+      </div>
       <DeleteAccountRow />
       <Button disabled={signingOut} onClick={() => void signOut()}>
         <LogOut size={18} /> Sign out
@@ -110,10 +123,11 @@ export function CompanyWork() {
   const router = useAppRouter();
   const params = useSearchParams();
   const [logging, setLogging] = useState(false);
-  // Loaded with the first report, and kept for the rest of the visit.
+  // Here with Settings, so the first tap opens it at once; kept for the rest of
+  // the visit, for what an error card reports.
   const reportAsked = useReportWaiting();
   const [reporter, setReporter] = useState(false);
-  if (reportAsked && !reporter) setReporter(true);
+  if ((reportAsked || area === "settings") && !reporter) setReporter(true);
   const follow = area === "leads" && params.get("view") === "follow_ups";
   const ctx = access?.context;
   const org = access?.workspaces?.find(

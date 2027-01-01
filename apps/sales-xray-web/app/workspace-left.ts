@@ -30,7 +30,9 @@ export function leftWorkspace(response: Response): LeftWorkspace | null {
 export function leftWorkspaceTitle(left: LeftWorkspace): string {
   return left.name
     ? `You're no longer in ${left.name}`
-    : "You're no longer in that workspace";
+    : isCompanyApp()
+      ? "You're no longer in that company"
+      : "You're no longer in that workspace";
 }
 
 type Listener = (left: LeftWorkspace) => void;

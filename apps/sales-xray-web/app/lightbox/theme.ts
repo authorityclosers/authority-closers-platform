@@ -1,3 +1,4 @@
+import { COMPANY_TOKEN, isCompanyApp } from "../in-app";
 import { WINDOW_COLOUR } from "../window-colour";
 
 export const THEME_STORAGE_KEY = "sales-xray:theme";
@@ -10,19 +11,24 @@ export type ResolvedTheme = "light" | "dark";
 
 /**
  * Light and Dark only, Light by default (owner, 26 Oct 2026): a missing,
- * unknown or unreadable value, or an old stored "system", means Light.
+ * unknown or unreadable value, or an old stored "system", means Light. The
+ * company app follows the phone until Light or Dark is picked.
  */
 export function parseThemePreference(value: unknown): ThemePreference {
+  if (isCompanyApp())
+    return value === "dark" || value === "light" ? value : "system";
   return value === "dark" ? "dark" : "light";
 }
 
-/** The device's setting no longer decides: only Dark is dark. */
+/** Dark is dark; the phone's own setting decides only for "system", which
+ *  only the company app has. */
 export function resolveTheme(
   preference: ThemePreference,
   systemPrefersDark: boolean,
 ): ResolvedTheme {
-  void systemPrefersDark;
-  return preference === "dark" ? "dark" : "light";
+  if (preference === "system")
+    return systemPrefersDark && isCompanyApp() ? "dark" : "light";
+  return preference;
 }
 
 /**
@@ -49,13 +55,13 @@ export function readThemePreference(): ThemePreference {
   try {
     return parseThemePreference(window.localStorage.getItem(THEME_STORAGE_KEY));
   } catch {
-    return "light";
+    return parseThemePreference(null);
   }
 }
 
 export function writeThemePreference(preference: ThemePreference) {
   try {
-    if (preference !== "dark")
+    if (preference === "system" || (preference === "light" && !isCompanyApp()))
       window.localStorage.removeItem(THEME_STORAGE_KEY);
     else window.localStorage.setItem(THEME_STORAGE_KEY, preference);
     unsavedPreference = null;
@@ -109,5 +115,7 @@ export function themeInitScript(): string {
   const key = JSON.stringify(THEME_STORAGE_KEY);
   // The page's own tag says light; only Dark needs one before the first paint.
   const edge = `if(t==="dark"){var m=document.createElement("meta");m.id="${WINDOW_COLOUR_ID}";m.name="theme-color";m.content="${WINDOW_COLOUR.dark}";document.head.prepend(m)}`;
-  return `(function(){var d=document.documentElement,t="light";try{if(window.localStorage.getItem(${key})==="dark")t="dark"}catch(e){}d.setAttribute("data-theme",t);d.setAttribute("data-theme-preference",t);d.style.colorScheme=t;${edge}})();`;
+  const company = `${COMPANY_TOKEN}.test(navigator.userAgent)`;
+  const phone = `window.matchMedia(${JSON.stringify(DARK_SCHEME_QUERY)}).matches`;
+  return `(function(){var d=document.documentElement,t="light",p=t,s=null;try{s=window.localStorage.getItem(${key})}catch(e){}if(s==="dark")p=t=s;else if(s!=="light"&&${company}){p="system";try{if(${phone})t="dark"}catch(e){}}d.setAttribute("data-theme",t);d.setAttribute("data-theme-preference",p);d.style.colorScheme=t;${edge}})();`;
 }

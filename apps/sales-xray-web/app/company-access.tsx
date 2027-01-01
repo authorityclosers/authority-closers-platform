@@ -203,9 +203,11 @@ export function CompanyChoices({
       setJoining(false);
     }
   }
+  // Opened to change company, there is a choice and no invitation to miss.
   const stale =
     (!!asked ||
-      (typeof window !== "undefined" &&
+      (!workspaces.length &&
+        typeof window !== "undefined" &&
         window.location.pathname.replace(/\/$/, "") ===
           "/organisation/invites")) &&
     !invites.length;
