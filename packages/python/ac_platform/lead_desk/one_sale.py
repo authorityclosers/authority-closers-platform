@@ -11,8 +11,11 @@ In this order:
 3. the average of three or four sales, where nobody typed anything. The leakage report does
    not count with so few.
 
-None of them: nothing is known, and whoever shows an amount all the same says that it is a
-guess.
+None of them: nothing is known, and nobody shows an amount: the page says how many leads.
+
+Where the sales lie far apart (the highest more than three times the lowest) an average says
+what no sale brought, and one big order moves it. There the middle sale stands for it, with the
+lowest and the highest beside it (``apart``). What one lead is worth beside the usual: ``worth.py``.
 
 Pure: no database and no clock. ``revenue.last_sales`` reads the amounts.
 """
@@ -21,12 +24,15 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from statistics import median_low
 from typing import Final, Literal
 
 # Sales with an amount before their average says what one is worth.
 MIN_SALES: Final = 5
 # Better than nothing where nobody typed anything.
 FEW_SALES: Final = 3
+# The highest sale more than this many times the lowest: there is no one price.
+FAR_APART: Final = 3
 
 Source = Literal["own", "typed", "few"]
 # Whose money the amount of a sale is, by the trade the company named: a "part" of it (a broker's
@@ -46,6 +52,13 @@ class OneSale:
     stays: bool = False
     # One sale is worth what the company earns on it, not the price of what it sold.
     part: bool = False
+    # The lowest and the highest of the sales ``amount`` stands for, where they lie far apart.
+    low: int | None = None
+    high: int | None = None
+
+    @property
+    def apart(self) -> bool:
+        return self.low is not None
 
 
 def round_money(exact: float) -> int:
@@ -53,8 +66,18 @@ def round_money(exact: float) -> int:
     return round(exact / 100) * 100 if exact >= 1_000 else max(1, round(exact))
 
 
+def far_apart(amounts: Sequence[int]) -> bool:
+    return bool(amounts) and max(amounts) > FAR_APART * min(amounts)
+
+
+def exact(amounts: Sequence[int]) -> float:
+    """What these sales say one is worth: their average, or, where they lie far apart, the
+    middle one (the lower of two), which no single big order can pull up."""
+    return median_low(amounts) if far_apart(amounts) else sum(amounts) / len(amounts)
+
+
 def average(amounts: Sequence[int]) -> int:
-    return round_money(sum(amounts) / len(amounts))
+    return round_money(exact(amounts))
 
 
 def one_sale(amounts: Sequence[int], typed: int | None, *, earns: Earns | None = None) -> OneSale:
@@ -62,20 +85,24 @@ def one_sale(amounts: Sequence[int], typed: int | None, *, earns: Earns | None =
     enough = len(amounts) >= MIN_SALES
     if typed and (stays or not enough):
         return OneSale(typed, "typed", 0, True, stays, part)
+    ends = (min(amounts), max(amounts)) if far_apart(amounts) else (None, None)
     if enough:
-        return OneSale(average(amounts), "own", len(amounts), stays, stays, part)
+        return OneSale(average(amounts), "own", len(amounts), stays, stays, part, *ends)
     if len(amounts) >= FEW_SALES:
-        return OneSale(average(amounts), "few", len(amounts), True, stays, part)
+        return OneSale(average(amounts), "few", len(amounts), True, stays, part, *ends)
     return OneSale(None, None, 0, True, stays, part)
 
 
 __all__ = [
+    "FAR_APART",
     "FEW_SALES",
     "MIN_SALES",
     "Earns",
     "OneSale",
     "Source",
     "average",
+    "exact",
+    "far_apart",
     "one_sale",
     "round_money",
 ]

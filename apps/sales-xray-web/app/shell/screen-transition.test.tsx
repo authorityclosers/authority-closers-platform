@@ -11,6 +11,7 @@ import {
   SCREEN_PRESS_HOLD_MS,
   screenMove,
   SCREEN_READY_WAIT_MS,
+  slidingParts,
   takePress,
   useGlide,
   useScreenHeld,
@@ -188,15 +189,45 @@ it("gives the page back when the router never arrives", async () => {
   await frame.unmount();
 });
 
-it("fades the page area, opacity only, for a move no tap started", async () => {
+it("brings a move no tap started in from its side, and only fades a step Back", async () => {
   const frame = await mount("/leads");
   expect(animate).not.toHaveBeenCalled();
   await frame.render("/analysis/calls");
-  expect(animate).toHaveBeenCalledOnce();
-  // Opacity only: the page's fixed bars must not move with it.
-  const [frames] = animate.mock.calls[0] as unknown as [Keyframe[]];
-  expect(frames.every((frame) => !("transform" in frame))).toBe(true);
+  const frames = () =>
+    (animate.mock.calls as unknown as [Keyframe[]][]).map(([list]) => list[0]);
+  expect(frames()).toEqual([
+    { transform: expect.stringMatching(/^translate/) },
+    { opacity: 0 },
+  ]);
+  animate.mockClear();
+  // The phone moves the page itself on a step Back.
+  window.history.replaceState(null, "", "/leads");
+  window.dispatchEvent(new PopStateEvent("popstate"));
+  await frame.render("/leads");
+  expect(frames()).toEqual([{ opacity: 0 }]);
   await frame.unmount();
+});
+
+it("never slides a page's own fixed bar, nor what holds it", () => {
+  const spy = vi
+    .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+    .mockReturnValue({ top: 0, bottom: 40, width: 300 } as DOMRect);
+  const page = document.createElement("main");
+  document.body.append(page);
+  page.innerHTML =
+    '<div data-kept-tab><section id="a"><h1>Leads</h1></section><section id="b"><p>Rows</p><nav style="position: fixed">Call</nav></section></div>';
+  // The browser's word for what is fixed; jsdom has none.
+  Object.defineProperty(page.querySelector("nav"), "offsetParent", {
+    value: null,
+  });
+  expect(slidingParts(page).map((one) => one.id || one.tagName)).toEqual([
+    "a",
+    "P",
+  ]);
+  page.innerHTML = '<section id="a"></section>';
+  expect(slidingParts(page)).toEqual([page]);
+  spy.mockRestore();
+  document.body.replaceChildren();
 });
 
 it("opens a new screen at its top, and keeps the place on a step back (tester report 216)", async () => {

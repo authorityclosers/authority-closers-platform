@@ -20,6 +20,7 @@ from ac_platform.identity.account_deletion import (
     ACCOUNT_CLOSED_JOB,
     DELETION_REQUESTED_EVENT,
     DELETION_REQUESTED_JOB,
+    request_reason,
     resolve_account_deletion_message,
 )
 from ac_platform.identity.models import Person
@@ -102,7 +103,29 @@ def test_the_deletion_inbox_gets_who_asked_and_the_request() -> None:
     assert rendered.subject == "Account deletion request: asha@example.test"
     assert str(PERSON_ID) in rendered.text and str(REQUEST_ID) in rendered.text
     assert "Organisations that close with it: 1." in rendered.text
+    assert "Closed before" not in rendered.text
     assert "owner's approval" in rendered.text
+
+
+def test_the_inbox_reads_which_closed_organisations_nobody_takes_back() -> None:
+    facts = dict(_event().payload)
+    facts["organisations_closed"] = [
+        {"id": str(uuid4()), "name": "Tara & Sons", "until": "2026-11-20T09:00:00+00:00"},
+        {"id": str(uuid4()), "name": "Zeal Studio", "until": "2026-11-21T09:00:00+00:00"},
+    ]
+    message = _resolve({AuditEvent: _event(payload=facts), Person: PERSON}, DELETION_REQUESTED_JOB)
+    rendered = render_email(message)
+    assert "Tara & Sons (until 20 Nov 2026), Zeal Studio (until 21 Nov 2026)." in rendered.text
+    assert "Tara &amp; Sons" in rendered.html and "Tara & Sons" not in rendered.html
+
+
+def test_the_request_keeps_the_persons_own_words_whole() -> None:
+    closed = "Tara Clinics (until 20 Nov 2026)"
+    assert request_reason("Moving on", "") == "Moving on"
+    assert request_reason(None, closed) == f"Closed, and nobody can take back: {closed}"
+    long = request_reason("a" * 400, ", ".join([closed] * 9)) or ""
+    assert len(long) == 500 and long.startswith("a" * 400 + "\nClosed") and long.endswith("...")
+    assert request_reason("a" * 500, closed) == "a" * 500
 
 
 @pytest.mark.parametrize(

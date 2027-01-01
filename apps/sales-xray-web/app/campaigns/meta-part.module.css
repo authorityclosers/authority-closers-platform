@@ -1,0 +1,296 @@
+/* Under "Is tracking working?": the Pixel per website, stages, last events. */
+.part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+  margin-top: 14px;
+}
+
+.part h2 {
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-xl);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: var(--sx-leading-28);
+}
+
+.rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 4px 16px;
+  border: var(--sx-tile-edge);
+  border-radius: 24px;
+  background: var(--sx-tile-fill);
+  box-shadow: var(--sx-tile-depth);
+  list-style: none;
+  container-type: inline-size;
+}
+
+.rows > li {
+  min-width: 0;
+}
+
+.rows > li + li {
+  border-top: 1px solid var(--sx-hairline);
+}
+
+.row,
+.stage {
+  display: grid;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 12px 0;
+  border: 0;
+  background: none;
+  color: var(--sx-ink);
+  font: inherit;
+  text-align: start;
+}
+
+.row {
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  gap: 12px;
+  min-height: 68px;
+}
+
+.stage {
+  grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1fr);
+  gap: 10px;
+  min-height: 56px;
+}
+
+button:is(.row, .stage) {
+  cursor: pointer;
+}
+
+.row > svg,
+.stage > svg {
+  color: var(--sx-ink-3);
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--sx-ink) 8%, transparent);
+  color: var(--sx-ink-2);
+}
+
+.icon[data-tone="good"] {
+  background: var(--lx-home-emerald-soft);
+  color: var(--lx-home-emerald);
+}
+
+.icon[data-tone="bad"] {
+  background: var(--lx-home-orange-soft);
+  color: var(--lx-home-orange);
+}
+
+.words {
+  display: grid;
+  min-width: 0;
+}
+
+.words :is(strong, a),
+.stage strong {
+  min-width: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-24);
+  text-decoration: none;
+}
+
+.words strong {
+  overflow-wrap: anywhere;
+}
+
+.words small {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.stage span,
+.stage strong {
+  overflow-wrap: anywhere;
+}
+
+.stage span {
+  font-size: var(--sx-text-md);
+  font-weight: 600;
+  line-height: var(--sx-leading-24);
+}
+
+.stage span[data-off] {
+  color: var(--sx-ink-3);
+}
+
+.fate {
+  display: grid;
+  justify-items: end;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+.fate[data-tone="good"] {
+  color: var(--lx-home-emerald);
+}
+
+.fate[data-tone="bad"] {
+  color: var(--lx-home-orange);
+}
+
+/* Large letters on a small phone: how it went stands under who it was. */
+@container (max-width: 17rem) {
+  .fate {
+    grid-column: 2;
+    justify-items: start;
+  }
+}
+
+.fate button,
+.quiet button,
+.off {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--sx-primary-ink);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.fate button:disabled,
+.off:disabled {
+  opacity: 0.6;
+}
+
+.quiet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 14px;
+  margin: 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-md);
+  font-weight: 550;
+  line-height: var(--sx-leading-24);
+}
+
+.form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.field span {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+}
+
+.field input {
+  width: 100%;
+  min-width: 0;
+  min-height: 56px;
+  box-sizing: border-box;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--sx-fill);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklab, var(--sx-ink) 12%, transparent);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.field input[aria-invalid="true"] {
+  box-shadow: inset 0 0 0 2px var(--lx-home-orange);
+}
+
+.field small {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 550;
+  line-height: var(--sx-leading-20);
+}
+
+.answer {
+  display: flex;
+  gap: 12px;
+  color: var(--lx-home-orange);
+}
+
+.answer[data-good="true"] {
+  color: var(--lx-home-emerald);
+}
+
+.answer svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.answer span {
+  display: grid;
+  min-width: 0;
+}
+
+.answer strong {
+  font-size: var(--sx-text-md);
+  font-weight: 750;
+  line-height: var(--sx-leading-24);
+}
+
+.answer small {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 550;
+  line-height: var(--sx-leading-20);
+}
+
+.off {
+  justify-self: center;
+  color: var(--sx-ink-2);
+}
+
+:is(.row, .stage, .off, .fate button, .quiet button, .words a):focus-visible {
+  border-radius: 12px;
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.field input:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+@media (min-width: 900px) {
+  .rows {
+    padding: 6px 20px;
+  }
+}

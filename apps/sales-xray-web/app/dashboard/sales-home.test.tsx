@@ -274,18 +274,25 @@ const counts = (
 };
 
 /** The team's leads by stage, and by stage again for those past their next
- *  step: what the money card adds up. */
+ *  step: what the money card adds up, at ₹1 lakh a sale. */
 const stages = (
   all: Record<string, number>,
   late: Record<string, number> = {},
 ) => ({
-  "/v1/lead-desk/leads?scope=team&test=none&offset=100000": {
+  "/v1/lead-desk/leads?scope=team&test=none&worth=1&offset=100000": {
     ...page(0),
     stage_counts: all,
   },
-  "/v1/lead-desk/leads?scope=team&due=late&view=to_call&offset=100000": {
-    ...page(Object.values(late).reduce((sum, count) => sum + count, 0)),
-    stage_counts: late,
+  "/v1/lead-desk/leads?scope=team&due=late&view=to_call&worth=1&offset=100000":
+    {
+      ...page(Object.values(late).reduce((sum, count) => sum + count, 0)),
+      stage_counts: late,
+    },
+  "/v1/lead-desk/revenue/targets": {
+    revision: 1,
+    can_manage: true,
+    sellers: [],
+    typical_deal: 100_000,
   },
 });
 
@@ -1112,13 +1119,11 @@ it("leaves a call still ahead today to Upcoming follow-ups, and Next up's to Nex
     expect(host.querySelector("#me-inbox-panel")?.textContent).toContain(
       "Nothing else right now.",
     );
-    const upcoming = host
-      .querySelector("#follow-ups-title")!
-      .closest("section")!
+    const day = host
+      .querySelector('[data-rail="me"] [data-plate="today"]')!
       .textContent!.toLowerCase();
-    expect(upcoming).toContain("lalit sample");
-    expect(upcoming).not.toContain("kiran sample");
-    expect(upcoming).toContain("1 next");
+    expect(day).toContain("lalit sample");
+    expect(day).not.toContain("kiran sample");
   } finally {
     clock.mockRestore();
     desktopUi.calm = false;
@@ -1150,14 +1155,18 @@ it("leaves tomorrow's follow-up out of Needs attention and draws no empty plan",
     // Its time stands once in the row.
     const line = host.querySelector("#me-inbox-panel li")!.textContent!;
     expect(line.match(/:\d\d/g)).toHaveLength(1);
-    expect(host.textContent).not.toContain("Today's plan");
-    expect(host.textContent).toContain("No tasks today");
+    // A day with nothing in it takes no room.
+    expect(
+      host.querySelector<HTMLElement>('[data-rail="me"] [data-plate="today"]')
+        ?.hidden,
+    ).toBe(true);
+    expect(host.textContent).not.toContain("No tasks today");
   } finally {
     desktopUi.calm = false;
   }
 });
 
-it("tells a task still to come once, under My tasks", async () => {
+it("tells a task still to come once, in the day's list", async () => {
   desktopUi.calm = true;
   try {
     await mountMyDesk({ next_lead: row("umesh sample") }, 0, [
@@ -1173,12 +1182,11 @@ it("tells a task still to come once, under My tasks", async () => {
         starts_at: new Date(Date.now() + 60_000).toISOString(),
       },
     ]);
-    // Next up holds the call; the task stands in My tasks alone.
+    // Next up holds the call; the task stands in the day's list alone.
     expect(inboxNames()).toEqual([]);
     expect(host.querySelector("#me-inbox-panel")?.textContent).toContain(
       "Nothing else right now.",
     );
-    expect(host.textContent).not.toContain("Today's plan");
     expect(host.textContent!.split("Print the brochure")).toHaveLength(2);
     await act(async () => inboxTab("Tasks").click());
     expect(host.querySelector("#me-inbox-panel")!.textContent).toContain(
@@ -1870,6 +1878,7 @@ it.each([true, false])(
     window.localStorage.setItem("sx:home-sides", "10");
     start();
     answer({
+      ...stages({ interested: 6, follow_up: 9 }, { follow_up: 9 }),
       "/v1/lead-desk": manager ? owner(mine) : mine,
       "/v1/lead-desk/team": team({ new: 4 }),
       "/v1/lead-desk/sides?scope=mine": { inbound: { leads: 3 } },
@@ -1920,7 +1929,6 @@ it.each([true, false])(
         generated_at: new Date().toISOString(),
       },
       ...counts("all", 4, 18, 2, 9),
-      ...stages({ interested: 6, follow_up: 9 }, { follow_up: 9 }),
     });
     // The month's percent counts up each time its bar is drawn, and the queue's
     // button says that it is being read.

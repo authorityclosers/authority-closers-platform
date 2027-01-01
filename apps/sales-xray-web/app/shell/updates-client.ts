@@ -30,7 +30,9 @@ export type UpdateNotification = Readonly<{
     // A chat AI left to a person, or an answer that didn't go.
     | "ai_reply"
     // WhatsApp approved, refused or rested a message template; two lines.
-    | "whatsapp_template";
+    | "whatsapp_template"
+    // Somebody paid, or a lead was won (27 Dec 2026).
+    | "payment";
   title: string;
   href: string | null;
   urgent: boolean;
@@ -101,6 +103,7 @@ const KINDS = [
   "task_given",
   "ai_reply",
   "whatsapp_template",
+  "payment",
 ];
 function notification(value: unknown): UpdateNotification | null {
   const v = record(value);

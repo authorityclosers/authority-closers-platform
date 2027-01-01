@@ -10,6 +10,7 @@ import json
 import logging
 import re
 from collections.abc import AsyncIterator, Callable, Mapping
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Annotated, Literal, Protocol, cast
@@ -178,6 +179,8 @@ _LOGGER = logging.getLogger(__name__)
 _NATIVE_SIGN_IN_LOG = structlog.get_logger(__name__)
 
 SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60
+# A change of workspace answers within this, or says that Sales XRay is busy.
+SWITCH_SECONDS = 6.0
 REGISTRATION_COOKIE_SECONDS = 30 * 24 * 60 * 60
 SESSION_COOKIE_VALUE_PATTERN = re.compile(r"[A-Za-z0-9_-]{43,512}\Z")
 OAUTH_TRANSACTION_COOKIE_VALUE_PATTERN = re.compile(r"[A-Za-z0-9_-]{1,4000}\.[A-Za-z0-9_-]{43}\Z")
@@ -2077,7 +2080,9 @@ def install_identity_http(
                 token=token,
             )
 
-    async def require_actor_read_only(request: Request) -> AsyncIterator[AuthenticatedTransaction]:
+    async def read_actor(
+        request: Request, *, allow_workspace_change: bool
+    ) -> AsyncIterator[AuthenticatedTransaction]:
         """Resolve a read actor without a session activity write.
 
         Read-only Sales XRay navigation may overlap a retained source stream.
@@ -2092,7 +2097,10 @@ def install_identity_http(
         async with sessions() as database, database.begin():
             identity = _identity(database)
             resolved = await _resolved_with_role_permissions(
-                database, await identity.resolve_actor_read_only(token)
+                database,
+                await identity.resolve_actor_read_only(
+                    token, allow_workspace_change=allow_workspace_change
+                ),
             )
             _note_workspace_left(request, resolved)
             yield AuthenticatedTransaction(
@@ -2102,9 +2110,17 @@ def install_identity_http(
                 token=token,
             )
 
+    async def require_actor_read_only(request: Request) -> AsyncIterator[AuthenticatedTransaction]:
+        async with asynccontextmanager(read_actor)(request, allow_workspace_change=False) as auth:
+            yield auth
+
+    def desk_read(request: Request) -> AsyncIterator[AuthenticatedTransaction]:
+        return read_actor(request, allow_workspace_change=True)
+
     # Keep the established callable return contract while allowing the
     # bounded Sales Xray composition to opt into read-only authentication.
     require_actor.read_only = require_actor_read_only  # type: ignore[attr-defined]
+    require_actor.desk_read = desk_read  # type: ignore[attr-defined]
 
     actor_dependency = Depends(require_actor)
     read_actor_dependency = Depends(require_actor_read_only)
@@ -4938,14 +4954,19 @@ def install_identity_http(
     async def select_context(
         request: Request,
         body: SelectContextRequest,
-        auth: AuthenticatedTransaction = actor_dependency,
     ) -> ContextResponse:
+        # This module is what bounded_session is built on.
+        from ac_platform.http.bounded_session import in_time
+
         require_safe_origin(request, settings)
-        selected = await _resolved_with_role_permissions(
-            auth.database,
-            await auth.identity.select_tenant(auth.token, body.tenant_id),
-        )
-        return _context_response(selected)
+        # Another change of this person still running answers "busy" in seconds, and
+        # the app asks again by itself.
+        async with in_time(SWITCH_SECONDS), asynccontextmanager(require_actor)(request) as auth:
+            selected = await _resolved_with_role_permissions(
+                auth.database,
+                await auth.identity.select_tenant(auth.token, body.tenant_id),
+            )
+            return _context_response(selected)
 
     @router.post("/sessions/{session_id}/revoke", response_model=SessionResponse)
     async def revoke_session(

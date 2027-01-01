@@ -94,7 +94,7 @@ export function TranscriptionSwitch({ view }: { view: Transcription }) {
     },
     {
       id: "luna",
-      label: "One pass and report on OpenAI GPT-6 Luna (the cheapest)",
+      label: "One pass and report on OpenAI GPT-6 Luna, at normal speed",
       state: view.luna,
     },
     {
@@ -105,7 +105,8 @@ export function TranscriptionSwitch({ view }: { view: Transcription }) {
     },
     {
       id: "luna_flex",
-      label: "Luna on OpenAI Flex",
+      label: "Hear and write up phone calls at half price",
+      note: "A call someone waits for stays fast: added by hand, started with a tap, tried again, or asked for its full report. Any other report may take some minutes longer.",
       state: view.lunaFlex,
     },
   ];

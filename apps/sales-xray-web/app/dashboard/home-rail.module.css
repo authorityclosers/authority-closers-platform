@@ -1,0 +1,303 @@
+/* Home's plates, one at a time under the finger on a phone, side by side on a
+   computer (home-rail.tsx). --at is where the strip stands, 0 to the last. */
+.rail {
+  --at: 0;
+  --rail-plate: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--sx-tone-info) 3%, white),
+    white 38%
+  );
+  --rail-edge: color-mix(in oklab, var(--sx-ink) 11%, transparent);
+  --rail-depth:
+    inset 0 1px 0 white, 0 1px 2px color-mix(in oklab, black 7%, transparent),
+    0 18px 34px -22px color-mix(in oklab, black 42%, transparent);
+  --rail-track: color-mix(in oklab, var(--sx-ink) 7%, transparent);
+  --rail-lens: white;
+  --rail-lens-depth:
+    0 0 0 1px color-mix(in oklab, var(--sx-ink) 9%, transparent),
+    0 8px 16px -8px color-mix(in oklab, black 34%, transparent);
+
+  min-width: 0;
+  color: var(--sx-ink);
+}
+
+:global(:root[data-theme="dark"]) .rail {
+  --rail-plate:
+    radial-gradient(
+      90% 56% at 12% -8%,
+      color-mix(in oklab, white 11%, transparent),
+      transparent 72%
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in oklab, white 8%, var(--lx-sunken)),
+      color-mix(in oklab, white 2%, var(--lx-sunken)) 62%
+    );
+  --rail-edge: color-mix(in oklab, white 12%, transparent);
+  --rail-depth:
+    inset 0 1px 0 color-mix(in oklab, white 16%, transparent),
+    0 22px 34px -22px black;
+  --rail-track: color-mix(in oklab, white 6%, transparent);
+  --rail-lens: linear-gradient(
+    180deg,
+    color-mix(in oklab, white 20%, transparent),
+    color-mix(in oklab, white 9%, transparent)
+  );
+  --rail-lens-depth:
+    inset 0 1px 0 color-mix(in oklab, white 26%, transparent),
+    0 8px 16px -10px black;
+}
+
+.rail[data-empty] {
+  display: none;
+}
+
+/* ---------- Their names ---------- */
+
+.names {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--of), minmax(0, 1fr));
+  padding: 4px;
+  border-radius: 24px;
+  background: var(--rail-track);
+}
+
+.lens {
+  position: absolute;
+  inset-block: 4px;
+  inset-inline-start: 4px;
+  width: calc((100% - 8px) / var(--of));
+  border-radius: 20px;
+  background: var(--rail-lens);
+  box-shadow: var(--rail-lens-depth);
+  transform: translateX(calc(var(--at) * 100%));
+}
+
+.names button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 54px;
+  padding: 5px 2px;
+  border: 0;
+  border-radius: 20px;
+  background: none;
+  color: var(--sx-ink-2);
+  font-family: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 160ms linear;
+}
+
+.names button[aria-current] {
+  color: var(--sx-ink);
+}
+
+.names button[aria-current] svg {
+  color: var(--lx-home-emerald);
+}
+
+.sign {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+}
+
+.sign b {
+  font-size: var(--sx-text-sm);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: var(--sx-leading-20);
+}
+
+.sign b[data-late] {
+  color: var(--sx-tone-action);
+}
+
+.word {
+  font-size: min(var(--sx-text-xs), 15px);
+  font-weight: 700;
+  line-height: var(--sx-leading-16);
+  white-space: nowrap;
+}
+
+/* ---------- The plates ---------- */
+
+.strip {
+  --tall: auto;
+
+  display: flex;
+  align-items: flex-start;
+  gap: 24px;
+  /* Room for a plate's own shadow and light. */
+  margin: 0 calc(-1 * var(--hero-side, 16px)) -16px;
+  padding: 10px var(--hero-side, 16px) 30px;
+  height: calc(var(--tall) + 40px);
+  box-sizing: border-box;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scroll-padding-inline: var(--hero-side, 16px);
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.strip::-webkit-scrollbar {
+  display: none;
+}
+
+.plate {
+  --off: 0;
+  --far: max(var(--off), calc(-1 * var(--off)));
+
+  flex: 0 0 100%;
+  min-width: 0;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+.plate[hidden] {
+  display: none;
+}
+
+.body {
+  box-sizing: border-box;
+  min-width: 0;
+  border-radius: 28px;
+  background: var(--rail-plate);
+  box-shadow:
+    inset 0 0 0 1px var(--rail-edge),
+    var(--rail-depth);
+  transform-origin: calc(50% - var(--off) * 50%) 30%;
+  transform: scale(calc(1 - var(--far) * 0.06));
+}
+
+/* What stands on a plate brings no second one of its own. */
+.rail .body.body > section {
+  border: 0;
+  outline: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  animation: none;
+}
+
+.body[data-bare] {
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.names + .strip {
+  margin-top: 2px;
+}
+
+@media (min-width: 900px) {
+  .names {
+    display: none;
+  }
+
+  /* The team on one side, what is yours on the other. */
+  .strip {
+    display: grid;
+    grid-template-columns: minmax(340px, 5fr) minmax(0, 7fr);
+    align-items: start;
+    gap: 20px;
+    margin: 0;
+    padding: 0;
+    height: auto;
+    overflow: visible;
+  }
+
+  .plate {
+    grid-column: 1;
+  }
+
+  .plate[data-plate="team"],
+  .plate[data-plate="leads"] {
+    grid-row: 1 / span 6;
+    grid-column: 2;
+  }
+
+  /* Alone on its row it has the whole of it. */
+  .rail[data-one] .strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rail[data-one] .plate[data-plate] {
+    grid-row: 1;
+    grid-column: 1;
+  }
+
+  /* A seller's own day and what is done of it; a day with nothing left in it
+     gives the whole row to what is done. */
+  .rail[data-rail="me"] .strip {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  }
+
+  .rail[data-rail="me"] .plate:not([hidden]) ~ .plate {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  .rail[data-rail="me"] .plate[hidden] ~ .plate {
+    grid-column: 1 / -1;
+  }
+
+  /* One's own Home without a company: the calls on the wide side; before the
+     first one what can be started stands in a row. */
+  .rail[data-rail="own"] .plate[data-plate="calls"] {
+    grid-row: 1 / span 6;
+    grid-column: 2;
+  }
+
+  .rail[data-rail="own"]
+    .strip:not(:has(> .plate[data-plate="calls"]:not([hidden]))) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .rail[data-rail="own"]
+    .strip:not(:has(> .plate[data-plate="calls"]:not([hidden])))
+    > .plate {
+    grid-column: auto;
+  }
+
+  .body {
+    transform: none;
+  }
+}
+
+/* Beside the menu a small computer has no room for two. */
+@media (min-width: 900px) and (max-width: 1139.98px) {
+  .strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rail[data-rail] .strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rail[data-rail] .plate[data-plate]:not([hidden]) {
+    grid-row: auto;
+    grid-column: 1;
+  }
+}
+
+.names button:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .body {
+    transform: none;
+  }
+
+  .names button {
+    transition: none;
+  }
+}

@@ -5,7 +5,7 @@
  * manager switches them on, each day on or off by itself.
  */
 
-import { Undo2 } from "lucide-react";
+import { ChevronRight, Percent, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -22,6 +22,7 @@ import {
   type Step,
 } from "./money-client";
 import { sayFailed } from "./person-sheet";
+import knob from "../../ui/knob.module.css";
 import styles from "./person-sheet.module.css";
 import { UpiForm } from "./upi-form";
 
@@ -36,10 +37,13 @@ export function MoneySettingsSheet({
   open,
   setup,
   lastList,
+  offersCommission = false,
   onClose,
   onSaved,
   onChanged,
 }: {
+  /** The owner, before commission is on: the way to its set-up. */
+  offersCommission?: boolean;
   open: boolean;
   setup: MoneySettings;
   lastList: MoneyPageData["last_list"];
@@ -82,7 +86,7 @@ export function MoneySettingsSheet({
               <input
                 type="checkbox"
                 role="switch"
-                className={styles.switch}
+                className={knob.knob}
                 checked={setup.ladder}
                 disabled={busy || (!ready && !setup.ladder)}
                 data-sx-feature="money_settings_ladder"
@@ -149,6 +153,28 @@ export function MoneySettingsSheet({
           <section className={styles.part} aria-label="UPI">
             <UpiForm key={setup.revision} setup={setup} onSaved={onSaved} />
           </section>
+        ) : null}
+        {setup.can_set_upi && !iPhoneApp && setup.pay_link !== undefined ? (
+          <Link
+            className={styles.quiet}
+            href="/settings/apps/razorpay"
+            data-sx-feature="money_settings_razorpay"
+          >
+            {setup.pay_link
+              ? "Razorpay is connected"
+              : "Connect Razorpay for payment links"}
+            <ChevronRight size={18} aria-hidden="true" />
+          </Link>
+        ) : null}
+        {offersCommission && !iPhoneApp ? (
+          <Link
+            className={styles.quiet}
+            href="/leads/money/commission"
+            data-sx-feature="money_settings_commission"
+          >
+            <Percent size={18} aria-hidden="true" />
+            Set up sellers’ commission
+          </Link>
         ) : null}
         {setup.can_manage && lastList ? (
           <button

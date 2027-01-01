@@ -17,7 +17,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.lead_desk import hours as work_hours
 from ac_platform.lead_desk import outreach
-from ac_platform.lead_desk.ai_replies import brain, gate, intent, offers, rules, service, when
+from ac_platform.lead_desk.ai_replies import (
+    brain,
+    closing,
+    gate,
+    intent,
+    offers,
+    plain_time,
+    rules,
+    service,
+    when,
+)
 from ac_platform.lead_desk.chats.models import LeadChatRead
 from ac_platform.lead_desk.models import (
     Lead,
@@ -43,6 +53,8 @@ OURS_READ: Final = 60
 PUT_AWAY: Final = "promise_put_away"
 # A follow-up this near is the one they asked for.
 NEAR: Final = timedelta(minutes=30)
+# So much of the message that waits goes with every chat of the list.
+SAID: Final = 400
 # Where a company set no work hours.
 USUAL_HOURS: Final = work_hours.WorkHours(*outreach.DEFAULT_HOURS, pause_leads=False)
 
@@ -67,12 +79,17 @@ class TurnView(_View):
     waiting_since: datetime | None = Field(default=None, alias="waitingSince")
     newest_id: UUID | None = Field(default=None, alias="newestId")
     count: int = 0
+    # The message that waits, as they wrote it, or what it is: ours may be the newer one.
+    said: str | None = None
+    kind: str | None = None
     # They may want no more messages: read it first. An answer, or one tap, lifts it.
     rests: bool = False
     # They wrote so inside a longer message: only their yes, or that tap, lifts it.
     firm: bool = False
     # Which one of these the screen shows: that tap names it.
     held: datetime | None = None
+    # A teammate answered: it is lifted once their answer has arrived.
+    answered: bool = False
 
 
 class ReadyView(_View):
@@ -169,9 +186,12 @@ def view(turn: brain.Turn, names: Mapping[UUID, str], me: UUID) -> TurnView:
         waiting_since=turn.waiting_since,
         newest_id=turn.newest_id,
         count=turn.count,
+        said=turn.said[:SAID] if turn.said else None,
+        kind=turn.kind,
         rests=turn.rests,
         firm=turn.firm,
         held=turn.held,
+        answered=turn.answered,
     )
 
 
@@ -275,13 +295,29 @@ async def follow_ups(
     )
 
 
+def _time_in(said: _Said) -> when.Heard:
+    """The time in this message. It is their wish when they ask for a call or a visit then, or
+    when nothing else stands beside it: "Tomorrow at 3 looks bad" is for a person to read."""
+    heard, text = when.hear(said.text, said.at), said.text or ""
+    if heard.asked is None:
+        return heard
+    if closing.asks_if_we_come(text) or closing.two_wishes(text):
+        return when.Heard(open=True, about=True)  # "Kal 11 baje aa rahe ho kya?"
+    if when.wishes(text) or plain_time.settles([text], offered=True):
+        return heard
+    return when.Heard(open=True, about=True)
+
+
 async def _asked_for(
     db: AsyncSession, lead: Lead, channel: str, now: datetime
 ) -> FollowUpView | None:
     stands = lead.next_action_at
     for said in await _heard(db, lead, channel, now - ASKED_WITHIN, 8):
-        asked = when.asked(said.text, said.at)
+        heard = _time_in(said)
+        asked = heard.asked
         if asked is None:
+            if heard.open:
+                return None  # what they wished for before doesn't suit them any more
             continue
         if asked.at <= now + timedelta(minutes=2):
             return None
@@ -432,8 +468,12 @@ async def put_away(desk: LeadDesk, lead: Lead, channel: str, message_id: UUID) -
     await desk.db.flush()
 
 
+AGREE: Final = "They want to agree on a time"
+
+
 def _wants(said: Iterable[_Said], now: datetime) -> str | None:
     """What they are after, in three words, from their newest message that says so."""
+    unsettled = False
     for one in said:
         topic = rules.for_a_person(one.text)
         if topic == "complaint":
@@ -442,9 +482,19 @@ def _wants(said: Iterable[_Said], now: datetime) -> str | None:
             return "They want to talk to a person"
         if topic == "payment":
             return "They wrote about a payment"
+        heard = _time_in(one)
+        if heard.unsuited is not None and heard.unsuited.at > now:
+            return when.unsuited_words(heard.unsuited, now)
+        if heard.asked is None and heard.about:
+            return AGREE
+        if heard.asked is None and heard.open:
+            unsettled = True
+            continue
         visit = intent.wants_visit(one.text)
         if visit or intent.wants_call(one.text):
-            asked = when.asked(one.text, one.at)
+            asked = heard.asked
+            if unsettled and asked is not None:
+                return AGREE  # they took it back since
             what = "a visit" if visit else "a call"
             if asked is None:
                 return f"They want {what}"

@@ -51,7 +51,11 @@ const page = (total: number) =>
     leads: [],
     owner_counts: { a: 2, none: 1 },
   }) as unknown as LeadPage;
-const money = { deal: 100_000, wins: 5 } as Money;
+const money = {
+  deal: 100_000,
+  wins: 5,
+  slipping: { ownLate: { leads: 0, amount: 0 } },
+} as Money;
 
 it("is the length of the list, worth the money panel's own estimate", () => {
   expect(lateOf(page(26), money, true, null)).toMatchObject({
@@ -63,5 +67,8 @@ it("is the length of the list, worth the money panel's own estimate", () => {
 
 it("says no worth that would be a guess, and nothing when none is late", () => {
   expect(lateOf(page(26), money, false, null)?.worth).toBeNull();
+  expect(
+    lateOf(page(26), { ...money, deal: null }, true, null)?.worth,
+  ).toBeNull();
   expect(lateOf(page(0), money, true, null)).toBeNull();
 });

@@ -40,6 +40,7 @@ import {
   type Track,
 } from "./auto-capture-state";
 import { ChangeNextTry } from "./not-connected";
+import { SayDoor } from "./say/say-door";
 import { when, type LeadDetail } from "./leads-client";
 import type { KeptAnswer } from "./lead-sheet";
 import styles from "./wrap-up.module.css";
@@ -529,6 +530,7 @@ export function WrapUpDone({
       {talked && callId && !kept ? (
         <CombinedCheckin key={callId} callId={callId} />
       ) : null}
+      {saved.say ? <SayDoor lead={saved.lead.lead_id} on /> : null}
       <div className={styles.doneActions}>
         {onCallNext ? (
           <button

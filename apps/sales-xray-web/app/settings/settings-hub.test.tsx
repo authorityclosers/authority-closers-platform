@@ -231,7 +231,7 @@ it("gives an owner's computer the setup hero with a button for each step left, t
     "email",
   ]);
   expect(rows("Calls")).toEqual(["phones", "call-ai", "analysis-time"]);
-  expect(rows("Company")).toEqual(["team", "organisation", "plan"]);
+  expect(rows("Company")).toEqual(["team", "organisation", "plan", "tests"]);
   // What each is set to, from the same reads as the steps above.
   expect(phoneValue("team")).toEqual(["6 people", false]);
   expect(phoneValue("phones")).toEqual(["1 of 2 ready", true]);
@@ -274,7 +274,7 @@ it("gives a seller's computer the same list: recording on top, then their own se
     ]);
     // A seller still reaches the team, the company and analysis time; no billing.
     expect(rows("Company")).toEqual(["team", "organisation", "analysis-time"]);
-    expect(rows("Set once")).toEqual(["privacy", "help"]);
+    expect(rows("Set once")).toEqual(["privacy", "help", "delete"]);
     // Who they are here, and what each is set to.
     expect(phoneValue("profile")).toEqual(["Seller", false]);
     expect(phoneValue("ai-apps")).toEqual(["2 on", false]);
@@ -522,6 +522,7 @@ it("gives a seller's phone recording and alerts first, and no owner's rows", asy
       "analysis-time",
       "privacy",
       "help",
+      "delete",
     ]);
     expect(phoneValue("notifications")).toEqual(["Needs a fix", true]);
     expect(reads.routing).not.toHaveBeenCalled();

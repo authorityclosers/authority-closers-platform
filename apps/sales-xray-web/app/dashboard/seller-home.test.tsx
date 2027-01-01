@@ -1044,7 +1044,7 @@ it("leads on to the other lead type when one is done, and says all caught up onl
   );
   expect(host.textContent).toContain("Inbound is done");
   expect(host.textContent).toContain("12 Cold leads left to call today.");
-  expect(host.textContent).not.toContain("caught up");
+  expect(host.textContent).not.toContain("All caught up");
   await act(async () =>
     [...host.querySelectorAll("button")]
       .find((button) => button.textContent?.startsWith("Go to Cold"))!
@@ -1062,7 +1062,7 @@ it("leads on to the other lead type when one is done, and says all caught up onl
       />,
     ),
   );
-  expect(host.textContent).toContain("You're all caught up");
+  expect(host.textContent).toContain("All caught up");
   expect(host.querySelector('a[href="/leads?side=inbound"]')).not.toBeNull();
 });
 
@@ -1143,7 +1143,7 @@ describe("leads that didn't load are never all done", () => {
         .click(),
     );
     await settle();
-    expect(nextCard()).toContain("You're all caught up");
+    expect(nextCard()).toContain("All caught up");
     expect(tasksBlock()?.textContent).toContain("All clear");
   });
 
@@ -1172,7 +1172,7 @@ describe("leads that didn't load are never all done", () => {
   it("says so when only what Home showed before is left", async () => {
     queueOverdue = 0;
     await mount();
-    expect(nextCard()).toContain("You're all caught up");
+    expect(nextCard()).toContain("All caught up");
     deskFails = true;
     await act(async () => retryHome());
     await settle();
@@ -1207,4 +1207,28 @@ describe("leads that didn't load are never all done", () => {
     expect(words()).toContain("Your leads didn't load.");
     expect(words()).not.toContain("Nothing here");
   });
+});
+
+it("tells a new seller why nobody is next yet, and where to go on learning", async () => {
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  const own = side(
+    null as never,
+    { new: 0, open_leads: 0, follow_ups_today: 0 },
+    numbers(0, 0, 0, 0),
+  ) as unknown as HomeSide;
+  const closed = {
+    words: "A little more learning first.",
+    href: "/ask-dipak?view=train",
+    label: "Go on learning",
+  };
+  await act(async () =>
+    root.render(<NextCall side="inbound" own={own} closed={closed} />),
+  );
+  expect(host.textContent).toContain(closed.words);
+  expect(host.textContent).not.toContain("all caught up");
+  expect(host.querySelector(`a[href="${closed.href}"]`)?.textContent).toBe(
+    "Go on learning",
+  );
 });

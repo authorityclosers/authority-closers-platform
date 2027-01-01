@@ -110,7 +110,7 @@ it("skips all dashboard reads for guests and uses the existing sign-in action", 
   expect(signIn).toHaveBeenCalledOnce();
 });
 
-it("starts the four account reads after sign-in and preserves missing-route errors", async () => {
+it("starts the three reads after sign-in and invents nothing where they fail", async () => {
   await renderPage(false);
   await renderPage(true);
   expect(
@@ -120,7 +120,6 @@ it("starts the four account reads after sign-in and preserves missing-route erro
     [
       "/submissions/summary",
       "/activity",
-      "/session",
       // Owners and admins get each call's owner; others' lists are unchanged.
       "/submissions?include_owners=true&order=reports_first&include_summary=true&include_leads=true",
     ]
@@ -128,17 +127,13 @@ it("starts the four account reads after sign-in and preserves missing-route erro
       .sort(),
   );
   expect(host.textContent).not.toContain("Sign in to see your dashboard");
-  // Summary/activity keep their existing unavailable state; session/recents
-  // keep their errors. A missing API must not become invented empty data.
-  // No analysis numbers at all: one line says how to start (25 Oct 2026).
-  expect(host.textContent).toContain(
-    "Your call analysis shows here once a call is analysed.",
+  // Nobody knows how many calls there are: never "Your first call".
+  expect(host.querySelector("[data-didnt-load]")?.textContent).toContain(
+    "Your calls didn't load",
   );
-  // Failed reads keep their skeletons and raise one corner card that retries.
-  expect(host.textContent).not.toContain("Couldn't load");
-  expect(host.querySelector('[role="alert"]')?.textContent).toContain(
-    "Some dashboard numbers could not load",
-  );
+  expect(host.textContent).not.toContain("Your first call");
+  // Said once, by the page itself.
+  expect(host.querySelectorAll('[role="alert"]')).toHaveLength(1);
 });
 
 it("aborts pending reads and removes the cards when the session signs out", async () => {
@@ -147,13 +142,13 @@ it("aborts pending reads and removes the cards when the session signs out", asyn
   const signals = fetchMock.mock.calls.map(
     ([, init]) => init.signal as AbortSignal,
   );
-  expect(signals).toHaveLength(4);
+  expect(signals).toHaveLength(3);
   expect(signals.every((signal) => !signal.aborted)).toBe(true);
   await renderPage(false);
   expect(signals.every((signal) => signal.aborted)).toBe(true);
   expect(host.textContent).toContain("Sign in to see your dashboard");
   expect(host.textContent).not.toContain("Calls analysed");
-  expect(fetchMock).toHaveBeenCalledTimes(4);
+  expect(fetchMock).toHaveBeenCalledTimes(3);
 });
 
 it("explains a workspace without Sales XRay access instead of failing each card", async () => {
@@ -162,54 +157,15 @@ it("explains a workspace without Sales XRay access instead of failing each card"
       new Response(JSON.stringify({ detail: "Forbidden" }), { status: 403 }),
   );
   await renderPage(true);
-  expect(host.textContent).toContain(
-    "Sales XRay isn't on for this workspace yet",
-  );
+  expect(host.textContent).toContain("Sales XRay is off here");
   expect(host.textContent).not.toContain("Couldn't load");
   expect(host.querySelector('[role="alert"]')).toBeNull();
   expect(
     [...host.querySelectorAll("button")].some(
-      (button) => button.textContent === "Switch account",
+      (button) => button.textContent === "Use another account",
     ),
   ).toBe(true);
 });
-
-it.each([
-  [
-    {
-      allowance_seconds: 6000,
-      committed_seconds: 1800,
-      available_seconds: 4200,
-      unlimited: false,
-    },
-  ],
-  [
-    {
-      allowance_seconds: 0,
-      committed_seconds: 0,
-      available_seconds: 0,
-      unlimited: true,
-    },
-  ],
-])(
-  "never shows minutes on Home (owner, 19 Oct 2026) for %j",
-  async (allowance) => {
-    fetchMock.mockImplementation(async (url: string) => {
-      if (url.endsWith("/session"))
-        return new Response(JSON.stringify({ allowance }), { status: 200 });
-      return new Response(JSON.stringify({ detail: "Not Found" }), {
-        status: 404,
-      });
-    });
-
-    await renderPage(true);
-
-    expect(host.querySelector("#metric-minutes-left")).toBeNull();
-    expect(host.textContent).not.toMatch(
-      /Minutes left|min left|min used|Unlimited|Analysis time/i,
-    );
-  },
-);
 
 function routeReads(routes: Record<string, () => Response>) {
   fetchMock.mockImplementation(async (url: string) => {
@@ -221,7 +177,14 @@ function routeReads(routes: Record<string, () => Response>) {
   });
 }
 
-it("shows one Get started panel for a brand-new account instead of zero figures", async () => {
+const LIST =
+  "/submissions?include_owners=true&order=reports_first&include_summary=true&include_leads=true";
+const plates = () =>
+  [...host.querySelectorAll("[data-plate]:not([hidden])")].map((plate) =>
+    plate.getAttribute("data-plate"),
+  );
+
+it("shows a brand-new account its first call as the one next step", async () => {
   routeReads({
     "/submissions/summary": () =>
       Response.json({
@@ -230,42 +193,40 @@ it("shows one Get started panel for a brand-new account instead of zero figures"
         completed: 0,
         needs_attention: 0,
       }),
-    "/submissions?include_owners=true&order=reports_first&include_summary=true&include_leads=true":
-      () => Response.json({ submissions: [], next_cursor: null }),
-    "/session": () =>
-      Response.json({
-        allowance: {
-          allowance_seconds: 1800,
-          committed_seconds: 0,
-          available_seconds: 1800,
-          unlimited: false,
-        },
-      }),
+    [LIST]: () => Response.json({ submissions: [], next_cursor: null }),
   });
   await renderPage(true);
-  // A brand-new account: one welcome line and three one-tap steps (owner, #20).
-  expect(host.querySelector("h2#first-run-title")?.textContent).toBe(
-    "Welcome to Sales XRay. Start here.",
+  expect(host.querySelector("[data-hero-deck]")?.textContent).toContain(
+    "Your first call",
   );
+  expect(host.textContent).toContain("Step 1 of 3");
+  expect(plates()).toEqual(["sample", "company"]);
+  // Nothing of the old dashboard.
+  expect(host.textContent).not.toMatch(/Good (morning|afternoon|evening)/);
   expect(host.querySelector('[aria-label="Dashboard figures"]')).toBeNull();
-  expect(host.querySelectorAll("ol li")).toHaveLength(3);
-  expect(
-    host.querySelector('a[href="/leads?import=file"]')?.textContent,
-  ).toContain("Add your leads");
 });
 
-it("says a failed read did not load instead of keeping a skeleton forever", async () => {
+it("never calls it the first call when the count did not load", async () => {
   routeReads({
     "/submissions/summary": () =>
       new Response(JSON.stringify({ detail: "Unavailable" }), { status: 503 }),
-    "/submissions?include_owners=true&order=reports_first&include_summary=true&include_leads=true":
-      () => Response.json({ submissions: [], next_cursor: null }),
+    [LIST]: () =>
+      Response.json({
+        submissions: ["1", "2"].map((n) => ({
+          submission_id: `00000000-0000-4000-8000-00000000000${n}`,
+          created_at: "2026-10-09T06:30:00Z",
+          duration_seconds: 300,
+          state: "completed",
+          has_report: true,
+          display_name: `Call ${n}`,
+          display_name_revision: 1,
+        })),
+        next_cursor: null,
+      }),
   });
   await renderPage(true);
-  const ready = host.querySelector("#metric-reports-ready")!;
-  expect(ready.textContent).toContain("Not loaded");
-  expect(ready.querySelector('[aria-hidden="true"]')).toBeNull();
-  expect(host.textContent).toContain("Not loaded. It retries by itself.");
+  expect(host.textContent).not.toContain("Your first call");
+  expect(host.textContent).toContain("2 reports ready");
   expect(host.querySelector('[role="alert"]')?.textContent).toContain(
     "Some dashboard numbers could not load",
   );
@@ -339,7 +300,7 @@ it("never paints Not loaded for reads cancelled by a re-run of the page effect",
   expect(host.querySelector('[role="alert"]')).toBeNull();
   await act(async () => pending.forEach((answer) => answer()));
   expect(host.textContent).not.toContain("Not loaded");
-  expect(host.querySelector("h2#first-run-title")).not.toBeNull();
+  expect(host.textContent).toContain("Your first call");
 });
 
 // Owner, 28 Oct 2026 (#71, #72): no call-analysis figures under an
@@ -503,13 +464,11 @@ it("arrives whole from the server's reads, without reading again", async () => {
       </InitialSessionProvider>,
     );
   });
-  // Shown at once (no skeleton) and nothing read again in the browser.
-  expect(host.querySelector('[aria-busy="true"]')).toBeNull();
-  expect(host.querySelector("#metric-reports-ready")?.textContent).toContain(
-    "7",
+  // Shown at once (no outline) and nothing read again in the browser.
+  expect(host.querySelector('[aria-label="Loading Home"]')).toBeNull();
+  expect(host.querySelector("[data-own-home]")?.textContent).toContain(
+    "7 reports ready",
   );
-  // The allowance is read, never shown (owner, 19 Oct 2026).
-  expect(host.textContent).not.toContain("70 min");
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
@@ -553,9 +512,9 @@ it("reads in the browser only what the server could not", async () => {
       </InitialSessionProvider>,
     );
   });
-  expect(fetchMock.mock.calls.map(([path]) => path).sort()).toEqual(
-    [`${base}/activity`, `${base}/session`].sort(),
-  );
+  expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([
+    `${base}/activity`,
+  ]);
 });
 
 it("never seeds another session (signed in again in place) with the server's reads", async () => {
@@ -768,64 +727,8 @@ it("offers a member no Team coaching or Insights from the sandbox card", async (
   expect(views).toEqual([]);
 });
 
-it("shows the sandbox card from the server's read, from the first paint", async () => {
-  fetchMock.mockImplementation(() => new Promise<Response>(() => {}));
-  await act(async () => {
-    root.render(
-      <InitialSessionProvider value={SERVED}>
-        <WorkspaceAccessContext.Provider
-          value={{
-            status: "ready",
-            authenticated: true,
-            context: {
-              personId: "person-1",
-              sessionId: "session-1",
-              tenantId: "tenant-1",
-            },
-            retry: () => {},
-            requestAccountSignIn: signIn,
-          }}
-        >
-          <DashboardPage
-            initial={{
-              sandbox: {
-                status: 200,
-                body: {
-                  sandbox: true,
-                  businesses: 10,
-                  representatives: 60,
-                  calls: 3360,
-                  reports: 3360,
-                  outcomes: 3360,
-                  history_summaries: 0,
-                  approved_at: "2026-10-11T20:48:00+00:00",
-                },
-              },
-            }}
-          />
-        </WorkspaceAccessContext.Provider>
-      </InitialSessionProvider>,
-    );
-  });
-  // There from the first paint, and at the page's end, its one place: put
-  // first while Home's sales block was not yet known, it jumped to the end
-  // when the block came (QA robot 474deee5, 9 Nov 2026).
-  expect(host.textContent).toContain("A made-up sales team");
-  const card = host.querySelector('[aria-labelledby="sandbox-title"]');
-  const figures = host.querySelector('dl[aria-label="Dashboard figures"]');
-  expect(card).not.toBeNull();
-  expect(card?.parentElement?.lastElementChild).toBe(card);
-  expect(
-    figures === null ||
-      Boolean(
-        card!.compareDocumentPosition(figures) &
-          Node.DOCUMENT_POSITION_PRECEDING,
-      ),
-  ).toBe(true);
-});
-
 // 23 Dec 2026: after a new start of the app a personal Home was an outline
-// until its four reads had answered.
+// until its reads had answered.
 it("draws a personal Home as it was when the app starts again, for that company alone", async () => {
   type Kept = Awaited<ReturnType<KeptStore["all"]>>[number];
   const disk = new Map<string, Kept>();
@@ -867,15 +770,6 @@ it("draws a personal Home as it was when the app starts again, for that company 
           analysed_seconds: 300,
         })),
       }),
-    "/session": () =>
-      Response.json({
-        allowance: {
-          allowance_seconds: 6000,
-          committed_seconds: 1800,
-          available_seconds: 4200,
-          unlimited: false,
-        },
-      }),
     "/submissions?include_owners=true&order=reports_first&include_summary=true&include_leads=true":
       () =>
         Response.json({
@@ -899,6 +793,7 @@ it("draws a personal Home as it was when the app starts again, for that company 
   );
   const before = host.textContent;
   expect(before).toContain("41");
+  expect(before).toContain("18 calls");
   expect(before).toContain("1 call needs a look");
 
   // Nothing has answered yet: the page stands as it was.
@@ -906,7 +801,7 @@ it("draws a personal Home as it was when the app starts again, for that company 
   await start();
   await renderPage(true);
   expect(host.textContent).toBe(before);
-  expect(host.querySelector('[aria-busy="true"]')).toBeNull();
+  expect(host.querySelector('[aria-label="Loading Home"]')).toBeNull();
   // The reads behind it fail: it stands, and says so.
   fetchMock.mockImplementation(async () => new Response("{}", { status: 503 }));
   await start();

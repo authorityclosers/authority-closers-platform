@@ -9,6 +9,9 @@ Base address: ``https://<sales x-ray host>/v1/api``.
 - GET  /leads               leads, newest change first, with the organisation's own
                             stages; ``stage`` is one of their keys, or open (leads:read)
 - GET  /leads/{id}          one lead (leads:read)
+- GET  /lists, POST /lists/move, POST /leads/{id}/signals: the company's lists of people who
+  are not sales leads, moving people between them, and signs from them (lists_api.py).
+  Without ``pipeline`` every lead request here means Sales
 - GET  /duplicates          leads that may be one person, the likeliest first, with counts
                             (leads:read; an organisation's owners and admins)
 - GET  /duplicates/{id}     one pair side by side: why, the lead a merge would keep and who
@@ -39,6 +42,12 @@ Base address: ``https://<sales x-ray host>/v1/api``.
                             with Undo; Won, Lost and Junk wait for a person (leads:stage;
                             the owner's switch decides), except from an owner's or admin's
                             organisation key, which closes with the reason (and Won's amount)
+- POST /leads/{id}/worth    what an open lead may bring, in rupees, or how many pieces it
+                            wants; an estimate, never revenue (leads:update)
+- POST /leads/{id}/refund   money given back on a Won lead: a part lowers what it brought, all
+                            of it puts the lead back in an open stage; one request_id counts
+                            once, and one of an amount Razorpay told of already is asked
+                            about first (leads:stage; who may close a lead from here)
 - POST /leads/{id}/assign   give a lead to a teammate, or to whom the lead rules pick, with
                             Undo (leads:assign; an owner's or admin's organisation key only)
 - POST /leads/bulk          one stage move or assign for up to 1,000 leads (ids, or a stage
@@ -90,7 +99,7 @@ Sensitive (withheld) segments are never quoted. Errors are JSON
 from __future__ import annotations
 
 import re
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -126,11 +135,15 @@ from ac_platform.integrations.errors import IntegrationError
 from ac_platform.integrations.models import IntegrationOAuthClient
 from ac_platform.integrations.scopes import CONSENT_GIVES, MANAGER_SCOPES
 from ac_platform.kernel.authz import ActorContext
-from ac_platform.lead_desk import duplicate_queue, tags
+from ac_platform.lead_desk import duplicate_queue, purposes, purposes_write, tags
 from ac_platform.lead_desk.capture import CaptureError, extract
 from ac_platform.lead_desk.contracts import (
+    DEAL_AMOUNT_MAX,
+    PIECES_MAX,
     LeadPage,
     LeadRow,
+    RefundId,
+    SaleRest,
     TaskBucket,
     TaskKind,
     TaskSnoozeChoice,
@@ -138,6 +151,7 @@ from ac_platform.lead_desk.contracts import (
 from ac_platform.lead_desk.intake import caller_ref, ids_in_turn
 from ac_platform.lead_desk.journey import model as journeys
 from ac_platform.lead_desk.journey import pipelines
+from ac_platform.lead_desk.models import Lead
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer
 from ac_platform.lead_desk.tasks import TaskBook
 from ac_platform.tenancy.models import Membership, Organisation, Tenant
@@ -161,6 +175,8 @@ FREEZE_MAX: Final = 10_000
 
 
 class ApiError(Exception):
+    more: Mapping[str, Any] | None = None  # what the app needs to answer it
+
     def __init__(self, status: int, code: str, message: str, retry_after: int | None = None):
         super().__init__(code)
         self.status, self.code, self.message, self.retry_after = status, code, message, retry_after
@@ -215,6 +231,35 @@ class StageBody(BaseModel):
     amount: int | None = Field(default=None, ge=1)
 
 
+class WorthBody(BaseModel):
+    """What an open lead may bring, in whole rupees, or how many pieces it wants, where the
+    company's price goes by the number. Neither: take off what was said."""
+
+    model_config = ConfigDict(extra="forbid")
+    may_bring: int | None = Field(default=None, ge=1, le=DEAL_AMOUNT_MAX)
+    pieces: int | None = Field(default=None, ge=1, le=PIECES_MAX)
+    request_id: str = Field(min_length=8, max_length=80)
+    preview: bool = False
+
+
+class RefundBody(BaseModel):
+    """Money given back on a Won lead, in whole rupees; no amount: all of it, and the lead goes
+    back to an open stage (``step``, else where it was). ``request_id``: the refund's own id, so
+    the same refund sent twice counts once. ``another_than``: refunds Razorpay told of already
+    (the ids a 409 ``already_came_back`` names), when this is none of them. ``rest``: needed only
+    after a 409 ``rest_open``, where all that came in goes back and a part is still to pay:
+    ``off`` (the sale is off) or ``still_due`` (they still pay the rest)."""
+
+    model_config = ConfigDict(extra="forbid")
+    amount: int | None = Field(default=None, ge=1, le=DEAL_AMOUNT_MAX)
+    reason: str | None = Field(default=None, max_length=500)
+    step: str | None = Field(default=None, min_length=1, max_length=40)
+    another_than: tuple[RefundId, ...] = Field(default=(), max_length=20)
+    rest: SaleRest | None = None
+    request_id: str = Field(min_length=8, max_length=80)
+    preview: bool = False
+
+
 class AssignBody(BaseModel):
     """An owner's or admin's organisation key gives a lead to a teammate (person_id from
     GET /team), or, with none, to whom the lead rules pick."""
@@ -250,9 +295,11 @@ class BulkChange(BaseModel):
 
 class BulkFilter(BaseModel):
     """The leads a bulk change takes: by stage (a key from GET /leads's stages, or open), by
-    the list they came in on, their side, their tag, who has them, or that nobody does."""
+    the list they came in on, their side, their tag, who has them, or that nobody does.
+    ``pipeline`` (or ``list``): one of the company's lists, by key or name; none is Sales."""
 
     model_config = ConfigDict(extra="forbid")
+    pipeline: str | None = Field(default=None, min_length=1, max_length=80)
     stage: str | None = Field(default=None, min_length=1, max_length=40)
     search: str | None = Field(default=None, max_length=120)
     unassigned: bool = False
@@ -265,6 +312,11 @@ class BulkFilter(BaseModel):
         default=None,
         description="To go on past the first 1,000: the next_after of the last answer.",
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _list_names_it(cls, value: Any) -> Any:
+        return lead_imports.with_list(value)
 
     @model_validator(mode="after")
     def _says_which(self) -> BulkFilter:
@@ -307,6 +359,11 @@ class UploadBody(BaseModel):
     pipeline: str | None = Field(default=None, max_length=40)
     stage: str | None = Field(default=None, max_length=40)
 
+    @model_validator(mode="before")
+    @classmethod
+    def _list_names_it(cls, value: Any) -> Any:
+        return lead_imports.with_list(value)
+
 
 class UndoRequestBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -343,8 +400,18 @@ class NewLeadBody(BaseModel):
     interest: str | None = Field(default=None, max_length=200)
     note: str | None = Field(default=None, max_length=2000)
     external_id: str | None = Field(default=None, min_length=1, max_length=120)
+    # The list a new one goes to, by key or name; none: the one that takes these leads.
+    pipeline: str | None = Field(default=None, min_length=1, max_length=80)
+    # What the lead may bring, in whole rupees, and how many pieces it wants (worth.py).
+    may_bring: int | None = Field(default=None, ge=1, le=DEAL_AMOUNT_MAX)
+    pieces: int | None = Field(default=None, ge=1, le=PIECES_MAX)
     # Anything else known about them, such as Budget: kept on the lead under its own name.
     other: lead_imports.OtherColumns | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _list_names_it(cls, value: Any) -> Any:
+        return lead_imports.with_list(value)
 
 
 @dataclass(frozen=True, slots=True)
@@ -394,7 +461,7 @@ def _error(error: ApiError) -> JSONResponse:
     if error.retry_after is not None:
         headers["Retry-After"] = str(error.retry_after)
     return JSONResponse(
-        {"error": {"code": error.code, "message": error.message}},
+        {"error": {"code": error.code, "message": error.message, **(error.more or {})}},
         status_code=error.status,
         headers=headers,
     )
@@ -608,24 +675,85 @@ class Reader:
         result: dict[str, Any] = pair.model_dump(mode="json", by_alias=True)
         return result
 
+    async def lists_open(
+        self,
+    ) -> tuple[tuple[pipelines.Pipeline, ...], dict[str, purposes.ListRule]]:
+        """The company's lists this caller may open, and what those that are not sales are
+        for (lead_desk/purposes.py), by key."""
+        desk = self._desk()
+        found = await purposes_write.opened(desk, await desk._pipeline_list())
+        rules = purposes.read((await desk.settings())[1])
+        return found, {item.key: rules[item.key] for item in found if item.key in rules}
+
+    async def one_list(self, text: str) -> str:
+        """The key of the list this names, by key or name."""
+        found, _ = await self.lists_open()
+        item = purposes_write.named(found, text)
+        if item is None:
+            raise ApiError(
+                422, "list_unknown", f"pipeline is one of {', '.join(i.key for i in found)}."
+            )
+        return item.key
+
+    async def _named(self, pipeline: str | None) -> str | None:
+        """The list a request means; None (or "sales"): every sales list together."""
+        if pipeline is None:
+            return None
+        found, _ = await self.lists_open()
+        if purposes_write.named(found, pipeline) is None and pipeline.casefold() == "sales":
+            return None
+        return await self.one_list(pipeline)
+
+    async def _of(self, key: str | None) -> list[str]:
+        """The keys of the lists meant: the one named, else every sales list."""
+        if key is not None:
+            return [key]
+        found, rules = await self.lists_open()
+        return [item.key for item in found if item.key not in rules]
+
+    async def _tell_lists(self, answer: dict[str, Any], rows: list[dict[str, Any]]) -> None:
+        """At a company with lists that are not sales: ``lists`` once, and on each person in
+        one of those which it is. Every other company's answer is as it was."""
+        found, rules = await self.lists_open()
+        if not rules:
+            return
+        names = {item.key: item.name for item in found}
+
+        def one(key: str) -> dict[str, str]:
+            rule = rules.get(key)
+            return {
+                "key": key,
+                "name": names[key],
+                "purpose": rule.purpose if rule else purposes.SALES,
+                "word": rule.word if rule else purposes.WORDS[purposes.SALES],
+            }
+
+        answer["lists"] = [one(item.key) for item in found]
+        for row in rows:
+            if row.get("pipeline") in rules:
+                row["list"] = one(str(row["pipeline"]))
+
     async def leads(
         self,
         stage: str | None = None,
         offset: int = 0,
         limit: int = 50,
         search: str | None = None,
+        pipeline: str | None = None,
     ) -> dict[str, Any]:
         """A page of leads, with the organisation's own stages (key and label) that
         ``stage`` filters by: one of their keys, or ``open`` for every open lead (the sales
-        team's eight stages, orchestrator, 26 Oct 2026)."""
+        team's eight stages, orchestrator, 26 Oct 2026). ``pipeline``: one of its lists, by
+        key or name; none is Sales."""
         self.require("leads:read")
         desk = self._desk()
-        stages = await self.stages()
+        key = await self._named(pipeline)
+        stages = await self.stages(key)
         keys = [item["key"] for item in stages]
         offset, limit = max(0, offset), max(1, min(50, limit))
         try:
             if stage is not None and stage in keys:
-                page = await self._stage_page(desk, stage, offset, limit, search)
+                page = await self._stage_page(desk, stage, offset, limit, search, key)
             elif stage is None or stage == "open" or stage in KINDS:
                 page = await desk.leads(
                     scope="team" if self.caller.sees_team else "mine",
@@ -633,6 +761,7 @@ class Reader:
                     search=search,
                     offset=offset,
                     limit=limit,
+                    pipeline=key,
                 )
             else:
                 raise ApiError(422, "stage_unknown", f"stage is one of open, {', '.join(keys)}.")
@@ -640,28 +769,35 @@ class Reader:
             raise ApiError(error.status, "lead_desk", str(error)) from None
         result: dict[str, Any] = page.model_dump(mode="json", by_alias=True)
         result["stages"] = stages
+        await self._tell_lists(result, result["leads"])
         return result
 
-    async def stages(self) -> list[dict[str, str]]:
+    async def stages(self, pipeline: str | None = None) -> list[dict[str, str]]:
         """The organisation's own stages, each pipeline's in its board's order, each key
-        once (the first pipeline's label)."""
+        once (the first pipeline's label): one list's, or every sales list's."""
         found: dict[str, dict[str, str]] = {}
-        for pipeline in await pipelines.listed(self.session, self.key.tenant_id):
-            journey = await journeys.read(self.session, self.key.tenant_id, pipeline.key)
+        for key in await self._of(pipeline):
+            journey = await journeys.read(self.session, self.key.tenant_id, key)
             for stage in journey.board():
                 found.setdefault(stage.key, {"key": stage.key, "label": stage.label})
         return list(found.values())
 
     async def _stage_page(
-        self, desk: LeadDesk, step: str, offset: int, limit: int, search: str | None
+        self,
+        desk: LeadDesk,
+        step: str,
+        offset: int,
+        limit: int,
+        search: str | None,
+        named: str | None = None,
     ) -> LeadPage:
         """One of the organisation's own stages: its column on each pipeline's board, the
         pipelines in their order (each lead is in exactly one column)."""
         rows: list[LeadRow] = []
         total, skip = 0, offset
-        for pipeline in await pipelines.listed(self.session, self.key.tenant_id):
+        for key in await self._of(named):
             board = await desk.board(
-                pipeline=pipeline.key,
+                pipeline=key,
                 step=step,
                 search=search,
                 cursor=skip,
@@ -682,6 +818,8 @@ class Reader:
         except DeskError as error:
             raise ApiError(error.status, "lead_desk", str(error)) from None
         result: dict[str, Any] = detail.model_dump(mode="json", by_alias=True)
+        lead_list: dict[str, Any] = {}
+        await self._tell_lists(lead_list, [result["lead"]])
         return result
 
     async def app_name(self) -> str | None:
@@ -772,7 +910,9 @@ class Reader:
         try:
             answer: dict[str, Any] = await change
         except AiWriteError as error:
-            raise ApiError(error.status, error.code, str(error)) from None
+            refused = ApiError(error.status, error.code, str(error))
+            refused.more = error.more
+            raise refused from None
         except DeskError as error:
             raise ApiError(error.status, "lead_desk", str(error)) from None
         fresh = not (answer.get("preview") or answer.get("replayed"))
@@ -866,6 +1006,33 @@ class Reader:
             )
         )
 
+    async def lead_worth(self, lead_id: UUID, body: WorthBody) -> tuple[dict[str, Any], int]:
+        writes = await self._writes()
+        return await self._write(
+            writes.worth(
+                lead_id,
+                amount=body.may_bring,
+                pieces=body.pieces,
+                request_id=body.request_id,
+                preview=body.preview,
+            )
+        )
+
+    async def refund(self, lead_id: UUID, body: RefundBody) -> tuple[dict[str, Any], int]:
+        writes = await self._writes()
+        return await self._write(
+            writes.refund(
+                lead_id,
+                amount=body.amount,
+                reason=body.reason,
+                step=body.step,
+                request_id=body.request_id,
+                another_than=body.another_than,
+                rest=body.rest,
+                preview=body.preview,
+            )
+        )
+
     async def assign_lead(self, lead_id: UUID, body: AssignBody) -> tuple[dict[str, Any], int]:
         writes = await self._writes()
         return await self._write(
@@ -890,8 +1057,9 @@ class Reader:
             if tag is None:
                 raise ApiError(404, "tag_unknown", "No tag with that name here.")
         stage, step = where.stage, None
+        key = await self._named(where.pipeline)
         if stage is not None and stage != "open":
-            keys = [item["key"] for item in await self.stages()]
+            keys = [item["key"] for item in await self.stages(key)]
             if stage in keys:
                 stage, step = None, stage
             elif stage not in KINDS:
@@ -907,6 +1075,7 @@ class Reader:
                 tag=tag,
                 owner=where.owner_id,
                 import_batch=where.import_id,
+                pipeline=key,
                 offset=0,
                 freeze=FREEZE_MAX,
             )
@@ -917,23 +1086,48 @@ class Reader:
                 422, "too_many", f"{page.total:,} leads match. Choose fewer: a source or a stage."
             )
         ids = sorted(desk.frozen_ids)
+        if key is None:
+            ids = await self._in_sales(desk, ids)
         if where.after is not None:
             ids = [item for item in ids if item > where.after]
         return ids[: write_policy.BULK_MAX], len(ids)
+
+    async def _in_sales(self, desk: LeadDesk, ids: list[UUID]) -> list[UUID]:
+        """The sales leads among these, in the same order: a search looks in every list, but
+        a change that names no list is for Sales."""
+        if not ids or not purposes.read((await desk.settings())[1]):
+            return ids
+        found = set(
+            await self.session.scalars(
+                select(Lead.id).where(
+                    Lead.tenant_id == desk.tenant_id,
+                    Lead.id.in_(ids),
+                    purposes.sales(desk.tenant_id),
+                )
+            )
+        )
+        return [item for item in ids if item in found]
 
     async def _filtered(self, chosen: BulkFilter) -> list[UUID]:
         """The leads a filter takes, up to the bulk limit: a stage's newest change first."""
         self.require("leads:read")
         if chosen.stage is None or chosen.model_dump(
-            exclude_none=True, exclude_defaults=True, exclude={"stage", "search"}
+            exclude_none=True, exclude_defaults=True, exclude={"stage", "search", "pipeline"}
         ):
             return (await self.chosen(chosen))[0]
         found: list[UUID] = []
         offset: int | None = 0
         while offset is not None and len(found) < 1000:
-            page = await self.leads(stage=chosen.stage, offset=offset, search=chosen.search)
+            page = await self.leads(
+                stage=chosen.stage,
+                offset=offset,
+                search=chosen.search,
+                pipeline=chosen.pipeline,
+            )
             found.extend(UUID(str(row["lead_id"])) for row in page["leads"])
             offset = page.get("next_offset")
+        if await self._named(chosen.pipeline) is None:
+            found = await self._in_sales(self._desk(), found)
         return found[:1000]
 
     async def bulk(self, body: BulkBody) -> tuple[dict[str, Any], int]:
@@ -1239,10 +1433,11 @@ class Reader:
         self.require("leads:write")
         record = {
             name: value
-            for name, value in body.model_dump(exclude={"external_id", "other"}).items()
+            for name, value in body.model_dump(exclude={"external_id", "other", "pipeline"}).items()
             if value
         }
         record.update(lead_imports.other_fields(body.other))
+        goes = await self.one_list(body.pipeline) if body.pipeline is not None else None
         try:
             app = await self.app_name()
             desk = self._desk()
@@ -1259,6 +1454,7 @@ class Reader:
                 # An app's lead says where it came from: "Pulse", not its client id.
                 source_label=app or f"API key {self.key.prefix}",
                 source_ref=ref,
+                pipeline=goes,
             )
         except CaptureError as error:
             raise ApiError(422, "lead_size", str(error)) from None
@@ -1447,11 +1643,13 @@ def install_integrations_api(application: FastAPI, ctx: RouteContext) -> None:
         stage: str | None = Query(default=None, max_length=40),
         offset: int = 0,
         limit: int = 50,
+        pipeline: str | None = Query(default=None, max_length=80),
     ) -> JSONResponse:
         """A page of leads: ``limit`` 1-50 (default 50), ``offset`` for the next; ``stage``
-        is one of the answer's ``stages`` keys, or open."""
+        is one of the answer's ``stages`` keys, or open; ``pipeline`` is one of GET /lists's
+        keys (none: Sales)."""
         async with open_reader(request) as reader:
-            return done(await reader.leads(stage, offset, limit))
+            return done(await reader.leads(stage, offset, limit, pipeline=pipeline))
 
     # Many leads at once (integrations/lead_imports.py). Before /leads/{lead_id}, which
     # would take "imports" for an id.
@@ -1666,6 +1864,18 @@ def install_integrations_api(application: FastAPI, ctx: RouteContext) -> None:
             answer, status = await reader.move_stage(lead_id, body)
             return done(answer, 200 if status == 201 else status)
 
+    @router.post("/leads/{lead_id}/worth")
+    async def lead_worth(lead_id: UUID, body: WorthBody, request: Request) -> JSONResponse:
+        async with open_reader(request) as reader:
+            answer, status = await reader.lead_worth(lead_id, body)
+            return done(answer, 200 if status == 201 else status)
+
+    @router.post("/leads/{lead_id}/refund")
+    async def refund_lead(lead_id: UUID, body: RefundBody, request: Request) -> JSONResponse:
+        async with open_reader(request) as reader:
+            answer, status = await reader.refund(lead_id, body)
+            return done(answer, 200 if status == 201 else status)
+
     @router.post("/leads/{lead_id}/assign")
     async def assign_lead(lead_id: UUID, body: AssignBody, request: Request) -> JSONResponse:
         async with open_reader(request) as reader:
@@ -1791,6 +2001,10 @@ def install_integrations_api(application: FastAPI, ctx: RouteContext) -> None:
     from ac_platform.integrations.admin_api import install_admin_api
 
     install_admin_api(application, ctx)
+    # The company's lists, moving people between them, and signs from them (lists_api.py).
+    from ac_platform.integrations.lists_api import install_lists_api
+
+    install_lists_api(application, ctx)
     # The outreach log for outside senders (v1.95, owner 22 Nov 2026; outreach_api.py).
     from ac_platform.integrations.outreach_api import install_outreach_api
 

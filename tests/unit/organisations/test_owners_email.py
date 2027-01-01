@@ -52,13 +52,15 @@ def _event(change: str, *, actor: UUID, subject: UUID, **over: Any) -> SimpleNam
     return SimpleNamespace(**values)
 
 
-def _resolve(event: Any, recipient: UUID, *, tenant: UUID = TENANT) -> EmailMessage:
+def _resolve(
+    event: Any, recipient: UUID, *, tenant: UUID = TENANT, status: str = "active"
+) -> EmailMessage:
     async def get(model: Any, ident: Any) -> Any:
         if model is AuditEvent:
             return event
         if model is Person:
             return PEOPLE.get(ident)
-        return SimpleNamespace(name="Fictional Homes") if model is Tenant else None
+        return SimpleNamespace(name="Fictional Homes", status=status) if model is Tenant else None
 
     job = SimpleNamespace(
         kind=OWNERS_JOB,
@@ -133,6 +135,17 @@ def test_further_owners_hear_of_a_transfer_and_of_a_closed_account() -> None:
     mail = _mail(closed, NEHA)
     assert mail.subject == "Asha is no longer an owner of Fictional Homes on Sales XRay"
     assert "closed their Sales XRay account" in mail.text
+
+
+def test_the_button_opens_what_is_left_of_a_closed_company() -> None:
+    event = _event("closed", actor=ASHA, subject=RAHUL)
+    for status, page in (("active", "/settings/delete"), ("suspended", "/settings/delete")):
+        link = _resolve(event, NEHA, status=status).variables["action_link"]
+        assert str(link).endswith(page)
+    added = _event("added", actor=ASHA, subject=RAHUL)
+    assert not str(_resolve(added, NEHA).variables["action_link"]).endswith("/settings/delete")
+    shut = _resolve(added, NEHA, status="suspended").variables["action_link"]
+    assert str(shut).endswith("/settings/delete")
 
 
 @pytest.mark.parametrize(

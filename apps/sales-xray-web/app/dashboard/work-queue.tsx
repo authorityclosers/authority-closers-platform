@@ -22,7 +22,7 @@ import {
 } from "../leads/leads-client";
 import { LeadSignals } from "../leads/lead-signals";
 import { AppCard, AppCardSkeleton, AppLogo } from "../leads/app-card";
-import { notify } from "../notice-center";
+import { dismissNotice, notify } from "../notice-center";
 import { indiaToday } from "./home-day";
 import { homeFailed, keepHome, useHomeKept } from "./home-load";
 import { onRetryQueue, tellQueueOverdue } from "./queue-overdue";
@@ -170,6 +170,11 @@ export function WorkQueue() {
     failed && !late ? "failed" : queue ? late : busy ? "wait" : null;
   useLayoutEffect(() => tellQueueOverdue(overdue), [overdue]);
   useLayoutEffect(() => () => tellQueueOverdue(null), []);
+  const told = useRef(false);
+  const shown = useRef(false);
+  useEffect(() => {
+    shown.current = queue !== null && queue !== undefined;
+  }, [queue]);
   useEffect(
     () =>
       onRetryQueue(() => {
@@ -197,16 +202,23 @@ export function WorkQueue() {
         keepHome(kept, next, day);
         setQueue(next);
         setFailed(false);
+        if (told.current) dismissNotice("work-queue-load");
+        told.current = false;
         fetched = Date.now();
       } catch (error) {
         if (controller.signal.aborted || request !== sequence.current) return;
         homeFailed(kept, error);
         setFailed(true);
+        // With nothing to show its own card says it. Over what is kept it is
+        // said once, not on every try.
+        if (!shown.current || told.current) return;
+        told.current = true;
         notify({
           id: "work-queue-load",
-          tone: "error",
-          title: "Couldn't refresh your queue",
-          message: "Your leads and tasks are safe. Try refresh again.",
+          tone: "info",
+          title: "Work queue is from earlier",
+          message: "It didn't load just now. Your work is safe.",
+          action: { label: "Try again", run: () => setAttempt((n) => n + 1) },
         });
       } finally {
         if (!controller.signal.aborted && request === sequence.current)
@@ -252,6 +264,21 @@ export function WorkQueue() {
   if (!queue)
     return !failed && !wide ? (
       <PhoneQueue />
+    ) : failed && !wide ? (
+      <section
+        {...one(`${look.plate} ${styles.phoneFailed}`)}
+        aria-label="Work queue"
+      >
+        <p>Your work queue didn&apos;t load. Your leads are safe.</p>
+        <button
+          data-sx-feature="home_work_queue_refresh"
+          type="button"
+          onClick={refresh}
+          disabled={busy}
+        >
+          {busy ? "Trying…" : "Try again"}
+        </button>
+      </section>
     ) : failed ? (
       // The failed queue keeps its card, on a phone as on a computer, not a
       // bare grey button (owner, desktop bench and live bench, 12 Dec 2026).

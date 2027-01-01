@@ -33,8 +33,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ac_platform.conversation_intelligence.synthetic_import_models import (
     ConversationSandboxOrganisation,
 )
-from ac_platform.lead_desk import call_marks, leave
+from ac_platform.lead_desk import call_marks, leave, permission, purposes
 from ac_platform.lead_desk import hours as work_hours
+from ac_platform.lead_desk.company_marks import open_company, test_companies
 from ac_platform.lead_desk.history import worked
 from ac_platform.lead_desk.models import (
     Lead,
@@ -147,7 +148,9 @@ class Breached:
 async def find_breaches(db: AsyncSession, *, now: datetime) -> list[Breached]:
     """New breaches of every organisation with a target, kept and marked (caller commits)."""
     out: list[Breached] = []
-    for row in (await db.scalars(select(LeadDeskSettings))).all():
+    for row in (
+        await db.scalars(select(LeadDeskSettings).where(open_company(LeadDeskSettings.tenant_id)))
+    ).all():
         config = row.config or {}
         settings = read(config)
         if not settings.on or (config.get("response_ladder") or {}).get("on") is True:
@@ -168,8 +171,11 @@ def counted(tenant_id: UUID) -> Any:
         or_(
             Lead.test_data.is_(False),
             exists().where(ConversationSandboxOrganisation.tenant_id == tenant_id),
+            test_companies().where(LeadDeskSettings.tenant_id == tenant_id).exists(),
         ),
         worked(),
+        # A supplier waiting for a call is no sales target missed.
+        purposes.sales(tenant_id),
     )
 
 
@@ -195,6 +201,7 @@ async def overdue(
                 Lead.stage.in_(OPEN_STAGES),
                 counted(tenant_id),
                 on_side("inbound"),
+                *permission.not_refused(config, tenant_id),
             )
         )
     ).all()
@@ -297,9 +304,11 @@ async def _tenant_breaches(
         lead = leads.get(clock.lead_id)
         if lead is None:
             continue
-        people = list(
-            dict.fromkeys(p for p in [lead.owner_person_id, *managers] if p and p not in absent)
-        )
+        # A new seller whose calls aren't open yet isn't told to call.
+        owner = lead.owner_person_id
+        if owner is not None and not await permission.may_call(db, tenant_id, owner):
+            owner = None
+        people = list(dict.fromkeys(p for p in [owner, *managers] if p and p not in absent))
         inserted = await db.execute(
             insert(LeadSlaBreach)
             .values(

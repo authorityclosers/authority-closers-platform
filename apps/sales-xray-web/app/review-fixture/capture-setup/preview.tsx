@@ -10,7 +10,9 @@
  * the consent step for someone who agreed before; `?step=done-private` is the
  * last screen on a phone whose Phone app is Google's (recordings not working:
  * Set up recording or Not now, never finished); `&calls=yes|no` is an app that
- * reads call history, allowed or not. `?step=web` is the web's
+ * reads call history, allowed or not. On `uploads`, `&role=admin` may say Not
+ * now, `&phone=private` is a phone whose Phone app is Google's and `&notices=1`
+ * has its notices allowed. `?step=web` is the web's
  * last step, `?step=update` an app too old, `?step=personal` a personal
  * workspace's first screen, and `?view=team` Team's Call capture list.
  * `?view=walk&step=welcome|alerts|calls|recordings|battery|analyse|test_call|all_set`
@@ -76,7 +78,10 @@ function read(name: string) {
 /** What the fictional phone says, for the step asked for. */
 function phone(step: string) {
   const recorderOff = step === "recorder";
-  const google = step === "private" || step === "done-private";
+  const google =
+    step === "private" ||
+    step === "done-private" ||
+    read("phone") === "private";
   const folder = !["recordings", "private"].includes(step);
   const calls = read("calls");
   const battery = !["background", "recordings", "recorder", "private"].includes(
@@ -86,7 +91,7 @@ function phone(step: string) {
     setup: {
       checks: {
         calls: true,
-        notifications: step !== "uploads",
+        notifications: step !== "uploads" || read("notices") === "1",
         recordings: folder,
         recorder: !recorderOff,
         battery,
@@ -582,6 +587,7 @@ export function CaptureSetupPreview() {
         phone={step === "web" ? null : { status: null }}
         inApp={step !== "web"}
         required={step !== "personal"}
+        role={params.get("role")}
         organisation={step === "personal" ? null : "Fictional Homes"}
         startAt={STARTS[step] ?? "profile"}
         onFinish={() => undefined}

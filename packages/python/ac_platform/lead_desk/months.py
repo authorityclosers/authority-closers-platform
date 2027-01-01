@@ -10,8 +10,9 @@ from typing import TYPE_CHECKING, Any, Final, Literal
 from uuid import UUID
 
 from pydantic import Field
-from sqlalchemy import Date, and_, cast, exists, func, or_, select
+from sqlalchemy import Date, and_, cast, func, or_, select
 
+from ac_platform.lead_desk import purposes
 from ac_platform.lead_desk.contracts import SCHEMA, Model, Moved
 from ac_platform.lead_desk.errors import DeskError
 from ac_platform.lead_desk.history import worked
@@ -156,10 +157,13 @@ async def seen(desk: LeadDesk) -> Months:
     for month, count in (
         await desk.db.execute(
             select(made, func.count())
+            .join(Lead, and_(Lead.id == LeadEvent.lead_id, Lead.tenant_id == LeadEvent.tenant_id))
             .where(
                 LeadEvent.tenant_id == desk.tenant_id,
                 LeadEvent.kind == "call",
+                purposes.sales_events(desk.tenant_id),
                 *(() if team else (LeadEvent.actor_person_id == me,)),
+                *await desk._counted_leads(),
             )
             .group_by(made)
         )
@@ -220,21 +224,27 @@ async def moved_leads(
         datetime.combine(day, time.min, tzinfo=IST) for day in (since, until + timedelta(days=1))
     )
     return (
-        exists().where(
-            LeadEvent.tenant_id == Lead.tenant_id,
-            LeadEvent.lead_id == Lead.id,
-            LeadEvent.created_at >= begin,
-            LeadEvent.created_at < end,
-            LeadEvent.actor_person_id.is_not(None)
-            if person is None
-            else LeadEvent.actor_person_id == person,
-            reaching(moved, await held_steps(desk)),
-            journeys.not_undone(),
-            or_(
-                LeadEvent.data["source"].as_string().is_(None),
-                LeadEvent.data["source"].as_string().not_in(transitions.BOOKKEEPING),
-            ),
-        ),
+        # One list of leads, made once from the history. IS TRUE keeps it that: joined to the
+        # leads instead, each lead was held against every line while the database didn't know
+        # yet how many a new company has.
+        Lead.id.in_(
+            select(LeadEvent.lead_id).where(
+                LeadEvent.tenant_id == desk.tenant_id,
+                LeadEvent.created_at >= begin,
+                LeadEvent.created_at < end,
+                LeadEvent.actor_person_id.is_not(None)
+                if person is None
+                else LeadEvent.actor_person_id == person,
+                reaching(moved, await held_steps(desk)),
+                journeys.not_undone(),
+                # A letter a program sent made nobody interested (interest.py).
+                *(((await desk.interest()).line_counts,) if moved == "interested" else ()),
+                or_(
+                    LeadEvent.data["source"].as_string().is_(None),
+                    LeadEvent.data["source"].as_string().not_in(transitions.BOOKKEEPING),
+                ),
+            )
+        ).is_(True),
         Lead.binned_at.is_(None),
         *await desk._counted_leads(),
     )

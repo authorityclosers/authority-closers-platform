@@ -106,3 +106,12 @@ def test_what_the_ai_does_is_on_and_follows_chats_until_the_person_chooses() -> 
     assert not on(chats=True, ai_chats=False)
     quiet = {"work_hours": HOURS, "notify": {str(person): {"quiet": True}}}
     assert not notify_prefs.allows(quiet, person, "ai_chats", MONDAY_NIGHT)
+
+
+def test_payments_stay_off_for_who_had_switched_everything_off() -> None:
+    one = uuid4()
+    names = ("new_enquiry", "follow_up_due", "missed_follow_up", "team_alerts")
+    off = dict.fromkeys(names, False)
+    assert not any(notify_prefs.read({"notify": {str(one): off}}, one).on.values())
+    for chosen in ({**off, "team_alerts": True}, {**off, "payments": True}):
+        assert notify_prefs.read({"notify": {str(one): chosen}}, one).on["payments"]

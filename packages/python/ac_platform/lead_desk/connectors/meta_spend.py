@@ -34,7 +34,7 @@ from sqlalchemy import delete, func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from ac_platform.lead_desk import outbound
+from ac_platform.lead_desk import outbound, purposes
 from ac_platform.lead_desk.connectors import meta, meta_capi
 from ac_platform.lead_desk.models import LeadAdSpendDay, LeadDeskSettings
 
@@ -381,15 +381,16 @@ class CampaignSpend:
         return (self.spend / self.won).quantize(Decimal("0.01")) if self.won else None
 
 
-_LEADS = """
+_LEADS = f"""
     SELECT CAST(l.payload AS JSONB) -> 'meta' ->> 'campaign_id' AS campaign,
            COUNT(*) AS leads,
            COUNT(*) FILTER (WHERE l.stage = 'won') AS won
     FROM lead_desk_leads l
     WHERE l.tenant_id = :tenant AND l.source = 'meta'
       AND l.created_at >= :start AND l.created_at < :end
+      AND {purposes.sales_sql("l")}
     GROUP BY 1
-"""
+"""  # noqa: S608 - fixed words from purposes.py, nothing from outside
 
 
 async def report(

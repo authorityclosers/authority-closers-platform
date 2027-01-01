@@ -17,6 +17,7 @@ import hashlib
 import os
 import re
 from collections.abc import Mapping, Sequence
+from contextlib import suppress
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Final
@@ -82,6 +83,16 @@ class MediaStore:
             root / FOLDER if root is not None and root.is_absolute() and root.is_dir() else None
         )
 
+    @classmethod
+    def default(cls) -> MediaStore:
+        """This environment's own, where no request brought it."""
+        try:
+            from ac_platform.application.settings import get_settings
+
+            return cls(get_settings().sales_xray_storage_root)
+        except Exception:  # noqa: BLE001 - no settings (tests, tools): no folder
+            return cls(None)
+
     @property
     def available(self) -> bool:
         return self.folder is not None
@@ -114,6 +125,11 @@ class MediaStore:
         finally:
             temporary.unlink(missing_ok=True)
         return key
+
+    def drop(self, key: str) -> None:
+        """A file that belongs to one lead alone goes with it."""
+        with suppress(MediaError, OSError):
+            self._path(key).unlink(missing_ok=True)
 
     def read(self, key: str, *, expected_sha256: str) -> bytes:
         try:

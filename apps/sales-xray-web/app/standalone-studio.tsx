@@ -1,7 +1,6 @@
 "use client";
 
 import { callIdFromPath } from "./analysis-routes";
-import { ArrowRight, RefreshCw, ShieldCheck } from "lucide-react";
 import {
   type CSSProperties,
   type ReactNode,
@@ -11,12 +10,10 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import Link from "next/link";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 
 import { FeatureLoading } from "./feature-loading";
-import { AccountNavigation } from "./account-navigation";
 import { readAccountProfileEligibility } from "./account-profile-client";
 import { AcquisitionShell } from "./acquisition-shell";
 import { ConsentRenewal } from "./consent-renewal";
@@ -30,11 +27,11 @@ import {
 import { CaptureSetupGate } from "./capture-setup/capture-setup-gate";
 import { PermissionsGate } from "./capture-setup/permissions-gate";
 import { PhoneOnboarding } from "./leads/phone-onboarding";
+import { moveToWorkspace } from "./select-workspace";
 import { PersistentShell } from "./shell/lightbox-shell";
 import { PlayMoveCard } from "./apps/play-move-card";
 import { WriteSync } from "./sync/write-sync";
 import { StuckWatch } from "./shell/stuck-watch";
-import { useTheme } from "./lightbox/theme-provider";
 import { PageSkeleton } from "./shell/page-skeleton";
 import { RouteLoading, routeLoadingKind } from "./shell/route-loading";
 import {
@@ -68,6 +65,10 @@ import {
   readSalesXrayWorkspaces,
   type SalesXrayWorkspace,
 } from "./sales-xray-workspaces";
+import { Door, DoorMain, DoorPlateLink, type PlaceState } from "./door/door";
+import { NoCompany } from "./door/no-company";
+import { WhereToWork, type Place } from "./door/where-to-work";
+import { usePerson } from "./use-person";
 import { WorkspaceNoAccess } from "./workspace-no-access";
 import { dismissNotice, notify, type Notice } from "./notice-center";
 import { announceWorkspaceChange } from "./workspace-change";
@@ -184,7 +185,8 @@ type ViewState =
       kind: "chooser" | "selecting";
       choices: WorkspaceChoices;
       selectedTenantId?: string;
-      error?: string;
+      /** What a place that didn't open says in its row. */
+      failed?: Readonly<Record<string, PlaceState>>;
     };
 
 /** The server answered, and its answer was no (a 4xx, or a reply of the wrong
@@ -199,8 +201,6 @@ function refusedOrDown(response: Response, code: string): Error {
 
 const GENERIC_LOAD_ERROR =
   "Workspace access could not be checked. Try again in a moment.";
-const GENERIC_SELECTION_ERROR =
-  "That workspace could not be selected. Choose another workspace or try again.";
 
 const shellStyle: CSSProperties = {
   minHeight: "100vh",
@@ -209,16 +209,6 @@ const shellStyle: CSSProperties = {
   padding: "32px 20px",
   background: "var(--canvas)",
 };
-const cardStyle: CSSProperties = {
-  width: "min(100%, 520px)",
-  padding: "28px 30px",
-  border: "1px solid var(--lx-line, var(--border))",
-  borderRadius: 20,
-  background: "var(--lx-surface, var(--surface))",
-  boxShadow: "var(--lx-shadow-2, var(--shadow))",
-  animation: "gate-in 320ms cubic-bezier(0.2, 0.7, 0.2, 1) both",
-};
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -382,23 +372,11 @@ export function seededChoices(
 }
 
 async function selectWorkspace(tenantId: string, signal: AbortSignal) {
-  const response = await fetch("/v1/context", {
-    method: "POST",
-    credentials: "same-origin",
-    cache: "no-store",
-    redirect: "error",
-    signal,
-    headers: {
-      "content-type": "application/json",
-      accept: "application/json",
-    },
-    body: JSON.stringify({ tenant_id: tenantId }),
-  });
-  if (!response.ok)
-    throw refusedOrDown(response, "workspace_selection_rejected");
-  const body: unknown = await response.json();
-  if (!isRecord(body) || body.tenant_id !== tenantId)
-    throw new WorkspaceRefused("workspace_selection_mismatch");
+  const end = await moveToWorkspace(tenantId, { signal });
+  if (end === "moved") return;
+  if (end === "gone" || end === "signed-out")
+    throw new WorkspaceRefused("workspace_selection_rejected");
+  throw new Error("workspace_selection_unavailable");
 }
 
 /** Standalone app pages share one persistent frame; embeds keep their own. */
@@ -457,11 +435,8 @@ function StandaloneStudioView({
   openingExistingCall?: boolean;
 }) {
   const embedded = variant === "embedded";
-  const Main = embedded ? "div" : "main";
   // The phone apps' addresses end in a slash ("/dashboard/").
   const pathname = (usePathname() ?? "/").replace(/(.)\/$/, "$1");
-  // Sign-in, choosing a workspace: the app's theme, like every screen (24 Oct 2026).
-  const theme = useTheme();
   const activeFor = (
     path: string,
   ):
@@ -745,7 +720,7 @@ function StandaloneStudioView({
         kind: "ready",
         choices: { ...choices, selected_tenant_id: tenantId },
       });
-    } catch {
+    } catch (problem) {
       if (
         !controller.signal.aborted &&
         generation.current === requestGeneration
@@ -753,7 +728,11 @@ function StandaloneStudioView({
         setView({
           kind: "chooser",
           choices,
-          error: GENERIC_SELECTION_ERROR,
+          failed: {
+            ...view.failed,
+            [tenantId]:
+              problem instanceof WorkspaceRefused ? "refused" : "again",
+          },
         });
     } finally {
       if (activeController.current === controller)
@@ -1140,7 +1119,7 @@ function StandaloneStudioView({
                   : undefined
               }
             >
-              <WorkspaceNoAccess workspace={null} />
+              <WorkspaceNoAccess workspace={selectedWorkspace?.name ?? null} />
             </AcquisitionShell>
           ) : (
             children
@@ -1211,187 +1190,85 @@ function StandaloneStudioView({
         </AppFrame>
       </WorkspaceAccessProvider>
     );
-  const chooser = view.kind === "chooser" || view.kind === "selecting";
-  const heading = chooser
-    ? "Choose your Sales XRay workspace."
-    : view.kind === "empty"
-      ? "No workspace is ready yet."
-      : view.kind === "unauthenticated"
-        ? openingExistingCall
-          ? "Sign in to open your saved call."
-          : "Sign in to analyse your calls."
-        : "Workspace access needs attention.";
+  // The academy's own page stands around an embed.
+  const main = !embedded;
+  let page: ReactNode;
+  if (view.kind === "chooser" || view.kind === "selecting")
+    page = (
+      <StudioPlaces
+        main={main}
+        places={view.choices.salesXrayWorkspaces ?? view.choices.workspaces}
+        opening={view.kind === "selecting" ? view.selectedTenantId : null}
+        failed={view.failed}
+        onPick={(tenantId) => void chooseWorkspace(view.choices, tenantId)}
+      />
+    );
+  else if (view.kind === "unauthenticated")
+    page = (
+      <Door
+        screen="ways"
+        main={main}
+        left={null}
+        title={
+          openingExistingCall
+            ? "Sign in to open your call"
+            : "Sign in to analyse your calls"
+        }
+      >
+        {review.readOnly === false ? (
+          <DoorMain
+            data-sx-feature="standalone_studio_main_sign_in"
+            onClick={requestAccountSignIn}
+          >
+            Sign in
+          </DoorMain>
+        ) : (
+          <DoorPlateLink
+            data-sx-feature="standalone_studio_main_sign_in"
+            href="/login"
+          >
+            Sign in
+          </DoorPlateLink>
+        )}
+      </Door>
+    );
+  else
+    page = (
+      <NoCompany main={main} empty={view.kind === "empty"} onRetry={retry} />
+    );
 
   return (
     <WorkspaceAccessProvider value={accessValue}>
-      <Main
-        className="xray-app simple-app"
-        data-theme={theme?.resolved ?? "light"}
-        data-variant={variant}
-        style={
-          embedded
-            ? {
-                ...shellStyle,
-                minHeight: "auto",
-                padding: "24px 0",
-                background: "transparent",
-              }
-            : shellStyle
-        }
-        aria-busy={view.kind === "selecting"}
-      >
-        {!embedded && (
-          <div className="standalone-account-navigation">
-            <AccountNavigation compact />
-          </div>
-        )}
-        <section
-          style={cardStyle}
-          aria-labelledby="sales-xray-workspace-heading"
-        >
-          {!embedded && (
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 11,
-                marginBottom: 22,
-                color: "var(--mint)",
-                fontSize: 13,
-                fontWeight: 650,
-              }}
-            >
-              <ShieldCheck size={20} aria-hidden="true" />
-              <span>Authority Closers · Sales XRay</span>
-            </div>
-          )}
-          <h1
-            id="sales-xray-workspace-heading"
-            style={{
-              margin: "0 0 8px",
-              fontFamily: "var(--lx-font-ui, inherit)",
-              fontSize: 24,
-              fontWeight: 700,
-              letterSpacing: -0.4,
-            }}
-          >
-            {heading}
-          </h1>
-          {view.kind === "unauthenticated" ? (
-            <>
-              <p>
-                {openingExistingCall
-                  ? "Sign in with the account that owns this saved call."
-                  : "Use your AC account to keep your calls, reports and remaining minutes together."}
-              </p>
-              {review.readOnly === false ? (
-                <button
-                  data-sx-feature="standalone_studio_main_sign_in"
-                  type="button"
-                  className="primary-button"
-                  onClick={requestAccountSignIn}
-                >
-                  Sign in <ArrowRight size={16} aria-hidden="true" />
-                </button>
-              ) : (
-                <Link
-                  data-sx-feature="standalone_studio_main_sign_in"
-                  href="/login"
-                  className="primary-button"
-                >
-                  Sign in <ArrowRight size={16} aria-hidden="true" />
-                </Link>
-              )}
-            </>
-          ) : chooser ? (
-            <>
-              <p style={{ margin: "0 0 22px", color: "var(--muted)" }}>
-                Select a workspace to open its calls and reports.
-              </p>
-              {view.error ? (
-                <p
-                  role="alert"
-                  style={{
-                    margin: "0 0 18px",
-                    padding: "11px 13px",
-                    border: "1px solid var(--danger)",
-                    borderRadius: 7,
-                    background: "var(--danger-bg)",
-                    color: "var(--danger)",
-                    fontSize: 12,
-                  }}
-                >
-                  {view.error}
-                </p>
-              ) : null}
-              <div style={{ display: "grid", gap: 10 }}>
-                {view.choices.workspaces.map((workspace) => (
-                  <button
-                    data-sx-feature="standalone_studio_main_choose_workspace"
-                    key={workspace.tenant_id}
-                    type="button"
-                    className="secondary-button"
-                    data-tenant-id={workspace.tenant_id}
-                    disabled={view.kind === "selecting"}
-                    onClick={() =>
-                      void chooseWorkspace(view.choices, workspace.tenant_id)
-                    }
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      width: "100%",
-                      textAlign: "left",
-                    }}
-                  >
-                    <span>{workspace.name}</span>
-                    {view.kind === "selecting" &&
-                    view.selectedTenantId === workspace.tenant_id ? (
-                      <span aria-live="polite">Opening…</span>
-                    ) : (
-                      <ArrowRight size={17} aria-hidden="true" />
-                    )}
-                  </button>
-                ))}
-              </div>
-            </>
-          ) : view.kind === "empty" ? (
-            <>
-              <p style={{ margin: "0 0 22px", color: "var(--muted)" }}>
-                Your account has no Sales XRay workspace assignment yet. Contact
-                your administrator, then try again.
-              </p>
-              <button
-                data-sx-feature="standalone_studio_main_try_again"
-                type="button"
-                className="secondary-button"
-                onClick={retry}
-              >
-                <RefreshCw size={16} aria-hidden="true" /> Try again
-              </button>
-            </>
-          ) : (
-            <>
-              <p
-                role={view.kind === "unavailable" ? "alert" : undefined}
-                style={{ margin: "0 0 22px", color: "var(--muted)" }}
-              >
-                {view.kind === "unavailable"
-                  ? view.message
-                  : "Workspace access is unavailable right now."}
-              </p>
-              <button
-                data-sx-feature="standalone_studio_main_try_again"
-                type="button"
-                className="secondary-button"
-                onClick={retry}
-              >
-                <RefreshCw size={16} aria-hidden="true" /> Try again
-              </button>
-            </>
-          )}
-        </section>
-      </Main>
+      {page}
     </WorkspaceAccessProvider>
+  );
+}
+
+/** Two or more places and none chosen: the question where to work. */
+function StudioPlaces({
+  main,
+  places,
+  opening = null,
+  failed,
+  onPick,
+}: {
+  main: boolean;
+  places: readonly Place[];
+  opening?: string | null;
+  failed?: Readonly<Record<string, PlaceState>>;
+  onPick: (tenantId: string) => void;
+}) {
+  const person = usePerson();
+  return (
+    <WhereToWork
+      main={main}
+      section={!main}
+      places={places}
+      opening={opening}
+      failed={failed}
+      person={person}
+      features={{ pick: "standalone_studio_main_choose_workspace" }}
+      onPick={onPick}
+    />
   );
 }

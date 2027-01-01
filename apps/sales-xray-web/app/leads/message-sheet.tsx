@@ -28,6 +28,7 @@ import {
 } from "./leads-client";
 import { isHeld, SendGuard, useOutreach } from "./outreach";
 import { buzz } from "./native-phone";
+import { useSayCheck } from "./say/use-say-check";
 import { WhatsAppGlyph } from "./whatsapp-glyph";
 import styles from "./message-sheet.module.css";
 
@@ -60,6 +61,7 @@ export function MessageSheet({
   channel: initialChannel = "whatsapp",
   manager = false,
   outreach = null,
+  holds = false,
   onClose,
   onLogged,
   onHeld,
@@ -74,6 +76,8 @@ export function MessageSheet({
   manager?: boolean;
   /** The lead's own counter (its main channel), shown until this channel's is read. */
   outreach?: OutreachGuard | null;
+  /** Words are held against the founder's approved prices first (say/). */
+  holds?: boolean;
   /** The send was held by the outreach limits: read the lead again. */
   onHeld?: () => void;
   open: boolean;
@@ -125,6 +129,15 @@ export function MessageSheet({
     channel,
     outreach,
   );
+
+  const [asItIs, setAsItIs] = useState<string | null>(null);
+  const said = useSayCheck(
+    holds && open && target ? target.leadId : null,
+    text.trim(),
+  );
+  // The owner's tap counts for the words he read, not for the next ones.
+  const stops = Boolean(said.held) && asItIs !== text;
+  const waits = checking || said.checking;
 
   if (!target) return null;
   // Held: no message to write while nobody may send it (v1.95 judge: a live
@@ -220,6 +233,21 @@ export function MessageSheet({
                 onChange={(event) => write(picked, event.target.value)}
               />
             </label>
+            {said.held ? (
+              <div className={styles.wrong} role="alert">
+                <p>{said.held}</p>
+                {said.canGo ? (
+                  <button
+                    type="button"
+                    data-sx-feature="say_held_as_it_is"
+                    aria-pressed={!stops}
+                    onClick={() => setAsItIs(stops ? text : null)}
+                  >
+                    Send as it is
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
             <p className={styles.hint}>
               Opens your own {channel === "whatsapp" ? "WhatsApp" : "Messages"}{" "}
               with this text. Sales XRay notes only that you sent it.
@@ -242,12 +270,12 @@ export function MessageSheet({
               href={href}
               target={channel === "whatsapp" ? "_blank" : undefined}
               rel="noreferrer"
-              aria-disabled={!text.trim() || checking || undefined}
-              aria-busy={checking || undefined}
+              aria-disabled={!text.trim() || waits || stops || undefined}
+              aria-busy={waits || undefined}
               onClick={(event) => {
                 // Not before this channel's limits are read (PR #663 review: a
                 // held send must not open WhatsApp while its guard loads).
-                if (!text.trim() || checking) {
+                if (!text.trim() || waits || stops) {
                   event.preventDefault();
                   return;
                 }
@@ -259,7 +287,7 @@ export function MessageSheet({
               ) : (
                 <MessageSquareText size={18} aria-hidden="true" />
               )}
-              {checking
+              {waits
                 ? "Checking…"
                 : channel === "whatsapp"
                   ? "Open WhatsApp"

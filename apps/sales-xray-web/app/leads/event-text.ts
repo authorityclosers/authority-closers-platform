@@ -8,16 +8,37 @@ import { lengthWords } from "../report-library/call-words";
 import { FIELD_LABELS, when, type LeadEvent } from "./leads-client";
 import { dayWords, rupees } from "./money/money-words";
 import { ownerNote } from "./owner-words";
+import { isPayment, saleText } from "./products/sale-text";
 import { phoneCallText } from "./phone-call-text";
 import { priceLine } from "./price-talk";
+import { specialText } from "./say/price-words";
 import { TASK_KINDS } from "./task-words";
 
 export const upperFirst = (text: string) =>
   text.charAt(0).toUpperCase() + text.slice(1);
 
 /** A changed field in the history, as words: "next_step" → "next step". */
+const piecesWord = (pieces: number) =>
+  `${pieces.toLocaleString("en-IN")} ${pieces === 1 ? "piece" : "pieces"}`;
 const changedWord = (name: string) =>
   (FIELD_LABELS[name] ?? name.replaceAll("_", " ")).toLowerCase();
+
+/**
+ * Lines as this app may show them. The iPhone app has no payments, on the
+ * Payments pages and in a history alike: a line that is only about one is left
+ * out, and a stage a payment moved says the stage.
+ */
+export const linesHere = <T extends { event: LeadEvent }>(
+  items: readonly T[],
+  iPhone: boolean,
+): T[] =>
+  items.flatMap((item) => {
+    const { event } = item;
+    if (!iPhone || !event.sale || !isPayment(event.sale.did)) return [item];
+    return event.kind === "stage"
+      ? [{ ...item, event: { ...event, sale: null } }]
+      : [];
+  });
 
 /** "Asha marked ₹20,000 paid" (leads/money). */
 function moneyText(
@@ -42,6 +63,10 @@ function moneyText(
             detail: `${who} wrote it down`,
           }
         : { title: `${who} took the promised day off` };
+    case "same":
+      return { title: `${who} said ${sum} came once, not twice` };
+    case "another":
+      return { title: `${who} said ${sum} came twice` };
     case "reminded":
       return {
         title: `${who} reminded them of ${sum}`,
@@ -59,6 +84,50 @@ function moneyText(
   }
 }
 
+/** "They asked us to stop messages on WhatsApp" (stop_line.py). */
+function stopText(
+  who: string,
+  stop: NonNullable<LeadEvent["stop"]>,
+): { title: string; detail?: string } | null {
+  const { did, channel, said_on: saidOn, noted } = stop;
+  const messages =
+    channel === "Email"
+      ? "emails"
+      : channel
+        ? `messages on ${channel}`
+        : "messages";
+  const detail = stop.how ?? undefined;
+  switch (did) {
+    case "not_a_stop":
+      return {
+        title: `${who} tapped “Not a stop”${channel ? ` on ${channel}` : ""}`,
+        detail: "Automatic messages may go again",
+      };
+    case "stopped_offers":
+      return { title: `They stopped our offers on ${channel ?? "WhatsApp"}` };
+    case "yes_again":
+      return noted
+        ? { title: `${who} noted that they agree to ${messages}`, detail }
+        : { title: `They came back: ${messages} are fine again` };
+    case "stopped":
+      if (noted)
+        return { title: `${who} noted that they want no ${messages}`, detail };
+      if (saidOn)
+        return {
+          title: `${upperFirst(messages)} stopped too`,
+          detail: `They asked us to stop on ${saidOn}`,
+        };
+      return {
+        title: `They asked us to stop ${messages}`,
+        detail: stop.auto_only
+          ? "Automatic messages stopped. A person can still write."
+          : undefined,
+      };
+    default:
+      return null;
+  }
+}
+
 export function eventText(event: LeadEvent): {
   title: string;
   detail?: string;
@@ -69,6 +138,8 @@ export function eventText(event: LeadEvent): {
   // or a connected app); a person whose name we can't read: a teammate.
   const who =
     event.actor_name ?? (event.actor_person_id ? "A teammate" : "Sales XRay");
+  const stop = event.stop ? stopText(who, event.stop) : null;
+  if (stop) return stop;
   switch (event.kind) {
     case "captured":
       // "Added by hand" says it all; every other source is a place.
@@ -160,6 +231,8 @@ export function eventText(event: LeadEvent): {
         }`,
       };
     case "edited":
+      // Their own act, told by the company's shop or site: nobody here did it.
+      if (event.signal === "pay_click") return { title: "Clicked to pay" };
       // An after-call answer its seller took back (31 Oct 2026).
       if ((event.changed ?? []).includes("call_answer"))
         return {
@@ -177,6 +250,25 @@ export function eventText(event: LeadEvent): {
               detail: priceLine(event.price) ?? undefined,
             };
       if (event.money) return moneyText(who, event.money);
+      if (event.sale) return saleText(who, event.sale);
+      if (event.special) return specialText(who, event.special);
+      if (event.worth)
+        return event.worth.amount || event.worth.pieces
+          ? {
+              title: `${who} said what it may bring`,
+              detail: event.worth.amount
+                ? inr(event.worth.amount)
+                : piecesWord(event.worth.pieces!),
+            }
+          : { title: `${who} took off what it may bring` };
+      if (event.refund)
+        return {
+          title: `${who} gave ${event.refund.amount ? inr(event.refund.amount) : "money"} back`,
+          detail:
+            [`${inr(event.refund.left)} stays`, event.note]
+              .filter(Boolean)
+              .join(" · ") || undefined,
+        };
       return {
         title: `${who} changed ${(event.changed ?? [])
           .map((name) => changedWord(name))
@@ -197,6 +289,7 @@ export function eventText(event: LeadEvent): {
         }`,
       };
     case "stage": {
+      if (event.sale) return saleText(who, event.sale, event.stage_label);
       // Lead OS: how it moved (reopen, close, Junk) and why, in plain
       // sentences (owner, 25 Oct 2026: "New → New Lead" was hard to read).
       const to = event.stage_label ?? "a new stage";
@@ -211,7 +304,13 @@ export function eventText(event: LeadEvent): {
           detail: detail || undefined,
         };
       // A move to Won says what the deal was worth (ph1-13, 1 Nov 2026).
-      const worth = event.amount ? ` · ${inr(event.amount)}` : "";
+      const worth = event.amount
+        ? ` · ${inr(event.amount)}`
+        : event.refund?.amount
+          ? ` · ${inr(event.refund.amount)} given back`
+          : event.refund
+            ? " · money given back"
+            : "";
       const title =
         event.action === "reopen"
           ? `${who} reopened this lead in ${to}`

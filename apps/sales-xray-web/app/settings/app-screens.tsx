@@ -38,6 +38,7 @@ import {
   Users,
 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Fragment,
   useEffect,
@@ -94,6 +95,7 @@ import {
   appReturnNotice,
   cardWords,
   connectApp,
+  connectPage,
   LOGOS,
   MORE,
   Outcome,
@@ -131,9 +133,12 @@ import {
   PhoneRowsGhost,
   RowsOnDesk,
 } from "./phone-rows";
+import { WhatsAppConnect } from "./whatsapp-connect";
+import { CONNECT_PAGE, tripSearch } from "./whatsapp-connect-client";
 import { LimitLine, MonthlyLimit } from "./whatsapp-limit";
 import { MissedLeads, MissedRow } from "./whatsapp-missed";
 import { ThingsRow, ThingsToSend } from "./whatsapp-things";
+import knob from "../ui/knob.module.css";
 import styles from "./app-screens.module.css";
 
 /* ---------- Small parts ---------- */
@@ -180,7 +185,7 @@ function Switch({
     <input
       type="checkbox"
       role="switch"
-      className={styles.switch}
+      className={knob.knob}
       aria-label={label}
       checked={checked}
       disabled={disabled}
@@ -418,6 +423,16 @@ function Hero({
       <Cure page={cure.page} className={styles.primary}>
         {cure.action}
       </Cure>
+    ) : connectPage(app) &&
+      (app.state === "not_connected" ||
+        (app.state === "problem" && reconnects(app))) ? (
+      <Link
+        className={styles.primary}
+        data-sx-feature="settings_app_connect"
+        href={connectPage(app) ?? ""}
+      >
+        {app.state === "problem" ? "Connect again" : "Connect"}
+      </Link>
     ) : app.state === "problem" && reconnects(app) ? (
       <button
         type="button"
@@ -658,7 +673,15 @@ function TestRows({ app }: { app: AppHealth }) {
 }
 
 const anotherRow = (app: AppHealth, title: string) =>
-  app.connect && app.connections.length ? (
+  connectPage(app) && app.connections.length ? (
+    <PhoneLink
+      key="another"
+      icon={Plus}
+      title={title}
+      href={`${CONNECT_PAGE}?another=1`}
+      feature="settings_app_connect"
+    />
+  ) : app.connect && app.connections.length ? (
     <PhoneAction
       key="another"
       icon={Plus}
@@ -2033,7 +2056,11 @@ function OneScreen({ app: key, part }: { app: AppKey; part: string | null }) {
     if (notice) notify(notice);
     again();
   };
-  useAppConnect("whatsapp", finished("whatsapp"));
+  const router = useRouter();
+  // WhatsApp's goes on where its steps are shown, which hears it itself there.
+  useAppConnect("whatsapp", (outcome) =>
+    router.replace(`${CONNECT_PAGE}${tripSearch(outcome.result)}`),
+  );
   useAppConnect("messaging", finished("messenger"));
   // A manager fills this one, whoever connected the number.
   if (key === "whatsapp" && part === "things") return <ThingsToSend />;
@@ -2052,6 +2079,7 @@ function OneScreen({ app: key, part }: { app: AppKey; part: string | null }) {
         ) : null}
       </>
     );
+  if (key === "whatsapp" && part === "connect") return <WhatsAppConnect />;
   if (part && part !== "test")
     return key === "whatsapp" ? (
       <WhatsAppPart part={part} />

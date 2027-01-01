@@ -24,7 +24,13 @@ import { indiaClock } from "./hero-order";
 import { retryHome, useHomeRead } from "./home-load";
 import { teamDay } from "./home-side";
 import { readCounts } from "./money-card";
-import { dealOf, moneyIn, type LeadCounts, type Money } from "./money-math";
+import {
+  dealOf,
+  moneyIn,
+  worthOf,
+  type LeadCounts,
+  type Money,
+} from "./money-math";
 import { LATE_LEADS, OVERDUE_HREF } from "./overdue";
 import { daysLeft } from "./revenue-bar";
 import {
@@ -70,7 +76,7 @@ export function monthOf(
 }
 
 /** The late follow-ups, and what the money panel's own estimate makes of
- *  them: leads, times those of 100 that buy, times one sale. */
+ *  them: what each may bring, times those of 100 that buy. */
 export function lateOf(
   page: LeadPage,
   money: Money | null,
@@ -98,7 +104,7 @@ export function lateOf(
     count: page.total,
     worth:
       money && known
-        ? Math.round((page.total * money.wins * money.deal) / 100)
+        ? worthOf(page.total, money.slipping.ownLate, money.deal, money.wins)
         : null,
     leads: page.leads,
     sellers,
@@ -189,10 +195,12 @@ export function useHeroData(
     // eslint-disable-next-line react-hooks/purity -- the day these answers are of
     const now = Date.now();
     const worth = dealOf(targets.value);
-    const known = Boolean(targets.value) && !worth.guess;
-    const money = counts.value
-      ? moneyIn(counts.value, worth.deal, targets.value?.wins_in_100)
-      : null;
+    const known = Boolean(targets.value);
+    // Without the answer nobody can say whether an amount is known.
+    const money =
+      counts.value && (targets.value || targets.failed)
+        ? moneyIn(counts.value, worth.deal, targets.value?.wins_in_100)
+        : null;
     const day = teamDay(effort.value, "all");
     return {
       now,
@@ -213,6 +221,7 @@ export function useHeroData(
   }, [
     revenue.value,
     targets.value,
+    targets.failed,
     counts.value,
     effort.value,
     late.value,

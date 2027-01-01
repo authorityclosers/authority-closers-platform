@@ -66,6 +66,7 @@ import {
 import { useDesktopUi } from "../../shell/calm/desktop-ui";
 import { OlderNotice } from "../../shell/calm/older/older-notice";
 import { InCorner } from "../../notice-center";
+import { OtherLists } from "../other-lists";
 import { ScopeRow } from "./scope-row";
 import { OutcomeTiles, TILE_SETS } from "./outcome-tiles";
 import { CalmTeamHome } from "./calm/team-home";
@@ -572,6 +573,7 @@ export function SalesHome({
           <SellerHome state={desk} onDrawn={onDrawn} />
         )}
       </div>
+      {desk.status === "ready" ? <OtherLists lists={desk.desk.lists} /> : null}
       {calm && shown === "mine" && desk.status === "ready" ? (
         <OlderNotice count={desk.desk.older} />
       ) : null}

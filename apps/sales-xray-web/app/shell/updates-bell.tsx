@@ -29,6 +29,7 @@ import {
   Sparkles,
   UserPlus,
   UserRoundPlus,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -137,6 +138,14 @@ const KINDS: Record<
     verb: "Open the message",
     filter: "other",
   },
+  payment: {
+    icon: Wallet,
+    tone: "solved",
+    chip: "Payment",
+    button: "Open",
+    verb: "Open the payment",
+    filter: "leads",
+  },
   founders_brain: {
     icon: BrainCircuit,
     tone: "brain",
@@ -162,6 +171,13 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: "reports", label: "Reports" },
   { key: "other", label: "Other" },
 ];
+
+/** What a line looks like. The team's question to the founder is one to
+ *  answer; every other line of Founders Brain is one to read. */
+export const lookOf = (entry: Pick<UpdateNotification, "kind" | "href">) =>
+  entry.kind === "founders_brain" && entry.href?.includes("ask=asks")
+    ? { ...KINDS.founders_brain, button: "Answer", verb: "Answer your team" }
+    : KINDS[entry.kind];
 
 const MINUTE = 60_000;
 
@@ -255,7 +271,7 @@ function Row({
   first: boolean;
   onOpen: () => void;
 }) {
-  const kind = KINDS[entry.kind];
+  const kind = lookOf(entry);
   const Icon = kind.icon;
   const lead = LEAD_KINDS.has(entry.kind);
   // A lead says where it came from ("Meta Ads"); others their own words.
@@ -364,14 +380,14 @@ export function UpdatesBell({
   }, [unreadCount, status]);
   const unread = notifications.filter((entry) => !entry.read);
   // The switch shows only when the list holds more than one sort of thing.
-  const sorts = new Set(notifications.map((entry) => KINDS[entry.kind].filter));
+  const sorts = new Set(notifications.map((entry) => lookOf(entry).filter));
   const filters = FILTERS.filter(
     (item) => item.key === "all" || sorts.has(item.key),
   );
   const shown =
     filter === "all" || !sorts.has(filter)
       ? notifications
-      : notifications.filter((entry) => KINDS[entry.kind].filter === filter);
+      : notifications.filter((entry) => lookOf(entry).filter === filter);
   const groups = groupNotifications(shown);
   const openable = (entry: UpdateNotification) =>
     entry.kind === "updates" || isRelativeUpdateHref(entry.href);
