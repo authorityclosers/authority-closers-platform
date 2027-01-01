@@ -12,6 +12,7 @@ import {
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { useSalesXraySignOut } from "../account-navigation";
+import { openBugReport, useReportWaiting } from "../bug-report/open";
 import { useCompanyArea } from "../company-areas";
 import { DeleteAccountRow } from "../account-delete";
 import { CompanyCalls } from "../calls/company-calls";
@@ -37,6 +38,9 @@ const LogCall = late<{
   onClose: () => void;
   onPick: (leadId: string) => void;
 }>(() => import("../leads/log-call-sheet").then((m) => m.LogCallSheet));
+const BugReportHost = late(() =>
+  import("../bug-report/bug-report-sheet").then((m) => m.BugReportHost),
+);
 const Team = late(
   () =>
     import("../organisation/people/company-people").then(
@@ -70,6 +74,17 @@ function CompanySettings() {
         </p>
       </aside>
       <div className={css.card}>
+        <div className={css.item}>
+          <button
+            type="button"
+            className={css.row}
+            data-sx-feature="company_report_problem"
+            onClick={() => openBugReport()}
+          >
+            <strong className={css.info}>Report a problem</strong>
+            <ChevronRight aria-hidden />
+          </button>
+        </div>
         {links.map(([label, href]) => (
           <div className={css.item} key={href}>
             <ScreenLink href={href} className={css.row}>
@@ -94,6 +109,10 @@ export function CompanyWork() {
   const router = useAppRouter();
   const params = useSearchParams();
   const [logging, setLogging] = useState(false);
+  // Loaded with the first report, and kept for the rest of the visit.
+  const reportAsked = useReportWaiting();
+  const [reporter, setReporter] = useState(false);
+  if (reportAsked && !reporter) setReporter(true);
   const follow = area === "leads" && params.get("view") === "follow_ups";
   const ctx = access?.context;
   const org = access?.workspaces?.find(
@@ -188,6 +207,7 @@ export function CompanyWork() {
           }}
         />
       )}
+      {reporter && <BugReportHost />}
       <AfterCallGuard
         openLead={(href) =>
           router ? router.push(href) : window.location.assign(href)

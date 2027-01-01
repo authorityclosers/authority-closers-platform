@@ -147,6 +147,45 @@ it("keeps account help, sign out and deletion in Settings", async () => {
     expect(host.querySelector('a[href="' + path + '"]')).not.toBeNull();
   expect(host.querySelector('a[href="/settings/team"]')).toBeNull();
 });
+it("sends a problem report from Settings", async () => {
+  const sent: string[] = [];
+  const answers = get.getMockImplementation()!;
+  get.mockImplementation((async (path: string, init?: RequestInit) => {
+    if (init?.method === "POST" && path.startsWith("/v1/bug-reports")) {
+      sent.push(String(init.body));
+      return Response.json({ bug_id: "1", status: "new" }, { status: 201 });
+    }
+    return new Response(null, { status: 404 });
+  }) as unknown as Parameters<typeof get.mockImplementation>[0]);
+  await show("settings");
+  const named = (words: RegExp) =>
+    [...document.querySelectorAll<HTMLButtonElement>("button")].find((item) =>
+      words.test(item.textContent?.trim() ?? ""),
+    );
+  const settle = () =>
+    act(async () => {
+      await vi.dynamicImportSettled();
+      await new Promise((resolve) => window.setTimeout(resolve, 15));
+    });
+  await act(async () => named(/^Report a problem$/)!.click());
+  await settle();
+  await settle();
+  const words = document.querySelector<HTMLTextAreaElement>("dialog textarea")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value",
+    )!.set!.call(words, "A button does not work.");
+    words.dispatchEvent(new window.Event("input", { bubbles: true }));
+  });
+  await act(async () => named(/^Send/)!.click());
+  await vi.waitFor(async () => {
+    await settle();
+    expect(sent).toHaveLength(1);
+  });
+  expect(sent[0]).toContain("A button does not work.");
+  get.mockImplementation(answers);
+});
 it.each([false, true])(
   "opens only the requested lead list (follow-ups %s)",
   async (follow) => {
