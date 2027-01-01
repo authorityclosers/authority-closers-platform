@@ -29,7 +29,7 @@ from uuid import UUID, uuid4
 
 import httpx
 from fastapi import FastAPI
-from sqlalchemy import and_, or_, select, text
+from sqlalchemy import and_, literal, or_, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -62,6 +62,7 @@ from ac_platform.lead_desk.models import (
     LeadSocialMessage,
     LeadWhatsAppMessage,
 )
+from ac_platform.lead_desk.social import orders, shop
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer
 from ac_platform.lead_desk.whatsapp import things
 from ac_platform.lead_desk.whatsapp.media import MediaStore
@@ -125,6 +126,23 @@ async def claim(db: AsyncSession, *, now: datetime, asked: list[UUID] | None = N
         ready = await service.prepare(db, lead, item.channel, account_id=item.account_id, now=now)
         ready.auto = True
         settled = service.decide(ready)
+        mark = None
+        if ready.last_in_id == item.message_id and item.channel == orders.IG:
+            proposed = await orders.plan(db, lead, row, ready, now)
+            if proposed is not None:
+                decision, mark = proposed
+                # The generic appointment path hands "send payment link" to staff
+                # when there is no WhatsApp pay card. Here a precise request has
+                # its own checkout. Never override complaints or a payment claim.
+                if settled is None or (
+                    settled.outcome != "opted_out"
+                    and (
+                        settled.reason
+                        not in (*brain.ONLY_A_PERSON, *brain.DOUBTS, "discount", "not_interested")
+                        or (settled.reason == brain.CLOSE and decision.reason == orders.ORDER)
+                    )
+                ):
+                    settled = decision
         if ready.last_in_id != item.message_id:
             # They wrote again at once: what this message itself asks of a person still counts.
             settled = await _own_words(db, item) or settled
@@ -156,6 +174,8 @@ async def claim(db: AsyncSession, *, now: datetime, asked: list[UUID] | None = N
                 settled = service.Outcome("handoff", "late")
         if settled is not None:
             service.apply(row, ready, settled, now=now)
+            if mark:
+                row.sample = mark.model_dump_json()
         elif asked is not None:
             asked.append(row.id)
     return claimed
@@ -199,6 +219,7 @@ async def send_on_channel(
     before: OnItsWay,
     offer: things.Ask | things.Built | None = None,
     store: Any = None,
+    reply_to: LeadSocialMessage | None = None,
 ) -> Any:
     """Send through the channel's own rules, marked as an AI reply. ``before`` is called with
     the message's id right before Meta is asked, to put it on record: a restart in that moment
@@ -265,6 +286,7 @@ async def send_on_channel(
         body=words,
         auto="ai_reply",
         before=lambda: before(None),
+        reply_to=reply_to,
     )
 
 
@@ -401,7 +423,10 @@ async def _settle_one(
         await notices.handed_over(db, lead, row, now, short=short)
         if row.reason == brain.CLOSE:
             await _ready_to_close(db, lead, row, now)
-        await _tell_them(db, client, lead, row, now=now)
+        if not (
+            row.channel == orders.IG and row.reason == "switched" and shop.Mark.read(row.sample)
+        ):
+            await _tell_them(db, client, lead, row, now=now)
         out["handoff"] += 1
     else:
         out["stopped"] += await _stopped(db, lead, row, now=now)
@@ -476,6 +501,10 @@ async def _send(
     if late is not None or ready is None or not row.draft:
         row.outcome, row.reason, row.draft = "failed", late or "failed", None
         return "failed"
+    product = row.channel == orders.IG and row.reason in (orders.ORDER, orders.ANSWER)
+    if row.channel == orders.IG and not await orders.valid(db, lead, row, ready, now):
+        row.outcome, row.reason, row.draft = "handoff", "switched", None
+        return "handoff"
     step = closing.load(row.sample)
     if step is not None:
         # Without a talk the company took the leading back since: a person agrees on the time.
@@ -497,6 +526,9 @@ async def _send(
     # An answer that leaves something to a person says what.
     owes = owed(row.draft, step, ready.last_in_text, wants_time=await _wants_time(db, row))
 
+    if product:
+        owes = row.reason
+
     async def on_its_way(message_id: UUID | None) -> None:
         row.outcome, row.reason, row.sent_message_id = "sent", owes, message_id
         if step is not None and step.does == "offer":
@@ -504,7 +536,7 @@ async def _send(
         await db.commit()
 
     try:
-        words = await _signed(db, lead, ready, row.draft, now, first=thing is not None)
+        words = await _signed(db, lead, ready, row.draft, now, first=thing is not None or product)
         message = await send_on_channel(
             db,
             client,
@@ -514,6 +546,7 @@ async def _send(
             words,
             now=now,
             before=on_its_way,
+            reply_to=await db.get(LeadSocialMessage, row.message_id) if product else None,
             offer=None
             if row.channel != "whatsapp"
             else things.Ask(thing=thing.id, mark=thing.mark)
@@ -915,6 +948,8 @@ async def _quiet(
     db: AsyncSession, lead: Lead, row: LeadAiReply, ready: service.Prepared, now: datetime
 ) -> bool:
     """Our question is the last word in this chat, and nothing speaks against asking again."""
+    if row.channel == orders.IG and await orders.managed(db, lead.tenant_id, ready.account_id):
+        return False
     talk, said = ready.talk, ready.last_in_text
     if talk is None or not talk.may_offer or not ready.window_open or ready.stopped:
         return False
@@ -946,6 +981,104 @@ async def _quiet(
     if await booking.touched_since(db, lead, sent.created_at):
         return False
     return await gate.closed(db, lead, row.channel, now) is None
+
+
+async def order_follow_ups(
+    sessions: async_sessionmaker[AsyncSession], client: httpx.AsyncClient, *, now: datetime
+) -> None:
+    """One check-in after two hours, or a verified thank-you. No Human Agent tag."""
+    daytime = FROM_HOUR <= now.astimezone(IST).hour < TO_HOUR
+    async with sessions() as db:
+        tenants = (
+            await db.scalars(
+                select(LeadDeskSettings.tenant_id).where(
+                    LeadDeskSettings.config[shop.KEY]["enabled"].as_string() == "true"
+                )
+            )
+        ).all()
+        if not tenants:
+            return
+        ids = (
+            await db.scalars(
+                select(LeadAiReply.id).where(
+                    LeadAiReply.tenant_id.in_(tenants),
+                    LeadAiReply.mode == "auto",
+                    LeadAiReply.channel == orders.IG,
+                    LeadAiReply.outcome == "sent",
+                    or_(
+                        LeadAiReply.reason == orders.PAID,
+                        and_(
+                            LeadAiReply.reason == orders.ORDER,
+                            LeadAiReply.settled_at <= now - QUIET_FOR,
+                            literal(daytime),
+                        ),
+                    ),
+                    LeadAiReply.created_at > now - LATE,
+                    LeadAiReply.erased_at.is_(None),
+                    LeadAiReply.sent_message_id.is_not(None),
+                )
+            )
+        ).all()
+    sent = 0
+    for order_id in ids:
+        async with sessions() as db:
+            row = await db.get(LeadAiReply, order_id, with_for_update={"skip_locked": True})
+            if (
+                not row
+                or not row.lead_id
+                or not row.settled_at
+                or row.reason not in (orders.ORDER, orders.PAID)
+            ):
+                continue
+            mark = shop.Mark.read(row.sample)
+            if not mark or not mark.order or mark.thanked:
+                continue
+            if not mark.paid and (
+                mark.reminded
+                or now - row.settled_at < QUIET_FOR
+                or not FROM_HOUR <= now.astimezone(IST).hour < TO_HOUR
+            ):
+                continue
+            lead = await db.get(Lead, row.lead_id, with_for_update={"skip_locked": True})
+            if not lead:
+                continue
+            incoming = await orders.due(db, row, lead, mark, now)
+            if not incoming or await booking.touched_since(db, lead, row.settled_at):
+                continue
+            # Commit the attempt together with the queued message before contacting Meta.
+            # An interrupted send is uncertain and must never be retried automatically.
+            if mark.paid:
+                row.reason = orders.CLOSED
+                mark.thanked = True
+            else:
+                row.reason = orders.REMINDED
+                mark.reminded = True
+            row.sample = mark.model_dump_json()
+            try:
+                message = await send_on_channel(
+                    db,
+                    client,
+                    lead,
+                    orders.IG,
+                    incoming.account_id,
+                    shop.follow_up(mark.language, paid=mark.paid),
+                    now=now,
+                    before=lambda _: db.commit(),
+                    reply_to=incoming,
+                )
+            except DeskError:
+                continue
+            if not mark.paid and message.status == "sent":
+                # A receipt or first tap may have arrived during the network call.
+                await db.refresh(row, with_for_update=True)
+                updated = shop.Mark.read(row.sample)
+                if updated is not None:
+                    updated.reminder_id = message.id
+                    row.sample = updated.model_dump_json()
+            await db.commit()
+            sent += 1
+            if sent >= SETTLE_BATCH:
+                return
 
 
 async def claim_now(
@@ -1011,6 +1144,7 @@ async def tick(
     await typing.announce(sessions, asked, now)
     out.update(await settle(sessions, client, now=now, store=store))
     out["asked_again"] = await ask_once_more(sessions, client, now=now)
+    await order_follow_ups(sessions, client, now=now)
     async with sessions() as db, db.begin():
         await notices.failures(db, now)
         out["erased"] = await service.erasure_sweep(db, now)

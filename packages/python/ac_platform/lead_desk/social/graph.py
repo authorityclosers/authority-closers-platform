@@ -361,7 +361,7 @@ def parse(payload: Mapping[str, Any]) -> Delivery:
                 continue
             value = change["value"]
             name = str(change.get("field") or "")
-            found = _comment(channel, account, name, value)
+            found = _comment(channel, account, name, value, entry.get("time"))
             if found is not None:
                 out.comments.append(found)
                 continue
@@ -395,7 +395,9 @@ def _why_not(channel: Channel, account: str, name: str, value: Mapping[str, Any]
     return None
 
 
-def _comment(channel: Channel, account: str, name: str, value: Mapping[str, Any]) -> Comment | None:
+def _comment(
+    channel: Channel, account: str, name: str, value: Mapping[str, Any], event_time: Any = None
+) -> Comment | None:
     sender = value.get("from") if isinstance(value.get("from"), Mapping) else {}
     user = str(sender.get("id") or "") if isinstance(sender, Mapping) else ""
     if channel == "messenger":
@@ -429,7 +431,7 @@ def _comment(channel: Channel, account: str, name: str, value: Mapping[str, Any]
         user,
         f"@{username}" if username else None,
         str(value.get("text") or "")[:4096] or None,
-        datetime.now(UTC),
+        _iso(value.get("timestamp") or value.get("created_time") or event_time),
     )
 
 

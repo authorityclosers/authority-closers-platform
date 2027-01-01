@@ -24,7 +24,7 @@ from uuid import UUID
 
 import structlog
 from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, Response
-from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
@@ -37,7 +37,7 @@ from ac_platform.lead_desk.ai_replies import gate, wake
 from ac_platform.lead_desk.connectors import app_return, meta
 from ac_platform.lead_desk.connectors.app_return import AppComplete, AppCompleted
 from ac_platform.lead_desk.models import LeadSocialAccount
-from ac_platform.lead_desk.social import graph, inbox, runner
+from ac_platform.lead_desk.social import graph, inbox, orders, runner, shop
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer, person_name
 from ac_platform.tenancy.models import Membership, Organisation
 
@@ -450,6 +450,66 @@ def install_social_http(application: FastAPI, ctx: RouteContext) -> None:
             row.updated_at = desk.now
             await desk.db.flush()
             return await status_view(desk)
+
+    @router.get("/instagram/shop")
+    async def instagram_shop(request: Request, response: Response) -> shop.Setup:
+        async with desk_for(request, response) as desk:
+            orders.owner(desk)
+            revision, config = await desk.settings()
+            saved = orders.read(config)
+            return shop.Setup(
+                revision=revision,
+                enabled=bool(saved and saved.enabled),
+                items=saved.items if saved else [],
+            )
+
+    @router.put("/instagram/shop", status_code=204)
+    async def save_instagram_shop(
+        command: shop.Setup, request: Request, response: Response
+    ) -> None:
+        async with desk_for(request, response, write=True) as desk:
+            await orders.save(desk, command, app_url(request))
+
+    @router.get("/instagram/reels")
+    async def instagram_reels(
+        request: Request, response: Response, days: int = Query(30, ge=1, le=90)
+    ) -> list[orders.Funnel]:
+        async with desk_for(request, response) as desk:
+            return await orders.report(desk, days)
+
+    @router.post("/instagram/orders/{order}/paid", status_code=204)
+    async def instagram_paid(
+        order: UUID, receipt: orders.Receipt, request: Request, response: Response
+    ) -> None:
+        async with desk_for(request, response, write=True) as desk:
+            await orders.confirm(desk, order, receipt)
+
+    @router.get("/instagram/orders/{order}", response_class=HTMLResponse)
+    @router.post("/instagram/orders/{order}", response_class=RedirectResponse)
+    async def instagram_checkout(order: UUID, request: Request) -> Response:
+        # Public, opaque order link. No user identity, no destination from the request.
+        same_host(request)
+        tap = request.method == "POST"
+        headers = {
+            **NO_STORE,
+            "Referrer-Policy": "no-referrer",
+            "X-Robots-Tag": "noindex",
+            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; "
+            "base-uri 'none'; frame-ancestors 'none'",
+        }
+        async with ctx.sessions() as db, db.begin():
+            item = await orders.checkout(db, order, datetime.now(UTC), tap=tap)
+        if not item:
+            return PlainTextResponse(
+                "This order link is closed. Ask the shop for help.",
+                status_code=404,
+                headers=headers,
+            )
+        if tap:
+            url = str(item.checkout)
+            sep = "&" if item.checkout.query else "?"
+            return RedirectResponse(f"{url}{sep}sx_order={order}", status_code=303, headers=headers)
+        return HTMLResponse(orders.page(item), headers=headers)
 
     # ----- one lead's conversations ---------------------------------------------------------
 

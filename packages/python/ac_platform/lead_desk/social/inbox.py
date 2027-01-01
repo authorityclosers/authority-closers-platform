@@ -704,6 +704,19 @@ async def send(
         if thread.channel == channel and (account_id is None or thread.account.id == account_id)
     ]
     chat = next((t for t in chats if t.account.status == "active"), None)
+    if reply_to is not None and (
+        chat is None
+        or chat.user_id != reply_to.user_id
+        or reply_to.account_id != chat.account.id
+        or reply_to.lead_id != lead_id
+        or reply_to.tenant_id != desk.tenant_id
+        or reply_to.channel != channel
+        or reply_to.direction != "in"
+        or reply_to.kind == "comment"
+        or reply_to.erased_at
+        or not graph.window_open(reply_to.meta_time, desk.now)
+    ):
+        raise DeskError(409, "The original conversation is no longer available.")
     if chat is None:
         raise DeskError(
             409, f"This lead hasn't written to you on {LABELS.get(channel, channel)} yet."
@@ -1052,11 +1065,13 @@ async def comment_replies(
         written = comment.meta_time or comment.created_at
         why = (
             "page_off"
-            if row is None or row.status != "active"
+            if row is None or row.status != "active" or not account_config(row)[comment.channel]
             else "rule_gone"
             if rule is None
+            or rule.get("on") is False
+            or not graph.matches(rule.get("keywords") or [], comment.body)
             else "too_old"
-            if now - written > graph.COMMENT_REPLY_WINDOW
+            if now - written >= graph.COMMENT_REPLY_WINDOW
             else "said_stop"
             if not await gate.may_send_fixed(db, comment.lead_id, comment.channel, now)
             else "bad_id"
