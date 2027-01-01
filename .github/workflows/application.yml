@@ -25,7 +25,7 @@ env:
   AC_POSTGRES_IMAGE: mirror.gcr.io/library/postgres@sha256:1c59e2c3c818eaa0f0628f695b36e7c9e362d6b219b36a54a32df645cbd7e1af
 
 concurrency:
-  group: application-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: application-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}${{ github.ref == 'refs/heads/feat/company-app-checks' && inputs.site_checks || '' }}
   # Main pushes finish validation and packaging while newer main work queues.
   # Updated PRs still cancel their stale validation; dispatch keeps its behavior.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -183,6 +183,9 @@ jobs:
           command -v g++
           g++ --version
           uv run --frozen python -c 'from ac_platform.conversation_intelligence.signals import build_native, _native_executable; built = build_native(); assert _native_executable(None) == built.resolve()'
+      - name: Check standalone routing
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/company-app-checks' && inputs.site_checks != 'all'
+        run: pnpm --filter @ac/sales-xray-web exec vitest run next.config.test.ts app/new-call-navigation.test.ts app/acquisition-client.test.ts
       - name: Build Sales Xray production standalone
         env:
           AC_CONVERSATION_API_ORIGIN: http://127.0.0.1:18116
