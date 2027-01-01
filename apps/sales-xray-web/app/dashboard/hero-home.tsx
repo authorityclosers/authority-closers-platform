@@ -288,6 +288,47 @@ function useCameBack(): number {
   return at;
 }
 
+/** The example call report, a made-up call (analysis/sample). */
+const EXAMPLE = "/analysis/sample";
+
+/** Until the first call: what the app gives, on an example; and the first steps
+ *  put away and brought back, kept for this person in this company as Arrange
+ *  Home keeps it. Nobody has to do them to go on. */
+function StepsWays({ steps }: { steps: boolean }) {
+  const [arrangement, arrange] = useArrangement();
+  const away = arrangement.hidden.includes("path");
+  return (
+    <div className={styles.ways}>
+      <Link
+        className={styles.arrange}
+        href={EXAMPLE}
+        prefetch={false}
+        data-sx-feature="home_steps_example"
+      >
+        See an example report
+      </Link>
+      {steps || away ? (
+        <button
+          type="button"
+          className={styles.arrange}
+          data-sx-feature="home_steps_skip"
+          data-sx-value={away ? "on" : "off"}
+          onClick={() =>
+            arrange({
+              ...arrangement,
+              hidden: away
+                ? arrangement.hidden.filter((key) => key !== "path")
+                : [...arrangement.hidden, "path"],
+            })
+          }
+        >
+          {away ? "Show first steps" : "Skip for now"}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 type Shown = "coming" | "slipping" | "takes" | "target" | null;
 
 function Page({
@@ -400,6 +441,8 @@ function Page({
     else if (act.kind === "whatsapp")
       here?.lead(act.lead.lead_id, "message", act.lead);
     else if (act.kind === "lead") here?.lead(act.lead.lead_id, null, act.lead);
+    else if (act.kind === "number")
+      here?.lead(act.lead.lead_id, "number", act.lead);
     else if (act.kind === "go") go(act.href);
     else if (act.kind === "money") setShown(act.half);
     else setShown(act.kind);
@@ -452,6 +495,9 @@ function Page({
           onAct={onAct}
           onFront={setFront}
         />
+      ) : null}
+      {data.company && !data.company.called ? (
+        <StepsWays steps={order.includes("path")} />
       ) : null}
       <div
         className={styles.panels}
@@ -568,16 +614,20 @@ const FIRST_STEPS = [pathPicture];
 export function HeroStart({ children }: { children: ReactNode }) {
   const go = useGo();
   const [data] = useState<HeroData>(() => ({ ...NOTHING, now: Date.now() }));
+  const [{ hidden }] = useArrangement();
   return (
     <div className={styles.home} data-hero-home="">
-      <HeroDeck
-        pictures={FIRST_STEPS}
-        data={data}
-        onAct={(act) => {
-          if (act.kind === "go") go(act.href);
-        }}
-        onFront={() => {}}
-      />
+      {hidden.includes("path") ? null : (
+        <HeroDeck
+          pictures={FIRST_STEPS}
+          data={data}
+          onAct={(act) => {
+            if (act.kind === "go") go(act.href);
+          }}
+          onFront={() => {}}
+        />
+      )}
+      <StepsWays steps />
       <div className={styles.begin}>{children}</div>
     </div>
   );
