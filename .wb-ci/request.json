@@ -1,0 +1,19 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "f5c4047796a7c57cd119985dd8afe17fb2f43801",
+  "full": false,
+  "checks": [
+    "matrix"
+  ],
+  "changed_files": [],
+  "routes": [
+    "/review-fixture/sign-in?step=places-many&chrome=0",
+    "/review-fixture/sign-in?step=signed-in&chrome=0",
+    "/review-fixture/commission",
+    "/review-fixture/products"
+  ],
+  "py_tests": [],
+  "include_paths": [],
+  "py_shards": 17,
+  "requested_by": "sales-xray-release"
+}

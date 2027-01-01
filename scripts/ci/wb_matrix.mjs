@@ -162,6 +162,8 @@ export async function fixtureServer() {
   return { stop };
 }
 
+// SX supplemental layout measurements only. Readiness via visible fixture content and fonts.
+// Record networkidle independently. This is not the unmodified matrix or the host release gate.
 async function main() {
   const [output, requestPath = ".wb-ci/request.json"] = process.argv.slice(2);
   const shotsDir = resolve(output, "shots");
@@ -190,11 +192,13 @@ async function main() {
     ({ stop } = await fixtureServer());
     browser = await chromium.launch();
     // Compile each route once, so the first measured state isn't the compile.
+    console.log("Diagnostic matrix, screens", screens.length, "states", jobs.length);
     const warm = await browser.newPage();
+    await warm.route("**/*", local);
     for (const [, screen] of screens)
       await warm
         .goto(origin + screen.path, {
-          waitUntil: "networkidle",
+          waitUntil: "load",
           timeout: 180000,
         })
         .catch(() => undefined);
@@ -232,10 +236,26 @@ async function main() {
             if (message.type() === "error")
               errors.push(message.text().slice(0, 160));
           });
-          await page.goto(origin + screen.path, {
-            waitUntil: "networkidle",
+          await page.clock.setFixedTime(new Date("2026-10-03T12:00:00Z"));
+          const response = await page.goto(origin + screen.path, {
+            waitUntil: "load",
             timeout: 90000,
           });
+          if (!response?.ok()) throw Error("Fixture failed " + response?.status());
+          const marker = {
+            home: /connected|call now|next action|needs you now|done today/i,
+            "sign-in": screen.path.includes("places-many") ? /where do you|neelmoti/i : /use another account/i,
+            "product-use": /asha fictional|ravi sample/i,
+            money: /joshi dairy/i,
+            commission: /who earns|what did these cost/i,
+            products: /the quiet habit/i,
+            map: /maharashtra|open leads in/i,
+            report: /key takeaway|overview report section/i,
+          }[screen.path.split("?")[0].split("/").pop()];
+          if (!marker) throw Error("Missing fixture marker");
+          await page.getByText(marker).filter({visible:true}).first().waitFor({timeout:15000});
+          await page.evaluate(async () => { await document.fonts.ready; });
+          const idle = await page.waitForLoadState("networkidle", {timeout:1500}).then(() => true, () => false);
           await page.waitForTimeout(400);
           for (const item of screen.steps ?? []) await step(page, item);
           if (state.mode === "text" && state.scale !== 1)
@@ -276,8 +296,10 @@ async function main() {
               scale: "css",
             });
           }
-          rows.push({ key, tag, ...state, ...facts, errors: [...errors] });
+          rows.push({ key, tag, ...state, ...facts, idle, errors: [...errors] });
+          if (rows.length % 12 === 1) console.log("measured", rows.length, tag, "networkidle", idle);
         } catch (error) {
+          console.log("Failed",tag,String(error?.message ?? error).split("\n")[0]);
           rows.push({
             key,
             tag,
@@ -327,9 +349,9 @@ async function main() {
   if (process.env.GITHUB_STEP_SUMMARY)
     await writeFile(process.env.GITHUB_STEP_SUMMARY, text, { flag: "a" });
   console.log(text);
-  // Findings are the report; the job fails only when the matrix could not run (over a tenth of states failed).
+  // Supplemental diagnostics only. Require every requested measurement.
   const failed = rows.filter((row) => row.failed).length;
-  process.exit(failed > jobs.length / 10 ? 1 : 0);
+  process.exit(failed || rows.length !== jobs.length ? 1 : 0);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) await main();
