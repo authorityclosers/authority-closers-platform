@@ -6,6 +6,11 @@ on:
       - main
   pull_request:
   workflow_dispatch:
+    inputs:
+      site_checks:
+        type: choice
+        default: all
+        options: [all, browser, compiled, static, python, accounts]
 
 permissions:
   contents: read
@@ -20,13 +25,14 @@ env:
   AC_POSTGRES_IMAGE: mirror.gcr.io/library/postgres@sha256:1c59e2c3c818eaa0f0628f695b36e7c9e362d6b219b36a54a32df645cbd7e1af
 
 concurrency:
-  group: application-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: application-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}${{ github.ref == 'refs/heads/feat/company-app-checks' && inputs.site_checks || '' }}
   # Main pushes finish validation and packaging while newer main work queues.
   # Updated PRs still cancel their stale validation; dispatch keeps its behavior.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   ci-prerequisites:
+    if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/feat/company-app-checks' || inputs.site_checks == 'all'
     # Shared by release and workbench jobs, independent of branch/identity.
     # prepare rechecks availability only after this publication lock is acquired.
     concurrency:
@@ -46,6 +52,7 @@ jobs:
         uses: ./.github/actions/ci-prerequisite-bundle
 
   academy-capacity-simulation:
+    if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/feat/company-app-checks' || inputs.site_checks == 'all'
     runs-on: windows-2022
     timeout-minutes: 15
     steps:
@@ -57,6 +64,7 @@ jobs:
         run: ./scripts/Test-AcademyCapacitySimulation.ps1
 
   validate-python-static:
+    if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/feat/company-app-checks' || inputs.site_checks == 'all'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -78,6 +86,7 @@ jobs:
         run: uv run mypy packages/python
 
   validate-frontend:
+    if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/feat/company-app-checks' || inputs.site_checks == 'all'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -112,6 +121,11 @@ jobs:
         run: node --test scripts/ci/page_weight_lib.test.mjs && node scripts/ci/page_weight.mjs
 
   validate-sales-xray-acquisition-browser:
+    if: >-
+      always() && !cancelled() &&
+      (needs.ci-prerequisites.result == 'success' ||
+        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/company-app-checks'
+        && (inputs.site_checks == 'browser' || inputs.site_checks == 'compiled')))
     needs: ci-prerequisites
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -154,16 +168,24 @@ jobs:
         run: pnpm install --frozen-lockfile && uv sync --frozen
       - name: Require codec and locked acquisition browser
         timeout-minutes: 13
+        if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/feat/company-app-checks' || inputs.site_checks == 'all'
         uses: ./.github/actions/ci-prerequisites
         with:
           bundle: ${{ needs.ci-prerequisites.outputs.bundle }}
           components: codec browser
+      - name: Prepare locked tools on this runner for focused site checks
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/company-app-checks' && inputs.site_checks != 'all'
+        timeout-minutes: 13
+        run: .venv/bin/python scripts/ci/ci_prerequisites.py codec browser
       - name: Build verified AudioAtlas for acquisition browser
         run: |
           set -euo pipefail
           command -v g++
           g++ --version
           uv run --frozen python -c 'from ac_platform.conversation_intelligence.signals import build_native, _native_executable; built = build_native(); assert _native_executable(None) == built.resolve()'
+      - name: Check standalone routing
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/company-app-checks' && inputs.site_checks != 'all'
+        run: pnpm --filter @ac/sales-xray-web exec vitest run next.config.test.ts app/new-call-navigation.test.ts app/acquisition-client.test.ts
       - name: Build Sales Xray production standalone
         env:
           AC_CONVERSATION_API_ORIGIN: http://127.0.0.1:18116
@@ -188,6 +210,11 @@ jobs:
           retention-days: 14
 
   validate-python-tests:
+    if: >-
+      always() && !cancelled() &&
+      (needs.ci-prerequisites.result == 'success' ||
+        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/company-app-checks'
+        && (inputs.site_checks == 'python' || inputs.site_checks == 'accounts')))
     needs: ci-prerequisites
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -195,7 +222,7 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        shard: [0, 1, 2, 3]
+        shard: ${{ fromJSON(inputs.site_checks == 'accounts' && '[0]' || '[0,1,2,3]') }}
     services:
       postgres:
         image: mirror.gcr.io/library/postgres@sha256:1c59e2c3c818eaa0f0628f695b36e7c9e362d6b219b36a54a32df645cbd7e1af
@@ -253,10 +280,15 @@ jobs:
         run: pnpm install --frozen-lockfile && uv sync --frozen
       - name: Require codec, filesystem and locked browser prerequisites
         timeout-minutes: 13
+        if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/feat/company-app-checks' || inputs.site_checks == 'all'
         uses: ./.github/actions/ci-prerequisites
         with:
           bundle: ${{ needs.ci-prerequisites.outputs.bundle }}
           components: codec filesystem browser
+      - name: Prepare locked tools on this runner for focused site checks
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/company-app-checks' && inputs.site_checks != 'all'
+        timeout-minutes: 13
+        run: .venv/bin/python scripts/ci/ci_prerequisites.py codec filesystem browser
       - name: Build verified AudioAtlas for conversation regressions
         run: |
           set -euo pipefail
@@ -274,7 +306,42 @@ jobs:
           --file infra/local/postgres/init/001-roles.sql
       - name: Apply and verify PostgreSQL migration chain
         run: uv run alembic upgrade head && uv run alembic check
+      - name: Confirm account and device journeys
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/company-app-checks' && inputs.site_checks == 'accounts'
+        run: |
+          set -euo pipefail
+          output="${RUNNER_TEMP}/python-test-shard-${{ matrix.shard }}"
+          mkdir -p "$output"
+          uv run python -m pytest -q --tb=short -r s --junitxml="$output/junit.xml" --basetemp="$RUNNER_TEMP/affected-tests" \
+            tests/http/test_native_devices.py \
+            tests/integration/test_sales_xray_account_http_postgresql.py \
+            tests/integration/test_password_identity_http_postgresql.py \
+            tests/integration/test_dev_fixture_accounts_postgresql.py
+      - name: Run affected Python cases
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/company-app-checks' && inputs.site_checks == 'python'
+        run: |
+          set -euo pipefail
+          output="${RUNNER_TEMP}/python-test-shard-${{ matrix.shard }}"
+          mkdir -p "$output"
+          reports=(18413486107 18412677895 18412259838 18413350955)
+          GH_TOKEN="${{ github.token }}" gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/${reports[${{ matrix.shard }}]}/zip" > "$RUNNER_TEMP/report.zip"
+          python - "$RUNNER_TEMP/report.zip" > "$RUNNER_TEMP/affected" <<'PYTHON'
+          import re, sys, xml.etree.ElementTree as et, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as archive:
+              root = et.fromstring(archive.read("junit.xml"))
+          paths = {t.get("classname").replace(".", "/") + ".py::" + t.get("name").split("[")[0]
+                   for t in root.iter("testcase")
+                   if t.find("failure") is not None or t.find("error") is not None}
+          assert paths and all(re.fullmatch(r"tests/[a-zA-Z0-9_/]+[.]py::test_[a-zA-Z0-9_]+", p) for p in paths)
+          print(*sorted(paths), sep="\n")
+          PYTHON
+          mapfile -t files < "$RUNNER_TEMP/affected"
+          if [[ "${{ matrix.shard }}" == "0" ]]; then
+            files+=(tests/unit/http/test_company_intake.py)
+          fi
+          uv run python -m pytest -q --tb=short -r s "${files[@]}" --junitxml="$output/junit.xml" --basetemp="$RUNNER_TEMP/affected-tests"
       - name: Run deterministic Python test shard
+        if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/feat/company-app-checks' || inputs.site_checks == 'all'
         run: |
           set -euo pipefail
           mkdir -p "${RUNNER_TEMP}/python-test-shard-${{ matrix.shard }}"
@@ -296,6 +363,11 @@ jobs:
           retention-days: 1
 
   validate-python-gates:
+    if: >-
+      always() && !cancelled() &&
+      (needs.ci-prerequisites.result == 'success' ||
+        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/company-app-checks'
+        && (inputs.site_checks == 'browser' || inputs.site_checks == 'static')))
     needs: ci-prerequisites
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -367,10 +439,15 @@ jobs:
           --junitxml="${{ runner.temp }}/hosted-activation-root.xml"
       - name: Require codec, filesystem and locked browser prerequisites
         timeout-minutes: 13
+        if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/feat/company-app-checks' || inputs.site_checks == 'all'
         uses: ./.github/actions/ci-prerequisites
         with:
           bundle: ${{ needs.ci-prerequisites.outputs.bundle }}
           components: codec filesystem browser
+      - name: Prepare locked tools on this runner for focused site checks
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/company-app-checks' && inputs.site_checks != 'all'
+        timeout-minutes: 13
+        run: .venv/bin/python scripts/ci/ci_prerequisites.py codec filesystem browser
       - name: Build verified AudioAtlas for conversation regressions
         run: |
           set -euo pipefail
@@ -559,7 +636,7 @@ jobs:
           retention-days: 14
 
   validate:
-    if: always()
+    if: always() && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/feat/company-app-checks' || inputs.site_checks == 'all')
     needs:
       - ci-prerequisites
       - academy-capacity-simulation
