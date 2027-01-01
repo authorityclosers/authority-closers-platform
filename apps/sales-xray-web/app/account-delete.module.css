@@ -115,6 +115,14 @@
   opacity: 0.45;
 }
 
+/* Waiting for the word, it is quiet and still readable. */
+:global(html[data-sx-company]) .destroy:disabled {
+  border-color: var(--sx-line-strong);
+  background: transparent;
+  color: var(--sx-ink-2);
+  opacity: 1;
+}
+
 .destroy:focus-visible {
   outline: 2px solid transparent;
   box-shadow: var(--lx-ring-focus);

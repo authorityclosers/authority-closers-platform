@@ -3626,6 +3626,26 @@ html:not([data-sx-app]) .sx-app-only {
   --sx-glass-wash: 30%;
 }
 
+/* The company app is used with one thumb, between calls: whatever can be
+   tapped is at least 48, and its words keep 4.5 to 1 on every ground. */
+html[data-sx-company] button {
+  min-width: 48px;
+  min-height: 48px;
+}
+html[data-sx-company]
+  :is(select, input:not([type="radio"], [type="checkbox"])) {
+  min-height: 48px;
+}
+html[data-sx-company] {
+  --sx-gloss: linear-gradient(
+    180deg,
+    var(--lx-home-primary),
+    color-mix(in oklab, black 12%, var(--lx-home-primary))
+  );
+  --lx-avatar-top: color-mix(in oklab, black 50%, white);
+  --lx-avatar-bottom: color-mix(in oklab, black 58%, white);
+}
+
 /* Also covers static shells and the snapshot kept for Back. */
 html[data-sx-company]:not([data-sx-company-ready])
   body:not(:has(#app-update-title)) {

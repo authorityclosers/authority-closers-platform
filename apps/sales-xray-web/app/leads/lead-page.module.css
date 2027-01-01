@@ -3218,3 +3218,20 @@ section.pane {
     transition: none;
   }
 }
+
+/* The company app (styles.css): the same 48 and 4.5 to 1 here. */
+:global(html[data-sx-company]) a.callBand.callBand {
+  background: var(--sx-gloss);
+  color: var(--sx-gloss-ink);
+}
+
+:global(html[data-sx-company]) .callBand .callNumber {
+  opacity: 1;
+}
+
+:global(html[data-sx-company]) .head[data-lead-head] button.follow.follow,
+:global(html[data-sx-company]) .card > button.textAction.textAction {
+  flex: none;
+  min-height: 48px;
+  margin-block: 0;
+}

@@ -72,8 +72,8 @@
 .page .bar button,
 .field button {
   flex: none;
-  width: 46px;
-  min-height: 46px;
+  width: 48px;
+  min-height: 48px;
   justify-content: center;
 }
 .page .bar button {
@@ -131,6 +131,14 @@
 .field:focus-within {
   border-color: var(--lx-teal);
   outline: 3px solid var(--lx-teal-soft);
+}
+.short {
+  margin: 8px 2px 0;
+  min-height: var(--sx-leading-20);
+  color: var(--lx-home-rose);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
 }
 .forgot button {
   min-height: 48px;
@@ -346,7 +354,7 @@
 }
 
 .page button.resume {
-  min-height: 46px;
+  min-height: 48px;
   text-align: start;
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -365,7 +373,7 @@
 
 .page .deleteHelp button,
 .deleteHelp a {
-  min-height: 44px;
+  min-height: 48px;
   justify-content: center;
   display: flex;
   align-items: center;
