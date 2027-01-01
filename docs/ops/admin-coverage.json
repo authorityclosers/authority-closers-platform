@@ -12956,12 +12956,12 @@
   {
    "action_id": "platform.publish_android_release",
    "area": "Telemetry, flags & platform",
-   "title": "Publish the Android app (APK release / Play) shown on /apps",
+   "title": "Publish the Android app on Google Play",
    "kind": "write",
    "feature_ids": [
     "F653"
    ],
-   "ui": "/apps (reads the GitHub release)",
+   "ui": "/apps (links to Google Play)",
    "session_routes": [],
    "api": [],
    "mcp": [],
@@ -12974,8 +12974,8 @@
    "org_admin_key_needed": false,
    "destructive": false,
    "slice": 6,
-   "gap": "Outside this platform: /apps reads the public GitHub release 'sales-xray-android-latest' (app/apps/release.ts) and Play Console; no route/CLI/MCP here.",
-   "notes": "apps/release.ts:78-87 fetches GitHub API; apps-view.tsx shows version/size/SHA-256",
+   "gap": "Google Play publishing is outside this platform. There is no route, CLI or MCP command here.",
+   "notes": "apps/play.ts supplies the Google Play destination for the website and QR code.",
    "staff_key": {
     "reachable": "no",
     "scopes": [],
