@@ -125,6 +125,7 @@ async def native(postgres_harness, monkeypatch, request) -> AsyncIterator[Any]:
             actor=actor,
             person=person,
             tenant=tenant,
+            other_tenant=other_tenant,
             engine=engine,
             cookies=cookies,
             cookie_name=settings.session_cookie_name,
@@ -449,16 +450,18 @@ async def test_native_credentials_recheck_canonical_person_eligibility(native, e
     async with native.sessions() as db, db.begin():
         assert await NativeDevices(db).authenticate(tokens["access_token"]) is not None
         if eligibility == "role":
+            # No eligible role in either workspace. The single remaining company
+            # case has its own session and device assertions below.
             await db.execute(
                 update(Membership)
-                .where(Membership.tenant_id == native.tenant, Membership.person_id == native.person)
+                .where(Membership.person_id == native.person)
                 .values(role="processing")
             )
         else:
             change = {
                 "unverified": {"email_verified_at": None},
                 "missing_email": {"email": None},
-                "invalid_email": {"email": "invalid"},
+                "invalid_email": {"email": f"invalid-{native.person.hex}"},
             }[eligibility]
             await db.execute(update(Person).where(Person.id == native.person).values(**change))
     async with native.sessions() as db, db.begin():
@@ -747,3 +750,25 @@ async def test_approve_deny_race_and_approval_keeps_original_expiry(native):
             .one()
         )
         assert row["expires_at"] == datetime.fromisoformat(pairing["expires_at"])
+
+
+@pytest.mark.asyncio
+async def test_device_list_after_a_change_of_workspace_role(native):
+    tokens = await paired(native)
+    async with native.sessions() as db, db.begin():
+        await db.execute(
+            update(Membership)
+            .where(Membership.tenant_id == native.tenant, Membership.person_id == native.person)
+            .values(role="processing")
+        )
+    assert (await refresh(native, tokens["refresh_token"])).status_code == 401
+    listing = await native.client.get(PREFIX + "/devices")
+    if native.companies_only:
+        context = await native.client.get("/v1/context")
+        assert context.json()["tenant_id"] == str(native.other_tenant)
+        assert listing.status_code == 200
+        assert listing.json()["devices"] == []
+        result = await native.client.post(PREFIX + f"/devices/{tokens['device_id']}/revoke")
+        assert result.status_code == 404
+    else:
+        assert listing.status_code == 403
