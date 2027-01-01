@@ -125,7 +125,13 @@ def test_http_pages_search_missing_fields_and_constant_queries(
                 assert detail.json()["calls"][0]["snapshot"] is None
                 statements.clear()
                 empty = await client.get(PREFIX + f"/{page['prospects'][0]['prospect_id']}")
-                assert detail_count == len(statements) and detail_count <= 25
+                # Company admission adds one directory lookup per request.
+                directory_reads = int(setup.settings.sales_xray_companies_only)
+                assert (
+                    sum("FROM tenants JOIN organisations" in s for s in statements)
+                    == directory_reads
+                )
+                assert detail_count == len(statements) and detail_count - directory_reads <= 25
                 assert empty.status_code == 200 and empty.json()["calls"] == []
                 assert (
                     empty.json()["prospect"]["call_count"] == 0
@@ -144,7 +150,7 @@ def test_http_pages_search_missing_fields_and_constant_queries(
                 assert (
                     await client.get("https://learner.example.test" + PREFIX)
                 ).status_code == 404
-            assert counts[0] == counts[1] and counts[0] <= 20
+            assert counts[0] == counts[1] and counts[0] - directory_reads <= 20
         finally:
             await setup.engine.dispose()
 
@@ -202,8 +208,19 @@ def test_detail_counts_only_visible_active_calls_and_denies_other_workspaces(
                             await store(setup, db).read_memberships(other.actor, prospect_id)
                         )[0].id,
                     )
-                assert (await client.get(PREFIX + f"/{prospect_id}")).status_code == 404
-                assert (await client.get(PREFIX)).json()["prospects"] == []
+                unlinked = await client.get(PREFIX + f"/{prospect_id}")
+                listing = (await client.get(PREFIX)).json()["prospects"]
+                if setup.settings.sales_xray_companies_only:
+                    # Members share the customer record, but only see their own linked calls.
+                    assert unlinked.status_code == 200
+                    assert unlinked.json()["calls"] == []
+                    assert unlinked.json()["prospect"]["can_edit"] is False
+                    assert [(row["prospect_id"], row["call_count"]) for row in listing] == [
+                        (str(prospect_id), 0)
+                    ]
+                else:
+                    assert unlinked.status_code == 404
+                    assert listing == []
                 client.cookies.set(
                     setup.settings.session_cookie_name, await _session(setup, foreign)
                 )
