@@ -38,7 +38,15 @@ const get = vi.fn(async (path: string) => {
     return Response.json({
       total: 1,
       next_offset: null,
-      leads: [{ lead_id: "lead", name: "Lead A", stage_label: "Interested" }],
+      leads: [
+        {
+          lead_id: "lead",
+          name: "Lead A",
+          stage: "interested",
+          stage_label: "Interested",
+          next_action_at: new Date().toISOString(),
+        },
+      ],
     });
   return new Response(null, { status: 404 });
 });
@@ -140,6 +148,8 @@ it.each([false, true])(
     });
     expect(host.textContent).toContain("Lead A");
     expect(host.textContent).toContain("Add lead");
+    expect(host.querySelector('[data-stage-mark="interested"]')).not.toBeNull();
+    expect(host.querySelector("time")?.textContent).toMatch(/^Today /);
     expect(host.textContent).not.toMatch(
       /sources|report|upload|chat|contacts|recording/i,
     );
@@ -152,3 +162,27 @@ it.each([false, true])(
     ).toBe(true);
   },
 );
+it("filters and sorts the whole lead list without placeholder counts", async () => {
+  await show("leads");
+  await act(async () => {
+    await vi.dynamicImportSettled();
+  });
+  const [filter, sort] = host.querySelectorAll("select");
+  expect(filter.textContent).toContain("To call");
+  expect(filter.textContent).not.toMatch(/[–—]/);
+  await act(async () => {
+    filter.value = "to_call";
+    filter.dispatchEvent(new Event("change", { bubbles: true }));
+    sort.value = "created";
+    sort.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await act(async () => {
+    await new Promise((resolve) => window.setTimeout(resolve, 20));
+  });
+  expect(
+    get.mock.calls.some(
+      ([url]) =>
+        url.includes("view=to_call") && url.includes("sort=created&order=desc"),
+    ),
+  ).toBe(true);
+});

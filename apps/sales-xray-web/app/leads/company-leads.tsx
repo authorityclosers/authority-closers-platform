@@ -15,6 +15,9 @@ import {
   takeHandedLead,
   type HandedLead,
 } from "./lead-handoff";
+import { StageGlyph } from "./journey/stage-glyph";
+import { upperFirst } from "./event-text";
+import type { WorkView, ListSort } from "./leads-client";
 import { LeadSheet } from "./lead-sheet";
 import { linkedLead, readLeads, when, type LeadPage } from "./leads-client";
 
@@ -26,6 +29,9 @@ export function CompanyLeads({ follow }: { follow: boolean }) {
   const [added, setAdded] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<WorkView>("all");
+  const [sort, setSort] = useState<ListSort | "">("");
+  const view = follow ? "follow_ups" : filter;
   const [version, setVersion] = useState(0);
   const refresh = () => setVersion((v) => v + 1);
   useEffect(() => {
@@ -64,6 +70,34 @@ export function CompanyLeads({ follow }: { follow: boolean }) {
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
+        <div className={css.filters}>
+          {!follow && (
+            <label>
+              Filter
+              <select
+                value={filter}
+                onChange={(event) => setFilter(event.target.value as WorkView)}
+              >
+                <option value="all">All leads</option>
+                <option value="to_call">To call</option>
+                <option value="interested">Interested</option>
+              </select>
+            </label>
+          )}
+          <label>
+            Sort by
+            <select
+              value={sort}
+              onChange={(event) => setSort(event.target.value as ListSort | "")}
+            >
+              <option value="">Default</option>
+              <option value="name">Name</option>
+              <option value="created">Newest</option>
+              <option value="next_action">Next step</option>
+              <option value="last_contact">Last contact</option>
+            </select>
+          </label>
+        </div>
         {can(ctx.role, "leads.work") && (
           <Button variant="primary" onClick={() => setAdding(true)}>
             <Plus size={18} />
@@ -72,9 +106,10 @@ export function CompanyLeads({ follow }: { follow: boolean }) {
         )}
       </div>
       <Rows
-        key={JSON.stringify([follow, search, team, version])}
+        key={JSON.stringify([view, sort, search, team, version])}
         team={team}
-        follow={follow}
+        view={view}
+        sort={sort}
         search={search}
         open={(leadId) => setOpened({ leadId, call: false })}
       />
@@ -119,12 +154,14 @@ export function CompanyLeads({ follow }: { follow: boolean }) {
 
 function Rows({
   team,
-  follow,
+  view,
+  sort,
   search,
   open,
 }: {
   team: boolean;
-  follow: boolean;
+  view: WorkView;
+  sort: ListSort | "";
   search: string;
   open: (id: string) => void;
 }) {
@@ -149,7 +186,13 @@ function Rows({
             scope: team ? "team" : "mine",
             search,
             offset,
-            more: { view: follow ? "follow_ups" : "all", side: "all" },
+            more: {
+              view,
+              side: "all",
+              sort: sort || null,
+              order:
+                sort === "last_contact" || sort === "created" ? "desc" : "asc",
+            },
           },
           signal,
         ).then(
@@ -177,7 +220,7 @@ function Rows({
       window.clearTimeout(timer);
       window.removeEventListener("online", refresh);
     };
-  }, [team, follow, search, offset, attempt]);
+  }, [team, view, sort, search, offset, attempt]);
   return (
     <>
       {failed && (
@@ -189,9 +232,9 @@ function Rows({
       {!page && !failed && <CallRowsSkeleton label="Loading leads" />}
       {page && !page.leads.length && (
         <p>
-          {search
+          {search || view === "to_call" || view === "interested"
             ? "No matching leads."
-            : follow
+            : view === "follow_ups"
               ? "No follow-ups yet. Open a lead to set one."
               : "No leads yet."}
         </p>
@@ -210,14 +253,15 @@ function Rows({
                 <Initials id={l.lead_id} name={l.name} size={46} />
                 <span className={css.info}>
                   <strong>{l.name}</strong>
-                  <small>
-                    {[l.company, l.stage_label, team && l.owner_name]
-                      .filter(Boolean)
-                      .join(" · ")}
+                  {l.company && <small>{l.company}</small>}
+                  <small className={css.stage}>
+                    <StageGlyph kind={l.stage} size={20} />
+                    {l.stage_label}
                   </small>
+                  {team && l.owner_name && <small>{l.owner_name}</small>}
                   {l.next_action_at && (
                     <time dateTime={l.next_action_at}>
-                      {when(l.next_action_at)}
+                      {upperFirst(when(l.next_action_at))}
                     </time>
                   )}
                 </span>
