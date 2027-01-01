@@ -12,7 +12,6 @@ from ac_platform.lead_desk.history import worked
 from ac_platform.lead_desk.journey import model as journeys
 from ac_platform.lead_desk.models import Lead, LeadEvent
 from ac_platform.lead_desk.store import (
-    PHONE_SECONDS,
     LeadDesk,
     call_answered,
     call_seconds,
@@ -21,7 +20,7 @@ from ac_platform.lead_desk.store import (
 from ac_platform.lead_desk.vocabulary import OPEN_STAGES
 
 
-async def company_calls(desk: LeadDesk, *, history: bool, week: bool) -> dict[str, Any]:
+async def company_calls(desk: LeadDesk, *, week: bool) -> dict[str, Any]:
     team = desk.viewer.can_see_team
     start = desk._day_start()
     after = start - timedelta(days=6) if week else start
@@ -40,17 +39,7 @@ async def company_calls(desk: LeadDesk, *, history: bool, week: bool) -> dict[st
         async for row in desk._every_call(
             after, min(end, desk.now + timedelta(seconds=1)), team=team
         )
-        if not row.data.get("simulated")
-        and not row.data.get("for_call")
-        and (
-            history
-            or row.actor != desk.viewer.person_id
-            or (
-                row.data.get("via") not in {"phone", "dialler_recording"}
-                and row.data.get("confirmation") != "call_log"
-                and PHONE_SECONDS not in row.data
-            )
-        )
+        if not row.data.get("simulated") and not row.data.get("for_call")
     ]
     leads = {
         lead.id: lead

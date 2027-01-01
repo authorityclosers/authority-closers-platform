@@ -1776,7 +1776,6 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
                 raise DeskError(409, "Refresh the phone account.")
             return await read_calls(
                 desk,
-                history=request.headers.get("x-call-history") == "on",
                 week=request.headers.get("x-call-period") == "week",
             )
 

@@ -105,7 +105,7 @@ def test_choose_once_replay_and_recheck_account(postgres_harness: Any, tmp_path:
     run(exercise())
 
 
-def test_company_day_filters_history_and_binds_the_selected_company(
+def test_company_calls_include_saved_calls_and_bind_the_selected_company(
     postgres_harness: Any, tmp_path: Path
 ) -> None:
     async def exercise() -> None:
@@ -133,7 +133,6 @@ def test_company_day_filters_history_and_binds_the_selected_company(
                 headers=WRITE,
             )
             assert posted.json()["logged"] == 1
-            assert not (await here.client.get(url, headers=sender)).json()["calls"]
             headers = sender | {"X-Call-History": "on"}
             reply = await here.client.get(url, headers=headers)
             assert reply.headers["cache-control"] == "private, no-store"
@@ -143,6 +142,12 @@ def test_company_day_filters_history_and_binds_the_selected_company(
             assert call["leadId"] == lead and call["seconds"] == 18
             assert call["outcome"] == "connected" and call["direction"] == "incoming"
             assert number not in reply.text
+            for period in ("today", "week"):
+                for extra in ({}, {"X-Call-History": "off"}):
+                    saved = await here.client.get(
+                        url, headers=sender | extra | {"X-Call-Period": period}
+                    )
+                    assert saved.json()["calls"] == [call]
             wrong = headers | {"X-Lead-Desk-Sender": f"{person}:{uuid4()}"}
             assert (await here.client.get(url, headers=wrong)).status_code == 409
             here.as_admin()
