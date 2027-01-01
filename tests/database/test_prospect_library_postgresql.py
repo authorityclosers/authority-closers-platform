@@ -54,8 +54,13 @@ def test_http_pages_search_missing_fields_and_constant_queries(
                 )
                 first_id = first.id
             counts: list[int] = []
-            directory_reads = int(setup.settings.sales_xray_companies_only)
             statements: list[str] = []
+
+            def query_count() -> int:
+                # Charge only the directory read observed in this request to admission.
+                directory_reads = sum("FROM tenants JOIN organisations" in s for s in statements)
+                assert directory_reads == int(setup.settings.sales_xray_companies_only)
+                return len(statements) - directory_reads
 
             def count(
                 _conn: Any,
@@ -76,11 +81,7 @@ def test_http_pages_search_missing_fields_and_constant_queries(
                 statements.clear()
                 response = await client.get(PREFIX)
                 assert response.status_code == 200, response.text
-                assert (
-                    sum("FROM tenants JOIN organisations" in s for s in statements)
-                    == directory_reads
-                )
-                counts.append(len(statements) - directory_reads)
+                counts.append(query_count())
                 data = response.json()
                 assert data["schema"] == SCHEMA and data["total"] == 1
                 row = data["prospects"][0]
@@ -104,11 +105,7 @@ def test_http_pages_search_missing_fields_and_constant_queries(
                         )
                 statements.clear()
                 response = await client.get(PREFIX)
-                assert (
-                    sum("FROM tenants JOIN organisations" in s for s in statements)
-                    == directory_reads
-                )
-                counts.append(len(statements) - directory_reads)
+                counts.append(query_count())
                 data = response.json()
                 assert (
                     data["total"] == 23
@@ -127,19 +124,14 @@ def test_http_pages_search_missing_fields_and_constant_queries(
                 ] == 23
                 statements.clear()
                 detail = await client.get(PREFIX + f"/{first_id}")
-                detail_count = len(statements)
+                detail_count = query_count()
                 assert detail.status_code == 200, detail.text
                 assert len(detail.json()["calls"]) == 1
                 assert detail.json()["calls"][0]["score"] is None
                 assert detail.json()["calls"][0]["snapshot"] is None
                 statements.clear()
                 empty = await client.get(PREFIX + f"/{page['prospects'][0]['prospect_id']}")
-                # Company admission adds one directory lookup per request.
-                assert (
-                    sum("FROM tenants JOIN organisations" in s for s in statements)
-                    == directory_reads
-                )
-                assert detail_count == len(statements) and detail_count - directory_reads <= 25
+                assert detail_count == query_count() and detail_count <= 25
                 assert empty.status_code == 200 and empty.json()["calls"] == []
                 assert (
                     empty.json()["prospect"]["call_count"] == 0
