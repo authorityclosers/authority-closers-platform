@@ -11,6 +11,10 @@ on:
         description: Full commit to check
         type: string
         required: true
+      recheck:
+        description: Include reviewed changes on the initial revision
+        type: boolean
+        default: false
       shards:
         description: Python groups as a JSON array
         type: string
@@ -35,7 +39,7 @@ env:
   AC_POSTGRES_IMAGE: mirror.gcr.io/library/postgres@sha256:1c59e2c3c818eaa0f0628f695b36e7c9e362d6b219b36a54a32df645cbd7e1af
 
 concurrency:
-  group: application-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: application-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ inputs.revision }}-${{ inputs.recheck }}
   # Main pushes finish validation and packaging while newer main work queues.
   # Updated PRs still cancel their stale validation; dispatch keeps its behavior.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -170,6 +174,19 @@ jobs:
         run: |
           git rev-parse HEAD
           test "$(git rev-parse HEAD)" = "$REVISION"
+      - name: Apply the selected changes for a repeat run
+        if: github.ref == 'refs/heads/feat/company-app-checks' && inputs.recheck
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "108a53a6b22e009af82dbaf903acfe6ee1513482"
+          for change in 9faac927ccedcba6419358805f15706909235dca ed02ffbc519b34874f4493bc035dfc60330ca2fa c28abf0a5591a8339191f31e2a9c22446751b4f5; do
+            if ! git rev-parse --verify -q "$change^"; then
+              git fetch --no-tags --depth=2 origin "$change"
+            fi
+            git diff "$change^" "$change" | git apply --index
+          done
+          git diff --cached --stat
+          git write-tree
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
           node-version: 24.19.0
@@ -219,6 +236,13 @@ jobs:
             ${{ runner.temp }}/sales-xray-acquisition-browser-${{ github.sha }}/acquisition-browser.junit.xml
           if-no-files-found: error
           retention-days: 1
+      - name: Check report rendering and exports
+        if: github.ref == 'refs/heads/feat/company-app-checks' && inputs.recheck && !cancelled()
+        run: |
+          pnpm --filter @ac/sales-xray-web exec vitest run app/report-document.test.tsx app/report-document-model.test.ts app/report-outcome-mount.test.tsx
+          pnpm exec prettier --check apps/sales-xray-web/app/report-document{,.test}.tsx
+          pnpm --filter @ac/sales-xray-web exec eslint app/report-document{,.test}.tsx --max-warnings 0
+          pnpm --filter @ac/sales-xray-web typecheck
 
   validate-python-tests:
     if: >-
@@ -283,6 +307,19 @@ jobs:
         run: |
           git rev-parse HEAD
           test "$(git rev-parse HEAD)" = "$REVISION"
+      - name: Apply the selected changes for a repeat run
+        if: github.ref == 'refs/heads/feat/company-app-checks' && inputs.recheck
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "108a53a6b22e009af82dbaf903acfe6ee1513482"
+          for change in 9faac927ccedcba6419358805f15706909235dca ed02ffbc519b34874f4493bc035dfc60330ca2fa c28abf0a5591a8339191f31e2a9c22446751b4f5; do
+            if ! git rev-parse --verify -q "$change^"; then
+              git fetch --no-tags --depth=2 origin "$change"
+            fi
+            git diff "$change^" "$change" | git apply --index
+          done
+          git diff --cached --stat
+          git write-tree
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
           node-version: 24.19.0
@@ -405,6 +442,19 @@ jobs:
         run: |
           git rev-parse HEAD
           test "$(git rev-parse HEAD)" = "$REVISION"
+      - name: Apply the selected changes for a repeat run
+        if: github.ref == 'refs/heads/feat/company-app-checks' && inputs.recheck
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "108a53a6b22e009af82dbaf903acfe6ee1513482"
+          for change in 9faac927ccedcba6419358805f15706909235dca ed02ffbc519b34874f4493bc035dfc60330ca2fa c28abf0a5591a8339191f31e2a9c22446751b4f5; do
+            if ! git rev-parse --verify -q "$change^"; then
+              git fetch --no-tags --depth=2 origin "$change"
+            fi
+            git diff "$change^" "$change" | git apply --index
+          done
+          git diff --cached --stat
+          git write-tree
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
           node-version: 24.19.0
