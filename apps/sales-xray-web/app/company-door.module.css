@@ -298,6 +298,9 @@
 .center .primary {
   margin-top: 0;
 }
+.center .form .primary {
+  margin-top: 26px;
+}
 .connect a {
   text-decoration: none;
 }
