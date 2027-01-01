@@ -204,6 +204,8 @@ def _make_backend(
     postgres_harness: Any,
     tmp_path_factory: pytest.TempPathFactory,
     request: pytest.FixtureRequest,
+    *,
+    companies_only: bool,
 ) -> Iterator[StandaloneBackend]:
     exported = ROOT / "apps/sales-xray-web/out"
     if not (exported / "index.html").is_file() or not (exported / "login/index.html").is_file():
@@ -229,6 +231,7 @@ def _make_backend(
         coach_app_url="http://coach.test",
         api_url="http://api.test",
         sales_xray_app_url=origin,
+        sales_xray_companies_only=companies_only,
         public_learner_tenant_id=None,
         operations_tenant_id=uuid4(),
         session_token_pepper=uuid4().hex + uuid4().hex,
@@ -239,9 +242,8 @@ def _make_backend(
         learner_consent_version=CURRENT_LEARNER_CONSENT_VERSION,
     )
     # Identity and the Sales Xray routes share the public learner tenant, as in
-    # production: a Sales Xray sign-in opens the person's workspace with their
-    # data (24 Oct 2026), here Personal, where the account's call is. The
-    # conversation routes keep the base settings.
+    # production. The call is in Personal, separate from the one organisation.
+    # The conversation routes keep the base settings.
     profile_settings = Settings.model_validate(
         {**settings.model_dump(), "public_learner_tenant_id": account.own_tenant_id}
     )
@@ -333,7 +335,16 @@ def standalone_backend(
     tmp_path_factory: pytest.TempPathFactory,
     request: pytest.FixtureRequest,
 ) -> Iterator[StandaloneBackend]:
-    yield from _make_backend(postgres_harness, tmp_path_factory, request)
+    yield from _make_backend(postgres_harness, tmp_path_factory, request, companies_only=False)
+
+
+@pytest.fixture
+def company_backend(
+    postgres_harness: Any,
+    tmp_path_factory: pytest.TempPathFactory,
+    request: pytest.FixtureRequest,
+) -> Iterator[StandaloneBackend]:
+    yield from _make_backend(postgres_harness, tmp_path_factory, request, companies_only=True)
 
 
 def _evidence_dir(tmp_path: Path) -> Path:
@@ -1275,3 +1286,52 @@ def test_standalone_sales_xray_password_workspace_and_logout_browser_proof(
         standalone_backend,
         _evidence_dir(tmp_path),
     )
+
+
+@pytest.mark.e2e
+def test_standalone_sign_in_opens_the_only_company(company_backend: StandaloneBackend) -> None:
+    origin, account = company_backend.origin, company_backend.account
+    with sync_playwright() as playwright, ExitStack() as cleanup:
+        browser = playwright.chromium.launch(headless=True)
+        cleanup.callback(browser.close)
+        context = browser.new_context(
+            viewport={"width": 1365, "height": 1000}, service_workers="block"
+        )
+        cleanup.callback(context.close)
+        context.route(
+            "**/*",
+            lambda route: (
+                route.continue_() if route.request.url.startswith(origin + "/") else route.abort()
+            ),
+        )
+        page = context.new_page()
+        page.goto(origin + "/login/")
+        page.get_by_role("button", name="Use my existing password", exact=True).click()
+        page.get_by_label("Email address").fill(account.email)
+        page.get_by_label("Password", exact=True).fill(account.password)
+        page.get_by_role("button", name="Sign in").click()
+        expect(page).to_have_url(origin + "/dashboard/")
+        expect(
+            page.get_by_role(
+                "button",
+                name="Current workspace: Synthetic second Sales XRay workspace",
+                exact=True,
+            )
+        ).to_be_visible()
+        response = context.request.get(origin + "/v1/me/sales-xray-workspaces")
+        assert response.status == 200
+        assert response.headers["x-sx-companies-only"] == "1"
+        directory = response.json()
+        assert directory["selected_tenant_id"] == str(account.second_tenant_id)
+        (company,) = directory["workspaces"]
+        assert company["kind"] == "organisation"
+        assert company["tenant_id"] == directory["selected_tenant_id"]
+        assert company["sales_xray_enabled"] is True
+        recordings = origin + "/v1/conversation/recordings"
+        assert context.request.get(recordings).json() == {"recordings": []}
+        assert context.request.get(f"{recordings}/{account.recording_id}").status == 404
+        assert (
+            page.evaluate("async () => (await fetch('/v1/auth/logout', {method:'POST'})).status")
+            == 204
+        )
+        assert context.request.get(recordings).status == 401
