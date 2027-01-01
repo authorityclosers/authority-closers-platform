@@ -3,7 +3,8 @@
 Google Play requires apps that have sign-up to let people start account deletion inside the
 app, as well as on a web page. Sales X-Ray now has both:
 
-- In the app: **Settings → Security → Delete account**.
+- In the app: **Settings → Security → Delete account**, and the same panel in **Settings →
+  Delete**, beside deleting a company ([delete-a-company.md](delete-a-company.md)).
 - On the web: `/data-deletion` on the Sales X-Ray site. This is the link in the Play Data
   safety form. It describes the in-app path first, then the email
   path.
@@ -18,9 +19,15 @@ what is kept, using the same lists as /data-deletion. It then asks for one thing
    choose a new owner first, through the link to Organisation → Members. "Check again" reads
    the state again. An owner who already closed their account does not count. Where another
    owner remains, the account closes and each remaining owner is told by email.
-3. **A session older than 10 minutes.** The panel asks them to sign out and sign in again. This
+3. **A deleted organisation that only they can still take back** (within its 30 days,
+   [delete-a-company.md](delete-a-company.md)). The panel names each one and its last day. They
+   take it back and make someone else an owner, or press **Leave it deleted**: nobody can take
+   it back after that. The server asks for the same answer (`give_up`, the organisations'
+   ids), else it says 409 `closed_organisations`. Where another owner can still take it back,
+   that owner is told by email.
+4. **A session older than 10 minutes.** The panel asks them to sign out and sign in again. This
    is the same rule as removing a sign-in method.
-4. **The confirmation.** They type `DELETE`, and then **Delete my account** is enabled.
+5. **The confirmation.** They type `DELETE`, and then **Delete my account** is enabled.
 
 When the deletion goes through, the app opens `/account-closed`. That is a plain page that
 needs no session.
@@ -41,8 +48,9 @@ All of the following happens in one transaction, in `http/routes/account_deletio
   - Google, Apple and Facebook sign-in come back as `auth_result=account_closed`.
   - The sign-in screen says the account is closed and gives the address to write to.
 - **Audit.** It writes `identity.account_closed_for_deletion.v1`, with the request id, the
-  number of sessions revoked, the organisations that close with the account and the client
-  address.
+  number of sessions revoked, the organisations that close with the account, the deleted ones
+  nobody can take back any more (`organisations_closed`: id, name, last day) and the client
+  address. The request's reason and the email to the inbox name the latter too.
 - **Emails.** Two emails go out:
   - to the person: "Your Sales X-Ray account is closed";
   - to admin@authorityclosers.com: "Account deletion request: <email>".
@@ -60,7 +68,8 @@ The request arrives in the admin@ inbox. Follow AGENTS.md, OWNER-APPROVED DELETI
    - the person's recordings and reports;
    - their leads;
    - any organisation that closes with the account (`organisations_closing` in the audit
-     event).
+     event);
+   - any organisation they had deleted before (`organisations_closed`), after its last day.
 2. The owner answers "approve delete: …".
 3. Take a production snapshot.
 4. Delete through the app's own paths. For example, recordings use the conversation deletion

@@ -54,7 +54,7 @@ import { reconciledState, recoveryCopy } from "./chat-recovery";
 import { COPY } from "./copy";
 import { lessonOfDay } from "./library";
 import { go, handedAsk, handedFrom, takeAsk } from "./nav";
-import { answersGiven, ScoreDoor } from "./practice/score-door";
+import { answersGiven, PracticeTop, ScoreDoor } from "./practice/score-door";
 import css from "./chat.module.css";
 import styles from "./places.module.css";
 
@@ -827,6 +827,7 @@ export function ChatHome({
             <span className={css.srOnly}>New chat</span>
           </button>
         </header>
+        {chatMode ? <PracticeTop messages={messages} /> : null}
 
         <ChatHistory
           open={historyOpen}
@@ -1008,6 +1009,12 @@ export function ChatHome({
                           ? messages[at + 1].text
                           : undefined
                     }
+                    question={
+                      messages
+                        .slice(0, at)
+                        .findLast(({ role }) => role === "user")?.text
+                    }
+                    thread={thread?.id}
                     onEnd={home}
                     onSave={(saved) => saveAnswer(message.id, saved)}
                     activeLessons={growth?.active}

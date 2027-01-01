@@ -17,6 +17,7 @@ from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ac_platform.lead_desk import outreach
+from ac_platform.lead_desk.company_marks import open_ones
 from ac_platform.lead_desk.email import providers, recovery, service
 from ac_platform.lead_desk.email.content import Outgoing, address, render
 from ac_platform.lead_desk.email.models import EmailCampaign, EmailMailbox, EmailMessage
@@ -81,6 +82,8 @@ async def validate(
     desk: LeadDesk, row: EmailMessage, environment: str
 ) -> tuple[Lead, EmailMailbox | None]:
     await campaign(desk, row)
+    if not await open_ones(desk.db, {row.tenant_id}):
+        raise DeskError(409, "The company was deleted.")
     lead = await desk._lead(row.lead_id, lock=True)
     if address(lead.email or "").casefold() != row.recipient.casefold():
         raise DeskError(409, "The lead's email address changed. Compose a new email.")

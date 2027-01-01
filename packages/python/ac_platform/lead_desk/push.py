@@ -30,6 +30,7 @@ Infisical, never in git.
 Nudges (team engine) go in the same pass, under the same lock, as their own urgent push
 with no lead in it (``nudge_push``).
 So do the day's 10:00 digest and the two-hourly sweep, counts only (``digest_push``).
+So do payments and sales, once each (``paid_push``).
 So do revenue milestones, half and all of the month's target (``revenue_push``).
 So do owners' and admins' alerts and their 7 PM summary, counts only (``owner_alerts``).
 So do "Report ready" and "Report didn't finish" for the seller who made a call, once per call
@@ -72,12 +73,15 @@ from ac_platform.lead_desk import (
     nudge_push,
     outbound,
     outreach,
+    permission,
+    purposes,
     reassign,
     report_push,
     revenue_push,
     sheet_sync,
     task_push,
 )
+from ac_platform.lead_desk.company_marks import open_ones
 from ac_platform.lead_desk.connectors import google_ads_api, google_files
 from ac_platform.lead_desk.contracts import PushConfig
 from ac_platform.lead_desk.history import inbound_only
@@ -91,6 +95,7 @@ if TYPE_CHECKING:
     from ac_platform.ask_dipak.founders_brain_notice import BrainAlert
     from ac_platform.call_ai.capture_stopped import StoppedAlert
     from ac_platform.lead_desk import owner_alerts
+    from ac_platform.lead_desk.paid_push import PaidAlert
 
 log = logging.getLogger(__name__)
 
@@ -244,6 +249,8 @@ class Alert:
     leads: list[tuple[Kind, UUID]] = field(default_factory=list)
     to_call: int = 0
     tokens: list[str] = field(default_factory=list)
+    # Several are due and none of them may be called (permission.py).
+    no_calls: bool = False
 
     def data(self) -> dict[str, str]:
         """The FCM data: ids and a count only, never a lead's name or number."""
@@ -260,6 +267,8 @@ class Alert:
         # A follow-up or task that is due: the phone's Reminders channel (owner, 22 Nov 2026).
         if any(item == "due" for item, _ in self.leads):
             data["reminder"] = "1"
+        if self.no_calls:
+            data["no_calls"] = "1"
         return data
 
 
@@ -346,6 +355,8 @@ async def collect(database: AsyncSession, now: datetime) -> list[Alert]:
                 or_(Lead.owner_reason.is_(None), ~Lead.owner_reason.startswith(hours.HELD)),
                 _manager_has_device(),
                 inbound_only(),
+                # Managers hear of new sales leads; another list fills by hand.
+                purposes.sales_everywhere(),
             )
             .order_by(Lead.created_at)
             .limit(BATCH)
@@ -367,33 +378,6 @@ async def collect(database: AsyncSession, now: datetime) -> list[Alert]:
             .with_for_update(skip_locked=True)
         )
     ).all()
-    # Each person's own choices (Notifications, competitor teardown 26, 1 Nov 2026): a
-    # follow-up reaches its owner at the time, or 15 minutes or an hour before; one not due
-    # for its owner yet stays unmarked until it is. By default everyone hears it at the time.
-    configs: dict[UUID, Any] = {
-        tenant_id: config or {}
-        for tenant_id, config in (
-            await database.execute(
-                select(LeadDeskSettings.tenant_id, LeadDeskSettings.config).where(
-                    LeadDeskSettings.tenant_id.in_(
-                        {lead.tenant_id for lead in (*assigned, *waiting, *due)}
-                    )
-                )
-            )
-        ).tuples()
-    }
-    due = [
-        lead
-        for lead in due
-        if lead.owner_person_id is not None
-        and lead.next_action_at is not None
-        and lead.next_action_at
-        - notify_prefs.due_lead(configs.get(lead.tenant_id, {}), lead.owner_person_id)
-        <= now
-    ]
-    follow_ups = {lead.id for lead in due}
-    for lead in due:
-        lead.alerted_due_at = lead.next_action_at
     meetings = (
         await database.execute(
             select(LeadMeeting, Lead)
@@ -416,11 +400,57 @@ async def collect(database: AsyncSession, now: datetime) -> list[Alert]:
             .with_for_update(of=LeadMeeting, skip_locked=True)
         )
     ).all()
+    promised = await task_push.collect(database, now)
+    # Each person's own choices (Notifications, competitor teardown 26, 1 Nov 2026): a
+    # follow-up reaches its owner at the time, or 15 minutes or an hour before; one not due
+    # for its owner yet stays unmarked until it is. By default everyone hears it at the time.
+    configs: dict[UUID, Any] = {
+        tenant_id: config or {}
+        for tenant_id, config in (
+            await database.execute(
+                select(LeadDeskSettings.tenant_id, LeadDeskSettings.config).where(
+                    LeadDeskSettings.tenant_id.in_(
+                        {
+                            lead.tenant_id
+                            for lead in (
+                                *assigned,
+                                *waiting,
+                                *due,
+                                *(lead for _, lead in meetings),
+                                *promised,
+                            )
+                        }
+                    )
+                )
+            )
+        ).tuples()
+    }
+    due = [
+        lead
+        for lead in due
+        if lead.owner_person_id is not None
+        and lead.next_action_at is not None
+        and lead.next_action_at
+        - notify_prefs.due_lead(configs.get(lead.tenant_id, {}), lead.owner_person_id)
+        <= now
+    ]
+    follow_ups = {lead.id for lead in due}
+    for lead in due:
+        lead.alerted_due_at = lead.next_action_at
+    # A new seller whose calls aren't open yet is told of no follow-up either.
+    open_calls = {
+        key: await permission.may_call(database, *key)
+        for key in {(lead.tenant_id, lead.owner_person_id) for lead in due if lead.owner_person_id}
+    }
+    due = [
+        lead
+        for lead in due
+        if lead.owner_person_id and open_calls[lead.tenant_id, lead.owner_person_id]
+    ]
     reminded: list[Lead] = []
     for meeting, lead in meetings:
         meeting.reminded_for = meeting.starts_at
         reminded.append(lead)
-    promised = await task_push.collect(database, now)
     managers = await _managers(
         database,
         {lead.tenant_id for lead in (*assigned, *waiting) if lead.created_by_person_id is None},
@@ -449,7 +479,18 @@ async def collect(database: AsyncSession, now: datetime) -> list[Alert]:
             # The organisation's owners and admins hear of a lead that came in by itself,
             # and just now: an old lead brought in later is no news (dev report #7).
             arrived = lead.received_at or lead.created_at
-            if kind == "new" and lead.created_by_person_id is None and arrived > since:
+            list_config = configs.get(lead.tenant_id)
+            other = purposes.purpose_of(list_config, lead.pipeline_key) != purposes.SALES
+            if other:
+                # Reminders are for who may open the list; managers hear of Sales alone.
+                hear = [
+                    person
+                    for person in hear
+                    if await purposes.opens(
+                        database, lead.tenant_id, list_config, lead.pipeline_key, person
+                    )
+                ]
+            elif kind == "new" and lead.created_by_person_id is None and arrived > since:
                 hear.extend(p for p in managers.get(lead.tenant_id, ()) if p not in hear)
             # Each person hears this kind or not, by their own choice (teardown 26).
             choice: notify_prefs.Kind | None = (
@@ -488,6 +529,7 @@ async def collect(database: AsyncSession, now: datetime) -> list[Alert]:
             database, Viewer(person_id=key[1], tenant_id=key[0], role="member", name=""), now=now
         )
         alert.to_call = (await desk.badge()).to_call
+        alert.no_calls = not alert.to_call and bool(await desk._to_ring())
     return [alert for alert in alerts.values() if alert.tokens]
 
 
@@ -504,6 +546,7 @@ async def send(
         | task_push.PersonalTaskAlert
         | BrainAlert
         | StoppedAlert
+        | PaidAlert
     ],
     fcm: Fcm,
     client: httpx.AsyncClient,
@@ -537,7 +580,7 @@ async def tick(
             return 0
         from ac_platform.ask_dipak import founders_brain_notice
         from ac_platform.call_ai import capture_stopped
-        from ac_platform.lead_desk import owner_alerts, task_given
+        from ac_platform.lead_desk import owner_alerts, paid_push, task_given
 
         alerts: list[
             Alert
@@ -551,11 +594,13 @@ async def tick(
             | task_push.PersonalTaskAlert
             | BrainAlert
             | StoppedAlert
+            | PaidAlert
         ] = [
             *await collect(database, now),
             *await chat_push.collect(database, now),
             *await nudge_push.collect(database, now),
             *await digest_push.collect(database, now),
+            *await paid_push.collect(database, now),
             *await revenue_push.collect(database, now),
             *await owner_alerts.collect(database, now),
             *await report_push.collect(database, now),
@@ -565,6 +610,9 @@ async def tick(
             *await founders_brain_notice.collect(database, now),
             *await capture_stopped.collect(database, now),
         ]
+        # A closed company alerts nobody.
+        working = await open_ones(database, {alert.tenant_id for alert in alerts})
+        alerts = [alert for alert in alerts if alert.tenant_id in working]
     if not alerts:
         return 0
     sent, gone = await send(alerts, fcm, client)

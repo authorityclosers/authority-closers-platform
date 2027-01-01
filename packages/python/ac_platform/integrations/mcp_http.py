@@ -32,12 +32,16 @@ from fastapi.responses import JSONResponse
 
 from ac_platform.admin_actions import mcp as admin_actions_mcp
 from ac_platform.ask_dipak import integration as ask_dipak
+from ac_platform.http.request_limits import MAX_REQUEST_BODY_BYTES
 from ac_platform.http.routes import RouteContext
 from ac_platform.integrations import (
     admin_api,
     coaching_api,
     lead_imports,
+    lists_api,
     manager_tools,
+    mcp_icon,
+    mcp_shape,
     recordings_api,
     reports_api,
     tiers,
@@ -63,10 +67,16 @@ from ac_platform.integrations.api_http import (
 from ac_platform.integrations.oauth_http import connect_scopes
 from ac_platform.integrations.scopes import WORKSPACE_SETUP
 from ac_platform.lead_desk.commitments import TASK_KINDS
+from ac_platform.tenancy.roles import Capability, can
 
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
-VERSION = "1.0.0"
-MAX_BODY = 65536
+VERSION = "1.1.0"
+WEBSITE = "https://salesxray.in"
+# The app's own limit (1 MB): 250 leads with their own columns are about 100 KB, more in an
+# Indian script.
+MAX_BODY = MAX_REQUEST_BODY_BYTES
+# Far past any list here, and within what the database counts to.
+MAX_OFFSET = 1_000_000
 INSTRUCTIONS = (
     "Sales XRay holds this person's sales calls (with reports and the facts found in "
     "them) and their leads. List calls or leads first, then read one by its id; a "
@@ -97,17 +107,19 @@ INSTRUCTIONS = (
 _ID = {"type": "string", "description": "The id from a list."}
 # search and fetch need either scope, and then cover only the kinds it allows.
 _SEARCHABLE = ("calls:read", "leads:read")
-# Every hint explicit, as the ChatGPT and Claude directories ask: nothing deletes or
-# overwrites, and every tool stays inside this person's own workspace (a closed world).
+# Every hint explicit, as the ChatGPT and Claude directories ask. Reading changes nothing, and
+# every tool stays inside this person's own workspace (a closed world).
 _READS = {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}
-# Writes add to a lead's history and never delete or overwrite (undo is its own tool);
-# the same request_id again changes nothing.
+# Writes that only add something new; the same request_id again changes nothing.
 _WRITES = {
     "readOnlyHint": False,
     "destructiveHint": False,
     "idempotentHint": True,
     "openWorldHint": False,
 }
+# Writes that replace, move, end or take away something that stands. That there is an undo
+# does not make one of these an addition (the directories' own rule, 26 Dec 2026).
+_CHANGES = {**_WRITES, "destructiveHint": True}
 _REQUEST = {
     "type": "string",
     "minLength": 8,
@@ -124,13 +136,19 @@ _WHEN = {
     "format": "date-time",
     "description": "Date and time with its time zone, e.g. 2026-10-27T10:00:00+05:30.",
 }
+_LIST = {
+    "type": "string",
+    "maxLength": 80,
+    "description": "One of the company's lists, by key or name (list_lists). None: Sales.",
+}
 SEARCH_LIMIT = 20
 TOOLS: tuple[dict[str, Any], ...] = (
     {
         "name": "whoami",
         "title": "Who am I in Sales XRay",
         "description": (
-            "The person, workspace or organisation this connection reads, and its scopes."
+            "The person and workspace this connection reads as, the person's role there, and "
+            "what the connection may do (its scopes)."
         ),
         "inputSchema": {"type": "object", "properties": {}},
         "annotations": _READS,
@@ -155,8 +173,8 @@ TOOLS: tuple[dict[str, Any], ...] = (
         "name": "fetch",
         "title": "Read one search result",
         "description": (
-            "The whole record for an id from search: a call with the facts found in it, or "
-            "a lead with its contact details, stage and history."
+            "One record for an id from search: a call with its date, length and the facts found "
+            "in it, or a lead with its contact details, form answers, stage and latest history."
         ),
         "inputSchema": {
             "type": "object",
@@ -194,7 +212,7 @@ TOOLS: tuple[dict[str, Any], ...] = (
         "name": "call_facts",
         "title": "Facts found in a call",
         "description": (
-            "The facts Sales XRay found in one call (budget, timeline, needs and more)."
+            "The facts Sales XRay found in one call, such as budget, timeline and needs."
         ),
         "inputSchema": {"type": "object", "properties": {"call_id": _ID}, "required": ["call_id"]},
         "annotations": _READS,
@@ -208,9 +226,10 @@ TOOLS: tuple[dict[str, Any], ...] = (
         "name": "list_team",
         "title": "List the team",
         "description": (
-            "The team: each person's name and role (never an email), whether they take new "
-            "leads, their lead limit, open leads and today's calls, and the leads waiting "
-            "for an owner. Use a person_id from here to give leads (assign_lead)."
+            "The team: each person's name and role (never an email or phone), whether they take "
+            "new leads, their lead limit, languages, areas and interests, open and due leads "
+            "and today's calls, and how many leads wait for an owner. A person_id from here "
+            "names a teammate in other tools."
         ),
         "inputSchema": {"type": "object", "properties": {}},
         "annotations": _READS,
@@ -244,6 +263,7 @@ TOOLS: tuple[dict[str, Any], ...] = (
                     "maxLength": 40,
                     "description": "A key from stages in an answer, or open.",
                 },
+                "pipeline": _LIST,
                 "offset": {"type": "integer", "minimum": 0},
             },
         },
@@ -253,7 +273,11 @@ TOOLS: tuple[dict[str, Any], ...] = (
     {
         "name": "get_lead",
         "title": "Read one lead",
-        "description": "One lead with its contact details, stage, owner and history.",
+        "description": (
+            "One lead: phone and email, form answers, stage, owner, open tasks, meeting, price "
+            "talked about and history. For an app that may move leads, also the stages this "
+            "lead may go to next and what each asks for."
+        ),
         "inputSchema": {"type": "object", "properties": {"lead_id": _ID}, "required": ["lead_id"]},
         "annotations": _READS,
         "scope": "leads:read",
@@ -285,8 +309,13 @@ TOOLS: tuple[dict[str, Any], ...] = (
         "name": "add_lead",
         "title": "Add a lead",
         "description": (
-            "Adds a lead to Lead Desk. Send at least a name, phone or email. The same "
-            "external_id again changes nothing."
+            "Adds one lead to Lead Desk. Send at least a name, phone or email. If a lead with "
+            "the same phone or email is already here, no second one is made: the new enquiry is "
+            "added to that lead, its empty details are filled, it is due for a call now, and "
+            "one that was Lost, archived or in the Bin comes back to work. The organisation's "
+            "lead rules may give the lead to a salesperson, who is told in Sales XRay. An "
+            "organisation that sends its lead stages to its own ad account or partner app sends "
+            "this one too. The same external_id again changes nothing."
         ),
         "inputSchema": {
             "type": "object",
@@ -304,6 +333,7 @@ TOOLS: tuple[dict[str, Any], ...] = (
                         "external_id",
                     )
                 },
+                "pipeline": {**_LIST, "description": "The list a new one goes to (list_lists)."},
                 "other": {
                     "type": "object",
                     "additionalProperties": {"type": "string"},
@@ -312,20 +342,22 @@ TOOLS: tuple[dict[str, Any], ...] = (
                 },
             },
         },
-        "annotations": {**_READS, "readOnlyHint": False, "idempotentHint": True},
+        "annotations": {**_CHANGES, "idempotentHint": True},
         "scope": "leads:write",
     },
     {
         "name": "import_leads",
         "title": "Import many leads",
         "description": (
-            "Imports up to 250 leads per call into Lead Desk, filed in the background exactly "
-            "like a file uploaded in the app: duplicates (same phone, or same email without "
-            "one) are not new leads, and the import can be undone in the app for 48 hours. "
-            "Answers at once with an import id; get_lead_import says when it is done. For "
-            "thousands of leads, call it again with the next 250 and a new request_id; the "
-            "same request_id with the same leads changes nothing. external_id is the lead's "
-            "id in your system: the same id again is the same lead."
+            "Imports up to 250 leads per call into Lead Desk, filed in the background like a "
+            "file uploaded in the app. A lead already here (same phone, or same email when "
+            "there is no phone) is left as it is, has its empty details filled, or has its "
+            "details replaced, as duplicates says. Lead rules or an owner field may give leads "
+            "to salespeople. Answers at once with an import id; get_lead_import says when it is "
+            "done. An owner or admin can undo the import in Sales XRay for 48 hours. For more "
+            "leads, call it again with the next 250 and a new request_id; the same request_id "
+            "with the same leads changes nothing. external_id is the lead's id in your system: "
+            "the same id again is the same lead."
         ),
         "inputSchema": {
             "type": "object",
@@ -365,6 +397,11 @@ TOOLS: tuple[dict[str, Any], ...] = (
                     "own name.",
                 },
                 "name": {"type": "string", "description": "The import's name in the app."},
+                "pipeline": {
+                    **_LIST,
+                    "description": "The list they go to, by key or name (list_lists). None: the "
+                    "one that takes file imports.",
+                },
                 "side": {"type": "string", "enum": ["inbound", "cold"]},
                 "assign": {
                     "type": "string",
@@ -382,16 +419,16 @@ TOOLS: tuple[dict[str, Any], ...] = (
             },
             "required": ["leads"],
         },
-        "annotations": _WRITES,
+        "annotations": _CHANGES,
         "scope": "leads:write",
     },
     {
         "name": "get_lead_import",
         "title": "See where an import stands",
         "description": (
-            "Where an import from import_leads stands: queued, running, done or "
-            "partly_failed, with how many leads were created, updated and skipped. "
-            "problem_rows true also lists the rows that were skipped or failed, and why."
+            "Where an import stands: queued, running, done or partly_failed, with how many "
+            "leads were created, updated, skipped and failed, and how many have no salesperson "
+            "yet. problem_rows true also lists the rows that were skipped or failed, and why."
         ),
         "inputSchema": {
             "type": "object",
@@ -408,8 +445,8 @@ TOOLS: tuple[dict[str, Any], ...] = (
         "name": "add_note",
         "title": "Add a note to a lead",
         "description": (
-            "Adds a note to one lead, as this person. The lead's history shows which app "
-            "sent it, and it can be undone for 7 days."
+            "Adds a note to one lead, as this person. The team sees it in the lead's history "
+            "with the name of the app that sent it. It can be undone for 7 days."
         ),
         "inputSchema": {
             "type": "object",
@@ -428,9 +465,11 @@ TOOLS: tuple[dict[str, Any], ...] = (
         "name": "add_task",
         "title": "Add a task to a lead",
         "description": (
-            "Adds a task or reminder to one lead: call back, WhatsApp, email, send a file, "
-            "a meeting or other. It goes on the lead owner's list, shows which app sent it, "
-            "and can be undone for 7 days."
+            "Adds a task or reminder to one lead: call back, WhatsApp, email, send a file, a "
+            "meeting or other. It is a line on the lead owner's list, who is told in Sales XRay "
+            "when somebody else added it; nothing is sent to the lead and no calendar "
+            "invitation goes out. The history shows which app sent it, and it can be undone for "
+            "7 days."
         ),
         "inputSchema": {
             "type": "object",
@@ -454,11 +493,13 @@ TOOLS: tuple[dict[str, Any], ...] = (
         "name": "create_lead_import_upload",
         "title": "Get an address to upload a CSV of leads",
         "description": (
-            "For many leads at once (up to 10,000): returns a one-time upload_url, good for "
-            "15 minutes. PUT the CSV there as text/csv (its first row names the columns: name, "
-            "phone, email, company, city, interest, stage, owner, source, external id), with no "
-            "key needed. It queues as one import (the same file twice, once); read it with "
-            "get_lead_import. Choices as for import_leads."
+            "For many leads at once (up to 10,000): returns a one-time upload_url, good for 15 "
+            "minutes. Nothing changes until a CSV is PUT there as text/csv (its first row names "
+            "the columns: name, phone, email, company, city, interest, stage, owner, source, "
+            "external id; any other column is kept under its own name). No key is needed for "
+            "that address. The file is then imported as import_leads does, with the same "
+            "choices: duplicates replace overwrites details of leads already here. Read it with "
+            "get_lead_import."
         ),
         "inputSchema": {
             "type": "object",
@@ -468,19 +509,21 @@ TOOLS: tuple[dict[str, Any], ...] = (
                 "assign": {"type": "string", "enum": ["rules", "none"]},
                 "duplicates": {"type": "string", "enum": ["skip", "fill", "replace"]},
                 "stage": {"type": "string", "maxLength": 40},
+                "pipeline": {**_LIST, "description": "The list they go to (list_lists)."},
             },
         },
-        # A new address each time; nothing changes until a file arrives.
-        "annotations": {**_WRITES, "idempotentHint": False},
+        # A new address each time; nothing changes until a file arrives, and then as import_leads.
+        "annotations": {**_CHANGES, "idempotentHint": False},
         "scope": "leads:write",
     },
     {
         "name": "update_lead",
         "title": "Change a lead's details",
         "description": (
-            "Changes one lead's name, company, city, interest or language (fields: an object "
-            "of those), as this person. Phone and email need a person's review. The history "
-            "shows which app changed it, and Undo puts back what was there for 7 days."
+            "Replaces one lead's name, company, city, interest or language (fields: an object "
+            "of those; null empties one), as this person. Phone and email can't be changed "
+            "here. The history shows which app changed it, and undo_change puts back what was "
+            "there for 7 days."
         ),
         "inputSchema": {
             "type": "object",
@@ -499,19 +542,22 @@ TOOLS: tuple[dict[str, Any], ...] = (
             },
             "required": ["lead_id", "fields", "request_id"],
         },
-        "annotations": _WRITES,
+        "annotations": _CHANGES,
         "scope": "leads:update",
     },
     {
         "name": "move_stage",
         "title": "Move a lead to another stage",
         "description": (
-            "Moves one lead to another stage of its pipeline, with the reason, as this "
-            "person. `step` is a stage key from list_leads' `stages`. Won, Lost and Junk "
-            "need an app its owner or admin let change any lead; amount is a Won deal's size in "
-            "whole rupees, never a payment received. Some stages also ask for a reason_code or a "
-            "next_action_at; the refusal says which. The history shows which app moved it, "
-            "and it can be undone for 7 days unless the lead moved again."
+            "Moves one lead to another stage of its pipeline, with the reason, as this person. "
+            "`step` is a stage key from list_leads' `stages`. Won, Lost and Junk need an app "
+            "that an owner or admin let change any lead, and a salesperson's app may move leads "
+            "only where their organisation allows it; amount is a Won deal's size in whole "
+            "rupees, never a payment received. Some stages also ask for a reason_code or a "
+            "next_action_at; the refusal says which. An organisation that sends its lead stages "
+            "to its own ad account or partner app sends this move too. The history shows which "
+            "app moved it. It can be undone for 7 days, unless the lead moved again or such a "
+            "service was already told."
         ),
         "inputSchema": {
             "type": "object",
@@ -528,17 +574,18 @@ TOOLS: tuple[dict[str, Any], ...] = (
             },
             "required": ["lead_id", "step", "reason", "request_id"],
         },
-        "annotations": _WRITES,
+        "annotations": _CHANGES,
         "scope": "leads:stage",
     },
     {
         "name": "assign_lead",
         "title": "Give a lead to a teammate",
         "description": (
-            "Gives one lead to a teammate (person_id from the team), or with none to whom "
-            "the lead rules pick; its open tasks go with it. For an owner or admin: their "
-            "organisation's API key, or an app they let give leads out. Undone for 7 days "
-            "unless it moved again."
+            "Gives one lead to a teammate (person_id from list_team), or with none to whom the "
+            "lead rules pick. The lead and its open tasks leave the person who had it, and the "
+            "new salesperson is told in Sales XRay. For an owner or admin: their organisation's "
+            "API key, or an app they let give leads out. It can be undone for 7 days unless it "
+            "moved again."
         ),
         "inputSchema": {
             "type": "object",
@@ -551,18 +598,19 @@ TOOLS: tuple[dict[str, Any], ...] = (
             },
             "required": ["lead_id", "request_id"],
         },
-        "annotations": _WRITES,
+        "annotations": _CHANGES,
         "scope": "leads:assign",
     },
     {
         "name": "update_leads",
         "title": "Change many leads at once",
         "description": (
-            "One stage move (with the reason) or one assign for up to 1,000 leads: lead_ids, "
-            "or a filter by stage, source, side, tag, owner or unassigned. Above 5 leads, call "
-            "it with preview first and send back its preview_sha. Each lead is its own change, "
-            "undone for 7 days (one by one, or the whole request). For an owner or admin: their "
-            "organisation's API key, or an app they let do it."
+            "One stage move (with the reason) or one change of salesperson for up to 1,000 "
+            "leads: lead_ids, or a filter by stage, source, side, tag, owner, import or "
+            "unassigned. preview true answers what would change and a preview_sha; above 5 "
+            "leads the change needs that preview_sha. Each lead changes as in move_stage or "
+            "assign_lead, and can be undone for 7 days (one by one, or the whole request). For "
+            "an owner or admin: their organisation's API key, or an app they let do it."
         ),
         "inputSchema": {
             "type": "object",
@@ -571,6 +619,7 @@ TOOLS: tuple[dict[str, Any], ...] = (
                 "filter": {
                     "type": "object",
                     "properties": {
+                        "pipeline": _LIST,
                         "stage": {"type": "string"},
                         "search": {"type": "string"},
                         "unassigned": {"type": "boolean"},
@@ -607,7 +656,7 @@ TOOLS: tuple[dict[str, Any], ...] = (
             },
             "required": ["change", "request_id"],
         },
-        "annotations": _WRITES,
+        "annotations": _CHANGES,
         "scope": ("leads:stage", "leads:assign"),
     },
     {
@@ -632,9 +681,9 @@ TOOLS: tuple[dict[str, Any], ...] = (
         "name": "complete_task",
         "title": "Mark a task done",
         "description": (
-            "Marks one open task on a lead done, as this person. The lead's history shows "
-            "which app did it, and it can be undone for 7 days (the task reopens) unless "
-            "someone changed it since."
+            "Marks one open task on a lead done, as this person, so it leaves the open list. "
+            "The lead's history shows which app did it, and it can be undone for 7 days (the "
+            "task reopens) unless someone changed it since."
         ),
         "inputSchema": {
             "type": "object",
@@ -646,16 +695,16 @@ TOOLS: tuple[dict[str, Any], ...] = (
             },
             "required": ["task_id", "request_id"],
         },
-        "annotations": _WRITES,
+        "annotations": _CHANGES,
         "scope": "leads:tasks",
     },
     {
         "name": "snooze_task",
         "title": "Snooze a task",
         "description": (
-            "Moves one open task on a lead later: 15m, 1h, evening, tomorrow or week, as "
-            "the app's own snooze does. It can be undone for 7 days (the due comes back) "
-            "unless someone changed it since."
+            "Replaces the due time of one open task on a lead with a later one: 15m, 1h, "
+            "evening, tomorrow or week, as the app's own snooze does. It can be undone for 7 "
+            "days (the due time comes back) unless someone changed it since."
         ),
         "inputSchema": {
             "type": "object",
@@ -671,15 +720,16 @@ TOOLS: tuple[dict[str, Any], ...] = (
             },
             "required": ["task_id", "choice", "request_id"],
         },
-        "annotations": _WRITES,
+        "annotations": _CHANGES,
         "scope": "leads:tasks",
     },
     {
         "name": "list_my_changes",
         "title": "Changes this app made",
         "description": (
-            "The notes, tasks and stage moves this connection made in the last 30 days, "
-            "newest first, and whether each can still be undone."
+            "The changes this connection made to leads and tasks in the last 30 days (notes, "
+            "tasks, details, stage moves and leads given), newest first, and whether each can "
+            "still be undone."
         ),
         "inputSchema": {"type": "object", "properties": {"lead_id": _ID}},
         "annotations": _READS,
@@ -689,23 +739,26 @@ TOOLS: tuple[dict[str, Any], ...] = (
         "name": "undo_change",
         "title": "Undo a change this app made",
         "description": (
-            "Undoes one change this connection made, within 7 days: a note stops showing, "
-            "an open task is cancelled, a moved lead goes back. All stay in the lead's "
-            "history. A task someone has changed since, or a lead moved again, is not "
-            "undone."
+            "Undoes one change this connection made, within 7 days (change_id from the change's "
+            "own answer or list_my_changes): a note stops showing, a new task is cancelled, a "
+            "done or snoozed task and changed details go back, a moved or given lead goes back. "
+            "All stay in the lead's history. What someone changed since is not undone. A move "
+            "between lists (move_to_list) can be undone for 48 hours."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {"change_id": _ID, "request_id": _REQUEST},
             "required": ["change_id"],
         },
-        "annotations": {**_WRITES, "destructiveHint": True},
+        "annotations": _CHANGES,
         "scope": ("leads:notes", "leads:tasks", "leads:stage", "leads:assign"),
     },
     # Ask Dipak's lessons and coaching loop (ask_dipak/integration.py).
     *ask_dipak.TOOLS,
     # A seller's call uploaded by an organisation's key (integrations/recordings_api.py).
     *recordings_api.TOOLS,
+    # The company's lists, and moving people between them (integrations/lists_api.py).
+    *lists_api.TOOLS,
     # The admin primitives: the workspace, invites and roles, Archive, Bin and reassign
     # (integrations/admin_api.py; owner, 17 Nov 2026).
     *admin_api.TOOLS,
@@ -718,7 +771,35 @@ TOOLS: tuple[dict[str, Any], ...] = (
 )
 # Tools that answer only an organisation's own API key: a connected app is never shown them,
 # so it doesn't try one that would always be refused.
-_KEY_ONLY = frozenset({"reassign_leads", *(tool["name"] for tool in admin_actions_mcp.TOOLS)})
+_KEY_ONLY = frozenset(
+    {
+        "invite_member",
+        "resend_invite",
+        "revoke_invite",
+        "set_member_role",
+        "remove_member",
+        "shelve_leads",
+        "reassign_leads",
+        *recordings_api.NAMES,
+        *(tool["name"] for tool in admin_actions_mcp.TOOLS),
+    }
+)
+# Shown to a connected app only once an owner or admin let it (scopes.MANAGER_SCOPES): asking
+# to connect again for these scopes alone would not give them.
+_ONCE_ALLOWED = frozenset({"update_lead", "assign_lead", "update_leads", "move_to_list"})
+# These refuse anyone else's app, whatever its scopes.
+_OWNERS_ONLY = frozenset({"assign_lead", "update_leads", "move_to_list"})
+# Reads of the whole team, each with the right its own check asks for: a salesperson's app is
+# not shown what would always refuse it.
+_TEAM_READS: dict[str, Capability] = {
+    "list_team": "team.view",
+    "get_workspace": "team.view",
+    "list_invites": "team.view",
+    "ask_dipak_team_missions": "team.view",
+    "list_duplicates": "leads.manage",
+    "get_duplicate": "leads.manage",
+    "team_coaching": "org.manage",
+}
 _BY_NAME = {tool["name"]: tool for tool in TOOLS}
 
 
@@ -752,6 +833,11 @@ def _connection(reader: Reader) -> bool:
     return reader.key.prefix.startswith("app ")
 
 
+def _past_role(reader: Reader, name: str) -> bool:
+    right = _TEAM_READS.get(name)
+    return right is not None and not can(reader.caller.role, right)
+
+
 def _advertised(reader: Reader) -> bool:
     return reader.platform.advertise_writes and _connection(reader)
 
@@ -771,15 +857,22 @@ def tools_for(reader: Reader) -> list[dict[str, Any]]:
         found = listed(scopes if setup_visible else scopes - {WORKSPACE_SETUP})
         if not _connection(reader):
             return found
-        return [tool for tool in found if tool["name"] not in _KEY_ONLY]
+        never = _KEY_ONLY if reader.consented() else _KEY_ONLY | _OWNERS_ONLY
+        return [
+            tool
+            for tool in found
+            if tool["name"] not in never and not _past_role(reader, tool["name"])
+        ]
     shown = []
     for tool in TOOLS:
-        if tool["name"] in _KEY_ONLY:
+        if tool["name"] in _KEY_ONLY or _past_role(reader, tool["name"]):
             continue
         if tool["name"] in workspace_setup.NAMES and not setup_visible:
             continue
         # Only what its owner or admin allowed, while they are one.
-        if tool["name"] in manager_tools.NAMES and not _allowed(tool, scopes):
+        if tool["name"] in manager_tools.NAMES | _ONCE_ALLOWED and not _allowed(tool, scopes):
+            continue
+        if tool["name"] in _OWNERS_ONLY and not reader.consented():
             continue
         needs = _needs(tool)
         if not (_allowed(tool, scopes) or all(reader.tier.allows(s) for s in needs)):
@@ -798,6 +891,8 @@ def _challenge(reader: Reader, tool: dict[str, Any]) -> dict[str, Any] | None:
     """A tool whose scope this connection lacks: the MCP answer that asks the app to
     connect again for exactly that scope (or, past the plan, the plain refusal)."""
     if not _advertised(reader) or _allowed(tool, reader.effective_scopes()):
+        return None
+    if tool["name"] in _KEY_ONLY:  # connecting again would not give it: its own refusal says so
         return None
     needs = _needs(tool)
     missing = [scope for scope in needs if scope not in reader.key.scopes]
@@ -876,7 +971,13 @@ async def search(reader: Reader, args: dict[str, Any]) -> dict[str, Any]:
                 )
     if "leads:read" in reader.key.scopes:
         for lead in await _search_leads(reader, query):
-            parts = (lead.get("name"), lead.get("company"), lead.get("stage_label"))
+            parts = (
+                lead.get("name"),
+                lead.get("company"),
+                # Somebody who isn't a sales lead: the list they are in.
+                (lead.get("list") or {}).get("name"),
+                lead.get("stage_label"),
+            )
             lead_id = str(lead["lead_id"])
             results.append(
                 {
@@ -897,6 +998,8 @@ async def fetch(reader: Reader, args: dict[str, Any]) -> dict[str, Any]:
         raise ApiError(422, "argument", "id must be one from search.") from None
     if kind == "call":
         call = await reader.call(key)
+        if _connection(reader):
+            call = mcp_shape.for_app("get_call", call, frozenset())
         body = {
             "date": call["created_at"],
             "length_seconds": call["duration_seconds"],
@@ -912,6 +1015,8 @@ async def fetch(reader: Reader, args: dict[str, Any]) -> dict[str, Any]:
         }
     if kind == "lead":
         detail = await reader.lead(key)
+        if _connection(reader):
+            detail = mcp_shape.for_app("get_lead", detail, frozenset())
         lead = detail["lead"]
         body = {
             "lead": lead,
@@ -952,8 +1057,12 @@ async def run_tool(reader: Reader, name: str, args: dict[str, Any]) -> Any:
         offset = args.get("offset", 0)
         if not isinstance(offset, int) or isinstance(offset, bool):
             raise ApiError(422, "argument", "offset must be a whole number.")
-        stage = args.get("stage")
-        return await reader.leads(stage if isinstance(stage, str) else None, offset)
+        stage, pipeline = args.get("stage"), args.get("pipeline")
+        return await reader.leads(
+            stage if isinstance(stage, str) else None,
+            min(offset, MAX_OFFSET),
+            pipeline=pipeline if isinstance(pipeline, str) and pipeline else None,
+        )
     if name == "get_lead":
         return await reader.lead(_uuid(args, "lead_id"))
     if name == "list_duplicates":
@@ -969,7 +1078,7 @@ async def run_tool(reader: Reader, name: str, args: dict[str, Any]) -> Any:
         answer, _ = await reader.add_lead(body)
         return answer
     if name == "import_leads":
-        import_fields = ("leads", "name", "side", "assign", "duplicates")
+        import_fields = ("leads", "name", "side", "assign", "duplicates", "pipeline")
         request_id = args.get("request_id")
         body = _body(
             lead_imports.ImportBody,
@@ -1092,6 +1201,8 @@ async def run_tool(reader: Reader, name: str, args: dict[str, Any]) -> Any:
         return await ask_dipak.run_tool(reader, name, args)
     if name in recordings_api.NAMES:
         return await recordings_api.run_tool(reader, name, args)
+    if name in lists_api.NAMES:
+        return await lists_api.run_tool(reader, name, args)
     if name in admin_api.NAMES:
         return await admin_api.run_tool(reader, name, args)
     if name in admin_actions_mcp.NAMES:
@@ -1118,6 +1229,21 @@ def _body(model: Any, args: dict[str, Any], fields: tuple[str, ...]) -> Any:
         raise ApiError(422, "argument", f"{where}: {first.get('msg', 'not valid')}") from None
 
 
+def _no_constant(name: str) -> None:
+    """NaN and Infinity are not JSON, and could not be sent back."""
+    raise ValueError(name)
+
+
+def _storable(value: Any) -> bool:
+    """No NUL in any text: the database can't keep it (http/whole_text.py takes out the
+    other thing it can't keep, half an emoji)."""
+    if isinstance(value, str):
+        return "\x00" not in value
+    if isinstance(value, dict):
+        return all(_storable(key) and _storable(item) for key, item in value.items())
+    return all(_storable(item) for item in value) if isinstance(value, list) else True
+
+
 def _reply(ident: Any, result: Any) -> dict[str, Any]:
     return {"jsonrpc": "2.0", "id": ident, "result": result}
 
@@ -1127,9 +1253,9 @@ def _fail(ident: Any, code: int, message: str) -> dict[str, Any]:
 
 
 def _to_many(message: Any) -> bool:
-    """Whether this call changes many leads at once (update_leads)."""
+    """Whether this call changes many leads at once."""
     params = message.get("params") if isinstance(message, dict) else None
-    return isinstance(params, dict) and params.get("name") == "update_leads"
+    return isinstance(params, dict) and params.get("name") in ("update_leads", "move_to_list")
 
 
 async def handle(reader: Reader, message: dict[str, Any]) -> dict[str, Any] | None:
@@ -1148,7 +1274,13 @@ async def handle(reader: Reader, message: dict[str, Any]) -> dict[str, Any] | No
             {
                 "protocolVersion": asked if asked in PROTOCOLS else PROTOCOLS[0],
                 "capabilities": {"tools": {"listChanged": False}},
-                "serverInfo": {"name": "sales-xray", "title": "Sales XRay", "version": VERSION},
+                "serverInfo": {
+                    "name": "sales-xray",
+                    "title": "Sales XRay",
+                    "version": VERSION,
+                    "websiteUrl": WEBSITE,
+                    "icons": mcp_icon.icons(reader.resource),
+                },
                 "instructions": INSTRUCTIONS,
             },
         )
@@ -1177,6 +1309,8 @@ async def handle(reader: Reader, message: dict[str, Any]) -> dict[str, Any] | No
         except ApiError as error:
             text = f"Sales XRay refused ({error.status} {error.code}): {error.message}"
             return _reply(ident, {"content": [{"type": "text", "text": text}], "isError": True})
+        if _connection(reader):
+            data = mcp_shape.for_app(name, data, reader.effective_scopes())
         text = json.dumps(data, ensure_ascii=False, default=str)
         result: dict[str, Any] = {"content": [{"type": "text", "text": text}], "isError": False}
         if isinstance(data, dict):
@@ -1223,14 +1357,20 @@ def install_mcp_http(application: FastAPI, ctx: RouteContext) -> None:
         # Any Origin: bearer tokens only, never cookies (see the module docstring).
         raw = await request.body()
         try:
-            message = json.loads(raw) if 0 < len(raw) <= MAX_BODY else None
-        except ValueError:
-            message = None
+            message = (
+                json.loads(raw, parse_constant=_no_constant) if 0 < len(raw) <= MAX_BODY else None
+            )
+            clean = _storable(message)
+        except (ValueError, RecursionError):
+            message, clean = None, True
 
         async def answered() -> dict[str, Any] | None:
             async with open_reader(request) as reader:
                 if not isinstance(message, dict):
                     return _fail(None, -32600, "Send one JSON-RPC message.")
+                if not clean:
+                    words = "Take out the characters that can't be saved."
+                    return _fail(message.get("id"), -32602, words)
                 return await handle(reader, message)
 
         try:

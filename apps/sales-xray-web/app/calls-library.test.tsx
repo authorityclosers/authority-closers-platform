@@ -1354,13 +1354,16 @@ it("finishes pagination before a queued saved-upload refresh resets the newest p
 
 it("polls only while visible rows are processing, then stops at a ready report", async () => {
   vi.useFakeTimers();
-  fetchMock
-    .mockResolvedValueOnce(
-      new Response(JSON.stringify(page([row(firstId)])), { status: 200 }),
-    )
-    .mockResolvedValueOnce(
-      new Response(JSON.stringify(page([row(firstId, true)])), { status: 200 }),
+  // The frame also asks once which companies are tests: not a read of the list.
+  const reads = () =>
+    fetchMock.mock.calls.filter(([url]) =>
+      String(url).includes("/submissions"),
     );
+  fetchMock.mockImplementation(async (url) =>
+    String(url).includes("/submissions")
+      ? Response.json(page([row(firstId, reads().length > 1)]))
+      : Response.json({ companies: [], closed: [] }),
+  );
   await act(async () => renderLibrary());
   await flush();
 
@@ -1368,14 +1371,14 @@ it("polls only while visible rows are processing, then stops at a ready report",
     await vi.advanceTimersByTimeAsync(15_000);
     await Promise.resolve();
   });
-  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(reads()).toHaveLength(2);
   expect(host.textContent).toContain("Report ready");
 
   await act(async () => {
     await vi.advanceTimersByTimeAsync(30_000);
     await Promise.resolve();
   });
-  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(reads()).toHaveLength(2);
 });
 
 it("settles a timed-out first-page read and lets the user retry", async () => {

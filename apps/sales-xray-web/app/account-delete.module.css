@@ -120,6 +120,27 @@
   box-shadow: var(--lx-ring-focus);
 }
 
+/* Inside a row of Settings the row is the box: no second one, no dots. */
+.inRow .list {
+  padding-left: 0;
+  list-style: none;
+}
+.inRow .step {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.inRow .confirm {
+  max-width: none;
+  background: var(--lx-sunken);
+}
+.inRow :is(button, .step a) {
+  min-height: 44px;
+}
+.inRow .summary a {
+  padding-block: 12px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .destroy {
     transition: none;

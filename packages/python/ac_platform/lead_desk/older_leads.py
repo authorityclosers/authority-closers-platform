@@ -127,7 +127,7 @@ async def preview(desk: LeadDesk) -> Preview:
     _, config = await desk.settings()
     activity = (
         select(last_touched().label("at"), no_follow_up(desk.now).label("unscheduled"))
-        .where(Lead.tenant_id == desk.tenant_id, open_lead())
+        .where(Lead.tenant_id == desk.tenant_id, open_lead(), *await desk._counted_leads())
         .subquery()
     )
     counts = (

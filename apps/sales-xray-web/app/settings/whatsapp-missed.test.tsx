@@ -11,6 +11,9 @@ vi.mock("next/link", () => ({
     <a {...props} href={href} />
   ),
 }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: () => undefined }),
+}));
 vi.mock("../notice-center", () => ({ notify: () => undefined }));
 vi.mock("../ui/desk", () => ({ useDesk: () => false }));
 vi.mock("../ui/brand-tile", () => ({ BrandTile: () => null }));

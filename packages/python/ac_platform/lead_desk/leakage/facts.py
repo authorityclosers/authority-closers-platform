@@ -133,6 +133,9 @@ class LeadPath:
     result_at: datetime | None = None
     lost_reason: str | None = None
     amount: int | None = None
+    # What it would bring, where that is known of this very lead (``worth``). None: as the
+    # company's others.
+    worth: int | None = None
     # The results before this one, in order.
     ended: tuple[Ended, ...] = ()
     # Who had the lead from when; None: nobody.

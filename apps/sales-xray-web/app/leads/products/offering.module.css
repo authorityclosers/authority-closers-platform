@@ -1,0 +1,882 @@
+/* A name on the product's picture, its setup, the calculator's lines, offers. */
+.view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+}
+
+.back,
+.disc {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--sx-ink);
+  cursor: pointer;
+}
+
+.back {
+  margin-inline: -12px -4px;
+}
+
+.disc {
+  width: 60px;
+  height: 60px;
+  background: color-mix(in oklab, var(--sx-ink) 7%, transparent);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklab, var(--sx-ink) 16%, transparent);
+}
+
+:is(.disc, .wide, .quiet):disabled {
+  opacity: 0.45;
+}
+
+/* The picture's room is there before the picture. */
+.stage {
+  display: grid;
+  place-items: center;
+  height: min(38dvh, 400px);
+  min-width: 0;
+}
+
+.stage[data-small] {
+  height: 208px;
+}
+
+.sheet {
+  position: relative;
+  display: grid;
+  max-width: 100%;
+  min-width: 0;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 180ms ease-out;
+}
+
+.sheet[data-here] {
+  opacity: 1;
+}
+
+.sheet canvas,
+.stage img {
+  display: block;
+  align-self: center;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  min-height: 0;
+  max-height: min(38dvh, 400px);
+  border-radius: 10px;
+  box-shadow: 0 10px 30px color-mix(in oklab, black 22%, transparent);
+}
+
+.stage[data-small] :is(canvas, img) {
+  max-height: 208px;
+}
+
+/* Over the canvas itself, whatever its shape. */
+.sheet:has(.marker) {
+  align-self: center;
+  height: auto;
+}
+
+.marker {
+  position: absolute;
+  inset: 0;
+  border-radius: 10px;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+
+.place {
+  position: absolute;
+  box-sizing: border-box;
+  border-radius: 4px;
+  outline: 2px solid white;
+  box-shadow: 0 0 0 3px color-mix(in oklab, black 55%, transparent);
+  cursor: move;
+}
+
+.place:focus-visible {
+  outline: 4px solid white;
+}
+
+.place i {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+}
+
+.place i::before {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 0 0 2px color-mix(in oklab, black 60%, transparent);
+  content: "";
+}
+
+.place i[data-corner="nw"] {
+  top: -30px;
+  left: -30px;
+  cursor: nwse-resize;
+}
+
+.place i[data-corner="ne"] {
+  top: -30px;
+  right: -30px;
+  cursor: nesw-resize;
+}
+
+.place i[data-corner="sw"] {
+  bottom: -30px;
+  left: -30px;
+  cursor: nesw-resize;
+}
+
+.place i[data-corner="se"] {
+  right: -30px;
+  bottom: -30px;
+  cursor: nwse-resize;
+}
+
+.hint,
+.problem {
+  margin: 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+}
+
+.hint[data-center] {
+  text-align: center;
+}
+
+.problem {
+  color: var(--lx-home-orange);
+}
+
+.chips,
+.adds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.chips button,
+.quiet {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 6px 16px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--sx-fill);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.quiet svg {
+  flex: none;
+}
+
+.chips button[aria-pressed="true"] {
+  background: var(--sx-ink);
+  color: var(--sx-surface);
+}
+
+/* One of a few, side by side. */
+.switch {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 26px;
+  background: var(--sx-fill);
+}
+
+.switch button {
+  min-height: 44px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 22px;
+  background: none;
+  color: var(--sx-ink-2);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.switch button[aria-pressed="true"] {
+  background: var(--sx-ink);
+  color: var(--sx-surface);
+}
+
+.field,
+.group {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+}
+
+:is(.field, .group) > span,
+.slide > span {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+}
+
+.field input {
+  width: 100%;
+  min-width: 0;
+  min-height: 52px;
+  box-sizing: border-box;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--sx-fill);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklab, var(--sx-ink) 10%, transparent);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+  appearance: none;
+}
+
+.field input::placeholder {
+  color: var(--sx-ink-3);
+  opacity: 0.75;
+}
+
+.two {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 12px;
+}
+
+.long {
+  display: grid;
+  gap: 10px;
+}
+
+.long p {
+  margin: 0;
+  color: var(--lx-home-orange);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+.ask {
+  display: grid;
+  gap: 12px;
+}
+
+.ask p {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+}
+
+.ask strong {
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-24);
+}
+
+/* What it is for stays in reach under a long page. */
+.act {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: grid;
+  gap: 8px;
+}
+
+/* The room of two buttons, whatever stands there. */
+.act[data-two] {
+  align-content: start;
+  min-height: 116px;
+}
+
+/* As high as those two buttons. */
+.act .long,
+.act .chips {
+  gap: 4px;
+}
+
+.act::before {
+  position: absolute;
+  inset: -18px -16px -16px;
+  z-index: -1;
+  border-radius: 0 0 var(--sx-radius-xl) var(--sx-radius-xl);
+  background: var(--sx-glass-thick);
+  backdrop-filter: blur(16px);
+  content: "";
+  mask-image: linear-gradient(transparent, black 34%);
+  pointer-events: none;
+}
+
+/* The sheet's own edges on a computer. */
+@media (min-width: 900px) {
+  .act::before {
+    inset: -18px -24px -24px;
+    border-radius: 0 0 var(--sx-radius-lg) var(--sx-radius-lg);
+  }
+}
+
+.wide {
+  min-height: 48px;
+  padding: 6px 16px;
+  border: 0;
+  border-radius: 24px;
+  background: var(--sx-fill);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.saved {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 16px 0 0;
+  border-top: 1px solid var(--sx-hairline);
+  list-style: none;
+}
+
+.saved li {
+  position: relative;
+  min-width: 0;
+}
+
+.saved img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 0.72;
+  border-radius: 8px;
+  object-fit: contain;
+}
+
+.saved button {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: white;
+  cursor: pointer;
+}
+
+.saved button svg {
+  box-sizing: content-box;
+  padding: 5px;
+  border-radius: 50%;
+  background: color-mix(in oklab, black 62%, transparent);
+}
+
+.none {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  padding: 32px 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+  text-align: center;
+}
+
+.none p {
+  margin: 0;
+}
+
+/* The setup's look: three fonts, a few colours, a side. */
+.fonts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.fonts button {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-height: 72px;
+  padding: 8px 4px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--sx-fill);
+  color: var(--sx-ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.fonts b {
+  line-height: var(--sx-leading-36);
+}
+
+.fonts span {
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+}
+
+.fonts button[aria-pressed="true"] {
+  background: var(--sx-ink);
+  color: var(--sx-surface);
+}
+
+.colours {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.switch svg {
+  display: block;
+  margin: 0 auto;
+}
+
+.colours > * {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  margin: 6px;
+  padding: 0;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklab, var(--sx-ink) 28%, transparent);
+  cursor: pointer;
+}
+
+/* The finger's room is wider than the colour. */
+.colours > *::after {
+  position: absolute;
+  inset: -6px;
+  content: "";
+}
+
+.colours > :is([aria-pressed="true"], [data-on]) {
+  outline: 2px solid var(--sx-ink);
+  outline-offset: 2px;
+}
+
+.colours label:not([data-on]) {
+  background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red);
+}
+
+.colours input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.fold {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.fold svg {
+  transition: transform 180ms ease-out;
+}
+
+.fold[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 48px;
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-24);
+  cursor: pointer;
+}
+
+.toggle input {
+  position: relative;
+  flex: none;
+  width: 52px;
+  height: 32px;
+  margin: 0;
+  border-radius: 16px;
+  background: color-mix(in oklab, var(--sx-ink) 22%, transparent);
+  appearance: none;
+  cursor: pointer;
+  transition: background 160ms ease-out;
+}
+
+.toggle input::before {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: white;
+  content: "";
+  transition: transform 160ms ease-out;
+}
+
+.toggle input:checked {
+  background: var(--lx-home-emerald);
+}
+
+.toggle input:checked::before {
+  transform: translateX(20px);
+}
+
+.slide {
+  display: grid;
+  gap: 2px;
+}
+
+.slide input {
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  accent-color: var(--sx-ink);
+}
+
+.covers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 16px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.covers button {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--sx-ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.covers img {
+  width: 100%;
+  aspect-ratio: 0.8;
+  border-radius: 10px;
+  background: var(--sx-fill);
+  object-fit: contain;
+}
+
+.covers strong {
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.covers small {
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+}
+
+.covers [data-off] img {
+  opacity: 0.45;
+}
+
+/* The calculator's lines under a total. */
+.sum {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sum dl {
+  display: grid;
+  margin: 0;
+}
+
+.sum dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 7px 0;
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+  line-height: var(--sx-leading-24);
+}
+
+.sum dl > div + div {
+  border-top: 1px solid var(--sx-hairline);
+  color: var(--sx-ink-3);
+}
+
+.sum dd {
+  margin: 0;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.sum p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  margin: 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+}
+
+.sum [data-wrong] {
+  color: var(--lx-home-orange);
+}
+
+/* An offer being made. */
+.product {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 60px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  line-height: var(--sx-leading-24);
+  text-align: start;
+}
+
+.product:not(:disabled) {
+  cursor: pointer;
+}
+
+.product > :first-child {
+  flex: none;
+  width: 48px;
+}
+
+.product strong {
+  min-width: 0;
+  font-weight: 750;
+  overflow-wrap: anywhere;
+}
+
+.total {
+  display: grid;
+  gap: 8px;
+}
+
+.total > p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  margin: 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.total b {
+  color: var(--sx-ink);
+  font-size: var(--sx-text-3xl);
+  font-weight: 850;
+  letter-spacing: -0.03em;
+  line-height: var(--sx-leading-36);
+}
+
+.named {
+  display: grid;
+  gap: 12px;
+}
+
+/* An offer made: the page as it goes out. */
+.page {
+  position: relative;
+  justify-self: center;
+  height: min(52dvh, 480px);
+  max-width: 100%;
+  aspect-ratio: 1654 / 2339;
+}
+
+.page canvas {
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+  background: white;
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--sx-ink) 12%, transparent),
+    0 12px 32px color-mix(in oklab, black 18%, transparent);
+}
+
+.page canvas[data-ended] {
+  opacity: 0.45;
+}
+
+.page > :not(canvas) {
+  position: absolute;
+  inset: 0;
+  max-height: 100%;
+}
+
+.ended {
+  margin: 0;
+  color: var(--lx-home-orange);
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-24);
+  text-align: center;
+}
+
+.acts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px;
+}
+
+.others {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.others li {
+  border-top: 1px solid var(--sx-hairline);
+}
+
+.others button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 0;
+  border: 0;
+  background: none;
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  line-height: var(--sx-leading-24);
+  text-align: start;
+  cursor: pointer;
+}
+
+.others span {
+  display: grid;
+  min-width: 0;
+}
+
+.others strong {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.others small {
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+}
+
+.others b {
+  flex: none;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+:is(
+  .back,
+  .disc,
+  .chips button,
+  .quiet,
+  .wide,
+  .switch button,
+  .field input,
+  .toggle input,
+  .fonts button,
+  .fold,
+  .covers button,
+  .saved button,
+  .product,
+  .others button
+):focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet,
+  .fold svg,
+  .toggle input,
+  .toggle input::before {
+    transition: none;
+  }
+}

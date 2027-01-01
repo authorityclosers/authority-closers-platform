@@ -75,12 +75,6 @@
   font-weight: var(--ds-weight-medium);
 }
 
-.toggle input {
-  width: 18px;
-  height: 18px;
-  accent-color: var(--theme-action);
-}
-
 .quiet,
 .more {
   margin: 0;

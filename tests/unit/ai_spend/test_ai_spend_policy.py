@@ -9,6 +9,7 @@ import pytest
 
 from ac_platform.ai_spend import ledger, policy
 from ac_platform.ai_spend.admin_http import summary
+from tests.unit.conversation_intelligence.pricing_clock import LAST_SECOND, NEW_YEAR, price_at
 
 
 def test_defaults_add_up_to_the_owners_monthly_ceiling() -> None:
@@ -32,6 +33,7 @@ def test_validate_fills_defaults_and_refuses_unknown_or_out_of_range() -> None:
         "partner_quote_facts": 20,
         "one_pass": 0,
         "brain4_shadow": 0,
+        "market_watch": 0,
     }
     for bad in (
         {"surprise": 1},
@@ -107,13 +109,24 @@ def test_prices_come_from_the_admin_price_sheet() -> None:
     assert ledger.price_inr("nobody", "x", 5, 5, 0) == (Decimal(0), False)
 
 
-def test_stored_cost_and_legacy_token_cost_are_each_counted_once() -> None:
+@pytest.mark.parametrize(
+    ("now", "day", "total"),
+    [
+        (LAST_SECOND, None, "2.45"),
+        (NEW_YEAR, None, "2.90"),
+        (NEW_YEAR, date(2026, 12, 31), "2.45"),
+    ],
+)
+def test_stored_cost_and_legacy_token_cost_are_each_counted_once(
+    monkeypatch: pytest.MonkeyPatch, now: datetime, day: date | None, total: str
+) -> None:
+    price_at(monkeypatch, now)
     row = ledger.rows_from(
         [
             {
                 "feature": "brain4_shadow",
                 "trigger": "auto",
-                "day": None,
+                "day": day,
                 "model": "gemini-3.8-flash",
                 "provider": "gemini",
                 "requests": 2,
@@ -128,7 +141,7 @@ def test_stored_cost_and_legacy_token_cost_are_each_counted_once() -> None:
             }
         ]
     )[0]
-    assert row.inr == Decimal("2.45")
+    assert row.inr == Decimal(total)
     assert row.input_tokens == 2000 and row.output_tokens == 3000
 
 

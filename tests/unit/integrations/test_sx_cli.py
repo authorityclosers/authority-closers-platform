@@ -327,6 +327,37 @@ def test_bulk_previews_first_and_applies_only_with_yes() -> None:
     }
 
 
+def test_people_move_to_another_list_after_the_preview(
+    capsys: pytest.CaptureFixture, tmp_path: Path
+) -> None:
+    env = {"SX_API_KEY": KEY, "SX_API_BASE": "https://salesxray.example.test/v1/api"}
+    fake = Fake(
+        {
+            ("GET", "/lists"): (200, {"lists": [{"key": "main"}, {"key": "printers"}]}),
+            ("GET", "/leads"): (200, {"leads": []}),
+            ("POST", "/lists/move"): (200, {"move": 7, "preview_sha": "b" * 64}),
+        }
+    )
+    assert sx.main(["lists"], env, fake) == 0
+    assert sx.main(["leads", "--list", "printers"], env, fake) == 0
+    assert "pipeline=printers" in fake.seen[1][1]
+    move = ["move-to-list", "printers", "--where-stage", "open", "--from", "main"]
+    move += ["--request-id", "req-cli-0020"]
+    assert sx.main(move, env, fake) == 0
+    assert len(fake.seen) == 3  # seven people: the preview only, without --yes
+    shown = json.loads(fake.seen[2][3])
+    assert shown["preview"] is True and shown["to"] == "printers"
+    assert shown["filter"] == {"stage": "open", "pipeline": "main"}
+    ids = tmp_path / "ids.txt"
+    ids.write_text("l1\nl2\n", encoding="utf-8")
+    ways = ["move-to-list", "printers", "--ids", str(ids), "--confirm-amount", "4200", "--yes"]
+    assert sx.main(ways, env, fake) == 0
+    made = json.loads(fake.seen[4][3])
+    assert made["preview_sha"] == "b" * 64 and "preview" not in made
+    assert made["lead_ids"] == ["l1", "l2"] and made["confirm_amount"] == 4200
+    capsys.readouterr()
+
+
 def test_sx_list_leads_takes_the_organisations_own_stage_keys() -> None:
     (tool,) = [t for t in sx.TOOLS if t["name"] == "list_leads"]
     stage = tool["inputSchema"]["properties"]["stage"]

@@ -33,6 +33,7 @@ import strip from "./founders-brain-link.module.css";
 import { useStarted } from "./home-first";
 import { ASKS_KEY as KEY } from "./home-shape";
 import glass from "./needs-now.module.css";
+import { SellPicture, SetupStep } from "./setup-step";
 import { TeachAi, useKeptTeach } from "./teach-ai";
 import styles from "./what-you-sell.module.css";
 
@@ -123,11 +124,13 @@ function ForOwner({
   who,
   sender,
   drawn,
+  one,
   children,
 }: {
   who: string;
   sender: Sender | undefined;
   drawn: boolean;
+  one: boolean;
   children: ReactNode;
 }) {
   const kept = useKept();
@@ -167,9 +170,20 @@ function ForOwner({
   const ask = asked === undefined ? first : asked;
   if (!ask)
     return (
-      <TeachAi who={who} drawn={drawn} reads={clear}>
+      <TeachAi who={who} drawn={drawn} reads={clear} one={one}>
         {children}
       </TeachAi>
+    );
+  if (one)
+    return (
+      <SetupStep
+        sign={<SellPicture />}
+        title={ask}
+        go="Tell us"
+        href={SELL_PATH}
+        feature="home_what_you_sell"
+        later={later}
+      />
     );
   const card = (
     <div className={`${strip.frame} ${styles.frame}`}>
@@ -208,18 +222,27 @@ function ForOwner({
 /** The owner's question, or what else stands in its place. */
 export function WhatYouSell({
   drawn,
+  one = false,
   children = null,
 }: {
   /** Home's own content is on screen. */
   drawn: boolean;
+  /** One thing at a time on Home's plate: what stands under it waits. */
+  one?: boolean;
   children?: ReactNode;
 }) {
   const context = useWorkspaceAccess()?.context;
   const who = brainWho(context);
   const started = useStarted();
-  if (!started) return <NotStarted />;
+  if (!started) return one ? null : <NotStarted />;
   return who && !looksLikeApp(window.navigator.userAgent, window) ? (
-    <ForOwner key={who} who={who} sender={context ?? undefined} drawn={drawn}>
+    <ForOwner
+      key={who}
+      who={who}
+      sender={context ?? undefined}
+      drawn={drawn}
+      one={one}
+    >
       {children}
     </ForOwner>
   ) : (

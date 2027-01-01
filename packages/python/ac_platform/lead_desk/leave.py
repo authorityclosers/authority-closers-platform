@@ -137,6 +137,7 @@ async def read(desk: LeadDesk, person_id: UUID | None = None) -> AvailabilityLis
                     Lead.binned_at.is_(None),
                     Lead.archived_at.is_(None),
                     Lead.merged_into_id.is_(None),
+                    *await desk._counted_leads(),
                 )
                 .group_by(Lead.owner_person_id)
             )

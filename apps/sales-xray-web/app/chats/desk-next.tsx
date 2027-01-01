@@ -13,8 +13,8 @@ import { Avatar } from "../ui/kit";
 import { deskCard, DeskCard, forWhom } from "../ui/desk-card/desk-card";
 import {
   needsPerson,
-  previewLine,
   waitedFor,
+  waitingLine,
   type ChatThread,
 } from "./chats-client";
 import { ChannelMark } from "./channel-mark";
@@ -67,7 +67,7 @@ export function DeskNext({
             {next.place ?? null}
           </span>
         }
-        said={previewLine(next)}
+        said={waitingLine(next)}
         late={waited === "now" ? "Just wrote" : `Waits for ${waited}`}
         who={
           next.ownerName ? (

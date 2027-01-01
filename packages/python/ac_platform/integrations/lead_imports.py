@@ -33,7 +33,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Final, Literal
 from uuid import UUID, uuid4
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -44,6 +44,7 @@ from ac_platform.integrations.import_models import (
 from ac_platform.integrations.models import IntegrationApiKey, IntegrationOAuthGrant
 from ac_platform.integrations.write_policy import clean_text, import_fills_phone
 from ac_platform.lead_desk import capture
+from ac_platform.lead_desk.contracts import DEAL_AMOUNT_MAX, PIECES_MAX
 
 log = logging.getLogger(__name__)
 
@@ -145,7 +146,20 @@ class ImportLead(BaseModel):
     owner: str | None = Field(default=None, max_length=320)
     source: str | None = Field(default=None, max_length=120)
     external_id: str | None = Field(default=None, min_length=1, max_length=120)
+    # What the lead may bring, in whole rupees, and how many pieces it wants (worth.py).
+    may_bring: int | None = Field(default=None, ge=1, le=DEAL_AMOUNT_MAX)
+    pieces: int | None = Field(default=None, ge=1, le=PIECES_MAX)
     other: OtherColumns | None = None
+
+
+def with_list(value: Any) -> Any:
+    """``list``, the other name of ``pipeline``, read as it (never both)."""
+    if not isinstance(value, dict) or "list" not in value:
+        return value
+    if value.get("pipeline") is not None:
+        raise ValueError("Send list or pipeline, not both.")
+    rest = {key: item for key, item in value.items() if key != "list"}
+    return {**rest, "pipeline": value["list"]}
 
 
 class ImportBody(BaseModel):
@@ -161,10 +175,16 @@ class ImportBody(BaseModel):
     assign: Literal["rules", "none"] = "rules"
     # A lead already here: left as it is, its empty details filled, or its details replaced.
     duplicates: Literal["skip", "fill", "replace"] = "skip"
-    # A pipeline's key; none: the one that takes file imports.
+    # The list they go to, by its key or name (``list`` says the same); none: the one that
+    # takes file imports.
     pipeline: str | None = Field(default=None, max_length=40)
     # The stage new leads start in (a stage key); none: the first stage.
     stage: str | None = Field(default=None, max_length=40)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _list_names_it(cls, value: Any) -> Any:
+        return with_list(value)
 
 
 class ImportRefused(Exception):
@@ -189,22 +209,50 @@ def request_digest(body: ImportBody) -> str:
     """The rows and choices, canonically: the same import gives the same digest."""
     asked = body.model_dump(mode="json")
     for lead in asked["leads"]:
-        # An import without other columns digests as it did before they were kept.
-        if lead.get("other") is None:
-            lead.pop("other", None)
+        # An import without these digests as it did before they were kept.
+        for name in ("other", "may_bring", "pieces"):
+            if lead.get(name) is None:
+                lead.pop(name, None)
     canonical = json.dumps(asked, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def _row(lead: ImportLead) -> dict[str, Any]:
-    fields = lead.model_dump(exclude={"external_id", "other"})
+    fields = lead.model_dump(exclude={"external_id", "other", "may_bring", "pieces"})
+    worth = {"may_bring": lead.may_bring, "pieces": lead.pieces}
     return {
         "fields": {
             **other_fields(lead.other),
+            **{name: str(value) for name, value in worth.items() if value is not None},
             **{name: value.strip() for name, value in fields.items() if value and value.strip()},
         },
         "ref": lead.external_id,
     }
+
+
+async def _list(session: AsyncSession, door: Door, asked: str | None) -> str | None:
+    """The key of the list the import names, by key or name. One nobody knows stays as it was
+    sent: the rows say so when they are filed. A list this person may not open is refused in
+    the words of one that isn't there."""
+    from ac_platform.lead_desk import purposes_write
+    from ac_platform.lead_desk.store import LeadDesk, Viewer
+
+    if asked is None:
+        return None
+    viewer = Viewer(
+        person_id=door.acting_person_id,
+        tenant_id=door.tenant_id,
+        role=door.role,
+        name=door.label,
+    )
+    desk = LeadDesk(session, viewer)
+    lists = await desk._pipeline_list()
+    found = purposes_write.named(lists, asked)
+    if found is None:
+        return asked
+    if found not in await purposes_write.opened(desk, lists):
+        raise ImportRefused(422, "list_unknown", "That list isn't there any more.")
+    return found.key
 
 
 async def create(
@@ -261,6 +309,7 @@ async def create(
             "import_daily_limit",
             f"A workspace imports up to {DAY_ROWS:,} leads a day through the API.",
         )
+    goes = await _list(session, door, body.pipeline)
     rows = [_row(lead) for lead in body.leads]
     job = job_table(
         id=uuid4(),
@@ -273,7 +322,7 @@ async def create(
         name=body.name.strip()[:200] or "API import",
         idempotency_key=idempotency_key,
         request_sha256=digest,
-        options=body.model_dump(mode="json", exclude={"leads", "name"}),
+        options={**body.model_dump(mode="json", exclude={"leads", "name"}), "pipeline": goes},
         total=len(rows),
         chunks=(len(rows) + CHUNK_ROWS - 1) // CHUNK_ROWS,
         created_at=now,

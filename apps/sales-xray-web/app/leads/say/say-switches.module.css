@@ -1,0 +1,89 @@
+.part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.part h2 {
+  margin: 26px 0 4px;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 780;
+  letter-spacing: -0.01em;
+  line-height: var(--sx-leading-24);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  min-height: 64px;
+  padding: 10px 0;
+  box-sizing: border-box;
+}
+
+.row + .row {
+  border-top: 1px solid var(--sx-hairline);
+}
+
+.row > span {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.asked {
+  color: inherit;
+  text-decoration: none;
+}
+
+.asked svg {
+  flex: none;
+  color: var(--sx-ink-3);
+}
+
+.row strong {
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-24);
+}
+
+.row small,
+.wait > span {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 500;
+  line-height: var(--sx-leading-20);
+}
+
+.wait {
+  display: grid;
+  gap: 10px;
+  padding: 12px 0 4px;
+}
+
+.wait > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.wait button {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--sx-fill);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.wait button[aria-pressed="true"] {
+  background: var(--sx-ink);
+  color: var(--sx-surface);
+}

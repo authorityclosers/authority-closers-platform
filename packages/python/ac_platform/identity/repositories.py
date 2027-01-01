@@ -575,29 +575,38 @@ class AsyncSqlAlchemyIdentityRepository:
         )
         return None if row is None else _person_snapshot(row)
 
-    async def get_person_for_update(self, person_id: UUID) -> PersonSnapshot | None:
-        """Lock one canonical person for the caller-owned transaction."""
+    async def get_person_for_update(
+        self, person_id: UUID, *, reads_go_on: bool = False
+    ) -> PersonSnapshot | None:
+        """Lock one canonical person for the caller-owned transaction.
+
+        ``reads_go_on``: one change of this person at a time, and the reads they have
+        running go on beside it. Without it the lock also waits for those reads
+        (sign-out, deletion).
+        """
 
         row = cast(
             Person | None,
             await self._session.scalar(
                 select(Person)
                 .where(Person.id == person_id)
-                .with_for_update()
+                .with_for_update(key_share=reads_go_on)
                 .execution_options(populate_existing=True)
             ),
         )
         return None if row is None else _person_snapshot(row)
 
-    async def get_person_for_share(self, person_id: UUID) -> PersonSnapshot | None:
-        """Take the shared canonical-person fence for read-only auth."""
+    async def get_person_for_share(
+        self, person_id: UUID, *, allow_workspace_change: bool = False
+    ) -> PersonSnapshot | None:
+        """Use KEY SHARE only for reads that never upgrade their identity locks."""
 
         row = cast(
             Person | None,
             await self._session.scalar(
                 select(Person)
                 .where(Person.id == person_id)
-                .with_for_update(read=True)
+                .with_for_update(read=True, key_share=allow_workspace_change)
                 .execution_options(populate_existing=True)
             ),
         )
@@ -1038,21 +1047,28 @@ class AsyncSqlAlchemyIdentityRepository:
         )
         return None if row is None else _session_snapshot(row)
 
-    async def get_session_for_update(self, session_id: UUID) -> StoredSession | None:
-        """Lock one session so revocation and context selection serialize."""
+    async def get_session_for_update(
+        self, session_id: UUID, *, reads_go_on: bool = False
+    ) -> StoredSession | None:
+        """Lock one session so revocation and context selection serialize.
+
+        ``reads_go_on`` as in ``get_person_for_update``.
+        """
 
         row = cast(
             SessionRow | None,
             await self._session.scalar(
                 select(SessionRow)
                 .where(SessionRow.id == session_id)
-                .with_for_update()
+                .with_for_update(key_share=reads_go_on)
                 .execution_options(populate_existing=True)
             ),
         )
         return None if row is None else _session_snapshot(row)
 
-    async def get_session_for_share(self, session_id: UUID) -> StoredSession | None:
+    async def get_session_for_share(
+        self, session_id: UUID, *, allow_workspace_change: bool = False
+    ) -> StoredSession | None:
         """Take the shared session fence for read-only auth."""
 
         row = cast(
@@ -1060,7 +1076,7 @@ class AsyncSqlAlchemyIdentityRepository:
             await self._session.scalar(
                 select(SessionRow)
                 .where(SessionRow.id == session_id)
-                .with_for_update(read=True)
+                .with_for_update(read=True, key_share=allow_workspace_change)
                 .execution_options(populate_existing=True)
             ),
         )

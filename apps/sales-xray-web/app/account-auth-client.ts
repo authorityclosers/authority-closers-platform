@@ -543,7 +543,7 @@ const ID = "[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}";
 // What our alerts and links open on Leads and Chats: ids only, nothing typed.
 const PAGE_HASHES: Readonly<Record<string, RegExp>> = {
   "/leads": new RegExp(
-    `^#(?:add=lead|fix-recording|lead=${ID}(?:&call=1|&(?:report|after_call)=${ID}|&chat=(?:whatsapp|messenger|instagram))?)$`,
+    `^#(?:add=lead|fix-recording|lead=${ID}(?:(?:&paid=1)?&call=1|&paid=1|&(?:report|after_call)=${ID}|&chat=(?:whatsapp|messenger|instagram))?)$`,
     "i",
   ),
   "/chats": new RegExp(
@@ -566,6 +566,7 @@ export function safeReturnPath(candidate: unknown): string {
     const url = new URL(candidate, "https://sales-xray.invalid");
     if (
       url.origin !== "https://sales-xray.invalid" ||
+      url.pathname.startsWith("//") ||
       url.pathname.startsWith("/auth/complete") ||
       url.pathname.startsWith("/v1/")
     )

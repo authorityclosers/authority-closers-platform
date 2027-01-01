@@ -1,0 +1,519 @@
+/* What stands on Home's plates (home-plates.tsx): on the plate itself, never in
+   a second box. */
+:is(.now, .team) {
+  min-width: 0;
+  padding: 16px;
+  container-type: inline-size;
+}
+
+:is(.first, .job, .teamHead, .open, .rest, .people a) {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ---------- Do now ---------- */
+
+.first,
+.job {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.first {
+  /* Clear of the way to the next person. */
+  margin-inline-end: 92px;
+  min-height: 44px;
+}
+
+.first b,
+.job b {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+}
+
+.first b {
+  font-size: min(var(--sx-text-2xl), 9.6cqi);
+  line-height: var(--sx-leading-36);
+}
+
+.first b[data-late] {
+  color: var(--sx-tone-action);
+}
+
+.job b {
+  font-size: var(--sx-text-md);
+  line-height: var(--sx-leading-24);
+}
+
+.first span,
+.job span {
+  min-width: 0;
+  font-size: min(var(--sx-text-md), 5.5cqi);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+.job span {
+  flex: 1;
+}
+
+:is(.first, .job, .rest, .teamHead) > svg {
+  flex: none;
+  color: var(--sx-ink-3);
+}
+
+.person {
+  min-width: 0;
+}
+
+.who {
+  min-width: 0;
+}
+
+.who[data-way] {
+  --from: 34px;
+
+  animation: arrive 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.who[data-way="back"] {
+  --from: -34px;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateX(var(--from));
+  }
+}
+
+.open {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  min-height: 64px;
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.initials {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--lx-home-emerald) 16%, transparent);
+  color: color-mix(in oklab, var(--lx-home-emerald) 78%, var(--sx-ink));
+  font-size: var(--sx-text-md);
+  font-weight: 800;
+  line-height: 1;
+}
+
+.lines {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.lines strong {
+  min-width: 0;
+  overflow: hidden;
+  font-size: min(var(--sx-text-xl), 7.4cqi);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: var(--sx-leading-28);
+}
+
+.about {
+  min-width: 0;
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.now .facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin: 6px 0 12px;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+.facts [data-late] {
+  color: var(--sx-tone-action);
+}
+
+.owner {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.press {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.press > button:first-child {
+  flex: 1;
+  min-height: 56px;
+  font-size: var(--sx-text-md);
+  line-height: var(--sx-leading-24);
+}
+
+.press > button:last-child {
+  width: 56px;
+  height: 56px;
+}
+
+.press > button:last-child svg {
+  width: 52px;
+  height: 52px;
+}
+
+.now {
+  position: relative;
+}
+
+.turn {
+  position: absolute;
+  top: 14px;
+  right: 12px;
+  display: flex;
+}
+
+.turn button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--sx-ink);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.turn button:active:not(:disabled) {
+  background: color-mix(in oklab, var(--sx-ink) 9%, transparent);
+}
+
+.turn button:disabled {
+  color: var(--sx-ink-3);
+  opacity: 0.4;
+  cursor: default;
+}
+
+.jobs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.person + .jobs {
+  margin-top: 14px;
+}
+
+.jobs > li + li,
+.person + .jobs > li {
+  border-top: 1px solid var(--sx-line);
+}
+
+.job {
+  min-height: 50px;
+}
+
+.jobs > li:last-child {
+  margin-bottom: -8px;
+}
+
+/* ---------- The team's day ---------- */
+
+.teamHead {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.teamHead::after {
+  position: absolute;
+  inset: -12px -12px -8px;
+  content: "";
+}
+
+.teamHead h2 {
+  margin: 0;
+  font-size: var(--sx-text-md);
+  font-weight: 800;
+  line-height: var(--sx-leading-24);
+}
+
+.day {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px clamp(18px, 8cqi, 40px);
+  margin: 8px 0 0;
+}
+
+.day > div {
+  display: grid;
+  min-width: 0;
+}
+
+.day dt {
+  order: 2;
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-xs);
+  font-weight: 650;
+  line-height: var(--sx-leading-16);
+}
+
+.day dd {
+  margin: 0;
+  font-size: min(var(--sx-text-2xl), 10cqi);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: var(--sx-leading-36);
+}
+
+.day [data-late] dd {
+  color: var(--sx-tone-action);
+}
+
+.quiet {
+  margin: 6px 0 2px;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+}
+
+/* One person alone: the day beside its name, on one line. */
+.team[data-alone] {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.team[data-alone] .teamHead {
+  position: static;
+  flex: none;
+  justify-content: flex-start;
+  gap: 4px;
+  width: auto;
+}
+
+.team[data-alone] .day,
+.team[data-alone] .quiet {
+  justify-content: flex-end;
+  margin: 0;
+  text-align: end;
+}
+
+.people {
+  width: 100%;
+  margin-top: 10px;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.people thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.people tbody tr {
+  border-top: 1px solid var(--sx-line);
+}
+
+.people tbody tr:last-child > * {
+  padding-bottom: 0;
+}
+
+.people th {
+  width: 100%;
+  max-width: 0;
+  padding: 0;
+  text-align: start;
+}
+
+.people a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 54px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.face {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  overflow: hidden;
+  border-radius: 50%;
+}
+
+.face > * {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.name {
+  display: grid;
+  flex: 1;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+/* How much of the busiest one's day: a band of light, not a line of its own. */
+.bar {
+  display: block;
+  height: 5px;
+  min-width: 0;
+  border-radius: 3px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklab, var(--lx-home-emerald) 45%, transparent),
+    var(--lx-home-emerald)
+  );
+}
+
+.people td {
+  padding: 0 0 0 14px;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.people td b {
+  display: block;
+  font-size: var(--sx-text-md);
+  font-weight: 750;
+  line-height: var(--sx-leading-20);
+}
+
+.people td small {
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-xs);
+  font-weight: 650;
+  line-height: var(--sx-leading-16);
+}
+
+.people td > [data-late] {
+  color: var(--sx-tone-action);
+}
+
+.rest {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 48px;
+  margin-bottom: -10px;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--sx-line);
+  background: none;
+  color: var(--sx-ink-2);
+  font-family: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+:is(
+  .first,
+  .job,
+  .open,
+  .turn button,
+  .teamHead,
+  .people a,
+  .rest
+):focus-visible {
+  outline: none;
+  border-radius: 14px;
+  box-shadow: var(--sx-focus-ring);
+}
+
+@media (min-width: 900px) {
+  :is(.now, .team) {
+    padding: 20px 22px;
+  }
+
+  .turn {
+    top: 18px;
+    right: 14px;
+  }
+
+  .people a {
+    min-height: 58px;
+  }
+
+  .name {
+    grid-template-columns: minmax(120px, 34%) minmax(0, 1fr);
+    align-items: center;
+    gap: 16px;
+  }
+
+  .bar {
+    height: 7px;
+  }
+
+  .people td > * {
+    display: inline-block;
+    min-width: 72px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .who[data-way] {
+    animation: none;
+  }
+}

@@ -15,6 +15,8 @@ import {
   type Send,
   type Template,
 } from "./email-client";
+import { useRoleHere } from "../leads/say/use-role-here";
+import { asItIsPath } from "../leads/whatsapp-client";
 import { notify } from "../notice-center";
 import styles from "./email.module.css";
 
@@ -43,12 +45,18 @@ export function LeadEmail({ leadId }: { leadId: string }) {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [retry, setRetry] = useState(false);
+  // The words that were held: the owner's tap counts for these, not for others.
+  const [held, setHeld] = useState<string | null>(null);
+  const owner = useRoleHere() === "owner";
+  const words = JSON.stringify([subject, body]);
   const [evidence, setEvidence] = useState("");
   const [preview, setPreview] = useState<{
     subject: string;
     text: string;
   } | null>(null);
   const frozen = useRef<Send | null>(null);
+  // The same request once more goes the way it went before.
+  const past = useRef(false);
   const connected =
     settings?.mailboxes.filter(
       (item) =>
@@ -96,7 +104,7 @@ export function LeadEmail({ leadId }: { leadId: string }) {
       );
     }
   }
-  async function send() {
+  async function send(asItIs = false) {
     if (busy) return;
     const command = frozen.current ?? {
       command_id: crypto.randomUUID(),
@@ -104,13 +112,15 @@ export function LeadEmail({ leadId }: { leadId: string }) {
       subject,
       body: textBody(body),
     };
+    if (!frozen.current) past.current = asItIs;
     frozen.current = command;
     setBusy(true);
     reportError("");
     setNotice("");
+    setHeld(null);
     try {
       const saved = await emailCall<EmailMessage>(
-        `${path}/send`,
+        `${path}/send${asItIsPath(past.current)}`,
         "POST",
         command,
       );
@@ -130,6 +140,7 @@ export function LeadEmail({ leadId }: { leadId: string }) {
       ) {
         frozen.current = null;
         setRetry(false);
+        if (reason.held) setHeld(words);
       } else {
         setRetry(true);
       }
@@ -314,6 +325,17 @@ export function LeadEmail({ leadId }: { leadId: string }) {
                       ? "Check this send request again"
                       : "Queue email"}
                 </button>
+                {owner && held === words ? (
+                  <button
+                    data-sx-feature="say_held_as_it_is"
+                    className={styles.button}
+                    type="button"
+                    disabled={busy || !mailbox}
+                    onClick={() => void send(true)}
+                  >
+                    Send as it is
+                  </button>
+                ) : null}
               </div>
               {preview ? (
                 <div className={styles.message}>

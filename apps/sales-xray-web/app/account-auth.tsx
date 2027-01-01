@@ -253,6 +253,13 @@ function rememberSignIn(value: LastSignIn) {
   }
 }
 
+type AuthStep = "email" | "code" | "password" | "confirmed";
+/** The steps taken to this one, kept with the browser's own history. */
+const trailOf = (state: unknown): AuthStep[] => {
+  const trail = (state as { sxSignIn?: unknown } | null)?.sxSignIn;
+  return Array.isArray(trail) ? (trail as AuthStep[]) : [];
+};
+
 export function AccountAuth({
   selectedFile,
   onAuthenticated,
@@ -298,7 +305,7 @@ export function AccountAuth({
   const emailRef = useRef<HTMLInputElement>(null);
   const focusEmail = useRef(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [step, setStep] = useState<"email" | "code" | "password" | "confirmed">(
+  const [step, setStep] = useState<AuthStep>(
     previewState === "auth.code"
       ? "code"
       : previewState === "auth.password" || startWith === "password"
@@ -470,6 +477,58 @@ export function AccountAuth({
     emailRef.current?.focus();
   }, [emailOpen]);
 
+  // Back (button, gesture or key) returns to the step before, not off the page.
+  const ownMove = useRef(false);
+  const stepBack = useRef<(to: AuthStep) => void>(() => {});
+  useEffect(() => {
+    stepBack.current = (to) => {
+      if (verified.current) return;
+      if (popup.current) cancelGoogle();
+      else controller.current?.abort();
+      inFlight.current = false;
+      setPending(false);
+      setError("");
+      setShowPassword(false);
+      setSessionCheckNeeded(false);
+      setStep(to === "code" && !expiresAt ? "email" : to);
+    };
+  });
+  useEffect(() => {
+    if (preview) return;
+    const moved = (event: PopStateEvent) => {
+      if (ownMove.current) {
+        ownMove.current = false;
+        return;
+      }
+      const to = trailOf(event.state).at(-1);
+      if (to) stepBack.current(to);
+    };
+    window.addEventListener("popstate", moved);
+    return () => window.removeEventListener("popstate", moved);
+  }, [preview]);
+
+  /** Shows a step. One that was on the way here is gone back to. */
+  function openStep(next: AuthStep) {
+    setStep(next);
+    if (preview || next === step) return;
+    try {
+      const state = window.history.state;
+      const kept = trailOf(state);
+      const trail = kept.at(-1) === step ? kept : [step];
+      const at = trail.lastIndexOf(next);
+      if (at >= 0) {
+        ownMove.current = true;
+        window.history.go(at - (trail.length - 1));
+        return;
+      }
+      if (trail !== kept)
+        window.history.replaceState({ ...state, sxSignIn: trail }, "");
+      window.history.pushState({ ...state, sxSignIn: [...trail, next] }, "");
+    } catch {
+      // The step still changes; Back then leaves the page.
+    }
+  }
+
   function complete() {
     if (preview || verified.current) return;
     verified.current = true;
@@ -541,7 +600,7 @@ export function AccountAuth({
         current.consent_version !== activeConfig.consent_version
       ) {
         setConsent(false);
-        setStep("email");
+        openStep("email");
         setConfigError(false);
         setError(
           "The Terms or sign-in settings changed. Review them and request a new code.",
@@ -572,7 +631,7 @@ export function AccountAuth({
       setRetryAt(time + timing.resend_after_seconds * 1000);
       setExpiresAt(time + timing.expires_in_seconds * 1000);
       setSessionCheckNeeded(false);
-      setStep("code");
+      openStep("code");
       if (codeRef.current) codeRef.current.value = "";
     } catch (failure) {
       if (
@@ -593,7 +652,7 @@ export function AccountAuth({
           setRetryAt(time + activeConfig.resend_after_seconds * 1000);
           setExpiresAt(time + activeConfig.expires_in_seconds * 1000);
           setSessionCheckNeeded(false);
-          setStep("code");
+          openStep("code");
         }
         if (asBefore) return;
         setError(
@@ -624,7 +683,7 @@ export function AccountAuth({
         current.consent_version !== activeConfig?.consent_version
       ) {
         setConsent(false);
-        setStep("email");
+        openStep("email");
         setConfigError(false);
         setError(
           "The Terms or sign-in settings changed. Review them and request a new code.",
@@ -1139,7 +1198,7 @@ export function AccountAuth({
   // Email alone (the iPhone app while Apple is off) needs no tap to open.
   const emailShown = emailOpen || (ways.length === 1 && ways[0] === "email");
   const usePassword = () => {
-    setStep("password");
+    openStep("password");
     setError("");
     waiting.current = null;
   };
@@ -1511,7 +1570,7 @@ export function AccountAuth({
         className={styles.quiet}
         disabled={pending}
         onClick={() => {
-          setStep("email");
+          openStep("email");
           setShowPassword(false);
           setError("");
         }}
@@ -1613,7 +1672,7 @@ export function AccountAuth({
           className={styles.quiet}
           disabled={pending || preview}
           onClick={() => {
-            setStep("email");
+            openStep("email");
             setError("");
             setSessionCheckNeeded(false);
           }}

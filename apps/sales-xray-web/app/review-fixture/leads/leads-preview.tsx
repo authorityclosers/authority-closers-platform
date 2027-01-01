@@ -626,6 +626,15 @@ function answers(now: number, path: string): unknown {
     };
   if (bare === "/v1/lead-desk/badge" && freshOnly)
     return { overdue: 6, to_call: 12, older: 412 };
+  // `&counts=1`: how many leads stand on each type, long numbers too.
+  if (
+    bare === "/v1/lead-desk/sides" &&
+    new URLSearchParams(window.location.search).get("counts") === "1"
+  )
+    return {
+      inbound: { leads: 1284, new: 6, to_call: 12, follow_ups: 6 },
+      cold: { imported: 7540, unworked: 7000, attempted: 540 },
+    };
   if (bare === "/v1/lead-desk/sides" && freshOnly)
     return {
       inbound: { leads: 12, new: 6, to_call: 12, follow_ups: 6 },

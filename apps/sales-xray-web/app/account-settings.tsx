@@ -92,6 +92,7 @@ import {
 } from "./dashboard/dashboard-data";
 import { displayName } from "./display-name";
 import { Picker } from "./ui/picker";
+import knob from "./ui/knob.module.css";
 import styles from "./account-view.module.css";
 
 type Loaded<T> =
@@ -965,7 +966,7 @@ function FirstCallGuideRow({
         role="switch"
         aria-label="First call guide"
         aria-checked={guide.on}
-        className={styles.switch}
+        className={knob.knob}
         onClick={() => {
           guide.set(!guide.on);
           if (!guide.on) onStart?.();

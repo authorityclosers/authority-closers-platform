@@ -7,7 +7,7 @@
  * nothing. What this device last read draws it from the first frame; a first
  * answer that comes after Home has drawn waits for the next opening.
  */
-import { ChevronRight, X } from "lucide-react";
+import { ChevronRight, MessageCircleQuestion, X } from "lucide-react";
 import Link from "next/link";
 import {
   useEffect,
@@ -25,6 +25,7 @@ import {
 import strip from "./founders-brain-link.module.css";
 import { TEACH_KEY as KEY } from "./home-shape";
 import glass from "./needs-now.module.css";
+import { SetupStep } from "./setup-step";
 import styles from "./teach-ai.module.css";
 import sells from "./what-you-sell.module.css";
 
@@ -94,6 +95,7 @@ export function TeachAi({
   who,
   drawn,
   reads,
+  one = false,
   children,
 }: {
   who: string;
@@ -101,6 +103,8 @@ export function TeachAi({
   drawn: boolean;
   /** "What do you sell?" has nothing to ask: this may. */
   reads: boolean;
+  /** One thing at a time on Home's plate: what stands under it waits. */
+  one?: boolean;
   children: ReactNode;
 }) {
   const kept = useKeptTeach();
@@ -130,17 +134,34 @@ export function TeachAi({
   const shown = card === undefined ? first : card;
   if (!shown) return children;
   const asked = shown.kind === "asked";
+  const href = asked
+    ? `/settings/ai-replies/asked${shown.id ? `?ask=${encodeURIComponent(shown.id)}` : ""}`
+    : "/settings/ai-replies/train";
+  const later = () => {
+    // Away at once: nobody waits for a "not now".
+    keep(null);
+    setCard(null);
+    void teachLater().catch(() => undefined);
+  };
+  if (one)
+    return (
+      <SetupStep
+        sign={<MessageCircleQuestion strokeWidth={1.9} />}
+        title={(asked && shown.ask) || "Teach your AI to answer"}
+        note={asked ? `${shown.count} asked` : null}
+        go={asked ? "Answer" : "Start"}
+        href={href}
+        feature="home_teach_ai"
+        later={later}
+      />
+    );
   return (
     <>
       <div className={`${strip.frame} ${sells.frame}`}>
         <Link
           data-sx-feature="home_teach_ai_open"
           className={`${strip.strip} ${glass.glass} ${sells.strip} ${sells.low}`}
-          href={
-            asked
-              ? `/settings/ai-replies/asked${shown.id ? `?ask=${encodeURIComponent(shown.id)}` : ""}`
-              : "/settings/ai-replies/train"
-          }
+          href={href}
           prefetch={false}
         >
           <span
@@ -164,12 +185,7 @@ export function TeachAi({
           type="button"
           className={sells.later}
           aria-label="Later"
-          onClick={() => {
-            // Away at once: nobody waits for a "not now".
-            keep(null);
-            setCard(null);
-            void teachLater().catch(() => undefined);
-          }}
+          onClick={later}
         >
           <X size={16} strokeWidth={2.6} aria-hidden="true" />
         </button>

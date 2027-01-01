@@ -34,6 +34,7 @@ from ac_platform.conversation_intelligence.reports import (
     plan_transcript_chunks,
 )
 from tests.conversation_overview_fixtures import overview_for
+from tests.unit.conversation_intelligence.pricing_clock import LAST_SECOND, NEW_YEAR, price_at
 from tests.unit.conversation_intelligence.test_broker_router import (
     SOURCE_SHA,
     FakeChild,
@@ -264,25 +265,7 @@ def test_other_model_report_limits_are_unchanged(provider: str, model: str) -> N
         )
 
 
-@pytest.mark.asyncio
-@pytest.mark.parametrize("full_call", [False, True])
-async def test_gemini_broker_and_reconstruction_enforce_the_same_byte_envelope(
-    full_call: bool,
-) -> None:
-    transcript, packet = _full_call_c5_case(repetitions=6) if full_call else _many_fact_case()
-    if not full_call:
-        # Selective C4 facts are legitimate; keep the complete source context.
-        # The separate 64-fact regression exercises the extended allowance.
-        packet = packet.model_copy(update={"observations": packet.observations[:4]})
-    maximum = 8000 if full_call else 1800
-    cost = 1000 if full_call else 500
-    task = prepare_coaching_input(
-        transcript,
-        [packet],
-        provider="gemini",
-        model="gemini-3.8-flash",
-        max_completion_tokens=maximum,
-    )
+def _paid_coaching_request(task: Any, maximum: int, cost: int) -> tuple[Any, Any, FakeChild]:
     profile = load_report_profile()
     stage = _stage(
         stage="C5",
@@ -317,6 +300,32 @@ async def test_gemini_broker_and_reconstruction_enforce_the_same_byte_envelope(
     )
     child = FakeChild()
     router = _router({"bundle": bundle}, child)
+    return router, reservation, child
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("full_call", [False, True])
+async def test_gemini_broker_and_reconstruction_enforce_the_same_byte_envelope(
+    full_call: bool,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The original 500/1000 paise approvals use the September 2026 rates.
+    price_at(monkeypatch, LAST_SECOND)
+    transcript, packet = _full_call_c5_case(repetitions=6) if full_call else _many_fact_case()
+    if not full_call:
+        # Selective C4 facts are legitimate; keep the complete source context.
+        # The separate 64-fact regression exercises the extended allowance.
+        packet = packet.model_copy(update={"observations": packet.observations[:4]})
+    maximum = 8000 if full_call else 1800
+    cost = 1000 if full_call else 500
+    task = prepare_coaching_input(
+        transcript,
+        [packet],
+        provider="gemini",
+        model="gemini-3.8-flash",
+        max_completion_tokens=maximum,
+    )
+    router, reservation, child = _paid_coaching_request(task, maximum, cost)
     await router.execute(reservation, task.payload)
     assert len(child.calls) == 1
     assert child.calls[0][0].quote.max_cost_paise == cost
@@ -339,7 +348,7 @@ async def test_gemini_broker_and_reconstruction_enforce_the_same_byte_envelope(
     assert len(child.calls) == 1
 
 
-def test_gemini_report_exact_byte_boundary_and_stage_cannot_be_overridden() -> None:
+def _at_coaching_limit() -> Any:
     transcript, packet = _many_fact_case()
     packet = packet.model_copy(update={"observations": packet.observations[:4]})
     task = prepare_coaching_input(
@@ -356,10 +365,16 @@ def test_gemini_report_exact_byte_boundary_and_stage_cannot_be_overridden() -> N
     part["text"] += " " * (
         48000 - 1800 - 128 - schema_bytes - len((system + part["text"]).encode("utf-8"))
     )
+    payload = canonical(body)
+    return replace(task, payload=payload, input_sha256=hashlib.sha256(payload).hexdigest())
+
+
+def test_gemini_report_exact_byte_boundary_and_stage_cannot_be_overridden() -> None:
+    task = _at_coaching_limit()
+    body = task.as_provider_body()
+    part = body["contents"][0]["parts"][0]
     view = gemini_prompt_view(body, model=task.model, maximum=1800, task="coaching")
     assert prepare_gemini_body(view, task="coaching") == body
-    raw = canonical(body)
-    replace(task, payload=raw, input_sha256=hashlib.sha256(raw).hexdigest())
     with pytest.raises(GeminiTaskError, match="task_payload_metadata_mismatch"):
         gemini_prompt_view(body, model=task.model, maximum=1800, task="facts")
     part["text"] += "x"
@@ -461,5 +476,21 @@ def test_larger_c5_envelope_stays_inside_existing_five_rupee_pricing_basis() -> 
                 "promptTokenCount": GEMINI_FLASH_COACHING_TOTAL_LIMIT - maximum,
                 "candidatesTokenCount": maximum,
             },
+            at=LAST_SECOND,
         )
         assert estimate["paise"] <= 500
+
+
+@pytest.mark.asyncio
+async def test_rate_change_blocks_a_previously_covered_request_before_dispatch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    task = _at_coaching_limit()
+    router, reservation, child = _paid_coaching_request(task, 1800, 500)
+    price_at(monkeypatch, NEW_YEAR)
+    with pytest.raises(ProviderRouterError, match="broker_router_payload_mismatch"):
+        await router.execute(reservation, task.payload)
+    assert child.calls == []
+    price_at(monkeypatch, LAST_SECOND)
+    await router.execute(reservation, task.payload)
+    assert len(child.calls) == 1

@@ -32,6 +32,11 @@ MAX_LEAD_IMPORT_BYTES = 4 * 1024 * 1024
 # The one paper of a company number's set-up: 5 MB of file as base64 in JSON
 # (lead_desk/telephony/http.py, PaperCommand).
 MAX_NUMBER_PAPER_BYTES = 7_250_000
+# A message of a company's own Razorpay (lead_desk/razorpay/http.py).
+MAX_COMPANY_PAYMENT_BYTES = 256 * 1024
+# A price list as a file, and a product's picture (lead_desk/products/http.py).
+MAX_PRICE_LIST_BYTES = 2 * 1024 * 1024
+MAX_PRODUCT_PICTURE_BYTES = 12 * 1024 * 1024
 MAX_PROBLEM_INSTANCE_LENGTH = 512
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
@@ -61,6 +66,9 @@ _APP_CALL_UPLOAD_PATH = re.compile(r"/v1/api/calls")
 _API_RECORDING_BYTES_PATH = re.compile(rf"/v1/api/recordings/{_UUID}/source")
 # One file for the organisation's WhatsApp shelf, or for one chat.
 _WHATSAPP_FILE_PATH = re.compile(rf"/v1/lead-desk/(?:whatsapp/media|leads/{_UUID}/whatsapp/file)")
+
+_COMPANY_PAYMENT_PATH = re.compile(r"/v1/lead-desk/razorpay/[0-9a-fA-F-]{32,36}/webhook")
+_PRODUCT_PICTURE_PATH = re.compile(r"/v1/lead-desk/products/[^/]{1,64}/(?:covers/)?picture")
 
 
 def request_body_limit(scope: Scope) -> int:
@@ -95,6 +103,12 @@ def request_body_limit(scope: Scope) -> int:
         return MAX_BUG_FILE_BYTES
     if path == "/v1/lead-desk/calling/number/paper":
         return MAX_NUMBER_PAPER_BYTES
+    if _COMPANY_PAYMENT_PATH.fullmatch(path):
+        return MAX_COMPANY_PAYMENT_BYTES
+    if path == "/v1/lead-desk/products/list/check":
+        return MAX_PRICE_LIST_BYTES
+    if _PRODUCT_PICTURE_PATH.fullmatch(path):
+        return MAX_PRODUCT_PICTURE_BYTES
     return MAX_REQUEST_BODY_BYTES
 
 

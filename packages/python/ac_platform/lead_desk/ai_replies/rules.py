@@ -138,6 +138,9 @@ class Settings:
     trade: str = ""
     about: str = ""
     offerings: str = ""
+    # The products this chat is about, one line each (``products.catalogue.facts``), chosen
+    # each time; never saved with these.
+    products: str = ""
     faqs: tuple[tuple[str, str], ...] = ()
     notes: str = ""
     # How long a person who has the chat keeps it once the buyer writes again, in minutes:
@@ -170,6 +173,10 @@ class Settings:
         """Each saved piece that names an amount, by itself: "2 BHK from 45 lakh" is one, the
         3 BHK behind the comma another."""
         out = [_pieces(text) for text in (self.about, self.offerings, self.notes)]
+        # Each amount of a product with the product's name, as it is asked about.
+        for one in self.products.splitlines():
+            name, _, said = one.partition(": ")
+            out += [[f"{name}: {piece}" for piece in _pieces(said)]]
         out += [[f"{ask} {piece}" for piece in _pieces(answer)] for ask, answer in self.faqs]
         return [piece for pieces in out for piece in pieces if intent.money(piece)]
 
@@ -182,6 +189,7 @@ class Settings:
             f"Place: {self.place_words}" if self.place_words else "",
             f"About: {self.about}" if self.about else "",
             f"Products and services: {self.offerings}" if self.offerings else "",
+            f"Products they may mean:\n{self.products}" if self.products else "",
             *(f"Q: {q}\nA: {a}" for q, a in self.faqs),
             f"Notes: {self.notes}" if self.notes else "",
         ]
