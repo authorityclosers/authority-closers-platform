@@ -495,3 +495,39 @@ async def test_claim_after_sign_in(
         r = await web.post("/v1/conversation/acquisition/claim")
         assert r.status_code == ((409 if has_company else 403) if companies_only else 200)
         assert claims == ([] if companies_only else [public])
+
+
+@pytest.mark.parametrize("only", [True, False])
+async def test_company_seller_can_report_a_problem_in_their_company(state, monkeypatch, only):
+    from types import SimpleNamespace
+
+    from ac_platform.bug_reports.http import BugReportStore, IssueStore, install_bug_reports_http
+    from ac_platform.http.routes import RouteContext
+
+    state.settings.sales_xray_companies_only = only
+    install_bug_reports_http(state.app, RouteContext(state.settings, state.actor, state.sessions))
+    given = (await manage(state, "create", display_name="Seller")).json()
+    recorded = []
+
+    async def create(store, report, *, bug_id, **kwargs):
+        recorded.append((str(report.person_id), report.tenant_id, report.route))
+        return SimpleNamespace(id=bug_id)
+
+    async def assign(store, report, *, now):
+        assert report.id is not None
+
+    # Capture the destination in memory before PostgreSQL issue numbering.
+    monkeypatch.setattr(BugReportStore, "create", create)
+    monkeypatch.setattr(IssueStore, "assign", assign)
+    async with phone(state) as client:
+        assert (
+            await sign_in(
+                client, given["login"], given["start_password"], secrets.token_urlsafe(18)
+            )
+        ).status_code == 200
+        payload = {"command_id": str(uuid4()), "route": "/leads", "words": "Example report"}
+        assert (await client.post("/v1/bug-reports", json=payload)).status_code == 201
+        assert recorded == [(given["person_id"], state.tenant, "/leads")]
+        await manage(state, "block", person_id=given["person_id"])
+        assert (await client.post("/v1/bug-reports", json=payload)).status_code == 401
+        assert len(recorded) == 1
