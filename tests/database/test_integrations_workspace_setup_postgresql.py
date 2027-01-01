@@ -23,6 +23,7 @@ from tests.database.test_integrations_platform_apps_postgresql import (
     WRITE,
     _connect,
     _install,
+    _personal_connection_unavailable,
     _pkce,
 )
 from tests.database.test_lead_desk_postgresql import _organisation
@@ -253,11 +254,12 @@ def test_owner_onboards_and_imports_with_audited_setup(
     run(exercise())
 
 
+@pytest.mark.parametrize("companies_only", [False, True])
 def test_personal_connection_explains_where_to_import(
-    postgres_harness: Any, tmp_path: Path
+    postgres_harness: Any, tmp_path: Path, companies_only: bool
 ) -> None:
     async def exercise() -> None:
-        setup = await _setup(postgres_harness, tmp_path)
+        setup = await _setup(postgres_harness, tmp_path, companies_only=companies_only)
         try:
             _install(setup, setup.settings)
             transport = httpx.ASGITransport(app=setup.app)
@@ -283,6 +285,11 @@ def test_personal_connection_explains_where_to_import(
                         json={**ask, **({"approve": True} if route == "decision" else {})},
                     )
                     assert denied.status_code == 403
+                if companies_only:
+                    await _personal_connection_unavailable(
+                        person, client, HOST_RETURN, f"calls:read {WORKSPACE_SETUP}"
+                    )
+                    return
                 _, tokens, _ = await _connect(
                     person, server, client, HOST_RETURN, f"calls:read {WORKSPACE_SETUP}"
                 )
