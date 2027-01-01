@@ -44,11 +44,13 @@ const detail = (events: object[] = [], more: object = {}) => ({
 });
 
 let host: HTMLDivElement, root: Root;
+let priorCalls: object[] = [];
 const asked: { path: string; body: Record<string, unknown> }[] = [];
 beforeEach(async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   localStorage.clear();
   asked.length = 0;
+  priorCalls = [];
   resetWrites();
   setWriteIdentity("seller:org");
   Element.prototype.scrollIntoView = () => undefined;
@@ -83,7 +85,8 @@ beforeEach(async () => {
             { revision: 4, calls: 1 },
           ),
         );
-      if (path.includes(`/leads/${AMBER}`)) return Response.json(detail());
+      if (path.includes(`/leads/${AMBER}`))
+        return Response.json(detail(priorCalls));
       return Response.json({ values: [], items: [] });
     }),
   );
@@ -167,4 +170,29 @@ it("logs a call from the head: the person, then how it went, as one call", async
     "confirmation",
     "dispose",
   ]);
+});
+
+it("logs a new manual call separately from a recent call without an answer", async () => {
+  priorCalls = [
+    {
+      kind: "call",
+      via: "phone",
+      direction: "outgoing",
+      duration_seconds: 60,
+      can_hide: true,
+      event_id: "earlier",
+      at: new Date(Date.now() - 300_000).toISOString(),
+    },
+  ];
+  await tap(/^Log a call$/, host.querySelector("header")!);
+  await tap(/Amber Kite/, document.querySelector("dialog")!);
+  const question = document.querySelector("[data-wrap-up]")!;
+  expect(question.textContent).not.toContain("Called by mistake");
+  await tap(/^Not connected$|^No answer$/, question);
+  expect(asked.map(({ path }) => path.split("/").at(-1))).toEqual([
+    "phone",
+    "confirmation",
+    "dispose",
+  ]);
+  expect(asked[1].path).toContain("/calls/call-1/confirmation");
 });

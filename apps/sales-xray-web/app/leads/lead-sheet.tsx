@@ -7677,16 +7677,6 @@ export function LeadSheet({
   // Only the open lead's own detail (or error) shows; anything else is stale.
   const detail = loaded?.lead.lead_id === leadId ? loaded : null;
   const failure = failed?.leadId === leadId ? failed : null;
-  // "How did it go?" only after a real call (owner, 23 Oct 2026).
-  const after = detail
-    ? afterCall({
-        leadId: detail.lead.lead_id,
-        name: detail.lead.name.split(" ")[0],
-        phoneCall: asked,
-        back: backFrom === leadId,
-        events: detail.events,
-      })
-    : null;
   // Its answer waits on this phone for the internet: nothing more to ask.
   const writes = useWrites();
   // Not while it is being saved: it is on this phone before it is sent, and
@@ -7696,7 +7686,6 @@ export function LeadSheet({
   // Back to the lead meanwhile: its question isn't asked a second time there.
   const [leftSaving, setLeftSaving] = useState(false);
   const waits = !answering && answerWaits(leadId);
-  const asking = after?.ask === true && !waits;
   // Opened to log a call: asked until it is saved or skipped, not again while
   // the lead stays open (J213: a one-off call's Save & Close keeps the lead).
   const [loggedFor, setLoggedFor] = useState<string | null>(null);
@@ -7743,6 +7732,20 @@ export function LeadSheet({
   // didn't call", until it is saved (AfterCallGuard brings the seller back).
   const heldCall = useCallToAnswer(holdAccount);
   const mustAnswer = !!leadId && heldCall?.leadId === leadId;
+  // "How did it go?" only after a real call (owner, 23 Oct 2026).
+  // An explicit new entry must not inherit a previous call from the history.
+  const manualEntry = shown?.byHand && logIntent && !mustAnswer && !asked;
+  const after =
+    detail && !manualEntry
+      ? afterCall({
+          leadId: detail.lead.lead_id,
+          name: detail.lead.name.split(" ")[0],
+          phoneCall: asked,
+          back: backFrom === leadId,
+          events: detail.events,
+        })
+      : null;
+  const asking = after?.ask === true && !waits;
   // That lead no longer opens for this seller (given to someone else, or
   // deleted): its question can't be answered, so it holds nobody (23 Nov 2026).
   const goneLead = failed?.gone ? failed.leadId : null;
