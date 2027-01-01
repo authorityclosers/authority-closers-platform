@@ -8,6 +8,15 @@
 export const IN_APP_ATTRIBUTE = "data-sx-app";
 const APP_TOKEN = /\bSalesXrayApp\/\d/;
 
+export const COMPANY_ATTRIBUTE = "data-sx-company";
+const COMPANY_TOKEN =
+  /(?:^|\s)SalesXrayApp\/\d\S*\s+SalesXrayCompany\/1(?=\s|$)/;
+
+/** Presentation only. Membership and session scope come from the API. */
+export function isCompanyAppUserAgent(ua: string | null | undefined): boolean {
+  return COMPANY_TOKEN.test(ua ?? "");
+}
+
 export function isAppUserAgent(userAgent: string | null | undefined): boolean {
   return APP_TOKEN.test(userAgent ?? "");
 }
@@ -38,6 +47,12 @@ export function looksLikeApp(
 export function keepInAppMark(win: Window, changed?: () => void): () => void {
   const root = win.document.documentElement;
   const mark = () => {
+    if (
+      !root.hasAttribute(COMPANY_ATTRIBUTE) &&
+      isCompanyAppUserAgent(win.navigator.userAgent)
+    ) {
+      root.setAttribute(COMPANY_ATTRIBUTE, "");
+    }
     if (root.hasAttribute(IN_APP_ATTRIBUTE)) return;
     if (!looksLikeApp(win.navigator.userAgent, win)) return;
     root.setAttribute(IN_APP_ATTRIBUTE, "");
@@ -49,7 +64,7 @@ export function keepInAppMark(win: Window, changed?: () => void): () => void {
     typeof MutationObserver === "undefined" ? null : new MutationObserver(mark);
   observer?.observe(root, {
     attributes: true,
-    attributeFilter: [IN_APP_ATTRIBUTE],
+    attributeFilter: [IN_APP_ATTRIBUTE, COMPANY_ATTRIBUTE],
   });
   return () => {
     win.removeEventListener("pageshow", mark);
@@ -102,5 +117,5 @@ const OLD_FONT_SCALE_KEY = "sx.font-scale";
 
 /** Runs before the first paint, so app-only layout never shifts in. */
 export function inAppInitScript(): string {
-  return `(function(){try{if(${APP_TOKEN.toString()}.test(navigator.userAgent)||typeof window.SXPhone!=="undefined")document.documentElement.setAttribute(${JSON.stringify(IN_APP_ATTRIBUTE)},"");try{localStorage.removeItem(${JSON.stringify(OLD_FONT_SCALE_KEY)})}catch(e){}}catch(e){}})();`;
+  return `(function(){try{if(${APP_TOKEN.toString()}.test(navigator.userAgent)||typeof window.SXPhone!=="undefined")document.documentElement.setAttribute(${JSON.stringify(IN_APP_ATTRIBUTE)},"");if(${COMPANY_TOKEN.toString()}.test(navigator.userAgent))document.documentElement.setAttribute(${JSON.stringify(COMPANY_ATTRIBUTE)},"");try{localStorage.removeItem(${JSON.stringify(OLD_FONT_SCALE_KEY)})}catch(e){}}catch(e){}})();`;
 }
