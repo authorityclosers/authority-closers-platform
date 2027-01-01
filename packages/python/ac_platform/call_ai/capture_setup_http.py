@@ -32,6 +32,7 @@ from ac_platform.call_ai import auto_consent, capture_health, capture_setup, mis
 from ac_platform.conversation_intelligence.sales_xray_tenants import SALES_XRAY_MEMBER_ROLES
 from ac_platform.http.app_config import read_app_config
 from ac_platform.http.auth import require_safe_origin
+from ac_platform.http.native_devices import body as native_body
 from ac_platform.http.routes import RouteContext
 from ac_platform.identity.models import Person
 from ac_platform.identity.sales_xray_profile import (
@@ -48,6 +49,7 @@ from ac_platform.lead_desk.store import (
     phone_devices,
 )
 from ac_platform.tenancy.models import Membership, Organisation
+from ac_platform.tenancy.roles import can, roles_with
 
 PRIVATE = {"Cache-Control": "private, no-store", "Vary": "Cookie"}
 OUTSIDE = "Call capture is set up inside an organisation."
@@ -409,6 +411,48 @@ def install_capture_setup_http(application: FastAPI, ctx: RouteContext) -> None:
                 "refused_today": sum(missing.refused_by_person.values()),
                 "call_log_off": sum(row["call_log_off"] is not None for row in people),
             }
+
+    @router.post("/call-log-health")
+    async def heartbeat(request: Request, response: Response) -> dict[str, bool]:
+        async with member(request, response, write=True) as (auth, tenant, person, role):
+            if not can(role, "leads.work"):
+                raise HTTPException(403, OUTSIDE, headers=PRIVATE)
+            if request.headers.getlist("x-auto-capture-identity") != [f"{tenant}:{person}"]:
+                raise HTTPException(409, "Refresh the phone account.", headers=PRIVATE)
+            command = await native_body(request, capture_health.CallLogHealth)
+            await capture_health.heartbeat(
+                auth.database, tenant, person, command, datetime.now(UTC)
+            )
+            return {"ok": True}
+
+    @router.get("/call-log-health")
+    async def team_health(request: Request, response: Response) -> dict[str, Any]:
+        async with member(request, response) as (auth, tenant, _, role):
+            if role not in MANAGERS:
+                raise HTTPException(403, "Only team managers can see this.", headers=PRIVATE)
+            admin = can(role, "members.manage")
+            members = (
+                await auth.database.execute(
+                    select(Person)
+                    .join(Membership, Membership.person_id == Person.id)
+                    .where(
+                        Membership.tenant_id == tenant,
+                        Membership.status == "active",
+                        Membership.ended_at.is_(None),
+                        Membership.role.in_(roles_with("leads.work")),
+                    )
+                )
+            ).scalars()
+            row = await auth.database.get(LeadDeskSettings, tenant)
+            now = datetime.now(UTC)
+            people = []
+            for person in members:
+                state = capture_health.phone_state(row.config if row else {}, person.id, now)
+                if admin or state == "silent":
+                    people.append(
+                        {"personId": str(person.id), "name": person_name(person), "state": state}
+                    )
+            return {"tenantId": str(tenant), "people": people}
 
     @router.post("/state")
     async def report_state(
