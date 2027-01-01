@@ -29,7 +29,7 @@ import { WorkspaceAccessProvider } from "./workspace-access";
 let root: Root;
 let host: HTMLDivElement;
 let sent: { method: string; path: string; body?: unknown }[];
-let preview: Record<string, unknown>;
+let preview: Record<string, unknown> | null;
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -74,7 +74,9 @@ beforeEach(() => {
       if (path === "/v1/me/account-deletion")
         return method === "POST"
           ? json({ closed: true, requested_at: "2026-10-23T15:05:00Z" })
-          : json(preview);
+          : preview === null
+            ? json({}, 403)
+            : json(preview);
       return json({}, 404);
     }),
   );
@@ -162,6 +164,9 @@ it("says what is deleted, and deletes only once DELETE is typed", async () => {
     "Your recordings, transcripts and reports",
   );
   expect(region.textContent).toContain("Solo Desk closes too");
+  expect(region.textContent).toContain(
+    "Your company keeps calls on its leads.",
+  );
   expect(region.querySelector('a[href="/data-deletion"]')?.textContent).toBe(
     "How deletion works",
   );
@@ -228,4 +233,18 @@ it("sends staff to the owner", async () => {
   const region = await openDelete();
   expect(region.textContent).toContain("The owner closes staff accounts");
   expect(region.querySelector("input")).toBeNull();
+});
+
+it("offers an independent request for a linked account", async () => {
+  preview = null;
+  const region = await openDelete();
+  expect(region.textContent).toContain("verify your identity");
+  expect(region.querySelector('a[href^="mailto:"]')).not.toBeNull();
+  expect(buttonNamed(region, "Delete my account")).toBeUndefined();
+  expect(
+    sent.some(
+      (entry) =>
+        entry.method === "POST" && entry.path === "/v1/me/account-deletion",
+    ),
+  ).toBe(false);
 });

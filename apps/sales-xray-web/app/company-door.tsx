@@ -18,6 +18,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { DeletionHelp } from "./deletion-help";
 import { phoneHistory } from "./leads/native-phone";
 import { useCompanyOnline } from "./company-online";
 import { useTheme } from "./lightbox/theme-provider";
@@ -357,6 +358,7 @@ export function CompanySignIn({
       </div>
       <footer>
         No login yet? <strong>Ask your administrator.</strong>
+        {!changing && <DeletionHelp />}
       </footer>
     </CompanyFrame>
   );

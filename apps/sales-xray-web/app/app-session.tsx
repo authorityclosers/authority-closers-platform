@@ -309,11 +309,45 @@ export function AppSession({
     return <p role="status">Opening Sales XRay…</p>;
   if (company) {
     const route = pathname?.replace(/\/$/, "") || "/";
-    if (route === "/auth/complete") return <>{children}</>;
+    if (
+      [
+        "/auth/complete",
+        "/privacy",
+        "/terms",
+        "/data-deletion",
+        "/contact",
+      ].includes(route)
+    )
+      return <>{children}</>;
+    if (route === "/account-closed")
+      return (
+        <CompanyFrame title="Your account is closed">
+          <div className={door.body}>
+            <p>
+              You’re signed out on every device. Your deletion request has been
+              received. Your company keeps calls on its leads.
+            </p>
+            <a
+              className={door.quiet}
+              data-sx-feature="company_deletion_details"
+              href="/data-deletion"
+            >
+              How deletion works
+            </a>
+            <a
+              className={door.quiet}
+              data-sx-feature="company_deletion_sign_in"
+              href="/login"
+            >
+              Back to sign in
+            </a>
+          </div>
+        </CompanyFrame>
+      );
     const permitted =
       route !== "/" &&
       route !== "/organisation/invites" &&
-      isShellRoute(route) &&
+      (isShellRoute(route) || route === "/review") &&
       companyRoute(route);
     return (
       <StandaloneStudio>

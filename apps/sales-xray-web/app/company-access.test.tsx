@@ -480,3 +480,28 @@ it.each([true, false])(
     expect(calls).not.toContain("/v1/context");
   },
 );
+
+it.each(["/privacy", "/contact", "/terms", "/data-deletion"])(
+  "opens %s without signing in",
+  async (route) => {
+    path = route;
+    anonymous = true;
+    await mount();
+    expect(host.querySelector("[data-content]")).not.toBeNull();
+    expect(calls).not.toContain("/v1/context");
+  },
+);
+
+it("offers deletion before a signed-in seller has a company", async () => {
+  choices = [];
+  selected = null;
+  await mount();
+  expect(host.textContent).toContain("Delete account");
+});
+it("shows a closure receipt without promising an email", async () => {
+  path = "/account-closed";
+  anonymous = true;
+  await mount();
+  expect(host.textContent).toContain("Your account is closed");
+  expect(host.textContent).not.toMatch(/email|trial|billing|pricing/i);
+});

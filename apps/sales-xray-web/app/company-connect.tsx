@@ -16,6 +16,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
+import { DeleteAccountRow } from "./account-delete";
 import { useSalesXraySignOut } from "./account-navigation";
 import { useTheme } from "./lightbox/theme-provider";
 import { BrandMark } from "./shell/brand-lockup";
@@ -287,6 +288,7 @@ export function ConnectCompany({
           Get a copy of your data or delete it
         </a>
       )}
+      <DeleteAccountRow rows />
       {phone && <UseAnotherAccount busy={busy} />}
     </AccessPage>
   );
@@ -306,7 +308,7 @@ export function DataHelp() {
   const [kind, setKind] = useState(kinds[0]);
   const subject =
     action === "Get a copy" ? "Copy of my data" : "Delete my data";
-  const body = `Please review my request to ${action.toLowerCase()} of the following Sales XRay data linked to my email address.\n\n${kind}\n\nPlease confirm receipt and any steps needed to verify my identity.`;
+  const body = `Please review my request to ${action.toLowerCase()} of the following Sales XRay data linked to my account. If needed, my company and login are:\n\n${kind}\n\nPlease confirm receipt and any steps needed to verify my identity.`;
   const url = `mailto:${support}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   return (
     <AccessPage login={login}>
@@ -314,9 +316,10 @@ export function DataHelp() {
       <section className={styles.center}>
         <h1>Help and your data</h1>
         <p>
-          Send your request from the email address you used for Sales XRay.
-          We’ll check it belongs to you before acting. Nothing is deleted
-          automatically.
+          Use your account email if you have one. If you lost access or had no
+          email on your account, include your company and login instead. Never
+          send your password. We’ll check it belongs to you before acting.
+          Nothing is deleted automatically.
         </p>
         <label>
           What would you like to do?

@@ -213,3 +213,18 @@ it.each(["off", "unsupported", "paused_permission", "paused_other_company"])(
     expect(host.textContent).not.toMatch(/call history|logging|automatically/i);
   },
 );
+
+it("lets a former member request deletion without a session or account email", async () => {
+  const { request } = await mount("Android");
+  const before = request.mock.calls.length;
+  const button = host.querySelector<HTMLButtonElement>(
+    '[data-sx-feature="company_delete_help"]',
+  )!;
+  await act(async () => button.click());
+  expect(host.textContent).toContain("Your company keeps calls on its leads.");
+  expect(host.textContent).toContain("Never include a password");
+  expect(host.querySelector('a[href^="mailto:"]')?.textContent).toContain(
+    "Request deletion",
+  );
+  expect(request).toHaveBeenCalledTimes(before);
+});

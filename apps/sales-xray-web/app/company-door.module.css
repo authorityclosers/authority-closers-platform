@@ -344,3 +344,22 @@
 .resume svg {
   flex: none;
 }
+
+.deleteHelp {
+  text-align: start;
+  overflow-wrap: anywhere;
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.page .deleteHelp button,
+.deleteHelp a {
+  min-height: 44px;
+  justify-content: center;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  color: var(--sx-accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 
 import { leaveIPhone, useSalesXraySignOut } from "./account-navigation";
+import { DeletionHelp } from "./deletion-help";
 import { notify } from "./notice-center";
 import { PhoneFold } from "./settings/phone-rows";
 import { forgetPerson } from "./shell/forget-device";
@@ -39,6 +40,7 @@ type Preview = {
 type Step =
   | { state: "loading" }
   | { state: "error" }
+  | { state: "verify" }
   | { state: "ready"; preview: Preview };
 
 function organisations(value: unknown): Organisation[] {
@@ -169,7 +171,13 @@ function DeleteAccountFlow({
           ? parsePreview(await response.json())
           : null;
         if (controller.signal.aborted) return;
-        setStep(preview ? { state: "ready", preview } : { state: "error" });
+        setStep(
+          preview
+            ? { state: "ready", preview }
+            : response.status === 401 || response.status === 403
+              ? { state: "verify" }
+              : { state: "error" },
+        );
       })
       .catch(() => {
         if (!controller.signal.aborted) setStep({ state: "error" });
@@ -255,6 +263,21 @@ function DeleteAccountFlow({
       </div>
     );
   }
+  if (step.state === "verify")
+    return (
+      <div
+        id={id}
+        className={styles.deleteAccount}
+        role="region"
+        aria-label="Delete account"
+      >
+        <p>
+          Use your own email sign-in to delete a linked account, or ask us to
+          verify your identity.
+        </p>
+        <DeletionHelp expanded />
+      </div>
+    );
   if (step.state === "error") {
     return (
       <div
@@ -295,7 +318,9 @@ function DeleteAccountFlow({
         <ul className={own.list}>
           <li>Your name, email address and mobile number</li>
           <li>Your recordings, transcripts and reports</li>
-          <li>Your leads, with their notes and call history</li>
+          <li>
+            Your own leads and notes. Your company keeps calls on its leads.
+          </li>
           <li>The connection to any Facebook Page you linked</li>
         </ul>
         {preview.closesWithAccount.map((organisation) => (
