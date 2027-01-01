@@ -260,6 +260,44 @@ it("lets what a person chose win over the rule", async () => {
   expect(front()).toBe("fresh");
 });
 
+const button = (word: string) =>
+  [...box.querySelectorAll("button")].find((one) => one.textContent === word);
+const example = () => box.querySelector('a[href="/analysis/sample"]');
+
+it("lets the first steps be skipped, keeps that, and brings them back", async () => {
+  const start = () =>
+    act(async () => root.render(<HeroStart>below</HeroStart>));
+  await start();
+  expect(example()?.textContent).toBe("See an example report");
+  await act(async () => button("Skip for now")?.click());
+  expect(deck()).toBeNull();
+  expect(box.textContent).toContain("below");
+  // Home opened again: still away, with the way back.
+  await act(async () => root.unmount());
+  root = createRoot(box);
+  await start();
+  expect(deck()).toBeNull();
+  expect(example()).not.toBeNull();
+  await act(async () => button("Show first steps")?.click());
+  expect(front()).toBe("path");
+});
+
+it("asks for a missing number on Home and offers the example until the first call", async () => {
+  const bare = { ...lead("Asha Rao", "new"), phone_last4: null } as LeadRow;
+  await draw(data({ near: [bare] }));
+  expect(front()).toBe("fresh");
+  expect(box.textContent).toContain("Needs a phone number");
+  expect(button("Add phone number")).toBeTruthy();
+  expect(button("Call Asha")).toBeUndefined();
+  expect(example()).not.toBeNull();
+  await act(async () => button("Skip for now")?.click());
+  await draw(data({ near: [bare] }));
+  expect(box.querySelector('[aria-label="First steps"]')).toBeNull();
+  expect(button("Show first steps")).toBeTruthy();
+  await draw(data({ company: company({ called: true }) }));
+  expect(example()).toBeNull();
+});
+
 it("gives a company with nothing in it one step to take", async () => {
   await act(async () => root.render(<HeroStart>below</HeroStart>));
   expect(front()).toBe("path");
@@ -267,7 +305,7 @@ it("gives a company with nothing in it one step to take", async () => {
   expect(box.textContent).toContain("below");
   expect(
     [...box.querySelectorAll("button")].map((button) => button.textContent),
-  ).toEqual(["Add a lead", "Import a sheet"]);
+  ).toEqual(["Add a lead", "Import a sheet", "Skip for now"]);
 });
 
 it("calls the day of one person alone no team", async () => {
