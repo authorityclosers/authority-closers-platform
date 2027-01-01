@@ -256,6 +256,10 @@ it("lets a former member request deletion without a session or account email", a
   await act(async () => button.click());
   expect(host.textContent).toContain("Your company keeps calls on its leads.");
   expect(host.textContent).toContain("Never include a password");
+  // True in the company app and on the website.
+  expect(host.textContent).toContain(
+    "open Settings, then Delete account. If it isn’t there, as on the website, open Sign-in & security first.",
+  );
   expect(host.querySelector('a[href^="mailto:"]')?.textContent).toContain(
     "Request deletion",
   );

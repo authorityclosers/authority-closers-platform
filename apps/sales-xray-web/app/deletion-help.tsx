@@ -25,8 +25,8 @@ export function DeletionHelp({ expanded = false }: { expanded?: boolean }) {
       {open && (
         <div>
           <p>
-            If you can sign in, open Settings → Sign-in &amp; security → Delete
-            account.
+            If you can sign in, open Settings, then Delete account. If it isn’t
+            there, as on the website, open Sign-in &amp; security first.
           </p>
           <p>
             If you lost access or have no email on your account, write from an
