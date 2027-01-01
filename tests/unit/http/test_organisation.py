@@ -95,6 +95,8 @@ def state(request):
     state.app = FastAPI()
     register_problem_handlers(state.app)
     actor = install_identity_http(state.app, settings=state.settings, sessions=cast(Any, sessions))
+    state.actor = actor
+    state.sessions = sessions
     install_organisation_http(state.app, settings=state.settings, require_actor=actor)
     return state
 

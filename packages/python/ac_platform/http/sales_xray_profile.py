@@ -265,6 +265,7 @@ def install_sales_xray_profile_http(
             value = await get_sales_xray_profile(
                 auth.database,
                 person_id=auth.resolved.actor.person_id,
+                issued_login=bool(auth.resolved.company and auth.resolved.company.login_id),
             )
         except SalesXrayProfileError as error:
             raise fail_profile(error) from None

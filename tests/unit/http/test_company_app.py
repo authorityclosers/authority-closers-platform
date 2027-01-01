@@ -257,3 +257,145 @@ async def test_platform_policy_can_be_reversed(state):
         assert not await domain_allowed(
             HttpDatabase(db), state.tenant, "a@example.test", "ios", state.settings
         )
+
+
+def install_seller_routes(state):
+    from ac_platform.http.routes import RouteContext
+    from ac_platform.http.sales_xray_profile import install_sales_xray_profile_http
+    from ac_platform.http.sales_xray_workspaces import install_sales_xray_workspaces_http
+    from ac_platform.lead_desk.http import install_lead_desk_http
+
+    install_lead_desk_http(state.app, RouteContext(state.settings, state.actor, state.sessions))
+    install_sales_xray_profile_http(state.app, settings=state.settings, require_actor=state.actor)
+    install_sales_xray_workspaces_http(
+        state.app, settings=state.settings, require_actor=state.actor, intake=None
+    )
+
+
+async def test_existing_seller_keeps_their_website_login_leads_calls_and_report(state):
+    from time import monotonic
+
+    from ac_platform.conversation_intelligence.models import ConversationReportDraft
+    from tests.unit.http.test_organisation_activity import seed_call
+    from tests.unit.http.test_sales_xray_home import _lead
+
+    install_seller_routes(state)
+    website_password = secrets.token_urlsafe(18)
+    now = datetime.now(UTC)
+    with Session(state.engine) as db, db.begin():
+        db.add(
+            PasswordCredential(
+                person_id=state.member, password_hash=hash_password(website_password)
+            )
+        )
+        lead = _lead(state.tenant, state.member, now)
+        lead.stage = "interested"
+        db.add(lead)
+        db.add(_lead(state.tenant, state.other, now))
+        submission = seed_call(db, state.tenant, state.member, created_at=now, report=True)
+        report = db.scalar(select(ConversationReportDraft.id))
+        assert report
+        expected = str(lead.id)
+
+    async def same(client):
+        identity = (await client.get("/v1/context")).json()
+        assert identity["person_id"] == str(state.member)
+        assert identity["tenant_id"] == str(state.tenant)
+        desk = await client.get("/v1/lead-desk/leads?scope=mine")
+        assert desk.status_code == 200
+        assert [row["lead_id"] for row in desk.json()["leads"]] == [expected]
+        home = await client.get(f"/v1/me/sales-xray-workspaces/call/{submission}")
+        assert home.json() == {"tenant_id": str(state.tenant)}
+        with Session(state.engine) as db:
+            assert db.scalar(select(ConversationReportDraft.id)) == report
+
+    async with (
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=state.app),
+            base_url=ORIGIN,
+            headers={"origin": ORIGIN},
+        ) as web,
+        phone(state) as app,
+    ):
+        assert (await sign_in(web, "rep@example.test", website_password)).status_code == 200
+        await same(web)
+        given = (await manage(state, "create", person_id=str(state.member))).json()
+        own = secrets.token_urlsafe(18)
+        start = monotonic()
+        assert (await sign_in(app, given["login"], given["start_password"])).status_code == 409
+        assert (await app.get("/v1/lead-desk/leads?scope=mine")).status_code == 401
+        assert (await sign_in(app, given["login"], given["start_password"], own)).status_code == 200
+        await same(app)
+        elapsed = monotonic() - start
+        print(f"Seller API time {elapsed:.3f} seconds")
+        assert elapsed < 60
+        assert (await app.post("/v1/auth/logout")).status_code == 204
+        assert (await app.get("/v1/context")).status_code == 401
+        assert (await sign_in(web, "rep@example.test", website_password)).status_code == 200
+        await same(web)
+
+
+async def test_new_seller_reads_own_profile_and_leads_without_a_verified_address(state):
+    install_seller_routes(state)
+    given = (await manage(state, "create", display_name="Seller")).json()
+    async with phone(state) as client:
+        assert (
+            await sign_in(
+                client, given["login"], given["start_password"], secrets.token_urlsafe(18)
+            )
+        ).status_code == 200
+        assert (await client.get("/v1/me/company-access")).json() == {
+            "login": given["login"],
+            "issued": True,
+        }
+        me = (await client.get("/v1/me")).json()
+        assert me["email"] == "" and me["email_verified_at"] is None
+        assert (await client.get("/v1/me/sales-xray-profile")).json()["name"] == "Seller"
+        assert (await client.get("/v1/lead-desk/leads?scope=mine")).json()["leads"] == []
+
+
+async def test_ended_company_access_keeps_the_choice_but_opens_help(state, monkeypatch):
+    from datetime import timedelta
+
+    from ac_platform.http import sales_xray_workspaces
+    from ac_platform.http.auth_company import allowed_route
+    from ac_platform.identity.services import CompanyScope
+
+    install_seller_routes(state)
+    state.settings.billing_enabled = True
+    given = (await manage(state, "create", person_id=str(state.member))).json()
+    async with phone(state) as client:
+        assert (
+            await sign_in(
+                client, given["login"], given["start_password"], secrets.token_urlsafe(18)
+            )
+        ).status_code == 200
+        path = "/v1/me/sales-xray-workspaces"
+        current = (await client.get(path)).json()
+        assert current["workspaces"][0]["sales_xray_enabled"] is True
+
+        class Later(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return datetime.now(tz) + timedelta(days=400)
+
+        monkeypatch.setattr(sales_xray_workspaces, "datetime", Later)
+        ended = (await client.get(path)).json()
+        assert ended["selected_tenant_id"] == str(state.tenant)
+        assert ended["workspaces"][0]["sales_xray_enabled"] is False
+        assert "price" not in str(ended)
+        state.settings.billing_enabled = False
+        assert (await client.get(path)).json() == current
+    scope = CompanyScope("ios", email="invited@example.test")
+    for root in (
+        "checkout",
+        "subscriptions",
+        "orders",
+        "invoices",
+        "credit-notes",
+        "payments",
+        "me/usage",
+        "me/plan",
+    ):
+        assert not allowed_route("/v1/" + root, "GET", scope, True)
+        assert not allowed_route("/v1/" + root + "/current", "POST", scope, True)

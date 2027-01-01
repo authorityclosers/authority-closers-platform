@@ -159,10 +159,16 @@ def _snapshot(
     own_photo: bool = False,
     details: PersonProfileDetails | None = None,
     own_sha: str | None = None,
+    *,
+    issued_login: bool = False,
 ) -> SalesXrayProfileSnapshot:
     name = _resolved_name(person)
     email = person.email
-    if email is None or person.email_verified_at is None:
+    if issued_login and email is None:
+        # A company-issued account can display its name before it has an
+        # address. This read does not qualify it for verified-email writes.
+        email = ""
+    elif email is None or person.email_verified_at is None:
         raise SalesXrayProfileUnavailable("A verified AC account is required.")
     phone = None if profile is None else profile.phone_number_e164
     complete = bool(name and phone and _E164.fullmatch(phone))
@@ -264,6 +270,7 @@ async def get_sales_xray_profile(
     *,
     person_id: UUID,
     extras: bool = True,
+    issued_login: bool = False,
 ) -> SalesXrayProfileSnapshot:
     """``extras`` False leaves out the photo and the details (the completeness check
     before every call upload needs only the name and phone)."""
@@ -271,7 +278,13 @@ async def get_sales_xray_profile(
     google_profile = await read_google_profile(session, person_id)
     if not extras:
         return _snapshot(person, profile, google_profile)
-    return _snapshot(person, profile, google_profile, *await _extras(session, person_id))
+    return _snapshot(
+        person,
+        profile,
+        google_profile,
+        *await _extras(session, person_id),
+        issued_login=issued_login,
+    )
 
 
 async def require_sales_xray_profile_complete(

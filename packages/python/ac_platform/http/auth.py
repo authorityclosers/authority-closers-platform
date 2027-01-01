@@ -94,6 +94,7 @@ from ac_platform.identity.google_profile import (
 from ac_platform.identity.google_profile_photo import fetch_google_profile_photo
 from ac_platform.identity.learner_consent import learner_consent_acknowledgement
 from ac_platform.identity.models import (
+    CompanyLogin,
     IdentityCommandIdempotency,
     Person,
     PersonStatus,
@@ -355,7 +356,7 @@ class MeResponse(BaseModel):
     person_id: UUID
     email: str
     display_name: str | None
-    email_verified_at: datetime
+    email_verified_at: datetime | None
     selected_tenant_id: UUID | None
     membership_role: str | None
     permissions: list[str]
@@ -2704,6 +2705,12 @@ def install_identity_http(
                     )
                     if membership is not None:
                         await identity.select_tenant(issued.token, tenant_id)
+                signed_in = PasswordSessionResponse(
+                    authenticated=True,
+                    person_id=person.id,
+                    email=person.email or "",
+                    display_name=person.display_name,
+                )
         except PasswordPolicyError as error:
             raise PasswordRequestInvalid(str(error)) from error
         except EmailVerificationRequired as error:
@@ -2714,12 +2721,7 @@ def install_identity_http(
         password_tries.right(account)
         _set_session_cookie(response, issued.token, settings)
         response.headers["cache-control"] = "no-store"
-        return PasswordSessionResponse(
-            authenticated=True,
-            person_id=person.id,
-            email=person.email or "",
-            display_name=person.display_name,
-        )
+        return signed_in
 
     @router.post("/auth/password/recovery", response_model=PasswordRecoveryResponse)
     async def recover_password(
@@ -5063,18 +5065,30 @@ def install_identity_http(
         if not scope:
             raise InvalidSessionTokenError("Sign in with your company account.")
         response.headers["cache-control"] = "private, no-store"
-        return {"login": scope.email or "", "issued": scope.login_id is not None}
+        login = scope.email
+        if scope.login_id:
+            login = await auth.database.scalar(
+                select(CompanyLogin.login).where(
+                    CompanyLogin.id == scope.login_id,
+                    CompanyLogin.person_id == auth.resolved.actor.person_id,
+                    CompanyLogin.tenant_id == auth.resolved.actor.tenant_id,
+                )
+            )
+        return {"login": login or "", "issued": scope.login_id is not None}
 
     @router.get("/me", response_model=MeResponse)
     async def me(
         auth: AuthenticatedTransaction = actor_dependency,
     ) -> MeResponse:
         person = await auth.identity.repository.get_person(auth.resolved.actor.person_id)
-        if person is None or person.email is None or person.email_verified_at is None:
+        issued = auth.resolved.company and auth.resolved.company.login_id
+        if person is None or (
+            not issued and (person.email is None or person.email_verified_at is None)
+        ):
             raise ResourceNotFound("The authenticated person no longer exists.")
         return MeResponse(
             person_id=person.id,
-            email=person.email,
+            email=person.email or "",
             display_name=person.display_name,
             email_verified_at=person.email_verified_at,
             selected_tenant_id=auth.resolved.actor.tenant_id,
