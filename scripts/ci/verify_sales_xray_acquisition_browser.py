@@ -284,9 +284,7 @@ def _parse_junit(path: Path) -> None:
         for key in ("failures", "errors", "skipped")
     )
     if names != list(REQUIRED_CASES) or problems or bad_counts:
-        raise GateError(
-            "All four required Sales Xray browser cases must pass exactly once without skips"
-        )
+        raise GateError("Exactly the required Sales Xray browser case must pass without skips")
 
 
 def _load_browser_receipt(path: Path, build_id: str, *, company: bool = False) -> dict[str, Any]:
