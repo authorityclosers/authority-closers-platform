@@ -12,10 +12,12 @@
  */
 
 import { BellRing, CalendarClock } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
+import { useCompanyApp } from "../company-app";
 import {
   REMINDER_PRESETS,
+  companyTimes,
   isReminderPreset,
   laterPresets,
   lastReminderDay,
@@ -95,6 +97,29 @@ export function ReminderTime({
     onPick("custom");
   };
 
+  // The company app's times: the evening and Monday travel as a picked moment,
+  // and light their own button while it is that moment.
+  const companyApp = useCompanyApp();
+  const company = companyApp ? companyTimes(current, hours) : [];
+  const [picking, setPicking] = useState(false);
+  const named =
+    pick === "custom"
+      ? company.find((item) => {
+          const moment = splitLocal(item.at);
+          return (
+            !isReminderPreset(item.key) &&
+            custom.startsWith(`${moment.date}T${moment.time}`)
+          );
+        })
+      : undefined;
+  const showFields = pick === "custom" && (picking || !named);
+  // Its boxes opened under Save, out of sight: they come into view.
+  const fields = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (picking)
+      fields.current?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+  }, [picking]);
+
   return (
     <div className={styles.picker}>
       {label ? (
@@ -108,19 +133,44 @@ export function ReminderTime({
         aria-label={label ? undefined : "When"}
         aria-labelledby={label ? `${id}-label` : undefined}
       >
-        {REMINDER_PRESETS.map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            className={styles.chip}
-            data-wide={item.key === "morning" || undefined}
-            aria-pressed={pick === item.key}
-            onClick={() => onPick(item.key)}
-          >
-            {item.label}
-          </button>
-        ))}
-        {onLater
+        {companyApp
+          ? company.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                className={styles.chip}
+                data-company=""
+                aria-pressed={
+                  isReminderPreset(item.key)
+                    ? pick === item.key
+                    : !picking && named?.key === item.key
+                }
+                onClick={() => {
+                  setPicking(false);
+                  if (isReminderPreset(item.key)) return onPick(item.key);
+                  const moment = splitLocal(item.at);
+                  choose(moment.date, moment.time);
+                }}
+              >
+                {item.label}
+              </button>
+            ))
+          : null}
+        {companyApp
+          ? null
+          : REMINDER_PRESETS.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                className={styles.chip}
+                data-wide={item.key === "morning" || undefined}
+                aria-pressed={pick === item.key}
+                onClick={() => onPick(item.key)}
+              >
+                {item.label}
+              </button>
+            ))}
+        {onLater && !companyApp
           ? laterPresets(current).map((item) => (
               <button
                 key={item.key}
@@ -138,8 +188,9 @@ export function ReminderTime({
           type="button"
           className={styles.chip}
           data-full=""
-          aria-pressed={pick === "custom"}
+          aria-pressed={showFields}
           onClick={() => {
+            setPicking(true);
             // Opens on the time now shown, so a small change is one tap.
             const start = splitLocal(
               at && !past && !far ? at : presetTime("hour", current),
@@ -151,8 +202,8 @@ export function ReminderTime({
           Pick date &amp; time
         </button>
       </div>
-      {pick === "custom" ? (
-        <div className={styles.inputs}>
+      {showFields ? (
+        <div className={styles.inputs} ref={fields}>
           <label className={styles.field}>
             <span>Date</span>
             <input

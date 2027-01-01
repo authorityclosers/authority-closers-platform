@@ -63,6 +63,44 @@ export function laterPresets(now: Date = new Date()) {
   );
 }
 
+/** The company app's few times, as customers say them (the seller's own list).
+ *  The evening and Monday are moments, so the picker hands them on as a picked
+ *  date and time. */
+export type CompanyTime = { key: string; label: string; at: Date };
+
+/** Only what is still ahead: this evening while 6 pm is an hour away, and
+ *  Monday while it is not simply tomorrow. */
+export function companyTimes(
+  now: Date = new Date(),
+  hours: OpeningHours = null,
+): CompanyTime[] {
+  const evening = (days: number) =>
+    new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, EVENING);
+  const toMonday = (8 - now.getDay()) % 7 || 7;
+  return [
+    { key: "m15", label: "15 min", at: presetTime("m15", now) },
+    { key: "hour", label: "1 hour", at: presetTime("hour", now) },
+    ...(evening(0).getTime() - now.getTime() >= 60 * 60_000
+      ? [{ key: "evening", label: "This evening", at: evening(0) }]
+      : []),
+    {
+      key: "morning",
+      label: "Tomorrow morning",
+      at: tomorrowMorning(now, hours),
+    },
+    { key: "next_evening", label: "Tomorrow evening", at: evening(1) },
+    ...(toMonday > 1
+      ? [
+          {
+            key: "monday",
+            label: "Monday",
+            at: morningIn(toMonday, now, hours),
+          },
+        ]
+      : []),
+  ];
+}
+
 const MINUTES: Record<Exclude<ReminderPreset, "morning">, number> = {
   m1: 1,
   m2: 2,

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   REMINDER_PRESETS,
+  companyTimes,
   isLaterPreset,
   isReminderPreset,
   laterPresets,
@@ -146,5 +147,41 @@ describe("reminder times", () => {
     expect(readLocal("2026-11-03T07:05")).toEqual(at);
     expect(readLocal("")).toBeNull();
     expect(readLocal("soon")).toBeNull();
+  });
+});
+
+describe("the company app's few times", () => {
+  const names = (now: Date) => companyTimes(now).map((item) => item.label);
+  it("are the ones customers say, in the order of the day", () => {
+    // A Friday at noon.
+    expect(names(new Date(2027, 0, 1, 12))).toEqual([
+      "15 min",
+      "1 hour",
+      "This evening",
+      "Tomorrow morning",
+      "Tomorrow evening",
+      "Monday",
+    ]);
+  });
+  it("are always ahead, whatever the day and the hour", () => {
+    for (let day = 1; day <= 7; day += 1)
+      for (let hour = 0; hour < 24; hour += 1) {
+        const now = new Date(2027, 0, day, hour, 30);
+        const times = companyTimes(now);
+        for (const item of times)
+          expect(item.at.getTime(), `${now} ${item.label}`).toBeGreaterThan(
+            now.getTime(),
+          );
+        // Two names never mean one moment.
+        expect(new Set(times.map((item) => item.at.getTime())).size).toBe(
+          times.length,
+        );
+        const monday = times.find((item) => item.key === "monday");
+        expect(monday ? monday.at.getDay() : 1).toBe(1);
+      }
+  });
+  it("leave out an evening that is here, and a Monday that is tomorrow", () => {
+    expect(names(new Date(2027, 0, 1, 17, 30))).not.toContain("This evening");
+    expect(names(new Date(2027, 0, 3, 12))).not.toContain("Monday");
   });
 });
