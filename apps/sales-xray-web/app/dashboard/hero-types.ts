@@ -78,6 +78,8 @@ export type HeroAct =
   | { kind: "call"; lead: LeadRow }
   | { kind: "whatsapp"; lead: LeadRow }
   | { kind: "lead"; lead: LeadRow }
+  /** The lead has no number: it opens with the box for one. */
+  | { kind: "number"; lead: LeadRow }
   | { kind: "go"; href: string }
   | { kind: "money"; half: "slipping" | "coming" }
   | { kind: "takes" }
