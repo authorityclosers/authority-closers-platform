@@ -189,6 +189,48 @@ describe("the after-call sheet (UX study item 6)", () => {
     expect(body).toMatchObject({ connected: true, stage: "interested" });
   });
 
+  it.each([true, false])(
+    "leaves the next step to the seller in the company app (its own screen: %s)",
+    async (wrapUp) => {
+      const agent = vi
+        .spyOn(window.navigator, "userAgent", "get")
+        .mockReturnValue("Android SalesXrayApp/1.0.219 SalesXrayCompany/1");
+      const fetchMock = vi.fn<typeof fetch>(
+        async () => new Response(JSON.stringify(lead("interested"))),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+      const saves = () =>
+        fetchMock.mock.calls.filter(([url]) =>
+          String(url).endsWith("/dispose"),
+        );
+      const detail = lead("interested");
+      await act(async () =>
+        root.render(
+          <CallOutcome
+            detail={detail}
+            submitLabel="Save"
+            attention={false}
+            wrapUp={wrapUp}
+            beforeSave={async () => detail}
+            onSaved={() => undefined}
+          />,
+        ),
+      );
+      await act(async () => tile("We talked").click());
+      expect(tile("Interested").getAttribute("aria-pressed")).toBe("false");
+      await act(async () => tile("Save").click());
+      expect(saves()).toHaveLength(0);
+      expect(host.textContent).toContain("Pick what happens next to save");
+      await act(async () => tile("Interested").click());
+      await act(async () => tile("Save").click());
+      expect(JSON.parse(String(saves()[0]?.[1]?.body))).toMatchObject({
+        connected: true,
+        stage: "interested",
+      });
+      agent.mockRestore();
+    },
+  );
+
   it("leaves the stage open for a new lead", async () => {
     await show(lead("new"));
     await act(async () => tile("We talked").click());

@@ -1311,6 +1311,9 @@ export function CallOutcome({
 }) {
   const id = useId();
   const ref = useRef<HTMLElement>(null);
+  // In the company app nothing is chosen after "We talked": what they said is
+  // the seller's to say, and Save waits for it.
+  const openChoice = useCompanyApp();
   const context = lastWord(detail);
   // B03 (10 Dec 2026 sweep): the picks this seller had made on this call's
   // question before Android killed the app or the lead reloaded, kept per
@@ -1403,13 +1406,14 @@ export function CallOutcome({
   // The wrap-up's next steps, the likely one chosen before any tap (v1.93,
   // board 1 option B: "the result chip and follow-up time pre-filled").
   const nexts = wrapUp ? wrapNexts(detail) : [];
-  const firstNext = wrapUp
-    ? likelyNext(nexts, {
-        suggested: suggested?.step ?? null,
-        stage: lastStage,
-        step: lastStep,
-      })
-    : null;
+  const firstNext =
+    wrapUp && !openChoice
+      ? likelyNext(nexts, {
+          suggested: suggested?.step ?? null,
+          stage: lastStage,
+          step: lastStep,
+        })
+      : null;
   const talkedFirst = heard?.connected === true && !silent;
   const keptNext =
     restored?.nextId === null ||
@@ -1430,14 +1434,18 @@ export function CallOutcome({
       ? (restored.stage as Stage | null)
       : talkedFirst && firstNext
         ? firstNext.stage
-        : lastStage,
+        : openChoice
+          ? null
+          : lastStage,
   );
   const [step, setStep] = useState<string | null>(
     restored?.step !== undefined
       ? restored.step
       : talkedFirst && firstNext
         ? firstNext.step
-        : lastStep,
+        : openChoice
+          ? null
+          : lastStep,
   );
   // The team's hours, read on the lead (v1.93.1): the wrap-up's next try falls
   // in them, skipping days off; none set, the common working day.
@@ -2217,6 +2225,13 @@ export function CallOutcome({
     setTalk("talked");
     setReason(null);
     setRetry(null);
+    if (openChoice) {
+      talkedInHours();
+      setNextId(null);
+      setStage(null);
+      setStep(null);
+      return;
+    }
     if (!wrapUp) {
       // The next try wrote its own date over the picked one: start afresh.
       if (talk === "missed" && next === "custom") talkedInHours();
