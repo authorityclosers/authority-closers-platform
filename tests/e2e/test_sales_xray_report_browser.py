@@ -210,6 +210,17 @@ def _make_live_backend(
                         ).digest()
                     )
                 )
+                if mode == "imported":
+                    await ConversationReports(
+                        ConversationApplication(database)
+                    ).import_internal_draft(
+                        fixture.actor,
+                        prepared.run_id,
+                        fixture.intent,
+                        storage=prepared.storage,
+                        key="synthetic-browser-prepared-draft",
+                    )
+                # Import needs the fixture administrator. Serve the finished report as a member.
                 if companies_only:
                     membership = await database.get(
                         Membership, (prepared.state.tenant_id, prepared.state.person_id)
@@ -224,16 +235,6 @@ def _make_live_backend(
                             creation_command_id=uuid4(),
                             domain_verification_token=secrets.token_urlsafe(32),
                         )
-                    )
-                if mode == "imported":
-                    await ConversationReports(
-                        ConversationApplication(database)
-                    ).import_internal_draft(
-                        fixture.actor,
-                        prepared.run_id,
-                        fixture.intent,
-                        storage=prepared.storage,
-                        key="synthetic-browser-prepared-draft",
                     )
             app = FastAPI(docs_url=None, redoc_url=None)
             register_problem_handlers(app)
