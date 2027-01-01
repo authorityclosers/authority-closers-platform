@@ -100,12 +100,13 @@ export function partsOf(brain: OpenBrain): BrainPart[] {
   });
 }
 
-/** How full each part of the drawing is, 0 to 1. What the company added itself
- *  counts too, and never past full. */
+/** How full each part of the drawing is, 0 to 1: the same count as its line in
+ *  the list ("0 of 3"). What the company added itself lets it glow, no more:
+ *  the questions still wait. */
 export const litOf = (parts: readonly BrainPart[]) =>
   parts.map(({ answered, own, questions }) =>
     questions.length
-      ? Math.min(1, (answered + own.length) / questions.length)
+      ? Math.max(answered / questions.length, own.length ? 0.01 : 0)
       : own.length
         ? 1
         : 0,

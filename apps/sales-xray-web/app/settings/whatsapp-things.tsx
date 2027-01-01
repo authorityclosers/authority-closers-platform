@@ -28,6 +28,7 @@ import { SHELF_HREF, useShelf } from "../chats/things-sheet";
 import { addMedia } from "../leads/wa-templates/client";
 import { notify } from "../notice-center";
 import { Empty } from "../ui/kit";
+import knob from "../ui/knob.module.css";
 import screens from "./app-screens.module.css";
 import {
   PhoneAction,
@@ -327,7 +328,7 @@ function OneThing({
             <input
               type="checkbox"
               role="switch"
-              className={screens.switch}
+              className={knob.knob}
               checked={thing.state === "ready"}
               disabled={busy}
               data-sx-feature="settings_whatsapp_things_on"

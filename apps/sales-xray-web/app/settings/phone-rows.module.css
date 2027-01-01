@@ -142,6 +142,7 @@ a.row:focus-visible {
   font-weight: 600;
   line-height: var(--sx-leading-20);
   letter-spacing: -0.005em;
+  overflow-wrap: break-word;
 }
 
 .sub {

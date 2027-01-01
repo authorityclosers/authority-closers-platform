@@ -76,6 +76,8 @@ let state: {
     owner_only: boolean;
     updated_at: string;
   }[];
+  /** A new seller's own path, where the owner started them. */
+  training?: Record<string, unknown>;
 };
 let writes: { path: string; body: unknown }[];
 
@@ -106,6 +108,7 @@ function brain() {
     answered: Object.keys(state.answers).length,
     total: QUESTIONS.length,
     ...(state.modern ? { own: state.own, owner_only: state.hidden } : {}),
+    ...(state.training ? { training: state.training } : {}),
   };
 }
 
@@ -229,6 +232,40 @@ it("shows owners how many questions they have answered", async () => {
   await act(async () => root.render(<FoundersBrainRow />));
   expect(host.textContent).toContain("Founders Brain");
   expect(host.textContent).toContain("1 of 4 answered");
+});
+
+it("gives a new seller the row of their own training, nobody else", async () => {
+  state.can_edit = false;
+  state.training = {
+    state: "learning",
+    may_call: false,
+    day: 3,
+    title: "Made-up day",
+    changed: 0,
+  };
+  await act(async () => root.render(<FoundersBrainRow />));
+  expect(host.textContent).toBe("Your trainingDay 3 of 7");
+});
+
+it("shows no yes, file, stamp or training where the company has none", async () => {
+  state.modern = true;
+  state.own = [
+    {
+      id: "o1",
+      topic: "Price",
+      question: "What does it cost?",
+      answer: "Fictional ninety",
+      owner_only: false,
+      updated_at: "2026-12-25",
+    },
+  ];
+  await open();
+  for (const text of ["Say yes to answers", "Add answers from a file"])
+    expect(host.textContent).not.toContain(text);
+  expect(host.textContent).not.toContain("Train new sellers");
+  await open({ ask: "today" });
+  expect(host.textContent).not.toContain("Last day");
+  expect(host.textContent).not.toContain("Approved by");
 });
 
 it("says where Back leads: Ask Dipak, or Home when opened from there", async () => {

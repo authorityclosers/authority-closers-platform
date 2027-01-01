@@ -83,9 +83,13 @@ async function draw(access: WorkspaceAccessValue) {
 it("outlines a seller's Home before this device has seen a role", async () => {
   await draw(listing);
   expect(host.querySelector('[data-mode="mine"]')).not.toBeNull();
-  expect(host.querySelector('[data-area="cards"]')).not.toBeNull();
-  expect(host.querySelector('[data-area="side"] [inert]')).not.toBeNull();
-  expect(host.textContent).toContain("Today's overview");
+  // Whom to call next, then one plate at a time.
+  expect(host.textContent).toContain("Next action");
+  expect(
+    [...host.querySelectorAll("[data-plate]:not([hidden])")].map((plate) =>
+      plate.getAttribute("aria-label"),
+    ),
+  ).toEqual(["Today", "Leads", "Done"]);
   expect(host.textContent).not.toContain("Last 30 days");
 });
 
@@ -106,11 +110,44 @@ it("keeps Home's own outline while the server cannot be reached", async () => {
   expect(host.textContent).not.toContain("Calls analysed");
 });
 
-it("keeps the dashboard's outline where this device last saw no organisation", async () => {
+it("outlines one's own Home where this device last saw no organisation", async () => {
   window.localStorage.setItem("sx:home-role", "none");
   await draw(listing);
+  expect(host.querySelector('[aria-label="Loading Home"]')).not.toBeNull();
+  // No team, no lead types, nothing of the old dashboard.
   expect(host.querySelector("[data-mode]")).toBeNull();
-  expect(host.textContent).toContain("Last 30 days");
+  expect(host.textContent).toBe("");
+});
+
+// 27 Dec 2026: Personal opened on the team's outline, with its Team/Me switch.
+it("outlines the Home of the workspace being opened, not the last one's", async () => {
+  window.localStorage.setItem("sx:home-role", "manager");
+  const opening = (tenantId: string): WorkspaceAccessValue => ({
+    ...listing,
+    authenticated: true,
+    context: { personId: "person-1", sessionId: "session-1", tenantId },
+    workspaces: [
+      {
+        tenant_id: "own-1",
+        kind: "personal",
+        name: "Personal",
+        role: null,
+        sales_xray_enabled: true,
+      },
+      {
+        tenant_id: "org-1",
+        kind: "organisation",
+        name: "Fictional Org",
+        role: "member",
+        sales_xray_enabled: true,
+      },
+    ],
+  });
+  await draw(opening("own-1"));
+  expect(host.querySelector("[data-mode]")).toBeNull();
+  expect(host.textContent).toBe("");
+  await draw(opening("org-1"));
+  expect(host.querySelector('[data-mode="mine"]')).not.toBeNull();
 });
 
 it("keeps the role the workspace list gives, for the next visit", async () => {
@@ -139,7 +176,7 @@ it("keeps the role the workspace list gives, for the next visit", async () => {
 
 // 23 Dec 2026: the phone apps' first screen is the same for everybody, so an
 // owner's Home opened on a seller's until the app had started.
-it("sends both outlines while nobody has said who is looking", () => {
+it("sends every outline while nobody has said who is looking", () => {
   const sent = document.createElement("div");
   sent.innerHTML = renderToString(
     <WorkspaceAccessContext.Provider value={listing}>
@@ -150,6 +187,8 @@ it("sends both outlines while nobody has said who is looking", () => {
     sent.querySelector(`[data-guess="${role}"] [data-mode]`);
   expect(outline("seller")?.getAttribute("data-mode")).toBe("mine");
   expect(outline("manager")?.getAttribute("data-mode")).toBe("team");
+  expect(sent.querySelector('[data-guess="none"]')).not.toBeNull();
+  expect(outline("none")).toBeNull();
   // And a computer's own shapes, for either layout.
   expect(
     [...sent.querySelectorAll("[data-look][data-role]")].map(

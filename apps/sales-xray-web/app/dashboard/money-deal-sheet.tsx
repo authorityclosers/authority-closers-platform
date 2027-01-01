@@ -18,14 +18,15 @@ import { Button } from "../ui/kit";
 import { Sheet } from "../ui/sheet";
 import styles from "./money-card.module.css";
 import {
-  amount,
   dealOf,
   DEFAULT_WINS,
   exactly,
+  figureOf,
   moneyIn,
   type LeadCounts,
 } from "./money-math";
 import { noneWord } from "./money-sum";
+import { PriceDiffers } from "./price-list";
 import {
   inr,
   saveRevenueSettings,
@@ -77,7 +78,9 @@ export function DealSheet({
     if (open) {
       setText(
         canType
-          ? GROUPED.format(now)
+          ? now
+            ? GROUPED.format(now)
+            : ""
           : targets.typical_deal
             ? GROUPED.format(targets.typical_deal)
             : "",
@@ -87,13 +90,14 @@ export function DealSheet({
   }
   const typed = amountOf(text);
   const deal = canType ? typed : now;
-  // Under its own sales' average the usual sale may stay empty.
-  const reads = canType ? typed !== null : !text.trim() || typed !== null;
+  // Under its own sales' average the usual sale may stay empty, and while
+  // nobody knows one the share can be set alone.
+  const reads = typed !== null || (!text.trim() && (!canType || now === null));
   const wins = asksWins ? winsOf(winsText) : winsNow;
   const money = moneyIn(counts, deal ?? now, wins ?? winsNow);
   const save = async () => {
-    if (!deal || !reads || !wins || saving) return;
-    // What stands there untouched is not theirs: a guess stays a guess.
+    if (!reads || !wins || saving) return;
+    // What stands there untouched is not theirs.
     const typical = picked ? typed : targets.typical_deal;
     if (typical === targets.typical_deal && wins === winsNow) return onClose();
     setSaving(true);
@@ -129,7 +133,7 @@ export function DealSheet({
           variant="primary"
           className={styles.save}
           data-sx-feature="home_money_deal_save"
-          disabled={!deal || !reads || !wins || saving}
+          disabled={!reads || !wins || saving}
           onClick={() => void save()}
         >
           {saving ? "Saving" : "Save"}
@@ -144,7 +148,7 @@ export function DealSheet({
         }}
       >
         <h3 className={styles.ask}>One win is worth</h3>
-        <p className={styles.from}>{from}</p>
+        {from ? <p className={styles.from}>{from}</p> : null}
         {canType ? (
           <>
             <label className={styles.amount}>
@@ -154,8 +158,9 @@ export function DealSheet({
                 aria-label="What one win is worth, in rupees"
                 inputMode="decimal"
                 autoComplete="off"
+                placeholder="45,000"
                 value={text}
-                aria-invalid={text.trim() !== "" && deal === null}
+                aria-invalid={!reads}
                 onChange={(event) => pick(event.target.value)}
               />
             </label>
@@ -179,7 +184,7 @@ export function DealSheet({
           </>
         ) : (
           <>
-            <p className={styles.told}>{exactly(now)}</p>
+            <p className={styles.told}>{now ? exactly(now) : null}</p>
             <h3 className={styles.ask}>Your usual sale</h3>
             <p className={styles.from}>
               Used while fewer than 5 sales have an amount
@@ -199,6 +204,10 @@ export function DealSheet({
             </label>
           </>
         )}
+        {/* What a broker earns is no price of a piece. */}
+        {targets.one_sale && !targets.one_sale.earned ? (
+          <PriceDiffers targets={targets} onSaved={onSaved} />
+        ) : null}
         {asksWins ? (
           <>
             <h3 className={styles.ask}>Leads that buy, of 100</h3>
@@ -237,7 +246,7 @@ export function DealSheet({
             <dt>Slipping away</dt>
             <dd>
               {money.slipping.leads
-                ? amount(money.slipping.worth)
+                ? figureOf(money.slipping)
                 : noneWord("slipping", money)}
             </dd>
           </div>
@@ -245,7 +254,7 @@ export function DealSheet({
             <dt>Can still come</dt>
             <dd>
               {money.coming.leads
-                ? amount(money.coming.worth)
+                ? figureOf(money.coming)
                 : noneWord("coming", money)}
             </dd>
           </div>

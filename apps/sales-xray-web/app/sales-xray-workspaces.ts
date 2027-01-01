@@ -1,5 +1,6 @@
 import { ORG_ROLES, type OrgRole } from "./organisation/organisation-api";
 import { earlyFetch } from "./early-reads";
+import { movedAccess } from "./last-access";
 
 export type SalesXrayWorkspace = Readonly<{
   tenant_id: string;
@@ -82,3 +83,26 @@ export async function readSalesXrayWorkspaces(signal: AbortSignal) {
   if (!choices) throw new Error("sales_xray_workspace_shape_invalid");
   return choices;
 }
+
+/** The server's own "no": this account may not open that place. */
+export class PlaceRefused extends Error {}
+
+/** Moves this session into a place. The page that opens next reads it. */
+export async function openPlace(tenantId: string) {
+  const response = await fetch("/v1/context", {
+    method: "POST",
+    credentials: "same-origin",
+    cache: "no-store",
+    redirect: "error",
+    headers: { accept: "application/json", "content-type": "application/json" },
+    body: JSON.stringify({ tenant_id: tenantId }),
+  });
+  if (response.status === 403 || response.status === 404)
+    throw new PlaceRefused("workspace_selection_refused");
+  if (!response.ok) throw new Error("workspace_selection_rejected");
+  movedAccess(tenantId);
+}
+
+/** What a place that didn't open says in its row (door/door.tsx). */
+export const placeFault = (problem: unknown) =>
+  problem instanceof PlaceRefused ? ("refused" as const) : ("again" as const);

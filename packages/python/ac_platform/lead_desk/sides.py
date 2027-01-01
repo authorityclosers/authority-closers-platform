@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any, Final, Literal
 from pydantic import Field
 from sqlalchemy import and_, func, select
 
-from ac_platform.lead_desk.contracts import SCHEMA, Model
+from ac_platform.lead_desk.contracts import SCHEMA, ListLine, Model
 from ac_platform.lead_desk.errors import DeskError
 from ac_platform.lead_desk.history import inbound_only, on_desk
 from ac_platform.lead_desk.models import Lead
@@ -72,17 +72,24 @@ class SideNumbers(Model):
     # line never pushes the page after it drew (QA robot 10572d93, 2 Nov 2026).
     bell_lines: tuple[dict[str, Any], ...] = ()
     older: int | None = Field(default=None, exclude_if=lambda v: v is None)
+    # Sales and the lists beside it; empty while every list is Sales.
+    lists: tuple[ListLine, ...] = Field(default=(), exclude_if=lambda v: not v)
 
 
 async def side_numbers(
-    desk: LeadDesk, *, scope: Literal["mine", "team"], fresh: bool = False
+    desk: LeadDesk,
+    *,
+    scope: Literal["mine", "team"],
+    fresh: bool = False,
+    pipeline: str | None = None,
 ) -> SideNumbers:
     """Both sides' header numbers for the same people as the list: the seller's own
     leads, or the team's for those who see the team. One read, so switching sides
-    shows its numbers at once."""
+    shows its numbers at once. Of Sales, or of the list named."""
     if scope != "mine" and not desk.viewer.can_see_team:
         raise DeskError(403, "Your role sees your own leads only.")
-    where: list[Any] = [desk._seen()]
+    in_list = await desk.list_leads(pipeline)
+    where: list[Any] = [desk._seen(), *in_list]
     if scope == "mine":
         where.append(Lead.owner_person_id == desk.viewer.person_id)
     older_count = None
@@ -92,8 +99,10 @@ async def side_numbers(
         where.append(~older)
     inbound, cold = on_side("inbound"), on_side("cold")
     # To Call's rows, as the list and the badge count them (#9 option A).
-    waiting = await desk._waiting_call_back(team=scope != "mine")
-    to_call = in_view("to_call", desk._day_start() + timedelta(days=1), waiting)
+    waiting = await desk._waiting_call_back(and_(*in_list), team=scope != "mine")
+    to_call = and_(
+        in_view("to_call", desk._day_start() + timedelta(days=1), waiting), *await desk._to_ring()
+    )
     row = (
         await desk.db.execute(
             select(
@@ -115,5 +124,6 @@ async def side_numbers(
             leads=int(row[0]), new=int(row[1]), to_call=int(row[2]), follow_ups=int(row[3])
         ),
         cold=ColdNumbers(imported=int(row[4]), unworked=int(row[5]), attempted=int(row[6])),
+        lists=await desk.lists(),
         bell_lines=tuple(await lead_lines(desk.db, desk.viewer.person_id, desk.tenant_id)),
     )

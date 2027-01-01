@@ -26,7 +26,7 @@ from ac_platform.identity.models import Person
 from ac_platform.kernel.errors import DomainError
 from ac_platform.lead_desk.capture import CaptureError, Sheet, read_file
 from ac_platform.lead_desk.contracts import Model
-from ac_platform.lead_desk.money import book, remind, settings, sheet
+from ac_platform.lead_desk.money import book, commission, remind, settings, sheet
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer, person_name
 from ac_platform.lead_desk.whatsapp import cloud
 from ac_platform.tenancy.models import Membership, Organisation
@@ -210,6 +210,110 @@ def install_money_http(application: FastAPI, ctx: RouteContext) -> None:
         async with desk_for(request, response, write=True) as desk:
             return await book.Book(desk).undo_list(file_id, command)
 
+    # ----- commission: before "/{lead_id}", which would read these as a customer -----
+
+    @router.get("/commission", response_model=commission.CommissionPage)
+    async def commission_page(request: Request, response: Response) -> commission.CommissionPage:
+        """The owner sees everyone's; everybody else only their own."""
+        async with desk_for(request, response) as desk:
+            return await commission.Commission(desk).page()
+
+    @router.put("/commission", response_model=commission.CommissionPage)
+    async def commission_choices(
+        command: commission.ChoicesCommand, request: Request, response: Response
+    ) -> commission.CommissionPage:
+        async with desk_for(request, response, write=True) as desk:
+            return await commission.Commission(desk).save_choices(command)
+
+    @router.post("/commission/decide", response_model=commission.CommissionPage)
+    async def commission_decide(
+        command: commission.DecideCommand, request: Request, response: Response
+    ) -> commission.CommissionPage:
+        async with desk_for(request, response, write=True) as desk:
+            return await commission.Commission(desk).decide(command)
+
+    @router.post("/commission/same", response_model=commission.CommissionPage)
+    async def commission_same(
+        command: commission.SameCommand, request: Request, response: Response
+    ) -> commission.CommissionPage:
+        """Whether a link's payment and a typed one are one payment, for commission."""
+        async with desk_for(request, response, write=True) as desk:
+            return await commission.Commission(desk).same(command)
+
+    @router.post("/commission/cost", response_model=commission.CommissionPage)
+    async def commission_cost(
+        command: commission.CostCommand, request: Request, response: Response
+    ) -> commission.CommissionPage:
+        """The owner says what an order cost."""
+        async with desk_for(request, response, write=True) as desk:
+            return await commission.Commission(desk).cost(command)
+
+    @router.post("/commission/seen", response_model=commission.CommissionPage)
+    async def commission_seen(
+        command: commission.SeenCommand, request: Request, response: Response
+    ) -> commission.CommissionPage:
+        async with desk_for(request, response, write=True) as desk:
+            return await commission.Commission(desk).seen(command)
+
+    @router.get("/commission/products/{product_id}/cost", response_model=commission.ProductCost)
+    async def product_cost(
+        product_id: str, request: Request, response: Response
+    ) -> commission.ProductCost:
+        """What a product costs the company: the owner, and an admin where the owner said so."""
+        async with desk_for(request, response) as desk:
+            return await commission.Commission(desk).product_cost(product_id)
+
+    @router.put("/commission/products/{product_id}/cost", response_model=commission.ProductCost)
+    async def product_cost_save(
+        product_id: str, command: commission.ProductCostIn, request: Request, response: Response
+    ) -> commission.ProductCost:
+        async with desk_for(request, response, write=True) as desk:
+            return await commission.Commission(desk).save_product_cost(product_id, command)
+
+    @router.get("/commission/products/{product_id}/earn", response_model=commission.EarnView)
+    async def product_earn(
+        product_id: str, request: Request, response: Response
+    ) -> commission.EarnView:
+        """What the person who asks earns on a piece."""
+        async with desk_for(request, response) as desk:
+            return await commission.Commission(desk).earn(product_id)
+
+    @router.post("/commission/lines/{line_id}/order", response_model=commission.SellerView)
+    async def commission_order(
+        line_id: str, command: commission.OrderCommand, request: Request, response: Response
+    ) -> commission.SellerView:
+        """The owner says whether a line is for the first order."""
+        async with desk_for(request, response, write=True) as desk:
+            return await commission.Commission(desk).order(line_id, command)
+
+    @router.post("/commission/payouts/{payout_id}/undo", response_model=commission.SellerView)
+    async def commission_unpay(
+        payout_id: str, request: Request, response: Response
+    ) -> commission.SellerView:
+        async with desk_for(request, response, write=True) as desk:
+            return await commission.Commission(desk).unpay(payout_id)
+
+    @router.get("/commission/{person_id}", response_model=commission.SellerView)
+    async def commission_seller(
+        person_id: UUID, request: Request, response: Response
+    ) -> commission.SellerView:
+        async with desk_for(request, response) as desk:
+            return await commission.Commission(desk).seller(person_id)
+
+    @router.put("/commission/{person_id}/rule", response_model=commission.CommissionPage)
+    async def commission_rule(
+        person_id: UUID, command: commission.RuleCommand, request: Request, response: Response
+    ) -> commission.CommissionPage:
+        async with desk_for(request, response, write=True) as desk:
+            return await commission.Commission(desk).save_rule(person_id, command)
+
+    @router.post("/commission/{person_id}/paid", response_model=commission.SellerView)
+    async def commission_paid(
+        person_id: UUID, command: commission.PaidCommand, request: Request, response: Response
+    ) -> commission.SellerView:
+        async with desk_for(request, response, write=True) as desk:
+            return await commission.Commission(desk).pay(person_id, command)
+
     @router.get("/{lead_id}", response_model=book.PersonMoney)
     async def money_person(lead_id: UUID, request: Request, response: Response) -> book.PersonMoney:
         async with desk_for(request, response) as desk:
@@ -246,6 +350,14 @@ def install_money_http(application: FastAPI, ctx: RouteContext) -> None:
     ) -> book.PersonMoney:
         async with desk_for(request, response, write=True) as desk:
             return await book.Book(desk).undo_paid(lead_id, pay_id, command)
+
+    @router.post("/{lead_id}/paid/{pay_id}/same", response_model=book.PersonMoney)
+    async def money_paid_same(
+        lead_id: UUID, pay_id: str, command: book.Same, request: Request, response: Response
+    ) -> book.PersonMoney:
+        """Whether a payment by link and a typed one of the same amount are one."""
+        async with desk_for(request, response, write=True) as desk:
+            return await book.Book(desk).same(lead_id, pay_id, command)
 
     @router.post("/{lead_id}/promise", response_model=book.PersonMoney)
     async def money_promise(

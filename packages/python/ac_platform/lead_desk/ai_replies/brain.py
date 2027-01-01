@@ -17,6 +17,8 @@ handful of queries, whatever their number.
 - A tap on an answer under a message of ours waits for a person: what it asks for is sent, not
   told in words.
 - A message they changed after it was answered waits again, for a person only (``changed.py``).
+- The AI sells. Somebody in a list that is not Sales (``purposes.py``) is answered by people, as
+  where the AI is off.
 
 Nothing is kept in memory: a restart or a second server changes nothing.
 """
@@ -34,10 +36,17 @@ from sqlalchemy import and_, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.lead_desk import hours as work_hours
-from ac_platform.lead_desk import merging, outreach
+from ac_platform.lead_desk import merging, outreach, purposes
 from ac_platform.lead_desk.ai_replies import admin_settings, here, intent, rules
 from ac_platform.lead_desk.chats.models import LeadChatRead
-from ac_platform.lead_desk.models import Lead, LeadAiReply, LeadDeskSettings, LeadEvent
+from ac_platform.lead_desk.models import (
+    Lead,
+    LeadAiReply,
+    LeadDeskSettings,
+    LeadEvent,
+    LeadSocialMessage,
+    LeadWhatsAppMessage,
+)
 from ac_platform.lead_desk.whatsapp import cloud, counts, not_leads
 from ac_platform.tenancy.models import Membership
 
@@ -55,6 +64,8 @@ TALK: Final = "ai_talk"  # what they said about being written to: "not_intereste
 # automatic rests until they write something else, a person answers or lifts it (``gate``). A
 # server that doesn't know the mark reads a plain no. It holds the message's id.
 RESTS: Final = "ai_rests"
+# On the line of a teammate's answer that has to reach them before that ends: its message.
+ANSWER: Final = "ai_answer"
 # Such a chat waits for a person under this word.
 MAY_STOP: Final = "may_stop"
 # The reasons of a hand-over after such words: nothing is said to them, a person reads it.
@@ -127,6 +138,8 @@ class Turn:
     firm: bool = False
     # When the line that holds it was made: a tap names the one that was on the screen.
     held: datetime | None = None
+    # A teammate answered it, and that ends the hold once it has reached them.
+    answered: bool = False
 
     @property
     def ai_may(self) -> bool:
@@ -183,9 +196,12 @@ class Facts:
     opened_at: datetime | None = None
     touched_at: datetime | None = None  # the last sign of somebody typing
     writing: UUID | None = None
+    # They stand in Sales (``purposes``): only then may the AI answer them by itself.
+    buys: bool = True
     rests: bool = False  # their newest word may be a wish for no more messages (``RESTS``)
     firm: bool = False  # and it is one that an ordinary message doesn't lift (``outreach.FIRM``)
     held: datetime | None = None  # when the line of either was made
+    answered: bool = False  # a teammate's answer to it is on its way (``ANSWER``)
     stopped_at: datetime | None = None  # a plain stop of theirs stands on this channel since then
 
     def about(self, turn: Turn) -> Sequence[Message]:
@@ -282,9 +298,11 @@ def _owing(holder: Turn, facts: Facts) -> Turn:
 
 
 def decide(facts: Facts, company: Company, now: datetime) -> Turn:
+    if not facts.buys and company.on:
+        company = replace(company, on=False)
     at, holder = _holder(facts, company)
     holder = replace(holder, since=at, writing=facts.writing, rests=facts.rests, firm=facts.firm)
-    holder = replace(holder, held=facts.held)
+    holder = replace(holder, held=facts.held, answered=facts.answered)
     waiting = [m for m in facts.waiting if facts.done_at is None or m.arrived > facts.done_at]
     if not waiting:
         return _owing(holder, facts)
@@ -558,6 +576,7 @@ async def collect(
     await _marks(db, tenant_id, facts)
     signs = here.read(config)
     for (lead_id, channel), found in facts.items():
+        found.buys = purposes.buys(config, every[lead_id])
         found.touched_at = here.touched(signs, lead_id, channel)
         found.writing = here.writing(signs, lead_id, channel, now)
     return facts, companies
@@ -667,7 +686,7 @@ async def _lines(
                     LeadEvent.kind == LINE,
                     or_(
                         *(LeadEvent.data[key].as_string().is_not(None) for key in (TURN, DONE)),
-                        LeadEvent.data[TALK].as_string().is_not(None),
+                        *(LeadEvent.data[key].as_string().is_not(None) for key in (TALK, ANSWER)),
                     ),
                 ),
                 and_(
@@ -682,8 +701,12 @@ async def _lines(
         .order_by(LeadEvent.created_at)
     )
     words: dict[UUID, list[Said]] = defaultdict(list)
+    answers: list[tuple[UUID, datetime, str]] = []
     for lead_id, data, at, by in lines.tuples():
         if lead_id is None:
+            continue
+        if data.get(ANSWER):
+            answers.append((whose[lead_id], at, str(data[ANSWER])))
             continue
         words[whose[lead_id]].append((data, at))
         if data.get(TURN) is None and data.get(DONE) is None:
@@ -706,6 +729,33 @@ async def _lines(
         found.rests, found.firm = word in ("rests", "firm"), word == "firm"
         found.held = at if found.rests else None
         found.stopped_at = _stopped_at(said, channel) if word == "stop" else None
+    await _on_their_way(db, answers, facts)
+
+
+async def _on_their_way(
+    db: AsyncSession, answers: Sequence[tuple[UUID, datetime, str]], facts: dict[Chat, Facts]
+) -> None:
+    """The holds that a teammate has answered. An answer that failed ends none."""
+    holds = {
+        lead_id: found.held
+        for (lead_id, _), found in facts.items()
+        if found.held is not None and not found.firm
+    }
+    since = {
+        UUID(message_id): lead_id
+        for lead_id, at, message_id in answers
+        if lead_id in holds and at >= holds[lead_id]
+    }
+    if not since:
+        return
+    going: set[UUID] = set()
+    for table in (LeadWhatsAppMessage, LeadSocialMessage):
+        rows = await db.scalars(
+            select(table.id).where(table.id.in_(list(since)), table.status != "failed")
+        )
+        going |= {since[message_id] for message_id in rows}
+    for (lead_id, _), found in facts.items():
+        found.answered = lead_id in going and found.rests and not found.firm
 
 
 async def _replies(db: AsyncSession, ids: Sequence[UUID], facts: dict[Chat, Facts]) -> None:

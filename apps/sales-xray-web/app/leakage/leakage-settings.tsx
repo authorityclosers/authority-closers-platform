@@ -11,6 +11,7 @@ import { ChevronRight, Minus, Plus } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 
+import { PriceDiffers } from "../dashboard/price-list";
 import { inr } from "../dashboard/revenue-client";
 import { LeadsError } from "../leads/leads-client";
 import { amountOf } from "../leads/pipeline/amount";
@@ -21,12 +22,14 @@ import { DidntLoad } from "../ui/didnt-load";
 import { Button } from "../ui/kit";
 import { Sheet } from "../ui/sheet";
 import {
+  LEAKAGE_CHANGED,
   readLeakageSettings,
   saveLeakageSettings,
   type LeakageSettingsChange,
 } from "./leakage-settings-client";
 import styles from "./leakage-settings.module.css";
 import type { LeakageBasis, LeakageSettings } from "./leakage-types";
+import { rupeesInFull } from "./reason-words";
 
 /** Where work hours are set, open on their card. */
 export const WORK_HOURS_HREF = "/settings/lead-rules?part=hours";
@@ -160,12 +163,20 @@ function Block({
 
 type SaleBasis = Pick<
   LeakageBasis,
-  "value" | "value_from" | "value_stays" | "value_earned"
+  | "value"
+  | "value_from"
+  | "value_stays"
+  | "value_earned"
+  | "value_low"
+  | "value_high"
 >;
 
 /** Which figure counts now, in few words. */
 function saleNote(basis?: SaleBasis): string {
   const own = basis?.value_from === "own" && basis.value !== null;
+  const { value_low: low, value_high: high } = basis ?? {};
+  if (own && low && high)
+    return `The middle of your own sales counts${basis.value_stays ? " until you set it" : " now"}, here and on Home: ${inr(basis.value!)}. They run from ${rupeesInFull(low)} to ${rupeesInFull(high)}.`;
   if (own)
     return basis.value_stays
       ? `Your own average counts until you set it, here and on Home: ${inr(basis.value!)}.`
@@ -345,6 +356,16 @@ export function LeakageSettingsSheet({
                 onChange={(event) => setSale(event.target.value)}
               />
             </label>
+            {/* The list is saved by itself, so these settings and the report
+                are read again. What a broker earns is no price of a piece. */}
+            {basis?.value_earned ? null : (
+              <PriceDiffers
+                onSaved={() => {
+                  setRound((before) => before + 1);
+                  window.dispatchEvent(new Event(LEAKAGE_CHANGED));
+                }}
+              />
+            )}
           </Block>
           <Block
             title="Days a lead gets to buy"

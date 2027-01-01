@@ -62,7 +62,7 @@ export function BetterCard({
         <span>AI wrote</span>
         {card.draft}
       </p>
-      <p className={own.mates}>
+      <p>
         <span>{`${card.by} wrote`}</span>
         {card.words}
       </p>

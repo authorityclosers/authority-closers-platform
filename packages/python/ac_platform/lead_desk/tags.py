@@ -28,6 +28,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 
 from ac_platform.audit.service import AuditRepository
+from ac_platform.lead_desk import purposes
 from ac_platform.lead_desk.contracts import (
     LeadTagsChange,
     LeadTagsChanged,
@@ -179,7 +180,12 @@ async def _counts(desk: LeadDesk, tag_id: UUID | None = None) -> dict[UUID, int]
             Lead,
             (Lead.id == LeadTagLink.lead_id) & (Lead.tenant_id == LeadTagLink.tenant_id),
         )
-        .where(LeadTagLink.tenant_id == desk.tenant_id, desk._seen(), on_desk())
+        .where(
+            LeadTagLink.tenant_id == desk.tenant_id,
+            desk._seen(),
+            on_desk(),
+            purposes.sales(desk.tenant_id),
+        )
         .group_by(LeadTagLink.tag_id)
     )
     if tag_id is not None:

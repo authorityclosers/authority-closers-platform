@@ -11,6 +11,7 @@ from typing import Any, cast
 
 from ac_platform.ask_dipak import catalogue, library, objections
 from ac_platform.ask_dipak.chat_language import COPY, Choice, Language, detect
+from ac_platform.ask_dipak.nearest import nearest
 
 AI_LABEL = "Dipak (AI) · Sample guidance"
 
@@ -360,9 +361,13 @@ def plan(
     prior = previous.get("lesson_id") or previous.get("related_lesson_id")
     if not candidates and isinstance(prior, str) and prior in served.lessons:
         candidates = [prior, *served.lessons[prior]["next"][:2]]
-    # Nothing in the library is about this: the opening lessons ground the model.
+    # No keyword names a lesson. The model still gets the ones nearest to these words, else the
+    # opening lessons; a tip under a founder's answer does not go by them (``about``).
     unmatched = not candidates
-    if unmatched:
+    if ai_first and not practising and not previous.get("practice"):
+        near = nearest(text, served.lessons)
+        candidates = list(dict.fromkeys([*candidates, *near]))[:3]
+    if not candidates:
         candidates = ["OB02", "PG01", "CF01"]
     if practising:
         # Keep the original practice lesson first even when a seller's line

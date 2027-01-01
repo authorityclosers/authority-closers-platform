@@ -75,6 +75,7 @@ import {
 import { CallRowsSkeleton } from "../../calls/call-rows-skeleton";
 import { putAway, readGone } from "../../leads/finish-row";
 import { CallBand } from "../../leads/call-band";
+import { CallsClosedNote } from "../../leads/permission";
 import { HomeLeadHost, useHomeLead } from "../home-lead";
 import { indiaToday } from "../home-day";
 import { LeadMeta } from "../lead-meta";
@@ -94,6 +95,7 @@ import {
   type TaskSnoozeChoice,
   type ListedTask,
   type Unanswered,
+  type CallsClosed,
 } from "../../leads/leads-client";
 import { callLogStatus, inPhoneApp } from "../../leads/native-phone";
 import { notify } from "../../notice-center";
@@ -678,10 +680,13 @@ export function missedLine(
 export function NextCall({
   side,
   own,
+  closed = null,
   state = "ready",
 }: {
   side: Side;
   own: HomeSide | null;
+  /** A new seller who may not call yet (permission/). */
+  closed?: CallsClosed | null;
   state?: "ready" | "loading" | "error";
 }) {
   const cold = side === "cold";
@@ -760,7 +765,9 @@ export function NextCall({
             </span>
           ) : null}
         </div>
-        {state === "loading" ? (
+        {closed ? (
+          <CallsClosedNote closed={closed} />
+        ) : state === "loading" ? (
           <>
             <span className={styles.nextName} data-wait="" aria-hidden="true" />
             <span className={styles.nextWhy} data-wait="" aria-hidden="true" />
@@ -1809,6 +1816,7 @@ export function SellerBlocks({
               <NextCall
                 side={shown}
                 own={own}
+                closed={desk?.me?.calls_closed}
                 state={ready ? "ready" : state}
               />
             ),

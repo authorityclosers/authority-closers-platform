@@ -93,6 +93,13 @@ KIND_WORDS: Final[dict[str, str]] = {
     "lost": "Lost",
     "junk": "Junk",
 }
+# The same in a list that is not sales.
+LIST_KIND_WORDS: Final[dict[str, str]] = {
+    "new": "First stage",
+    "not_connected": "No answer",
+    "follow_up": "In progress",
+    "lost": "Closed",
+}
 MILESTONE_WORDS: Final[dict[str, str]] = {
     "lead": "A new enquiry",
     "unreachable": "You couldn't reach them",
@@ -141,6 +148,8 @@ class TemplateStage:
     rot_hours: int | None = None
     # The first stage's name on the Cold Leads side (stages-views-sources.md §2).
     cold_label: str | None = None
+    # Not in the list people pick from; the desk still uses it.
+    hidden: bool = False
 
     @property
     def kind(self) -> Kind:
@@ -593,8 +602,103 @@ LEGACY_NINE: Final[Template] = Template(
 )
 
 
+# ----- lists that are not sales (26 Dec 2026) -----------------------------------------
+#
+# A list of partners, suppliers or experts has no Won, no Hot and no rupees: its stages are
+# only new, not connected, in talks and closed, so nobody in it can count as a sale. "No
+# answer" is the desk's own stage for a first call nobody picked up; it is not offered.
+
+_CLOSED_REASONS: Final[tuple[tuple[str, str], ...]] = (
+    ("no_response", "No reply"),
+    ("declined_offer", "Said no"),
+    ("price", "Price or terms"),
+    ("not_now", "Not the right time"),
+    ("not_a_fit", "Not a fit"),
+    (vocabulary.OTHER_REASON, "Other"),
+)
+
+
+def _set(
+    template_id: str, name: str, blurb: str, icon: str, *stages: tuple[str, str, Milestone]
+) -> Template:
+    first, *rest = (
+        TemplateStage(
+            key,
+            label,
+            milestone,
+            needs=(),
+            reasons=_CLOSED_REASONS if milestone == "lost" else None,
+        )
+        for key, label, milestone in stages
+    )
+    unanswered = TemplateStage("no_answer", "No answer", "unreachable", needs=(), hidden=True)
+    return Template(template_id, name, blurb, icon, (first, unanswered, *rest))
+
+
+LIST_TEMPLATES: Final[tuple[Template, ...]] = (
+    _set(
+        "list_partners",
+        "Partners",
+        "Creators and others who work with you.",
+        "handshake",
+        ("to_contact", "To contact", "lead"),
+        ("asked", "Asked", "other"),
+        ("talking", "Talking", "other"),
+        ("agreed", "Agreed", "other"),
+        ("live", "Live", "other"),
+        ("ended", "Ended", "lost"),
+        ("not_a_fit", "Not a fit", "lost"),
+    ),
+    _set(
+        "list_suppliers",
+        "Suppliers",
+        "People and firms you pay.",
+        "package",
+        ("to_ask", "To ask", "lead"),
+        ("price_asked", "Price asked", "other"),
+        ("price_received", "Price received", "other"),
+        ("sample", "Sample", "other"),
+        ("chosen", "Chosen", "other"),
+        ("reserve", "Reserve", "other"),
+        ("not_a_fit", "Not a fit", "lost"),
+    ),
+    _set(
+        "list_experts",
+        "Experts",
+        "People who check or advise.",
+        "graduation-cap",
+        ("to_contact", "To contact", "lead"),
+        ("asked", "Asked", "other"),
+        ("talking", "Talking", "other"),
+        ("agreed", "Agreed", "other"),
+        ("checking", "Checking", "other"),
+        ("done", "Done", "other"),
+        ("declined", "Declined", "lost"),
+    ),
+    _set(
+        "list_other",
+        "Something else",
+        "Anyone who isn't buying.",
+        "users",
+        ("to_contact", "To contact", "lead"),
+        ("asked", "Asked", "other"),
+        ("talking", "Talking", "other"),
+        ("agreed", "Agreed", "other"),
+        ("done", "Done", "other"),
+        ("not_a_fit", "Not a fit", "lost"),
+    ),
+)
+
+
+def list_template(purpose: str) -> Template:
+    """The starting stages of a list that is not sales."""
+    return next(
+        (item for item in LIST_TEMPLATES if item.id == f"list_{purpose}"), LIST_TEMPLATES[-1]
+    )
+
+
 def template(template_id: str) -> Template | None:
-    return next((item for item in TEMPLATES if item.id == template_id), None)
+    return next((item for item in (*TEMPLATES, *LIST_TEMPLATES) if item.id == template_id), None)
 
 
 # ----- what a stage the business names itself probably means -------------------------

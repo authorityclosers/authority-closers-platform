@@ -232,13 +232,6 @@
   font-size: var(--sx-text-sm);
 }
 
-.switch input {
-  flex: none;
-  width: 22px;
-  height: 22px;
-  accent-color: var(--sx-accent);
-}
-
 .add.add {
   width: 100%;
   min-height: 48px;

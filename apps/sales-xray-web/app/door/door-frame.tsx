@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { type ReactNode, useSyncExternalStore } from "react";
 
 import { POLICY_LINKS } from "../policy-footer";
@@ -7,6 +8,8 @@ import { BrandMark } from "../shell/brand-lockup";
 import styles from "./door.module.css";
 
 export const DOOR_TITLE = "Sign in or create your account";
+/** An invitation is for one address: signing in with another finds nothing. */
+const INVITED = "Use the email that got the invitation.";
 
 /**
  * The one page a signed-out person meets, wherever they came in: the mark, one
@@ -33,6 +36,9 @@ export function DoorFrame({
   preview?: boolean;
   headingId?: string;
 }) {
+  // Said here, so the first paint has it too and nothing moves.
+  const invited = usePathname()?.startsWith("/organisation/invites") ?? false;
+  const said = lead ?? (invited && title === DOOR_TITLE ? INVITED : null);
   return (
     <main
       className={`xray-app ${styles.door}`}
@@ -47,7 +53,7 @@ export function DoorFrame({
             <BrandMark />
           </div>
           <h1 id={headingId}>{title}</h1>
-          {lead ? <p className={styles.lead}>{lead}</p> : null}
+          {said ? <p className={styles.lead}>{said}</p> : null}
           {notice}
         </header>
         <div className={styles.ways} data-roomy={lead ? undefined : ""}>

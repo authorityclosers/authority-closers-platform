@@ -96,52 +96,107 @@ def test_a_reached_cap_tells_the_owner_once_per_period(tmp_path: Path) -> None:
     ]
 
 
+# One line for each time the worker is looked at: its ID, state and health, or "absent".
+GONE, STOPPED, STARTING = "absent", "old exited unhealthy", "new running starting"
+NEW, PLAIN = "new running healthy", "new running"
+
+
+def _docker(tmp_path: Path, states: list[str], probes: dict[str, int]) -> dict[str, str]:
+    """A made-up docker and sleep that write down what they are asked; the last state stays."""
+    (tmp_path / "states").write_text("\n".join(states) + "\n")
+    for worker, code in probes.items():
+        (tmp_path / f"probe.{worker}").write_text(str(code))
+    (tmp_path / "docker").write_text("""#!/bin/bash
+here=$(dirname "$0")
+if [[ $1 == inspect ]]; then
+  state=$(head -1 "$here/states")
+  if [[ $(wc -l <"$here/states") -gt 1 ]]; then
+    sed 1d "$here/states" >"$here/rest"
+    mv "$here/rest" "$here/states"
+  fi
+  [[ $state != absent ]] || exit 1
+  echo "$state"
+elif [[ $1 == exec && $2 == -i ]]; then
+  cat >/dev/null
+  echo "stop $3" >>"$here/log"
+elif [[ $1 == exec && $4 == -c ]]; then
+  echo "probe $2" >>"$here/log"
+  exit "$(cat "$here/probe.$2")"
+elif [[ $1 == exec && $4 == -m ]]; then
+  echo "start $2" >>"$here/log"
+else
+  exit 98
+fi
+""")
+    (tmp_path / "sleep").write_text(
+        '#!/bin/bash\nprintf "sleep %s\\n" "$1" >>"$(dirname "$0")/log"\n'
+    )
+    for name in ("docker", "sleep"):
+        (tmp_path / name).chmod(0o755)
+    return {
+        "PATH": f"{tmp_path}:/usr/bin:/bin",
+        "LEAD_DESK_AI_STATE": str(tmp_path / "state"),
+    }
+
+
+def _log(tmp_path: Path) -> list[str]:
+    log = tmp_path / "log"
+    return log.read_text().splitlines() if log.exists() else []
+
+
 @pytest.mark.parametrize(
-    ("state", "probe", "expected"),
+    ("states", "probes", "status", "waits"),
     [
-        ("absent", 42, "15"),
-        ("restarting", 42, "15"),
-        ("running", 1, "15"),
-        ("running", 42, "300"),
-        ("replaced", 42, "15"),
+        ([NEW], {"new": 0}, 0, 0),
+        ([PLAIN], {"new": 0}, 0, 0),  # a worker without a health check
+        (["new running unhealthy"], {"new": 0}, 0, 0),  # at a long call
+        ([GONE, STOPPED, "new restarting starting", STARTING, NEW], {"new": 0}, 0, 4),
+        # The old one goes away while it is asked: no image without a runner.
+        (["old running healthy", NEW], {"old": 42, "new": 0}, 0, 1),
+        (["old running healthy", GONE, NEW], {"old": 1, "new": 0}, 0, 2),
+        ([NEW], {"new": 42}, 42, 0),
+        ([STARTING, NEW], {"new": 42}, 42, 1),
+        ([GONE], {}, 1, 47),
+        ([NEW], {"new": 1}, 1, 47),
     ],
 )
-def test_runner_waits_for_the_worker_but_backs_off_for_a_missing_module(
-    tmp_path: Path, state: str, probe: int, expected: str
+def test_a_swapped_worker_is_waited_for_in_short_steps(
+    tmp_path: Path, states: list[str], probes: dict[str, int], status: int, waits: int
 ) -> None:
-    docker = tmp_path / "docker"
-    docker.write_text("""#!/bin/bash
-case "$1" in
-  inspect)
-    case "$WORKER_STATE" in
-      absent) exit 1 ;;
-      replaced)
-        if [[ -f "$LEAD_DESK_AI_STATE/probed" ]]; then echo "worker2 running"
-        else echo "worker1 running"; fi ;;
-      *) echo "worker1 $WORKER_STATE" ;;
-    esac ;;
-  exec)
-    [[ "$2" == worker1 && "$3" == python && "$4" == -c ]] || exit 99
-    touch "$LEAD_DESK_AI_STATE/probed"
-    exit "$PROBE" ;;
-  *) exit 98 ;;
-esac
-""")
-    sleep = tmp_path / "sleep"
-    sleep.write_text('#!/bin/bash\nprintf "sleep %s\\n" "$1"\n')
-    for script in (docker, sleep):
-        script.chmod(0o755)
+    result = subprocess.run(  # noqa: S603
+        ["bash", "-c", 'source "$1"; wait_for_runner worker', "test", str(SCRIPT)],  # noqa: S607
+        env=_docker(tmp_path, states, probes),
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == status, result.stderr
+    assert result.stdout == ("new\n" if status == 0 else "")
+    assert [line for line in _log(tmp_path) if "sleep" in line] == ["sleep 5"] * waits
+    assert len(result.stderr.splitlines()) == min(waits, 1)
+
+
+@pytest.mark.parametrize(
+    ("states", "probe", "last", "said"),
+    [
+        ([GONE, STARTING, NEW], 0, ["probe new", "stop new", "start new"], None),
+        ([NEW], 42, ["probe new", "sleep 300"], "AI replies runner is not in this release yet"),
+        ([GONE], 0, ["sleep 5", "sleep 5"], "AI replies worker is not back yet"),
+    ],
+)
+def test_one_runner_starts_in_the_worker_that_is_there(
+    tmp_path: Path, states: list[str], probe: int, last: list[str], said: str | None
+) -> None:
     result = subprocess.run(  # noqa: S603
         ["bash", str(SCRIPT), "staging"],  # noqa: S607
-        env={
-            "PATH": f"{tmp_path}:/usr/bin:/bin",
-            "LEAD_DESK_AI_STATE": str(tmp_path / "state"),
-            "WORKER_STATE": state,
-            "PROBE": str(probe),
-        },
+        env=_docker(tmp_path, states, {"new": probe}),
         capture_output=True,
         text=True,
         check=True,
-        timeout=10,
+        timeout=60,
     )
-    assert result.stdout.splitlines()[-1] == f"sleep {expected}"
+    log = _log(tmp_path)
+    assert log[-len(last) :] == last
+    # What was left in the worker is stopped first, and one is started, or none.
+    assert log.count("start new") == log.count("stop new") == (0 if said else 1)
+    assert result.stdout.splitlines() == ([said] if said else [])

@@ -6,8 +6,9 @@
  * not connect and follow-ups that are late. Can still come: the interested ones
  * and the follow-ups still on time. Each lead counts once, so a late one is
  * slipping and no longer coming. The money is an estimate, 5 wins in 100 at
- * what one sale of the workspace is worth (₹1 lakh, called a guess, while nothing
- * is known of it).
+ * what one sale of the workspace is worth; a lead with an amount of its own counts
+ * at that. While nobody knows what a sale is worth the card counts leads, shows no
+ * rupees, and asks for it.
  *
  * Each figure is a button: its sum opens under it, in place of the four counts
  * (money-sum.tsx). Until one was opened on this device a light passes over the
@@ -29,16 +30,15 @@ import { useDesk } from "../ui/desk";
 import { tick } from "../ui/haptics";
 import { late } from "../ui/late";
 import { ReadyParts } from "../ui/ready-parts";
-import { useHomeRead } from "./home-load";
+import { retryHome, useHomeRead } from "./home-load";
 import { sideParam, type FloorSide } from "./home-side";
 import styles from "./money-card.module.css";
 import { MoneyCoins } from "./money-coins";
 import {
-  amount,
   dealOf,
-  DEFAULT_DEAL,
   DEFAULT_WINS,
   exactly,
+  figureOf,
   moneyIn,
   type LeadCounts,
   type Money,
@@ -52,7 +52,11 @@ import {
   type Half,
 } from "./money-sum";
 import { COUNT_ONLY, LATE_LEADS } from "./overdue";
-import { readRevenueTargets, type RevenueTargets } from "./revenue-client";
+import {
+  readRevenueTargets,
+  REVENUE_CHANGED,
+  type RevenueTargets,
+} from "./revenue-client";
 import { leadsHref } from "./seller-home";
 
 const DealSheet = late(() =>
@@ -71,18 +75,37 @@ export async function readCounts(
     deskRequest<LeadPage>(
       `/leads?scope=team${sideParam(side)}${more}${fresh ? "&fresh=1" : ""}&offset=${COUNT_ONLY}`,
       { signal },
-    ).then((page) => page.stage_counts ?? {});
+    ).then((page) => ({
+      counts: page.stage_counts ?? {},
+      own: page.stage_worth ?? {},
+    }));
+  // A server from before doesn't know an option.
+  const older = (reason: unknown) => {
+    if (!(reason instanceof LeadsError && reason.status === 422)) throw reason;
+  };
+  try {
+    const [all, late] = await Promise.all([
+      read("&test=none&worth=1"),
+      read(`${LATE_LEADS}&worth=1`),
+    ]);
+    return {
+      all: all.counts,
+      late: late.counts,
+      noTest: true,
+      own: { all: all.own, late: late.own },
+    };
+  } catch (reason) {
+    older(reason);
+  }
   const every = read("&test=none").then(
-    (all) => ({ all, noTest: true }),
+    ({ counts }) => ({ all: counts, noTest: true }),
     async (reason: unknown) => {
-      // A server from before doesn't know the option.
-      if (!(reason instanceof LeadsError && reason.status === 422))
-        throw reason;
-      return { all: await read(""), noTest: false };
+      older(reason);
+      return { all: (await read("")).counts, noTest: false };
     },
   );
   const [all, late] = await Promise.all([every, read(LATE_LEADS)]);
-  return { ...all, late };
+  return { ...all, late: late.counts };
 }
 
 /** Both figures at one size: the longer amount decides. Words in place of an
@@ -134,9 +157,12 @@ function Card({
     !money
       ? ""
       : money[key].leads
-        ? amount(money[key].worth)
+        ? figureOf(money[key])
         : noneWord(key, money),
   );
+  const unknown =
+    money !== null && HALVES.some(({ key }) => money[key].worth === null);
+  const own = money && (money.slipping.own.leads || money.coming.own.leads);
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
@@ -199,15 +225,33 @@ function Card({
             "Money in your leads"
           )}
         </h2>
-        <p className={styles.rule}>
-          Estimate
-          {/* A phone says it where the sum opens (money-sum.tsx). */}
-          <span className={styles.ruleMore}>
-            {" · "}
-            {money?.wins ?? DEFAULT_WINS} wins in 100,{" "}
-            {exactly(money?.deal ?? DEFAULT_DEAL)} a win
-          </span>
-        </p>
+        {unknown ? (
+          onDeal ? (
+            <button
+              type="button"
+              className={styles.say}
+              data-sx-feature="home_money_say_deal"
+              onClick={onDeal}
+            >
+              What is one sale worth?
+              <ChevronRight size={16} strokeWidth={2.4} aria-hidden="true" />
+            </button>
+          ) : null
+        ) : (
+          <p className={styles.rule}>
+            Estimate
+            {/* A phone says it where the sum opens (money-sum.tsx). */}
+            <span className={styles.ruleMore}>
+              {" · "}
+              {money?.wins ?? DEFAULT_WINS} wins in 100
+              {money?.deal
+                ? own
+                  ? `, usually ${exactly(money.deal)} a win`
+                  : `, ${exactly(money.deal)} a win`
+                : null}
+            </span>
+          </p>
+        )}
       </div>
       <div
         className={styles.glass}
@@ -235,8 +279,9 @@ function Card({
         ))}
         {money ? (
           <MoneyCoins
-            slipping={money.slipping.worth}
-            coming={money.coming.worth}
+            // With no amounts the coins lie as the leads do.
+            slipping={unknown ? money.slipping.leads : money.slipping.worth!}
+            coming={unknown ? money.coming.leads : money.coming.worth!}
             calm={desk}
           />
         ) : null}
@@ -352,6 +397,11 @@ export function MoneyCard({ side }: { side: FloorSide }) {
   const targets = useHomeRead("revenue:targets", (signal) =>
     readRevenueTargets(undefined, signal),
   );
+  // With other prices a lead's own amount is another one: the leads are read again.
+  useEffect(() => {
+    window.addEventListener(REVENUE_CHANGED, retryHome);
+    return () => window.removeEventListener(REVENUE_CHANGED, retryHome);
+  }, []);
   const report = useLeakageDoor();
   const [saved, setSaved] = useState<RevenueTargets | null>(null);
   // Null until it is asked for once: the sheet's code waits for that.

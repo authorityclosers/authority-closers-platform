@@ -59,6 +59,7 @@ import { whenWords } from "../ui/from-before";
 import { Skeleton } from "../ui/kit";
 import { CampaignsRow } from "./campaigns-row";
 import { LeakageCard, LeakageRow, type LeakageBefore } from "./leakage-card";
+import { MapRow } from "./map-row";
 import { readReport, reportReadMessage, reportStatus } from "./report-read";
 import styles from "./reports.module.css";
 
@@ -604,6 +605,7 @@ export function ReportsHub({
   data,
   leakage = false,
   campaigns = false,
+  map = false,
 }: {
   /** Owners and admins: the team's reports too. */
   manager: boolean;
@@ -612,6 +614,8 @@ export function ReportsHub({
   leakage?: boolean | "still";
   /** Campaigns is there for this person: the owner and admins. */
   campaigns?: boolean;
+  /** The map has a place on it (map/map-door.ts). */
+  map?: boolean;
 }) {
   const [asked, setKind] = useKind();
   // A computer shows every kind on one screen: nothing to pick there.
@@ -686,6 +690,7 @@ export function ReportsHub({
       {campaigns && (kind === "all" || kind === "leads") ? (
         <CampaignsRow onFailed={setAds} />
       ) : null}
+      {map && (kind === "all" || kind === "leads") ? <MapRow /> : null}
       {kind === "all" ? (
         <section className={styles.group} aria-labelledby="standout-title">
           <h2 id="standout-title">What stands out</h2>

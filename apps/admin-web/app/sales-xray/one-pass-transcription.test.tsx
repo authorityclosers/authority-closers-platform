@@ -16,8 +16,8 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 const LABEL = "Hear long phone calls at half price (report stays fast)";
 const NOTE =
   "Calls someone adds by hand and short calls stay on the normal, fast tier.";
-const LUNA = "One pass and report on OpenAI GPT-6 Luna (the cheapest)";
-const ALL_FLEX = "Luna on OpenAI Flex";
+const LUNA = "One pass and report on OpenAI GPT-6 Luna, at normal speed";
+const ALL_FLEX = "Hear and write up phone calls at half price";
 const REVISIONS = { luna: 21, luna_listening_flex: 22, luna_flex: 23 };
 
 type Choice = keyof typeof REVISIONS;

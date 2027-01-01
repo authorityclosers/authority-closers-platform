@@ -19,7 +19,10 @@ from ac_platform.identity.person_emails import verified_emails
 from ac_platform.identity.person_photos import photo_urls
 from ac_platform.identity.services import TenantScopeDeniedError, normalize_email
 from ac_platform.kernel.errors import AuthorizationDenied, DomainError, ResourceNotFound
+from ac_platform.lead_desk.company_marks import settings_row
+from ac_platform.lead_desk.company_start import start as company_start
 from ac_platform.lead_desk.journey import model as journeys
+from ac_platform.organisations import closing
 from ac_platform.organisations.activity import organisation_activity
 from ac_platform.organisations.invitations import expired_pending_invites, invitation_policies
 from ac_platform.organisations.leaving import leaving_facts, people_who_left
@@ -83,6 +86,8 @@ class ChangeHandleRequest(BaseModel):
 class CreateOrganisationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
     name: str = Field(min_length=2, max_length=80)
+    # Made to try things out: marked as a test from its first moment (company_marks.py).
+    test: bool = False
 
 
 class PendingInviteResponse(BaseModel):
@@ -503,11 +508,28 @@ def install_organisation_http(
             key,
             "self-serve-organisation:AUT-1694",
             actor_person_id=actor.person_id,
+            trial=not body.test,
         )
+        if body.test and not result.replayed:
+            await closing.set_test(
+                auth.database,
+                result.tenant_id,
+                True,
+                person_id=actor.person_id,
+                session_id=actor.session_id,
+                now=datetime.now(UTC),
+                made=True,
+            )
         # Its leads start on the sales team's stages (owner, 25 Oct 2026); a retry keeps them.
         await journeys.start_organisation(
             auth.database, result.tenant_id, actor.person_id, datetime.now(UTC)
         )
+        # Its owner goes on with what we find about it, now or later (company_start).
+        desk_settings = await settings_row(auth.database, result.tenant_id)
+        if company_start.step_of(desk_settings.config) is None:
+            desk_settings.config = company_start.begun(
+                desk_settings.config or {}, datetime.now(UTC).isoformat()
+            )
         response.headers["cache-control"] = "private, no-store"
         response.headers["vary"] = "Cookie"
         return OrganisationProfileResponse(

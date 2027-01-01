@@ -158,12 +158,13 @@ export function MoneySum({
   side: FloorSide;
   /** Revenue leakage is there for this person. */
   report: boolean;
-  /** Where the worth of one win comes from: a guess is called one. */
+  /** Where the worth of one win comes from. */
   dealFrom?: string;
   /** Opens the two values of the estimate, for people who may change them. */
   onChange?: () => void;
 }) {
-  const { leads, worth } = money[half];
+  const { leads, worth, own } = money[half];
+  const others = Math.max(0, leads - own.leads);
   const twice = half === "slipping" ? money.slipping.both : money.coming.late;
   const lists = listsOf(money)
     .filter((list) => list.half === half)
@@ -227,7 +228,8 @@ export function MoneySum({
           </li>
         ) : null}
       </ul>
-      {leads ? (
+      {/* While nobody knows an amount the card's title asks for one. */}
+      {leads && worth === null ? null : leads && worth !== null ? (
         <>
           <div className={styles.head}>
             <h3>Our estimate</h3>
@@ -245,21 +247,45 @@ export function MoneySum({
             ) : null}
           </div>
           <ul>
+            {own.leads ? (
+              <li data-part="own">
+                <span className={styles.row}>
+                  <span>
+                    {count(own.leads)} with {own.leads === 1 ? "its" : "their"}{" "}
+                    own amount
+                  </span>
+                  <b>{exactly(own.amount)}</b>
+                </span>
+              </li>
+            ) : null}
+            {own.leads && others && money.deal ? (
+              <li data-part="others">
+                <span className={styles.row}>
+                  <span>
+                    {count(others)} × {exactly(money.deal)}
+                    {dealFrom ? <small>{dealFrom}</small> : null}
+                  </span>
+                  <b>+ {exactly(others * money.deal)}</b>
+                </span>
+              </li>
+            ) : null}
             <li data-part="wins">
               <span className={styles.row}>
                 <span>Leads that buy</span>
                 <b>× {money.wins} in 100</b>
               </span>
             </li>
-            <li data-part="deal">
-              <span className={styles.row}>
-                <span>
-                  One win is worth
-                  {dealFrom ? <small>{dealFrom}</small> : null}
+            {own.leads || !money.deal ? null : (
+              <li data-part="deal">
+                <span className={styles.row}>
+                  <span>
+                    One win is worth
+                    {dealFrom ? <small>{dealFrom}</small> : null}
+                  </span>
+                  <b>× {exactly(money.deal)}</b>
                 </span>
-                <b>× {exactly(money.deal)}</b>
-              </span>
-            </li>
+              </li>
+            )}
           </ul>
           <p className={styles.total} data-part="worth">
             <span>{name}</span>

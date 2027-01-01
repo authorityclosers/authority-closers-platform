@@ -12,6 +12,7 @@ from sqlalchemy import Engine, func, select, text, update
 from ac_platform.conversation_intelligence.synthetic_import_models import (
     ConversationSandboxOrganisation,
 )
+from ac_platform.lead_desk import permission
 from ac_platform.lead_desk import response_ladder as ladder
 from ac_platform.lead_desk.contracts import TaskCommand
 from ac_platform.lead_desk.models import Lead, LeadDeskSettings, LeadEvent, LeadRep, LeadTask
@@ -558,5 +559,65 @@ def test_home_queue_excludes_test_work_except_in_a_sandbox(
                 day = await desk.desk()
                 assert day.numbers.follow_ups_done == 0
                 assert day.numbers.talk_seconds == 0
+
+    run(exercise())
+
+
+async def noted(here: World, lead: UUID, state: str) -> None:
+    done = await here.client.post(
+        f"{BASE}/leads/{lead}/permission",
+        json={"command_id": str(uuid4()), "channel": "call", "state": state},
+        headers=WRITE,
+    )
+    assert done.status_code == 200, done.text
+
+
+async def titles(here: World, person: UUID) -> list[str]:
+    """What the ladder told this person, beside "is your lead now"."""
+    async with here.setup.sessions() as db:
+        told = await db.scalars(
+            select(Notification.title).where(
+                Notification.tenant_id == here.tenant_id, Notification.person_id == person
+            )
+        )
+        return [title for title in told if not title.endswith("is your lead now")]
+
+
+def test_nobody_is_told_to_call_who_said_no_or_was_not_asked(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            at = datetime.combine(datetime.now(UTC).date(), time(6), tzinfo=UTC)
+            await configure(here, at)
+            async with here.setup.sessions() as db, db.begin():
+                row = await db.get(LeadDeskSettings, here.tenant_id)
+                assert row is not None
+                row.config = {**row.config, permission.KEY: {"on": True, "calls": "only_yes"}}
+            seller, boss = here.seller.person_id, here.setup.state.person_id
+            for end, state in (("21", "no"), ("22", "stop")):
+                here.as_seller()
+                await noted(here, await capture(here, at, f"+9198000090{end}"), state)
+            assert await sweep(here, at + timedelta(minutes=10)) == []
+            # Not asked yet: they wait for an answer, not for a call.
+            await capture(here, at, "+919800009023")
+            await sweep(here, at + timedelta(minutes=5))
+            assert await titles(here, seller) == ["Answer this lead now"]
+            async with here.setup.sessions() as db:
+                assert not await db.scalar(
+                    select(func.count())
+                    .select_from(LeadTask)
+                    .where(LeadTask.tenant_id == here.tenant_id)
+                )
+
+            # A new seller whose calls are closed hears nothing; the managers still do.
+            async def not_yet(_: Any, __: UUID, person: UUID) -> bool:
+                return person != seller
+
+            monkeypatch.setattr(permission, "may_call", not_yet)
+            await capture(here, at, "+919800009024")
+            await sweep(here, at + timedelta(minutes=10))
+            assert await titles(here, seller) == ["Answer this lead now"]
+            assert "Lead waiting for a first call" in await titles(here, boss)
 
     run(exercise())

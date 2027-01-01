@@ -10,7 +10,7 @@ import { AudioLines, FileUp, PhoneCall, UsersRound } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { CREATE_ORGANISATION_EVENT } from "../shell/shell-store";
+import { NEW_COMPANY_PATH } from "../welcome/setup-state";
 import styles from "./first-run.module.css";
 
 /** The team step: invite sellers (an organisation's manager), create an
@@ -76,20 +76,18 @@ export function FirstRun({ team }: { team: FirstRunTeam }) {
               />
             </Link>
           ) : team === "create" ? (
-            <button
+            <Link
               data-sx-feature="home_setup_organisation_create"
-              type="button"
               className={styles.step}
-              onClick={() =>
-                window.dispatchEvent(new Event(CREATE_ORGANISATION_EVENT))
-              }
+              prefetch={false}
+              href={NEW_COMPANY_PATH}
             >
               <Step
                 icon={<UsersRound size={20} />}
                 title="Add your team"
                 hint="Create your organisation"
               />
-            </button>
+            </Link>
           ) : (
             <Link
               data-sx-feature="home_first_run_new_open"

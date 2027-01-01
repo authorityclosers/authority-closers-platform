@@ -6,12 +6,15 @@
  * (Orchestrator, 14 Nov 2026: the palette listed two).
  */
 
+import { useState } from "react";
+
 import { AcquisitionShell } from "../acquisition-shell";
 import { useHomeOutline, useSalesRole } from "../dashboard/dashboard-body";
 import { retryHome } from "../dashboard/home-load";
 import { useOverdueRead } from "../dashboard/overdue";
 import { useCampaignsDoor } from "../campaigns/campaigns-door";
 import { useLeakageDoor } from "../leakage/leakage-door";
+import { useMapDoor, useMapStood } from "../map/map-door";
 import { SignedOutWelcome } from "../shell/signed-out-welcome";
 import { PageHeader } from "../ui/kit";
 import { useWorkspaceAccess } from "../workspace-access";
@@ -30,6 +33,7 @@ const NOTHING_YET: ReportsData = {};
 export function ReportsSkeleton() {
   // Hydration-stable: a server draws a seller's page, as Home's outline does.
   const manager = useHomeOutline() === "manager";
+  const map = useMapStood();
   return (
     <AcquisitionShell
       authenticated={false}
@@ -45,6 +49,7 @@ export function ReportsSkeleton() {
           manager={manager}
           data={NOTHING_YET}
           leakage={manager ? "still" : false}
+          map={map}
         />
       </div>
     </AcquisitionShell>
@@ -57,6 +62,9 @@ function Hub() {
   const overdue = useOverdueRead(true, manager ? undefined : MY_OVERDUE);
   const leakage = useLeakageDoor();
   const campaigns = useCampaignsDoor();
+  // Known as the page opened, or it waits for the next time: no row jumps in.
+  const door = useMapDoor();
+  const [map] = useState(door);
   return (
     <ReportsHub
       manager={manager}
@@ -75,6 +83,7 @@ function Hub() {
       }}
       leakage={leakage}
       campaigns={campaigns}
+      map={map}
     />
   );
 }

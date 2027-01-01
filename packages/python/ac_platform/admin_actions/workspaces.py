@@ -361,6 +361,49 @@ async def org_set_founders_brain(ctx: Ctx, data: FoundersBrainInput) -> Outcome:
     )
 
 
+class MarketWatchInput(TenantInput):
+    on: bool = Field(
+        description="True turns Your market on for this organisation: its owner sees who else "
+        "sells the same near them, what changed in the trade this week, and cards for what to "
+        "say, each with its source and day. False turns it off; what was found is kept."
+    )
+
+
+@action(
+    "org.set_market_watch",
+    area=AREA,
+    title="Turn Your market on or off for one organisation",
+    input=MarketWatchInput,
+    writes=True,
+    tier="operator",
+    example={"tenant_id": EXAMPLE_TENANT, "on": True},
+    notes="The workspace setting market_watch in the Lead Desk settings (market_watch/store.py). "
+    "Off for every organisation until turned on here. On, it still looks nothing up before its "
+    "daily money in Admin's AI spend is above ₹0 and the privacy page names the AI company.",
+)
+async def org_set_market_watch(ctx: Ctx, data: MarketWatchInput) -> Outcome:
+    from ac_platform.market_watch import store
+
+    assert ctx.tenant_id is not None
+    before = await store.set_enabled(ctx.db, ctx.tenant_id, data.on, None)
+    if before == data.on:
+        return Outcome(
+            before={"market_watch": before},
+            after={"market_watch": before},
+            summary="No change",
+            changed=False,
+        )
+    return Outcome(
+        before={"market_watch": before},
+        after={"market_watch": data.on},
+        summary=f"Your market: {'on' if data.on else 'off'}",
+        undo={
+            "action": "org.set_market_watch",
+            "input": {"tenant_id": str(ctx.tenant_id), "on": before},
+        },
+    )
+
+
 class CompanyNumberInput(TenantInput):
     on: bool = Field(
         description="True shows this organisation's owner and admins the company number's "

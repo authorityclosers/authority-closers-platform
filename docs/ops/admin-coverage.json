@@ -5939,7 +5939,9 @@
     "GET /v1/lead-desk/whatsapp/start",
     "GET /v1/lead-desk/whatsapp/callback",
     "POST /v1/lead-desk/whatsapp/app-complete",
-    "POST /v1/lead-desk/whatsapp/connect"
+    "POST /v1/lead-desk/whatsapp/connect",
+    "GET /v1/lead-desk/whatsapp/setup",
+    "POST /v1/lead-desk/whatsapp/numbers/{number_id}/setup"
    ],
    "api": [],
    "mcp": [],
@@ -11060,7 +11062,7 @@
    "destructive": false,
    "slice": 2,
    "gap": "No key/MCP path by design (a key belongs to one workspace); superadmin covered.",
-   "notes": "apps/sales-xray-web/app/organisation/organisation-api.ts:804; http/organisation.py:398; one-off onboard-organisation.py bundles org + people + lead sheet | organisation-api.ts:799 createOrganisation; create-organisation-dialog.tsx:55. Superadmin: ac-admin operator_create_organisation (operator:write) or admin.py workspaces create. | routes: POST /v1/organisation = http/organisation.py:398; POST /v1/platform/organisations = http/platform_organisations.py:544",
+   "notes": "apps/sales-xray-web/app/organisation/organisation-api.ts:804; http/organisation.py:398; one-off onboard-organisation.py bundles org + people + lead sheet | organisation-api.ts:799 createOrganisation; welcome/setup-flow.tsx. Superadmin: ac-admin operator_create_organisation (operator:write) or admin.py workspaces create. | routes: POST /v1/organisation = http/organisation.py:398; POST /v1/platform/organisations = http/platform_organisations.py:544",
    "groups": [
     "A",
     "D"
@@ -17442,6 +17444,8 @@
     "GET /v1/lead-desk/whatsapp/callback",
     "POST /v1/lead-desk/whatsapp/app-complete",
     "POST /v1/lead-desk/whatsapp/connect",
+    "GET /v1/lead-desk/whatsapp/setup",
+    "POST /v1/lead-desk/whatsapp/numbers/{number_id}/setup",
     "POST /v1/lead-desk/whatsapp/numbers/{number_id}/disconnect"
    ],
    "api": [],

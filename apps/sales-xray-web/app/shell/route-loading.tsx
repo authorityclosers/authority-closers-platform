@@ -63,6 +63,12 @@ const TrackingLoading = dynamic(
   () => import("../reports/campaigns/tracking/loading"),
   { loading: ResultsWaiting },
 );
+const MapLoading = dynamic(() => import("../reports/map/loading"), {
+  loading: ResultsWaiting,
+});
+const MarketLoading = dynamic(() => import("../reports/market/loading"), {
+  loading: ResultsWaiting,
+});
 const CallsLoading = dynamic(() => import("../calls/loading"), {
   loading: SharedWaiting,
 });
@@ -120,9 +126,13 @@ export type RouteLoadingKind =
   | "leakage"
   | "campaigns"
   | "tracking"
+  | "market"
+  | "map"
   | "leads"
   | "alerts"
   | "money"
+  | "products"
+  | "commission"
   | "notes"
   | "older"
   | "shelf"
@@ -161,10 +171,14 @@ export function routeLoadingKind(pathname: string | null): RouteLoadingKind {
   if (under(route, "/reports/leakage")) return "leakage";
   if (under(route, "/reports/campaigns/tracking")) return "tracking";
   if (under(route, "/reports/campaigns")) return "campaigns";
+  if (under(route, "/reports/market")) return "market";
+  if (under(route, "/reports/map")) return "map";
   if (under(route, "/reports")) return "reports";
   // The pages under Leads are not its list: their own outlines and names.
   if (under(route, "/leads/alerts")) return "alerts";
+  if (under(route, "/leads/money/commission")) return "commission";
   if (under(route, "/leads/money")) return "money";
+  if (under(route, "/leads/products")) return "products";
   if (under(route, "/leads/notes")) return "notes";
   if (under(route, "/leads/older")) return "older";
   if (under(route, "/leads/shelf")) return "shelf";
@@ -256,6 +270,12 @@ function AlertsWaiting() {
 function MoneyWaiting() {
   return <UnderLeads name="Money to collect" />;
 }
+function ProductsWaiting() {
+  return <UnderLeads name="Products" />;
+}
+function CommissionWaiting() {
+  return <UnderLeads name="Commission" />;
+}
 function NotesWaiting() {
   return <UnderLeads name="Notes" />;
 }
@@ -342,6 +362,14 @@ const TAPPED: Partial<Record<RouteLoadingKind, LatePart<object>>> = {
       ),
     ResultsWaiting,
   ),
+  market: late(
+    () => import("../reports/market/loading").then((module) => module.default),
+    ResultsWaiting,
+  ),
+  map: late(
+    () => import("../reports/map/loading").then((module) => module.default),
+    ResultsWaiting,
+  ),
   calls: late(
     () => import("../calls/loading").then((module) => module.default),
     SharedWaiting,
@@ -379,6 +407,20 @@ const TAPPED: Partial<Record<RouteLoadingKind, LatePart<object>>> = {
         (module) => module.MoneySkeleton,
       ),
     MoneyWaiting,
+  ),
+  products: late(
+    () =>
+      import("../leads/products/products-page").then(
+        (module) => module.ProductsSkeleton,
+      ),
+    ProductsWaiting,
+  ),
+  commission: late(
+    () =>
+      import("../leads/money/commission/commission-page").then(
+        (module) => module.CommissionSkeleton,
+      ),
+    CommissionWaiting,
   ),
   notes: late(
     () =>
@@ -478,12 +520,20 @@ export function RouteLoading({ pathname }: { pathname?: string }) {
       return <CampaignsLoading />;
     case "tracking":
       return <TrackingLoading />;
+    case "market":
+      return <MarketLoading />;
+    case "map":
+      return <MapLoading />;
     case "leads":
       return <LeadsWaiting />;
     case "alerts":
       return <AlertsWaiting />;
     case "money":
       return <MoneyWaiting />;
+    case "products":
+      return <ProductsWaiting />;
+    case "commission":
+      return <CommissionWaiting />;
     case "notes":
       return <NotesWaiting />;
     case "older":

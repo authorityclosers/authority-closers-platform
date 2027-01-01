@@ -129,3 +129,13 @@ it("builds a new scene in the other theme and stops the old one", async () => {
   expect(stage.stopped).toBe(1);
   expect(stage.started.map(({ theme }) => theme)).toEqual(["dark", "light"]);
 });
+
+it("stands still on any phone when asked to, without a flag at -1", async () => {
+  phone(false);
+  await show({ world: "neutral", stage: "ready", flag: -1, still: true });
+  await load();
+  expect(pictures()).toEqual(["neutral-ready-dark"]);
+  await wait(5_000);
+  expect(stage.started).toHaveLength(0);
+  expect(model().getAttribute("data-model")).toBe("still");
+});

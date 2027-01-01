@@ -13,7 +13,8 @@ and recorded on the receipt), so a person never waits much longer than five minu
 
 A listening request under ``FLEX_MIN_AUDIO_MS`` goes on standard at once: half of a few
 paise is not worth a queue. So does every listening request of a call somebody waits for
-(``waiting_person``: added by hand, started with a tap, tried again).
+(``waiting_person``: added by hand, started with a tap, tried again). A text request of such
+a call goes on standard at once too, on Gemini's Flex routes and on OpenAI's.
 
 Any other goes once more on standard when Flex refused it, and also when Flex gave no answer
 in its window: nobody watches such a call, so it must not end without a report. That lost
@@ -35,7 +36,8 @@ FLEX_MIN_AUDIO_MS: Final = 3 * 60_000
 FLEX_LEAST_SECONDS: Final = 60
 # A busy Flex answer (or a lost answer) goes once more on standard.
 FLEX_RETRY_STATUSES: Final = frozenset({429, 500, 502, 503, 504})
-# Receipt usage counters (integers only): Flex asked, and Flex fell back to standard.
+# Receipt usage counters (integers only): Flex asked, and answered on standard instead. A
+# text request of a call somebody waits for carries only the second: Flex was never asked.
 FLEX_USAGE: Final = "serviceTierFlex"
 FALLBACK_USAGE: Final = "flexFellBack"
 

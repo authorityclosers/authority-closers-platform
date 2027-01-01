@@ -12,6 +12,7 @@ import { Gauge, PhoneCall, PhoneMissed, Repeat2, Timer } from "lucide-react";
 import { daysFrom } from "./task-words";
 
 import { one } from "../ui/one/one";
+import { TestMark } from "../welcome/start/test-mark";
 import styles from "./lead-signals.module.css";
 
 export function slaWords(
@@ -107,6 +108,7 @@ export function LeadSignals({
   }, [lead.sla]);
   const sla = lead.sla ? slaWords(lead.sla, now) : null;
   if (
+    !lead.test_data &&
     !sla &&
     !(tries && lead.calls) &&
     !lead.re_enquiry_count &&
@@ -115,6 +117,7 @@ export function LeadSignals({
     return null;
   return (
     <span className={styles.signals}>
+      {lead.test_data ? <TestMark /> : null}
       {/* Each signal its own mark and tone in a lead's head on a phone
           (owner, live bench, 12 Dec 2026: "its own icon and vibe"). */}
       {sla ? (

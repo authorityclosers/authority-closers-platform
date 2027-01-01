@@ -1422,8 +1422,15 @@ async def record_opt_out(
     said inside a longer message (``FIRM`` and what goes with it); each such message has its own
     line, so that nobody lifts one they haven't read. ``mark``: which message said it, and when
     it was written (``ai_replies.gate``)."""
-    if (await stops(desk.db, desk.tenant_id, lead.id)).get(channel) is False:
-        return False  # a plain STOP is written over a firm one, never the other way round
+    # A plain STOP is written over a firm one, never the other way round.
+    if channel == "whatsapp":
+        from ac_platform.lead_desk import permission
+
+        # Their own stop is written also where a seller had noted a plain no.
+        if await permission.has_stopped(desk, lead):
+            return False
+    elif (await stops(desk.db, desk.tenant_id, lead.id)).get(channel) is False:
+        return False
     data: dict[str, Any] = (
         {WHATSAPP_OPT_IN: False, "how": how}
         if channel == "whatsapp"
@@ -2122,6 +2129,7 @@ async def outreach_page(
     over: bool = False,
     cursor: str | None = None,
     limit: int = PAGE,
+    pipeline: str | None = None,
 ) -> OutreachPage:
     """GET /outreach: every touch sent, by whom, and what each lead received. Owners, admins,
     managers and viewers see the team, outside senders included; a seller sees their own
@@ -2146,7 +2154,10 @@ async def outreach_page(
     after = datetime.combine(start, time.min, tzinfo=IST).astimezone(UTC)
     before = datetime.combine(end + timedelta(days=1), time.min, tzinfo=IST).astimezone(UTC)
     person: UUID | None = None
+    in_list = await desk.list_leads(pipeline)
     conditions: list[Any] = [
+        # What went to the list named, else to Sales.
+        *in_list,
         LeadTouch.tenant_id == desk.tenant_id,
         LeadTouch.status.not_in(("queued", "expired")),
         LeadTouch.sent_at >= after,
@@ -2210,9 +2221,11 @@ async def outreach_page(
         [
             Lead.tenant_id == desk.tenant_id,
             Lead.created_by_person_id == person,
+            *in_list,
             Lead.created_at >= after,
             Lead.created_at < before,
             Lead.binned_at.is_(None),
+            *await desk._counted_leads(),
         ]
         if person is not None
         else None

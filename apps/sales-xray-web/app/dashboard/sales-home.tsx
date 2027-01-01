@@ -41,9 +41,10 @@ import { WorkQueue } from "./work-queue";
 import { FirstRun } from "./first-run";
 import { MyTasks, SellerBlocks, useSidesAccess } from "./seller-home";
 import { MeDesk } from "./me-desk";
+import { MineToday } from "./home-mine";
 import type { Side } from "../ui/side-selector";
 import type { FloorSide } from "./home-side";
-import { SetupStart } from "./home-v2";
+import { SetupRail, SetupStart } from "./home-v2";
 import { ChooseFaceLine } from "../people/choose-face-once";
 import { TeamFloor, type StageKeys } from "./team-floor";
 import {
@@ -58,6 +59,8 @@ import {
 import { PullMark, usePullToRefresh } from "../shell/pull-refresh";
 import { TeamDayCard, TeamDayRow, TeamDayWay } from "./day-cards";
 import { FoundersBrainLink } from "./founders-brain-link";
+import { MarketLink } from "./market-link";
+import { FaceStep } from "./setup-step";
 import { WhatYouSell } from "./what-you-sell";
 import { RevenueBar } from "./revenue-bar";
 import { MoneyCard, MoneyOutline } from "./money-card";
@@ -65,6 +68,7 @@ import { ControlsRoom, TeamControls } from "./team-controls";
 import { readDesk, readTeam, type Desk } from "../leads/leads-client";
 import { useDesktopUi } from "../shell/calm/desktop-ui";
 import { OlderNotice } from "../shell/calm/older/older-notice";
+import { OtherLists } from "./other-lists";
 import { ScopeRow } from "./scope-row";
 import type { HomeDesk } from "./my-day-client";
 import { HeroOutline, useRunsTeam } from "./hero-outline";
@@ -536,6 +540,7 @@ export function SalesHome({
   onDrawn?: () => void;
 }) {
   const calm = useDesktopUi();
+  const wide = useWideHome();
   const desk = useDesk(calm);
   // Pull Home down at its top, or pull the top bar, to read everything again
   // (owner, 10 Nov 2026, his OnePlus: "Refresh isn't well done").
@@ -598,7 +603,22 @@ export function SalesHome({
   // answered; My day says so itself, once the seller's sides are known too.
   const answered = desk.status !== "loading";
   // The owner's own question, with Founders Brain's under it.
-  const strip = <FoundersBrainLink drawn={answered} />;
+  const strip = (
+    <>
+      <FoundersBrainLink drawn={answered} />
+      {manager ? <MarketLink drawn={answered} /> : null}
+    </>
+  );
+  // One at a time on the team's Home: the first of them that is still open.
+  const setUp = (
+    <WhatYouSell drawn={answered} one>
+      <FoundersBrainLink drawn={answered} one>
+        <MarketLink drawn={answered} one>
+          <FaceStep />
+        </MarketLink>
+      </FoundersBrainLink>
+    </WhatYouSell>
+  );
   const question = manager ? (
     <WhatYouSell drawn={answered}>{strip}</WhatYouSell>
   ) : (
@@ -615,8 +635,7 @@ export function SalesHome({
       <div {...one(styles.home)} data-home="">
         {calm ? <ScopeRow value={view} onChange={chooseView} /> : null}
         <HeroStart>
-          <WhatYouSell drawn>{strip}</WhatYouSell>
-          <SetupStart desk={desk.desk} manager rest />
+          <SetupRail desk={desk.desk} company={setUp} />
         </HeroStart>
       </div>
     );
@@ -651,12 +670,12 @@ export function SalesHome({
             me={me?.person_id ?? null}
             side={side}
             onSide={setSide}
-            ask={question}
-            mine={
-              <>
-                {mine ? <MyTasks desk={mine} side={side} team /> : null}
-                <ChooseFaceLine />
-              </>
+            ask={setUp}
+            mine={mine ? <MineToday desk={mine} side={side} /> : null}
+            others={
+              desk.status === "ready" ? (
+                <OtherLists lists={desk.desk.lists} />
+              ) : null
             }
             floor={(withMine) => (
               <>
@@ -686,6 +705,15 @@ export function SalesHome({
       </DayInScopeRow.Provider>
     );
   }
+  const month =
+    calm && shown === "team" ? null : (
+      <RevenueBar
+        key={`revenue-${shown}`}
+        scope={shown === "team" ? "team" : "mine"}
+      />
+    );
+  // A seller's phone: whom to call next is first, the month under the work.
+  const monthLast = shown === "mine" && !calm && !wide;
   return (
     <DayInScopeRow.Provider value={manager && works}>
       <div {...one(styles.home)} data-home="" ref={area}>
@@ -706,12 +734,7 @@ export function SalesHome({
         {/* On a computer's Team Home the strip sits under the one control row
           (Team | Me, Inbound | Cold, Updated), not between them (owner, 15 Dec
           2026: "check this empty space", "making it compact"). */}
-        {calm && shown === "team" ? null : (
-          <RevenueBar
-            key={`revenue-${shown}`}
-            scope={shown === "team" ? "team" : "mine"}
-          />
-        )}
+        {monthLast ? null : month}
         <div
           key={shown}
           className={styles.mode}
@@ -739,6 +762,10 @@ export function SalesHome({
             <SellerHome state={desk} onDrawn={onDrawn} />
           )}
         </div>
+        {monthLast ? month : null}
+        {desk.status === "ready" ? (
+          <OtherLists lists={desk.desk.lists} />
+        ) : null}
         {shown === "mine" && calm && answered ? <ChooseFaceLine /> : null}
         {calm && shown === "mine" && desk.status === "ready" ? (
           <OlderNotice count={desk.desk.older} />

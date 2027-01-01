@@ -182,6 +182,25 @@ it("asks once when opened to log a call, then stays on the lead", async () => {
 });
 
 // One shared "Call next" (Liquid Glass split, 22 Oct 2026): the same card wherever it sits.
+it("has the founder's answers after a call too, only where they are on", async () => {
+  const door = () => host.querySelector('[data-sx-feature="say_open"]');
+  const after = (more: object) =>
+    act(async () =>
+      root.render(
+        <WrapUpDone
+          saved={{ ...detail(ONE, "Ravi Fictional"), ...more } as LeadDetail}
+          talked={false}
+          reportExpected={false}
+          onBack={() => undefined}
+        />,
+      ),
+    );
+  await after({});
+  expect(door()).toBeNull();
+  await after({ say: { hold: false, price: null } });
+  expect(door()?.textContent).toBe("What do I say?");
+});
+
 it("says plainly when nobody else is due", async () => {
   await act(async () =>
     root.render(<CallNext lead={null} saved onCall={() => undefined} />),

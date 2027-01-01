@@ -199,7 +199,12 @@ def server_metadata(base: str) -> dict[str, Any]:
         "code_challenge_methods_supported": ["S256"],
         "token_endpoint_auth_methods_supported": methods,
         "revocation_endpoint_auth_methods_supported": methods,
-        "scopes_supported": [*scopes.SCOPES, scopes.WORKSPACE_SETUP, *scopes.MANAGER_SCOPES],
+        "scopes_supported": [
+            *scopes.SCOPES,
+            "coaching:write",
+            scopes.WORKSPACE_SETUP,
+            *scopes.MANAGER_SCOPES,
+        ],
         "service_documentation": f"{base}/developers",
     }
 

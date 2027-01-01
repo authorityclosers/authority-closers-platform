@@ -66,6 +66,10 @@ export type CalmOptions = {
   homeHref?: string;
   /** Founders Brain is on for this company (ask-dipak/brain-on.ts). */
   brain?: boolean;
+  /** The map has a place on it (map/map-door.ts). */
+  map?: boolean;
+  /** Your market is on for this company (market/market-on.ts). */
+  market?: boolean;
 };
 
 const UPLOAD = "/analysis/new";
@@ -136,7 +140,12 @@ const BRAIN: CalmItem = {
 export function calmPanel(
   key: CalmAreaKey | null,
   viewer: CalmViewer,
-  { uploadHref = UPLOAD, brain = false }: CalmOptions = {},
+  {
+    uploadHref = UPLOAD,
+    brain = false,
+    map = false,
+    market = false,
+  }: CalmOptions = {},
 ): CalmSection[] {
   // A visitor has nothing to list: the rail's Upload a call and Sign in.
   if (viewer.kind === "guest") return [];
@@ -207,6 +216,7 @@ export function calmPanel(
           also: ["/leads?view=all", "/leads?tab=all"],
         },
         { key: "money", label: "Money to collect", href: "/leads/money" },
+        { key: "products", label: "Products", href: "/leads/products" },
         { key: "board", label: "Board", href: "/leads?tab=board" },
         // Was Prospects; /prospects becomes /leads?from=calls (IA §2.1).
         {
@@ -344,7 +354,11 @@ export function calmPanel(
       ];
     case "results":
       return [
-        { key: "results", title: "Results", items: resultsPages(viewer) },
+        {
+          key: "results",
+          title: "Results",
+          items: resultsPages(viewer, map, market),
+        },
       ];
     case "manage":
       return manageNav(viewer).map((group: ManageGroup) => ({
@@ -416,7 +430,11 @@ export function homePages(
 }
 
 /** Results' pages per role (IA §1.4). */
-function resultsPages(viewer: CalmViewer): CalmItem[] {
+function resultsPages(
+  viewer: CalmViewer,
+  map = false,
+  market = false,
+): CalmItem[] {
   const org = inOrg(viewer);
   const role = viewer.role;
   const finance = org && !works(viewer) && !seesTeam(viewer);
@@ -434,6 +452,17 @@ function resultsPages(viewer: CalmViewer): CalmItem[] {
       key: "campaigns",
       label: "Campaigns",
       href: "/reports/campaigns",
+    });
+  // Where your leads and customers are, once there is one: everyone who works
+  // or reads leads.
+  if (org && !finance && map)
+    items.push({ key: "map", label: "Map", href: "/reports/map" });
+  // An extra: only where it is turned on (26 Dec 2026).
+  if (seesTeam(viewer) && market)
+    items.push({
+      key: "market",
+      label: "Your market",
+      href: "/reports/market",
     });
   if (org && !finance)
     items.push({
@@ -516,6 +545,8 @@ const FIXTURES: Record<string, string> = {
   reports: "/reports",
   leakage: "/reports/leakage",
   campaigns: "/reports/campaigns",
+  market: "/reports/market",
+  map: "/reports/map",
   growth: "/growth",
   coaching: "/coaching",
   insights: "/organisation/insights",

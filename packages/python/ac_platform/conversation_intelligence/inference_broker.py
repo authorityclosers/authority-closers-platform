@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol, cast
 
-from ac_platform.conversation_intelligence import gemini_audio
+from ac_platform.conversation_intelligence import gemini_audio, gemini_tiers
 from ac_platform.conversation_intelligence.checkpoints import canonical
 from ac_platform.conversation_intelligence.entitlements import Reservation
 from ac_platform.conversation_intelligence.provider_failure_observation import (
@@ -1081,8 +1081,12 @@ class ProcessInferenceBroker:
         gemini_audio_request = provider_id == "gemini" and (
             reservation.quote.operation == gemini_audio.OPERATION
         )
-        for option in (split_audio, person_waits):
-            if type(option) is not bool or (option and not gemini_audio_request):
+        # A person waits for a listening request, or for a text request on a half-price route.
+        may_wait = gemini_audio_request or _is_flex_text(
+            reservation.quote.operation, reservation.quote.provider_model
+        )
+        for option, allowed in ((split_audio, gemini_audio_request), (person_waits, may_wait)):
+            if type(option) is not bool or (option and not allowed):
                 raise InferenceBrokerError("broker_request_invalid")
         try:
             if self._credential_loader is not None:
@@ -1110,8 +1114,8 @@ class ProcessInferenceBroker:
                     (timeout_seconds - margin) * 1_000_000_000
                 )
                 header["split_audio"] = split_audio
-                if person_waits:
-                    header["person_waits"] = True
+            if person_waits:
+                header["person_waits"] = True
             request = _encode_frame(header, payload)
             if runner is None:
                 output = await _run_subprocess(
@@ -1196,6 +1200,14 @@ def _provider_error_code_or_dispatch_failed(error: ProviderError) -> str:
     return "provider_dispatch_failed"
 
 
+def _is_flex_text(operation: object, model: object) -> bool:
+    return (
+        operation == "extract_context_evidence"
+        and isinstance(model, str)
+        and gemini_tiers.is_flex(model)
+    )
+
+
 def _child_execute(frame: bytes) -> bytes:
     """Handle one frame inside the fixed child module; private for CLI/tests."""
 
@@ -1228,6 +1240,13 @@ def _child_execute(frame: bytes) -> bytes:
                 if header["person_waits"] is not True:
                     raise InferenceBrokerError("broker_request_invalid")
                 audio_options["person_waits"] = True
+        text_waits = "person_waits" in header and _is_flex_text(
+            header.get("operation"), header.get("model")
+        )
+        if text_waits:
+            request_fields.add("person_waits")
+            if header["person_waits"] is not True:
+                raise InferenceBrokerError("broker_request_invalid")
         if (
             set(header) != request_fields
             or header.get("schema") != BROKER_SCHEMA
@@ -1285,7 +1304,11 @@ def _child_execute(frame: bytes) -> bytes:
             adapter.transcribe(reservation, payload, **audio_options)
             if operation
             in {"transcribe_scribe_v2", "transcribe_deepgram_nova3", "transcribe_gemini_audio"}
-            else adapter.generate(reservation, cast(dict[str, Any], body))
+            else adapter.generate(
+                reservation,
+                cast(dict[str, Any], body),
+                **({"person_waits": True} if text_waits else {}),
+            )
         )
         response_sha = hashlib.sha256(result.raw_json).hexdigest()
         if (

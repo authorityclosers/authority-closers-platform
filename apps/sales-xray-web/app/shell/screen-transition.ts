@@ -18,9 +18,10 @@
  * while the outline stands in, the page underneath is hidden, so a moving
  * page area carries no fixed bars with it.
  *
- * Reduce motion gets a short dissolve and no slide. Moves the app makes
- * itself (router.push, Back) fade the page area: opacity only, because a
- * transform there would carry the page's fixed bars (the call player).
+ * Reduce motion gets a short dissolve and no slide. A tab that is already
+ * here, and a move the app makes itself (router.push), come from their side
+ * too, without the page's fixed bars (slidingParts); a step Back only fades,
+ * for the phone moves the page itself.
  */
 import { flushSync } from "react-dom";
 import {
@@ -164,6 +165,50 @@ function animate(
       .animate(frames, { ...options, easing: EASE_OUT })
       .finished.then(settled, () => undefined);
   }
+}
+
+/**
+ * What of a page may slide: all of it, or, where it has bars of its own fixed
+ * to the screen (the call player, Call next lead), everything beside them. A
+ * page that slides carries what is fixed in it, and the bar would jump.
+ */
+export function slidingParts(page: HTMLElement): HTMLElement[] {
+  const holds = new Set<Element>();
+  const fixed = new Set<Element>();
+  for (const one of page.querySelectorAll<HTMLElement>("*")) {
+    // Only what is fixed, or not drawn at all, has no such parent.
+    if (one.offsetParent !== null) continue;
+    if (getComputedStyle(one).position !== "fixed") continue;
+    fixed.add(one);
+    for (
+      let up = one.parentElement;
+      up && up !== page && !holds.has(up);
+      up = up.parentElement
+    )
+      holds.add(up);
+  }
+  if (!fixed.size) return [page];
+  const parts: HTMLElement[] = [];
+  const walk = (around: Element) => {
+    for (const one of around.children) {
+      if (fixed.has(one) || !(one instanceof HTMLElement)) continue;
+      // A kept tab's box has no place of its own to move.
+      if (holds.has(one) || one.hasAttribute("data-kept-tab")) walk(one);
+      else {
+        const { top, bottom, width } = one.getBoundingClientRect();
+        if (width && bottom > 0 && top < window.innerHeight) parts.push(one);
+      }
+    }
+  };
+  walk(page);
+  return parts;
+}
+
+/** A screen comes in: from the side it lies on, or rising on a computer. */
+function slideFrom(move: ScreenMove): string {
+  return wide()
+    ? "translateY(10px)"
+    : `translateX(${move === "back" ? -28 : 28}px)`;
 }
 
 /**
@@ -403,7 +448,14 @@ export function useScreenMotion(
       return;
     }
     const page = pageRef.current;
-    if (!page || !screenMove(from, pathname)) return;
+    const move = screenMove(from, pathname);
+    if (!page || !move) return;
+    if (!step && !reducedMotion() && typeof page.animate === "function")
+      for (const part of slidingParts(page))
+        animate(part, [{ transform: slideFrom(move) }, { transform: "none" }], {
+          duration: 280,
+          easing: EASE_OUT,
+        });
     animate(page, [{ opacity: 0 }, { opacity: 1 }], {
       duration: reducedMotion() ? 120 : 220,
       easing: EASE_OUT,

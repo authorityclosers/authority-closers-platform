@@ -94,10 +94,10 @@ def test_summary_counts_boundaries_and_actor_not_lead_owner(
                     summary = await summarize(desk, team=True)
                 finally:
                     sql_event.remove(here.setup.engine.sync_engine, "before_cursor_execute", record)
-                # One grouped event read, one people directory read, one sandbox check (test
-                # leads count only in a sandbox organisation; owner, 17 Nov 2026), and one
-                # look at when each phone last sent its call history.
-                assert len(queries) == 4
+                # One grouped event read, one people directory read, two checks whether every lead
+                # here is a test (a sandbox organisation, or one made as a test company; owner,
+                # 17 Nov 2026), and one look at when each phone last sent its call history.
+                assert len(queries) == 5
                 assert sum("GROUP BY" in query for query in queries) == 1
                 assert summary.current.model_dump() == dict(
                     calls=3, conversations=2, notes=1, moves=0, work=7

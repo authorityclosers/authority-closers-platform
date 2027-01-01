@@ -93,6 +93,18 @@ async def running(
     """The API's own loop (in as many processes) and the runner that asks the model. The first
     tick is over, and the next one is far away."""
     monkeypatch.setattr(runner, "_TICK", 600)
+    tick, ticked = runner.tick, []
+
+    async def counted(*args: Any, **named: Any) -> Any:
+        try:
+            return await tick(*args, **named)
+        finally:
+            ticked.append(True)
+
+    async def first_ones() -> bool:
+        return len(ticked) >= processes
+
+    monkeypatch.setattr(runner, "tick", counted)
     url = tmp_path / "database-url"
     url.write_text(world.setup.engine.url.render_as_string(hide_password=False))
     arguments = Namespace(
@@ -106,6 +118,8 @@ async def running(
     tasks.append(asyncio.create_task(cli._run(cast(Any, arguments), lambda _: world.model)))
     try:
         await asyncio.sleep(1)
+        # On a busy machine the first tick takes longer, and then it answers what the lane missed.
+        await until(first_ones, 60)
         yield
     finally:
         stop.set()
@@ -208,14 +222,23 @@ def test_a_lane_that_fails_leaves_everything_to_the_tick(
     postgres_harness: Fixture, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     async def story(world: World) -> None:
+        tried: list[bool] = []
+
         async def broken(*_: Any, **__: Any) -> Any:
+            tried.append(True)
             raise ConnectionError("the database went away")
+
+        async def failed() -> bool:
+            [lane] = wake._lanes
+            return bool(tried) and not (lane.new or lane.look or lane.bell.is_set())
 
         with monkeypatch.context() as patch:
             patch.setattr(runner, "claim_now", broken)
             async with running(world, tmp_path, patch):
                 await comes(world, "Is parking covered?")
+                await until(failed, 30)
                 await asyncio.sleep(1.5)
+                assert len(tried) == 1 and await world.rows() == []
                 assert FakeCloud.sent == []
         LiveCloud.typed = []
         assert (await world.tick())["sent"] == 1
