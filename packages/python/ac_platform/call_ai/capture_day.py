@@ -103,6 +103,7 @@ async def company_calls(desk: LeadDesk, *, history: bool, week: bool) -> dict[st
                 else "unknown",
                 "ask": mine and (row.event_id in questions or not outcome_known(row.data)),
                 "attach": mine
+                and (connected or not outcome_known(row.data))
                 and not (
                     str(row.event_id) in attached
                     or row.data.get("recording")

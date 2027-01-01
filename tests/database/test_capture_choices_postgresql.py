@@ -139,3 +139,9 @@ def test_company_day_filters_history_and_binds_the_selected_company(
             assert team["team"] is True and not team["calls"][0]["attach"]
 
     run(exercise())
+
+
+def test_disclosed_team_call_readers_match_the_server() -> None:
+    from ac_platform.lead_desk.store import SEERS
+
+    assert {"owner", "admin", "manager", "viewer"} == SEERS
