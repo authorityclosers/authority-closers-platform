@@ -19,6 +19,7 @@ from sqlalchemy import func, select
 
 from ac_platform.audit.models import AuditEvent
 from ac_platform.audit.service import verify_audit_chain
+from ac_platform.lead_desk import store
 from ac_platform.lead_desk.models import Lead, LeadTouch, LeadTouchOverride
 from ac_platform.lead_desk.store import LeadDesk, Viewer
 from tests.database.test_conversation_account_library_postgresql import _session
@@ -48,8 +49,14 @@ async def _audits(setup: Any, action: str) -> list[AuditEvent]:
 
 
 def test_touches_counter_rules_overrides_and_stop_in_the_app(
-    postgres_harness: Any, tmp_path: Path
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # Start at noon IST, inside the exclusive 23:59 end, and keep touches in time order.
+    clock = store.utcnow
+    start = clock()
+    shift = start.replace(hour=6, minute=30, second=0, microsecond=0) - start
+    monkeypatch.setattr(store, "utcnow", lambda: clock() + shift)
+
     async def exercise() -> None:
         setup = await _setup(postgres_harness, tmp_path)
         try:
