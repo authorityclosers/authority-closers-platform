@@ -1,3 +1,4 @@
+import { isCompanyApp } from "./company-app";
 import { earlyFetch, forgetSharedReads } from "./early-reads";
 import { herePath } from "./plain-path";
 import { isReleaseHold } from "./release-hold";
@@ -414,7 +415,13 @@ export class AcquisitionError extends Error {
                             : status === 409
                               ? "Analysis is not available for this call yet. Your recording remains private; try again shortly."
                               : "This request did not finish. Check your connection and try again.";
-    const shown = (reason && FILE_REFUSALS[reason]) || message;
+    const shown =
+      isCompanyApp() &&
+      (status === 403 ||
+        reason === "plan_stale" ||
+        reason === "plan_permission")
+        ? "Ask your administrator for help with this call."
+        : (reason && FILE_REFUSALS[reason]) || message;
     super(requestId ? `${shown} Request reference: ${requestId}.` : shown);
   }
 }

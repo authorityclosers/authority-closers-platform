@@ -10,6 +10,7 @@ import {
   readPendingInvites,
   type PendingInvite,
 } from "./organisation/organisation-api";
+import { companySettingAllowed } from "./settings/settings-sections";
 import { UUID_RE } from "./uuid";
 import type { SalesXrayWorkspace } from "./sales-xray-workspaces";
 import { dropEarlyReads } from "./early-reads";
@@ -43,6 +44,8 @@ export function inviteFromPath() {
 }
 
 export function companyRoute(path: string) {
+  const section = path.match(/^\/settings\/(?:group\/)?([^/?#]+)/)?.[1];
+  if (section && !companySettingAllowed(section)) return false;
   return (
     !/^\/(?:account|welcome|login|plans|pricing|billing|refunds|apps|testers|review-fixture)(?:\/|$)/.test(
       path,

@@ -6,6 +6,7 @@
  * pay, the team's insights for those who don't see the team. Team coaching
  * follows its own server check (coaching/team-coaching-access.ts).
  */
+import { useCompanyApp } from "./company-app";
 import { useEffect, useSyncExternalStore } from "react";
 
 import { can, type Capability } from "./organisation/roles";
@@ -48,6 +49,7 @@ const noChange = () => () => {};
  * nothing is known to refuse, so it allows.
  */
 export function useCanHere(): (capability: Capability) => boolean | null {
+  const company = useCompanyApp();
   const access = useWorkspaceAccess();
   const here = access?.workspaces?.find(
     (workspace) => workspace.tenant_id === access.context?.tenantId,
@@ -64,6 +66,7 @@ export function useCanHere(): (capability: Capability) => boolean | null {
     if (known) rememberRole(known);
   }, [known]);
   return (capability) => {
+    if (company && capability.startsWith("billing.")) return false;
     if (!here) {
       if (!loading) return true;
       if (!last) return null;

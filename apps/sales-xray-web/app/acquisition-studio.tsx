@@ -1,4 +1,5 @@
 "use client";
+import { isCompanyApp, useCompanyApp } from "./company-app";
 import { useIPhoneApp } from "./in-app-client";
 import { ReportCallNext } from "./leads/report-call-next";
 import { AppInbox } from "./app-inbox";
@@ -351,6 +352,7 @@ export function minutesBlockedReason(
   allowanceLine: string | null,
 ): string | null {
   if (!minutesOut || purchasesAllowed) return null;
+  if (isCompanyApp()) return "Ask your administrator for help with this call.";
   return (
     allowanceLine ??
     "Analysis minutes used up. Ask your workspace owner for more minutes."
@@ -524,12 +526,15 @@ export function AcquisitionStudio({
   const advertisedTrial =
     access?.authenticated === true ? null : (entry?.allowance_seconds ?? null);
   // The one allowance line, said only when analysis cannot run (never minutes).
-  const allowanceLine = remainingAllowanceLabel(
-    allowance,
-    advertisedTrial,
-    allowanceUnknown,
-    minutesScope,
-  );
+  const companyApp = useCompanyApp();
+  const allowanceLine = companyApp
+    ? null
+    : remainingAllowanceLabel(
+        allowance,
+        advertisedTrial,
+        allowanceUnknown,
+        minutesScope,
+      );
   const uploadPhaseUnresolved =
     uploadSnapshot.phase === "preparing" ||
     uploadSnapshot.phase === "uploading" ||
@@ -4528,6 +4533,8 @@ function errorTitle(error: unknown, statusOnly: boolean) {
   if (error instanceof AcquisitionError) {
     if (error.status === 401) return "You’re signed out";
     if (error.reason === "call_too_long") return "This call is too long";
+    if (isCompanyApp() && trialLimit(error.reason))
+      return "Ask your administrator";
     if (error.reason === "trial_allowance_insufficient")
       return "Not enough analysis minutes";
     if (error.reason === "trial_ended") return "Your free trial has ended";

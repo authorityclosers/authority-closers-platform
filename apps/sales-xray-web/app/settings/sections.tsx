@@ -5,6 +5,8 @@
  * screens already exist; Settings gathers them (owner, 20 Oct), each in its own
  * section, and adds what had no home (notifications, apps and devices).
  */
+import { companySettingAllowed } from "./settings-sections";
+import { useCompanyApp } from "../company-app";
 import { EmailSettingsPanel } from "../email/email-settings";
 import { Monitor, Palette, RefreshCw, Smartphone } from "lucide-react";
 
@@ -233,6 +235,7 @@ const ROWS: ReadonlySet<SettingsSectionId> = new Set([
 
 /** One Settings page. The others wear one family's plates (family.module.css). */
 export function SettingsSectionView(props: SectionProps) {
+  if (useCompanyApp() && !companySettingAllowed(props.id)) return null;
   if (OWN_LOOK.has(props.id)) return <Section {...props} />;
   const rows = ROWS.has(props.id);
   return (

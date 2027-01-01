@@ -180,3 +180,23 @@ it("keeps the plans-on-web line in the Android app", async () => {
   await act(async () => root.render(<PlansLine />));
   expect(host.textContent).toMatch(/on the web\.$/);
 });
+
+it.each(["Android", "iPhone"])(
+  "company %s shows neither purchases nor a fallback sales message",
+  async (device) => {
+    const ua = vi
+      .spyOn(navigator, "userAgent", "get")
+      .mockReturnValue(device + " SalesXrayApp/2 SalesXrayCompany/1");
+    try {
+      inApp.value = true;
+      phoneStatus.mockResolvedValue({ store: "direct" });
+      await show();
+      expect(host.textContent).toBe("");
+      expect(host.querySelector("a")).toBeNull();
+    } finally {
+      ua.mockRestore();
+      document.documentElement.removeAttribute("data-sx-company");
+      document.documentElement.removeAttribute("data-sx-app");
+    }
+  },
+);

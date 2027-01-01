@@ -10,6 +10,8 @@
  * A row is an icon, a name and what it is set to now (settings-values.ts).
  * Amber words are the ones waiting for you.
  */
+import { companySettingAllowed } from "./settings-sections";
+import { useCompanyApp } from "../company-app";
 import Link from "next/link";
 import { ChevronRight, LogOut, Moon, Search, Sun, X } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -18,6 +20,7 @@ import { Fragment, useMemo, useRef, useState, type ReactNode } from "react";
 import { useSalesXraySignOut } from "../account-navigation";
 import { useTheme } from "../lightbox/theme-provider";
 import { accountInitials } from "../shell/account-initials";
+import { OPEN_SWITCHER_EVENT } from "../shell/shell-store";
 import { OrgLogo } from "../shell/org-logo";
 import { useShellProfile } from "../shell/profile-store";
 import { AccountAvatarImage } from "../speaker-avatar";
@@ -250,6 +253,13 @@ export function SettingsIndex({
   desk?: boolean;
 }) {
   const canHere = useCanHere();
+  const companyApp = useCompanyApp();
+  const access = useWorkspaceAccess();
+  const canSwitch =
+    (companyApp || access?.companiesOnly) &&
+    (access?.workspaces?.filter(
+      (w) => w.kind === "organisation" && w.sales_xray_enabled,
+    ).length ?? 0) > 1;
   const inOrganisation = useInOrganisation();
   const [typed, setTyped] = useState("");
   const field = useRef<HTMLInputElement>(null);
@@ -261,6 +271,7 @@ export function SettingsIndex({
       : [kind === "owner" ? MAP_OWNER : MAP_PERSONAL];
     return map.map((column) =>
       cardsFor(column, (id) => {
+        if (companyApp && !companySettingAllowed(id)) return false;
         // The team's day is for who runs the leads, as on Phone & alerts.
         if (isSwitch(id))
           return inOrganisation && canHere("leads.manage") === true;
@@ -268,7 +279,7 @@ export function SettingsIndex({
         return (!org || inOrganisation) && (!needs || canHere(needs) === true);
       }),
     );
-  }, [canHere, desk, inOrganisation, kind]);
+  }, [companyApp, canHere, desk, inOrganisation, kind]);
   const ids = useMemo(
     () =>
       columns
@@ -317,7 +328,7 @@ export function SettingsIndex({
   return (
     <div className={styles.index} data-hub={kind} data-settings-index="">
       <h1 className={styles.readerOnly}>Settings</h1>
-      {!desk ? null : kind === "personal" ? (
+      {!desk || companyApp ? null : kind === "personal" ? (
         <RecordingHero state={recording} />
       ) : setup?.whole || setupShows(setup) ? (
         <SetupHero setup={setup} />
@@ -357,6 +368,24 @@ export function SettingsIndex({
           </button>
         ) : null}
       </div>
+      {canSwitch && (!asked || plain("Change company").includes(asked)) && (
+        <Shown name="Company">
+          <li>
+            <button
+              type="button"
+              data-sx-feature="settings_switch_company"
+              className={styles.row}
+              onClick={() =>
+                window.dispatchEvent(new Event(OPEN_SWITCHER_EVENT))
+              }
+            >
+              <CompanyMark />
+              <span className={styles.name}>Change company</span>
+              <ChevronRight size={16} className={styles.chevron} aria-hidden />
+            </button>
+          </li>
+        </Shown>
+      )}
       {found ? (
         found.length > 0 ? (
           <Shown name="Found">
@@ -364,7 +393,7 @@ export function SettingsIndex({
               <Row key={id} id={id} value={values[id]} />
             ))}
           </Shown>
-        ) : (
+        ) : canSwitch && plain("Change company").includes(asked) ? null : (
           <p className={styles.none} role="status">
             <Search size={22} aria-hidden="true" />
             Nothing for “{typed.trim()}”

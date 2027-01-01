@@ -1,5 +1,6 @@
 "use client";
 
+import { useCompanyApp } from "../company-app";
 import {
   Archive,
   AudioLines,
@@ -441,6 +442,7 @@ function LightboxShellFrame({
     () => "Ctrl K",
   );
   const [, setCounts] = useState<CallSummary | null>(cached.counts);
+  const companyApp = useCompanyApp();
   const workspaces = access?.workspaces ?? [];
   const workspacesSettled = access?.status === "ready";
   const [workspaceReloadPending, setWorkspaceReloadPending] = useState(false);
@@ -913,7 +915,7 @@ function LightboxShellFrame({
       ? { key: cached.allowanceContextKey, value: cached.allowance }
       : null,
   );
-  const hasPageAllowance = allowance !== null;
+  const hasPageAllowance = companyApp || allowance !== null;
   useEffect(() => {
     if (
       !authenticated ||
@@ -1214,7 +1216,7 @@ function LightboxShellFrame({
     // A Viewer reads the team; setting it up stays with those who manage.
     manages: can(roleHere, "leads.manage"),
     // Plan & billing only for whoever pays (persona QA, 31 Oct 2026).
-    billing: can(roleHere, "billing.view"),
+    billing: !companyApp && can(roleHere, "billing.view"),
     brain: brainOn,
   });
   // Account belongs to no area: the panel keeps Home's pages there.
@@ -1251,6 +1253,7 @@ function LightboxShellFrame({
     authenticated && !loading && process.env.NODE_ENV !== "test",
     true,
   );
+  const mayCreateCompany = invites.live && !companyApp;
   // The Leads tab badge reads on the same terms.
   const leadsBadgeLive =
     authenticated && !loading && process.env.NODE_ENV !== "test";
@@ -1264,11 +1267,11 @@ function LightboxShellFrame({
   const leadsWords = useLeadsBadgeWords(leadsLive);
   const waitingChats = useWaitingChats(leadsLive);
   useEffect(() => {
-    if (!invites.live) return;
+    if (!mayCreateCompany) return;
     const open = () => setCreateOpen(true);
     window.addEventListener(CREATE_ORGANISATION_EVENT, open);
     return () => window.removeEventListener(CREATE_ORGANISATION_EVENT, open);
-  }, [invites.live]);
+  }, [mayCreateCompany]);
   // Signed in but names not fetched yet: placeholders, never a guest-looking
   // "Workspace". A failed fetch settles too, so this cannot shimmer forever.
   const chromePending =
@@ -1288,11 +1291,12 @@ function LightboxShellFrame({
     undefined,
     recentsAttempt,
   );
-  const shownAllowance =
-    allowance ??
-    (shellAllowance && shellAllowance.key === recentContextKey
-      ? shellAllowance.value
-      : null);
+  const shownAllowance = companyApp
+    ? null
+    : (allowance ??
+      (shellAllowance && shellAllowance.key === recentContextKey
+        ? shellAllowance.value
+        : null));
   const visibleRecentCalls =
     recentCallsContextKey === recentContextKey &&
     getShellState().recentCallsContextKey === recentContextKey
@@ -1742,7 +1746,7 @@ function LightboxShellFrame({
     authenticated &&
     !chromePending &&
     Boolean(workspaceLabel) &&
-    (switchable.length > 1 || invites.invites.length > 0 || invites.live);
+    (switchable.length > 1 || invites.invites.length > 0 || mayCreateCompany);
   // Home on a phone wears the owner's chosen bar (01_Home.png, 14 Nov
   // 2026): the organisation's round mark, its name on two lines (the last
   // word bold), the switch chevron; no page title. Other pages keep theirs.
@@ -1822,10 +1826,12 @@ function LightboxShellFrame({
   const homeNameLines = workspaceLabel ? (
     <CompanyName name={workspaceLabel} />
   ) : null;
-  const personalWorkspace = workspaces.find(
-    (workspace) =>
-      workspace.kind === "personal" && workspace.sales_xray_enabled,
-  );
+  const personalWorkspace = companyApp
+    ? undefined
+    : workspaces.find(
+        (workspace) =>
+          workspace.kind === "personal" && workspace.sales_xray_enabled,
+      );
   const recentsElsewhere =
     recentsShowOwners &&
     currentWorkspace?.kind === "organisation" &&
@@ -1937,7 +1943,7 @@ function LightboxShellFrame({
       joining={joining}
       onJoin={(invite) => void joinInvite(invite)}
       onCreate={
-        invites.live
+        mayCreateCompany
           ? () => {
               setSwitcherOpen(false);
               setCreateOpen(true);
@@ -2964,7 +2970,7 @@ function LightboxShellFrame({
       </nav>
       <SettingsDialogHost />
       {/* Mounted only while open, so each opening starts fresh. */}
-      {invites.live && createOpen ? (
+      {mayCreateCompany && createOpen ? (
         <CreateOrganisationDialog
           open
           onClose={() => setCreateOpen(false)}
@@ -3049,7 +3055,7 @@ function LightboxShellFrame({
             joining={joining}
             onJoin={(invite) => void joinInvite(invite)}
             onCreate={
-              invites.live
+              mayCreateCompany
                 ? () => {
                     setWorkspaceSheetOpen(false);
                     setCreateOpen(true);
@@ -3105,7 +3111,7 @@ function LightboxShellFrame({
           currentWorkspaceId={effectiveTenantId}
           onOpenWorkspaces={() => setWorkspaceSheetOpen(true)}
           invitesWaiting={invites.invites.length}
-          canCreateOrganisation={invites.live}
+          canCreateOrganisation={mayCreateCompany}
         />
       ) : null}
       {guest || !(quiet || commandOpen) ? null : (

@@ -1,5 +1,6 @@
 "use client";
 
+import { useCompanyApp } from "./company-app";
 import { CALLS_PAGE_NAME } from "./calls-page-name";
 import { usePurchasesAllowed } from "./purchase-policy";
 import {
@@ -117,6 +118,7 @@ export function ProfileMenu({
 }) {
   const [open, setOpen] = useState(false);
   // Prices only for whoever pays (persona QA, 31 Oct 2026): not a seller.
+  const companyApp = useCompanyApp();
   const pays = useCanHere()("billing.view") !== false;
   const purchasesAllowed = usePurchasesAllowed() && pays;
   const reportButtonHidden = useReportButtonHidden();
@@ -512,15 +514,17 @@ export function ProfileMenu({
                 className={styles.external}
               />
             </a>
-            <Link
-              data-sx-feature="shell_profile_menu_refunds"
-              href="/refunds"
-              className={styles.item}
-              onClick={() => setOpen(false)}
-            >
-              <ReceiptText size={16} aria-hidden="true" />
-              <span>Refunds</span>
-            </Link>
+            {!companyApp && (
+              <Link
+                data-sx-feature="shell_profile_menu_refunds"
+                href="/refunds"
+                className={styles.item}
+                onClick={() => setOpen(false)}
+              >
+                <ReceiptText size={16} aria-hidden="true" />
+                <span>Refunds</span>
+              </Link>
+            )}
           </div>
           {authenticated ? (
             <>
