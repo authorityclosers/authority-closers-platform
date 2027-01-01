@@ -157,7 +157,6 @@ from ac_platform.identity.sign_in_methods import (
     provider_account_count,
     session_is_fresh,
 )
-from ac_platform.kernel.authz import ActorContext
 from ac_platform.kernel.errors import DomainError, ResourceNotFound
 from ac_platform.kernel.events import EventCategory, EventEnvelope
 from ac_platform.organisations.sign_in import join_at_sign_in_best_effort
@@ -1099,12 +1098,8 @@ def _with_role_permissions(
         permissions = ROLE_PERMISSIONS.get(resolved.membership_role or "", frozenset())
     return replace(
         resolved,
-        actor=ActorContext(
-            person_id=resolved.actor.person_id,
-            session_id=resolved.actor.session_id,
-            tenant_id=resolved.actor.tenant_id,
-            permissions=permissions,
-        ),
+        # Keep the selected company and its original session choice together.
+        actor=replace(resolved.actor, permissions=permissions),
     )
 
 
