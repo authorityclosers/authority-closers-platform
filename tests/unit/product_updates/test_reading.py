@@ -376,3 +376,35 @@ async def test_read_all_covers_full_history_and_preserves_other_accounts(databas
     )
     database.flush()
     assert (await service.notifications())["unread_count"] == 2
+
+
+@pytest.mark.parametrize("all_visible", [False, True])
+async def test_company_receipts_follow_the_displayed_feed(database, all_visible):
+    account = person(database)
+    company = ActorContext(account.person_id, uuid4(), uuid4(), company_login=True)
+    events = [
+        Notification(
+            person_id=account.person_id,
+            tenant_id=tenant,
+            kind="bug_solved",
+            dedupe_key=f"bug-solved:{uuid4()}",
+            title=title,
+            body="",
+            href="/",
+            created_at=NOW,
+        )
+        for tenant, title in [(company.tenant_id, "Here"), (uuid4(), "There"), (None, "Account")]
+    ]
+    database.add_all(events)
+    database.flush()
+    service = reader(database, company)
+    before = await service.notifications()
+    assert [line["title"] for line in before["notifications"]] == ["Here"]
+    assert before["unread_count"] == 1
+    if all_visible:
+        result = await service.mark_all_read()
+    else:
+        result = await service.mark_read([str(event.id) for event in events])
+    assert result == {"unread_count": 0}
+    database.expire_all()
+    assert [event.read_at is not None for event in events] == [True, False, False]

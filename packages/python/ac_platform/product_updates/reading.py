@@ -453,6 +453,7 @@ class ProductUpdatesReading:
                 .where(
                     Notification.person_id == self.actor.person_id,
                     Notification.id.in_(events),
+                    shown_here(self.actor.tenant_id, company_login=self.actor.company_login),
                     Notification.read_at.is_(None),
                 )
                 .values(read_at=datetime.now(UTC))
@@ -466,7 +467,11 @@ class ProductUpdatesReading:
         )
         await self.database.execute(
             update(Notification)
-            .where(Notification.person_id == self.actor.person_id, Notification.read_at.is_(None))
+            .where(
+                Notification.person_id == self.actor.person_id,
+                Notification.read_at.is_(None),
+                shown_here(self.actor.tenant_id, company_login=self.actor.company_login),
+            )
             .values(read_at=datetime.now(UTC))
         )
         return {"unread_count": (await self.notifications())["unread_count"]}
