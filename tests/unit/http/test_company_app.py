@@ -445,3 +445,57 @@ async def test_admin_command_checks_the_workspace_and_never_replays_a_password(s
         replay = await client.post(path, json=body)
         assert replay.status_code == 409
         assert "start_password" not in replay.text
+
+
+async def test_prepared_seller_can_sign_in_on_a_new_phone_and_open_their_lead(state):
+    from tests.unit.http.test_sales_xray_home import _lead
+
+    install_seller_routes(state)
+    given = (await manage(state, "create", display_name="Seller")).json()
+    with Session(state.engine) as db, db.begin():
+        lead = _lead(state.tenant, UUID(given["person_id"]), datetime.now(UTC))
+        lead.stage = "interested"
+        db.add(lead)
+        expected = str(lead.id)
+    ongoing = secrets.token_urlsafe(18)
+    async with phone(state) as setup:
+        assert (
+            await sign_in(setup, given["login"], given["start_password"], ongoing)
+        ).status_code == 200
+        assert (await setup.post("/v1/auth/logout")).status_code == 204
+    async with phone(state) as fresh:
+        assert not fresh.cookies
+        assert (await sign_in(fresh, given["login"], ongoing)).status_code == 200
+        result = await fresh.get("/v1/lead-desk/leads?scope=mine")
+        assert [row["lead_id"] for row in result.json()["leads"]] == [expected]
+
+
+@pytest.mark.parametrize("linked", [True, False])
+async def test_company_account_deletion_is_limited_to_the_dedicated_account(state, linked):
+    from ac_platform.http.routes import RouteContext, account_deletion
+    from ac_platform.identity.models import DeletionRequest
+
+    account_deletion.install(state.app, RouteContext(state.settings, state.actor, state.sessions))
+    target = {"person_id": str(state.member)} if linked else {"display_name": "Seller"}
+    given = (await manage(state, "create", **target)).json()
+    path = "/v1/me/account-deletion"
+    own = secrets.token_urlsafe(18)
+    async with phone(state) as client:
+        assert (
+            await sign_in(client, given["login"], given["start_password"], own)
+        ).status_code == 200
+        preview = await client.get(path)
+        if linked:
+            assert preview.status_code == 403
+            assert (await client.post(path, json={"confirm": "DELETE"})).status_code == 403
+            assert (await client.get("/v1/context")).status_code == 200
+        else:
+            assert preview.status_code == 200
+            assert preview.json()["fresh_sign_in"]
+            assert (await client.post(path, json={"confirm": "no"})).status_code == 422
+            assert (await client.post(path, json={"confirm": "DELETE"})).status_code == 200
+            assert (await client.get("/v1/context")).status_code == 401
+            assert (await sign_in(client, given["login"], own)).status_code in {401, 403, 409}
+    with Session(state.engine) as db:
+        rows = db.scalars(select(DeletionRequest.person_id)).all()
+        assert rows == ([] if linked else [UUID(given["person_id"])])

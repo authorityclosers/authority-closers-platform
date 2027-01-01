@@ -21,7 +21,7 @@ way in of its own, listed under ``email_addresses`` beside the main address.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 from uuid import UUID
 
@@ -296,7 +296,11 @@ async def session_is_fresh(database: AsyncSession, session_id: UUID | None, now:
     created = await database.scalar(
         select(IdentitySession.created_at).where(IdentitySession.id == session_id)
     )
-    return created is not None and now - created <= FRESH_SIGN_IN
+    if created is None:
+        return False
+    if created.tzinfo is None:
+        created = created.replace(tzinfo=UTC)
+    return timedelta(0) <= now - created <= FRESH_SIGN_IN
 
 
 async def remove_provider(

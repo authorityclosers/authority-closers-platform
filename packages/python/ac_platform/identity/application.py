@@ -17,14 +17,18 @@ from datetime import UTC, datetime, timedelta
 from typing import Protocol
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import SessionTransactionOrigin
 
 from ac_platform.identity.models import (
+    CompanyLogin,
     DeletionRequestStatus,
+    PasswordCredential,
     Person,
+    PersonEmail,
     PersonStatus,
+    ProviderIdentity,
     SessionAudience,
 )
 from ac_platform.identity.person_emails import mark_used, owner_of
@@ -1315,6 +1319,38 @@ class AsyncIdentityApplication:
             current_time=current_time,
         )
 
+    async def dedicated_company_account(
+        self, person_id: UUID, tenant_id: UUID | None, login_id: UUID
+    ) -> bool:
+        """A login issued by one organisation cannot close a linked account."""
+        if tenant_id is None:
+            return False
+        query = select(Person.id).where(
+            Person.id == person_id,
+            Person.email.is_(None),
+            exists().where(
+                CompanyLogin.id == login_id,
+                CompanyLogin.tenant_id == tenant_id,
+                CompanyLogin.person_id == person_id,
+                CompanyLogin.blocked_at.is_(None),
+                CompanyLogin.start_expires_at.is_(None),
+            ),
+            exists().where(
+                Membership.person_id == person_id,
+                Membership.tenant_id == tenant_id,
+                Membership.status == "active",
+                Membership.ended_at.is_(None),
+            ),
+            ~exists().where(PersonEmail.person_id == person_id),
+            ~exists().where(ProviderIdentity.person_id == person_id),
+            ~exists().where(PasswordCredential.person_id == person_id),
+            ~exists().where(
+                Membership.person_id == person_id,
+                Membership.tenant_id != tenant_id,
+            ),
+        )
+        return await self._session.scalar(query) is not None
+
     async def request_deletion(
         self,
         token: str,
@@ -1326,10 +1362,19 @@ class AsyncIdentityApplication:
 
         self._require_transaction()
         current_time = _now(now)
-        person, _ = await self._lock_authenticated_session(
+        person, session = await self._lock_authenticated_session(
             token,
             current_time=current_time,
+            allow_company=True,
         )
+        if (
+            session.company
+            and session.company.login_id
+            and not await self.dedicated_company_account(
+                person.id, session.selected_tenant_id, session.company.login_id
+            )
+        ):
+            raise TenantScopeDeniedError("Use your other sign-in.")
         existing = await self._repository.find_open_deletion_request_for_update(person.id)
         if existing is not None:
             return existing

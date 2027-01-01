@@ -45,6 +45,8 @@ def allowed_route(path: str, method: str, scope: CompanyScope, selected: bool) -
     invite = path.startswith("/v1/organisation/invites/") and path.endswith("/accept")
     if path == "/v1/organisation/invites" or invite:
         return scope.login_id is None
+    if path == "/v1/me/account-deletion":
+        return method in {"GET", "POST"} and (scope.login_id is None or selected)
     if path in _ENTRY:
         return True
     if not selected or path.startswith(

@@ -18,6 +18,7 @@ from ac_platform.identity.account_deletion import (
     ACCOUNT_CLOSED_ACTION,
     ACCOUNT_CLOSED_EVENT,
     ACCOUNT_CLOSED_JOB,
+    DELETION_INBOX,
     DELETION_REQUESTED_EVENT,
     DELETION_REQUESTED_JOB,
     resolve_account_deletion_message,
@@ -117,3 +118,11 @@ def test_the_deletion_inbox_gets_who_asked_and_the_request() -> None:
 def test_an_email_without_its_close_event_or_address_is_not_sent(rows: dict[Any, Any]) -> None:
     with pytest.raises(PermanentProviderError):
         _resolve(rows, ACCOUNT_CLOSED_JOB)
+
+
+def test_request_without_a_contact_address_still_reaches_the_deletion_inbox() -> None:
+    rows = {AuditEvent: _event(), Person: SimpleNamespace(id=PERSON_ID, email=None)}
+    message = _resolve(rows, DELETION_REQUESTED_JOB)
+    assert message.to == DELETION_INBOX
+    rendered = render_email(message)
+    assert str(PERSON_ID) in rendered.text and str(REQUEST_ID) in rendered.text

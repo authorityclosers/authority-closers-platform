@@ -91,6 +91,16 @@ def install(app: FastAPI, ctx: RouteContext) -> None:
             ) as auth:
                 if getattr(request.state, "staff_key", False) is True:
                     raise HTTPException(403, "Sign in to delete your account.", headers=PRIVATE)
+                # A company credential may close only its own dedicated account.
+                # A linked account needs independent verification, including for
+                # the preview which can name organisations outside this session.
+                scope = auth.resolved.company
+                if scope and scope.login_id is not None:
+                    actor = auth.resolved.actor
+                    if not await auth.identity.dedicated_company_account(
+                        actor.person_id, actor.tenant_id, scope.login_id
+                    ):
+                        raise HTTPException(403, "Use your other sign-in.", headers=PRIVATE)
                 yield auth
         except DomainError:
             raise HTTPException(401, "Sign in to see this.", headers=PRIVATE) from None
