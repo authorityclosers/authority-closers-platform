@@ -511,6 +511,11 @@ class Graph:
         error = body.get("error") if isinstance(body, dict) else None
         if response.status_code >= 400 or error is not None:
             found = refusal(error if isinstance(error, Mapping) else {})
+            if response.status_code == 429:
+                # An HTTP limit can arrive without a Graph code or even a JSON body.
+                raise SocialError(
+                    LIMIT_WORDS, found.code, found.subcode, found.detail, trace=found.trace
+                )
             if (
                 response.status_code >= 500
                 or not isinstance(error, Mapping)

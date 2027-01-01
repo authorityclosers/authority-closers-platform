@@ -1162,8 +1162,8 @@ def _rule_for(comment: LeadSocialMessage, rules: list[dict[str, Any]]) -> dict[s
             list(rule.get("keywords") or []), comment.body
         )
 
-    if comment.rule is not None and comment.rule < len(rules) and takes(rules[comment.rule]):
-        return rules[comment.rule]
+    # The first match wins, just as on receipt. A manager may have moved a
+    # more specific rule above the original while this comment was waiting.
     return next((rule for rule in rules if takes(rule)), None)
 
 
@@ -1199,12 +1199,12 @@ async def comment_replies(
         if comment is None:
             continue
         row = await db.get(LeadSocialAccount, page_id, populate_existing=True)
-        rules = account_config(row)["comments"] if row is not None else []
-        rule = _rule_for(comment, rules)
+        settings = account_config(row) if row is not None else {}
+        rule = _rule_for(comment, settings.get("comments", []))
         written = comment.meta_time or comment.created_at
         why = (
             "page_off"
-            if row is None or row.status != "active"
+            if row is None or row.status != "active" or not settings.get(comment.channel)
             else "rule_gone"
             if rule is None
             else "too_old"

@@ -356,3 +356,43 @@ async def _queue(world: World, words: str) -> None:
                 created_at=datetime.now(UTC),
             )
         )
+
+
+def test_a_retry_respects_a_channel_switched_off_while_waiting(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def story(world: World) -> None:
+        await world.comments("1")
+        world.meta.answers["1"] = [TIMEOUT]
+        await world.tick()
+        async with world.setup.sessions() as db, db.begin():
+            page = await inbox.find_account(db, "messenger", PAGE)
+            assert page is not None
+            inbox.save_settings(page, {"messenger": False, "comments": RULES})
+        world.later(minutes=2)
+        assert await world.tick() == 0
+        assert world.meta.asked == ["1"]
+        assert await world.state("1") == "skipped"
+
+    live(postgres_harness, tmp_path, monkeypatch, story)
+
+
+def test_waiting_comment_uses_the_first_matching_rule_as_it_stands_now(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def story(world: World) -> None:
+        async def change(first: str) -> None:
+            async with world.setup.sessions() as db, db.begin():
+                page = await inbox.find_account(db, "messenger", PAGE)
+                assert page is not None
+                rules = [{"keywords": [first], "reply": "Updated price."}, *RULES]
+                inbox.save_settings(page, {"comments": rules})
+
+        await change("brochure")
+        await world.comments("1")
+        await change("price")
+        assert await world.tick() == 1
+        reply = await world.reply("1")
+        assert reply is not None and reply.body == "Updated price."
+
+    live(postgres_harness, tmp_path, monkeypatch, story)

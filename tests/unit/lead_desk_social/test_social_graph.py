@@ -456,6 +456,8 @@ def test_meta_s_own_trouble_and_timeouts_say_so_and_keep_the_trace() -> None:
     assert inbox.error_words(stored, "2022/2534099", manager=True) == (
         f"{refused} Meta says: \u201c(#2022) Something Meta says\u201d (code 2022/2534099)"
     )
+    limited = calling(lambda request: httpx.Response(429, text="Too many requests"))
+    assert graph.limiting(limited) and graph.temporary(limited)
     broken = calling(lambda request: httpx.Response(502, text="<html>Bad gateway</html>"))
     assert (str(broken), broken.kind) == (graph.META_SIDE_WORDS, "meta_side")
     assert inbox.error_code(broken) == "meta_side"
