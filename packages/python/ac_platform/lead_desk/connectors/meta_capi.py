@@ -48,6 +48,7 @@ from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ac_platform.lead_desk.connectors import meta
+from ac_platform.lead_desk.conversion_recipients import HAS_ACCOUNT, has_account
 from ac_platform.lead_desk.models import (
     Lead,
     LeadDeskSettings,
@@ -530,13 +531,17 @@ async def deliver(
             _drop(row, "too_old", now)
             line["dropped"] = "too_old"
             continue
-        lead = await db.get(Lead, row.lead_id)
+        lead = await db.get(Lead, row.lead_id, populate_existing=True)
         if lead is None or lead.tenant_id != row.tenant_id or row.payload is None:
             _drop(row, "lead_gone", now)
             line["dropped"] = "lead_gone"
             continue
         if digest(row.payload) != row.payload_sha256:
             answer = Answer(None, "payload_integrity", 0, wait="never")
+        elif await has_account(db, lead, row.payload, config):
+            _drop(row, HAS_ACCOUNT, now)
+            line["dropped"] = HAS_ACCOUNT
+            continue
         else:
             token = connection_token(config, cfg, row.tenant_id)
             if token is None:
