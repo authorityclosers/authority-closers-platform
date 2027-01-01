@@ -41,6 +41,7 @@ type Action =
   | { step: "member" | "remove" | "reset"; member: OrgMember }
   | { step: "issued"; personId: string; login: string; password: string };
 const stateWords: Record<string, string> = {
+  members: "Members",
   silent: "No update for a day",
   paused_signed_out: "Paused · sign in again",
   paused_permission: "Paused · phone permission needed",
@@ -107,6 +108,7 @@ function DirectoryView({
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const lock = useRef(false);
+  const loginKeys = useRef(new Map<string, string>());
   const pending = useRef<AbortController | null>(null);
   const retry = () => setVersion((v) => v + 1);
   useEffect(() => {
@@ -215,22 +217,31 @@ function DirectoryView({
     )
       return;
     void run(async (signal) => {
-      const result = (await organisationRequest("/company-logins", {
-        method: "POST",
-        signal,
-        body: JSON.stringify({
-          action: reset ? "reset" : "create",
-          ...(member
-            ? { person_id: member.personId }
-            : { display_name: name.trim() }),
-        }),
-      })) as Login & { start_password: string | null };
+      const body = JSON.stringify({
+        action: reset ? "reset" : "create",
+        ...(member
+          ? { person_id: member.personId }
+          : { display_name: name.trim() }),
+      });
+      const key = loginKeys.current.get(body) ?? crypto.randomUUID();
+      loginKeys.current.set(body, key);
+      const result = (await organisationRequest(
+        "/company-logins",
+        {
+          method: "POST",
+          signal,
+          headers: { "X-SX-Company": tenantId },
+          body,
+        },
+        key,
+      )) as Login & { start_password: string | null };
       if (
         !result.start_password ||
         !result.login ||
         (member && result.person_id !== member.personId)
       )
         throw Error();
+      loginKeys.current.delete(body);
       return {
         step: "issued",
         personId: result.person_id,
@@ -267,16 +278,21 @@ function DirectoryView({
     ) : (
       <CallRowsSkeleton label="Loading your team" />
     );
-  const phones = new Map(data.phones?.map((p) => [p.personId, p]));
+  const reports = data.phones?.some((p) => p.state !== "never")
+    ? data.phones
+    : null;
+  const phones = new Map(reports?.map((p) => [p.personId, p]));
   const logins = new Map(data.logins?.map((l) => [l.person_id, l]));
   const groups = new Map<string, OrgMember[]>();
   for (const member of data.members) {
     const state =
       member.status === "invited"
         ? "invited"
-        : !can(member.role, "leads.work")
-          ? "other"
-          : (phones.get(member.personId)?.state ?? "unknown");
+        : !reports
+          ? "members"
+          : !can(member.role, "leads.work")
+            ? "other"
+            : (phones.get(member.personId)?.state ?? "unknown");
     groups.set(state, [...(groups.get(state) ?? []), member]);
   }
   const member = action && "member" in action ? action.member : null;
@@ -301,10 +317,10 @@ function DirectoryView({
     <section className={css.page}>
       <header>
         <h1>Your team</h1>
-        {data.phones && (
+        {reports && (
           <p className={css.sub}>
-            {data.phones.filter((p) => p.state === "on").length} of{" "}
-            {data.phones.length} phones connected
+            {reports.filter((p) => p.state === "on").length} of {reports.length}{" "}
+            phones connected
           </p>
         )}
       </header>
@@ -320,9 +336,7 @@ function DirectoryView({
           <Button onClick={retry}>Try again</Button>
         </p>
       )}
-      {!data.members.length && (
-        <p>Invite a seller to start logging calls with leads.</p>
-      )}
+      {!data.members.length && <p>Invite a seller to join your team.</p>}
       {Object.entries(stateWords).map(([state, words]) => {
         const members = groups.get(state);
         if (!members?.length) return null;
@@ -331,9 +345,9 @@ function DirectoryView({
             <h2 className={state === "on" ? css.good : undefined}>
               {state === "on" ? (
                 <CheckCircle2 size={19} />
-              ) : (
+              ) : reports && state !== "invited" ? (
                 <Smartphone size={19} />
-              )}
+              ) : null}
               {words}
             </h2>
             <div className={css.card}>
@@ -439,7 +453,7 @@ function DirectoryView({
           {member && action?.step === "member" && (
             <>
               {member.email && <p>{member.email}</p>}
-              {member.personId && (
+              {reports && member.personId && (
                 <p>
                   {stateWords[phones.get(member.personId)?.state ?? "unknown"]}
                 </p>

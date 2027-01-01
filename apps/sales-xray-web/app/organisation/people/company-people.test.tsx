@@ -163,6 +163,7 @@ it("issues to the existing member once and forgets the response on close", async
       method: "POST",
       body: JSON.stringify({ action: "create", person_id: "member-0" }),
     }),
+    expect.any(String),
   );
   expect(document.body.textContent?.includes(issued)).toBe(true);
   await tap("Done");
@@ -244,4 +245,55 @@ it("offers a reminder only on a silent phone and never sends it", async () => {
   expect(writeText).not.toHaveBeenCalled();
   await tap("Copy reminder");
   expect(writeText).toHaveBeenCalledTimes(1);
+});
+
+it("shows a plain directory and member details until a phone reports", async () => {
+  vi.mocked(readPhones).mockResolvedValue(
+    states.map((_, i) => ({
+      personId: "member-" + i,
+      name: "Seller " + i,
+      state: "never",
+    })),
+  );
+  await show();
+  expect(host.textContent).toContain("Members");
+  await tap("Seller 0");
+  expect(document.body.textContent).toContain("Give company login");
+  expect(document.body.textContent).not.toMatch(
+    /phones connected|Never set up|Phone status|Last checked/i,
+  );
+});
+
+it("keeps the same request key for a new seller until the reply arrives", async () => {
+  await show();
+  await tap("Invite a teammate");
+  const input = document.querySelector<HTMLInputElement>(
+    "input:not([type=email])",
+  )!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )!.set!.call(input, "New seller");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  vi.mocked(organisationRequest).mockRejectedValueOnce(new TypeError());
+  await tap("Give company login");
+  expect(document.body.textContent).toContain("Couldn’t confirm");
+  await tap("Give company login");
+  expect(document.body.textContent?.includes(issued)).toBe(true);
+  await tap("Done");
+  await tap("Seller 0");
+  await tap("Give company login");
+  const posts = vi
+    .mocked(organisationRequest)
+    .mock.calls.filter(([, init]) => init?.method === "POST");
+  expect(posts).toHaveLength(3);
+  expect(posts[0][1]?.headers).toEqual({ "X-SX-Company": "org" });
+  expect(posts[0][1]?.body).toBe(
+    JSON.stringify({ action: "create", display_name: "New seller" }),
+  );
+  expect(posts[0][2]).toBeTruthy();
+  expect(posts[1][2]).toBe(posts[0][2]);
+  expect(posts[2][2]).not.toBe(posts[0][2]);
 });
