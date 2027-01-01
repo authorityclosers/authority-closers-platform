@@ -214,7 +214,8 @@ async def _setup(
     c5_max_requests: int = 1,
 ) -> SimpleNamespace:
     engine = create_async_engine(postgres.url)
-    fixture = COMPANY_FIXTURE.get()
+    # Explicit paired cases choose their own tenant layout and mode together.
+    fixture = COMPANY_FIXTURE.get() if companies_only is None else None
     company_workspace = company_workspace or fixture is not None
     if companies_only is None:
         companies_only = fixture is not None
