@@ -260,10 +260,13 @@ const SECTIONS: Partial<Record<PolicySlug, Section[]>> = {
         "Account details: name, email address, and mobile number.",
         "Your recordings, transcripts, and reports.",
         "The leads a business keeps in Sales XRay: their name, phone number, email address, company, city, what they are interested in and any other details the business or its lead forms give, and what its team adds to them, such as the stage, notes, follow-ups, meetings and the deal amount.",
+        "When your team uses Money to collect, we keep the amounts customers owe, due dates, payments, remaining balances and the payment method your team records against a lead. This helps your team follow up and reconcile payments.",
         "Usage and billing records, including plan, minutes, and orders.",
         "If you use Google sign-in, the Google account identifier and basic profile information needed to authenticate or link your identity. We do not receive your Google password. We keep your first and last name, language setting, Google Workspace email domain when supplied, and a small copy of your Google profile photo.",
         "Razorpay processes payment credentials entered in its hosted checkout. Sales XRay receives payment status and transaction references, not complete card credentials.",
         "If a business connects its WhatsApp number, Facebook Page or Instagram account to Sales XRay: the messages people send that business there, and the business's replies.",
+        "Chats may include photos, videos and voice notes.",
+        "A problem report can include an image, a voice note, recent actions, loading times and errors to help diagnose the problem.",
         "How you use the app and how fast it responds: screens, taps, response times, errors, page speed, the app version and the type of device and network, and masked replays and heatmaps of how pages are used. See Usage analytics, below.",
       ],
     },
@@ -281,7 +284,7 @@ const SECTIONS: Partial<Record<PolicySlug, Section[]>> = {
       // Info.plist, its packages and its plugins.
       title: "iPhone app",
       paragraphs: [
-        "The iPhone app asks for the microphone and for Apple's speech recognition only when you use a mic in it. Speech recognition turns what you say into text for you to review. Sales XRay does not receive that audio, and nothing is sent until you tap Send or Save. A voice note you record for a bug report is sent as audio with that report.",
+        "The iPhone app asks for the microphone and for Apple's speech recognition only when you use a mic in it. On iPhone, Apple may process your speech to turn questions and practice answers into text. You can edit a question before sending it. Spoken practice answers may go straight into the exercise. A voice note you record for a bug report is sent as audio with that report.",
         "The microphone check in company setup turns the microphone on for a moment to see that it works. Nothing is recorded or sent.",
         "If you choose to take a photo, for example for your profile, your iPhone asks for the camera. It reaches Sales XRay only if you choose to use that photo.",
         "The iPhone app cannot read your phone's call log or the call recordings saved on your phone. A recording reaches Sales XRay only when you choose the file and upload it.",

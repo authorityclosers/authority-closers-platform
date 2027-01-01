@@ -386,7 +386,12 @@ it("states what the iPhone app and Ask Dipak's AI do with data", () => {
     "&#x27;",
     "'",
   );
+  expect(html).not.toContain("nothing is sent until you tap");
   for (const words of [
+    "When your team uses Money to collect, we keep the amounts customers owe, due dates, payments, remaining balances and the payment method your team records against a lead. This helps your team follow up and reconcile payments.",
+    "Chats may include photos, videos and voice notes.",
+    "A problem report can include an image, a voice note, recent actions, loading times and errors to help diagnose the problem.",
+    "On iPhone, Apple may process your speech to turn questions and practice answers into text. You can edit a question before sending it. Spoken practice answers may go straight into the exercise.",
     "<h2>iPhone app</h2>",
     "cannot read your phone's call log or the call recordings saved on your phone",
     "The microphone check in company setup turns the microphone on for a moment to see that it works. Nothing is recorded or sent.",

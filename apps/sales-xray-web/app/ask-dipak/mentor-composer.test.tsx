@@ -235,3 +235,17 @@ it("uses recognition Stop to receive final words without sending automatically",
   expect(host.querySelector("textarea")!.value).toBe("final words");
   expect(send).not.toHaveBeenCalled();
 });
+
+it("explains speech processing after iPhone dictation while the question is editable", async () => {
+  vi.stubGlobal("Capacitor", { getPlatform: () => "ios" });
+  await mount();
+  await click("Speak question");
+  await act(async () =>
+    latest().onresult?.({ results: [[{ transcript: "A question" }]] }),
+  );
+  await act(async () => latest().onend?.());
+  expect(host.textContent).toContain(
+    "Apple may process your speech. Edit your question before sending it.",
+  );
+  expect(send).not.toHaveBeenCalled();
+});

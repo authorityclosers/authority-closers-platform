@@ -3,7 +3,7 @@
 /**
  * Founders Brain's answer box: speaking or typing, the big mic under it, and
  * Save once there are words. Speaking uses Ask Dipak's own mic: the words land
- * in the box to review, and nothing is saved until Save. Where speech isn't
+ * in the box to review, then Save adds the answer. Where speech isn't
  * supported there is typing.
  */
 import { Keyboard, LoaderCircle, Mic, Square } from "lucide-react";

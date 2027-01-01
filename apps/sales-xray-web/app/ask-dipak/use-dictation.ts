@@ -3,8 +3,8 @@
 /**
  * The mic in Ask Dipak's question box and Founders Brain's answers: the
  * browser's (or the phone app's) own speech to text, one stretch of talking
- * per tap. The words come back as text to review; no audio is sent or kept by
- * our code, and nothing is sent or saved by itself.
+ * per tap. The speech service may process audio as you speak. The caller
+ * gets text and decides how to use it.
  */
 
 import {
