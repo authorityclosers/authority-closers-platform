@@ -8,7 +8,12 @@ import { companyRoute } from "./company-access";
 import { InvitationLanding, invitationStore } from "./company-store";
 import { APP_STORE_URL } from "./apps/iphone";
 import { PLAY_STORE_URL } from "./apps/release";
-import { LAST_ACCESS_KEY, startAgainForTests } from "./last-access";
+import {
+  keptAccess,
+  LAST_ACCESS_KEY,
+  rememberAccess,
+  startAgainForTests,
+} from "./last-access";
 import { dropEarlyReads } from "./early-reads";
 import { useWorkspaceAccess } from "./workspace-access";
 
@@ -173,6 +178,53 @@ it("never opens a remembered individual workspace when offline", async () => {
   expect(host.querySelector("[data-content]")).toBeNull();
   expect(host.textContent).toContain("Try again");
 });
+for (const ua of [
+  "Browser",
+  "Android SalesXrayApp/1.0.154",
+  "Android SalesXrayApp/1.0.218",
+  "Android SalesXrayApp/0.3",
+  "iPhone SalesXrayApp/0.3",
+  "Android SalesXrayApp/2 SalesXrayCompany/1",
+  "iPhone SalesXrayApp/2 SalesXrayCompany/1",
+]) {
+  it.each([
+    { name: "Personal", choice: personal, list: [personal] },
+    { name: "company with Personal", choice: team, list: [personal, team] },
+    { name: "company alone", choice: team, list: [team] },
+  ])(
+    "checks the saved choice $name while opening and offline on " + ua,
+    async ({ choice, list }) => {
+      vi.spyOn(navigator, "userAgent", "get").mockReturnValue(ua);
+      const marked = ua.includes("SalesXrayCompany/1");
+      const saved = {
+        person_id: person,
+        session_id: "saved",
+        selected_tenant_id: choice.tenant_id,
+        workspaces: list,
+        salesXrayWorkspaces: list,
+      };
+      rememberAccess(saved);
+      let disconnect!: () => void;
+      const check = new Promise<Response>((_, reject) => {
+        disconnect = () => reject(new Error("Offline"));
+      });
+      const answers = fetch;
+      vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+        url === "/v1/me/workspaces" ? check : answers(url, init),
+      );
+      await mount();
+      const content = () => host.querySelector("[data-content]")?.textContent;
+      const expected = marked ? undefined : choice.tenant_id;
+      expect(content()).toBe(expected);
+      await act(async () => disconnect());
+      expect(content()).toBe(expected);
+      if (marked) expect(host.textContent).toContain("Try again");
+      expect(keptAccess()).toEqual(
+        marked && list.some((item) => item.kind === "personal") ? null : saved,
+      );
+    },
+  );
+}
 it("keeps the page's shape while the company is being checked", async () => {
   const answers = fetch;
   vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>

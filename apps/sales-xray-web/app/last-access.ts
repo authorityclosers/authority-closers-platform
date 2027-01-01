@@ -54,11 +54,14 @@ export function keptAccess<T extends Choices>(now = Date.now()): T | null {
       typeof value === "object" &&
       typeof value.selected_tenant_id === "string" &&
       Array.isArray(value.workspaces) &&
-      ![
-        ...value.workspaces,
-        ...((value as { salesXrayWorkspaces?: unknown[] })
-          .salesXrayWorkspaces ?? []),
-      ].some((item) => (item as { kind?: string } | null)?.kind === "personal")
+      (!isCompanyApp() ||
+        ![
+          ...value.workspaces,
+          ...((value as { salesXrayWorkspaces?: unknown[] })
+            .salesXrayWorkspaces ?? []),
+        ].some(
+          (item) => (item as { kind?: string } | null)?.kind === "personal",
+        ))
     )
       return value as T;
   } catch {
