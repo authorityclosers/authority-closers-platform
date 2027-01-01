@@ -6,6 +6,7 @@ import math
 import socket
 from copy import deepcopy
 from dataclasses import replace
+from datetime import date
 from typing import Any
 
 import pytest
@@ -461,5 +462,16 @@ def test_larger_c5_envelope_stays_inside_existing_five_rupee_pricing_basis() -> 
                 "promptTokenCount": GEMINI_FLASH_COACHING_TOTAL_LIMIT - maximum,
                 "candidatesTokenCount": maximum,
             },
+            at=date(2026, 12, 31),
         )
         assert estimate["paise"] <= 500
+        january = estimate_provider_usage(
+            "gemini",
+            "gemini-3.8-flash",
+            {
+                "promptTokenCount": GEMINI_FLASH_COACHING_TOTAL_LIMIT - maximum,
+                "candidatesTokenCount": maximum,
+            },
+            at=date(2027, 1, 1),
+        )
+        assert 500 < january["paise"] <= 960
