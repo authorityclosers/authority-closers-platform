@@ -499,12 +499,15 @@ describe("the picture", () => {
     expect(button("Call Asha Rao")).toBeTruthy();
   });
 
-  it("without a number it opens the lead instead of calling", async () => {
+  it("without a number it asks for one instead of calling", async () => {
     await draw([lead("Asha Rao", { phone_last4: null })]);
     expect(button("Call")).toBeUndefined();
     expect(button("WhatsApp")).toBeUndefined();
-    await tap("Open Asha");
-    expect(acts[0].kind).toBe("lead");
+    await tap("Add a phone number for Asha");
+    expect(acts[0]).toMatchObject({
+      kind: "number",
+      lead: { name: "Asha Rao" },
+    });
   });
 
   it("names what is done, never who", async () => {
