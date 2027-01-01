@@ -42,7 +42,7 @@ PROFILE = "/v1/me/sales-xray-profile"
 ELIGIBILITY = PROFILE + "/write-eligibility"
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def postgres_harness():
     yield from _postgres_harness.__wrapped__()
 
