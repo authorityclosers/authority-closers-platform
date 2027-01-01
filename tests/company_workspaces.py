@@ -85,6 +85,9 @@ class CompanyWorkspaces:
     def __init__(self, group: str) -> None:
         self.group = group
 
+    def pytest_configure(self, config: pytest.Config) -> None:
+        config.addinivalue_line("markers", "company_workspace: company and learner HTTP suites")
+
     @pytest.hookimpl(tryfirst=True)
     def pytest_collection_modifyitems(self, items: list[pytest.Item]) -> None:
         for item in items:

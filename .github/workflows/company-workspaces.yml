@@ -74,5 +74,6 @@ jobs:
                       name = case.get("classname") + "." + case.get("name")
                       ref = hashlib.sha256(name.encode()).hexdigest()[:12]
                       lines = re.findall(r"\.py:(\d+): (\w+)", result.text or "")
-                      print(result.tag, ref, lines[-4:])
+                      statuses = re.findall(r"assert (\d{3}) == (\d{3})\b", result.text or "")
+                      print(result.tag, ref, lines[-5:], "status", statuses[:1])
           PY
