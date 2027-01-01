@@ -11,6 +11,8 @@ import { PhoneFold } from "./settings/phone-rows";
 import { forgetPerson } from "./shell/forget-device";
 import { BrandTile } from "./ui/brand-tile";
 import { useDesk } from "./ui/desk";
+import { useCompanyApp } from "./company-app";
+import { useWorkspaceAccess } from "./workspace-access";
 import styles from "./account-view.module.css";
 import own from "./account-delete.module.css";
 
@@ -157,6 +159,8 @@ function DeleteAccountFlow({
   const { signOut, signingOut } = useSalesXraySignOut();
   const inputId = useId();
   const hintId = useId();
+  const issued = useWorkspaceAccess()?.issuedCompanyLogin === true;
+  const short = useCompanyApp() && issued;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -310,38 +314,58 @@ function DeleteAccountFlow({
       role="region"
       aria-label="Delete account"
     >
-      <div className={own.summary}>
-        <p className={own.lead}>
-          Your account closes at once and you’re signed out on every device.
-          Within 2 days we delete:
-        </p>
-        <ul className={own.list}>
-          <li>Your name, email address and mobile number</li>
-          <li>Your recordings, transcripts and reports</li>
-          <li>
-            Your own leads and notes. Your company keeps calls on its leads.
-          </li>
-          <li>The connection to any Facebook Page you linked</li>
-        </ul>
-        {preview.closesWithAccount.map((organisation) => (
-          <p key={organisation.id} className={styles.muted}>
-            <strong>{organisation.name}</strong> closes too, because you’re its
-            only member.
+      {short ? (
+        // A company login has no invoices, Pages or recordings of its own.
+        <div className={own.summary}>
+          <p className={own.lead}>
+            Your account closes at once, on every device.
           </p>
-        ))}
-        <p className={styles.muted}>
-          We keep invoices that tax law requires, a record of this request, and
-          backups, which this doesn’t delete.{" "}
+          <p className={own.lead}>
+            Within 2 days we delete your name, contact details, own leads and
+            notes.
+          </p>
+          <p className={own.lead}>Your company keeps calls on its leads.</p>
           <a
             data-sx-feature="account_delete_how_deletion_works"
             href="/data-deletion"
-            target="_blank"
-            rel="noopener"
           >
             How deletion works
           </a>
-        </p>
-      </div>
+        </div>
+      ) : (
+        <div className={own.summary}>
+          <p className={own.lead}>
+            Your account closes at once and you’re signed out on every device.
+            Within 2 days we delete:
+          </p>
+          <ul className={own.list}>
+            <li>Your name, email address and mobile number</li>
+            <li>Your recordings, transcripts and reports</li>
+            <li>
+              Your own leads and notes. Your company keeps calls on its leads.
+            </li>
+            <li>The connection to any Facebook Page you linked</li>
+          </ul>
+          {preview.closesWithAccount.map((organisation) => (
+            <p key={organisation.id} className={styles.muted}>
+              <strong>{organisation.name}</strong> closes too, because you’re
+              its only member.
+            </p>
+          ))}
+          <p className={styles.muted}>
+            We keep invoices that tax law requires, a record of this request,
+            and backups, which this doesn’t delete.{" "}
+            <a
+              data-sx-feature="account_delete_how_deletion_works"
+              href="/data-deletion"
+              target="_blank"
+              rel="noopener"
+            >
+              How deletion works
+            </a>
+          </p>
+        </div>
+      )}
 
       {preview.staff ? (
         <div className={own.step}>

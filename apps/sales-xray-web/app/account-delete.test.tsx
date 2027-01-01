@@ -14,6 +14,7 @@ vi.mock("next/link", () => ({
   ),
 }));
 
+import { DeleteAccountRow } from "./account-delete";
 import { AccountSettings } from "./account-settings";
 import { UploadSessionProvider } from "./hooks/upload-session";
 import { keepData, keptNow } from "./shell/kept-data";
@@ -247,4 +248,39 @@ it("offers an independent request for a linked account", async () => {
         entry.method === "POST" && entry.path === "/v1/me/account-deletion",
     ),
   ).toBe(false);
+});
+
+it("tells a company login three short lines, then the box, and the rest behind a link", async () => {
+  const agent = vi
+    .spyOn(window.navigator, "userAgent", "get")
+    .mockReturnValue("Android SalesXrayApp/1.0.219 SalesXrayCompany/1");
+  await act(async () =>
+    root.render(
+      <WorkspaceAccessProvider
+        value={{
+          status: "ready",
+          authenticated: true,
+          issuedCompanyLogin: true,
+          context: { tenantId: "org", personId: "p", sessionId: "s" },
+          retry: () => undefined,
+        }}
+      >
+        <DeleteAccountRow defaultOpen />
+      </WorkspaceAccessProvider>,
+    ),
+  );
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
+  const panel = host.querySelector('[role="region"]')!;
+  const shown = [...panel.querySelectorAll("p, li")].map(
+    (item) => item.textContent,
+  );
+  expect(shown.slice(0, 3)).toEqual([
+    "Your account closes at once, on every device.",
+    "Within 2 days we delete your name, contact details, own leads and notes.",
+    "Your company keeps calls on its leads.",
+  ]);
+  expect(shown.join(" ")).not.toMatch(/Facebook|tax|recording|transcript/i);
+  expect(panel.querySelector('a[href="/data-deletion"]')).not.toBeNull();
+  expect(panel.querySelector("input")).not.toBeNull();
+  agent.mockRestore();
 });
