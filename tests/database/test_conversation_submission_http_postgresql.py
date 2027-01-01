@@ -13,7 +13,6 @@ import threading
 import wave
 from contextvars import ContextVar
 from copy import deepcopy
-from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -276,7 +275,7 @@ async def _setup(
             .values(token_hash=hmac.new(pepper.encode(), token.encode(), hashlib.sha256).digest())
         )
     authority = None
-    selected_policy = policy(scope_id, state.tenant_id)
+    selected_policy = policy(scope_id, state.tenant_id, public)
     if gemini:
         admin = await _promote_admin(engine, control_state)
         config = _registry_config(
@@ -358,7 +357,7 @@ async def _setup(
         )
         selected_policy = IntakePolicy(
             budget_scope_id=bundle.budget_scope_id,
-            tenant_ids=frozenset({state.tenant_id}),
+            tenant_ids=frozenset({state.tenant_id, public}),
             authorization_ref=bundle.intake_authorization_ref,
             retention_ref=bundle.intake_retention_ref,
             retention_days=bundle.retention_days,
@@ -366,7 +365,7 @@ async def _setup(
     if company_workspace:
         public = settings.public_learner_tenant_id
         assert public is not None and public != state.tenant_id
-        selected_policy = replace(selected_policy, tenant_ids=frozenset({public, state.tenant_id}))
+        assert selected_policy.tenant_ids == frozenset({public, state.tenant_id})
     runtime = ConversationIntakeRuntime(
         selected_policy,
         PrivateLocalRecordingStorage(tmp_path / "source-store"),
