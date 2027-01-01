@@ -10,7 +10,7 @@ on:
       site_checks:
         type: choice
         default: all
-        options: [all, browser, compiled, static, python]
+        options: [all, browser, compiled, static, python, accounts]
 
 permissions:
   contents: read
@@ -214,7 +214,7 @@ jobs:
       always() && !cancelled() &&
       (needs.ci-prerequisites.result == 'success' ||
         (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/company-app-checks'
-        && inputs.site_checks == 'python'))
+        && (inputs.site_checks == 'python' || inputs.site_checks == 'accounts')))
     needs: ci-prerequisites
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -222,7 +222,7 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        shard: [0, 1, 2, 3]
+        shard: ${{ fromJSON(inputs.site_checks == 'accounts' && '[0]' || '[0,1,2,3]') }}
     services:
       postgres:
         image: mirror.gcr.io/library/postgres@sha256:1c59e2c3c818eaa0f0628f695b36e7c9e362d6b219b36a54a32df645cbd7e1af
@@ -306,6 +306,17 @@ jobs:
           --file infra/local/postgres/init/001-roles.sql
       - name: Apply and verify PostgreSQL migration chain
         run: uv run alembic upgrade head && uv run alembic check
+      - name: Confirm account and device journeys
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/company-app-checks' && inputs.site_checks == 'accounts'
+        run: |
+          set -euo pipefail
+          output="${RUNNER_TEMP}/python-test-shard-${{ matrix.shard }}"
+          mkdir -p "$output"
+          uv run python -m pytest -q --tb=short -r s --junitxml="$output/junit.xml" --basetemp="$RUNNER_TEMP/affected-tests" \
+            tests/http/test_native_devices.py \
+            tests/integration/test_sales_xray_account_http_postgresql.py \
+            tests/integration/test_password_identity_http_postgresql.py \
+            tests/integration/test_dev_fixture_accounts_postgresql.py
       - name: Run affected Python cases
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/company-app-checks' && inputs.site_checks == 'python'
         run: |
