@@ -1,7 +1,5 @@
 "use client";
-import { useCompanyApp } from "./company-app";
-import { CompanyWeek } from "./calls/company-week";
-import { CALLS_PATH } from "./analysis-routes";
+import { isCompanyApp, useCompanyApp } from "./company-app";
 import { useIPhoneApp } from "./in-app-client";
 import { ReportCallNext } from "./leads/report-call-next";
 import { AppInbox } from "./app-inbox";
@@ -41,6 +39,8 @@ import {
   type ProcessingPlan,
 } from "./processing-plan-contract";
 import { AcquisitionShell } from "./acquisition-shell";
+import { CompanyWeek } from "./calls/company-week";
+import { CALLS_PATH } from "./analysis-routes";
 import { CallsLibrary } from "./calls-library";
 import {
   AcquisitionGuideRail,
@@ -428,7 +428,7 @@ function Studio({
   noticeDock?: boolean;
 }) {
   const embedded = variant === "embedded";
-  const companyApp = useCompanyApp();
+  const companyCallsOnly = useCompanyApp();
   // The standalone shell owns the page landmark; embedded mounts inherit one.
   const access = useWorkspaceAccess();
   // Plans are for whoever pays: nobody inside the Play app (purchase-policy),
@@ -2345,7 +2345,7 @@ function Studio({
   }
 
   function startAnotherCall() {
-    if (companyApp) {
+    if (isCompanyApp()) {
       router.push(CALLS_PATH);
       return;
     }
@@ -2966,7 +2966,7 @@ function Studio({
               ? "uploading"
               : "upload";
     if (
-      companyApp &&
+      companyCallsOnly &&
       studioStage === "upload" &&
       !deletionOnlyId &&
       !routeSelectionPending &&
@@ -3467,7 +3467,7 @@ function Studio({
             className={`${styles.layout} ${!embedded && !report && !submission && !deletionOnlyId ? styles.quietIntake : ""} ${report ? styles.withReport : submission ? styles.withProcessing : busy && !submission ? styles.withBusy : ""}`}
           >
             <div className={styles.primaryColumn}>
-              {!companyApp && studioStage === "upload" && !embedded ? (
+              {!companyCallsOnly && studioStage === "upload" && !embedded ? (
                 <NewAnalysisHero />
               ) : null}
               <section
@@ -3492,7 +3492,7 @@ function Studio({
                     addFiles(event.dataTransfer.files);
                 }}
               >
-                {!companyApp &&
+                {!companyCallsOnly &&
                 !submission &&
                 !deletionOnlyId &&
                 studioStage === "upload" ? (
@@ -4139,7 +4139,7 @@ function Studio({
                   </div>
                 )}
               </section>
-              {!companyApp && studioStage === "upload" && !embedded ? (
+              {!companyCallsOnly && studioStage === "upload" && !embedded ? (
                 <NewAnalysisFooter
                   allowanceLabel={
                     minutesOut && !purchasesAllowed ? null : allowanceLine
