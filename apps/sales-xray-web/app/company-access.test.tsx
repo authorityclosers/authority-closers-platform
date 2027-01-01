@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import * as notices from "./notice-center";
 import { AppSession } from "./app-session";
 import { companyRoute } from "./company-access";
 import { InvitationLanding, invitationStore } from "./company-store";
@@ -589,4 +590,34 @@ it("keeps the invitation address when continuing in the phone browser", async ()
   );
   expect(host.textContent).toBe("Sign in here");
   expect(location.search).toBe("?invite_id=" + person);
+});
+
+it.each([
+  "Browser",
+  "Android SalesXrayApp/2 SalesXrayCompany/1",
+  "iPhone SalesXrayApp/2 SalesXrayCompany/1",
+])("opens the sole company with a notice on %s", async (agent) => {
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue(agent);
+  const notice = vi.spyOn(notices, "notify").mockImplementation(() => {});
+  choices = [team];
+  selected = null;
+  const answers = fetch;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    const response = await answers(url, init);
+    if (url === "/v1/me/workspaces") {
+      response.headers.set("x-ac-workspace-left", "previous");
+      response.headers.set("x-ac-workspace-left-name", "Previous");
+    }
+    return response;
+  });
+  await mount();
+  expect(calls.filter((url) => url === "/v1/context")).toHaveLength(1);
+  expect(selected).toBe("team");
+  expect(host.querySelector("[data-content]")?.textContent).toBe("team");
+  expect(notice).toHaveBeenCalledWith(
+    expect.objectContaining({
+      id: "workspace-left",
+      message: "You're in First now.",
+    }),
+  );
 });

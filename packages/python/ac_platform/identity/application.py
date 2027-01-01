@@ -541,9 +541,10 @@ class AsyncIdentityApplication:
         if actor.tenant_id in allowed:
             return replace(resolved, companies=allowed)
         tenant, membership = None, None
-        if len(allowed) == 1:
-            tenant, membership, _ = await self._selected_scope(actor.person_id, next(iter(allowed)))
         left = resolved.left_workspace
+        # The page confirms a change from one company to another.
+        if len(allowed) == 1 and (left is None or left.tenant_id in excluded):
+            tenant, membership, _ = await self._selected_scope(actor.person_id, next(iter(allowed)))
         return replace(
             resolved,
             companies=allowed,

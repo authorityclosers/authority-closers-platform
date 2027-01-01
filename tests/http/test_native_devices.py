@@ -472,8 +472,12 @@ async def test_native_credentials_recheck_canonical_person_eligibility(native, e
         )
     ).status_code == 401
     if native.companies_only and eligibility == "role":
-        # The only remaining company opens automatically. It has no devices
-        # from the previous workspace. Then remove the last human role too.
+        # Follow the page through company selection.
+        assert (await native.client.get(PREFIX + "/devices")).status_code == 403
+        chosen = await native.client.post(
+            "/v1/context", json={"tenant_id": str(native.other_tenant)}
+        )
+        assert chosen.status_code == 200
         remaining = await native.client.get(PREFIX + "/devices")
         assert remaining.status_code == 200
         assert remaining.json() == {"devices": [], "next_cursor": None}
@@ -773,12 +777,17 @@ async def test_device_list_after_a_change_of_workspace_role(native):
         )
     assert (await refresh(native, tokens["refresh_token"])).status_code == 401
     listing = await native.client.get(PREFIX + "/devices")
+    assert listing.status_code == 403
     if native.companies_only:
+        # The page chooses the available company.
         context = await native.client.get("/v1/context")
-        assert context.json()["tenant_id"] == str(native.other_tenant)
+        assert context.json()["tenant_id"] is None
+        chosen = await native.client.post(
+            "/v1/context", json={"tenant_id": str(native.other_tenant)}
+        )
+        assert chosen.json()["tenant_id"] == str(native.other_tenant)
+        listing = await native.client.get(PREFIX + "/devices")
         assert listing.status_code == 200
         assert listing.json()["devices"] == []
         result = await native.client.post(PREFIX + f"/devices/{tokens['device_id']}/revoke")
         assert result.status_code == 404
-    else:
-        assert listing.status_code == 403
