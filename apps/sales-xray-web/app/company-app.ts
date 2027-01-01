@@ -1,14 +1,9 @@
+"use client";
+
 import { useSyncExternalStore } from "react";
-import { isCompanyAppUserAgent, keepInAppMark } from "./in-app";
+import { isCompanyApp, keepInAppMark } from "./in-app";
 
-export { isCompanyAppUserAgent };
-
-export function isCompanyApp(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    isCompanyAppUserAgent(window.navigator.userAgent)
-  );
-}
+export { isCompanyApp, isCompanyAppUserAgent } from "./in-app";
 
 const subscribe = (listener: () => void) => keepInAppMark(window, listener);
 

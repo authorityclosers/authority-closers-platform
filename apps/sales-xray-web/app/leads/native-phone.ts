@@ -8,8 +8,7 @@
  * of this exists: Call stays a tel: link and the seller answers by hand.
  */
 
-import { isIPhoneApp } from "../in-app";
-import { isCompanyApp } from "../company-app";
+import { isCompanyApp, isIPhoneApp } from "../in-app";
 import { fromPhone, rememberCapture } from "../capture-source";
 import { hapticsOn } from "../ui/haptics";
 import { rememberDial } from "./pending-answer";
