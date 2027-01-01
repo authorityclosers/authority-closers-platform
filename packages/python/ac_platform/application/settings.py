@@ -9,7 +9,7 @@ from typing import Any, Literal
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from pydantic import AnyHttpUrl, SecretStr, field_validator, model_validator
+from pydantic import AnyHttpUrl, BaseModel, ConfigDict, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 
@@ -91,7 +91,15 @@ def _origin_host(origin: str) -> str:
     return urlsplit(origin).hostname or ""
 
 
+class CompanyAppLoginPolicy(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    android: Literal["company_only", "invited_any"] = "company_only"
+    ios: Literal["company_only", "invited_any"] = "invited_any"
+
+
 class Settings(BaseSettings):
+    company_app_login_policy: CompanyAppLoginPolicy = CompanyAppLoginPolicy()
+
     model_config = SettingsConfigDict(
         env_prefix="AC_",
         env_file=".env",

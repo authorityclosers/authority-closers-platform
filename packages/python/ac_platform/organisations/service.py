@@ -7,7 +7,7 @@ import secrets
 import unicodedata
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import cast
 from uuid import UUID, uuid4, uuid5
 
@@ -19,7 +19,9 @@ from ac_platform.audit.models import AuditEvent
 from ac_platform.audit.service import append_audit_event
 from ac_platform.billing.ledger import BillingLedger
 from ac_platform.billing.models import OrganisationTrialClaim
-from ac_platform.identity.models import Person, PersonStatus
+from ac_platform.identity.company import end_company_sessions, login_name
+from ac_platform.identity.models import CompanyLogin, Person, PersonStatus
+from ac_platform.identity.password_auth import _hash_password
 from ac_platform.identity.person_emails import (
     canonical,
     owner_of,
@@ -689,6 +691,82 @@ class OrganisationService:
         )
         return result
 
+    async def manage_login(
+        self,
+        tenant_id: UUID,
+        actor_id: UUID,
+        key: UUID,
+        action: str,
+        *,
+        person_id: UUID | None,
+        display_name: str | None,
+        login: str | None,
+    ) -> tuple[CompanyLogin, str | None]:
+        actor = await self._actor(tenant_id, actor_id)
+        if not can(actor.role, "members.manage"):
+            raise AuthorizationDenied("Ask your administrator.")
+        if await self._replay(tenant_id, key, {"action": action, "actor": str(actor_id)}):
+            raise ResourceConflict("Already completed. Reset the login for a new start password.")
+        if action not in {"create", "reset", "block"} or (action != "create" and login):
+            raise OrganisationCommandError("Choose a login action.")
+        if person_id is None:
+            if action != "create" or not display_name or not display_name.strip():
+                raise OrganisationCommandError("Choose a member or enter their name.")
+            await self._ensure_seat_available(tenant_id)
+            person_id = uuid4()
+            self.session.add(Person(id=person_id, display_name=display_name.strip()))
+            await self.session.flush()
+            self.session.add(Membership(tenant_id=tenant_id, person_id=person_id, role="member"))
+            await self.session.flush()
+        else:
+            member = (await self._lock_members(tenant_id, person_id)).get(person_id)
+            if not member or not may_manage(actor.role, member.role) or display_name is not None:
+                raise AuthorizationDenied("Choose a member you manage.")
+        row = await self.session.scalar(
+            select(CompanyLogin)
+            .where(CompanyLogin.tenant_id == tenant_id, CompanyLogin.person_id == person_id)
+            .with_for_update()
+        )
+        if action == "create":
+            if row:
+                raise ResourceConflict("This member already has a company login.")
+            try:
+                name = login_name(login if login is not None else "sx-" + secrets.token_hex(6))
+            except ValueError as error:
+                raise OrganisationCommandError(str(error)) from error
+            row = CompanyLogin(tenant_id=tenant_id, person_id=person_id, login=name)
+            self.session.add(row)
+        elif not row:
+            raise ResourceNotFound("Company login not found.")
+        else:
+            await end_company_sessions(self.session, tenant_id, person_id, issued_only=True)
+        start = None
+        if action == "block":
+            row.blocked_at = datetime.now(UTC)
+        else:
+            start = secrets.token_urlsafe(15)
+            row.password_hash = await _hash_password(start)
+            row.start_expires_at = datetime.now(UTC) + timedelta(hours=24)
+            row.blocked_at = None
+        try:
+            await self.session.flush()
+        except IntegrityError as error:
+            raise ResourceConflict("Choose another company login.") from error
+        await self._audit(
+            tenant_id,
+            key,
+            "organisation.company_login_" + action,
+            "company_login",
+            row.id,
+            {
+                "http_intent": {"action": action, "actor": str(actor_id)},
+                "person_id": str(person_id),
+            },
+            None,
+            actor_person_id=actor_id,
+        )
+        return row, start
+
     async def remove_member(
         self,
         tenant_id: UUID,
@@ -731,6 +809,7 @@ class OrganisationService:
         target.ended_at = now
         target.revision += 1
         await self.session.flush()
+        await end_company_sessions(self.session, tenant_id, person_id)
         # Their API keys stop and apps acting as them disconnect, in this same transaction
         # (team audit B15, B15b). Their leads stay in their name (owner, 11 Dec 2026).
         released = await release_member_work(
@@ -1201,7 +1280,7 @@ class OrganisationService:
         return result
 
     async def accept_invite(
-        self, invite_id: UUID, command_id: UUID, *, actor_person_id: UUID
+        self, invite_id: UUID, command_id: UUID, *, actor_person_id: UUID, once: bool = False
     ) -> dict[str, object]:
         person = await self.session.get(Person, actor_person_id)
         emails = [] if person is None else await verified_emails(self.session, person)
@@ -1236,6 +1315,8 @@ class OrganisationService:
             "actor_person_id": str(actor_person_id),
         }
         prior = await self._replay(tenant_id, command_id, intent)
+        if prior is not None and once:
+            raise ResourceConflict("Invitation already used.")
         if prior is not None:
             member = (await self._lock_members(tenant_id, actor_person_id)).get(actor_person_id)
             if member is None:
@@ -1250,6 +1331,8 @@ class OrganisationService:
             .execution_options(populate_existing=True)
         )
         assert invite is not None
+        if once and invite.status != "pending":
+            raise ResourceNotFound("Pending invitation not found.")
         if invite.status == "accepted" and invite.accepted_person_id == actor_person_id:
             member = (await self._lock_members(tenant_id, actor_person_id)).get(actor_person_id)
             if member is not None:

@@ -425,6 +425,8 @@ class SalesXrayAppHandoff:
     app_challenge: str
     issued_at: int
     expires_at: int
+    verified_email: str | None = None
+    provider: str | None = None
 
 
 class SalesXrayAppHandoffCodec:
@@ -455,6 +457,8 @@ class SalesXrayAppHandoffCodec:
         session_id: UUID,
         flow_id: UUID,
         app_challenge: str,
+        verified_email: str | None = None,
+        provider: str | None = None,
         now: int | None = None,
     ) -> str:
         if SALES_XRAY_APP_CHALLENGE_PATTERN.fullmatch(app_challenge) is None:
@@ -462,6 +466,8 @@ class SalesXrayAppHandoffCodec:
         issued_at = int(time() if now is None else now)
         payload = {
             "v": 1,
+            "verified_email": verified_email,
+            "provider": provider,
             "session_token": session_token,
             "session_id": str(session_id),
             "flow_id": str(flow_id),
@@ -496,7 +502,10 @@ class SalesXrayAppHandoffCodec:
                 "issued_at",
                 "expires_at",
             }
-            if not isinstance(payload, dict) or set(payload) != expected_fields:
+            if not isinstance(payload, dict) or set(payload) not in (
+                expected_fields,
+                expected_fields | {"verified_email", "provider"},
+            ):
                 raise ValueError("unexpected app handoff fields")
             if payload["v"] != 1:
                 raise ValueError("unsupported app handoff")
@@ -507,6 +516,8 @@ class SalesXrayAppHandoffCodec:
             ):
                 raise ValueError("invalid app handoff values")
             handoff = SalesXrayAppHandoff(
+                verified_email=payload.get("verified_email"),
+                provider=payload.get("provider"),
                 session_token=payload["session_token"],
                 session_id=UUID(str(payload["session_id"])),
                 flow_id=UUID(str(payload["flow_id"])),

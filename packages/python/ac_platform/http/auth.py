@@ -38,6 +38,7 @@ from starlette.background import BackgroundTask
 from ac_platform.application.settings import Settings
 from ac_platform.audit.models import AuditEvent
 from ac_platform.audit.service import AuditRepository
+from ac_platform.http.auth_company import admit_company, issue_phone
 from ac_platform.http.auth_transactions import (
     APPLE_FORM_POST_TTL_SECONDS,
     AUTH_TRANSACTION_MAX_AGE_SECONDS,
@@ -73,6 +74,7 @@ from ac_platform.identity.application import (
     ProviderEmailInUseError,
     ResolvedActorContext,
 )
+from ac_platform.identity.company import authenticate_login, company_platform, provider_address
 from ac_platform.identity.email_login import (
     EMAIL_LOGIN_ATTEMPT_LIMIT,
     EMAIL_LOGIN_CODE_TTL,
@@ -131,10 +133,12 @@ from ac_platform.identity.sales_xray_profile import (
 )
 from ac_platform.identity.services import (
     AccountClosedError,
+    CompanyScope,
     ConflictingProviderIdentityError,
     IdentityConcurrencyError,
     IdentityResolutionError,
     IdentityServiceError,
+    InvalidSessionTokenError,
     ProviderAuthorizationType,
     ProviderConsentVersionConflictError,
     ProviderIdentityNotLinkedError,
@@ -473,6 +477,7 @@ class PasswordRegistrationRequest(BaseModel):
 
 
 class PasswordLoginRequest(BaseModel):
+    new_password: str | None = Field(default=None, min_length=1, max_length=256)
     model_config = ConfigDict(extra="forbid")
 
     email: str = Field(min_length=3, max_length=320)
@@ -2068,6 +2073,7 @@ def install_identity_http(
             resolved = await _resolved_with_role_permissions(
                 database, await identity.resolve_actor(token)
             )
+            resolved = await admit_company(request, database, resolved, settings)
             _note_workspace_left(request, resolved)
             _refuse_read_only_change(request, resolved)
             yield AuthenticatedTransaction(
@@ -2094,6 +2100,7 @@ def install_identity_http(
             resolved = await _resolved_with_role_permissions(
                 database, await identity.resolve_actor_read_only(token)
             )
+            resolved = await admit_company(request, database, resolved, settings)
             _note_workspace_left(request, resolved)
             yield AuthenticatedTransaction(
                 database=database,
@@ -2178,6 +2185,8 @@ def install_identity_http(
         async with sessions() as database, database.begin():
             identity = _identity(database)
             resolved = await identity.resolve_actor(token)
+            if resolved.company:
+                raise InvalidAuthTransaction(CROSS_APP_HANDOFF_ERROR)
             issued = await identity.issue_authenticated_session(
                 resolved.actor.person_id,
                 user_agent=request.headers.get("user-agent"),
@@ -2561,9 +2570,14 @@ def install_identity_http(
         body: PasswordLoginRequest,
     ) -> PasswordSessionResponse:
         require_safe_origin(request, settings)
+        platform = company_platform(request.headers.get("user-agent"))
+        if platform:
+            _require_surface_host(request, settings, "sales_xray")
         account = hashlib.sha256(body.email.strip().lower().encode("utf-8")).hexdigest()
         wait = password_tries.begin(account)
         if wait:
+            if platform:
+                raise PasswordTriesLimited("Too many attempts. Try again later.")
             # The same answer whether or not the address has an account.
             raise PasswordTriesLimited(
                 "Too many wrong passwords for this email. Sign in with an email code, or try "
@@ -2571,15 +2585,69 @@ def install_identity_http(
             )
         try:
             async with sessions() as database, database.begin():
+                if platform and "@" not in body.email:
+                    login = await authenticate_login(
+                        database, body.email, body.password, body.new_password
+                    )
+                    if login.start_expires_at is not None:
+                        password_tries.right(account)
+                        raise HTTPException(409, "Choose your own password.")
+                    issued = await issue_phone(
+                        database,
+                        _identity(database),
+                        request,
+                        settings,
+                        login.person_id,
+                        CompanyScope(platform, login_id=login.id),
+                    )
+                    await AuditRepository(database).append(
+                        tenant_id=login.tenant_id,
+                        actor_person_id=login.person_id,
+                        session_id=issued.metadata.id,
+                        action="identity.company_signed_in.v1",
+                        resource_type="company_login",
+                        resource_id=login.id,
+                        payload={"platform": platform, "first_use": body.new_password is not None},
+                    )
+                    password_tries.right(account)
+                    _set_session_cookie(response, issued.token, settings)
+                    response.headers["cache-control"] = "no-store"
+                    return PasswordSessionResponse(
+                        authenticated=True,
+                        person_id=login.person_id,
+                        email="",
+                        display_name=None,
+                    )
+                if body.new_password is not None:
+                    raise InvalidPasswordCredentials("Unexpected password change.")
                 person = await PasswordIdentityService(
                     database, token_secret=challenge_secret
                 ).authenticate(email=body.email, password=body.password)
                 identity = _identity(database)
-                issued = await identity.issue_authenticated_session(
-                    person.id,
-                    user_agent=request.headers.get("user-agent"),
-                    ip_address=request.client.host if request.client else None,
-                )
+                if platform:
+                    issued = await issue_phone(
+                        database,
+                        identity,
+                        request,
+                        settings,
+                        person.id,
+                        CompanyScope(platform, email=body.email.strip().lower()),
+                    )
+                    password_tries.right(account)
+                    _set_session_cookie(response, issued.token, settings)
+                    response.headers["cache-control"] = "no-store"
+                    return PasswordSessionResponse(
+                        authenticated=True,
+                        person_id=person.id,
+                        email=person.email or "",
+                        display_name=person.display_name,
+                    )
+                else:
+                    issued = await identity.issue_authenticated_session(
+                        person.id,
+                        user_agent=request.headers.get("user-agent"),
+                        ip_address=request.client.host if request.client else None,
+                    )
                 tenant_id = settings.public_learner_tenant_id
                 if _sales_xray_host(request, settings):
                     home = await sales_xray_home(
@@ -2601,6 +2669,8 @@ def install_identity_http(
                     )
                     if membership is not None:
                         await identity.select_tenant(issued.token, tenant_id)
+        except PasswordPolicyError as error:
+            raise PasswordRequestInvalid(str(error)) from error
         except EmailVerificationRequired as error:
             password_tries.right(account)
             raise PasswordEmailVerificationRequired(str(error)) from error
@@ -4504,6 +4574,31 @@ def install_identity_http(
                         pulse_photo = await _record_pulse_profile_best_effort(
                             database, person_id=linked.person_id, state=state_value
                         )
+                platform = company_platform(request.headers.get("user-agent"))
+                if (
+                    platform
+                    and transaction.surface == "sales_xray"
+                    and session_token
+                    and issued_session_id
+                    and not transaction.app_challenge
+                ):
+                    if provider_name not in (
+                        {"google", "apple"} if platform == "ios" else {"google"}
+                    ):
+                        raise InvalidSessionTokenError("Choose a company sign-in method.")
+                    old = await identity.resolve_actor(session_token)
+                    await identity.revoke_self(
+                        session_token, issued_session_id, reason="Phone sign-in"
+                    )
+                    phone = await issue_phone(
+                        database,
+                        identity,
+                        request,
+                        settings,
+                        old.actor.person_id,
+                        CompanyScope(platform, email=provider_address(assertion)),
+                    )
+                    session_token, issued_session_id = phone.token, phone.metadata.id
         except PasswordRegistrationUnavailable as error:
             if transaction.surface == "sales_xray":
                 if isinstance(
@@ -4691,6 +4786,10 @@ def install_identity_http(
                         session_id=issued_session_id,
                         flow_id=completion_flow_id,
                         app_challenge=transaction.app_challenge,
+                        verified_email=provider_address(assertion)
+                        if provider_name in {"google", "apple"}
+                        else None,
+                        provider=provider_name,
                     )
                 },
                 settings,
@@ -4819,13 +4918,28 @@ def install_identity_http(
                     handoff.session_id,
                     reason="Handed to the Sales XRay app",
                 )
-                issued = await identity.issue_authenticated_session(
-                    resolved.actor.person_id,
-                    user_agent=user_agent,
-                    ip_address=request.client.host if request.client else None,
-                )
-                if resolved.actor.tenant_id is not None:
-                    await identity.select_tenant(issued.token, resolved.actor.tenant_id)
+                platform = company_platform(user_agent)
+                if platform:
+                    if handoff.provider not in (
+                        {"google", "apple"} if platform == "ios" else {"google"}
+                    ):
+                        return outcome("failed")
+                    issued = await issue_phone(
+                        database,
+                        identity,
+                        request,
+                        settings,
+                        resolved.actor.person_id,
+                        CompanyScope(platform, email=handoff.verified_email),
+                    )
+                else:
+                    issued = await identity.issue_authenticated_session(
+                        resolved.actor.person_id,
+                        user_agent=user_agent,
+                        ip_address=request.client.host if request.client else None,
+                    )
+                    if resolved.actor.tenant_id is not None:
+                        await identity.select_tenant(issued.token, resolved.actor.tenant_id)
         except IdentityServiceError:
             return outcome("failed")
         except (SQLAlchemyError, OSError, TimeoutError):
@@ -4873,6 +4987,16 @@ def install_identity_http(
         response.headers["pragma"] = "no-cache"
         return GoogleCompletionResponse(matched=matched)
 
+    @router.get("/me/company-access")
+    async def company_access(
+        response: Response, auth: AuthenticatedTransaction = read_actor_dependency
+    ) -> dict[str, str | bool]:
+        scope = auth.resolved.company
+        if not scope:
+            raise InvalidSessionTokenError("Sign in with your company account.")
+        response.headers["cache-control"] = "private, no-store"
+        return {"login": scope.email or "", "issued": scope.login_id is not None}
+
     @router.get("/me", response_model=MeResponse)
     async def me(
         auth: AuthenticatedTransaction = actor_dependency,
@@ -4916,6 +5040,7 @@ def install_identity_http(
             raise DomainError("Workspaces are resolved only for the authenticated person.")
         actor = auth.resolved.actor
         choices = await auth.identity.repository.list_active_workspaces(actor.person_id)
+        allowed = auth.resolved.companies
         response.headers["cache-control"] = "no-store"
         response.headers["pragma"] = "no-cache"
         return WorkspacesResponse(
@@ -4925,6 +5050,7 @@ def install_identity_http(
             workspaces=[
                 WorkspaceChoiceResponse(tenant_id=tenant_id, name=name)
                 for tenant_id, name in choices
+                if allowed is None or tenant_id in allowed
             ],
         )
 
@@ -4941,6 +5067,8 @@ def install_identity_http(
         auth: AuthenticatedTransaction = actor_dependency,
     ) -> ContextResponse:
         require_safe_origin(request, settings)
+        if auth.resolved.companies is not None and body.tenant_id not in auth.resolved.companies:
+            raise TenantScopeDeniedError("Choose a current company.")
         selected = await _resolved_with_role_permissions(
             auth.database,
             await auth.identity.select_tenant(auth.token, body.tenant_id),

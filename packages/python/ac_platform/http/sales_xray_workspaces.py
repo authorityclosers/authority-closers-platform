@@ -90,12 +90,13 @@ def install_sales_xray_workspaces_http(
     async def choices_for(auth: AuthenticatedTransaction) -> list[SalesXrayWorkspaceResponse]:
         enabled = await sales_xray_served_tenant_ids(settings, intake, auth.database)
         public, operations = settings.public_learner_tenant_id, settings.operations_tenant_id
+        allowed = auth.resolved.companies
         memberships = [
             item
             for item in await auth.identity.repository.list_active_organisations(
                 auth.resolved.actor.person_id
             )
-            if item[0] not in {public, operations}
+            if item[0] not in {public, operations} and (allowed is None or item[0] in allowed)
         ]
         organisations = (
             await auth.database.scalars(
@@ -122,7 +123,7 @@ def install_sales_xray_workspaces_http(
             )
             for tenant_id, name, role in memberships
         ]
-        if public is not None and public != operations:
+        if allowed is None and public is not None and public != operations:
             choices.insert(
                 0,
                 SalesXrayWorkspaceResponse(
@@ -209,6 +210,7 @@ def install_sales_xray_workspaces_http(
             workspaces=[
                 SalesXrayWorkspaceLeadsResponse(tenant_id=tenant_id, leads=count)
                 for tenant_id, count in counts.items()
+                if auth.resolved.companies is None or tenant_id in auth.resolved.companies
             ]
         )
 

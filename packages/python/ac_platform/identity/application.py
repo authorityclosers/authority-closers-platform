@@ -38,6 +38,7 @@ from ac_platform.identity.services import (
     AccountUnavailableError,
     AmbiguousProviderIdentityError,
     AuthenticationReplayError,
+    CompanyScope,
     ConflictingProviderIdentityError,
     DeletionRequestRaceError,
     DeletionRequestSnapshot,
@@ -224,6 +225,8 @@ class ResolvedActorContext:
     # Set when the session names a workspace the person is no longer in; the
     # request is then answered without a workspace (see _selected_scope).
     left_workspace: LeftWorkspace | None = None
+    company: CompanyScope | None = None
+    companies: frozenset[UUID] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -312,7 +315,11 @@ class AsyncIdentityApplication:
             or any(character.isspace() for character in token)
         ):
             raise InvalidSessionTokenError("session token is invalid")
-        return hmac.new(self._token_pepper, token.encode("ascii"), hashlib.sha256).digest()
+        # Previous applications must never resolve a restricted token as an account.
+        material = token.encode("ascii")
+        if token.startswith("sxc_phone_"):
+            material = b"company\x00" + material
+        return hmac.new(self._token_pepper, material, hashlib.sha256).digest()
 
     @staticmethod
     def _metadata(session: StoredSession) -> SessionMetadata:
@@ -361,6 +368,7 @@ class AsyncIdentityApplication:
         *,
         current_time: datetime,
         expected_audience: SessionAudience = SessionAudience.ACCOUNT,
+        allow_company: bool = False,
     ) -> tuple[PersonSnapshot, StoredSession]:
         token_hash = self._token_hash(token)
         candidate = await self._repository.find_session_by_token_hash(token_hash)
@@ -368,7 +376,10 @@ class AsyncIdentityApplication:
             raise InvalidSessionTokenError("session token is invalid")
         # Person first is the global lock order. Re-read and lock the session
         # afterwards so revocation cannot be overwritten by a stale candidate.
-        person = await self._lock_person(candidate.person_id)
+        person = await self._lock_person(
+            candidate.person_id,
+            require_email=not (candidate.company and candidate.company.login_id),
+        )
         session = await self._repository.get_session_for_update(candidate.id)
         if (
             session is None
@@ -382,6 +393,8 @@ class AsyncIdentityApplication:
         ):
             raise InvalidSessionTokenError("session token is invalid")
         self._validate_session_state(session, current_time)
+        if session.company and session.company.login_id and not allow_company:
+            raise InvalidSessionTokenError("Sign in with your account.")
         return person, session
 
     async def _lock_authenticated_session_and_target(
@@ -398,7 +411,10 @@ class AsyncIdentityApplication:
         candidate = await self._repository.find_session_by_token_hash(token_hash)
         if candidate is None:
             raise InvalidSessionTokenError("session token is invalid")
-        person = await self._lock_person(candidate.person_id)
+        person = await self._lock_person(
+            candidate.person_id,
+            require_email=not (candidate.company and candidate.company.login_id),
+        )
         locked = {
             session.id: session
             for session in await self._repository.get_sessions_for_update(
@@ -418,6 +434,8 @@ class AsyncIdentityApplication:
         ):
             raise InvalidSessionTokenError("session token is invalid")
         self._validate_session_state(actor_session, current_time)
+        if actor_session.company and actor_session.id != target_session_id:
+            raise SessionNotFoundError("session does not exist")
         target = locked.get(target_session_id)
         if target is None or target.person_id != person.id:
             raise SessionNotFoundError("session does not exist")
@@ -482,6 +500,8 @@ class AsyncIdentityApplication:
         membership: Membership | None = None,
         left_workspace: LeftWorkspace | None = None,
     ) -> ResolvedActorContext:
+        if session.company and (left_workspace or (session.company.login_id and not tenant)):
+            raise InvalidSessionTokenError("Company access ended.")
         tenant_id = None if tenant is None else tenant.id
         return ResolvedActorContext(
             actor=ActorContext(
@@ -495,6 +515,7 @@ class AsyncIdentityApplication:
             tenant_revision=None if tenant is None else tenant.revision,
             membership_revision=None if membership is None else membership.revision,
             left_workspace=left_workspace,
+            company=session.company,
         )
 
     async def resolve_actor(
@@ -512,6 +533,7 @@ class AsyncIdentityApplication:
         person, session = await self._lock_authenticated_session(
             token,
             current_time=current_time,
+            allow_company=True,
             expected_audience=expected_audience,
         )
         tenant: Tenant | None = None
@@ -569,7 +591,8 @@ class AsyncIdentityApplication:
             raise IdentityResolutionError("canonical person does not exist")
         if person.status != PersonStatus.ACTIVE.value:
             raise AccountUnavailableError("suspended or deleted accounts cannot authenticate")
-        require_verified_person(person)
+        if not (candidate.company and candidate.company.login_id):
+            require_verified_person(person)
         session = await self._repository.get_session_for_share(candidate.id)
         if (
             session is None
@@ -614,7 +637,13 @@ class AsyncIdentityApplication:
         person, session = await self._lock_authenticated_session(
             token,
             current_time=current_time,
+            allow_company=True,
         )
+        if session.company and (
+            (session.company.login_id and tenant_id != session.selected_tenant_id)
+            or await self._session.get(Organisation, tenant_id) is None
+        ):
+            raise TenantScopeDeniedError("Choose a current company.")
         tenant, membership = await self._lock_active_membership(person.id, tenant_id)
         updated = replace(
             session,
@@ -669,6 +698,8 @@ class AsyncIdentityApplication:
         ip_address: str | None,
         audience: SessionAudience = SessionAudience.ACCOUNT,
         auto_select_tenant: bool = True,
+        company: CompanyScope | None = None,
+        company_tenant: UUID | None = None,
     ) -> IssuedSession:
         # Every sign-in ends here. Settings -> Security -> Delete account closes the
         # account while its deletion request is open (close_account), so no way in
@@ -681,7 +712,11 @@ class AsyncIdentityApplication:
             if audience is SessionAudience.REVIEWER or not auto_select_tenant
             else await self._repository.get_sole_active_tenant_id(person.id)
         )
+        if company:
+            token = "sxc_phone_" + token
+            selected_tenant_id = company_tenant
         stored = StoredSession(
+            company=company,
             id=uuid4(),
             person_id=person.id,
             token_hash=self._token_hash(token),
@@ -694,6 +729,32 @@ class AsyncIdentityApplication:
         )
         await self._repository.save_session(stored)
         return IssuedSession(token=token, metadata=self._metadata(stored))
+
+    async def issue_company_session(
+        self,
+        person_id: UUID,
+        company: CompanyScope,
+        *,
+        tenant_id: UUID | None,
+        user_agent: str | None,
+        ip_address: str | None,
+    ) -> IssuedSession:
+        """Only for an authenticated login. Never create a general account session."""
+        self._require_transaction()
+        person = await self._lock_person(person_id, require_email=company.login_id is None)
+        if company.login_id and not tenant_id:
+            raise TenantScopeDeniedError("Company login requires a company.")
+        if tenant_id:
+            await self._lock_active_membership(person_id, tenant_id)
+        return await self._issue_session(
+            person,
+            current_time=_now(None),
+            user_agent=user_agent,
+            ip_address=ip_address,
+            auto_select_tenant=False,
+            company=company,
+            company_tenant=tenant_id,
+        )
 
     async def issue_authenticated_session(
         self,

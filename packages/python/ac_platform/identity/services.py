@@ -292,6 +292,13 @@ class ProviderIdentitySnapshot:
 
 
 @dataclass(frozen=True, slots=True)
+class CompanyScope:
+    platform: str
+    login_id: UUID | None = None
+    email: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class StoredSession:
     """Internal session representation containing only a digest of the token."""
 
@@ -308,6 +315,7 @@ class StoredSession:
     audience: str = SessionAudience.ACCOUNT.value
     selected_tenant_id: UUID | None = None
     revision: int = 0
+    company: CompanyScope | None = None
 
     def is_active_at(self, at: datetime) -> bool:
         return self.revoked_at is None and self.expires_at > _as_utc(at)

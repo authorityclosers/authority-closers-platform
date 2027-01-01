@@ -32,6 +32,7 @@ from ac_platform.identity.models import (
     Session as SessionRow,
 )
 from ac_platform.identity.services import (
+    CompanyScope,
     DeletionRequestRaceError,
     DeletionRequestSnapshot,
     IdentityConcurrencyError,
@@ -108,6 +109,11 @@ def _session_snapshot(row: SessionRow) -> StoredSession:
         ip_address=row.ip_address,
         audience=row.audience,
         selected_tenant_id=row.selected_tenant_id,
+        company=(
+            CompanyScope(row.company_platform, row.company_login_id, row.company_email)
+            if row.company_platform is not None
+            else None
+        ),
         revision=row.revision,
     )
 
@@ -385,6 +391,9 @@ class SqlAlchemyIdentityStore(IdentityStore):
                             user_agent=session.user_agent,
                             ip_address=session.ip_address,
                             audience=session.audience,
+                            company_platform=session.company.platform if session.company else None,
+                            company_login_id=session.company.login_id if session.company else None,
+                            company_email=session.company.email if session.company else None,
                             selected_tenant_id=session.selected_tenant_id,
                             revision=session.revision,
                         )
@@ -404,6 +413,7 @@ class SqlAlchemyIdentityStore(IdentityStore):
             or _as_utc(row.created_at) != _as_utc(session.created_at)
             or _as_utc(row.expires_at) != _as_utc(session.expires_at)
             or row.audience != session.audience
+            or _session_snapshot(row).company != session.company
         ):
             raise IdentityServiceError("session identity and lifetime are immutable")
         statement = (
@@ -709,6 +719,7 @@ class AsyncSqlAlchemyIdentityRepository:
                 SessionRow.person_id == person_id,
                 SessionRow.revoked_at.is_(None),
                 SessionRow.expires_at > current_time,
+                SessionRow.company_platform.is_(None),
             )
             .order_by(SessionRow.id)
             .with_for_update()
@@ -980,6 +991,9 @@ class AsyncSqlAlchemyIdentityRepository:
                             user_agent=session.user_agent,
                             ip_address=session.ip_address,
                             audience=session.audience,
+                            company_platform=session.company.platform if session.company else None,
+                            company_login_id=session.company.login_id if session.company else None,
+                            company_email=session.company.email if session.company else None,
                             selected_tenant_id=session.selected_tenant_id,
                             revision=session.revision,
                         )
@@ -998,6 +1012,7 @@ class AsyncSqlAlchemyIdentityRepository:
             or _as_utc(row.created_at) != _as_utc(session.created_at)
             or _as_utc(row.expires_at) != _as_utc(session.expires_at)
             or row.audience != session.audience
+            or _session_snapshot(row).company != session.company
         ):
             raise IdentityServiceError("session identity and lifetime are immutable")
         try:
