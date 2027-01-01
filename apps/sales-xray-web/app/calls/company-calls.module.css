@@ -13,8 +13,11 @@
 .page :is(h1, h2, p, dl, dd) {
   margin: 0;
 }
+.title,
 .page h1 {
-  font-size: var(--sx-text-2xl, 1.9rem);
+  margin: 0;
+  font-family: var(--lx-font-display, inherit);
+  font-size: 2rem;
   letter-spacing: -0.035em;
   line-height: 1.2;
   font-weight: 800;
@@ -80,7 +83,7 @@
   min-width: 0;
   padding-inline: 14px;
   background: var(--sx-surface);
-  border-radius: var(--sx-tile-radius, var(--sx-radius-lg));
+  border-radius: var(--lx-radius-lg, var(--sx-radius-lg));
   box-shadow: var(--sx-tile-depth);
 }
 .item {
@@ -153,4 +156,36 @@
 }
 .form p {
   margin: 0;
+}
+.disclosure {
+  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
+}
+.disclosure a {
+  color: var(--sx-accent-words, var(--sx-accent));
+  display: flex;
+  align-items: center;
+  min-height: 46px;
+}
+.toggle {
+  width: 48px;
+  flex: none;
+  border-radius: 20px;
+  background: var(--sx-muted);
+  padding: 3px;
+  box-sizing: border-box;
+}
+.toggle::after {
+  display: block;
+  content: "";
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--sx-surface);
+}
+[aria-checked="true"] > .toggle {
+  background: var(--sx-accent);
+}
+[aria-checked="true"] > .toggle::after {
+  margin-inline-start: auto;
 }

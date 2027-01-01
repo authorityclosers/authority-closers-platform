@@ -6,7 +6,12 @@ import {
   WorkspaceAccessContext,
   type WorkspaceAccessValue,
 } from "../workspace-access";
-import { CompanyStart, HistoryLine, lastChecked } from "./company-start";
+import {
+  CompanyHistory,
+  CompanyStart,
+  HistoryLine,
+  lastChecked,
+} from "./company-start";
 import { parseHealth, type Health } from "./company-health";
 import { resetBackCloseForTests } from "../ui/back-close";
 
@@ -96,7 +101,9 @@ function button(label: string) {
 }
 it("asks only about history, and Not now leaves the bridge untouched on return", async () => {
   await show();
-  expect(host.textContent).toContain("Other calls stay on this phone");
+  expect(host.textContent).toContain(
+    "Other calls are checked on this phone and never sent",
+  );
   expect(host.textContent).not.toMatch(
     /recording|folder|microphone|battery|contacts/i,
   );
@@ -164,19 +171,81 @@ it.each([
 
 it("shows the disclosure before asking Android, then checks for a work SIM", async () => {
   await show();
-  expect(host.textContent).toContain("even in the background");
-  expect(host.textContent).toContain("Switch this off on Home");
+  expect(host.textContent).toContain(
+    "even when the app is closed or not in use",
+  );
+  expect(host.textContent).toContain(
+    "Switch this off in Settings under Call logging",
+  );
   health = {
     ...health,
     state: "on",
     sim: "ask",
     sims: [{ id: "work", label: "Work line" }],
   };
-  await act(async () => button("Allow call history").click());
+  await act(async () => button("Log work calls").click());
   expect(sent[1]).toEqual({
     method: "callLogSetup",
     args: { on: true, sim: "" },
   });
   expect(host.textContent).toContain("Which SIM is for work?");
   expect(button("Use work SIM").disabled).toBe(true);
+});
+
+it("names the selected company, all team readers and the policy before consent", async () => {
+  await show();
+  expect(host.textContent).toContain(
+    "These calls are sent to Team. You, owners, administrators, sales managers and viewers can see them.",
+  );
+  expect(host.querySelector('a[href="/privacy"]')?.textContent).toBe(
+    "Privacy policy",
+  );
+  await act(async () => {
+    host
+      .querySelector("dialog")
+      ?.dispatchEvent(new Event("cancel", { cancelable: true }));
+  });
+  expect(sent.map((s) => s.method)).toEqual(["callLogHealth"]);
+});
+it("the settings switch stops the phone and stays off after a remount", async () => {
+  health = { ...health, state: "on", lastCheckedAt: Date.now() };
+  await show(account, <CompanyHistory />);
+  const toggle = () =>
+    host.querySelector<HTMLButtonElement>('[role="switch"]')!;
+  expect(toggle().getAttribute("aria-checked")).toBe("true");
+  expect(host.textContent).toContain("Work SIM · Single SIM");
+  expect(host.textContent).toContain("Last checked just now");
+  health = { ...health, state: "off" };
+  await act(async () => toggle().click());
+  expect(sent[1]).toEqual({
+    method: "callLogSetup",
+    args: { on: false, sim: "" },
+  });
+  expect(toggle().getAttribute("aria-checked")).toBe("false");
+  await show(account, <div />);
+  await show(
+    account,
+    <>
+      <CompanyHistory />
+      <CompanyStart />
+    </>,
+  );
+  expect(host.querySelector("dialog")).toBeNull();
+  await act(async () => toggle().click());
+  expect(host.querySelector("dialog")).not.toBeNull();
+  expect(sent.filter((s) => s.method === "callLogSetup")).toHaveLength(1);
+});
+it("iPhone never reads or offers history even when a bridge exists", async () => {
+  vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(
+    "iPhone SalesXrayApp/1.0 SalesXrayCompany/1",
+  );
+  await show(
+    account,
+    <>
+      <CompanyHistory />
+      <CompanyStart />
+    </>,
+  );
+  expect(host.textContent).toBe("");
+  expect(sent).toHaveLength(0);
 });

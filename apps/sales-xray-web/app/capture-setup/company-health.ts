@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { isIPhoneApp } from "../in-app";
 import { isCompanyApp } from "../company-app";
 import { phoneHistory } from "../leads/native-phone";
 import { can } from "../organisation/roles";
@@ -76,8 +77,12 @@ export function usePhoneHealth(identity: string | null) {
     key: string;
     health: Health | null;
   } | null>(null);
+  const supported =
+    identity &&
+    isCompanyApp() &&
+    !isIPhoneApp(window.navigator.userAgent, window);
   useEffect(() => {
-    if (!identity || !isCompanyApp()) return;
+    if (!identity || !supported) return;
     let seq = 0;
     const refresh = () => {
       const request = ++seq;
@@ -101,8 +106,8 @@ export function usePhoneHealth(identity: string | null) {
       window.removeEventListener("pageshow", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [identity]);
-  return read?.key === identity ? read.health : null;
+  }, [identity, supported]);
+  return !supported ? null : read?.key === identity ? read.health : undefined;
 }
 
 export type TeamPhone = {

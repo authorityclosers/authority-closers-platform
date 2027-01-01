@@ -9,7 +9,12 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { requestWorkspace } from "../call-ownership";
-import { phoneHistory, setupOpen, turnCallLog } from "../leads/native-phone";
+import {
+  callLogStatus,
+  phoneHistory,
+  setupOpen,
+  turnCallLog,
+} from "../leads/native-phone";
 import styles from "../leads/phone-onboarding.module.css";
 import { useAppRouter } from "../shell/app-router";
 import css from "../calls/company-calls.module.css";
@@ -39,11 +44,30 @@ function seen(identity: string, write = false) {
 export function CompanyStart() {
   const identity = usePhoneIdentity();
   const health = usePhoneHealth(identity);
-  if (!identity || !health) return null;
-  return <Start key={identity} identity={identity} health={health} />;
+  const access = useWorkspaceAccess();
+  const company = access?.workspaces?.find(
+    (w) => w.tenant_id === access.context?.tenantId,
+  )?.name;
+  if (!identity || !health || !company) return null;
+  return (
+    <Start
+      key={identity}
+      company={company}
+      identity={identity}
+      health={health}
+    />
+  );
 }
 
-function Start({ identity, health }: { identity: string; health: Health }) {
+function Start({
+  identity,
+  health,
+  company,
+}: {
+  identity: string;
+  health: Health;
+  company: string;
+}) {
   const [open, setOpen] = useState(
     () => health.state === "off" && !seen(identity),
   );
@@ -52,8 +76,7 @@ function Start({ identity, health }: { identity: string; health: Health }) {
   const [failed, setFailed] = useState(false);
   const [sim, setSim] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
-  const ask = health.sim === "ask";
-  const pick = ask && health.state === "on";
+  const pick = health.state === "on" && health.sim === "ask";
   const visible =
     (open && health.state === "off") ||
     (pick && !skipSim && (open || health.sims.length > 0));
@@ -82,14 +105,14 @@ function Start({ identity, health }: { identity: string; health: Health }) {
   useBackClose(visible, close);
   if (!visible) return null;
   async function allow() {
-    if (busy || (ask && !health.sims.some((s) => s.id === sim))) return;
+    if (busy || (pick && !health.sims.some((s) => s.id === sim))) return;
     setBusy(true);
     setFailed(false);
     try {
       if (pick && (await phoneHistory("chooseSim", sim)) === false)
         throw Error();
       if (!pick) {
-        const outcome = await turnCallLog(true, ask ? sim : "");
+        const outcome = await turnCallLog(true, "");
         if ("error" in outcome) throw Error();
         if (!outcome.status.on) logCallsByHand();
       }
@@ -113,28 +136,26 @@ function Start({ identity, health }: { identity: string; health: Health }) {
         close();
       }}
     >
-      <div className={styles.body}>
-        <h1 className={styles.title} id="history-title">
-          {pick
-            ? "Which SIM is for work?"
-            : "Save work calls to leads automatically?"}
+      <div className={styles.body + " " + css.disclosure}>
+        <h1 className={css.title} id="history-title">
+          {pick ? "Which SIM is for work?" : "Log work calls"}
         </h1>
         {!pick && (
           <>
             <p className={styles.line}>
-              Sales XRay checks numbers in your call history on this phone for
-              matches with your company’s leads, even in the background.
+              Sales XRay collects call history from your work SIM (number, time,
+              length, in or out) to save calls with your company’s leads, even
+              when the app is closed or not in use.
             </p>
             <div className={css.card}>
               <div className={css.item}>
                 <strong className={css.label}>
                   <BookUser size={20} />
-                  Saved to the lead
+                  Saved to leads
                 </strong>
                 <p className={styles.line}>
-                  Only calls with your company’s leads are saved. This includes
-                  the number, when the call happened, who called whom and how
-                  long it lasted.
+                  These calls are sent to {company}. You, owners,
+                  administrators, sales managers and viewers can see them.
                 </p>
               </div>
               <div className={css.item}>
@@ -143,7 +164,7 @@ function Start({ identity, health }: { identity: string; health: Health }) {
                   Stays on your phone
                 </strong>
                 <p className={styles.line}>
-                  Other calls stay on this phone. Their numbers stay here too.
+                  Other calls are checked on this phone and never sent.
                 </p>
               </div>
               <div className={css.item}>
@@ -157,9 +178,10 @@ function Start({ identity, health }: { identity: string; health: Health }) {
               </div>
             </div>
             <p className={styles.line}>
-              Switch this off on Home under Call history. You can log calls by
-              hand from a lead.
+              Switch this off in Settings under Call logging. You can log calls
+              by hand from a lead.
             </p>
+            <a href="/privacy">Privacy policy</a>
           </>
         )}
         {pick && !health.sims.length && (
@@ -167,9 +189,8 @@ function Start({ identity, health }: { identity: string; health: Health }) {
             Make a call on your work SIM first, then come back to choose it.
           </p>
         )}
-        {ask && (
+        {pick && (
           <div role="group" aria-label="Work SIM">
-            {!pick && <h2 className={styles.line}>Which SIM is for work?</h2>}
             <div className={styles.sims}>
               {health.sims.map((s, i) => (
                 <button
@@ -199,11 +220,10 @@ function Start({ identity, health }: { identity: string; health: Health }) {
         )}
         <Button
           variant="primary"
-          disabled={busy || (ask && !sim)}
+          disabled={busy || (pick && !sim)}
           onClick={() => void allow()}
         >
-          {pick ? "Use work SIM" : "Allow call history"}{" "}
-          <ArrowRight size={18} />
+          {pick ? "Use work SIM" : "Log work calls"} <ArrowRight size={18} />
         </Button>
         <Button variant="ghost" disabled={busy} onClick={close}>
           Not now
@@ -278,38 +298,46 @@ export function HistoryLine({ health }: { health: Health }) {
         {failed && " Open Permissions for Sales XRay."}
       </p>
     );
-  if (health.state === "paused_other_company")
+  if (health.state === "paused_other_company") {
+    const others =
+      access?.workspaces?.filter(
+        (w) =>
+          w.kind === "organisation" && w.tenant_id !== access.context?.tenantId,
+      ) ?? [];
     return (
       <>
         <p>
           Call history paused. Return to the company you set it up for.{" "}
-          <Button onClick={() => setSheet("switch")}>Switch company</Button>
+          <Button
+            onClick={() =>
+              others.length
+                ? setSheet("switch")
+                : router?.push("/login?next=%2Fdashboard")
+            }
+          >
+            Switch company
+          </Button>
         </p>
         <Sheet
           open={sheet === "switch"}
           onClose={() => setSheet(null)}
           title="Switch company"
         >
-          {access?.workspaces
-            ?.filter(
-              (w) =>
-                w.kind === "organisation" &&
-                w.tenant_id !== access.context?.tenantId,
-            )
-            .map((w) => (
-              <Button
-                key={w.tenant_id}
-                onClick={() => {
-                  setSheet(null);
-                  requestWorkspace(w.tenant_id, "/dashboard");
-                }}
-              >
-                {w.name}
-              </Button>
-            ))}
+          {others.map((w) => (
+            <Button
+              key={w.tenant_id}
+              onClick={() => {
+                setSheet(null);
+                requestWorkspace(w.tenant_id, "/dashboard");
+              }}
+            >
+              {w.name}
+            </Button>
+          ))}
         </Sheet>
       </>
     );
+  }
   if (health.state === "off")
     return (
       <p>
@@ -371,5 +399,78 @@ export function HistoryLine({ health }: { health: Health }) {
 export function CompanyHistory() {
   const identity = usePhoneIdentity();
   const health = usePhoneHealth(identity);
-  return health ? <HistoryLine key={identity} health={health} /> : null;
+  return identity && health ? (
+    <Logging key={identity} health={health} identity={identity} />
+  ) : null;
+}
+
+function Logging({ health, identity }: { health: Health; identity: string }) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [line, setLine] = useState("");
+  const enabled = health.state !== "off";
+  const paused = enabled && (health.state !== "on" || health.sim === "ask");
+  useEffect(() => {
+    if (health.state !== "on" || health.sim !== "chosen") return;
+    let current = true;
+    void callLogStatus().then((status) => {
+      if (current)
+        setLine(status?.sims.find((s) => s.id === status.sim)?.label || "");
+    });
+    return () => {
+      current = false;
+    };
+  }, [health]);
+  async function toggle() {
+    if (busy) return;
+    if (!enabled) {
+      window.dispatchEvent(new Event(SETUP));
+      return;
+    }
+    setBusy(true);
+    setFailed(false);
+    const result = await turnCallLog(false, "");
+    setBusy(false);
+    if ("error" in result || result.status.on) {
+      setFailed(true);
+      return;
+    }
+    seen(identity, true);
+    window.dispatchEvent(new Event(HEALTH));
+  }
+  return (
+    <section className={css.form} aria-label="Call logging">
+      <button
+        className={css.row}
+        type="button"
+        role="switch"
+        aria-label="Call logging"
+        aria-checked={enabled}
+        disabled={busy}
+        onClick={() => void toggle()}
+      >
+        <strong className={css.info}>Call logging</strong>
+        {enabled ? "On" : "Off"}
+        <span aria-hidden="true" className={css.toggle} />
+      </button>
+      {health.state === "on" && (
+        <p>
+          {health.sim === "ask"
+            ? "Work SIM not selected"
+            : "Work SIM · " +
+              (health.sim === "chosen"
+                ? line || "Selected"
+                : health.sims[0]?.label || "Single SIM")}{" "}
+          · {lastChecked(health.lastCheckedAt, Date.now())}
+        </p>
+      )}
+      {paused && <HistoryLine health={health} />}
+      <p className={css.sub}>
+        {enabled
+          ? "Turn off to stop checks on this phone. Saved calls stay on your leads."
+          : "Log calls by hand from a lead."}
+      </p>
+      {failed && <p role="alert">Couldn’t turn off call logging. Try again.</p>}
+    </section>
+  );
 }
