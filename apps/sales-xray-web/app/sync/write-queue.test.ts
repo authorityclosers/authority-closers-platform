@@ -7,6 +7,7 @@ import {
   LeadsError,
   taskAction,
 } from "../leads/leads-client";
+import { meetingDone, meetingNotHeld } from "../leads/pipeline/pipeline-client";
 import { announceWorkspaceChange } from "../workspace-change";
 import {
   ASIDE_AFTER,
@@ -838,6 +839,69 @@ describe("a change the server keeps failing on", () => {
     await sendWrite(note(THIRD), post("c-1"));
     expect(writesNow().stuck.map((item) => item.id)).toEqual(["a-1"]);
     expect(writesNow().nextAt).toBe(due);
+  });
+
+  it.each(["done", "not-held"])(
+    "keeps a meeting %s ahead of its lead's next change, but lets other leads go",
+    async (result) => {
+      const meeting = "44444444-4444-4444-8444-444444444444";
+      const lead = { lead_id: LEAD, revision: 3 };
+      const command = "55555555-5555-4555-8555-555555555555";
+      const fetchMock = vi.fn().mockRejectedValue(new TypeError("offline"));
+      vi.stubGlobal("fetch", fetchMock);
+      const first =
+        result === "done"
+          ? meetingDone(
+              lead,
+              meeting,
+              { outcome: "other", note: "Done" },
+              command,
+            )
+          : meetingNotHeld(
+              lead,
+              meeting,
+              { status: "missed", step: "later" },
+              command,
+            );
+      await expect(first).rejects.toMatchObject({ kept: true });
+      await sendWrite(note(OTHER), post("b-1"));
+      fetchMock.mockReset();
+      fetchMock.mockImplementation(async (url: string) =>
+        url.includes("/meetings/") ? status(500) : ok(),
+      );
+      await sendWrite(`/v1/lead-desk/leads/${LEAD}/price`, post("a-2"));
+      for (let round = 0; round <= ASIDE_AFTER; round++)
+        await replayWrites({ force: true });
+      expect(ids(fetchMock)).not.toContain("a-2");
+      expect(ids(fetchMock)).toContain("b-1");
+      expect(unsentWrites().map((item) => item.lead)).toEqual([LEAD, LEAD]);
+      fetchMock.mockReset();
+      fetchMock.mockImplementation(async () =>
+        ok({ lead: { lead_id: LEAD, revision: 4 } }),
+      );
+      await replayWrites({ force: true });
+      expect(ids(fetchMock)).toEqual([command, "a-2"]);
+      expect(sentBodies(fetchMock)[0]).not.toHaveProperty("lead_id");
+      expect(sentBodies(fetchMock)[1].expected_revision).toBe(4);
+      expect(unsentWrites()).toEqual([]);
+    },
+  );
+
+  it("keeps changes in order until a saved meeting without its lead returns its owner", async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => status(500));
+    vi.stubGlobal("fetch", fetchMock);
+    await sendWrite(`/v1/lead-desk/meetings/${OTHER}/done`, post("old"));
+    for (let round = 0; round < ASIDE_AFTER; round++)
+      await replayWrites({ force: true });
+    await sendWrite(note(LEAD), post("second"));
+    expect(ids(fetchMock)).not.toContain("second");
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(async () =>
+      ok({ lead: { lead_id: LEAD, revision: 4 } }),
+    );
+    await replayWrites({ force: true });
+    expect(ids(fetchMock)).toEqual(["old", "second"]);
+    expect(sentBodies(fetchMock)[1].expected_revision).toBe(4);
   });
 
   it("keeps later changes to the same lead behind it, in their order", async () => {

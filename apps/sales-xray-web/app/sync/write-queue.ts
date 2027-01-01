@@ -79,7 +79,7 @@ export type QueuedWrite = Readonly<{
   body: string;
   /** What it is, in words ("A call result"). */
   label: string;
-  /** The lead it changes, when the address says. */
+  /** The lead it changes, from the address or the meeting's owner. */
   lead: string | null;
   at: number;
   attempts: number;
@@ -577,6 +577,8 @@ function saved(id: string, who: string) {
 
 /** Changes that go in their order: one lead's, one meeting's, else its own. */
 const MEETING = /\/meetings\/([0-9a-f-]{36})(?:\/|$)/i;
+const unlinkedMeeting = (item: QueuedWrite) =>
+  !item.lead && MEETING.test(item.url);
 const lineOf = (item: QueuedWrite) =>
   item.lead ?? MEETING.exec(item.url)?.[1] ?? item.id;
 
@@ -586,6 +588,9 @@ function inOrder(who: string) {
   const waiting = items()
     .filter((item) => item.identity === who && item.state === "waiting")
     .sort((a, b) => a.at - b.at);
+  // Older versions saved meeting results without a lead. Until those go,
+  // we cannot tell which lead can safely pass them, or which they can pass.
+  if (waiting.some(unlinkedMeeting)) return { queue: waiting, aside: [] };
   const lines = new Set(waiting.filter(isAside).map(lineOf));
   return {
     queue: waiting.filter((item) => !lines.has(lineOf(item))),
@@ -632,6 +637,7 @@ const sentBy = (who: string, headers?: HeadersInit) => ({
 export async function sendWrite(
   url: string,
   init: RequestInit,
+  writeLead?: string,
 ): Promise<WriteResult> {
   const method = (init.method ?? "GET").toUpperCase();
   const label = writeLabel(method, url);
@@ -663,6 +669,7 @@ export async function sendWrite(
     (item) => essence(parseBody(item.body) ?? {}) === same,
   );
   const id = twin?.id ?? command;
+  const lead = LEAD.exec(url)?.[1] ?? writeLead ?? twin?.lead ?? null;
   const body = JSON.stringify(withCommand(parsed, id));
   const kept = store([
     ...items().filter((item) => item.id !== id),
@@ -673,7 +680,7 @@ export async function sendWrite(
       method,
       body,
       label,
-      lead: LEAD.exec(url)?.[1] ?? null,
+      lead,
       at: twin?.at ?? Date.now(),
       attempts: twin?.attempts ?? 0,
       failures: twin?.failures,
@@ -686,7 +693,6 @@ export async function sendWrite(
       status: null,
     },
   ]);
-  const lead = LEAD.exec(url)?.[1] ?? null;
   // An earlier change to this lead still waits here: they go in their order,
   // or the server would refuse the earlier one for this one.
   if (
@@ -694,7 +700,7 @@ export async function sendWrite(
     items().some(
       (item) =>
         item.identity === who &&
-        item.lead === lead &&
+        (item.lead === lead || unlinkedMeeting(item)) &&
         item.id !== id &&
         item.state === "waiting",
     )
@@ -830,7 +836,7 @@ export function replayWrites({ force = false } = {}): Promise<void> {
         }
         if (keepFor(response.status)) {
           later(item.id, response.status);
-          if (response.status < 500 || !isAside(item)) break;
+          if (response.status < 500 || !behind.has(id) || !isAside(item)) break;
           held.add(lineOf(item));
           continue;
         }
@@ -864,16 +870,22 @@ export function replayWrites({ force = false } = {}): Promise<void> {
  */
 async function moveNextOn(sent: QueuedWrite, text: string | null) {
   const base = baseOf(parseBody(sent.body));
-  if (!sent.lead || base === null) return;
+  let lead = sent.lead;
+  if (unlinkedMeeting(sent) && text) {
+    const owner = (parseBody(text)?.lead as { lead_id?: unknown } | undefined)
+      ?.lead_id;
+    if (typeof owner === "string") lead = owner;
+  }
+  if (!lead || base === null) return;
   const next = items().filter(
     (item) =>
       item.identity === sent.identity &&
-      item.lead === sent.lead &&
+      item.lead === lead &&
       item.state === "waiting" &&
       baseOf(parseBody(item.body)) === base,
   );
   if (!next.length) return;
-  const revision = revisionIn(text) ?? (await revisionNow(sent.lead));
+  const revision = revisionIn(text) ?? (await revisionNow(lead));
   if (revision === null) return;
   for (const { id } of next)
     update(id, (item) => {
