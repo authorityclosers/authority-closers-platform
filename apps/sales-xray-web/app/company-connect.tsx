@@ -123,6 +123,24 @@ export function ConnectCompany({
   stale?: boolean;
   needsLogin?: boolean;
 }) {
+  const invitationLink = stale ? (
+    <a
+      className={styles.secondary}
+      href="/dashboard"
+      data-sx-feature="company_invite_back"
+    >
+      Back
+    </a>
+  ) : (
+    <a
+      className={styles.secondary}
+      href="/organisation/invites"
+      data-sx-feature="company_find_invite"
+    >
+      <MailOpen size={21} aria-hidden />
+      Join with an invitation
+    </a>
+  );
   const address = useAddress(login);
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -191,7 +209,10 @@ export function ConnectCompany({
           </p>
         )}
         {phone ? (
-          <p>Is your company new here? It is set up on the website.</p>
+          <>
+            {invitationLink}
+            <p>Is your company new here? It is set up on the website.</p>
+          </>
         ) : creating ? (
           <form
             className={styles.form}
@@ -237,24 +258,7 @@ export function ConnectCompany({
         ) : (
           <>
             <p>Ask your administrator for an invitation.</p>
-            {stale ? (
-              <a
-                className={styles.secondary}
-                href="/dashboard"
-                data-sx-feature="company_invite_back"
-              >
-                Back
-              </a>
-            ) : (
-              <a
-                className={styles.secondary}
-                href="/organisation/invites"
-                data-sx-feature="company_find_invite"
-              >
-                <MailOpen size={21} aria-hidden />
-                Join with an invitation
-              </a>
-            )}
+            {invitationLink}
             <p>Is your company new here? Set it up here.</p>
             <button
               className={styles.primary}

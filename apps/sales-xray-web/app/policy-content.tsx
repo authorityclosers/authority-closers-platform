@@ -289,7 +289,7 @@ const SECTIONS: Partial<Record<PolicySlug, Section[]>> = {
         "The microphone check in company setup turns the microphone on for a moment to see that it works. Nothing is recorded or sent.",
         "If you choose to take a photo, for example for your profile, your iPhone asks for the camera. It reaches Sales XRay only if you choose to use that photo.",
         "The iPhone app cannot read your phone's call log or the call recordings saved on your phone. A recording reaches Sales XRay only when you choose the file and upload it.",
-        "Microsoft Clarity does not run in the iPhone app, and the app does not include Firebase Crashlytics. The rest of Usage analytics, below, applies to it.",
+        "Microsoft Clarity does not run in the iPhone app, and the app does not include Firebase Crashlytics. The company apps for iPhone and Android do not collect web usage analytics or record session replays.",
       ],
     },
     {

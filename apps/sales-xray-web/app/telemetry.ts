@@ -20,7 +20,7 @@
  *   telemetry off for the page. A failure never reaches the person.
  */
 
-import { IN_APP_ATTRIBUTE } from "./in-app";
+import { isCompanyApp, IN_APP_ATTRIBUTE } from "./in-app";
 import { firstPaint, firstPaintDone } from "./shell/after-first-paint";
 
 export const TELEMETRY_SCHEMA = "telemetry/1";
@@ -943,6 +943,7 @@ export function noteSignIn(
   storage: Pick<Storage, "setItem"> | null = sessionStore(),
   now = Date.now(),
 ) {
+  if (isCompanyApp()) return;
   try {
     storage?.setItem(SIGN_IN_KEY, JSON.stringify({ method, at: now }));
   } catch {
@@ -1398,7 +1399,7 @@ export class TelemetryClient {
   }
 
   track<N extends TelemetryEventName>(name: N, payload: TelemetryEvents[N]) {
-    if (!this.enabled || this.off) return;
+    if (isCompanyApp() || !this.enabled || this.off) return;
     // The call travels in its own field; the server swaps it for a keyed hash.
     const { call_id: callId, ...rest } = payload as Record<
       string,
@@ -1449,6 +1450,7 @@ export class TelemetryClient {
    */
   active(): boolean {
     return (
+      !isCompanyApp() &&
       this.enabled &&
       !this.off &&
       (this.known === undefined || !!this.known?.size)
@@ -1461,6 +1463,7 @@ export class TelemetryClient {
    * Only the server's answer decides it, never a dropped connection.
    */
   async collecting(): Promise<boolean | null> {
+    if (isCompanyApp()) return false;
     if (!this.enabled || !this.session) return null;
     // A read that failed is tried again (the phone app waits for an answer).
     if (this.known === null) this.accepted = null;
@@ -1483,6 +1486,7 @@ export class TelemetryClient {
    * Returns the unsubscribe.
    */
   whenReplay(listener: (project: string) => void): () => void {
+    if (isCompanyApp()) return () => undefined;
     this.replayListeners.add(listener);
     void this.notifyReplay();
     return () => {
@@ -1619,7 +1623,8 @@ export class TelemetryClient {
 
   /** Send what is queued for the current session; `keepalive` on page exit. */
   async flush(keepalive = false) {
-    if (this.off || !this.session || !this.queue.length) return;
+    if (isCompanyApp() || this.off || !this.session || !this.queue.length)
+      return;
     if (Date.now() < this.retryAt) {
       this.schedule(this.retryAt - Date.now());
       return;

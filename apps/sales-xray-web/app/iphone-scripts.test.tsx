@@ -16,6 +16,7 @@ afterEach(() => {
 it.each([
   ["iPhone SalesXrayApp/1", false],
   ["iPhone SalesXrayApp/2 SalesXrayCompany/1", false],
+  ["Android SalesXrayApp/2 SalesXrayCompany/1", false],
   ["Macintosh", true],
 ] as const)(
   "loads no advertising or replay scripts on %s even with replay enabled",

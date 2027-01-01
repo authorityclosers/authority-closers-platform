@@ -19,7 +19,7 @@
 
 import { useEffect } from "react";
 
-import { isIPhoneApp } from "./in-app";
+import { isCompanyApp, isIPhoneApp } from "./in-app";
 import { telemetry } from "./telemetry";
 
 type ClarityQueue = ((...args: unknown[]) => void) & { q?: unknown[][] };
@@ -31,7 +31,7 @@ let started = false;
 export function startClarity(project: string) {
   if (started || typeof window === "undefined" || !PROJECT.test(project))
     return;
-  if (isIPhoneApp(navigator.userAgent, window)) return;
+  if (isCompanyApp() || isIPhoneApp(navigator.userAgent, window)) return;
   started = true;
   const host = window as typeof window & { clarity?: ClarityQueue };
   const queue: ClarityQueue =

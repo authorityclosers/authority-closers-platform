@@ -6,7 +6,7 @@ import { AppSession } from "./app-session";
 import { companyRoute } from "./company-access";
 import { invitationStore } from "./company-store";
 import { APP_STORE_URL } from "./apps/iphone";
-import { PLAY_LISTING } from "./app-compatibility-provider";
+import { PLAY_STORE_URL } from "./apps/release";
 import { LAST_ACCESS_KEY, startAgainForTests } from "./last-access";
 import { dropEarlyReads } from "./early-reads";
 import { useWorkspaceAccess } from "./workspace-access";
@@ -238,7 +238,7 @@ it("closes commercial, setup and sign-up routes including settings aliases", () 
 });
 it("sends an invitation to the correct store only outside an installed app", () => {
   expect(invitationStore("iPhone", person)).toBe(APP_STORE_URL);
-  expect(invitationStore("Android", person)).toBe(PLAY_LISTING);
+  expect(invitationStore("Android", person)).toBe(PLAY_STORE_URL);
   expect(invitationStore("Android SalesXrayApp/1", person)).toBeNull();
   expect(invitationStore("Android", null)).toBeNull();
   expect(invitationStore("Desktop", person)).toBeNull();
@@ -258,6 +258,9 @@ it.each(["Android SalesXrayApp/1", "iPhone SalesXrayApp/1", "Browser"])(
     expect(host.textContent).toContain(
       "Ask your administrator for an invitation.",
     );
+    expect(
+      host.querySelector('a[href="/organisation/invites"]')?.textContent,
+    ).toContain("Join with an invitation");
     expect(host.textContent).toContain("seller@example.test");
     expect(host.textContent?.includes("Create your company")).toBe(
       ua === "Browser",

@@ -34,6 +34,7 @@ import { usePathname } from "next/navigation";
 import { useReportWebVitals } from "next/web-vitals";
 import { useEffect, useRef } from "react";
 
+import { isCompanyApp } from "./in-app";
 import { drainPhoneTelemetry, tellPhoneTelemetry } from "./leads/native-phone";
 import { trackControlClick, watchNamedControls } from "./telemetry-controls";
 import { afterFirstPaint } from "./shell/after-first-paint";
@@ -1199,6 +1200,10 @@ function listenAll(page: Page, cleanups: Array<() => void>) {
 }
 
 export function TelemetryAuto() {
+  return isCompanyApp() ? null : <BrowserTelemetry />;
+}
+
+function BrowserTelemetry() {
   const pathname = usePathname();
   const page = useRef<PageState>({ screen: null, backed: false });
   const routeStarted = useRef<number | null>(null);

@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { APP_STORE_URL } from "./apps/iphone";
-import { PLAY_LISTING } from "./app-compatibility-provider";
+import { PLAY_STORE_URL } from "./apps/release";
 import { looksLikeApp } from "./in-app";
 import { inviteFromPath } from "./company-access";
 
@@ -13,7 +13,7 @@ export function invitationStore(
 ) {
   if (!invite || looksLikeApp(ua, win)) return null;
   if (/\biPhone\b/.test(ua)) return APP_STORE_URL;
-  return /\bAndroid\b/.test(ua) ? PLAY_LISTING : null;
+  return /\bAndroid\b/.test(ua) ? PLAY_STORE_URL : null;
 }
 
 const subscribe = () => () => {};
@@ -23,10 +23,8 @@ export function InvitationLanding({ children }: { children: React.ReactNode }) {
     () => invitationStore(navigator.userAgent, inviteFromPath(), window),
     () => null,
   );
-  useEffect(() => {
-    if (store) window.location.replace(store);
-  }, [store]);
-  return store ? (
+  const [continued, setContinued] = useState(false);
+  return store && !continued ? (
     <main className="xray-app simple-app">
       <h1>Open Sales XRay</h1>
       <p>
@@ -40,6 +38,13 @@ export function InvitationLanding({ children }: { children: React.ReactNode }) {
       >
         Get the app
       </a>
+      <button
+        type="button"
+        data-sx-feature="company_invitation_browser"
+        onClick={() => setContinued(true)}
+      >
+        Continue in the browser
+      </button>
     </main>
   ) : (
     children
