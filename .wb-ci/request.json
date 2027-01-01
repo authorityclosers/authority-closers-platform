@@ -1,0 +1,20 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "40cd998b461dc6e145120c878f03bc0d318427ac",
+  "full": false,
+  "checks": [
+    "web",
+    "matrix"
+  ],
+  "changed_files": [
+    "apps/sales-xray-web/app/leads/money/commission/commission.module.css",
+    "apps/sales-xray-web/app/leads/money/commission/profit.test.tsx"
+  ],
+  "routes": [
+    "/review-fixture/commission"
+  ],
+  "py_tests": [],
+  "include_paths": [],
+  "py_shards": 17,
+  "requested_by": "sales-xray-release"
+}
