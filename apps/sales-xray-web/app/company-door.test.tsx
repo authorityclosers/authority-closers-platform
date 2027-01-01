@@ -74,6 +74,29 @@ it.each(["Android", "iPhone"])("shows company access on %s", async (device) => {
   );
 });
 
+it("says who gives a new password, the same for every login, and asks the server nothing", async () => {
+  const { request } = await mount("Android");
+  const asked = request.mock.calls.length;
+  const words = async (login: string) => {
+    host.querySelector<HTMLInputElement>("#company-login")!.value = login;
+    const button = [...host.querySelectorAll("button")].find(
+      (item) => item.textContent === "Forgot password?",
+    )!;
+    expect(
+      host.querySelector("#company-password")!.compareDocumentPosition(button) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await act(async () => button.click());
+    const said = host.querySelector("#company-forgot")?.textContent;
+    await act(async () => button.click());
+    return said;
+  };
+  const known = await words("seller");
+  expect(known).toContain("Ask your company’s administrator");
+  expect(await words("nobody-by-this-name")).toBe(known);
+  expect(request.mock.calls.length).toBe(asked);
+});
+
 it("exchanges a start password only with a new password and asks for no code", async () => {
   const { done, request } = await mount("Android");
   const submit = () =>

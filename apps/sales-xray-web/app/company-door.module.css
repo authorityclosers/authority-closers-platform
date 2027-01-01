@@ -132,6 +132,20 @@
   border-color: var(--lx-teal);
   outline: 3px solid var(--lx-teal-soft);
 }
+.forgot button {
+  min-height: 48px;
+  padding: 0 2px;
+  color: var(--lx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.forgot p {
+  margin: 0 2px;
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
 .field input {
   flex: 1;
   width: 100%;

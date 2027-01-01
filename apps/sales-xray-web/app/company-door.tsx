@@ -121,6 +121,7 @@ export function CompanySignIn({
   const [show, setShow] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [forgot, setForgot] = useState(false);
   const login = useRef<HTMLInputElement>(null);
   const first = useRef<HTMLInputElement>(null);
   const own = useRef<HTMLInputElement>(null);
@@ -134,6 +135,7 @@ export function CompanySignIn({
       setShow(false);
       setPending(false);
       setError("");
+      setForgot(false);
     }
     window.addEventListener("pagehide", clear);
     return () => {
@@ -293,6 +295,24 @@ export function CompanySignIn({
             />
             {!changing && reveal}
           </div>
+          {/* The same words for everybody: they say nothing of a login. */}
+          {!changing && (
+            <div className={styles.forgot}>
+              <button
+                type="button"
+                data-sx-feature="company_forgot_password"
+                aria-expanded={forgot}
+                aria-controls="company-forgot"
+                onClick={() => setForgot(!forgot)}
+              >
+                Forgot password?
+              </button>
+              <p id="company-forgot" role="status">
+                {forgot &&
+                  "Ask your company’s administrator for a new start password. Sign in with it here, then choose your own."}
+              </p>
+            </div>
+          )}
           {changing && (
             <>
               <label htmlFor="own-password">New password</label>
