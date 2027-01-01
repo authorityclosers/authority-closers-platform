@@ -436,3 +436,17 @@ it.each(["light", "dark"])(
     }
   },
 );
+
+it("wraps a long seller name in both commission pickers", () => {
+  const css = readFileSync(
+    resolve("app/leads/money/commission/commission.module.css"),
+    "utf8",
+  );
+  for (const selector of [".ask button", ".turn button"]) {
+    const rule = css.split("}").find((block) => {
+      const [selectors] = block.replace(/\/\*[^]*?\*\//g, "").split("{");
+      return selectors.split(",").some((part) => part.trim() === selector);
+    });
+    expect(rule, selector).toMatch(/overflow-wrap:\s*anywhere\s*;/);
+  }
+});

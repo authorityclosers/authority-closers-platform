@@ -137,6 +137,12 @@
     var(--sx-tile-depth);
 }
 
+/* Keep long seller names inside their own choice, including a later change. */
+.ask button,
+.turn button {
+  overflow-wrap: anywhere;
+}
+
 .ask strong {
   font-size: var(--sx-text-xl);
   font-weight: 800;
