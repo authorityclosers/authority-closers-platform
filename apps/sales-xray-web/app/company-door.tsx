@@ -103,6 +103,13 @@ function useSignInCalls(iphone: boolean) {
   return iphone ? null : state;
 }
 
+/** The server's own least length for a password of one's own. */
+const OWN_PASSWORD = 12;
+const moreLetters = (typed: number) => {
+  const more = OWN_PASSWORD - typed;
+  return more > 0 ? `${more} more letters or numbers` : "";
+};
+
 export function CompanySignIn({
   onAuthenticated,
   providers,
@@ -122,6 +129,7 @@ export function CompanySignIn({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [forgot, setForgot] = useState(false);
+  const [short, setShort] = useState("");
   const login = useRef<HTMLInputElement>(null);
   const first = useRef<HTMLInputElement>(null);
   const own = useRef<HTMLInputElement>(null);
@@ -154,6 +162,11 @@ export function CompanySignIn({
       (!own.current?.value || own.current.value === first.current?.value)
     ) {
       setError("Choose your own password. Don’t reuse the start password.");
+      return;
+    }
+    if (changing && (own.current?.value.length ?? 0) < OWN_PASSWORD) {
+      setShort(moreLetters(own.current?.value.length ?? 0));
+      own.current?.focus();
       return;
     }
     const controller = new AbortController();
@@ -259,7 +272,14 @@ export function CompanySignIn({
       }
     >
       <div className={styles.body}>
-        <form className={styles.form} onSubmit={submit} aria-busy={disabled}>
+        {/* The app says itself what is missing; the browser's own box is long,
+            in its own words, and covers the button. */}
+        <form
+          className={styles.form}
+          onSubmit={submit}
+          aria-busy={disabled}
+          noValidate={changing}
+        >
           <label hidden={changing} htmlFor="company-login">
             Company login
           </label>
@@ -323,11 +343,15 @@ export function CompanySignIn({
                 <LockKeyhole size={21} aria-hidden />
                 <input
                   id="own-password"
-                  aria-describedby="own-password-help"
+                  aria-describedby="own-password-help own-password-short"
                   ref={own}
                   type={show ? "text" : "password"}
                   autoComplete="new-password"
-                  minLength={12}
+                  minLength={OWN_PASSWORD}
+                  aria-invalid={short ? true : undefined}
+                  onChange={(event) => {
+                    if (short) setShort(moreLetters(event.target.value.length));
+                  }}
                   maxLength={256}
                   required
                   readOnly={pending || busy}
@@ -335,6 +359,9 @@ export function CompanySignIn({
                 />
                 {reveal}
               </div>
+              <p id="own-password-short" className={styles.short} role="status">
+                {short}
+              </p>
             </>
           )}
           {!online && (

@@ -74,6 +74,42 @@ it.each(["Android", "iPhone"])("shows company access on %s", async (device) => {
   );
 });
 
+it("says in its own short words how much a short password still needs", async () => {
+  const { done, request } = await mount("Android");
+  const submit = () =>
+    act(async () => {
+      host
+        .querySelector("form")!
+        .dispatchEvent(
+          new Event("submit", { bubbles: true, cancelable: true }),
+        );
+    });
+  host.querySelector<HTMLInputElement>("#company-login")!.value = "seller";
+  host.querySelector<HTMLInputElement>("#company-password")!.value =
+    crypto.randomUUID();
+  await submit();
+  const sent = request.mock.calls.length;
+  const own = host.querySelector<HTMLInputElement>("#own-password")!;
+  // The browser's own long box never comes.
+  expect(host.querySelector("form")!.noValidate).toBe(true);
+  own.value = "a1b2c";
+  await submit();
+  const said = () => host.querySelector("#own-password-short")?.textContent;
+  expect(said()).toBe("7 more letters or numbers");
+  expect(request.mock.calls.length).toBe(sent);
+  expect(done).not.toHaveBeenCalled();
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )!.set!.call(own, "a1b2c3d4e5f6");
+    own.dispatchEvent(new window.Event("input", { bubbles: true }));
+  });
+  expect(said()).toBe("");
+  await submit();
+  expect(done).toHaveBeenCalledOnce();
+});
+
 it("says who gives a new password, the same for every login, and asks the server nothing", async () => {
   const { request } = await mount("Android");
   const asked = request.mock.calls.length;
