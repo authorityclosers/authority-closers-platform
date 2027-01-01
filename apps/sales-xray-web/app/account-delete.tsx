@@ -2,7 +2,14 @@
 
 import { LogOut, RefreshCw, Trash2, Users } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 
 import { leaveIPhone, useSalesXraySignOut } from "./account-navigation";
 import { DeletionHelp } from "./deletion-help";
@@ -84,11 +91,14 @@ function people(count: number) {
 export function DeleteAccountRow({
   defaultOpen = false,
   rows = false,
+  reveal = false,
 }: {
   /** Review fixtures only: start with the panel open. */
   defaultOpen?: boolean;
   /** Inside Settings: a phone draws it as one of its rows. */
   rows?: boolean;
+  /** Under a long page: a tap also brings what opened into view. */
+  reveal?: boolean;
 } = {}) {
   const [open, setOpen] = useState(defaultOpen);
   const regionId = useId();
@@ -137,7 +147,11 @@ export function DeleteAccountRow({
         </div>
       </div>
       {open ? (
-        <DeleteAccountFlow id={regionId} onCancel={() => setOpen(false)} />
+        <DeleteAccountFlow
+          id={regionId}
+          reveal={reveal}
+          onCancel={() => setOpen(false)}
+        />
       ) : null}
     </>
   );
@@ -145,9 +159,11 @@ export function DeleteAccountRow({
 
 function DeleteAccountFlow({
   id,
+  reveal = false,
   onCancel,
 }: {
   id: string;
+  reveal?: boolean;
   onCancel: () => void;
 }) {
   const [step, setStep] = useState<Step>({ state: "loading" });
@@ -157,6 +173,23 @@ function DeleteAccountFlow({
   const { signOut, signingOut } = useSalesXraySignOut();
   const inputId = useId();
   const hintId = useId();
+  const region = useRef<HTMLDivElement>(null);
+
+  // The text itself takes the focus, never its field: a keyboard would cover
+  // what it says. Once its full length is there it moves again, unless the
+  // person has gone elsewhere by then.
+  useEffect(() => {
+    const text = region.current;
+    if (!reveal || !text) return;
+    if (step.state === "loading") text.focus({ preventScroll: true });
+    else if (!text.contains(document.activeElement)) return;
+    text.scrollIntoView?.({
+      block: "nearest",
+      behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+        ? "auto"
+        : "smooth",
+    });
+  }, [reveal, step.state]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -253,6 +286,8 @@ function DeleteAccountFlow({
     return (
       <div
         id={id}
+        ref={region}
+        tabIndex={reveal ? -1 : undefined}
         className={styles.deleteAccount}
         role="region"
         aria-label="Delete account"
@@ -267,6 +302,8 @@ function DeleteAccountFlow({
     return (
       <div
         id={id}
+        ref={region}
+        tabIndex={reveal ? -1 : undefined}
         className={styles.deleteAccount}
         role="region"
         aria-label="Delete account"
@@ -282,6 +319,8 @@ function DeleteAccountFlow({
     return (
       <div
         id={id}
+        ref={region}
+        tabIndex={reveal ? -1 : undefined}
         className={styles.deleteAccount}
         role="region"
         aria-label="Delete account"
@@ -306,6 +345,8 @@ function DeleteAccountFlow({
   return (
     <div
       id={id}
+      ref={region}
+      tabIndex={reveal ? -1 : undefined}
       className={styles.deleteAccount}
       role="region"
       aria-label="Delete account"

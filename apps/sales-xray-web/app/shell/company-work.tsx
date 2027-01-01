@@ -96,7 +96,7 @@ function CompanySettings() {
           </div>
         ))}
       </div>
-      <DeleteAccountRow />
+      <DeleteAccountRow reveal />
       <Button disabled={signingOut} onClick={() => void signOut()}>
         <LogOut size={18} /> Sign out
       </Button>

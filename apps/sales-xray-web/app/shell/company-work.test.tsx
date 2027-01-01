@@ -156,6 +156,48 @@ it("keeps account help, sign out and deletion in Settings", async () => {
     expect(host.querySelector('a[href="' + path + '"]')).not.toBeNull();
   expect(host.querySelector('a[href="/settings/team"]')).toBeNull();
 });
+it.each([false, true])(
+  "brings the deletion text into view after a tap in Settings (reduced motion: %s)",
+  async (still) => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: still && query.includes("reduced-motion"),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    const answers = get.getMockImplementation()!;
+    let answer: (response: Response) => void = () => {};
+    get.mockImplementation((path: string) =>
+      path === "/v1/me/account-deletion"
+        ? new Promise<Response>((resolve) => (answer = resolve))
+        : answers(path),
+    );
+    const moved = vi
+      .spyOn(Element.prototype, "scrollIntoView")
+      .mockImplementation(() => {});
+    await show("settings");
+    const button = host.querySelector<HTMLButtonElement>(
+      '[data-sx-feature="account_delete_delete_account"]',
+    )!;
+    await act(async () => button.click());
+    const text = host.querySelector(
+      '[role="region"][aria-label="Delete account"]',
+    )!;
+    expect(document.activeElement).toBe(text);
+    await act(async () =>
+      answer(Response.json({ confirm_word: "DELETE", fresh_sign_in: true })),
+    );
+    // Once more with its full length, and no keyboard over it.
+    expect(text.textContent).toContain("Type DELETE to confirm");
+    expect(document.activeElement).toBe(text);
+    expect(moved.mock.contexts).toEqual([text, text]);
+    expect(moved).toHaveBeenLastCalledWith({
+      block: "nearest",
+      behavior: still ? "auto" : "smooth",
+    });
+    moved.mockRestore();
+    get.mockImplementation(answers);
+  },
+);
 it("goes from Home to the person picked, and closing the sheet never undoes it", async () => {
   const back = vi.spyOn(window.history, "go");
   await show("today", "member", router as unknown as Router);
