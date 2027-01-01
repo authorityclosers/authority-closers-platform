@@ -228,6 +228,16 @@ describe("the after-call sheet (UX study item 6)", () => {
     expect(saves()).toHaveLength(0);
   });
 
+  it.each(["dialer", "lead_start"])(
+    "omits phone evidence on both manual steps for %s",
+    async (confirmation) => {
+      await show(lead("new"), { ...heard("no_network"), confirmation });
+      expect(host.textContent).not.toMatch(/time away|your phone says/i);
+      await act(async () => tile("We talked").click());
+      expect(host.textContent).toContain("What happens next");
+      expect(host.textContent).not.toMatch(/time away|your phone says/i);
+    },
+  );
   it("pre-fills No network when the phone had none", async () => {
     await show(lead("new"), heard("no_network"));
     expect(tile("No network").getAttribute("aria-pressed")).toBe("true");

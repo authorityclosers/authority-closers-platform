@@ -655,6 +655,31 @@ it("opens the whole path from the slim one", async () => {
   ).toBe("");
 });
 
+it("uses the saved outcome and stage icon even before the lead count catches up", async () => {
+  const detail = {
+    ...talkedTo,
+    lead: { ...talkedTo.lead, connected_calls: 0 },
+    events: talkedTo.events.map((e) =>
+      e.kind === "call" ? { ...e, connected: false, duration_seconds: 0 } : e,
+    ),
+  };
+  await act(async () =>
+    root.render(
+      <CompanyArea.Provider value="leads">
+        <LeadCard
+          outcome={null}
+          detail={detail}
+          me={null}
+          onChanged={() => undefined}
+        />
+      </CompanyArea.Provider>,
+    ),
+  );
+  const head = host.querySelector("[data-lead-head]")!;
+  expect(head.textContent).toContain("Called once, talked once");
+  expect(head.querySelector('[data-stage-mark="follow_up"]')).not.toBeNull();
+  expect(host.textContent).not.toContain("Tried calling");
+});
 it("opens a manual call after adding a lead without showing chat or analysis tools", async () => {
   const log = vi.fn();
   const get = vi.fn(() => new Promise(() => undefined));

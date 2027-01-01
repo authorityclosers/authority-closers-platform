@@ -2432,7 +2432,11 @@ export function CallOutcome({
           {context.tries ? <span>{context.tries}</span> : null}
         </p>
       ) : null}
-      {heard ? <PhoneCallEvidence key={keepKey} call={heard} /> : null}
+      {heard &&
+      heard.confirmation !== "dialer" &&
+      heard.confirmation !== "lead_start" ? (
+        <PhoneCallEvidence key={keepKey} call={heard} />
+      ) : null}
       {wrapUp && talk !== "talked" ? (
         // Two big answers in their colours; Not connected saves in its own tap.
         <div
@@ -6188,6 +6192,7 @@ export function LeadCard({
         <section className={page.head} aria-label={lead.name} data-lead-head="">
           <h2 className={page.name}>{lead.name}</h2>
           {lead.company && <p>{lead.company}</p>}
+          {tries && <p>{tries}</p>}
           {stageTop}
           {followLine}
         </section>
