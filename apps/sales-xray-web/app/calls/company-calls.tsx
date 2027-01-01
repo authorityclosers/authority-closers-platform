@@ -156,6 +156,19 @@ export function CompanyCalls({ week = false }: { week?: boolean }) {
     <div className={css.page}>
       <header>
         <h1>{week ? "This week’s calls" : "Today’s calls"}</h1>
+        {/* Over the list: what loads under it never moves it from under a finger. */}
+        <nav className={css.section} aria-label="Which calls">
+          <ScreenLink
+            className={css.row}
+            href={week ? "/dashboard" : CALLS_PATH}
+          >
+            <PhoneOutgoing size={20} />
+            <strong className={css.info}>
+              {week ? "Today’s calls" : "This week’s calls"}
+            </strong>
+            <ChevronRight />
+          </ScreenLink>
+        </nav>
         {health && (
           <div className={css.sub}>
             <HistoryLine key={identity} health={health} />
@@ -172,13 +185,6 @@ export function CompanyCalls({ week = false }: { week?: boolean }) {
         manager={!limited && can(ctx.role, "leads.manage")}
       />
       <nav className={css.section} aria-label="More about calls">
-        <ScreenLink className={css.row} href={week ? "/dashboard" : CALLS_PATH}>
-          <PhoneOutgoing size={20} />
-          <strong className={css.info}>
-            {week ? "Today’s calls" : "This week’s calls"}
-          </strong>
-          <ChevronRight />
-        </ScreenLink>
         {!limited && (
           <>
             <ScreenLink className={css.row} href="/coaching">

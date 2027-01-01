@@ -115,6 +115,18 @@ it("keeps saved calls and the manual question even when a report link was opened
     ),
   ).toEqual(["Calls", "Leads", "Follow-ups", "Settings"]);
 });
+it("keeps the other calls' row over the list, so loading never moves it", async () => {
+  await show("today");
+  const link = host.querySelector('nav[aria-label="Which calls"] a')!;
+  expect(link.getAttribute("href")).toBe("/analysis/calls");
+  expect(
+    link.compareDocumentPosition(host.querySelector("article")!) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  // No row to what this version does not open.
+  expect(host.querySelector('a[href*="coaching"]')).toBeNull();
+  expect(host.querySelector('a[href*="reports"]')).toBeNull();
+});
 it("keeps account help, sign out and deletion in Settings", async () => {
   await show("settings");
   expect(

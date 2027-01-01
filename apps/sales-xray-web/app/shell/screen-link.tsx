@@ -19,11 +19,16 @@ type ScreenLinkProps = Omit<ComponentProps<typeof Link>, "href"> & {
 
 const pathOf = (href: string) => new URL(href, window.location.href).pathname;
 
+/** In the page itself, which the next screen's outline takes the place of. */
+const onThePage = (link: Element) => !!link.closest("#main-content");
+
 /**
  * A link to another place in the app (tabs, rail). The press itself shows
  * the place's outline and starts its code and first reads; the click then
  * navigates, and the move runs as a screen transition (screen-transition.ts).
- * Everything else is Next's Link.
+ * A row on the page shows it with the click instead: its outline would take
+ * the row away from under the finger, and the click with it. Everything else
+ * is Next's Link.
  */
 export function ScreenLink({
   href,
@@ -69,7 +74,8 @@ export function ScreenLink({
           return;
         prefetchPlace(router, href, true);
         noteAsked(href);
-        pressScreen(window.location.pathname, pathOf(href));
+        if (!onThePage(event.currentTarget))
+          pressScreen(window.location.pathname, pathOf(href));
       }}
       onPointerCancel={(event: PointerEvent<HTMLAnchorElement>) => {
         onPointerCancel?.(event);
