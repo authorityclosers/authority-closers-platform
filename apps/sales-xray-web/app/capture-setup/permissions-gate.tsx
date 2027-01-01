@@ -27,6 +27,7 @@
  * old to say what it has.
  */
 
+import { useCompanyApp } from "../company-app";
 import {
   useCallback,
   useEffect,
@@ -369,6 +370,11 @@ function consentFact(consent: Consent | null): ConsentFact {
   };
 }
 export function PermissionsGate() {
+  if (useCompanyApp()) return null;
+  return <LegacyPermissionsGate />;
+}
+
+function LegacyPermissionsGate() {
   const access = useWorkspaceAccess();
   const signedIn = access?.authenticated === true && access.status === "ready";
   const tenant = access?.context?.tenantId ?? "";

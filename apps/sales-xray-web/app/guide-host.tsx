@@ -1,5 +1,6 @@
 "use client";
 
+import { useCompanyApp } from "./company-app";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
@@ -192,6 +193,11 @@ export function firstCallGuideStartsHere(pathname: string | null): boolean {
 }
 
 export function FirstCallGuide() {
+  if (useCompanyApp()) return null;
+  return <LegacyFirstCallGuide />;
+}
+
+function LegacyFirstCallGuide() {
   const access = useWorkspaceAccess();
   const pathname = usePathname();
   const workspace = access?.workspaces?.find(

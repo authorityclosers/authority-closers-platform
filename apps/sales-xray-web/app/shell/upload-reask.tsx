@@ -13,6 +13,7 @@
  * call capture setup. Words and rules: upload-reask-rules.
  */
 
+import { useCompanyApp } from "../company-app";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { readMissingRecordings } from "../capture-setup/capture-setup-client";
@@ -108,7 +109,14 @@ function DrawnCheck() {
   );
 }
 
-export function UploadReask({
+export function UploadReask(
+  props: React.ComponentProps<typeof LegacyUploadReask>,
+) {
+  if (useCompanyApp()) return null;
+  return <LegacyUploadReask {...props} />;
+}
+
+function LegacyUploadReask({
   accountKey,
   openLead,
 }: {

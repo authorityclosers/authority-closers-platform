@@ -1803,3 +1803,16 @@ export function closesItself(): boolean {
 export async function closeApp(): Promise<void> {
   await capacitor()?.Plugins?.App?.exitApp?.();
 }
+
+/** Both the origin-bound message channel and the synchronous phone adapter. */
+export async function phoneHistory(
+  method: "callLogHealth" | "chooseSim" | "checkCallsNow",
+  id?: string,
+): Promise<unknown> {
+  const phone = (
+    globalThis as { SXPhone?: Record<string, (id?: string) => unknown> }
+  ).SXPhone;
+  if (typeof phone?.[method] === "function")
+    return id === undefined ? phone[method]() : phone[method](id);
+  return ask(method, id === undefined ? {} : { id }, 5000);
+}

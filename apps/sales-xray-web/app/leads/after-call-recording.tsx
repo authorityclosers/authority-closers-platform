@@ -1,5 +1,6 @@
 "use client";
 
+import { useCompanyApp } from "../company-app";
 import { useEffect, useState } from "react";
 import { everyWhileSeen } from "../ui/while-seen";
 import { useWorkspaceAccess } from "../workspace-access";
@@ -74,7 +75,14 @@ function duration(ms: number): string {
 const overQuestion = (fix: Track["fix"]): Track["fix"] =>
   fix?.href?.startsWith("/") ? { label: fix.label, sheet: true } : fix;
 
-export function AfterCallRecording({ call }: { call: NativeCall }) {
+export function AfterCallRecording(
+  props: React.ComponentProps<typeof LegacyAfterCallRecording>,
+) {
+  if (useCompanyApp()) return null;
+  return <LegacyAfterCallRecording {...props} />;
+}
+
+function LegacyAfterCallRecording({ call }: { call: NativeCall }) {
   const workspace = useWorkspaceAccess();
   const identity = answerAccount(workspace?.context);
   if (

@@ -1,5 +1,6 @@
 "use client";
 
+import { useCompanyApp } from "./company-app";
 import { ExternalLink, ShieldCheck } from "lucide-react";
 import {
   useCallback,
@@ -38,6 +39,11 @@ export const CONSENT_RETRY_MS = [10_000, 30_000, 90_000] as const;
  * sends that same version back. Problems appear as corner cards.
  */
 export function ConsentRenewal() {
+  if (useCompanyApp()) return null;
+  return <LegacyConsentRenewal />;
+}
+
+function LegacyConsentRenewal() {
   const access = useWorkspaceAccess();
   const signedIn = access?.authenticated === true;
   const key = access?.context?.sessionId ?? "";

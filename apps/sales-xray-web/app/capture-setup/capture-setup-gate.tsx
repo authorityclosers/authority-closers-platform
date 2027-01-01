@@ -21,6 +21,8 @@
  * recording check opens again at the next open, a day after a Not now.
  */
 
+import { useCompanyApp } from "../company-app";
+import { CompanyStart } from "./company-start";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
@@ -130,6 +132,11 @@ type Decision = {
 };
 
 export function CaptureSetupGate() {
+  if (useCompanyApp()) return <CompanyStart />;
+  return <LegacyCaptureSetupGate />;
+}
+
+function LegacyCaptureSetupGate() {
   const access = useWorkspaceAccess();
   const pathname = usePathname();
   const context =

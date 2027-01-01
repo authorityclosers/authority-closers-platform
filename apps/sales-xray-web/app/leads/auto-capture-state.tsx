@@ -1,4 +1,5 @@
 "use client";
+import { useCompanyApp } from "../company-app";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { everyWhileSeen } from "../ui/while-seen";
@@ -820,7 +821,14 @@ export function watchCapture(
 }
 
 /** A lead call's state line. links: false in a row that is itself a link (Calls, Home). */
-export function AutoCaptureState({
+export function AutoCaptureState(
+  props: React.ComponentProps<typeof LegacyAutoCaptureState>,
+) {
+  if (useCompanyApp()) return null;
+  return <LegacyAutoCaptureState {...props} />;
+}
+
+function LegacyAutoCaptureState({
   eventId,
   links = true,
   connected,

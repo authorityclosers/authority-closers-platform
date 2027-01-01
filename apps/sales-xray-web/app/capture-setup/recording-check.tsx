@@ -33,6 +33,7 @@
  * opening. A line that is there changes its words in its own place.
  */
 
+import { useCompanyApp } from "../company-app";
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
@@ -370,6 +371,11 @@ const useOnDevice = () =>
 
 /** Calls and Reports: the seller's own calls without a recording, today or the bell's day. */
 export function RecordingLine() {
+  if (useCompanyApp()) return null;
+  return <LegacyRecordingLine />;
+}
+
+function LegacyRecordingLine() {
   const access = useWorkspaceAccess();
   const who =
     access?.authenticated === true &&
