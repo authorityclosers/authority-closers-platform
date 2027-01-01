@@ -28,7 +28,9 @@ TEST_NAME = "test_compiled_account_required_upload_profile_otp_report_relogin_an
 TEST_PATH = TEST_FILE.relative_to(ROOT).as_posix()
 TEST_NODE = f"{TEST_PATH}::{TEST_NAME}"
 COMPANY_NAME = "test_compiled_company_member_call_and_account"
-REQUIRED_CASES = (TEST_NAME, COMPANY_NAME)
+VISITOR_NAME = "test_compiled_visitor_report"
+REQUIRED_TESTS = (TEST_NAME, COMPANY_NAME, VISITOR_NAME)
+REQUIRED_CASES = (TEST_NAME, COMPANY_NAME, f"{VISITOR_NAME}[personal]", f"{VISITOR_NAME}[company]")
 API_ORIGIN = "http://127.0.0.1:18116"
 
 REQUIRED_ASSERTIONS = {
@@ -211,7 +213,7 @@ def _require_test_source() -> None:
     except (OSError, SyntaxError) as error:
         raise GateError("The required Sales Xray acquisition browser test is unreadable") from error
     functions = {node.name for node in tree.body if isinstance(node, ast.FunctionDef)}
-    if not functions.issuperset(REQUIRED_CASES):
+    if not functions.issuperset(REQUIRED_TESTS):
         raise GateError("The required Sales Xray acquisition browser test case is missing")
 
 
@@ -448,7 +450,7 @@ def main() -> int:
             sys.executable,
             "-m",
             "pytest",
-            *(f"{TEST_PATH}::{name}" for name in REQUIRED_CASES),
+            *(f"{TEST_PATH}::{name}" for name in REQUIRED_TESTS),
             "-p",
             "no:cacheprovider",
             "--basetemp",

@@ -170,6 +170,122 @@ def test_compiled_company_member_call_and_account(
     _compiled_journey(postgres_harness, tmp_path, monkeypatch, record_property, companies_only=True)
 
 
+async def _publish_visitor_report(case: dict[str, Any]) -> None:
+    # Reuse the pre-account-first fixture, including its original audio and transcript.
+    from ac_platform.conversation_intelligence.application import ConversationApplication
+    from ac_platform.conversation_intelligence.checkpoints import content_hash
+    from ac_platform.conversation_intelligence.retained_c5_recovery import (
+        RetainedC5Correction,
+        RetainedC5CorrectionIntent,
+        RetainedC5RecoveryService,
+    )
+    from ac_platform.kernel.authz import ActorContext
+
+    setup = case["setup"]
+    state = setup.state
+    actor = ActorContext(
+        state.person_id, state.session_id, state.tenant_id, frozenset({"admin_surface"})
+    )
+    quote = RetainedC5Correction(
+        path="/strengths/0/evidence/0/quote",
+        old_sha256=hashlib.sha256(b"Wrong quote").hexdigest(),
+        new_text="Buyer asks about price and timing.",
+        source_segment_ids=("seg-1",),
+        rationale="Use the exact quote in the synthetic transcript.",
+    )
+    async with setup.sessions() as database, database.begin():
+        recovery = RetainedC5RecoveryService(
+            ConversationApplication(database),
+            operations_tenant_id=state.tenant_id,
+            recording_tenant_ids=(state.tenant_id,),
+        )
+        result = await recovery.revalidate(
+            actor,
+            case["run_id"],
+            original_raw_sha256=case["raw_sha256"],
+            key="browser-visitor-report",
+            storage=setup.runtime.storage,
+            correction=RetainedC5CorrectionIntent(
+                original_raw_sha256=case["raw_sha256"],
+                corrections=(quote,),
+                correction_payload_sha256=content_hash([quote.model_dump(mode="json")]),
+            ),
+        )
+        assert result["report"] is not None
+
+
+async def _visit_report(case: dict[str, Any]) -> None:
+    async with async_playwright() as playwright:
+        browser = await playwright.chromium.launch(headless=True)
+        try:
+            context = await browser.new_context(service_workers="block")
+            await context.route(
+                "**/*",
+                lambda route: (
+                    route.continue_()
+                    if route.request.url.startswith(ORIGIN + "/")
+                    else route.abort()
+                ),
+            )
+            await context.add_cookies(
+                [
+                    {
+                        "name": "ac_xray_guest",
+                        "value": case["setup"].guest.token,
+                        "url": ORIGIN,
+                        "httpOnly": True,
+                        "sameSite": "Lax",
+                    }
+                ]
+            )
+            page = await context.new_page()
+            errors: list[str] = []
+            page.on("pageerror", lambda error: errors.append(type(error).__name__))
+            await page.goto(ORIGIN + "/analysis/new")
+            await expect(
+                page.get_by_role("heading", name="Add a call to review", exact=True)
+            ).to_be_visible()
+            assert (await context.request.get(ORIGIN + "/v1/me/workspaces")).status == 401
+            session = await context.request.get(ORIGIN + PREFIX + "/session")
+            assert session.status == 200 and (await session.json())["state"] == "guest"
+            submission = str(case["submission_id"])
+            path = ORIGIN + PREFIX + "/submissions/" + submission
+            async with page.expect_response(path + "/report") as read:
+                await page.goto(ORIGIN + "/analysis/new?call=" + submission)
+            response = await read.value
+            assert response.status == 200
+            body = await response.json()
+            assert body["submission_id"] == submission
+            assert body["source_sha256"] == hashlib.sha256(case["source_bytes"]).hexdigest()
+            assert body["report"]["access"] == "guest_preview"
+            report = page.get_by_role("region", name="Sales call report")
+            await expect(report).to_be_visible(timeout=20000)
+            await page.reload()
+            await expect(report).to_be_visible(timeout=20000)
+            assert (await context.request.get(ORIGIN + "/v1/me/workspaces")).status == 401
+            assert not errors
+        finally:
+            await browser.close()
+
+
+@pytest.mark.parametrize("companies_only", [False, True], ids=["personal", "company"])
+def test_compiled_visitor_report(
+    postgres_harness: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    record_property: Any,
+    companies_only: bool,
+) -> None:
+    _compiled_journey(
+        postgres_harness,
+        tmp_path,
+        monkeypatch,
+        record_property,
+        companies_only=companies_only,
+        visitor=True,
+    )
+
+
 def _compiled_journey(
     postgres_harness: Any,
     tmp_path: Path,
@@ -177,6 +293,7 @@ def _compiled_journey(
     record_property: Any,
     *,
     companies_only: bool,
+    visitor: bool = False,
 ) -> None:
     evidence = os.environ.get("AC_SALES_XRAY_ACQUISITION_BROWSER_EVIDENCE_DIR")
     node = os.environ.get("AC_SALES_XRAY_TEST_NODE")
@@ -190,7 +307,16 @@ def _compiled_journey(
     async def exercise() -> None:
         import ac_platform.http.app as app_module
 
-        setup = await _setup(postgres_harness, tmp_path, gemini=True, separate_operations=True)
+        case = None
+        if visitor:
+            from tests.database.test_conversation_retained_c5_recovery_postgresql import (
+                _seed_guest_retained_case,
+            )
+
+            case = await _seed_guest_retained_case(postgres_harness, tmp_path)
+            setup = case["setup"]
+        else:
+            setup = await _setup(postgres_harness, tmp_path, gemini=True, separate_operations=True)
         email = f"browser-{uuid4().hex}@example.test"
         # Provider authority, identity audits and billing agree on one operations
         # tenant, distinct from the public learner tenant that owns the trial.
@@ -200,7 +326,11 @@ def _compiled_journey(
         serving = None
         web = None
         try:
-            member = await _prepare_member(setup, email) if companies_only else None
+            member = None
+            if case is not None:
+                await _publish_visitor_report(case)
+            elif companies_only:
+                member = await _prepare_member(setup, email)
             secret_file = tmp_path / "challenge.secret"
             secret_file.write_text(secrets.token_urlsafe(32), encoding="ascii")
             secret_file.chmod(0o600)
@@ -297,7 +427,8 @@ def _compiled_journey(
                 }
                 return result
 
-            monkeypatch.setattr(AcquisitionReports, "report", recovered_report)
+            if not visitor:
+                monkeypatch.setattr(AcquisitionReports, "report", recovered_report)
             application = app_module.create_app(conversation_intake_runtime=setup.runtime)
             assert application.state.sales_xray_acquisition_configured
             server = uvicorn.Server(
@@ -357,6 +488,10 @@ def _compiled_journey(
                 landing = await client.get(ORIGIN, follow_redirects=False)
                 assert landing.status_code == 307
                 assert landing.headers["location"] == "/dashboard"
+
+            if case is not None:
+                await asyncio.to_thread(lambda: asyncio.run(_visit_report(case)))
+                return
 
             data = _wav_one_second_48k()
             broker = ReportingBroker(data)
