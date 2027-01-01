@@ -123,7 +123,12 @@ def install_sales_xray_workspaces_http(
             )
             for tenant_id, name, role in memberships
         ]
-        if allowed is None and public is not None and public != operations:
+        if (
+            not settings.sales_xray_companies_only
+            and allowed is None
+            and public is not None
+            and public != operations
+        ):
             choices.insert(
                 0,
                 SalesXrayWorkspaceResponse(

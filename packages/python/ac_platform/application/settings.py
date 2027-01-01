@@ -98,6 +98,7 @@ class CompanyAppLoginPolicy(BaseModel):
 
 
 class Settings(BaseSettings):
+    sales_xray_companies_only: bool = True
     company_app_login_policy: CompanyAppLoginPolicy = CompanyAppLoginPolicy()
 
     model_config = SettingsConfigDict(

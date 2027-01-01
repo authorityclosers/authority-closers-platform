@@ -214,10 +214,12 @@ def _runtime(tmp_path: Path) -> AcquisitionRuntime:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("companies_only", [True, False])
 async def test_learner_mount_requires_public_account_and_keeps_guest_challenge_on_sales(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, companies_only: bool
 ) -> None:
     settings = _settings()
+    settings.sales_xray_companies_only = companies_only
     database = _Database()
     selected_settings = DEFAULT_ANALYSIS_SETTINGS
 
@@ -632,3 +634,54 @@ async def test_routes_serve_the_selected_workspace_and_refuse_operations_and_unl
         )
         assert refused_claim.status_code == 403
         assert refused_claim.json()["detail"] == WORKSPACE_UNAVAILABLE_MESSAGE
+
+
+@pytest.mark.parametrize("companies_only", [True, False])
+async def test_visitor_keeps_the_result_page(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, companies_only: bool
+) -> None:
+    from ac_platform.http import conversation_submissions as submissions
+
+    app = FastAPI()
+    register_problem_handlers(app)
+    settings = _settings()
+    settings.sales_xray_companies_only = companies_only
+    database = _Database()
+
+    async def require_actor(_request: Request) -> AsyncIterator[AuthenticatedTransaction]:
+        raise AssertionError("A visitor has no account")
+        yield
+
+    install_acquisition_runtime(
+        app,
+        settings=settings,
+        sessions=lambda: _SessionScope(database),  # type: ignore[arg-type]
+        require_actor=require_actor,
+        runtime=_runtime(tmp_path),
+    )
+    submission = uuid4()
+
+    async def report(_service, submission_id, **kwargs):
+        assert submission_id == submission
+        assert kwargs["actor"] is None
+        assert kwargs["token"] == "a" * 43
+        return {"state": "ready"}
+
+    async def enrich(result, *args, **kwargs):
+        return result
+
+    monkeypatch.setattr(submissions.AcquisitionReports, "report", report)
+    monkeypatch.setattr(submissions, "enrich_report_structure", enrich)
+    monkeypatch.setattr(
+        submissions,
+        "read_submission_label",
+        AsyncMock(return_value=SimpleNamespace(display_name=None, revision=1)),
+    )
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="https://salesxray.example.test"
+    ) as client:
+        path = f"/v1/conversation/acquisition/submissions/{submission}/report"
+        assert (await client.get(path)).status_code == 401
+        response = await client.get(path, headers={"cookie": "ac_xray_guest=" + "a" * 43})
+        assert response.status_code == 200
+        assert response.json()["state"] == "ready"

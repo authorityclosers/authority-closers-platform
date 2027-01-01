@@ -518,6 +518,38 @@ class AsyncIdentityApplication:
             company=session.company,
         )
 
+    async def company_context(
+        self, resolved: ResolvedActorContext, *, excluded: set[UUID | None]
+    ) -> ResolvedActorContext:
+        """Project an existing account session into its current organisations.
+
+        The learner session and memberships are untouched. A sole company is
+        resolved under the same lifecycle fences as a selected tenant, even
+        when the phone still has a previous choice. Never guess among several.
+        """
+        self._require_transaction()
+        actor = resolved.actor
+        allowed = frozenset(
+            tenant_id
+            for tenant_id, _, _ in await self._repository.list_active_organisations(actor.person_id)
+            if tenant_id not in excluded
+        )
+        if actor.tenant_id in allowed:
+            return replace(resolved, companies=allowed)
+        tenant, membership = None, None
+        if len(allowed) == 1:
+            tenant, membership, _ = await self._selected_scope(actor.person_id, next(iter(allowed)))
+        left = resolved.left_workspace
+        return replace(
+            resolved,
+            companies=allowed,
+            actor=replace(actor, tenant_id=tenant.id if tenant else None, permissions=frozenset()),
+            tenant_revision=tenant.revision if tenant else None,
+            membership_role=membership.role if membership else None,
+            membership_revision=membership.revision if membership else None,
+            left_workspace=left if left and left.tenant_id not in excluded else None,
+        )
+
     async def resolve_actor(
         self,
         token: str,

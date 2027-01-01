@@ -83,7 +83,11 @@ async def _places(
         if row.id not in excluded
     }
     personal = settings.public_learner_tenant_id
-    if personal is not None and personal != settings.operations_tenant_id:
+    if (
+        not settings.sales_xray_companies_only
+        and personal is not None
+        and personal != settings.operations_tenant_id
+    ):
         learner = await database.scalar(
             select(Membership.created_at).where(
                 Membership.tenant_id == personal,
@@ -136,6 +140,24 @@ async def sales_xray_home(
     if not places:
         return None
     tenants = list(places)
+    if settings.sales_xray_companies_only:
+        if len(tenants) == 1:
+            return tenants[0]
+        # An actual company choice can be remembered. Recency of content
+        # and date of joining are not choices.
+        selected = select(SessionRow.selected_tenant_id).where(
+            SessionRow.person_id == person_id,
+            SessionRow.audience == "account",
+            SessionRow.company_login_id.is_(None),
+            SessionRow.selected_tenant_id.in_(tenants),
+        )
+        if exclude_session_id is not None:
+            selected = selected.where(SessionRow.id != exclude_session_id)
+        return await database.scalar(
+            selected.order_by(
+                func.coalesce(SessionRow.last_seen_at, SessionRow.created_at).desc()
+            ).limit(1)
+        )
     latest: dict[UUID, datetime] = {}
     for tenant_column, owner_column, when, *kept in (
         (Lead.tenant_id, Lead.owner_person_id, Lead.updated_at),

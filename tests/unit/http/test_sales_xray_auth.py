@@ -115,6 +115,7 @@ def _sales_staging_settings() -> Settings:
     values.update(
         {
             "sales_xray_app_url": SALES_STAGING_ORIGIN,
+            "sales_xray_companies_only": False,  # Rollback callback doubles.
             "learner_consent_version": "staging-test-document-v1",
             "public_learner_tenant_id": "22222222-2222-4222-8222-222222222222",
             "operations_tenant_id": "33333333-3333-4333-8333-333333333333",
@@ -1246,7 +1247,9 @@ class _AppExchangeIdentityApplication(_CallbackIdentityApplication):
         *,
         user_agent: str | None = None,
         ip_address: str | None = None,
+        auto_select_tenant: bool = True,
     ) -> SimpleNamespace:
+        assert auto_select_tenant
         type(self).issued.append({"person_id": person_id, "user_agent": user_agent})
         return SimpleNamespace(
             token=SECOND_VALID_SESSION_TOKEN,
