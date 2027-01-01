@@ -1,0 +1,199 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import {
+  WorkspaceAccessContext,
+  type WorkspaceAccessValue,
+} from "../../workspace-access";
+import { resetBackCloseForTests } from "../../ui/back-close";
+import { CompanyPeople } from "./company-people";
+import {
+  addMember,
+  readMembers,
+  readOrganisation,
+  removeMember,
+  organisationRequest,
+} from "../organisation-api";
+import { readPhones } from "../../capture-setup/company-health";
+
+vi.mock("../organisation-api", async (original) => ({
+  ...(await original<typeof import("../organisation-api")>()),
+  readOrganisation: vi.fn(),
+  readMembers: vi.fn(),
+  organisationRequest: vi.fn(),
+  removeMember: vi.fn(),
+  addMember: vi.fn(),
+}));
+vi.mock("../../capture-setup/company-health", async (original) => ({
+  ...(await original<typeof import("../../capture-setup/company-health")>()),
+  readPhones: vi.fn(),
+}));
+let root: Root;
+let host: HTMLElement;
+let issued: string;
+const states = [
+  "on",
+  "paused_signed_out",
+  "paused_permission",
+  "paused_other_company",
+  "silent",
+  "never",
+];
+const access: WorkspaceAccessValue = {
+  status: "ready",
+  authenticated: true,
+  context: {
+    tenantId: "org",
+    personId: "admin",
+    sessionId: "session",
+    role: "admin",
+  },
+  workspaces: [
+    {
+      tenant_id: "org",
+      role: "admin",
+      name: "Team",
+      kind: "organisation",
+      sales_xray_enabled: true,
+    },
+  ],
+  retry: vi.fn(),
+};
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  issued = crypto.randomUUID();
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  vi.mocked(readOrganisation).mockResolvedValue({
+    tenantId: "org",
+    name: "Team",
+    role: "admin",
+    verifiedDomains: [],
+    autoJoin: false,
+    memberCount: states.length,
+  });
+  vi.mocked(readMembers).mockResolvedValue(
+    states.map((_, i) => ({
+      status: "active",
+      name: "Seller " + i,
+      email: null,
+      role: i === 1 ? "owner" : "member",
+      personId: "member-" + i,
+      inviteId: null,
+      joinedAt: null,
+      lastActiveAt: null,
+      minutesUsed30d: 0,
+      calls30d: 0,
+    })),
+  );
+  vi.mocked(readPhones).mockResolvedValue(
+    states.map((state, i) => ({
+      personId: "member-" + i,
+      name: "Seller " + i,
+      state,
+    })),
+  );
+  vi.mocked(organisationRequest).mockImplementation(async (_, init) =>
+    init?.method === "POST"
+      ? { login: "seller", person_id: "member-0", start_password: issued }
+      : { logins: [] },
+  );
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  resetBackCloseForTests();
+  vi.resetAllMocks();
+  vi.unstubAllGlobals();
+});
+async function show(value = access) {
+  await act(async () =>
+    root.render(
+      <WorkspaceAccessContext.Provider value={value}>
+        <CompanyPeople />
+      </WorkspaceAccessContext.Provider>,
+    ),
+  );
+}
+function tap(label: string) {
+  const button = Array.from(document.querySelectorAll("button")).find(
+    (b) =>
+      b.textContent?.trim() === label ||
+      b.querySelector("strong")?.textContent === label,
+  );
+  expect(!!button).toBe(true);
+  return act(async () => button?.click());
+}
+it("only administrators with a confirmed current company read people", async () => {
+  await show({ ...access, confirmed: false });
+  await show({ ...access, context: { ...access.context!, role: "manager" } });
+  expect(readOrganisation).not.toHaveBeenCalled();
+  await show({
+    ...access,
+    context: { ...access.context!, tenantId: "changed" },
+    workspaces: [{ ...access.workspaces![0], tenant_id: "changed" }],
+  });
+  expect(readMembers).not.toHaveBeenCalled();
+  expect(readPhones).not.toHaveBeenCalled();
+});
+it("distinguishes each paused reason, silence and no setup", async () => {
+  await show();
+  for (const text of [
+    "No update for a day",
+    "Connected",
+    "sign in again",
+    "another company",
+    "call history access needed",
+    "Never set up",
+  ])
+    expect(host.textContent).toContain(text);
+  await tap("Seller 1");
+  expect(document.body.textContent).not.toContain("Remove from team");
+  expect(document.body.textContent).not.toContain("Give company login");
+});
+it("issues to the existing member once and forgets the response on close", async () => {
+  await show();
+  await tap("Seller 0");
+  await tap("Give company login");
+  expect(organisationRequest).toHaveBeenCalledWith(
+    "/company-logins",
+    expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ action: "create", person_id: "member-0" }),
+    }),
+  );
+  expect(document.body.textContent?.includes(issued)).toBe(true);
+  await tap("Done");
+  expect(document.body.textContent?.includes(issued)).toBe(false);
+  expect(JSON.stringify(localStorage).includes(issued)).toBe(false);
+});
+it("requires confirmation to remove a managed member", async () => {
+  await show();
+  await tap("Seller 0");
+  await tap("Remove from team");
+  expect(removeMember).not.toHaveBeenCalled();
+  await tap("Confirm removal");
+  expect(removeMember).toHaveBeenCalledWith("member-0");
+});
+it("invites a seller through the existing membership API", async () => {
+  await show();
+  await tap("Invite a teammate");
+  const input = document.querySelector<HTMLInputElement>("input[type=email]")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )!.set!.call(input, "invite@example.invalid");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await tap("Invite seller");
+  expect(addMember).toHaveBeenCalledWith("invite@example.invalid", "member");
+});
+it("keeps phone status useful if login administration is unavailable", async () => {
+  vi.mocked(organisationRequest).mockRejectedValue(Error());
+  await show();
+  expect(host.textContent).toContain("Some details are unavailable");
+  expect(host.textContent).toContain("No update for a day");
+});

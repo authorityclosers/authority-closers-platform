@@ -16,7 +16,8 @@ import { CALLS_PATH } from "../analysis-routes";
 import { inCompanyWorkspace } from "../capture-setup/company-call-log";
 import {
   HEALTH,
-  HEALTH_PATH,
+  readPhones,
+  type TeamPhone,
   usePhoneHealth,
   usePhoneIdentity,
 } from "../capture-setup/company-health";
@@ -60,12 +61,6 @@ type Group = {
   leads: { id: string; name: string; company: string | null }[];
 };
 type Account = { tenantId: string; personId: string };
-export type TeamPhone = {
-  personId: string;
-  name: string;
-  state: string;
-  lastCheckedAt?: number | null;
-};
 const base = "/v1/lead-desk/";
 const clock = new Intl.DateTimeFormat("en-IN", {
   hour: "numeric",
@@ -111,21 +106,10 @@ async function read<T extends { tenantId: string; personId?: string }>(
   });
   if (!response.ok) throw Error();
   const data: T = await response.json();
-  if (
-    data.tenantId !== account.tenantId ||
-    (path !== HEALTH_PATH && data.personId !== account.personId)
-  )
+  if (data.tenantId !== account.tenantId || data.personId !== account.personId)
     throw Error();
   return data;
 }
-export function readPhones(account: Account, signal: AbortSignal) {
-  return read<{ tenantId: string; people: TeamPhone[] }>(
-    HEALTH_PATH,
-    account,
-    signal,
-  ).then((v) => v.people);
-}
-
 export function CompanyCalls({ week = false }: { week?: boolean }) {
   const access = useWorkspaceAccess();
   const ctx = access?.context;

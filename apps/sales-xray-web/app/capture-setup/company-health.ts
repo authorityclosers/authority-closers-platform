@@ -104,3 +104,31 @@ export function usePhoneHealth(identity: string | null) {
   }, [identity]);
   return read?.key === identity ? read.health : null;
 }
+
+export type TeamPhone = {
+  personId: string;
+  name: string;
+  state: string;
+  lastCheckedAt?: number | null;
+};
+
+export async function readPhones(
+  account: { personId: string; tenantId: string },
+  signal: AbortSignal,
+) {
+  const response = await fetch(HEALTH_PATH, {
+    credentials: "same-origin",
+    cache: "no-store",
+    redirect: "error",
+    signal,
+  });
+  if (!response.ok) throw Error();
+  const data = await response.json();
+  if (
+    data.tenantId !== account.tenantId ||
+    data.personId !== account.personId ||
+    !Array.isArray(data.people)
+  )
+    throw Error();
+  return data.people as TeamPhone[];
+}
