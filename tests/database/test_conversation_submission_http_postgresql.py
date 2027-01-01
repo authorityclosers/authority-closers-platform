@@ -11,6 +11,7 @@ import secrets
 import tempfile
 import threading
 import wave
+from contextvars import ContextVar
 from copy import deepcopy
 from datetime import timedelta
 from pathlib import Path
@@ -111,6 +112,7 @@ from ac_platform.identity.application import AsyncIdentityApplication
 from ac_platform.identity.models import Person
 from ac_platform.identity.models import Session as IdentitySession
 from ac_platform.outbox.models import Job
+from ac_platform.tenancy.models import Organisation, Tenant
 from tests.database.test_conversation_authority_postgresql import (
     _bundle,
     _promote_admin,
@@ -192,12 +194,15 @@ class AcquisitionC5HistoryBroker(OpenAIC5ReportingBroker):
         return await super().execute(reservation, payload)
 
 
+COMPANY_FIXTURE: ContextVar[str | None] = ContextVar("company_fixture", default=None)
+
+
 async def _setup(
     postgres: Any,
     tmp_path: Path,
     *,
     company_workspace: bool = False,
-    companies_only: bool = False,
+    companies_only: bool | None = None,
     gemini: bool = False,
     asr_provider: str = "elevenlabs",
     separate_operations: bool = False,
@@ -209,7 +214,24 @@ async def _setup(
     c5_max_requests: int = 1,
 ) -> SimpleNamespace:
     engine = create_async_engine(postgres.url)
-    state = await seed(engine)
+    fixture = COMPANY_FIXTURE.get()
+    company_workspace = company_workspace or fixture is not None
+    if companies_only is None:
+        companies_only = fixture is not None
+    state = await seed(engine, role="member" if fixture else "learner")
+    public = state.tenant_id
+    if company_workspace:
+        public = uuid4()
+        async with AsyncSession(engine) as db, db.begin():
+            db.add(Tenant(id=public, slug=public.hex, name="Learner workspace"))
+            if fixture == "seller":
+                db.add(
+                    Organisation(
+                        tenant_id=state.tenant_id,
+                        creation_command_id=uuid4(),
+                        domain_verification_token=uuid4().hex * 2,
+                    )
+                )
     control_state = await seed(engine) if separate_operations else state
     scope_id = await seed_budget(engine)
     principal = await _provision(engine, state)
@@ -236,7 +258,7 @@ async def _setup(
         api_url="https://api.example.test",
         sales_xray_app_url=ORIGIN,
         # Identity and the routes must agree on which tenant is the public one.
-        public_learner_tenant_id=uuid4() if company_workspace else state.tenant_id,
+        public_learner_tenant_id=public,
         sales_xray_companies_only=companies_only,
         operations_tenant_id=control_state.tenant_id if separate_operations else uuid4(),
         session_token_pepper=SecretStr(pepper),
