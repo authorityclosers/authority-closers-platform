@@ -22,6 +22,8 @@ import {
   type FormEvent,
 } from "react";
 import { DOOR_TITLE, DoorFrame, DoorGhosts } from "./door/door-frame";
+import { CompanySignIn } from "./company-door";
+import { useCompanyApp } from "./company-app";
 import { rememberDoor } from "./door/door-mark";
 import styles from "./door/door.module.css";
 import { IN_APP_ATTRIBUTE, looksLikeApp } from "./in-app";
@@ -279,6 +281,7 @@ export function AccountAuth({
   const reviewSignIn =
     process.env.NODE_ENV !== "production" ? reviewProvider : undefined;
   const iPhoneApp = useIPhoneApp();
+  const company = useCompanyApp();
   const [config, setConfig] = useState<EmailCodeConfig | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [email, setEmail] = useState(
@@ -475,7 +478,7 @@ export function AccountAuth({
     verified.current = true;
     rememberDoor("in");
     // Home offers first-run setup after this sign-in, never with a call waiting.
-    if (!selectedFile) noteFreshSignIn();
+    if (!company && !selectedFile) noteFreshSignIn();
     setStep("confirmed");
     onAuthenticated();
   }
@@ -1231,7 +1234,7 @@ export function AccountAuth({
       >
         <Mark />
         <span>Continue with {providerLabel(provider)}</span>
-        {lastUsed(provider)}
+        {!company && lastUsed(provider)}
       </button>
     );
   };
@@ -1634,6 +1637,42 @@ export function AccountAuth({
     </>
   );
 
+  if (company)
+    return (
+      <CompanySignIn
+        onAuthenticated={complete}
+        busy={pending}
+        providers={
+          offered("google") || (iPhoneApp && offered("apple")) ? (
+            <>
+              {offered("google") && providerWay("google", false)}
+              {iPhoneApp && offered("apple") && providerWay("apple", false)}
+            </>
+          ) : null
+        }
+        providerStatus={
+          <>
+            {(consentNudge || consent) && consentBox}
+            {pending && <p role="status">Signing in…</p>}
+            {error && (
+              <p role="alert">
+                Couldn’t sign in. Try again or ask your administrator for your
+                company login.
+              </p>
+            )}
+            {configError && (
+              <button
+                type="button"
+                data-sx-feature="company_retry_methods"
+                onClick={() => setLoadAttempt((value) => value + 1)}
+              >
+                Check sign-in options again
+              </button>
+            )}
+          </>
+        }
+      />
+    );
   return (
     <DoorFrame
       headingId="account-auth-heading"

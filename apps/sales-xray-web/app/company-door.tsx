@@ -1,0 +1,283 @@
+"use client";
+
+import {
+  ArrowRight,
+  Building2,
+  Eye,
+  EyeOff,
+  LockKeyhole,
+  Moon,
+  PhoneCall,
+  Sun,
+} from "lucide-react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
+
+import { useTheme } from "./lightbox/theme-provider";
+import { BrandMark } from "./shell/brand-lockup";
+import { useIPhoneApp } from "./in-app-client";
+import { noteSignIn } from "./telemetry";
+import styles from "./company-door.module.css";
+
+export function CompanyFrame({
+  title,
+  lead,
+  children,
+}: {
+  title: ReactNode;
+  lead?: ReactNode;
+  children: ReactNode;
+}) {
+  const theme = useTheme();
+  const dark = theme?.resolved === "dark";
+  const Mode = dark ? Sun : Moon;
+  return (
+    <main className={`xray-app ${styles.page}`}>
+      <header className={styles.header}>
+        <div className={styles.bar}>
+          <div className={styles.brand} role="img" aria-label="Sales XRay">
+            <BrandMark onDark />
+          </div>
+          {theme && (
+            <button
+              type="button"
+              data-sx-feature="company_theme"
+              aria-label={dark ? "Use light theme" : "Use dark theme"}
+              onClick={() => theme.setPreference(dark ? "light" : "dark")}
+            >
+              <Mode aria-hidden size={21} />
+            </button>
+          )}
+        </div>
+        <h1>{title}</h1>
+        {lead && <div className={styles.lead}>{lead}</div>}
+      </header>
+      {children}
+    </main>
+  );
+}
+
+export function CompanySignIn({
+  onAuthenticated,
+  providers,
+  busy,
+  providerStatus,
+}: {
+  onAuthenticated: () => void;
+  providers: ReactNode;
+  busy: boolean;
+  providerStatus?: ReactNode;
+}) {
+  const iphone = useIPhoneApp();
+  const [changing, setChanging] = useState(false);
+  const [show, setShow] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const login = useRef<HTMLInputElement>(null);
+  const first = useRef<HTMLInputElement>(null);
+  const own = useRef<HTMLInputElement>(null);
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
+  useEffect(() => {
+    if (changing) own.current?.focus();
+  }, [changing]);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (request.current || busy) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setError("");
+    setPending(true);
+    try {
+      const result = await fetch("/v1/auth/password/login", {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+        redirect: "error",
+        signal: AbortSignal.any([
+          controller.signal,
+          AbortSignal.timeout(20000),
+        ]),
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json",
+        },
+        body: JSON.stringify({
+          email: login.current?.value.trim(),
+          password: first.current?.value,
+          ...(changing ? { new_password: own.current?.value } : {}),
+        }),
+      });
+      if (controller.signal.aborted) return;
+      if (result.status === 409 && !changing) {
+        setChanging(true);
+        setShow(false);
+      } else if (result.ok && (await result.json()).authenticated === true) {
+        if (first.current) first.current.value = "";
+        if (own.current) own.current.value = "";
+        noteSignIn("password");
+        onAuthenticated();
+      } else {
+        setError(
+          result.status === 429
+            ? "Too many attempts. Try again later."
+            : changing
+              ? "Choose a different password with at least 12 characters. If your start password has expired, ask your administrator."
+              : "Check your company login and password, then try again.",
+        );
+      }
+    } catch {
+      if (!controller.signal.aborted)
+        setError(
+          "Couldn’t connect. Check your internet connection and try again.",
+        );
+    } finally {
+      request.current = null;
+      if (!controller.signal.aborted) setPending(false);
+    }
+  }
+  const disabled = busy || pending;
+  const reveal = (
+    <button
+      aria-label={show ? "Hide password" : "Show password"}
+      aria-pressed={show}
+      data-sx-feature="company_show_password"
+      type="button"
+      onClick={() => setShow(!show)}
+    >
+      {show ? <EyeOff size={21} /> : <Eye size={21} />}
+    </button>
+  );
+  return (
+    <CompanyFrame
+      title={
+        changing ? (
+          "Choose your own password"
+        ) : (
+          <>
+            Sign in with <br />
+            your company&apos;s <br />
+            <span>Sales XRay account</span>
+          </>
+        )
+      }
+      lead={
+        changing ? (
+          "Use at least 12 characters. Keep it to yourself."
+        ) : (
+          <>
+            <PhoneCall size={17} aria-hidden />
+            {iphone
+              ? "Keep calls and leads together."
+              : "Save calls to leads automatically."}
+          </>
+        )
+      }
+    >
+      <div className={styles.body}>
+        <form className={styles.form} onSubmit={submit} aria-busy={disabled}>
+          <label htmlFor="company-login">Company login</label>
+          <div className={styles.field}>
+            <Building2 size={21} aria-hidden />
+            <input
+              id="company-login"
+              ref={login}
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
+              placeholder="Login name or work email"
+              maxLength={320}
+              required
+              readOnly={changing || disabled}
+              data-sx-feature="company_login"
+            />
+          </div>
+          <label hidden={changing} htmlFor="company-password">
+            Password
+          </label>
+          <div className={styles.field} hidden={changing}>
+            <LockKeyhole size={21} aria-hidden />
+            <input
+              id="company-password"
+              ref={first}
+              type={show && !changing ? "text" : "password"}
+              autoComplete="current-password"
+              required
+              maxLength={256}
+              readOnly={disabled || changing}
+              data-sx-feature="company_password"
+            />
+            {!changing && reveal}
+          </div>
+          {changing && (
+            <>
+              <label htmlFor="own-password">New password</label>
+              <div className={styles.field}>
+                <LockKeyhole size={21} aria-hidden />
+                <input
+                  id="own-password"
+                  ref={own}
+                  type={show ? "text" : "password"}
+                  autoComplete="new-password"
+                  minLength={12}
+                  maxLength={256}
+                  required
+                  readOnly={disabled}
+                  data-sx-feature="company_new_password"
+                />
+                {reveal}
+              </div>
+            </>
+          )}
+          {error && <p role="alert">{error}</p>}
+          <button
+            type="submit"
+            className={styles.primary}
+            disabled={disabled}
+            data-sx-feature="company_sign_in"
+            data-sx-kind="submit"
+          >
+            {pending
+              ? "Signing in…"
+              : changing
+                ? "Save and sign in"
+                : "Sign in"}
+            <ArrowRight size={21} aria-hidden />
+          </button>
+          {changing && (
+            <button
+              type="button"
+              disabled={disabled}
+              className={styles.quiet}
+              data-sx-feature="company_login_back"
+              onClick={() => {
+                setChanging(false);
+                setShow(false);
+                setError("");
+                if (first.current) first.current.value = "";
+              }}
+            >
+              Back to sign in
+            </button>
+          )}
+        </form>
+        {!changing && providers && (
+          <fieldset disabled={pending} className={styles.providers}>
+            <legend className={styles.divider}>or</legend>
+            {providers}
+            <p>Use your company Google account.</p>
+          </fieldset>
+        )}
+        {!changing && providerStatus}
+      </div>
+      <footer>
+        No login yet? <strong>Ask your administrator.</strong>
+      </footer>
+    </CompanyFrame>
+  );
+}

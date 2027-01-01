@@ -1,0 +1,214 @@
+.page.page {
+  box-sizing: border-box;
+  min-height: 100dvh;
+  width: 100%;
+  max-width: 430px;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  padding: calc(10px + env(safe-area-inset-top)) 10px
+    calc(26px + env(safe-area-inset-bottom));
+  color: var(--lx-ink);
+  background: var(--lx-paper);
+  font: 500 1rem/1.5 var(--lx-font-ui);
+  overflow-wrap: anywhere;
+}
+.page * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.page [hidden] {
+  display: none;
+}
+.page :is(input, button) {
+  background: none;
+  padding: 0;
+  border: none;
+  color: inherit;
+  font: inherit;
+}
+.page :is(button, a) {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.page :is(button, a):focus-visible {
+  outline: 3px solid var(--lx-teal);
+  outline-offset: 3px;
+}
+.page button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+.header {
+  background: var(--lx-film);
+  color: var(--lx-film-text, white);
+  padding: 20px 18px 26px;
+  border-radius: var(--lx-radius-xl);
+}
+.bar,
+.brand,
+.lead,
+.field,
+.page button,
+.divider,
+.secondary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.bar {
+  justify-content: space-between;
+}
+.brand {
+  --brand-mark-size: 44px;
+  --lx-ink: var(--lx-film-text, white);
+  --lx-muted: var(--lx-film-text, white);
+}
+.brand > span:nth-child(2) > svg {
+  width: 136px;
+  max-width: 100%;
+  height: auto;
+}
+.brand > span:nth-child(2) > :not(svg) {
+  display: none;
+}
+.page .bar button,
+.field button {
+  flex: none;
+  width: 46px;
+  min-height: 46px;
+  justify-content: center;
+}
+.page .bar button {
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: 50%;
+}
+.header h1 {
+  font: 800 var(--sx-text-3xl, 1.875rem) / 1.35 var(--lx-font-display);
+  letter-spacing: -0.03em;
+  margin: 30px 0 16px;
+  color: inherit;
+}
+.header h1 span {
+  color: var(--xr-green-mark, #7cf7cf);
+}
+.lead,
+.page footer,
+.providers p,
+.divider,
+.form label {
+  font-size: var(--sx-text-sm, 0.875rem);
+  line-height: 1.45;
+}
+.body {
+  padding: 0 14px;
+  margin-block: auto;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.form,
+.providers {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.form label {
+  font-weight: 700;
+  margin: 20px 2px 8px;
+}
+.form label:first-child {
+  margin-top: 26px;
+}
+.field {
+  padding: 0 6px 0 15px;
+  min-height: 56px;
+  color: var(--lx-muted);
+  border: 1px solid var(--lx-line-strong);
+  border-radius: var(--lx-radius-md);
+  background: var(--lx-surface);
+}
+.field:focus-within {
+  border-color: var(--lx-teal);
+  outline: 3px solid var(--lx-teal-soft);
+}
+.field input {
+  flex: 1;
+  width: 100%;
+  padding: 12px 0;
+  outline: none;
+  color: var(--lx-ink);
+}
+.field input::placeholder {
+  color: var(--lx-muted);
+  font-size: var(--sx-text-sm);
+  opacity: 1;
+}
+.page .primary,
+.page .secondary,
+.page .providers button,
+.page .quiet {
+  min-height: 54px;
+  width: 100%;
+  padding: 12px 16px;
+  border-radius: var(--lx-radius-md);
+  font-weight: 750;
+  justify-content: center;
+  text-align: center;
+}
+.page .primary {
+  margin-top: 26px;
+  background: var(--lx-gradient-primary);
+  color: var(--lx-on-teal);
+  box-shadow: 0 6px 14px -9px color-mix(in srgb, black 45%, transparent);
+}
+.page .secondary,
+.page .providers button {
+  border: 1px solid var(--lx-line-strong);
+  background: var(--lx-surface);
+  color: var(--lx-ink);
+  text-decoration: none;
+}
+.page .providers button + button {
+  margin-top: 10px;
+}
+.page svg {
+  flex: none;
+}
+.providers button svg {
+  width: 25px;
+  height: 25px;
+}
+.divider {
+  gap: 14px;
+  padding: 0 4px 15px;
+  width: 100%;
+}
+.divider::before,
+.divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--lx-line-strong);
+}
+.page footer,
+.providers p,
+.divider {
+  text-align: center;
+  color: var(--lx-muted);
+}
+.providers p {
+  margin: 10px 0 22px;
+}
+.page footer {
+  padding: 10px 8px 0;
+}
+.page strong {
+  color: var(--lx-ink);
+}
+.body [role="alert"] {
+  margin-top: 14px;
+  color: var(--lx-home-rose);
+}
