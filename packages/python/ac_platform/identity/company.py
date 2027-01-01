@@ -178,3 +178,22 @@ async def authenticate_login(
         row.start_expires_at = None
         await db.flush()
     return row
+
+
+async def active_company_login(
+    db: AsyncSession, tenant_id: UUID, person_id: UUID, *, login_id: UUID | None = None
+) -> bool:
+    """Recheck company credentials for work that runs after request admission."""
+    query = (
+        select(CompanyLogin.id)
+        .join(Organisation, Organisation.tenant_id == CompanyLogin.tenant_id)
+        .where(
+            CompanyLogin.person_id == person_id,
+            CompanyLogin.tenant_id == tenant_id,
+            CompanyLogin.blocked_at.is_(None),
+            CompanyLogin.start_expires_at.is_(None),
+        )
+    )
+    if login_id is not None:
+        query = query.where(CompanyLogin.id == login_id)
+    return await db.scalar(query) is not None

@@ -99,7 +99,9 @@ async def admit_company(
         raise InvalidSessionTokenError("Company access ended.")
     if not allowed_route(request.url.path, request.method, scope, actor.tenant_id is not None):
         raise HTTPException(403, "Ask your administrator.")
-    return replace(resolved, companies=allowed)
+    return replace(
+        resolved, companies=allowed, actor=replace(actor, company_login=scope.login_id is not None)
+    )
 
 
 async def issue_phone(

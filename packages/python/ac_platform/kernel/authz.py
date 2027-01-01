@@ -12,6 +12,8 @@ class ActorContext:
     session_id: UUID
     tenant_id: UUID | None
     permissions: frozenset[str] = frozenset()
+    company_login: bool = False
+    company_projection: tuple[UUID | None, UUID] | None = None
 
     def require_self(self, subject_person_id: UUID) -> None:
         if self.person_id != subject_person_id:
