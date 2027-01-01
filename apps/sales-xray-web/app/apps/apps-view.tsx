@@ -7,7 +7,9 @@ import { useSyncExternalStore } from "react";
 
 import { Badge } from "../ui/kit";
 import { inPhoneApp } from "../leads/native-phone";
-import { useInApp, useIPhoneApp } from "../in-app-client";
+import { useIPhoneApp } from "../in-app-client";
+import { usePhoneStore } from "../purchase-policy";
+import { useCompanyApp } from "../company-app";
 import { useAppRouter } from "../shell/app-router";
 import { cameFromTheApp, markStep, stepBack } from "../shell/step-back";
 import { ComputerApp } from "./computer-app";
@@ -180,7 +182,9 @@ export function AppsView() {
 
 function AllApps() {
   const device = useDevice();
-  const installed = useInApp();
+  const source = usePhoneStore();
+  const offerPlay =
+    !useCompanyApp() && (source === "browser" || source === "direct");
 
   return (
     <main className={styles.page} data-apps-page="">
@@ -203,10 +207,10 @@ function AllApps() {
           </span>
           <span>
             <strong>Android</strong>
-            <small>{installed ? "Installed" : PLAY.where}</small>
+            <small>{source === "browser" ? PLAY.where : "Installed"}</small>
           </span>
         </div>
-        {installed ? (
+        {!offerPlay ? (
           <p className={styles.note} role="status">
             You’re using Sales XRay for Android.
           </p>

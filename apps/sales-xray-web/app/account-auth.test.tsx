@@ -2169,3 +2169,20 @@ it.each([
     }
   },
 );
+
+it.each(["Android SalesXrayApp/1.0.218", "iPhone SalesXrayApp/0.3"])(
+  "keeps the full account heading on %s",
+  async (ua) => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(ua);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json(config)),
+    );
+    await act(async () =>
+      root.render(<AccountAuth onAuthenticated={vi.fn()} />),
+    );
+    expect(host.querySelector("h1")?.textContent).toBe(
+      "Sign in or create your account",
+    );
+  },
+);

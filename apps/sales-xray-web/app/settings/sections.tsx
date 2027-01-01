@@ -66,7 +66,8 @@ import styles from "./sections.module.css";
 
 function AppPanel() {
   const source = usePhoneStore();
-  const installed = source !== "browser";
+  const offerApps =
+    !useCompanyApp() && (source === "browser" || source === "direct");
   const iPhone = useIPhoneApp();
   return (
     <PhoneRows name="The app on your phone">
@@ -77,12 +78,12 @@ function AppPanel() {
           title="iPhone app"
           sub={IPHONE_APP_LINE}
         />
-      ) : !installed ? (
+      ) : offerApps ? (
         <PhoneFold
           icon={Smartphone}
           tone="leads"
           title="Android app"
-          value="Get it"
+          value={source === "direct" ? "Installed" : "Get it"}
           adds
         >
           <p className={styles.rowWords}>
@@ -106,7 +107,7 @@ function AppPanel() {
           value={source === "play" ? "From Google Play" : "Installed"}
         />
       )}
-      {!installed && !iPhone ? (
+      {offerApps && !iPhone ? (
         <PhoneLink
           feature="settings_apps_open"
           icon={Monitor}

@@ -282,11 +282,6 @@ export function AccountAuth({
     process.env.NODE_ENV !== "production" ? reviewProvider : undefined;
   const iPhoneApp = useIPhoneApp();
   // Entry can also be embedded in a browser. Only the app frame owns document marks.
-  const phone = useSyncExternalStore(
-    noHostSubscription,
-    () => looksLikeApp(navigator.userAgent, window),
-    () => false,
-  );
   const company = useSyncExternalStore(
     noHostSubscription,
     isCompanyApp,
@@ -1165,9 +1160,7 @@ export function AccountAuth({
         ? "Let’s get you ready."
         : displayedStep === "password"
           ? "Welcome back."
-          : phone
-            ? "Sign in to Sales XRay"
-            : DOOR_TITLE;
+          : DOOR_TITLE;
   const lead =
     displayedStep === "code" ? (
       <>

@@ -234,3 +234,33 @@ it("shows the iPhone app only what is true on an iPhone", async () => {
     [...host.querySelectorAll("a")].map((link) => link.getAttribute("href")),
   ).toEqual(["/", "/privacy", "/terms", "/contact"]);
 });
+
+it.each(["direct", "play"] as const)(
+  "keeps the Android links for %s installations",
+  async (store) => {
+    const phone = await import("../leads/native-phone");
+    const policy = await import("../purchase-policy");
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+      "Android SalesXrayApp/0.3",
+    );
+    vi.spyOn(phone, "phoneStatus").mockResolvedValue({
+      platform: "android",
+      store,
+    } as Awaited<ReturnType<typeof phone.phoneStatus>>);
+    policy.resetPurchaseStoreForTests();
+    try {
+      await act(async () => root.render(<AppsView />));
+      const android = host.querySelector('section[aria-label="Android"]')!;
+      expect(
+        Array.from(android.querySelectorAll("a"), (a) =>
+          a.getAttribute("href"),
+        ),
+      ).toEqual(store === "direct" ? [PLAY_OPT_IN_URL] : []);
+      expect(android.innerHTML).not.toMatch(/\.apk|github|app file/i);
+    } finally {
+      vi.restoreAllMocks();
+      document.documentElement.removeAttribute("data-sx-app");
+      policy.resetPurchaseStoreForTests();
+    }
+  },
+);

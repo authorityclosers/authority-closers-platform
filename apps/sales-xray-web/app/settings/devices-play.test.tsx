@@ -105,10 +105,34 @@ it("says iPhone and the App Store inside the iPhone app, nothing of Android", as
   expect(host.querySelector('a[href*="play.google"]')).toBeNull();
 });
 
-it("keeps an existing direct installation without a file or computer download", async () => {
+it("keeps Play and the computer link on a direct installation without a file download", async () => {
   store.source = "direct";
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+    "Android SalesXrayApp/0.3",
+  );
+  await act(async () => root.render(<SettingsSectionView id="devices" />));
+  expect(host.textContent).toContain("Android appInstalled");
+  expect(host.textContent).not.toContain("From Google Play");
+  await openRow("Android app");
+  expect(host.innerHTML).not.toMatch(/\.apk|github\.com|app file/i);
+  expect(
+    apkLinks().map((link) => [link.textContent, link.getAttribute("href")]),
+  ).toEqual([["On your computerInstall", "/apps"]]);
+  expect(
+    host.querySelector('a[href="' + PLAY_OPT_IN_URL + '"]')?.textContent,
+  ).toBe("Testers: install from Google Play");
+});
+
+it("keeps the company app without a file or computer download even with direct status", async () => {
+  store.source = "direct";
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+    "Android SalesXrayApp/2 SalesXrayCompany/1",
+  );
   await act(async () => root.render(<SettingsSectionView id="devices" />));
   expect(host.textContent).toContain("Android appInstalled");
   expect(host.textContent).not.toContain("From Google Play");
   expect(apkLinks()).toEqual([]);
+  expect(
+    host.querySelector('[data-sx-feature="settings_sections_download"]'),
+  ).toBeNull();
 });
