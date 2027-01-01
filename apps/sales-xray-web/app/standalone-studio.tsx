@@ -46,6 +46,7 @@ import {
 import { CaptureSetupGate } from "./capture-setup/capture-setup-gate";
 import { PermissionsGate } from "./capture-setup/permissions-gate";
 import { PhoneOnboarding } from "./leads/phone-onboarding";
+import { CompanyWaiting } from "./shell/company-waiting";
 import { PersistentShell } from "./shell/lightbox-shell";
 import { WriteSync } from "./sync/write-sync";
 import { StuckWatch } from "./shell/stuck-watch";
@@ -1110,8 +1111,7 @@ function StandaloneStudioView({
           }}
         />
       );
-    if (view.kind === "loading")
-      return <p role="status">Checking your company…</p>;
+    if (view.kind === "loading") return <CompanyWaiting />;
     if (view.kind === "unavailable" || !accountChoices || !entry)
       return (
         <AccessMessage title="We couldn’t check your company" retry={retry}>

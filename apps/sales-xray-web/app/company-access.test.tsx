@@ -173,6 +173,19 @@ it("never opens a remembered individual workspace when offline", async () => {
   expect(host.querySelector("[data-content]")).toBeNull();
   expect(host.textContent).toContain("Try again");
 });
+it("keeps the page's shape while the company is being checked", async () => {
+  const answers = fetch;
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+    url === "/v1/me/workspaces" ? new Promise(() => {}) : answers(url, init),
+  );
+  await mount();
+  expect(host.querySelector("p[role=status]")).toBeNull();
+  expect(
+    host.querySelector(
+      'main ol[aria-busy=true][aria-label="Checking your company"]',
+    ),
+  ).not.toBeNull();
+});
 it("keeps the login and website available without a company", async () => {
   await mount();
   expect(host.textContent).toContain("Ask your administrator");

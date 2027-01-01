@@ -112,6 +112,7 @@ import {
 import { ScreenLink } from "./screen-link";
 import { warmKept } from "./kept-data";
 import { CompanyName } from "./company-name";
+import { CompanyWaiting } from "./company-waiting";
 import { DesktopLink } from "./desktop-link";
 import { useComputerWindow } from "./computer-window";
 import { KeptTabs } from "./kept-tabs";
@@ -3224,7 +3225,7 @@ const StandInContext = createContext(false);
  */
 const CompanyWork = late(
   () => import("./company-work").then((m) => m.CompanyWork),
-  () => <p role="status">Opening Sales XRay…</p>,
+  () => <CompanyWaiting label="Opening Sales XRay" />,
 );
 
 export function PersistentShell({ children }: { children: ReactNode }) {

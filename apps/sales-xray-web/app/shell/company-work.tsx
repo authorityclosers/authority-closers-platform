@@ -27,6 +27,7 @@ import { AfterCallGuard } from "./after-call-guard";
 import { useAppRouter } from "./app-router";
 import { ScreenLink } from "./screen-link";
 import { CompanyName } from "./company-name";
+import { CompanyWaiting } from "./company-waiting";
 import css from "../calls/company-calls.module.css";
 import styles from "./company-work.module.css";
 
@@ -129,7 +130,7 @@ export function CompanyWork() {
     access.confirmed === false ||
     access.status !== "ready"
   )
-    return <CallRowsSkeleton label="Checking your company" />;
+    return <CompanyWaiting />;
   const key = [ctx.tenantId, ctx.personId, ctx.sessionId, ctx.role].join(":");
   const tabs = [
     {

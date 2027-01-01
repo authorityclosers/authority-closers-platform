@@ -12,6 +12,7 @@ import {
   type PendingInvite,
 } from "./organisation/organisation-api";
 import { companyScreen } from "./company-areas";
+import { CompanyWaiting } from "./shell/company-waiting";
 import { companySettingAllowed } from "./settings/settings-sections";
 import { UUID_RE } from "./uuid";
 import type { SalesXrayWorkspace } from "./sales-xray-workspaces";
@@ -64,7 +65,7 @@ export function CompanyRedirect({ to = "/dashboard" }: { to?: string }) {
     () => window.location.replace(new URL(to, window.location.origin).href),
     [to],
   );
-  return <p role="status">Opening Sales XRay…</p>;
+  return <CompanyWaiting label="Opening Sales XRay" />;
 }
 
 export function AccessMessage({

@@ -13,6 +13,14 @@
   min-height: 46px;
   font: var(--sx-text-title);
 }
+/* The same room while the company is not known yet (company-waiting.tsx). */
+.waitingHead {
+  min-height: 48px;
+}
+.waitingBar::before {
+  content: "";
+  min-height: 64px;
+}
 /* In the head, where it covers nothing of the list. */
 .add {
   display: inline-flex;
