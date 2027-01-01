@@ -27,3 +27,12 @@ it("says on a lead what happened to its money", () => {
   });
   expect(said("promised", null).title).toContain("took the promised day off");
 });
+
+it("says what was answered about two payments of one amount", () => {
+  expect(said("same", 4_000).title).toBe(
+    "Asha Fictional said ₹4,000 came once, not twice",
+  );
+  expect(said("another", 4_000).title).toBe(
+    "Asha Fictional said ₹4,000 came twice",
+  );
+});

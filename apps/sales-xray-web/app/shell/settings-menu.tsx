@@ -45,10 +45,13 @@ import {
   Settings2,
   Smartphone,
   Sparkles,
+  Store,
+  MapPinned,
   Sun,
   UserRound,
   Users,
   UsersRound,
+  Tag,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -92,6 +95,8 @@ import { Address } from "../ui/address";
 import { ActionList, ActionRow } from "../ui/kit";
 import { Sheet, SHEET_PHONE_QUERY } from "../ui/sheet";
 import { useShellUpdates } from "./updates-store";
+import { useTestCompanies } from "../companies/my-companies";
+import { TestMark } from "../welcome/start/test-mark";
 import {
   WorkspaceTile,
   workspaceLine,
@@ -111,10 +116,14 @@ import {
   PROFILE_UPDATED_EVENT,
   useShellProfile,
 } from "./profile-store";
+import knob from "../ui/knob.module.css";
 import styles from "./settings-menu.module.css";
 import { useBackClose } from "../ui/back-close";
 import { CAMPAIGNS_HREF } from "../campaigns/campaigns-href";
 import { LEAKAGE_HREF, LeakyPipe } from "../leakage/leaky-pipe";
+import { useMapDoor } from "../map/map-door";
+import { MAP_HREF } from "../map/map-href";
+import { MARKET_HREF, useMarketOn } from "../market/market-on";
 import { useCanHere } from "../workspace-role";
 
 type View = "main" | "news" | "banner";
@@ -180,7 +189,7 @@ function Row({
         />
       ) : null}
       {checked !== undefined ? (
-        <span className={styles.switch} data-on={checked || undefined} />
+        <span className={knob.knob} data-on={checked || undefined} />
       ) : (
         <ChevronRight size={16} className={styles.chev} aria-hidden="true" />
       )}
@@ -263,6 +272,7 @@ export function SettingsMenu({
   /** Not shown: end users never see minutes (owner, 19 Oct 2026). */
   allowance?: Allowance | null;
 }) {
+  const tests = useTestCompanies(open);
   const [view, setView] = useState<View>(initialView);
   // Each opening starts at the view the opener asked for.
   const [photo, setPhoto] = useState(false);
@@ -326,6 +336,8 @@ export function SettingsMenu({
   const seesTeam = useCanHere()("team.view") === true && organisation;
   // What customers still have to pay: whoever works leads, or reads them.
   const worksLeads = useCanHere()("leads.work") === true && organisation;
+  const mapOn = useMapDoor();
+  const marketOn = useMarketOn();
   const splitNote = useLeadSplitLine(open && managesLeads);
   // The phone app's own setup checklist (calls, alerts, recordings), once its
   // first run has taken the bar off Leads (owner, 19 Oct). Read after
@@ -450,6 +462,11 @@ export function SettingsMenu({
             label: "Money to collect",
             icon: <Banknote size={20} />,
           },
+          {
+            href: "/leads/products",
+            label: "Products",
+            icon: <Tag size={20} />,
+          },
         ]
       : []),
     { href: "/prospects", label: "Prospects", icon: <Users size={20} /> },
@@ -471,6 +488,24 @@ export function SettingsMenu({
             href: CAMPAIGNS_HREF,
             label: "Campaigns",
             icon: <Megaphone size={20} />,
+          },
+        ]
+      : []),
+    ...(organisation && mapOn
+      ? [
+          {
+            href: MAP_HREF,
+            label: "Map",
+            icon: <MapPinned size={20} />,
+          },
+        ]
+      : []),
+    ...(seesTeam && marketOn
+      ? [
+          {
+            href: MARKET_HREF,
+            label: "Your market",
+            icon: <Store size={20} />,
           },
         ]
       : []),
@@ -735,6 +770,9 @@ export function SettingsMenu({
                   <span className={styles.orgCopy}>
                     <b>{workspaceName(currentWorkspace)}</b>
                     <small>
+                      {tests.has(currentWorkspace.tenant_id) ? (
+                        <TestMark />
+                      ) : null}
                       {phone
                         ? workspaceShortLine(currentWorkspace)
                         : workspaceLine(currentWorkspace)}

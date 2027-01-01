@@ -158,10 +158,6 @@ The screen headings describe where the control is defined. Shared controls repor
 | `shell_command_search`                             | `tap`, `searched`, `search_cleared` | —                                                                  |
 | `shell_command_search_clear`                       | `tap`                               | —                                                                  |
 | `shell_command_sheet`                              | `tap`, `open`, `close`              | —                                                                  |
-| `shell_create_create_organisation`                 | `submit`                            | —                                                                  |
-| `shell_create_organisation_cancel`                 | `tap`                               | —                                                                  |
-| `shell_create_organisation_create_an_organisation` | `tap`, `open`, `close`              | —                                                                  |
-| `shell_create_organisation_name`                   | `tap`                               | —                                                                  |
 | `shell_error_found_go_back`                        | `tap`                               | —                                                                  |
 | `shell_error_found_go_to_home`                     | `tap`                               | —                                                                  |
 | `shell_error_global_reload_the_app`                | `tap`                               | —                                                                  |
@@ -2044,6 +2040,14 @@ The screen headings describe where the control is defined. Shared controls repor
 | `settings_connected_apps_test`                   | `tap`                               | —                                                                                                                   |
 | `settings_connected_apps_try_again`              | `tap`                               | —                                                                                                                   |
 | `settings_connection_notice_try_again`           | `tap`                               | —                                                                                                                   |
+| `settings_delete_again`                          | `tap`                               | —                                                                                                                   |
+| `settings_delete_company_back`                   | `tap`                               | —                                                                                                                   |
+| `settings_delete_company_check`                  | `tap`                               | —                                                                                                                   |
+| `settings_delete_company_delete`                 | `tap`                               | —                                                                                                                   |
+| `settings_delete_company_open`                   | `tap`                               | —                                                                                                                   |
+| `settings_delete_company_plan`                   | `tap`                               | —                                                                                                                   |
+| `settings_delete_company_sign_out`               | `tap`                               | —                                                                                                                   |
+| `settings_delete_company_typed`                  | `tap`                               | —                                                                                                                   |
 | `settings_dev_card_expand`                       | `tap`                               | —                                                                                                                   |
 | `settings_dev_card_open`                         | `tap`                               | —                                                                                                                   |
 | `settings_developers_copied`                     | `tap`                               | —                                                                                                                   |
@@ -2187,6 +2191,16 @@ The screen headings describe where the control is defined. Shared controls repor
 | `settings_testers_main_privacy_open`             | `tap`                               | —                                                                                                                   |
 | `settings_testers_play_steps_cta`                | `tap`                               | —                                                                                                                   |
 | `settings_testers_play_steps_not_found_title`    | `tap`                               | —                                                                                                                   |
+| `settings_tests_again`                           | `tap`                               | —                                                                                                                   |
+| `settings_tests_back`                            | `tap`                               | —                                                                                                                   |
+| `settings_tests_clear`                           | `tap`                               | —                                                                                                                   |
+| `settings_tests_company_mark`                    | `tap`                               | —                                                                                                                   |
+| `settings_tests_company_mark_open`               | `tap`                               | —                                                                                                                   |
+| `settings_tests_company_new`                     | `tap`                               | —                                                                                                                   |
+| `settings_tests_company_open`                    | `tap`                               | —                                                                                                                   |
+| `settings_tests_company_real`                    | `tap`                               | —                                                                                                                   |
+| `settings_tests_lead_open`                       | `tap`                               | —                                                                                                                   |
+| `settings_tests_leads_make`                      | `tap`                               | —                                                                                                                   |
 | `settings_theme_select`                          | `change`                            | `dark`, `light`                                                                                                     |
 | `settings_try_api_an_id_from_get`                | `tap`                               | —                                                                                                                   |
 | `settings_try_api_request`                       | `tap`, `change`, `open`, `close`    | `calls`, `facts`, `leads`, `me`                                                                                     |
@@ -2233,6 +2247,15 @@ The screen headings describe where the control is defined. Shared controls repor
 | --------------------------------------------- | -------- | ----------- |
 | `welcome_business_name_skip`                  | `tap`    | —           |
 | `welcome_business_type_skip`                  | `tap`    | —           |
+| `welcome_company_closest_pick`                | `tap`    | —           |
+| `welcome_company_start_with`                  | `tap`    | —           |
+| `welcome_company_trade_found`                 | `tap`    | —           |
+| `welcome_company_trade_more`                  | `tap`    | —           |
+| `welcome_company_trade_own_words`             | `tap`    | —           |
+| `welcome_company_trade_pick`                  | `tap`    | —           |
+| `welcome_company_trade_search`                | `tap`    | —           |
+| `welcome_company_trade_sheet`                 | `tap`    | —           |
+| `welcome_company_try_again`                   | `tap`    | —           |
 | `welcome_photo_file_choose`                   | `tap`    | —           |
 | `welcome_photo_picker_open`                   | `tap`    | —           |
 | `welcome_setup_flow_advance`                  | `tap`    | —           |
@@ -2253,5 +2276,44 @@ The screen headings describe where the control is defined. Shared controls repor
 | `welcome_setup_flow_picked`                   | `toggle` | `off`, `on` |
 | `welcome_setup_flow_send_invite`              | `submit` | —           |
 | `welcome_setup_flow_start`                    | `tap`    | —           |
+| `welcome_setup_flow_test_company`             | `toggle` | `off`, `on` |
 | `welcome_setup_flow_try_again`                | `tap`    | —           |
 | `welcome_setup_flow_your_business_name`       | `tap`    | —           |
+| `welcome_start_answer_save`                   | `tap`    | —           |
+| `welcome_start_answer_speak`                  | `tap`    | —           |
+| `welcome_start_answer_words`                  | `tap`    | —           |
+| `welcome_start_back`                          | `tap`    | —           |
+| `welcome_start_fact_add`                      | `tap`    | —           |
+| `welcome_start_fact_correct`                  | `tap`    | —           |
+| `welcome_start_fact_keep`                     | `tap`    | —           |
+| `welcome_start_fact_save`                     | `tap`    | —           |
+| `welcome_start_fact_words`                    | `tap`    | —           |
+| `welcome_start_keep`                          | `tap`    | —           |
+| `welcome_start_later`                         | `tap`    | —           |
+| `welcome_start_not_ours`                      | `tap`    | —           |
+| `welcome_start_ours`                          | `tap`    | —           |
+| `welcome_start_question_skip`                 | `tap`    | —           |
+| `welcome_start_to_leads`                      | `tap`    | —           |
+| `welcome_start_website`                       | `tap`    | —           |
+
+### Choosing a place, invitations and no access
+
+| Feature                             | Events          | Values |
+| ----------------------------------- | --------------- | ------ |
+| `door_account_delete_account`       | `tap`           | —      |
+| `door_account_open`                 | `tap`           | —      |
+| `door_account_other_account`        | `tap`           | —      |
+| `door_account_sheet`                | `open`, `close` | —      |
+| `no_company_main_set_up`            | `tap`           | —      |
+| `org_invites_not_now`               | `tap`           | —      |
+| `org_invites_other_account`         | `tap`           | —      |
+| `places_bar_back`                   | `tap`           | —      |
+| `places_list_search`                | `tap`           | —      |
+| `signed_in_main_open`               | `tap`           | —      |
+| `signed_in_other_account`           | `tap`           | —      |
+| `team_steps_start_company`          | `tap`           | —      |
+| `welcome_invite_own_business`       | `tap`           | —      |
+| `welcome_joined_add_photo`          | `tap`           | —      |
+| `welcome_setup_flow_connect_apps`   | `tap`           | —      |
+| `workspace_no_access_other_account` | `tap`           | —      |
+| `workspace_no_access_own_calls`     | `tap`           | —      |

@@ -11,6 +11,7 @@ import {
   Info,
   PhoneIncoming,
   RotateCw,
+  Undo2,
   X,
 } from "lucide-react";
 import Link from "next/link";
@@ -23,6 +24,8 @@ import {
   useState,
   useSyncExternalStore,
   type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -382,6 +385,69 @@ function inUse(node: HTMLElement | null): boolean {
   return node.contains(document.activeElement);
 }
 
+/** How far a card goes under the finger before it leaves, in px. */
+const AWAY_PX = 72;
+
+/** A card or its pill leaves with a swipe to either side, as a phone's own
+ *  notifications do; short of that it comes back. */
+function useSwipeAway(card: RefObject<HTMLElement | null>, away: () => void) {
+  const from = useRef<{ id: number; x: number; y: number } | null>(null);
+  const by = useRef(0);
+  const show = (x: number, held: boolean) => {
+    const node = card.current;
+    if (!node) return;
+    node.toggleAttribute("data-dragged", held);
+    node.style.setProperty("--drag", `${x}px`);
+    node.style.setProperty("--drag-fade", String(1 - Math.abs(x) / 320));
+  };
+  const end = (event: ReactPointerEvent) => {
+    if (from.current?.id !== event.pointerId) return;
+    from.current = null;
+    if (Math.abs(by.current) < AWAY_PX || event.type === "pointercancel") {
+      show(0, false);
+      return;
+    }
+    trackControlGesture("shell_notice_card_dismiss", { kind: "close" });
+    show(Math.sign(by.current) * 420, false);
+    window.setTimeout(away, 180);
+  };
+  return {
+    onPointerDown: (event: ReactPointerEvent) => {
+      if (event.button !== 0) return;
+      from.current = {
+        id: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+      };
+      by.current = 0;
+    },
+    onPointerMove: (event: ReactPointerEvent) => {
+      if (from.current?.id !== event.pointerId) return;
+      const x = event.clientX - from.current.x;
+      if (by.current === 0) {
+        // The page scrolls under a finger that goes up or down.
+        if (Math.abs(event.clientY - from.current.y) > 10) {
+          from.current = null;
+          return;
+        }
+        if (Math.abs(x) < 10) return;
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+      }
+      by.current = x;
+      show(x, true);
+    },
+    onPointerUp: end,
+    onPointerCancel: end,
+    // The tap that ends a swipe presses nothing under it.
+    onClickCapture: (event: ReactMouseEvent) => {
+      if (Math.abs(by.current) < 10) return;
+      event.preventDefault();
+      event.stopPropagation();
+      by.current = 0;
+    },
+  };
+}
+
 function CardAction({
   action,
   onRun,
@@ -392,6 +458,8 @@ function CardAction({
   const icon =
     action.icon === "none" ? null : action.icon === "open" ? (
       <ExternalLink size={13} aria-hidden="true" />
+    ) : action.label === "Undo" ? (
+      <Undo2 size={15} aria-hidden="true" />
     ) : (
       <RotateCw size={13} aria-hidden="true" />
     );
@@ -530,6 +598,7 @@ function NoticeCard({
       setFolded(false);
     }
   };
+  const swipe = useSwipeAway(card, () => void dismiss());
   useEffect(() => {
     const timeout =
       notice.timeout ?? (notice.tone === "error" ? undefined : 5000);
@@ -636,6 +705,7 @@ function NoticeCard({
         data-tucking={tucking || undefined}
         data-again={again || undefined}
         style={floatStyle}
+        {...swipe}
       >
         <button
           data-sx-feature="shell_notice_center_open"
@@ -651,10 +721,8 @@ function NoticeCard({
           <Icon className={styles.icon} size={16} aria-hidden="true" />
           <PillText words={notice.title} />
         </button>
-        {/* A short-lived card's action stays too: its Undo is the point of
-            it (ph2-36: Undo vanished once the card folded). */}
-        {notice.action &&
-        (notice.pillAction || docked || Boolean(notice.timeout)) ? (
+        {/* Its one tap stays, folded or not: what to do is half the news. */}
+        {notice.action ? (
           <CardAction
             action={notice.action}
             onRun={() => {
@@ -686,69 +754,13 @@ function NoticeCard({
       style={floatStyle}
       role={notice.tone === "error" ? "alert" : "status"}
       tabIndex={-1}
+      {...swipe}
     >
-      <Icon className={styles.icon} size={18} aria-hidden="true" />
+      <Icon className={styles.icon} size={20} aria-hidden="true" />
       <div className={styles.body}>
         <p className={styles.title}>{notice.title}</p>
         {notice.message ? (
           <p className={styles.message}>{notice.message}</p>
-        ) : null}
-        {notice.action || notice.dismissLabel || notice.reference || report ? (
-          <div className={styles.actions}>
-            {notice.action ? (
-              <CardAction
-                action={notice.action}
-                onRun={() => {
-                  if (!notice.onDismiss) remove();
-                }}
-              />
-            ) : null}
-            {notice.dismissLabel ? (
-              <button
-                data-sx-feature="shell_notice_center_dismiss"
-                type="button"
-                className={styles.reference}
-                disabled={dismissing}
-                onClick={() => void dismiss()}
-              >
-                {notice.dismissLabel}
-              </button>
-            ) : null}
-            {notice.reference ? (
-              <button
-                data-sx-feature="shell_notice_center_copied"
-                type="button"
-                className={styles.reference}
-                title={`Copy reference ${notice.reference}`}
-                onClick={() => {
-                  void navigator.clipboard
-                    ?.writeText(notice.reference ?? "")
-                    .then(() => setCopied(true))
-                    .catch(() => {});
-                }}
-              >
-                <Copy size={12} aria-hidden="true" />
-                {copied ? "Copied" : `Ref ${notice.reference.slice(0, 8)}`}
-              </button>
-            ) : null}
-            {report ? (
-              <button
-                data-sx-feature="shell_notice_center_report"
-                type="button"
-                className={styles.reference}
-                onClick={() => {
-                  remove();
-                  openBugReport({
-                    title: notice.title,
-                    reference: notice.reference,
-                  });
-                }}
-              >
-                <Bug size={12} aria-hidden="true" />
-                Report
-              </button>
-            ) : null}
-          </div>
         ) : null}
         {dismissFailed ? (
           <p role="alert">Could not dismiss. Try again.</p>
@@ -764,6 +776,63 @@ function NoticeCard({
       >
         <X size={15} aria-hidden="true" />
       </button>
+      {notice.action || notice.dismissLabel || notice.reference || report ? (
+        <div className={styles.actions}>
+          {notice.action ? (
+            <CardAction
+              action={notice.action}
+              onRun={() => {
+                if (!notice.onDismiss) remove();
+              }}
+            />
+          ) : null}
+          {notice.dismissLabel ? (
+            <button
+              data-sx-feature="shell_notice_center_dismiss"
+              type="button"
+              className={styles.reference}
+              disabled={dismissing}
+              onClick={() => void dismiss()}
+            >
+              {notice.dismissLabel}
+            </button>
+          ) : null}
+          {notice.reference ? (
+            <button
+              data-sx-feature="shell_notice_center_copied"
+              type="button"
+              className={styles.reference}
+              title={`Copy reference ${notice.reference}`}
+              onClick={() => {
+                void navigator.clipboard
+                  ?.writeText(notice.reference ?? "")
+                  .then(() => setCopied(true))
+                  .catch(() => {});
+              }}
+            >
+              <Copy size={12} aria-hidden="true" />
+              {copied ? "Copied" : `Ref ${notice.reference.slice(0, 8)}`}
+            </button>
+          ) : null}
+          {report ? (
+            <button
+              data-sx-feature="shell_notice_center_report"
+              type="button"
+              className={styles.reference}
+              onClick={() => {
+                remove();
+                openBugReport({
+                  title: notice.title,
+                  reference: notice.reference,
+                });
+              }}
+            >
+              <Bug size={12} aria-hidden="true" />
+              Report
+            </button>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }

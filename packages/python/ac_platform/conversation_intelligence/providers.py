@@ -29,7 +29,6 @@ from ac_platform.conversation_intelligence.openai_tasks import (
     OpenAITaskError,
     openai_prompt_view,
 )
-from ac_platform.conversation_intelligence.openai_tasks import is_flex as openai_is_flex
 from ac_platform.conversation_intelligence.provider_failure_observation import (
     MAX_ERROR_RESPONSE_BODY_BYTES,
     MAX_RETRY_AFTER_SECONDS,
@@ -1254,7 +1253,11 @@ class BoundedProviders:
         except Exception:  # noqa: BLE001 - deletion is best effort; Google expires it in 48 h
             return
 
-    def generate(self, reservation: Reservation, body: dict[str, Any]) -> ProviderResult:
+    def generate(
+        self, reservation: Reservation, body: dict[str, Any], *, person_waits: bool = False
+    ) -> ProviderResult:
+        """One text request. On a Flex route a call somebody waits for goes at normal speed at
+        once: the same request, without the queue."""
         encoded = canonical(body)
         body = json.loads(encoded)
         if not isinstance(body, dict):
@@ -1306,13 +1309,15 @@ class BoundedProviders:
         else:
             raise ProviderError("provider_model_not_supported")
         self._admit(reservation, provider, "extract_context_evidence", encoded)
-        if provider == "gemini" and gemini_tiers.is_flex(model):
-            window: int = gemini_tiers.FLEX_WINDOW_SECONDS
+        flex_route = gemini_tiers.is_flex(model)
+        if flex_route and not person_waits:
+            window = (
+                OPENAI_FLEX_WINDOW_SECONDS
+                if provider == "openai"
+                else gemini_tiers.FLEX_WINDOW_SECONDS
+            )
             return self._flex_text(reservation, provider, model, url, headers, body, window)
-        if provider == "openai" and openai_is_flex(model):
-            window = OPENAI_FLEX_WINDOW_SECONDS
-            return self._flex_text(reservation, provider, model, url, headers, body, window)
-        return self._post_text(
+        result = self._post_text(
             provider,
             model,
             url,
@@ -1321,6 +1326,10 @@ class BoundedProviders:
             json_body=body,
             input_sha256=reservation.quote.input_sha256,
         )
+        if flex_route:
+            # Answered, and billed, at normal speed; Flex was never asked.
+            result = replace(result, usage={**result.usage, gemini_tiers.FALLBACK_USAGE: 1})
+        return result
 
     def _flex_text(
         self,

@@ -515,6 +515,7 @@ it("lists the pages that are not phone tabs, organisation pages only in one", as
   expect(await pages(true)).toEqual([
     "/leads?tab=all&stage=open",
     "/leads/money",
+    "/leads/products",
     "/prospects",
     "/coaching",
     "/reports",

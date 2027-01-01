@@ -1,0 +1,133 @@
+/* "Price differs" and the short price list behind it (price-list.tsx). */
+
+.open {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 16px;
+  border: 0;
+  border-radius: 18px;
+  background: color-mix(in oklab, var(--sx-ink) 6%, transparent);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  text-align: left;
+  cursor: pointer;
+}
+
+.open > span {
+  min-width: 0;
+}
+
+.open small {
+  display: block;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  font-weight: 550;
+  line-height: var(--sx-leading-16);
+  overflow-wrap: anywhere;
+}
+
+.open svg {
+  flex: none;
+  color: var(--sx-muted);
+}
+
+.list {
+  display: grid;
+  gap: 8px;
+  padding: 4px 0 8px;
+}
+
+.heads,
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 44px;
+  align-items: center;
+  gap: 8px;
+}
+
+.heads {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  font-weight: 650;
+  line-height: var(--sx-leading-16);
+}
+
+.heads span {
+  padding-left: 16px;
+}
+
+.box {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 52px;
+  padding: 0 16px;
+  border-radius: 16px;
+  background: color-mix(in oklab, var(--sx-ink) 6%, transparent);
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 750;
+}
+
+.box:focus-within {
+  box-shadow: var(--sx-focus-ring);
+}
+
+.box input {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.box input[aria-invalid="true"] {
+  color: var(--lx-home-rose);
+}
+
+.off,
+.add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: none;
+  color: var(--sx-ink-2);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.add {
+  justify-self: start;
+  padding: 0 12px;
+}
+
+.open:focus-visible,
+.off:focus-visible,
+.add:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.save {
+  width: 100%;
+}

@@ -323,6 +323,10 @@ _OPEN_WISH: Final = frozenset(("details", "brochure", "picture", "video", "websi
 def fits(thing: Thing, asked: Asked) -> bool:
     """They asked for it, or for what it shows; and it did not go to them a moment ago, unless
     they name it now."""
+    if thing.product:
+        # Only products their words are about are on the shelf (``catalogue.fitting``).
+        gave = thing.name in asked.gave
+        return not gave and (asked.price or bool(asked.wants) or _names(thing.name, asked.heard))
     if offers.priced(thing):
         return asked.price
     if not asked.wants:

@@ -20,15 +20,20 @@ Refused before anything changes:
 - the only usable owner of an organisation that has other active members: they make one
   of them an owner first (Organisation -> Members), so the team keeps its workspace. An
   owner who already closed their account does not count (organisations/owners.py).
+- the last usable owner of an organisation that is closed but can still come back
+  (organisations/closing.py): they take it back and hand it over, or say that nobody will
+  be able to take it back. It is then named in the request and in the email to the inbox.
 An organisation whose owner is its only member closes with the account. Where other
-owners remain, each of them is told by email.
+owners remain, also of a closed one, each of them is told by email.
 
 The outbox carries only the audit event id; addresses are read when the email is sent.
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
@@ -53,6 +58,8 @@ from ac_platform.tenancy.models import (
 
 # What the person types to confirm (the button stays off until it matches).
 CONFIRM_WORD = "DELETE"
+# ``deletion_requests.reason``.
+REASON_LENGTH = 500
 # Where deletion requests are handled, and the support address in every message.
 DELETION_INBOX = "admin@authorityclosers.com"
 # The page that explains what is deleted and kept (policy-content.tsx, "data-deletion").
@@ -91,6 +98,16 @@ class OwnedOrganisation:
 
 
 @dataclass(frozen=True, slots=True)
+class ClosedOrganisation:
+    """Closed, and until this moment its last owner can still take it back."""
+
+    tenant_id: UUID
+    name: str
+    other_members: int
+    until: datetime
+
+
+@dataclass(frozen=True, slots=True)
 class DeletionCheck:
     """What deleting this account would do, and what stops it today."""
 
@@ -101,6 +118,8 @@ class DeletionCheck:
     closes_with_account: tuple[OwnedOrganisation, ...]
     # The owners who remain in each organisation this person owns with others.
     remaining_owners: tuple[tuple[UUID, tuple[UUID, ...]], ...] = ()
+    # Closed ones that nobody but this person can take back, for as long as they can.
+    closed: tuple[ClosedOrganisation, ...] = ()
 
     @property
     def blocked(self) -> bool:
@@ -114,6 +133,8 @@ async def deletion_check(
     owners closing (or stepping down) in the same second can't both pass."""
     # Here, not at the top: the email worker imports this module's routes.
     from ac_platform.identity.application import has_platform_staff_membership
+    from ac_platform.lead_desk.company_marks import closed_mark
+    from ac_platform.lead_desk.models import LeadDeskSettings
     from ac_platform.organisations.owners import lock_organisations_of, usable_owners
 
     if lock:
@@ -126,6 +147,7 @@ async def deletion_check(
             select(
                 Tenant.id,
                 Tenant.name,
+                Tenant.status,
                 func.count(other.person_id),
             )
             .join(Organisation, Organisation.tenant_id == Tenant.id)
@@ -148,15 +170,23 @@ async def deletion_check(
                     other.ended_at.is_(None),
                 ),
             )
-            .where(Tenant.status == TenantStatus.ACTIVE.value)
-            .group_by(Tenant.id, Tenant.name)
+            .where(Tenant.status.in_((TenantStatus.ACTIVE.value, TenantStatus.SUSPENDED.value)))
+            .group_by(Tenant.id, Tenant.name, Tenant.status)
             .order_by(Tenant.name, Tenant.id)
         )
     ).all()
     transfer: list[OwnedOrganisation] = []
     closes: list[OwnedOrganisation] = []
+    closed: list[ClosedOrganisation] = []
     remaining: list[tuple[UUID, tuple[UUID, ...]]] = []
-    for tenant_id, name, others in rows:
+    for tenant_id, name, status, others in rows:
+        until = None
+        if status != TenantStatus.ACTIVE.value:
+            settings = await database.get(LeadDeskSettings, tenant_id, populate_existing=True)
+            mark = closed_mark(settings.config if settings is not None else None)
+            until = datetime.fromisoformat(mark["until"]) if mark is not None else None
+            if until is None or until < datetime.now(UTC):
+                continue  # no owner's to take back any more
         owners = tuple(
             owner_id
             for owner_id in await usable_owners(database, tenant_id)
@@ -165,6 +195,9 @@ async def deletion_check(
         if owners:
             remaining.append((tenant_id, owners))
             continue  # someone else still owns it and can act
+        if until is not None:
+            closed.append(ClosedOrganisation(tenant_id, name, int(others), until))
+            continue
         organisation = OwnedOrganisation(tenant_id, name, int(others))
         (transfer if others else closes).append(organisation)
     return DeletionCheck(
@@ -172,7 +205,31 @@ async def deletion_check(
         transfer_first=tuple(transfer),
         closes_with_account=tuple(closes),
         remaining_owners=tuple(remaining),
+        closed=tuple(closed),
     )
+
+
+def named(organisations: Any) -> str:
+    """The closed organisations of an audit event, by name and last day, for people."""
+    found = []
+    for item in organisations if isinstance(organisations, list) else ():
+        if not isinstance(item, Mapping) or not item.get("name"):
+            continue
+        until = datetime.fromisoformat(str(item["until"])).astimezone(UTC).strftime("%d %b %Y")
+        found.append(f"{item['name']} (until {until})")
+    return ", ".join(found)
+
+
+def request_reason(reason: str | None, closed: str) -> str | None:
+    """The person's own words, whole, and the closed organisations behind them as far as the
+    request has room; the audit event has them all."""
+    if not closed:
+        return reason
+    note = f"Closed, and nobody can take back: {closed}"
+    room = REASON_LENGTH - (len(reason) + 1 if reason else 0)
+    if len(note) > room:
+        note = f"{note[: room - 3]}..." if room > 60 else ""
+    return "\n".join(part for part in (reason, note) if part)
 
 
 async def enqueue_account_closed_emails(database: AsyncSession, event: AuditEvent) -> None:
@@ -238,6 +295,7 @@ async def resolve_account_deletion_message(
             "request_id": str(facts.get("deletion_request_id") or ""),
             "closed_at": event.occurred_at.isoformat(),
             "organisations_closing": str(len(closing) if isinstance(closing, list) else 0),
+            "organisations_closed": named(facts.get("organisations_closed")),
             "action_link": f"{origin}{DATA_DELETION_PATH}",
         },
     )
@@ -254,9 +312,12 @@ __all__ = [
     "DELETION_REQUESTED_EVENT",
     "DELETION_REQUESTED_JOB",
     "DELETION_REQUESTED_ROUTE",
+    "ClosedOrganisation",
     "DeletionCheck",
     "OwnedOrganisation",
     "deletion_check",
     "enqueue_account_closed_emails",
+    "named",
+    "request_reason",
     "resolve_account_deletion_message",
 ]

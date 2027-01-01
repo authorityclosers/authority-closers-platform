@@ -175,6 +175,55 @@ def test_their_yes_or_one_tap_lifts_it(
     live(postgres_harness, tmp_path, monkeypatch, story)
 
 
+async def _notes_no_emails(world: World) -> None:
+    """As the lead's e-mail screen keeps it: the note, and the marker for the campaigns."""
+    async with world.setup.sessions() as db, db.begin():
+        lead = await _lead(world, db, world.ids.asha)
+        desk = world.desk(db, world.ids.seller, "member")
+        note = {"email_opt_in": False, "evidence": "Asked by phone"}
+        desk._event(lead, "edited", note, actor=world.ids.seller)
+        assert await outreach.record_opt_out(desk, lead, "email", "recorded_by_seller")
+
+
+def test_the_history_tells_a_stop_a_yes_and_the_tap(
+    postgres_harness: Fixture, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def story(world: World) -> None:
+        http, lead = cast(Any, world).http, f"{BASE}/leads/{world.ids.asha}"
+        for text in ("STOP", "START", SAID):
+            await world.writes("whatsapp", text)
+        chat = (await http.get(f"{lead}/ai")).json()["turns"]["whatsapp"]
+        named = {"messageId": chat["newestId"], "held": chat["held"]}
+        done = await http.post(
+            f"{lead}/chat-answer",
+            json={"channel": "whatsapp", "what": "go_on", **named},
+            headers=WRITE,
+        )
+        assert done.status_code == 200, done.text
+        events = (await http.get(lead)).json()["events"]
+        told = [event for event in events if "stop" in event]
+        assert {event["stop"]["channel"] for event in told} == {"WhatsApp"}
+        told.sort(key=lambda event: event["at"])
+        assert [event["stop"]["did"] for event in told] == [
+            "stopped",
+            "yes_again",
+            "stopped",
+            "not_a_stop",
+        ]
+        assert [event["stop"]["auto_only"] for event in told] == [False, False, True, False]
+        # An older page shows the note of the last one, and nothing new in the others.
+        assert told[-1]["actor_name"] and "may go again" in told[-1]["note"]
+        assert {event["kind"] for event in told[:-1]} == {"edited"}
+
+        # A teammate notes that they want no emails: one line, in their name.
+        await _notes_no_emails(world)
+        stops = [event.get("stop", {}) for event in (await http.get(lead)).json()["events"]]
+        mails = [(one["did"], one["noted"]) for one in stops if one.get("channel") == "Email"]
+        assert mails == [("stopped", True)]
+
+    live(postgres_harness, tmp_path, monkeypatch, story)
+
+
 def test_a_plain_stop_stands_over_a_firm_one(
     postgres_harness: Fixture, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

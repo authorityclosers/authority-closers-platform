@@ -174,7 +174,7 @@ def decide(
             False,
             403,
             "action_off",
-            f"An owner has turned off {WORDS[action]} from apps in this workspace. {RECONNECT}",
+            f"This workspace doesn't take {WORDS[action]} from this app yet. {RECONNECT}",
         )
     if counts is None:
         if not (manager_key or consented):

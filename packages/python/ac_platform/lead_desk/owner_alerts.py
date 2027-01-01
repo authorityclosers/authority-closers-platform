@@ -41,7 +41,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.identity.models import Person
 from ac_platform.lead_desk import hours as work_hours
-from ac_platform.lead_desk import notify_prefs, sla
+from ac_platform.lead_desk import interest as interests
+from ac_platform.lead_desk import notify_prefs, permission, sla
 from ac_platform.lead_desk.call_marks import not_mistake
 from ac_platform.lead_desk.contracts import AlertText, Command, Model
 from ac_platform.lead_desk.models import Lead, LeadDeskSettings, LeadDevice, LeadEvent
@@ -218,6 +219,7 @@ async def over_limit(
                     Lead.created_at < now - sla.LOOK_BACK,
                     on_side("inbound"),
                     sla.counted(tenant_id),
+                    *permission.not_refused(config, tenant_id),
                 )
                 .order_by(Lead.created_at)
                 .limit(ROWS)
@@ -241,6 +243,7 @@ async def over_limit(
                     # Calling them by mistake called nobody back.
                     not_mistake(),
                     sla.counted(tenant_id),
+                    *permission.not_refused(config, tenant_id),
                 )
                 .order_by(LeadEvent.created_at)
                 .limit(ROWS)
@@ -263,7 +266,7 @@ async def over_limit(
                 select(Lead.id, Lead.last_contact_at, Lead.stage_at, Lead.created_at)
                 .where(
                     Lead.tenant_id == tenant_id,
-                    Lead.stage == "interested",
+                    (await interests.of_company(db, tenant_id, now)).interested,
                     sla.counted(tenant_id),
                     # A follow-up still ahead is a plan, not a lapse.
                     or_(Lead.next_action_at.is_(None), Lead.next_action_at < now),

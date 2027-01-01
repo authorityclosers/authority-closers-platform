@@ -250,7 +250,7 @@ export function WhatsAppThread({
       {canSend && held && !stopped ? (
         <p className={styles.hint}>{held.words}</p>
       ) : canSend && stopped ? (
-        <OptInBox stopped onSave={agreed} />
+        <OptInBox stopped final={!!chat.stopFinal} onSave={agreed} />
       ) : canSend ? (
         <>
           {chat.optedIn ? (

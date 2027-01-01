@@ -369,7 +369,9 @@ export function valuePartWords(basis: LeakageBasis): string[] {
     ];
   if (basis.value_from === "own")
     return [
-      `From your last ${count(basis.value_deals)} sales with an amount.`,
+      basis.value_low && basis.value_high
+        ? `The middle of your last ${count(basis.value_deals)} sales, ${rupeesInFull(basis.value_low)} to ${rupeesInFull(basis.value_high)}.`
+        : `From your last ${count(basis.value_deals)} sales with an amount.`,
       "Each course counts at its own price. Where it isn't clear which sale was lost, we take the lower one.",
     ];
   return [];

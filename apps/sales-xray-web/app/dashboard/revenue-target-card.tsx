@@ -26,6 +26,7 @@ import {
   type Revenue,
   type RevenueTargets,
 } from "./revenue-client";
+import knob from "../ui/knob.module.css";
 import styles from "./revenue.module.css";
 
 /** The card's chip: "₹12 L · split 4 ways", "₹9 L · 3 sellers", or "Not set". */
@@ -103,6 +104,8 @@ export function takesChain(revenue: Revenue): string | null {
 
 /** What the typical deal is for, beside what the company's own sales say. */
 export function typicalNote(sale: RevenueTargets["one_sale"]): string {
+  if (sale?.source === "own" && sale.amount && sale.low && sale.high)
+    return `Your last ${sale.sales} sales run from ${inr(sale.low)} to ${inr(sale.high)}: the middle one counts, ${inr(sale.amount)}`;
   if (sale?.source === "own" && sale.amount)
     return `Your last ${sale.sales} sales count now: ${inr(sale.amount)} each`;
   if (sale?.earned) return "What you earn on one sale";
@@ -493,7 +496,7 @@ export function RevenueTargetDetail() {
               data-sx-feature="home_revenue_target_card_save_settings"
               type="button"
               role="switch"
-              className={styles.toggle}
+              className={knob.knob}
               aria-checked={first.sellers_set_own}
               aria-labelledby="revenue-set-own"
               onClick={() => void saveSettings(!first.sellers_set_own, typical)}

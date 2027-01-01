@@ -276,6 +276,9 @@ class LeakageBasis(Model):
     value: int | None = None
     value_from: Literal["own", "typical"] | None = None
     value_deals: int = 0
+    # The sales lie far apart: their lowest and highest; ``value`` is the middle one.
+    value_low: int | None = Field(default=None, exclude_if=lambda v: v is None)
+    value_high: int | None = Field(default=None, exclude_if=lambda v: v is None)
     # What the company set counts for good, however many sales it has.
     value_stays: bool = False
     # One sale is worth what the company earns on it, not the price of what it sold.

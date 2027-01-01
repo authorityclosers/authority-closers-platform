@@ -4,8 +4,10 @@ import { expect, it } from "vitest";
 import {
   answeredToday,
   linesOf,
+  litOf,
   newAnswers,
   questionsFor,
+  type BrainPart,
   type OpenBrain,
 } from "./brain-parts";
 
@@ -99,4 +101,23 @@ it("counts today's answers by this device's day, and what came since a visit", (
   expect(
     newAnswers(asked, new Date(2026, 11, 22).getTime()).map((item) => item.id),
   ).toEqual(["a"]);
+});
+
+it("lights a part as full as its line in the list says", () => {
+  const part = (answered: number, of: number, own: number) =>
+    ({
+      answered,
+      questions: Array.from({ length: of }),
+      own: Array.from({ length: own }),
+    }) as unknown as BrainPart;
+  const [none, some, own, all] = litOf([
+    part(0, 3, 0),
+    part(1, 4, 1),
+    part(0, 3, 3),
+    part(3, 3, 2),
+  ]);
+  expect([none, some, all]).toEqual([0, 0.25, 1]);
+  // Their own answers let it glow; the three questions still wait.
+  expect(own).toBeGreaterThan(0);
+  expect(own).toBeLessThan(0.1);
 });

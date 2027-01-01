@@ -55,7 +55,7 @@ from ac_platform.conversation_intelligence.models import (
 )
 from ac_platform.conversation_intelligence.recovery_models import ConversationRetainedC5Version
 from ac_platform.conversation_intelligence.safe_stage_retry import retry_open
-from ac_platform.lead_desk import bell, notify_prefs
+from ac_platform.lead_desk import bell, notify_prefs, purposes
 from ac_platform.lead_desk import hours as work_hours
 from ac_platform.lead_desk.call_evidence import OUTCOME
 from ac_platform.lead_desk.contracts import AlertText
@@ -520,6 +520,9 @@ async def _decide(
                 continue
             entry["lead"] = str(lead.id)
             entry["seconds"] = ready.seconds
+            if not await purposes.opens(db, tenant_id, config, lead.pipeline_key, ready.person_id):
+                entry["outcome"] = "no_lead"
+                continue
             if not _hears(config, ready.person_id, now):
                 entry["outcome"] = "quiet"
                 continue

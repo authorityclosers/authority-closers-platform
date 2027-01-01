@@ -183,6 +183,28 @@ def test_a_place_is_a_pin_alone_and_a_link_under_words() -> None:
     assert things.compose(now, asked, None).kind == "interactive"
 
 
+@pytest.mark.parametrize(
+    "said",
+    [
+        "We are at 12 Fictional Road.",
+        "Our office is at 12, Fictional Rd. Come and see us!",
+        "Aamcha office 12 Fictional Road la aahe.",
+    ],
+)
+def test_an_address_in_the_words_goes_once_with_its_link(said: str) -> None:
+    now = _shelf(PIN, ai_replies={"business_name": "Fictional Homes"})
+    link = "https://www.google.com/maps/search/?api=1&query=18.5%2C73.8"
+    assert things.compose(now, things.Ask(thing="place"), said).body == f"{said}\n{link}"
+    both = f"{said}\n{link}"
+    assert things.compose(now, things.Ask(thing="place"), both).body == both
+
+
+@pytest.mark.parametrize("said", ["We are here:", "We are at 14 Fictional Road", "12 flats left"])
+def test_another_address_or_none_keeps_the_saved_one(said: str) -> None:
+    body = things.compose(_shelf(PIN), things.Ask(thing="place"), said).body
+    assert body is not None and body.startswith(f"{said}\n12 Fictional Road\nhttps://")
+
+
 def test_a_change_since_they_looked_is_said_and_not_sent() -> None:
     before = _shelf(PRICES).get("price_list")
     assert before is not None

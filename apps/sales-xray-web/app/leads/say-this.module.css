@@ -1,0 +1,143 @@
+/* What to say when they name another company (say-this.tsx): one low slab that
+   opens in place. Amber light where this lead has named one. */
+.say,
+.room {
+  min-height: 56px;
+  border-radius: 20px;
+}
+
+.say {
+  --tone: var(--lx-glow);
+
+  min-width: 0;
+  overflow: hidden;
+  /* The Call bar and the tabs lie over the page's end. */
+  scroll-margin: 84px 0 calc(190px + env(safe-area-inset-bottom, 0px));
+  border: 1px solid transparent;
+  background:
+    radial-gradient(
+        64% 120% at 0% 0%,
+        color-mix(in oklab, var(--tone) 20%, transparent),
+        transparent 72%
+      )
+      padding-box,
+    linear-gradient(var(--sx-glass-fill), var(--sx-glass-fill)) padding-box,
+    linear-gradient(
+        160deg,
+        var(--sx-glass-rim-hi),
+        var(--sx-glass-rim-lo) 46%,
+        color-mix(in oklab, var(--tone) 30%, transparent)
+      )
+      border-box;
+  box-shadow: inset 0 1px 0 var(--sx-lit-top);
+}
+
+.say[data-named] {
+  --tone: var(--lx-focus-on-film);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 54px;
+  padding: 8px 16px;
+  border: 0;
+  background: none;
+  color: var(--sx-ink);
+  font-family: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.row svg:first-child {
+  color: var(--lx-home-emerald);
+}
+
+.say[data-named] .row svg:first-child {
+  color: var(--lx-home-orange);
+}
+
+.row svg:last-child {
+  color: var(--sx-muted);
+  transition: transform 220ms var(--sx-ease-out);
+}
+
+.say[data-open] .row svg:last-child {
+  transform: rotate(180deg);
+}
+
+.row:focus-visible {
+  outline: none;
+  box-shadow: inset var(--sx-focus-ring);
+}
+
+.open {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 2px 16px 18px;
+  animation: open 260ms var(--sx-ease-out);
+}
+
+@keyframes open {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+.open blockquote {
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: var(--sx-leading-28);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.who > span {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+}
+
+.who button {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--sx-fill-soft);
+  color: var(--sx-ink-2);
+  font-family: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .open {
+    animation: none;
+  }
+
+  .row svg:last-child {
+    transition: none;
+  }
+}

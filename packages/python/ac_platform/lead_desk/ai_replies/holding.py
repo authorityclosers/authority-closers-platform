@@ -16,9 +16,10 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections.abc import Iterable
+from datetime import UTC, datetime
 from typing import Final, Literal
 
-from ac_platform.lead_desk.ai_replies import intent
+from ac_platform.lead_desk.ai_replies import intent, when
 
 Tongue = Literal["en", "hi", "mr", "hinglish", "minglish"]
 
@@ -216,6 +217,14 @@ _TOLD["time"] = {
     "mr": "धन्यवाद. {team} वेळ पाहून तुम्हाला इथेच लिहील.",
     "hinglish": "Thank you. {team} time dekhkar aapko yahin likhegi.",
     "minglish": "Thank you. {team} vel baghun tumhala ithech lihil.",
+}
+# The time they were asked about doesn't suit them: nothing to thank for.
+_TOLD["no_time"] = {
+    "en": "No problem. {team} will look at the time and write to you here.",
+    "hi": "कोई बात नहीं। {team} समय देखकर आपको यहीं लिखेगी।",
+    "mr": "काही हरकत नाही. {team} वेळ पाहून तुम्हाला इथेच लिहील.",
+    "hinglish": "Koi baat nahi. {team} time dekhkar aapko yahin likhegi.",
+    "minglish": "Kahi harkat nahi. {team} vel baghun tumhala ithech lihil.",
 }
 _TOLD_FOR: Final[dict[str, str]] = {
     "price": "price",
@@ -934,6 +943,8 @@ def told(
     how = how or tongue(text)
     if sort == "payment" and intent.wants_to_pay(text):
         sort = "pay"  # nothing is paid yet, so nothing is there to check
+    if sort == "time" and when.refuses(text, datetime.now(UTC)):
+        sort = "no_time"
     said = _TOLD[sort][how].format(team=_named(_TEAM[how], business))
     # Asked plainly whether a machine writes, the first words are the answer, whoever is called.
     return f"{_named(_AI_HERE[how], business)} {said}" if intent.asks_who_writes(text) else said

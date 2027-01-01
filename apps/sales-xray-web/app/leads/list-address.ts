@@ -43,6 +43,8 @@ const LIST_WORDS = [
   "moved",
   "moved_from",
   "moved_to",
+  "call_permit",
+  "whatsapp_permit",
   "test",
   "tag",
   "sort",

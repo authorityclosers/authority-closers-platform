@@ -56,8 +56,8 @@ class AwaitableSession:
     async def execute(self, statement: Any) -> Any:
         return self.database.execute(statement)
 
-    async def get(self, model: Any, key: Any) -> Any:
-        return self.database.get(model, key)
+    async def get(self, model: Any, key: Any, **more: Any) -> Any:
+        return self.database.get(model, key, **more)
 
     async def flush(self) -> None:
         self.database.flush()

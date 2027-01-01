@@ -23,7 +23,10 @@ export function Buyers({ who, back }: { who: string; back: () => void }) {
     ) : (
       <Waiting onBack={back} />
     );
-  const buyer = data.buyers.find((one) => one.id === picked) ?? data.buyers[1];
+  const buyer =
+    data.buyers.find((one) => one.id === picked) ??
+    // The company's own buyers stand first.
+    data.buyers[data.buyers[0]?.own ? 0 : 1];
   if (!data.role_play_on)
     return (
       <Stage

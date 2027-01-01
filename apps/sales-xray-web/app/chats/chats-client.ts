@@ -412,6 +412,8 @@ export type ChatMessage = {
     /** The server did answer: it isn't the internet. */
     line: boolean;
     lost: boolean;
+    /** It waits for the right price, day or promise (leads/say/). */
+    held?: boolean;
   };
 };
 
@@ -438,6 +440,8 @@ export type ChatDetail = {
   older?: boolean;
   /** They asked us to stop, and haven't said yes since. */
   stopped?: boolean;
+  /** Their stop stands until they write themselves. */
+  stopFinal?: boolean;
   /** When the no was that stands now, also one that a person may still answer.
    *  Undefined: this server doesn't say. */
   noAt?: string | null;
@@ -579,6 +583,7 @@ export function fromWhatsApp(
     // An older API sends the newest 200 and doesn't say whether that is all.
     older: chat.older ?? (chat.messages ?? []).length >= 200,
     stopped: askedToStop(chat),
+    stopFinal: !!chat.stopFinal,
     noAt: chat.noAt,
     held: heldBy(chat),
     way: chat.way,
@@ -727,7 +732,12 @@ export async function readEarlier(
 }
 
 /** Each send carries its own id: the same one again never sends twice. */
-export type Sending = { commandId: string; signal?: AbortSignal };
+export type Sending = {
+  commandId: string;
+  signal?: AbortSignal;
+  /** The owner sends it past a hold (leads/say/). */
+  asItIs?: boolean;
+};
 
 /**
  * Send a written reply on Messenger or Instagram. Meta's refusal comes back as
@@ -737,7 +747,7 @@ export async function sendSocialText(
   thread: ThreadAddress,
   text: string,
   humanAgent: boolean,
-  { commandId, signal }: Sending,
+  { commandId, signal, asItIs }: Sending,
   seen: { seenId?: string; ready?: boolean } = {},
 ): Promise<ChatDetail | null> {
   const channel = thread.channel as "messenger" | "instagram";
@@ -752,6 +762,7 @@ export async function sendSocialText(
       ...seen,
     },
     signal,
+    asItIs,
   );
   return fromSocial(next, channel, thread.accountId);
 }
@@ -760,10 +771,15 @@ export async function sendSocialText(
 export async function sendOnWhatsApp(
   thread: ThreadAddress,
   body: Omit<Parameters<typeof sendWhatsApp>[1], "commandId">,
-  { commandId, signal }: Sending,
+  { commandId, signal, asItIs }: Sending,
 ): Promise<ChatDetail> {
   return fromWhatsApp(
-    await sendWhatsApp(thread.leadId ?? "", { commandId, ...body }, signal),
+    await sendWhatsApp(
+      thread.leadId ?? "",
+      { commandId, ...body },
+      signal,
+      asItIs,
+    ),
     thread.accountId,
   );
 }
@@ -809,14 +825,17 @@ export async function sendPhoneFile(
     replyToId,
     numberId,
     seenId,
+    offerId,
   }: {
+    /** The lead's offer this file is: sent once it went out. */
+    offerId?: string;
     text?: string;
     voice?: boolean;
     replyToId?: string;
     numberId?: string;
     seenId?: string;
   },
-  { commandId, signal }: Sending,
+  { commandId, signal, asItIs }: Sending,
 ): Promise<ChatDetail> {
   const query = new URLSearchParams({
     commandId,
@@ -825,6 +844,8 @@ export async function sendPhoneFile(
     ...(numberId ? { numberId } : {}),
     ...(replyToId ? { replyToId } : {}),
     ...(seenId ? { seenId } : {}),
+    ...(asItIs ? { asItIs: "true" } : {}),
+    ...(offerId ? { offerId } : {}),
   });
   return fromWhatsApp(
     await waCall<WaConversation>(
@@ -1274,6 +1295,16 @@ export function previewLine(thread: ChatThread): string {
     (thread.lastKind ? attachmentLabel(thread.lastKind) : null) ||
     "A photo, file or sticker";
   return words;
+}
+
+/** Their message that waits for a person: the newest one may be ours ("the team
+ *  writes to you here"). Null when only ours is known. */
+export function waitingLine(thread: ChatThread): string | null {
+  const { said, kind } = thread.turn ?? {};
+  if (said) return said;
+  const sent = kind ? attachmentLabel(kind) : null;
+  if (sent) return sent;
+  return thread.lastDirection === "out" ? null : previewLine(thread);
 }
 
 /** The place under the name, e.g. "Messenger · Fictional Homes". */

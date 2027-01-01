@@ -59,6 +59,30 @@ it("tells the panel the same number as Chats, and the first four who wait", () =
   expect(state).toMatchObject({ signedIn: true, next: null, dark: true });
 });
 
+it("never shows our own words as theirs", () => {
+  const ours = {
+    lastText: "The team writes to you here.",
+    lastDirection: "out",
+  } as Partial<ChatThread>;
+  const turn = { state: "waiting_for_person" } as ChatThread["turn"];
+  const said = (over: Partial<ChatThread>) => {
+    const thread = chat({ ...ours, turn, ...over });
+    const told = { ...nothingTold(), begun: true };
+    const who = { personId: "me", manager: false, may: true };
+    const [notice] = noticesOf([thread], told, who, NOW.getTime());
+    const panel = panelState([thread], {}, null, true, NOW).chats?.[0]?.said;
+    expect(notice?.body).toBe(panel);
+    return panel;
+  };
+  expect(said({})).toBe("A message");
+  expect(said({ turn: { ...turn, kind: "text" } as ChatThread["turn"] })).toBe(
+    "A message",
+  );
+  expect(
+    said({ turn: { ...turn, said: "Is it free?" } as ChatThread["turn"] }),
+  ).toBe("Is it free?");
+});
+
 it("doesn't say nobody waits before the list is read", () => {
   expect(panelState(null, {}, null, true, NOW)).toMatchObject({
     signedIn: true,

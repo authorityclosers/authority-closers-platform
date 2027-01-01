@@ -722,6 +722,33 @@ def test_the_night_is_told_in_the_morning_once(
     play(postgres_harness, tmp_path, monkeypatch, story)
 
 
+def test_a_time_they_refuse_is_told_as_that_and_offered_to_nobody(
+    postgres_harness: Fixture, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def story(world: World) -> None:
+        http = cast(Any, world).http
+        lead = f"{BASE}/leads/{world.ids.asha}"
+        await world.writes("whatsapp", "Is parking covered?")
+        await world.tick()
+        await world.writes("whatsapp", "Good. Call me tomorrow at 5")
+        await world.tick()
+        said = "Udya 5 vajta kathin aahe, meeting aahe mazi"
+        await world.writes("whatsapp", said)
+        await world.tick()
+        world.sync()
+        shown = (await http.get(f"{lead}/ai")).json()
+        words = shown["meanwhile"]["whatsapp"]["words"]
+        assert words.endswith("5:00 pm tomorrow doesn't suit them.")
+        assert "They want a" not in words
+        # The time they named before is no wish any more either.
+        assert not (shown.get("followUp") or {}).get("whatsapp")
+        rows = (await http.get(f"{BASE}/chats")).json()["threads"]
+        [row] = [one for one in rows if one["leadId"] == str(world.ids.asha)]
+        assert row["turn"]["said"] == said and row["turn"]["kind"] == "text"
+
+    play(postgres_harness, tmp_path, monkeypatch, story)
+
+
 def test_what_the_ai_did_meanwhile_and_the_time_they_asked_for(
     postgres_harness: Fixture, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

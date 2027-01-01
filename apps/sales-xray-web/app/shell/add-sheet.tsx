@@ -27,7 +27,9 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
+import { addWords } from "../leads/lists/lists";
 import { Sheet } from "../ui/sheet";
+import { viewedLeadList } from "./shell-store";
 import styles from "./add-sheet.module.css";
 
 function Choice({
@@ -147,7 +149,7 @@ export function AddSheet({
               feature="shell_add_lead"
               icon={<UserPlus size={22} />}
               tone="lead"
-              title="Add lead"
+              title={addWords(viewedLeadList())}
               text="Just a name and a number"
               onClick={() => handOver("lead", onAddLead)}
             />

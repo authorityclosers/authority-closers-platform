@@ -239,10 +239,97 @@ A founder message in a chat may carry `closest: true` (it only comes near the qu
 above Dipak's own answer), `owner_only: true` and `founder_kind: "own"`.
 
 `admin.py founders-brain import --tenant T --file FILE.json` brings a prepared file in: a list
-of `{id, topic, question, answer, language, source, owner_only}`. The same `id` is always the
+of `{id, topic, question, answer, language, source, owner_only, last_day}`. The same `id` is always the
 same question; the app shows an id made from it, so a gap in the file's ids tells nobody that
 an owner-only one exists. See
 `docs/product/lead-desk/admin-cli.md` for how every change is rehearsed and recorded.
+
+### One long talk (26 December 2026)
+
+The owner or an admin talks for up to ten minutes and gets it back as separate answers.
+
+- **Hearing** is the browser's or phone's own speech recognition, as everywhere in the app;
+  nothing is recorded or stored as sound. Words show while they are spoken where the browser
+  gives them. Inside the Android app they come after each pause. Where there is no
+  recognition the talk is typed or pasted. One language is heard at a time (English, Hindi or
+  Marathi), and it can be changed in the middle.
+- **Cutting** is a set of fixed rules in the app (`brain-talk-sort.ts`), without an AI: his
+  words are never changed or added to. What no rule knows becomes an answer of its own, named
+  by its first words, and he can pick its question himself.
+- **Until it is kept** the talk stays on that phone, also after a lost connection or a closed
+  app. "Keep all" sends one request; the same talk sent twice is kept once.
+- An answer to a question that already has one is added under it, and who may see the earlier
+  answer stays as it was.
+
+### What the team asks (26 December 2026)
+
+Anybody in the workspace can ask the founder what the brain does not know: from under a reply
+of Ask Dipak that had no founder's answer, from the brain's search, or from its first page.
+
+| Method and path          | Behaviour                                                                                        |
+| ------------------------ | ------------------------------------------------------------------------------------------------ |
+| `POST /talk`             | Owner and admins: `talk` (its id) and at most 40 `pieces`, all of them or none                   |
+| `POST /asks`             | `question`, optional `chat` and `message`; gives `known` when it has its answer, unless `anyway` |
+| `POST /asks/{id}/answer` | Owner and admins: `text`, `to` (`everyone` or `askers`), optional `question`                     |
+| `POST /asks/{id}/away`   | Owner and admins: removes it unanswered                                                          |
+| `POST /asks/{id}/back`   | The person who asked takes it back                                                               |
+
+The founder sees each question once, with who asked and how often, the most asked first;
+other words for the same question join it, with the same careful matching as search.
+"Everyone" makes the answer one of the company's own; "only them" keeps it from everyone
+else, on every road above, and is chosen beforehand for a question about discounts or people.
+Everyone who asked gets one line in the bell and finds the answer in the chat; it is put there
+when the chat is read and never goes to an AI provider with the chat. A person sees only their
+own questions. Owners and admins hear of new questions at most once a day.
+
+### A yes to every answer, a file and a last day (27 December 2026)
+
+Off for every company until its owner turns training on (`/v1/sales-xray/seller-path/switch`);
+until then nothing in the brain is different, except that the owner sees "Train new sellers".
+
+- **Draft and approved.** What the owner saves is approved at once, with his name and the
+  time. What an admin saves or a file brings is a draft, unless the owner picked that admin
+  as somebody who may say yes. Until the yes the team keeps the answer it had. A draft is on
+  no road: not the page, search, chat, a notice, training or any AI.
+- **A yes names the words that were seen.** If they changed since, it is refused.
+- **A last day** counts in Indian time. The day after, the team, practice and every AI are
+  without the answer; the owner still has it, marked as ended, and gets one line in the bell.
+- **A file** is a JSON list as above or a sheet (CSV or Excel, 2 MB at most) with Topic,
+  Question, Answer, Who may see it (Team or Owner only) and Last day. It is looked at first;
+  only then kept, as drafts. What was changed, removed or left out in the app stays so.
+
+| Method and path                 | Behaviour                                                                      |
+| ------------------------------- | ------------------------------------------------------------------------------ |
+| `GET /review`                   | Owner and admins: the drafts, each beside the answer the team has now          |
+| `POST /review/approve`          | `items` of `key` and `seen`; with one item also `change`, its new words        |
+| `POST /review/leave`            | Leaves one draft out                                                           |
+| `PUT /approvers`                | Owner only: which admins may say yes                                           |
+| `POST /file/look`, `/file/keep` | The file as the body, `name` in the query: what it brings; the same, as drafts |
+
+### Seven days for a new seller (27 December 2026)
+
+Under `/v1/sales-xray/seller-path`, with the same switch. The path holds only approved
+answers that the whole team may see. A day without one says "Needs your answers"; nothing is
+filled in. The owner or an approver arranges the days, picks what everybody must know, and
+writes each question with its right and wrong options. A fixed rule marks them; no AI takes
+part. After an answer changes its question rests until it is saved again.
+
+A seller reads an answer, then gets checks of three to five questions. A must-know that went
+wrong comes back until it is right. An answer that changed after it was read is shown alone,
+as "This changed"; nothing else is asked again. Progress is each person's own, and what they
+picked is never rewritten.
+
+The state is `learning`, `ready` (all read, all asked, every must-know right) or `early` (let
+through before that). "Let them call" is the owner's, also for somebody who is ready, and is
+kept with who and when. `seller_path.may_call(db, tenant_id, person_id)` answers for other
+parts of the app: true for everybody who is not on a path and for companies without one.
+
+| Method and path                                     | Who                                    |
+| --------------------------------------------------- | -------------------------------------- |
+| `GET`, `POST /read`, `POST /answers`                | The seller on the path, for themselves |
+| `GET /manage`                                       | Owner and admins                       |
+| `PUT /plan`, `/questions/{key}`, `…/remove`         | Owner and the admins he picked         |
+| `PUT /switch`, `/people/{id}/start`, `stop`, `call` | Owner only                             |
 
 ## Cards in an answer (26 December 2026)
 

@@ -44,7 +44,8 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.lead_desk import hours as work_hours
-from ac_platform.lead_desk import merging, outreach
+from ac_platform.lead_desk import merging, outreach, permission, purposes
+from ac_platform.lead_desk.company_marks import is_open, open_company
 from ac_platform.lead_desk.models import (
     Lead,
     LeadEvent,
@@ -56,7 +57,15 @@ from ac_platform.lead_desk.models import (
     LeadWhatsAppTemplate,
 )
 from ac_platform.lead_desk.store import ARRIVED, DeskError, LeadDesk, Viewer, owner_names
-from ac_platform.lead_desk.whatsapp import budget, cloud, counts, dispatch, not_leads, template_news
+from ac_platform.lead_desk.whatsapp import (
+    budget,
+    cloud,
+    counts,
+    dispatch,
+    hello,
+    not_leads,
+    template_news,
+)
 from ac_platform.lead_desk.whatsapp import template_rules as rules
 from ac_platform.lead_desk.whatsapp.chatfile import PhoneFile
 from ac_platform.partner_events.lead_events import consent_granted
@@ -102,6 +111,7 @@ DEFAULT_CONFIG: Final[dict[str, Any]] = {
 }
 MEDIA_RULES_LIMIT: Final[int] = 20
 CONNECTED_AT: Final[str] = "connected_at"  # in a number's config: when it was last connected
+ACCOUNT: Final[str] = "account"  # and what Meta said of its account since (setup.py)
 # What an automatic message can fill in: the lead's first name and the business (auto_values).
 AUTO_BLANKS: Final[int] = 2
 TOO_MANY_BLANKS: Final[str] = (
@@ -202,58 +212,49 @@ async def connect(
     )
 
 
-async def connect_shared(
-    desk: LeadDesk, cfg: cloud.WhatsAppConfig, api: cloud.Cloud, business_token: str
-) -> list[LeadWhatsAppNumber]:
-    """Embedded Signup came back to Sales XRay (the redirect flow): connect every number
-    of every WhatsApp account the customer shared."""
-    desk._require_manager()
-    rows: list[LeadWhatsAppNumber] = []
-    for waba_id in await api.shared_accounts(business_token):
-        for phone_number_id in await api.phone_numbers(waba_id, business_token):
-            rows.append(
-                await connect_number(
-                    desk,
-                    cfg,
-                    api,
-                    business_token,
-                    waba_id=waba_id,
-                    phone_number_id=phone_number_id,
-                )
+async def elsewhere(desk: LeadDesk, phone_number_id: str) -> bool:
+    """The number is connected to another company here."""
+    return (
+        await desk.db.scalar(
+            select(LeadWhatsAppNumber.tenant_id).where(
+                LeadWhatsAppNumber.phone_number_id == phone_number_id,
+                LeadWhatsAppNumber.status == "active",
+                LeadWhatsAppNumber.tenant_id != desk.tenant_id,
             )
-    return rows
+        )
+    ) is not None
 
 
-async def connect_number(
+async def kept_pin(desk: LeadDesk, cfg: cloud.WhatsAppConfig, phone_number_id: str) -> str:
+    """The PIN this number got here before, or else the one Sales XRay gives it."""
+    box = await desk.db.scalar(
+        select(LeadWhatsAppNumber.pin)
+        .where(
+            LeadWhatsAppNumber.tenant_id == desk.tenant_id,
+            LeadWhatsAppNumber.phone_number_id == phone_number_id,
+            LeadWhatsAppNumber.pin.is_not(None),
+        )
+        .order_by(LeadWhatsAppNumber.updated_at.desc())
+        .limit(1)
+    )
+    if isinstance(box, Mapping):
+        try:
+            return cloud.unseal(cfg, box, phone_number_id=phone_number_id, what="pin")
+        except cloud.WhatsAppError:
+            pass  # sealed with a key from before
+    return cloud.own_pin(cfg, phone_number_id)
+
+
+async def keep_number(
     desk: LeadDesk,
     cfg: cloud.WhatsAppConfig,
-    api: cloud.Cloud,
     business_token: str,
     *,
     waba_id: str,
     phone_number_id: str,
-    register: bool = True,
+    facts: Mapping[str, str],
 ) -> LeadWhatsAppNumber:
-    """Keep one number with its sealed token and a PIN we set; subscribe and register it.
-    ``register=False`` keeps a number Meta registered already (its dashboard test number,
-    dev only), with no PIN of ours. A number that is also on the WhatsApp Business app is
-    never registered: it is already, and registering again would take it off the phone."""
-    elsewhere = await desk.db.scalar(
-        select(LeadWhatsAppNumber.tenant_id).where(
-            LeadWhatsAppNumber.phone_number_id == phone_number_id,
-            LeadWhatsAppNumber.status == "active",
-            LeadWhatsAppNumber.tenant_id != desk.tenant_id,
-        )
-    )
-    if elsewhere is not None:
-        raise DeskError(409, "This WhatsApp number is connected to another organisation.")
-    facts = await api.number(phone_number_id, business_token)
-    if facts.get("on_app") == "yes":
-        register = False
-    await api.subscribe(waba_id, business_token)
-    pin = cloud.new_pin() if register else None
-    if pin is not None:
-        await api.register(phone_number_id, business_token, pin)
+    """One number of this company with its sealed token; nothing is asked of Meta here."""
     row = await desk.db.scalar(
         select(LeadWhatsAppNumber)
         .where(
@@ -264,7 +265,6 @@ async def connect_number(
         .with_for_update()
     )
     sealed = cloud.seal(cfg, business_token, phone_number_id=phone_number_id, what="token")
-    sealed_pin = cloud.seal(cfg, pin, phone_number_id=phone_number_id, what="pin") if pin else None
     if row is None:
         row = LeadWhatsAppNumber(
             id=uuid4(),
@@ -280,14 +280,52 @@ async def connect_number(
         desk.db.add(row)
     row.waba_id = waba_id
     row.token = sealed
-    row.pin = sealed_pin
     row.display_number = facts["display_number"]
     row.verified_name = facts["verified_name"] or None
     row.quality = facts["quality"] or None
     # A refusal from before this connection says nothing about it (reach.blocks).
-    row.config = {**(row.config or {}), CONNECTED_AT: desk.now.isoformat()}
+    config = {**(row.config or {}), CONNECTED_AT: desk.now.isoformat()}
+    config.pop(ACCOUNT, None)
+    row.config = config
     row.updated_at = desk.now
     await desk.db.flush()
+    return row
+
+
+async def connect_number(
+    desk: LeadDesk,
+    cfg: cloud.WhatsAppConfig,
+    api: cloud.Cloud,
+    business_token: str,
+    *,
+    waba_id: str,
+    phone_number_id: str,
+    register: bool = True,
+) -> LeadWhatsAppNumber:
+    """Connect one number in one go (the page's own way is step by step, ``setup.py``).
+    ``register=False`` keeps a number Meta registered already (its dashboard test number,
+    dev only), with no PIN of ours. A number that is also on the WhatsApp Business app is
+    never registered: it is already, and registering again would take it off the phone."""
+    if await elsewhere(desk, phone_number_id):
+        raise DeskError(409, "This WhatsApp number is connected to another organisation.")
+    facts = await api.number(phone_number_id, business_token)
+    if facts.get("on_app") == "yes" or facts.get("live") == "yes":
+        register = False
+    await api.subscribe(waba_id, business_token)
+    pin = await kept_pin(desk, cfg, phone_number_id) if register else None
+    if pin is not None:
+        await api.register(phone_number_id, business_token, pin)
+    row = await keep_number(
+        desk,
+        cfg,
+        business_token,
+        waba_id=waba_id,
+        phone_number_id=phone_number_id,
+        facts=facts,
+    )
+    if pin is not None:
+        row.pin = cloud.seal(cfg, pin, phone_number_id=phone_number_id, what="pin")
+        await desk.db.flush()
     if facts.get("on_app") == "yes":
         # Meta keeps a WhatsApp Business app number on the API only if its contacts and
         # history are asked for within 24 hours of joining.
@@ -424,6 +462,11 @@ class Received:
     stops: int = 0
     # Kept with no lead: a team member or a number on the Not leads list (not_leads.py).
     not_leads: int = 0
+    # The line the person who connects a number sends it (hello.py): number and message.
+    hellos: list[tuple[UUID, UUID]] = field(default_factory=list)
+    # Of a message nobody here knows: another tool's, or ours before its send was saved
+    # (``again.py``).
+    unknown: list[cloud.Status] = field(default_factory=list)
 
 
 async def _heard(
@@ -434,12 +477,16 @@ async def _heard(
     at: datetime | None,
     *,
     now: datetime,
+    wa_id: str,
 ) -> None:
     """What may be a stop, a plain no, or their later yes, kept on the lead
     (``ai_replies.gate``)."""
     from ac_platform.lead_desk.ai_replies import gate
 
-    await gate.heard(db, lead, "whatsapp", words, message_id=message_id, written=at, now=now)
+    phone = cloud.e164(wa_id)
+    await gate.heard(
+        db, lead, "whatsapp", words, message_id=message_id, written=at, now=now, phone=phone
+    )
 
 
 # Nobody can read what is in these, so they lift no doubt whether they want more messages.
@@ -463,7 +510,8 @@ async def _seen(
         return
     words = message.body
     if ai_rules.opt_out(words) or ai_rules.may_stop(words):
-        await gate.rest(db, lead, "whatsapp", message_id, written=message.at, now=now)
+        if await gate.rest(db, lead, "whatsapp", message_id, written=message.at, now=now):
+            await gate.ring(db, lead, "whatsapp", now)
         return
     how = "They wrote again (WhatsApp). Automatic messages may go again"
     await gate.ease(db, lead, how, written=message.at, now=now)
@@ -689,7 +737,7 @@ async def _record_no(
     """Their no to WhatsApp, kept on the lead; False when it stands there already. ``firm``: said
     inside a longer message, or dated before a yes that was here already (``ai_replies.gate``),
     each on its own line; a plain no is written over such a one. ``said``: which message, and
-    when it was."""
+    when it was. A no that a seller noted is not theirs."""
     from ac_platform.lead_desk.ai_replies import gate
 
     desk = LeadDesk(
@@ -706,7 +754,7 @@ async def _record_no(
     # their no goes back with that lead. It is written also when this lead's own answer is no.
     phone = cloud.e164(wa_id)
     came_with = await merging.came_with(desk, {phone: lead})
-    if not came_with and await said_no(db, lead, by_hand=True):
+    if not came_with and await permission.has_stopped(desk, lead):
         return False
     desk._event(
         lead,
@@ -721,6 +769,9 @@ async def _record_no(
         actor=None,
     )
     await db.flush()
+    if firm is not None:
+        # Behind Meta's own word stands no message of theirs that the AI could hand over.
+        await gate.ring(db, lead, "whatsapp", now, always=how == STOPPED_OFFERS)
     return True
 
 
@@ -750,7 +801,12 @@ async def receive(db: AsyncSession, delivery: cloud.Delivery, *, now: datetime) 
         mark = (message.media or {}).get(cloud.ASIDE)
         if mark == cloud.NEW_NUMBER and await _lead_at(db, row, message.wa_id) is None:
             continue  # nobody we talk to
-        lead, created = await lead_for(db, row, message, now=now)
+        hi = mark is None and message.kind == "text" and hello.is_it(row.config, message.body, now)
+        if hi:
+            # Trying out the number: it makes nobody a lead.
+            lead, created = await _lead_at(db, row, message.wa_id), False
+        else:
+            lead, created = await lead_for(db, row, message, now=now)
         media = message.media
         if message.user_id:
             media = {**(media or {}), USER: message.user_id}
@@ -785,6 +841,8 @@ async def receive(db: AsyncSession, delivery: cloud.Delivery, *, now: datetime) 
         if filed is not None and (media or {}).get(cloud.TYPE):
             # Its name only, never what it says.
             log.info("whatsapp message of a kind we don't show: %s", (media or {})[cloud.TYPE])
+        if hi and filed is not None:
+            out.hellos.append((row.id, filed))
         late = None
         if filed is None:
             late = await _late(db, row, message, media, "in", lead)
@@ -822,7 +880,15 @@ async def receive(db: AsyncSession, delivery: cloud.Delivery, *, now: datetime) 
                         tapped=_tapped(message),
                     ):
                         out.stops += 1
-                    await _heard(db, lead, message.body, filed, message.at, now=came)
+                    await _heard(
+                        db,
+                        lead,
+                        message.body,
+                        filed,
+                        message.at,
+                        now=came,
+                        wa_id=message.wa_id,
+                    )
                     if late is not None and late.body:
                         # What they changed it to had come before it.
                         if await _stop_word(
@@ -836,7 +902,9 @@ async def receive(db: AsyncSession, delivery: cloud.Delivery, *, now: datetime) 
                             written=message.at,
                         ):
                             out.stops += 1
-                        await _heard(db, lead, late.body, late.id, message.at, now=came)
+                        await _heard(
+                            db, lead, late.body, late.id, message.at, now=came, wa_id=late.wa_id
+                        )
                 elif mark not in (cloud.NEW_NUMBER, cloud.UNSHOWN):
                     await _seen(db, lead, message, filed, now=came)
     for change in delivery.changes:
@@ -905,7 +973,7 @@ async def receive(db: AsyncSession, delivery: cloud.Delivery, *, now: datetime) 
                 written=change.at,
             ):
                 out.stops += 1
-            await _heard(db, lead, words, its_id, change.at, now=came)
+            await _heard(db, lead, words, its_id, change.at, now=came, wa_id=wa)
         if changed is not None:
             before = ((changed.media or {}).get(BEFORE) or [None])[-1]
             await answers_changed.heard(db, lead, changed, before, prepared, now=now)
@@ -1027,7 +1095,7 @@ async def receive(db: AsyncSession, delivery: cloud.Delivery, *, now: datetime) 
                     )
         # The same state on the touch (v1.95), and on an outside sender's touch for a wamid
         # Sales X-Ray never sent itself (sx-engage on the same number, outreach.py).
-        await outreach.copy_whatsapp_status(
+        copied = await outreach.copy_whatsapp_status(
             db,
             status.wamid,
             status.status,
@@ -1035,6 +1103,9 @@ async def receive(db: AsyncSession, delivery: cloud.Delivery, *, now: datetime) 
             str(status.error_code) if status.error_code is not None else None,
             now,
         )
+        if not (moved or copied) and status.status != "sent":
+            # Or one that is told a second time: that one is found at the first look.
+            out.unknown.append(replace(status, status="played") if played else status)
     for news in delivery.templates:
         for template in (
             await db.scalars(
@@ -1079,6 +1150,9 @@ async def receive(db: AsyncSession, delivery: cloud.Delivery, *, now: datetime) 
             ),
         )
         lead = await _lead_at(db, row, about.wa_id)
+        # Meta tells the same thing more than once; what they said since then stands.
+        if lead is not None and await gate.told(db, lead, STOPPED_OFFERS, wish.at or now, now):
+            continue
         if lead is not None and await _record_no(
             db,
             row,
@@ -1089,6 +1163,29 @@ async def receive(db: AsyncSession, delivery: cloud.Delivery, *, now: datetime) 
             said=gate.Wrote(None, wish.at or now, now),
         ):
             out.stops += 1
+    for account in delivery.accounts:
+        for row in (
+            await db.scalars(
+                select(LeadWhatsAppNumber)
+                .where(
+                    LeadWhatsAppNumber.waba_id == account.waba_id,
+                    LeadWhatsAppNumber.status == "active",
+                )
+                .with_for_update(key_share=True)
+            )
+        ).all():
+            config = dict(row.config or {})
+            if account.state == "free":
+                config.pop(ACCOUNT, None)
+            else:
+                config[ACCOUNT] = {
+                    "state": account.state,
+                    "event": account.event,
+                    "at": now.isoformat(),
+                    "until": account.until.isoformat() if account.until else None,
+                }
+            row.config = config
+            row.updated_at = now
     for display, rating in delivery.quality:
         await db.execute(
             update(LeadWhatsAppNumber)
@@ -1262,6 +1359,7 @@ class Conversation:
     reactions: Mapping[str, Sequence[Reaction]] = field(default_factory=dict)
     stopped: bool = False  # their latest word is no
     stopped_at: datetime | None = None
+    final: bool = False  # it was a STOP, and only their own message changes that
     # The same, also when a person may still answer them, and when they may only have meant it.
     said_no_at: datetime | None = None
     profile: str | None = None
@@ -1269,7 +1367,7 @@ class Conversation:
 
 async def _lead(desk: LeadDesk, lead_id: UUID) -> Lead:
     lead = await desk.db.get(Lead, lead_id)
-    if lead is None or lead.tenant_id != desk.tenant_id:
+    if lead is None or lead.tenant_id != desk.tenant_id or not await desk.may_open(lead):
         raise DeskError(404, "That lead isn't here.")
     if not desk.works(lead):
         raise DeskError(403, "Only the lead's owner or a manager can see their WhatsApp.")
@@ -1301,10 +1399,11 @@ async def lead_chat_filter(db: AsyncSession, lead: Lead) -> ColumnElement[bool]:
 
 
 async def _said(
-    db: AsyncSession, lead: Lead, *, by_hand: bool
+    db: AsyncSession, lead: Lead, *, by_hand: bool, phone: str | None = None
 ) -> tuple[Mapping[str, Any], datetime] | None:
     """Their latest recorded WhatsApp answer, a yes or a no. ``by_hand``: a person writes to them
-    now, whom a no inside a longer message doesn't keep back (``outreach.FIRM``)."""
+    now, whom a no inside a longer message doesn't keep back (``outreach.FIRM``). ``phone``: a
+    yes given for a number they no longer have is none."""
     lines = await db.execute(
         select(LeadEvent.data, LeadEvent.created_at)
         .where(
@@ -1315,7 +1414,9 @@ async def _said(
         .order_by(LeadEvent.created_at.desc())
     )
     for data, at in outreach.still_said(lines.tuples()):
-        if isinstance(data.get(OPT_IN), bool) and not (by_hand and data.get(outreach.FIRM)):
+        if not isinstance(data.get(OPT_IN), bool) or (by_hand and data.get(outreach.FIRM)):
+            continue
+        if phone is None or not data[OPT_IN] or permission.for_number(data, phone):
             return data, at
     return None
 
@@ -1329,7 +1430,7 @@ async def opt_in_state(
 ) -> tuple[bool, str | None]:
     """Whether this person agreed to WhatsApp, and how. The latest recorded answer wins;
     a message from them, or a yes on their lead form, also counts. ``by_hand``: see ``_said``."""
-    if (said := await _said(db, lead, by_hand=by_hand)) is not None:
+    if (said := await _said(db, lead, by_hand=by_hand, phone=lead.phone)) is not None:
         data = said[0]
         return bool(data[OPT_IN]), str(data.get("how") or "") or None
     wrote = await db.scalar(
@@ -1522,6 +1623,7 @@ async def conversation(
         reactions=await _reactions(desk.db, mine, messages),
         stopped=no_at is not None,
         stopped_at=no_at,
+        final=no_at is not None and await permission.stop_is_final(desk, lead),
         said_no_at=await _any_no_at(desk.db, lead),
         profile=None if named(lead) else await _profile(desk.db, mine),
     )
@@ -1616,7 +1718,9 @@ async def record_opt_in(
         return
     lead = await _lead(desk, lead_id)
     await gate.hold(desk, lead.id)
-    # After a STOP only their own new yes counts, so it needs where they said it.
+    # Where people are asked before a call, nobody but they takes a STOP back.
+    await permission.keep_stop(desk, lead)
+    # Elsewhere only their own new yes counts after it, so it needs where they said it.
     said = " ".join(how.split()).casefold().strip(". ")
     nothing_said = len(said) < 4 or said in NOT_A_YES
     if agreed and nothing_said and await said_no(desk.db, lead):
@@ -1629,7 +1733,11 @@ async def record_opt_in(
     desk._event(
         lead,
         "edited",
-        {OPT_IN: agreed, "how": how.strip()[:200] or None},
+        {
+            OPT_IN: agreed,
+            "how": how.strip()[:200] or None,
+            **await permission.note_marks(desk, lead, agreed),
+        },
         actor=desk.viewer.person_id,
         command_id=command_id,
     )
@@ -1893,7 +2001,13 @@ async def send(
     from ac_platform.lead_desk.whatsapp import things
 
     header_kind: str | None = None
-    attached = await files.one(desk.db, desk.tenant_id, media_id) if media_id is not None else None
+    # A product's picture is in no list of files, so only the product itself brings it.
+    of_product = isinstance(offer, things.Built) and things.is_product(offer.thing)
+    attached = (
+        await files.one(desk.db, desk.tenant_id, media_id, live=not of_product)
+        if media_id is not None
+        else None
+    )
     if not auto:
         # The same request again while the first is still on its way waits for its answer.
         await desk.db.execute(
@@ -1917,12 +2031,15 @@ async def send(
         raise DeskError(409, "That request was already used.")
     if isinstance(offer, things.Ask):
         # Read only now: the same request again finds its message, whatever changed since.
-        offer = things.compose(await things.shelf(desk), offer, body)
+        now = await things.shelf(desk, offer.thing, prices=offer.prices)
+        offer = things.compose(now, offer, body)
     if offer is not None:
         body, attached = offer.body, offer.media or attached
     # An automatic message (first reply, after hours, a sequence step, a broadcast) goes to
     # any of the workspace's leads, whoever's desk it is on: the "system" sender is no
     # manager, so the desk's own lookup would see only the connector's leads.
+    if auto and not await is_open(desk.db, desk.tenant_id):
+        raise DeskError(409, dispatch.CLOSED_WORDS)
     lead = await _auto_lead(desk, lead_id) if auto else await _lead(desk, lead_id)
     if not auto and lead.binned_at is not None:
         raise DeskError(409, "This lead is in the Bin. Restore it to reply.")
@@ -2829,6 +2946,7 @@ async def inbox(desk: LeadDesk, *, days: int = 30) -> list[Thread]:
         else {}
     )
     out: list[Thread] = []
+    config = (await desk.settings())[1]
     for row in rows:
         lead = leads.get(row.lead_id) if row.lead_id else None
         phone = cloud.e164(row.wa_id)
@@ -2844,7 +2962,16 @@ async def inbox(desk: LeadDesk, *, days: int = 30) -> list[Thread]:
         if (
             not desk.viewer.can_manage
             and not team_chat
-            and (lead is None or lead.owner_person_id != desk.viewer.person_id)
+            and (
+                lead is None
+                or lead.owner_person_id != desk.viewer.person_id
+                or not purposes.may_open(
+                    config,
+                    lead.pipeline_key,
+                    manages=False,
+                    person_id=desk.viewer.person_id,
+                )
+            )
         ):
             continue
         heard = team_heard if team_chat else inbound.get(row.wa_id)
@@ -3481,7 +3608,11 @@ async def first_replies(
 
     sent = 0
     for row in (
-        await db.scalars(select(LeadWhatsAppNumber).where(LeadWhatsAppNumber.status == "active"))
+        await db.scalars(
+            select(LeadWhatsAppNumber).where(
+                LeadWhatsAppNumber.status == "active", open_company(LeadWhatsAppNumber.tenant_id)
+            )
+        )
     ).all():
         rule = number_config(row)["first_reply"]
         every = rule.get("who") == "every_lead"
@@ -3513,6 +3644,7 @@ async def first_replies(
                     Lead.test_data.is_(False),
                     Lead.binned_at.is_(None),
                     Lead.merged_into_id.is_(None),
+                    purposes.sales(row.tenant_id),
                     Lead.source.in_(first_reply_sources(every)),
                     Lead.phone.is_not(None),
                     ~chat.exists(),
@@ -3627,7 +3759,11 @@ async def out_of_hours_replies(
 
     sent = 0
     for row in (
-        await db.scalars(select(LeadWhatsAppNumber).where(LeadWhatsAppNumber.status == "active"))
+        await db.scalars(
+            select(LeadWhatsAppNumber).where(
+                LeadWhatsAppNumber.status == "active", open_company(LeadWhatsAppNumber.tenant_id)
+            )
+        )
     ).all():
         rule = number_config(row)["out_of_hours"]
         if not (rule["on"] and rule["text"]):

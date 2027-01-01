@@ -24,6 +24,7 @@ from sqlalchemy.orm import aliased
 
 from ac_platform.ask_dipak.founders_brain_match import fit
 from ac_platform.identity.models import Person
+from ac_platform.lead_desk import purposes
 from ac_platform.lead_desk.ai_replies import closing, from_calls, intent, prompt, rules
 from ac_platform.lead_desk.models import (
     Lead,
@@ -439,6 +440,7 @@ async def better(
                 theirs.direction == "in",
                 theirs.erased_at.is_(None),
                 theirs.body.is_not(None),
+                purposes.sales(tenant_id),  # what is said to a partner teaches no seller
             )
             .order_by(answer.created_at.desc())
             .limit(NEWEST)

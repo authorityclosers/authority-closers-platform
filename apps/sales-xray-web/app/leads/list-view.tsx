@@ -70,6 +70,14 @@ import {
   type Selection,
 } from "./manage-bar";
 import { LoadingRows, TableWait } from "./leads-skeleton";
+import {
+  addWords,
+  many,
+  NO_LISTS,
+  type LeadList,
+  type ListCount,
+} from "./lists/lists";
+import { MoveListSheet } from "./lists/move-sheet";
 import { TagSheet } from "./tag-sheet";
 import {
   DeleteLeadsSheet,
@@ -84,6 +92,7 @@ import {
   dayGroups,
   useDayTotals,
 } from "./day-groups";
+import { CallsClosedNote } from "./permission";
 import { InlineEmpty, LeadLine, stepLine, type RowActions } from "./desk-view";
 import {
   BULK_JOB_LIMIT,
@@ -91,6 +100,7 @@ import {
   LeadsError,
   readLeads,
   type LeadPage,
+  type CallsClosed,
   type LeadRow,
   type LeadsDeleted,
   type ListMore,
@@ -463,7 +473,13 @@ export function ListView({
   heading = null,
   empty = null,
   fresh = null,
+  openList = null,
+  lists = NO_LISTS,
 }: {
+  /** The list on screen when it is not Sales: its word on Add. */
+  openList?: LeadList | null;
+  /** Every list this person may open; with some, a manager moves between them. */
+  lists?: readonly ListCount[];
   canManage: boolean;
   /** A lead's stage, named for the side shown (compact rows). */
   stageWord?: (row: LeadRow) => string | undefined;
@@ -476,7 +492,7 @@ export function ListView({
   /** The list's own line ("Inbound leads to call"), its count beside it. */
   heading?: string | null;
   /** What an empty list says, when the page knows better than its stage. */
-  empty?: { title: string; text: string } | null;
+  empty?: ListEmpty | null;
   /** The list's first lead, or null: Start calling opens it. */
   onTopLead?: (leadId: string | null) => void;
   /** The leads in the list's order, as shown: Call Next goes through them;
@@ -737,7 +753,7 @@ export function ListView({
   const [manage, setManage] = useState<{
     round: number;
     open: boolean;
-    what: "assign" | "tag" | "archive" | "bin";
+    what: "assign" | "tag" | "archive" | "bin" | "list";
   } | null>(null);
   // Results remember the question they answer; until the current one is
   // answered the list shows its skeleton. A refresh of the same question
@@ -831,7 +847,10 @@ export function ListView({
   useEffect(() => {
     topLead.current = onTopLead;
   });
-  const top = rows[0]?.lead_id ?? null;
+  // Who said no to calls, or didn't say yes where the company asks first, is
+  // read here but never opened by a round (permission/).
+  const ringing = rows.filter((row) => row.permit?.may_call !== false);
+  const top = ringing[0]?.lead_id ?? null;
   useEffect(() => {
     topLead.current?.(top);
   }, [top]);
@@ -839,8 +858,8 @@ export function ListView({
   useEffect(() => {
     orderTo.current = onOrder;
   });
-  const order = rows.map((row) => row.lead_id).join(" ");
-  const lastTries = rows.map((row) => row.last_contact_at ?? "").join(" ");
+  const order = ringing.map((row) => row.lead_id).join(" ");
+  const lastTries = ringing.map((row) => row.last_contact_at ?? "").join(" ");
   useEffect(() => {
     const ids = order ? order.split(" ") : [];
     const tries = lastTries.split(" ");
@@ -859,7 +878,7 @@ export function ListView({
   useEffect(() => {
     facesTo.current = onFaces;
   });
-  const facesKey = rows
+  const facesKey = ringing
     .map((row) =>
       [row.lead_id, row.name, stageWord?.(row) ?? row.stage_label].join(
         "\u0001",
@@ -1321,7 +1340,7 @@ export function ListView({
     window.addEventListener(UNDONE_EVENT, again);
     return () => window.removeEventListener(UNDONE_EVENT, again);
   }, []);
-  const openManage = (what: "assign" | "tag" | "archive" | "bin") =>
+  const openManage = (what: "assign" | "tag" | "archive" | "bin" | "list") =>
     setManage((current) => ({
       round: (current?.round ?? 0) + 1,
       open: true,
@@ -1351,6 +1370,7 @@ export function ListView({
     onArchive: () => openManage("archive"),
     onWhatsApp: allMatching ? undefined : () => openBulk("whatsapp"),
     onBin: () => openManage("bin"),
+    onList: lists.length ? () => openManage("list") : undefined,
   });
   const owners = useMemo(
     () => new Map(rows.map((row) => [row.lead_id, row.owner_person_id])),
@@ -1717,6 +1737,7 @@ export function ListView({
             stageLabel={stageLabel}
             manages={canManage}
             empty={empty}
+            list={openList}
             query={query}
             filtered={filtered || !!query}
             filterNames={filterNames}
@@ -1735,6 +1756,7 @@ export function ListView({
                 showOwner={scope !== "mine"}
                 pipelineNames={pipeline ? null : pipelineNames}
                 sides={false}
+                listKey={openList?.key ?? null}
                 selecting={selecting}
                 ticks={canManage}
                 chosen={chosen}
@@ -1930,6 +1952,16 @@ export function ListView({
             onClose={closeManage}
             onDone={finished}
           />
+        ) : manage.what === "list" ? (
+          <MoveListSheet
+            key={manage.round}
+            open={manage.open}
+            selection={selection}
+            lists={lists}
+            from={openList?.key ?? null}
+            onClose={closeManage}
+            onDone={finished}
+          />
         ) : (
           <ShelfSheet
             key={manage.round}
@@ -1956,6 +1988,14 @@ export function ListView({
   );
 }
 
+/** What an empty list says, when the page knows better than its stage. */
+export type ListEmpty = {
+  title: string;
+  text: string;
+  /** A new seller may not call yet: only that is said (permission/). */
+  closed?: CallsClosed;
+};
+
 /**
  * An empty list says what goes here and offers one way on (ease-of-use wave #9,
  * 22 Oct 2026): a narrowed list clears its filters, an empty Open list adds a lead,
@@ -1974,11 +2014,13 @@ function EmptyList({
   onAdd,
   onShowOpen,
   onSearchAll,
+  list,
 }: {
+  list: LeadList | null;
   stage: string;
   stageLabel: string;
   manages: boolean;
-  empty?: { title: string; text: string } | null;
+  empty?: ListEmpty | null;
   query: string;
   filtered: boolean;
   filterNames?: readonly string[];
@@ -1994,13 +2036,15 @@ function EmptyList({
         {label}
       </Button>
     ) : null;
+  if (empty?.closed) return <CallsClosedNote closed={empty.closed} />;
+  const people = many(list?.word || "lead");
   // Empty says why, and undoes only that (Leads part 05): a search, then a
   // stage with none, then the other filters.
   if (query)
     return (
       <InlineEmpty
         icon={SearchX}
-        title={`No leads called “${query}”`}
+        title={`No ${people} called “${query}”`}
         text={
           onSearchAll
             ? "Not in this list. It may be in All Leads."
@@ -2026,7 +2070,7 @@ function EmptyList({
     return (
       <InlineEmpty
         icon={SearchX}
-        title="No leads match these filters"
+        title={`No ${people} match these filters`}
         text={
           query && onSearchAll
             ? "Not in this list. It may be in All Leads."
@@ -2060,7 +2104,7 @@ function EmptyList({
         icon={Users}
         title={empty.title}
         text={empty.text}
-        action={stage === OPENING_STAGE ? action("Add lead", onAdd) : null}
+        action={stage === OPENING_STAGE ? action(addWords(list), onAdd) : null}
       />
     );
   if (stage === "open")
