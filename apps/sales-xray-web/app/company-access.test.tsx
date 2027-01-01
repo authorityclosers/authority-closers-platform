@@ -1,10 +1,13 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as notices from "./notice-center";
 import { AppSession } from "./app-session";
 import { companyRoute } from "./company-access";
+import styles from "./company-door.module.css";
 import { InvitationLanding, invitationStore } from "./company-store";
 import { APP_STORE_URL } from "./apps/iphone";
 import { PLAY_STORE_URL } from "./apps/release";
@@ -570,6 +573,32 @@ it("offers deletion before a signed-in seller has a company", async () => {
   await mount();
   expect(host.textContent).toContain("Delete account");
 });
+it.each(["Android SalesXrayApp/2 SalesXrayCompany/1", "Browser"])(
+  "draws the deletion row as a list's row, without a stray mark, on %s",
+  async (device) => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(device);
+    // A phone's width: a computer draws no list here.
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    choices = [];
+    selected = null;
+    await mount();
+    const row = [...host.querySelectorAll("li")].find((item) =>
+      item.textContent?.includes("Delete account"),
+    )!;
+    const list = row.parentElement!;
+    expect(list.tagName).toBe("UL");
+    expect(list.className).toBe(styles.rows);
+    const css = readFileSync(
+      join(process.cwd(), "app/company-door.module.css"),
+      "utf8",
+    );
+    expect(/\.rows \{([^}]*)\}/.exec(css)![1]).toMatch(/list-style: none;/);
+  },
+);
 it("shows a closure receipt without promising an email", async () => {
   path = "/account-closed";
   anonymous = true;

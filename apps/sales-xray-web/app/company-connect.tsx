@@ -22,6 +22,7 @@ import { useTheme } from "./lightbox/theme-provider";
 import { BrandMark } from "./shell/brand-lockup";
 import { createOrganisation } from "./organisation/organisation-api";
 import { dropEarlyReads } from "./early-reads";
+import { useDesk } from "./ui/desk";
 import styles from "./company-door.module.css";
 
 export const HELP_PATH = "/help/your-data";
@@ -143,6 +144,7 @@ export function ConnectCompany({
     </a>
   );
   const address = useAddress(login);
+  const desk = useDesk();
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState(false);
@@ -293,7 +295,13 @@ export function ConnectCompany({
           Get a copy of your data or delete it
         </a>
       )}
-      <DeleteAccountRow rows />
+      {desk ? (
+        <DeleteAccountRow rows />
+      ) : (
+        <ul className={styles.rows}>
+          <DeleteAccountRow rows />
+        </ul>
+      )}
       {phone && <UseAnotherAccount busy={busy} />}
     </AccessPage>
   );
