@@ -32,6 +32,7 @@ concurrency:
 
 jobs:
   ci-prerequisites:
+    if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/feat/company-app-checks' || inputs.site_checks == 'all'
     # Shared by release and workbench jobs, independent of branch/identity.
     # prepare rechecks availability only after this publication lock is acquired.
     concurrency:
@@ -120,7 +121,11 @@ jobs:
         run: node --test scripts/ci/page_weight_lib.test.mjs && node scripts/ci/page_weight.mjs
 
   validate-sales-xray-acquisition-browser:
-    if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/feat/company-app-checks' || inputs.site_checks == 'all' || inputs.site_checks == 'browser' || inputs.site_checks == 'compiled'
+    if: >-
+      always() && !cancelled() &&
+      (needs.ci-prerequisites.result == 'success' ||
+        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/company-app-checks'
+        && (inputs.site_checks == 'browser' || inputs.site_checks == 'compiled')))
     needs: ci-prerequisites
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -163,10 +168,15 @@ jobs:
         run: pnpm install --frozen-lockfile && uv sync --frozen
       - name: Require codec and locked acquisition browser
         timeout-minutes: 13
+        if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/feat/company-app-checks' || inputs.site_checks == 'all'
         uses: ./.github/actions/ci-prerequisites
         with:
           bundle: ${{ needs.ci-prerequisites.outputs.bundle }}
           components: codec browser
+      - name: Prepare locked tools on this runner for focused site checks
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/company-app-checks' && inputs.site_checks != 'all'
+        timeout-minutes: 13
+        run: .venv/bin/python scripts/ci/ci_prerequisites.py codec browser
       - name: Build verified AudioAtlas for acquisition browser
         run: |
           set -euo pipefail
@@ -306,7 +316,11 @@ jobs:
           retention-days: 1
 
   validate-python-gates:
-    if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/feat/company-app-checks' || inputs.site_checks == 'all' || inputs.site_checks == 'browser' || inputs.site_checks == 'static'
+    if: >-
+      always() && !cancelled() &&
+      (needs.ci-prerequisites.result == 'success' ||
+        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/company-app-checks'
+        && (inputs.site_checks == 'browser' || inputs.site_checks == 'static')))
     needs: ci-prerequisites
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -378,10 +392,15 @@ jobs:
           --junitxml="${{ runner.temp }}/hosted-activation-root.xml"
       - name: Require codec, filesystem and locked browser prerequisites
         timeout-minutes: 13
+        if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/feat/company-app-checks' || inputs.site_checks == 'all'
         uses: ./.github/actions/ci-prerequisites
         with:
           bundle: ${{ needs.ci-prerequisites.outputs.bundle }}
           components: codec filesystem browser
+      - name: Prepare locked tools on this runner for focused site checks
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/company-app-checks' && inputs.site_checks != 'all'
+        timeout-minutes: 13
+        run: .venv/bin/python scripts/ci/ci_prerequisites.py codec filesystem browser
       - name: Build verified AudioAtlas for conversation regressions
         run: |
           set -euo pipefail
