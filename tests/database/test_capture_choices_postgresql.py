@@ -1,0 +1,92 @@
+"""Account-scoped call choices and replay on disposable PostgreSQL."""
+
+from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+from uuid import UUID, uuid4
+
+import pytest
+from sqlalchemy import Engine, update
+
+from ac_platform.lead_desk.models import Lead
+from tests.database.conversation_harness import conversation_harness
+from tests.database.test_conversation_postgresql import run
+from tests.database.test_lead_os_acceptance_postgresql import BASE, ROOT, WRITE, world
+
+
+@pytest.fixture(scope="module")
+def postgres_harness() -> Iterator[Engine]:
+    yield from conversation_harness(ROOT)
+
+
+def test_choose_once_replay_and_recheck_account(postgres_harness: Any, tmp_path: Path) -> None:
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            number = str(9 * 10**9 + uuid4().int % 10**9)
+            other = str(8 * 10**9 + uuid4().int % 10**9)
+            first = await here.add("Lead A", number)
+            second = await here.add("Lead B", other)
+            async with here.setup.sessions() as db, db.begin():
+                await db.execute(
+                    update(Lead)
+                    .where(Lead.id == UUID(second))
+                    .values(payload={"alternate_phone": number})
+                )
+            person = here.seller.person_id
+            tenant = here.tenant_id
+            headers = WRITE | {
+                "X-Auto-Capture-Identity": f"{tenant}:{person}",
+                "X-Lead-Desk-Sender": f"{person}:{tenant}",
+                "User-Agent": "SalesXrayApp/1.0 SalesXrayCompany/1",
+            }
+            phone = f"{BASE}/phone-log"
+            waiting = f"{BASE}/waiting-calls"
+            now = datetime.now(UTC) - timedelta(minutes=2)
+            call = {"number": number, "direction": "incoming", "duration_seconds": 20}
+            body = {
+                "device_id": str(uuid4()),
+                "calls": [
+                    dict(call, log_id=str(i), started_at=(now + timedelta(seconds=i)).isoformat())
+                    for i in range(2)
+                ],
+            }
+            for _ in range(2):
+                sent = await here.client.post(phone, json=body, headers=headers)
+                assert sent.status_code == 200 and sent.json()["logged"] == 0
+            result = await here.client.get(waiting, headers=headers)
+            assert number not in result.text
+            (group,) = result.json()["groups"]
+            assert {lead["id"] for lead in group["leads"]} == {first, second}
+            assert len(group["calls"]) == 2
+            url = waiting + "/" + group["ref"]
+            assert (
+                await here.client.post(url + "/" + str(uuid4()), headers=headers)
+            ).status_code == 404
+            here.as_admin()
+            assert (await here.client.get(waiting, headers=headers)).status_code == 409
+            assert (await here.client.post(url + "/" + first, headers=headers)).status_code == 425
+            here.as_seller()
+            for _ in range(2):
+                saved = await here.client.post(url + "/" + second, headers=headers)
+                assert saved.status_code == 200
+            assert not (await here.client.get(waiting, headers=headers)).json()["groups"]
+            again = await here.client.post(phone, json=body, headers=headers)
+            assert again.json()["already"] == 2
+            fresh = dict(
+                body,
+                calls=[
+                    dict(
+                        call,
+                        log_id="next",
+                        started_at=now.replace(second=0).isoformat(),
+                        duration_seconds=18,
+                    )
+                ],
+            )
+            receipt = await here.client.post(phone, json=fresh, headers=headers)
+            assert receipt.json()["calls"][0]["lead_id"] == second
+            assert len([e for e in await here.events(second) if e.kind == "call"]) == 3
+            assert not [e for e in await here.events(first) if e.kind == "call"]
+
+    run(exercise())

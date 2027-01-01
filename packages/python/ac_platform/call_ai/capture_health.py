@@ -8,6 +8,7 @@ from uuid import UUID, uuid5
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.call_ai import capture_stopped
 from ac_platform.lead_desk.models import Lead, LeadDeskSettings, LeadEvent
@@ -88,7 +89,7 @@ class CallLogHealth(BaseModel):
     )
 
 
-async def _locked_settings(db: Any, tenant: UUID, now: datetime) -> LeadDeskSettings:
+async def _locked_settings(db: AsyncSession, tenant: UUID, now: datetime) -> LeadDeskSettings:
     row = await db.get(LeadDeskSettings, tenant, with_for_update=True)
     if row is None:
         # Serialize concurrent first reports on the tenant, before creating settings.

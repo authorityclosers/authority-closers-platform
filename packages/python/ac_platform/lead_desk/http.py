@@ -1756,7 +1756,39 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
             expected = f"{lead_desk.viewer.tenant_id}:{lead_desk.viewer.person_id}"
             if identity and identity != [expected]:
                 raise DeskError(409, "The workspace changed. Open it again.")
-            return await lead_desk.log_phone_calls(command)
+            company = "SalesXrayCompany/1" in request.headers.get("user-agent", "").split()
+            if company and not identity:
+                raise DeskError(409, "Refresh the phone account.")
+            return await lead_desk.log_phone_calls(command, company=company)
+
+    @router.get("/waiting-calls")
+    async def waiting_calls(request: Request, response: Response) -> dict[str, Any]:
+        from ac_platform.call_ai.capture_choices import pending
+
+        no_query(request)
+        async with desk_for(request, response) as desk:
+            if request.headers.getlist(sender.HEADER) != [
+                f"{desk.viewer.person_id}:{desk.tenant_id}"
+            ]:
+                raise DeskError(409, "Refresh the phone account.")
+            return {
+                "tenantId": desk.tenant_id,
+                "personId": desk.viewer.person_id,
+                "groups": await pending(desk),
+            }
+
+    @router.post("/waiting-calls/{ref}/{lead_id}")
+    async def choose_call_lead(
+        ref: UUID, lead_id: UUID, request: Request, response: Response
+    ) -> dict[str, bool]:
+        from ac_platform.call_ai.capture_choices import choose
+
+        no_query(request)
+        async with desk_for(request, response, write=True) as desk:
+            if not request.headers.get(sender.HEADER):
+                raise DeskError(409, "Refresh the phone account.")
+            await choose(desk, ref, lead_id)
+            return {"ok": True}
 
     @router.post(
         "/leads/{lead_id}/calls/{event_id}/confirmation",

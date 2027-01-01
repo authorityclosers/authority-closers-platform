@@ -1330,7 +1330,13 @@ class LeadDesk:
         return lead
 
     async def number_leads(
-        self, phones: set[str], country: str, *, own: bool = False, lock: bool = False
+        self,
+        phones: set[str],
+        country: str,
+        *,
+        own: bool = False,
+        lock: bool = False,
+        shared: dict[str, dict[UUID, Lead]] | None = None,
     ) -> dict[str, tuple[Lead, datetime]]:
         """The one lead each of these numbers names, among those I may see (``own``: a
         seller's own only), and since when it is here. A lead merged into another is read as
@@ -1354,6 +1360,12 @@ class LeadDesk:
             if await self.db.scalar(select(Lead.id).where(Lead.id == kept.id, *mine)) is not None:
                 into[lead.id] = kept
         named = unique_number_leads(found, phones, default_country=country, into=into)
+        if shared is not None:
+            for lead in found:
+                target = into.get(lead.id, lead)
+                for number in contact_numbers(lead.phone, lead.payload, default_country=country):
+                    if number in phones and number not in named:
+                        shared.setdefault(number, {})[target.id] = target
         return {
             number: (
                 kept,
@@ -7227,7 +7239,7 @@ class LeadDesk:
             generated_at=self.now,
         )
 
-    async def log_phone_calls(self, command: PhoneLog) -> PhoneLogResult:
+    async def log_phone_calls(self, command: PhoneLog, *, company: bool = False) -> PhoneLogResult:
         """Puts the work calls my phone logged by itself on their leads' history.
 
         Each call-history row is logged once, at the time the call was made: its
@@ -7263,7 +7275,7 @@ class LeadDesk:
             legacy = command.model_copy(
                 update={"calls": tuple(call for call in command.calls if call.app_call_id is None)}
             )
-            rest = await self.log_phone_calls(legacy)
+            rest = await self.log_phone_calls(legacy, company=company)
             return rest.model_copy(
                 update={
                     "logged": rest.logged + sum(created for _, created in tracked_refs),
@@ -7342,7 +7354,16 @@ class LeadDesk:
             key=lambda item: item[1].started_at,
         )
         phones = {phone for _, _, phone in fresh}
-        named = await self.number_leads(phones, country, lock=True) if phones else {}
+        shared: dict[str, dict[UUID, Lead]] = {}
+        named = (
+            await self.number_leads(phones, country, lock=True, shared=shared if company else None)
+            if phones
+            else {}
+        )
+        if shared:
+            from ac_platform.call_ai.capture_choices import hold
+
+            await hold(self, command.device_id, fresh, shared, named)
         leads = {phone: lead for phone, (lead, _) in named.items()}
         # A number its lead has from a merge: the call notes the merged lead (merging.py).
         came_with = await merging.came_with(self, leads) if leads else {}
