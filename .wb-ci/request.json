@@ -1,0 +1,25 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "9b5fbe6f748d18c8412a68b3a19d21d3caa4aeee",
+  "full": false,
+  "checks": [
+    "matrix"
+  ],
+  "changed_files": [],
+  "routes": [
+    "/review-fixture/home?role=seller",
+    "/review-fixture/home?role=owner",
+    "/review-fixture/sign-in?step=places-many&chrome=0",
+    "/review-fixture/sign-in?step=signed-in&chrome=0",
+    "/review-fixture/product-use?show=given",
+    "/review-fixture/money?show=samelinks",
+    "/review-fixture/commission",
+    "/review-fixture/products",
+    "/review-fixture/map",
+    "/review-fixture/report"
+  ],
+  "py_tests": [],
+  "include_paths": [],
+  "py_shards": 17,
+  "requested_by": "sales-xray-release"
+}
