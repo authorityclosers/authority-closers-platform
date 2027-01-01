@@ -1,4 +1,4 @@
-# Lead management API (Archive and Bin, bulk with undo, seller load, saved views, tags, outreach)
+# Lead management API (Archive and Bin, bulk with undo, seller load, saved views, tags, outreach, lists)
 
 The owner, 16 Nov 2026: "management of leads and reorganizing, reassigning each other, deleting
 old leads, managing the leads at a higher level is not there". Design study:
@@ -303,3 +303,43 @@ the desk's own intake: source `webhook`, source label the sender's label, the si
 tags, created by the sender's person for a person's own tool. Not yet: the backfill of old
 messages, the "Ask a manager" request, the bell line for a send past a block, Messenger and
 Instagram sends as touches, and WhatsApp Business app echoes as touches.
+
+## 7. Lists beside Sales (`lead_desk/purposes_write.py`, `lead_desk/list_moves.py`, 26 Dec 2026)
+
+A pipeline says what it is for: `sales` (the default), `partners`, `suppliers`, `experts` or
+`other`. Kept in the workspace's settings, so no table changed; a workspace that sets nothing works
+as before. People in a list that is not sales are in no sales number, and its stages are only of the
+kinds `new`, `not_connected`, `follow_up` and `lost`: nobody there is Interested or Won. The main
+pipeline is always Sales.
+
+**Who may open one:** owners, admins and managers, and the people named in `people`. To anybody else
+it does not exist: the same answer as for a key nobody made. Sales is open to everyone, as before.
+
+| Route | Who | Answer |
+|---|---|---|
+| `GET /pipelines` | members | each list also has `purpose`, `word`, and `people` for managers, when it is not Sales |
+| `POST /pipelines` | owners, admins, managers | also takes `purpose`, `word` (up to 20 letters), `people`; a list that is not sales needs no `template` and starts with its purpose's stages |
+| `POST /pipelines/{key}/purpose/preview` | owners, admins, managers | `{people, joins, won, amount, owners_without_access, stages_to_map}`; nothing changes |
+| `PATCH /pipelines/{key}` | owners, admins, managers | also takes `purpose`, `word`, `people`, `places`, `confirmPeople`, `confirmAmount`, `commandId`; 409 when the numbers repeated are not today's; the answer's `job` is the change, for Undo |
+| `GET /journey/templates?pipeline=` | members | the starting sets for that list's purpose |
+| `POST /lists/move/preview` | owners, admins, managers | `{total, move, already, leaving, joining, won, amount, archived, owners_without_access, stages}` |
+| `POST /lists/move` | owners, admins, managers | `BulkJob` with `action: "list_move"` and `undo_until` |
+| `GET /lists/leads/{lead_id}` | who may open the lead | `{asks_to_buy, why}` for somebody in a list that is not sales |
+
+- **Selection:** `lead_ids` (up to 2,000) or `filter`, as in section 2; `to` is the new list's key.
+- **Stages:** the preview's `stages` has one row for each stage people stand in, with the stage they
+  would go to. `places` changes that: `"<pipeline>:<stage>"` (as `from_pipeline` and `from_step` say;
+  with `:no_reply` for those only written to) to a stage key of the new list. Nobody is moved into
+  Won.
+- **Asked first:** won leads leaving Sales take their amounts out of revenue, so the move repeats
+  the preview's `amount` as `confirm_amount`; without it, 409 with the sentence to show. The amounts
+  stay on the leads. `let_owners_open` gives the owners named in `owners_without_access` the new
+  list.
+- **Undo:** 48 hours, once, by `POST /leads/bulk-jobs/{job_id}/undo`. Everyone goes back to the list
+  and stage they had; somebody whose stage or list changed since stays and is counted in `skipped`.
+  Notes, calls and tasks since then don't hold anyone back.
+- **History:** each lead gets one line with who moved it, when, and where from and to. It counts as
+  nobody's progress. The job is one audit event, as in section 2; a change to what a list is for is
+  `lead_desk.list.changed`.
+- **New leads into a list:** its own lead sources (as for any pipeline), a form or webhook field
+  `list` with the list's name, or an import's `list`. A name nobody uses goes the usual way.

@@ -19,7 +19,10 @@ function measure(entries: readonly ResizeObserverEntry[]) {
       ? [
           {
             box: target as HTMLElement,
-            over: Math.ceil(text.scrollWidth - target.clientWidth),
+            // No room of its own (inline, or not shown): it cuts nothing off.
+            over: target.clientWidth
+              ? Math.ceil(text.scrollWidth - target.clientWidth)
+              : 0,
           },
         ]
       : [];

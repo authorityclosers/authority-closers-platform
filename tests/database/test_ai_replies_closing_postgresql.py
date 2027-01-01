@@ -3,6 +3,7 @@ is written on the lead by this program, the seller hears of it, and nothing goes
 
 Every name and number is made up."""
 
+from calendar import MONDAY, SATURDAY
 from dataclasses import replace
 from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
@@ -49,8 +50,8 @@ def _model(world: Any, **answer: Any) -> None:
     world.model.answer = {"handoff": False, "reason": "ok", **answer}
 
 
-async def _start(world: Any, trade: str | None = "property") -> None:
-    """The next morning at eleven in India, in a company that lets the AI lead."""
+async def _start(world: Any, trade: str | None = "property", *, weekday: int | None = None) -> None:
+    """Eleven in India on an upcoming day, in a company that lets the AI lead."""
     await world.configure(LEADS)
     async with world.setup.sessions() as db, db.begin():
         from ac_platform.lead_desk.models import LeadDeskSettings
@@ -60,6 +61,8 @@ async def _start(world: Any, trade: str | None = "property") -> None:
             answers = {"sells": {"state": "typed", "value": {"trade": trade}}}
             row.config = {**row.config, "company_profile": {"answers": answers}}
     day = (datetime.now(IST) + timedelta(days=1)).date()
+    if weekday is not None:
+        day += timedelta(days=(weekday - day.weekday()) % 7)
     world.now = datetime.combine(day, time(11), tzinfo=IST).astimezone(UTC)
 
 
@@ -196,7 +199,7 @@ def test_words_changed_before_the_answer_goes_are_read_again(
     postgres_harness: Fixture, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     async def story(world: Any) -> None:
-        await _start(world)
+        await _start(world, weekday=MONDAY)
         await _offer(world)
         sent, send = len(await _ours(world)), runner._send
 
@@ -571,11 +574,28 @@ def test_two_chats_never_get_the_same_hour_of_one_seller(
     live(postgres_harness, tmp_path, monkeypatch, story)
 
 
+def test_a_request_for_a_sunday_call_does_not_book_the_seller(
+    postgres_harness: Fixture, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def story(world: Any) -> None:
+        await _start(world, weekday=SATURDAY)
+        await world.writes("whatsapp", "udya 12 la call kara")
+        await world.tick()
+        await world.tick()
+        assert await _all(world, LeadTask) == []
+        assert await _all(world, LeadMeeting) == []
+        [sent] = await _ours(world)
+        assert "12:00 pm la call karu" not in sent.body
+        assert not closing.books((await world.rows())[-1].sample)
+
+    live(postgres_harness, tmp_path, monkeypatch, story)
+
+
 def test_a_time_in_their_own_words_stands_on_the_lead(
     postgres_harness: Fixture, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     async def story(world: Any) -> None:
-        await _start(world)
+        await _start(world, weekday=MONDAY)
         asked = len(world.model.asked)
         await world.writes("whatsapp", "udya 12 la call kara")
         await world.tick()

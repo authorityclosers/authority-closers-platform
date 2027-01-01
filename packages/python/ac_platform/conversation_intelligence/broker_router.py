@@ -65,7 +65,7 @@ class InferenceBroker(Protocol):
 
 
 def audio_options(*, split_audio: bool, person_waits: bool) -> dict[str, bool]:
-    """Only the listening options that are asked for: a request without one is unchanged."""
+    """Only the options that are asked for: a request without one is unchanged."""
     asked = {"split_audio": split_audio, "person_waits": person_waits}
     return {name: True for name, value in asked.items() if value}
 

@@ -48,8 +48,15 @@ const VERB: Record<UpdateNotification["kind"], string> = {
   task_given: "Open tasks",
   ai_reply: "Open lead",
   whatsapp_template: "Open",
+  payment: "Open",
   updates: "What's new",
 };
+
+/** The team's question to the founder is one to answer, not to read. */
+const verbOf = (event: Pick<UpdateNotification, "kind" | "href">) =>
+  event.kind === "founders_brain" && event.href?.includes("ask=asks")
+    ? "Answer"
+    : VERB[event.kind];
 
 /**
  * The library moment each bell line sounds as (round-2 board 4, 20 Nov 2026);
@@ -67,6 +74,7 @@ export const LINE_SOUND: Partial<
   task_given: "sx.new_message",
   ai_reply: "sx.new_message",
   whatsapp_template: "sx.new_message",
+  payment: "sx.payment",
 };
 
 const POPPED_KEY = "sx-activity-popped";
@@ -156,7 +164,7 @@ function raiseNewest(to: Raiser, entries: readonly UpdateNotification[]) {
     when: cameWhen(event.created_at),
     timeout: ACTIVITY_BANNER_MS,
     ...(isRelativeUpdateHref(href)
-      ? { action: { label: VERB[event.kind], run: () => to.openEvent(href) } }
+      ? { action: { label: verbOf(event), run: () => to.openEvent(href) } }
       : {}),
   });
 }

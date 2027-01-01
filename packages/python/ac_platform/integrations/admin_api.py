@@ -53,7 +53,7 @@ from ac_platform.http.routes import RouteContext
 from ac_platform.integrations.ai_writes import IN_APP, AiWrites
 from ac_platform.integrations.api_http import PRIVATE, ApiError, Reader, make_opener
 from ac_platform.kernel.errors import DomainError
-from ac_platform.lead_desk import bulk_jobs
+from ac_platform.lead_desk import bulk_jobs, purposes
 from ac_platform.lead_desk.contracts import BulkJobCommand, LeadFilter
 from ac_platform.lead_desk.errors import DeskError
 from ac_platform.lead_desk.models import Lead
@@ -174,7 +174,11 @@ async def _count(reader: Reader, *where: Any) -> int:
         await reader.session.scalar(
             select(func.count())
             .select_from(Lead)
-            .where(Lead.tenant_id == reader.key.tenant_id, *where)
+            .where(
+                Lead.tenant_id == reader.key.tenant_id,
+                purposes.sales(reader.key.tenant_id),
+                *where,
+            )
         )
         or 0
     )
@@ -200,6 +204,7 @@ async def workspace(reader: Reader) -> dict[str, Any]:
     invites = await active_pending_invites(reader.session, tenant_id=tenant_id)
     _, switch = await AiWrites(reader._desk(), IN_APP).settings()
     on_desk = (Lead.archived_at.is_(None), Lead.binned_at.is_(None))
+    lists = await reader._desk().lists()
     return {
         "workspace": {"id": str(tenant_id), "name": tenant.name, "status": tenant.status},
         "members_by_role": dict(sorted(roles.items())),
@@ -211,6 +216,17 @@ async def workspace(reader: Reader) -> dict[str, Any]:
             "unassigned": await _count(reader, Lead.owner_person_id.is_(None), *on_desk),
         },
         "ai_apps_switch": switch,
+        # The numbers above are of sales leads; the company's other lists have their own.
+        **(
+            {
+                "lists": [
+                    {"key": one.key, "name": one.name, "purpose": one.purpose, "leads": one.leads}
+                    for one in lists
+                ]
+            }
+            if lists
+            else {}
+        ),
     }
 
 
@@ -482,6 +498,8 @@ _WRITES = {
     "idempotentHint": True,
     "openWorldHint": False,
 }
+# An e-mail to any address, which can't be called back.
+_SENDS = {**_WRITES, "destructiveHint": True, "openWorldHint": True}
 _ROLE = {"type": "string", "enum": ["admin", "manager", "member", "viewer", "finance"]}
 _FILTER = {
     "type": "object",
@@ -495,9 +513,9 @@ TOOLS: tuple[dict[str, Any], ...] = (
         "name": "get_workspace",
         "title": "Read the workspace",
         "description": (
-            "The workspace: its name, members by role, pending invites, how many leads are on "
-            "the desk, Archived, in the Bin and waiting for an owner, and the owner's AI-apps "
-            "switch."
+            "The workspace: its name and status, how many members have each role, how many "
+            "invites are pending, how many leads are on the desk, archived, in the Bin and "
+            "waiting for an owner, and whether its owner lets AI apps make changes."
         ),
         "inputSchema": {"type": "object", "properties": {}},
         "annotations": _READS,
@@ -506,7 +524,7 @@ TOOLS: tuple[dict[str, Any], ...] = (
     {
         "name": "list_invites",
         "title": "List pending invites",
-        "description": "Invites not yet accepted: id, role and a masked e-mail.",
+        "description": "Invites not yet accepted: id, role, date and a masked e-mail address.",
         "inputSchema": {"type": "object", "properties": {}},
         "annotations": _READS,
         "scope": "team:read",
@@ -523,7 +541,7 @@ TOOLS: tuple[dict[str, Any], ...] = (
             "properties": {"email": {"type": "string"}, "role": _ROLE, "request_id": _REQUEST},
             "required": ["email", "request_id"],
         },
-        "annotations": _WRITES,
+        "annotations": _SENDS,
         "scope": TEAM_MANAGE,
     },
     {
@@ -535,7 +553,7 @@ TOOLS: tuple[dict[str, Any], ...] = (
             "properties": {"invite_id": _ID, "request_id": _REQUEST},
             "required": ["invite_id", "request_id"],
         },
-        "annotations": _WRITES,
+        "annotations": _SENDS,
         "scope": TEAM_MANAGE,
     },
     {
@@ -554,15 +572,15 @@ TOOLS: tuple[dict[str, Any], ...] = (
         "name": "set_member_role",
         "title": "Change a person's role",
         "description": (
-            "admin, manager, member, viewer or finance, for a person from list_team; never "
-            "the owner's."
+            "Replaces the role of a person from list_team with admin, manager, member, viewer "
+            "or finance; never the owner's."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {"person_id": _ID, "role": _ROLE, "request_id": _REQUEST},
             "required": ["person_id", "role", "request_id"],
         },
-        "annotations": _WRITES,
+        "annotations": {**_WRITES, "destructiveHint": True},
         "scope": TEAM_MANAGE,
     },
     {
@@ -625,7 +643,7 @@ TOOLS: tuple[dict[str, Any], ...] = (
             },
             "required": ["request_id"],
         },
-        "annotations": _WRITES,
+        "annotations": {**_WRITES, "destructiveHint": True},
         "scope": ASSIGN,
     },
 )

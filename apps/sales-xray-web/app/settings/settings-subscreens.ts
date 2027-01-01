@@ -42,6 +42,7 @@ const CHAT_PARTS = {
 
 export const SUB_SCREENS: readonly SubScreen[] = [
   ...apps("whatsapp", "WhatsApp", {
+    connect: "Connect WhatsApp",
     replies: "Automatic replies",
     things: "Things to send",
     templates: "Message templates",
@@ -58,6 +59,7 @@ export const SUB_SCREENS: readonly SubScreen[] = [
   ...apps("google-ads", "Google Ads", { test: "Send a test" }),
   ...apps("websites", "Websites and sheets", { test: "Send a test" }),
   ...apps("phone-calls", "Phone calls", { test: "Send a test" }),
+  ...apps("razorpay", "Razorpay"),
   { section: "selling", slug: "number", title: "Company number" },
   // Teaching the AI (ai-training/): the first five lie over the whole app.
   { section: "ai-replies", slug: "train", title: "Teach the AI" },

@@ -100,6 +100,7 @@ async def notes(
     removed = await desk._undone(str(event.id) for event, _ in rows)
     labels: dict[str, journeys.Journey] = {}
     items: list[ActivityItem] = []
+    lists = await desk._list_names()
     for event, lead in rows:
         if str(event.id) in removed:
             continue
@@ -113,6 +114,7 @@ async def notes(
                 lead_name=lead.name,
                 stage_label=labels[key].label(lead.stage, lead.step),
                 event=desk._event_view(event, names),
+                list_=lists.get(key),
             )
         )
     return ActivityPage(

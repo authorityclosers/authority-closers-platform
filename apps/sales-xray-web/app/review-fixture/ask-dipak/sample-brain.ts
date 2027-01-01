@@ -2,11 +2,15 @@
  * A made-up Founders Brain for the demo screen (?view=brain): a fictional
  * maker of office chairs with a few answers given, two of them today. The
  * server's rules in small, so an answer saved here comes back like a real one.
- * &brain=full 171 questions, 98 answered, three of its own ·
+ * &brain=full 171 questions, 65 answered, three of its own, and what the
+ * team asked · quiet the same without a question of the team ·
  * old the same demo from a server without private and own answers ·
  * first nothing answered · done today's five are given · all every
  * question · seller reading only · off.
+ * &yes=1 with the training switched on: who said yes, what waits.
  */
+import { sampleYesFacts } from "./sample-training";
+
 type Question = {
   id: string;
   number: number;
@@ -104,9 +108,26 @@ const ANSWERS: Record<number, string> = {
   12: "I say my name, then I ask who sits longest in their office. I never start with the price.",
 };
 
-/** A brain of the real size: 171 questions in seven parts, 98 answered. */
-const SIZES = [31, 48, 26, 20, 17, 12, 17];
-const KNOWN = [28, 31, 17, 12, 6, 0, 4];
+/** A brain of the real size, 171 questions in the guide's seven parts, 65
+ *  answered. */
+const SIZES = [22, 22, 26, 26, 29, 29, 17];
+const KNOWN = [18, 17, 13, 10, 5, 0, 2];
+/** The guide's own words for the questions a long talk here comes to, so its
+ *  answers land where they would for a founder. */
+const GUIDE: Record<number, string> = {
+  47: "Which product or service sells the most, and why?",
+  73: "How fast should I call a new lead?",
+  97: "What is the standard price?",
+  100: "Are there any extra charges the customer should know about?",
+  108: "“Why does it cost so much?” How would you answer?",
+  110: "What’s the biggest discount I can give without approval?",
+  113: "When do I need approval for a discount?",
+  129: "There’s no reply. When do I try again?",
+  131: "After how many unanswered attempts do I stop?",
+  136: "“Can I pay in parts?” What payment plan can I offer?",
+  141: "What should I tell them about returns or the warranty?",
+  142: "“When will I get it?” What delivery date can I promise?",
+};
 /** What follows a part's first questions; round again when it is long. */
 const MORE = [
   [
@@ -169,7 +190,9 @@ function full(): Question[] {
         intro,
         topic: part,
         text:
-          texts[index] ?? MORE[at][(index - texts.length) % MORE[at].length],
+          GUIDE[number] ??
+          texts[index] ??
+          MORE[at][(index - texts.length) % MORE[at].length],
         answer: known
           ? ((number < 3 ? ANSWERS[number] : null) ??
             LINES[(index + at) % LINES.length])
@@ -221,6 +244,127 @@ let own: Own[] = [
 ];
 const hidden = new Set(["q003"]);
 
+const ago = (hours: number) =>
+  new Date(Date.now() - hours * 3_600_000).toISOString();
+type Ask = {
+  id: string;
+  question: string;
+  who: string[];
+  times: number;
+  asked_at: string;
+  only_them: boolean;
+  answer: string | null;
+  to: "everyone" | "askers";
+};
+/** Asked by a made-up team; the third is about a discount. */
+let asks: Ask[] = [
+  {
+    id: "ask-1",
+    question: "Can I give EMI on ten chairs?",
+    who: ["Rohan Kulkarni", "Isha Mehta", "Dev Patil"],
+    times: 6,
+    asked_at: ago(2),
+    only_them: false,
+    answer: null,
+    to: "everyone",
+  },
+  {
+    id: "ask-2",
+    question: "Is the fabric washable?",
+    who: ["Isha Mehta", "Rohan Kulkarni"],
+    times: 4,
+    asked_at: ago(26),
+    only_them: false,
+    answer: null,
+    to: "everyone",
+  },
+  {
+    id: "ask-3",
+    question: "Kya main school ko 12% discount de sakta hoon?",
+    who: ["Dev Patil"],
+    times: 1,
+    asked_at: ago(5),
+    only_them: true,
+    answer: null,
+    to: "everyone",
+  },
+  {
+    id: "ask-4",
+    question: "Do we take old chairs back?",
+    who: ["Rohan Kulkarni"],
+    times: 2,
+    asked_at: ago(70),
+    only_them: false,
+    answer:
+      "Yes, ₹300 for each old chair, against a new one. We pick them up on the day of delivery.",
+    to: "everyone",
+  },
+];
+/** A seller sees only his own. */
+let mine: {
+  id: string;
+  question: string;
+  asked_at: string;
+  answered: boolean;
+  answer: string | null;
+  by: string | null;
+  answered_at: string | null;
+  only_you: boolean;
+}[] = [
+  {
+    id: "mine-1",
+    question: "Kya main school ko 12% discount de sakta hoon?",
+    asked_at: ago(9),
+    answered: true,
+    answer: "Haan, 12% theek hai, par sirf is school ke liye. Order aaj lena.",
+    by: "Kavya Nair",
+    answered_at: ago(1),
+    only_you: true,
+  },
+  {
+    id: "mine-2",
+    question: "Is the fabric washable?",
+    asked_at: ago(26),
+    answered: false,
+    answer: null,
+    by: null,
+    answered_at: null,
+    only_you: false,
+  },
+];
+
+/** What waits for the founder, or the seller's own. */
+const askedNow = (edits: boolean, quiet: boolean) => {
+  if (!edits) return { mine: mine.map((item) => ({ ...item })) };
+  if (quiet) return { waiting: [], answered: [] };
+  const shown = asks.map((item) => ({
+    id: item.id,
+    question: item.question,
+    who: item.who,
+    times: item.times,
+    asked_at: item.asked_at,
+    only_them: item.only_them,
+    also: item.id === "ask-1" ? ["Kya das kursi par EMI de sakte hain?"] : [],
+    people: item.who.length,
+  }));
+  return {
+    waiting: shown.filter((_, at) => !asks[at].answer),
+    answered: asks.flatMap((item, at) =>
+      item.answer
+        ? [
+            {
+              ...shown[at],
+              answer: item.answer,
+              only_them: item.to === "askers",
+              by: "Kavya Nair",
+              answered_at: ago(1),
+            },
+          ]
+        : [],
+    ),
+  };
+};
+
 let questions: Question[] | null = null;
 
 function begin(state: string | null): Question[] {
@@ -268,12 +412,91 @@ export function sampleBrain(
 ): unknown {
   const state = new URLSearchParams(window.location.search).get("brain");
   if (state === "off") return { enabled: false };
-  const big = state === "full" || state === "seller";
+  const big = state === "full" || state === "seller" || state === "quiet";
   questions ??= big ? full() : begin(state);
   const edits = state !== "seller";
   const old = state === "old";
   if (!big && state !== null) own = [];
-  const mine = own.filter((item) => edits || !item.owner_only);
+  const seen = own.filter((item) => edits || !item.owner_only);
+  if (path.endsWith("/talk")) {
+    const { pieces } = JSON.parse(String(init?.body)) as {
+      pieces: {
+        text: string;
+        question_id: string | null;
+        question: string;
+        topic: string;
+        owner_only: boolean;
+      }[];
+    };
+    for (const piece of pieces) {
+      const one = questions.find((item) => item.id === piece.question_id);
+      if (one) {
+        one.edited = Boolean(one.answer);
+        one.answer = one.answer ? `${one.answer}\n\n${piece.text}` : piece.text;
+        one.answered_at = new Date().toISOString();
+        if (piece.owner_only) hidden.add(one.id);
+      } else
+        own = [
+          {
+            id: `own-${own.length + 10}`,
+            topic: piece.topic,
+            question: piece.question,
+            answer: piece.text,
+            owner_only: piece.owner_only,
+            updated_at: new Date().toISOString(),
+          },
+          ...own,
+        ];
+    }
+  }
+  if (path.includes("/asks")) {
+    const [, , , , , id, verb] = path.split("/");
+    const body = init?.body
+      ? (JSON.parse(String(init.body)) as {
+          question?: string;
+          text?: string;
+          to?: "everyone" | "askers";
+          anyway?: boolean;
+        })
+      : {};
+    if (!id) {
+      const question = body.question ?? "";
+      const there = own.find(
+        (item) =>
+          !item.owner_only &&
+          /discount/i.test(question + item.question) &&
+          /ten chairs/i.test(question) &&
+          /ten chairs/i.test(item.question),
+      );
+      if (there && !body.anyway)
+        return { known: { question: there.question, answer: there.answer } };
+      const ask = {
+        id: `mine-${mine.length + 10}`,
+        question,
+        asked_at: new Date().toISOString(),
+        answered: false,
+        answer: null,
+        by: null,
+        answered_at: null,
+        only_you: false,
+      };
+      mine = [ask, ...mine];
+      return { ask };
+    }
+    if (verb === "back") mine = mine.filter((item) => item.id !== id);
+    if (verb === "away") asks = asks.filter((item) => item.id !== id);
+    if (verb === "answer")
+      asks = asks.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              question: body.question ?? item.question,
+              answer: body.text ?? null,
+              to: body.to ?? "everyone",
+            }
+          : item,
+      );
+  }
   if (path.endsWith("/search")) {
     const words = (
       new URLSearchParams(query)
@@ -282,7 +505,7 @@ export function sampleBrain(
         .match(/[\p{L}\p{M}\d]+/gu) ?? []
     ).filter((word) => word.length > 3);
     const all = [
-      ...mine.map((item) => ({ ...item, kind: "own" })),
+      ...seen.map((item) => ({ ...item, kind: "own" })),
       ...questions
         .filter((item) => item.answer && (edits || !hidden.has(item.id)))
         .map((item) => ({
@@ -370,13 +593,25 @@ export function sampleBrain(
     ...(old
       ? {}
       : {
-          own: mine,
+          own: seen,
+          asks: askedNow(edits, state === "quiet" || !big),
           owner_only: edits ? [...hidden] : [],
           counts: {
             answered: known,
             total: questions.length,
-            own: mine.length,
+            own: seen.length,
           },
+          ...(edits &&
+          new URLSearchParams(window.location.search).get("yes") === "1"
+            ? {
+                yes: sampleYesFacts([
+                  ...seen.map((item) => `own:${item.id}`),
+                  ...questions
+                    .filter((item) => item.answer)
+                    .map((item) => item.id),
+                ]),
+              }
+            : {}),
         }),
   };
 }

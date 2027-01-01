@@ -15,6 +15,7 @@ import type { InputHTMLAttributes, ReactNode } from "react";
 import { BRANDS, type Brand } from "../brands/brand-registry";
 import { BrandMark } from "../report-entities";
 import { Skeleton } from "../ui/kit";
+import knob from "../ui/knob.module.css";
 import styles from "./app-card.module.css";
 
 export type CardTone = "good" | "warn" | "bad" | "neutral" | "accent";
@@ -242,7 +243,7 @@ export function SwitchRow({
           {...rest}
           type="checkbox"
           role="switch"
-          className={styles.switch}
+          className={knob.knob}
           checked={checked}
           disabled={disabled}
           onChange={(event) => onChange(event.target.checked)}

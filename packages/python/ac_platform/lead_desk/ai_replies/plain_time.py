@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections.abc import Iterable, Iterator
+from datetime import datetime
 from typing import Final
 
 from ac_platform.lead_desk.ai_replies import intent, when
@@ -36,7 +37,8 @@ _POLITE: Final = _set(
 _YES: Final = _set(
     "yes yeah yep yup yess ok okay okk okey oky sure right correct perfect fine done agreed",
     "exactly definitely certainly absolutely great good better best nice super cool alright works",
-    "suits possible confirm confirmed final free available haan haa han ha hanji haanji sahi",
+    "suits possible convenient comfortable confirm confirmed final free available haan haa han",
+    "ha hanji haanji sahi",
     "theek thik thk theekh barobar ho hoy nakki nakkich bilkul pakka pakki zaroor zarur jarur",
     "jaroor avashya chalega chalegi chalel chalelch jamel jamega jamnar acha accha achha achchha",
     "acchi achi badhiya mast chan chaan changla changle changli uttam mokla mokli हाँ हां हा जी",
@@ -55,6 +57,7 @@ _SMALL: Final = _set(
 )
 _WISH: Final = _set(
     "call callback ring phone talk speak connect meet visit visiting come coming join demo want",
+    "survey सर्वे सर्व्हे",
     "wish like love prefer let's lets book schedule arrange fix fixed keep set someone somebody",
     "anyone person fon kar karo kare karein karen kariye karna kijiye kijiyega kara karaa karun",
     "do dijiye dijiyega dena de lo lijiye karva karwa karao dya dyaa sakte sakta sakti sakenge",
@@ -136,6 +139,8 @@ _TOGETHER: Final = _words(
     r"रहूंगा|रहूँगा|रहूंगी|रहेंगे|असेन|असेल)",
     r"(?:de|le|दे|ले) (?:do|dijiye|lo|lijiye|दो|दीजिए|लो|लीजिए)",
     r"call (?:karun|karoon) (?:dya|ghya)|कॉल करून (?:द्या|घ्या)",
+    r"(?:kar|कर) (?:lena|dena|लेना|देना)",
+    r"(?:visit|विजिट|व्हिजिट) (?:kar(?:unga|ungi|enge|un|u|nar)|कर(?:ूंगा|ूँगा|ूंगी|ूँगी|ेंगे|ेन|णार))",
     r"(?:vel|वेळ) (?:aahe|ahe|आहे)|(?:time|samay|टाइम|टाईम|समय) (?:hai|है)",
     r"(?:din ke|दिन के|subah ke|shaam ke|sham ke|सुबह के|शाम के)",
     r"(?:for )?(?:only |just |sirf )?\d{1,2}(?: ?(?:-|to) ?\d{1,2})? ?(?:min|mins|minutes|मिनट|"
@@ -159,8 +164,9 @@ _WITH_COMING: Final = _words(
     rf"{_KIN_HI} (?:ke saath|ke sath|sobat|barobar|के साथ|सोबत|बरोबर)|{_KIN_HI}(?:सोबत|बरोबर|sobat)",
     rf"(?:at|to|in) (?:the |your |ur )?{_PLACE}",
     r"(?:(?:at|to|in) )?(?:your|ur) (?:office|shop|store|clinic|place|centre|center|school|class)",
-    rf"(?:to )?see (?:the |your |a |it|this )?(?:{_PLACE})?",
-    rf"visit (?:the |your |a )?{_PLACE}|{_PLACE} (?:visit|विजिट|व्हिजिट)",
+    rf"(?:to )?see (?:the |your |it|this )?(?:{_PLACE})?|(?:to|can (?:i|we)) see a {_PLACE}",
+    rf"visit (?:the |your )?{_PLACE}|(?:to|can (?:i|we)) visit a {_PLACE}|"
+    rf"{_PLACE} (?:visit|विजिट|व्हिजिट)",
     r"(?:aapke|apke|aapki|tumchya|आपके|आपकी|तुमच्या) (?:office|shop|clinic|site|flat|showroom|"
     r"yahan|kade|ऑफिस|ऑफिसला|दुकान|साइट|साईट|यहां|यहाँ|कडे)",
     rf"(?:{_PLACE} (?:ko |la |को |ला )?)?(?:dekhne|baghayla|baghaila|pahayla|pahaila|देखने|बघायला|"
@@ -169,7 +175,9 @@ _WITH_COMING: Final = _words(
     r"बघायचा|बघायचं|बघायचे|पाहायचा|पाहायचं)",
     rf"{_PLACE} (?:pe|par|var|पे|पर|वर)|साइटवर|साईटवर",
 )
-_A_THING: Final = r"(?:call|phone|fon|visit|demo|callback|कॉल|फोन|विजिट|व्हिजिट|डेमो|भेट)"
+_A_THING: Final = (
+    r"(?:call|phone|fon|visit|survey|सर्वे|सर्व्हे|demo|callback|कॉल|फोन|विजिट|व्हिजिट|डेमो|भेट)"
+)
 # Known words that together say something else: their own call, one they are on, a time they lack.
 _NOT_SO: Final = _words(
     r"(?:call|ring|phone) (?:you|u|your)",
@@ -211,6 +219,24 @@ _HAS_ONE: Final = _words(
     rf"hun|aahe|ahe|is|am|are|है|हैं|हूं|हूँ|आहे)(?! (?:kya|ka|ok|okay|fine|good|possible|क्या|का)"
     r"(?!\S))"
 )
+
+# Known words, and what they say together is no yes to the time.
+_OTHERWISE: Final = _words(
+    r"last (?:date|day)|is (?:the |my |our )?last$",
+    r"(?:will|shall) (?:i|we) be|am i(?! am)|are we (?:free|available)",
+    r"(?:kya|क्या) (?:main?|mai|hum|मैं|हम) (?:free|available|khali|फ्री|खाली)|"
+    r"(?:main?|mai|hum|मैं|हम) (?:free|available|khali|फ्री|खाली) (?:hoon|hu|hun|hain|हूं|हूँ|हैं) "
+    r"(?:kya|क्या)",
+    r"(?:you|u) want",
+)
+# The same, over a comma or a full stop: "Yeah, right. Friday 11", "I'm done".
+_NO_YES: Final = _words(
+    r"(?:yeah|yea|ya|yah|oh) right",
+    r"(?:i'm|im|i am|we're|we are) (?:all |so |just )?done",
+)
+# "Friday 11", then "ek minute": wait. A call of a minute is something else.
+_HOLD_ON: Final = _words(r"(?:ek|ik|one|a|1|एक) ?(?:min|mins|minute|minutes|minit|मिनट|मिनिट)")
+_TALKS: Final = _words(r"call|phone|fon|talk|baat|bol\S*|कॉल|फोन|बात|बोल\S*")
 
 # ----- the thoughts beside the time ----------------------------------------------------------
 
@@ -282,6 +308,12 @@ _ASKS_FOR_IT: Final = _words(
 _FACES: Final = frozenset(
     "👍👌🙏😊🙂😀😃😄😁☺✅✔💯🤝👋❤🎉📞☎📅📆🏠🌹💐✨⏰🕐🕑🕒🕓🕔🕕🕖🕗🕘🕙🕚🕛🇮🇳"
 )
+# Faces made of signs: the glad ones go, and what stays of any other leaves the time to a person.
+_GLAD: Final = re.compile(r"(?<!\S)[:;=]['\u2019]?-?[)dD](?!\w)|(?<=[^\s\d])[:;]-?\)")
+_SIGNS: Final = re.compile(
+    r"[:;=]['\u2019*]?-?[()\[\]{}<>/\\|@#$*]|[()\[\]{}/\\|]-?['\u2019]?[:;=]|(?<!\S):['\u2019-]|"
+    r"[-.oOtTuUxX>!]_[-.oOtTuUxX<!]|-\.-|(?<!\w)([tTxX])\.\1(?!\w)|[<>\\=^]|(?<!\S)[:;=]-?[a-zA-Z0](?!\w)"
+)
 _CUT: Final = re.compile(
     r"[^,;!?\n\u0964\u0965|.]+(?:\.(?=\d)[^,;!?\n\u0964\u0965|.]+)*(?P<end>[,;!?\n\u0964\u0965|.\s]*)"
 )
@@ -309,9 +341,10 @@ def _thoughts(text: str) -> Iterator[tuple[str, bool]]:
 
 
 def _clear_faces(text: str) -> bool:
-    return "~" not in text and all(
-        one in _FACES for one in text if unicodedata.category(one) == "So"
-    )
+    signs = _GLAD.sub(" ", text)
+    if "~" in signs or signs.count("(") != signs.count(")") or _SIGNS.search(signs):
+        return False
+    return all(one in _FACES for one in text if unicodedata.category(one) == "So")
 
 
 def _known(said: str, asked: bool, words: frozenset[str]) -> bool:
@@ -347,16 +380,32 @@ def _of_the_thing(said: str, asked: bool) -> bool:
 
 
 def _plain_thought(said: str, asked: bool, *, offered: bool) -> bool:
+    if _HOLD_ON.search(said) and not _TALKS.search(said):
+        return False
     if _FINE_WHOLE.search(said) or _of_the_thing(said, asked):
         return True
-    if _MAY_BE.search(said):
-        return False  # "5 may be" is no day in May
-    rest = when.without_time(when.without_a_while(said))
+    if _MAY_BE.search(said) or _OTHERWISE.search(said) or when.over(said):
+        return False  # "5 may be" is no day in May, "last Friday 11" is over
+    rest = when.without_a_while(said)
     if offered:
+        # Before the day and the hour: the "2nd" is none.
         rest = " ".join(_FIRST_OR_SECOND.sub(" ", rest).split())
+    rest = when.without_time(rest)
     if rest == said:
         return _known(said, asked, _ALONE)
     return not rest or _known(rest, asked, _BESIDE_TIME)
+
+
+def one_time(texts: Iterable[str], now: datetime) -> bool:
+    """These messages name one day and one hour at most. "Thursday 4 is good, Friday 11 is
+    better" and "Friday 11", then "Saturday": which one they mean, they tell a person."""
+    said = [
+        thought
+        for text in texts
+        for thought, asked in _thoughts(_GLAD.sub(" ", text))
+        if not (_FINE_WHOLE.search(thought) or _of_the_thing(thought, asked))
+    ]
+    return when.one_time(said, now)
 
 
 def settles(texts: Iterable[str], *, offered: bool = False) -> bool:
@@ -364,6 +413,10 @@ def settles(texts: Iterable[str], *, offered: bool = False) -> bool:
     a bare number answer the times we offered."""
     return all(
         _clear_faces(text)
-        and all(_plain_thought(said, asked, offered=offered) for said, asked in _thoughts(text))
+        and not _NO_YES.search(" ".join(said for said, _ in _thoughts(text)))
+        and all(
+            _plain_thought(said, asked, offered=offered)
+            for said, asked in _thoughts(_GLAD.sub(" ", text))
+        )
         for text in texts
     )

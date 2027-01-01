@@ -94,6 +94,24 @@
     white-space: nowrap;
   }
 
+  /* A page with a + of its own in the bar leaves less than that: the name
+     takes its size from the room there really is. */
+  @supports (width: 1cqi) {
+    .lead {
+      container-type: inline-size;
+    }
+
+    .lead > .name:last-child {
+      --sx-bar-fit: max(
+        16px,
+        min(
+          calc((100vw - 188px) / (var(--sx-bar-chars, 1) * 0.56)),
+          calc((100cqi - 48px) / (var(--sx-bar-chars, 1) * 0.56))
+        )
+      );
+    }
+  }
+
   .name > span {
     display: inline-block;
   }

@@ -49,7 +49,7 @@ from sqlalchemy.orm import aliased
 
 from ac_platform.audit.service import append_audit_event
 from ac_platform.call_data.models import CallObject, CallObjectDecision
-from ac_platform.lead_desk import call_evidence, call_marks, dupes
+from ac_platform.lead_desk import call_evidence, call_marks, dupes, permission
 from ac_platform.lead_desk import meetings as meeting_rows
 from ac_platform.lead_desk import tags as lead_tags
 from ac_platform.lead_desk import tasks as task_book
@@ -585,11 +585,13 @@ async def merge(desk: LeadDesk, command: MergeLeads) -> MergeView:
         kept_side, gone_side = gone_side, kept_side
     if command.owner_person_id is not None:
         await desk._require_seller(command.owner_person_id)
+        await desk.require_opens(command.owner_person_id, leads.values())
     choice = dupes.owner_after(kept_side, gone_side, desk.now, chosen=command.owner_person_id)
     if command.owner_person_id is not None and choice.why != "chosen":
         choice = dupes.OwnerChoice(command.owner_person_id, "chosen", choice.others)
     kept, gone = leads[kept_side.lead_id], leads[gone_side.lead_id]
     await _two_deals(desk, kept, gone)
+    permits = await permission.before_merge(desk, kept, gone)
     merge_id = uuid5(command.command_id, "merge")
     moved: dict[str, Any] = {"owner_why": choice.why}
     # What each lead had, for the unmerge; the merges this lead already took come off after it.
@@ -767,6 +769,7 @@ async def merge(desk: LeadDesk, command: MergeLeads) -> MergeView:
         await task_book.follow_owner(desk, kept, kept.owner_person_id)
 
     gone.merged_into_id, gone.merged_at = kept.id, desk.now
+    await permission.after_merge(desk, kept, gone, permits, merge_id)
     for lead in (kept, gone):
         lead.revision += 1
         lead.updated_at = desk.now
@@ -1232,6 +1235,7 @@ async def unmerge(desk: LeadDesk, merge_id: UUID, command: UndoMerge) -> MergeVi
     await _since(desk, kept, gone, moved)
     await _marked_since(desk, kept, gone, row)
     await _chats_since(desk, kept, gone, row)
+    await permission.after_unmerge(desk, row.id, kept, gone, row.created_at)
     for name, count in dict(moved.get("counts", {})).items():
         setattr(kept, name, max(0, getattr(kept, name) - int(count)))
     for task_id in moved.get("tasks_cancelled", []):

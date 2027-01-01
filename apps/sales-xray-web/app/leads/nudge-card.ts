@@ -5,6 +5,8 @@
  * nudges): opened from a nudge's alert (its link carries ?nudge=1), Leads
  * shows the nudge's words as the urgent centre card, once, with Start calling.
  * The phone's own alert plays the sound; this is what the seller sees inside.
+ * A payment's alert goes to a phone as a nudge does: opened without its words,
+ * its link is this one too, and it opens the payment.
  */
 
 import { useEffect, useRef } from "react";
@@ -34,6 +36,11 @@ export function useNudgeCard(start: (() => void) | null) {
           "",
           `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`,
         );
+        if (words.urgency !== "urgent") {
+          const hash = words.url.indexOf("#lead=");
+          if (hash >= 0) window.location.hash = words.url.slice(hash);
+          return;
+        }
         raiseAlert({
           id: "nudge",
           level: "urgent",

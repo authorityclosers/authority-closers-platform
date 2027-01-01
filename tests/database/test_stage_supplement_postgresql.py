@@ -184,9 +184,10 @@ def _c5_request(manifest: PlanManifest, c2_id: UUID, c4_ids: tuple[UUID, ...]) -
     )
 
 
+@pytest.mark.parametrize("text_cap", [100, 960], ids=["underfunded", "funded"])
 @pytest.mark.parametrize("named_tester_scope", [False, True], ids=["ordinary", "named-tester"])
 def test_paid_exact_source_supplement_completes_primary_and_one_repair(
-    postgres_harness: Any, tmp_path: Path, named_tester_scope: bool
+    postgres_harness: Any, tmp_path: Path, named_tester_scope: bool, text_cap: int
 ) -> None:
     async def exercise() -> None:
         setup = await _setup(
@@ -194,7 +195,7 @@ def test_paid_exact_source_supplement_completes_primary_and_one_repair(
             tmp_path,
             gemini=True,
             funded=True,
-            text_cost_paise=100,
+            text_cost_paise=text_cap,
             asr_cost_paise=100,
             c2_max_requests=1,
             c4_max_requests=64,
@@ -359,6 +360,17 @@ def test_paid_exact_source_supplement_completes_primary_and_one_repair(
                 report_language="en",
                 qualitative_pack_sha256=load_qualitative_pack().sha256,
             )
+            # The old one-rupee fixture cannot cover even this initial quote.
+            # Prove that neither ordinary nor tester scope can dispatch it.
+            if text_cap == 100:
+                with pytest.raises(ConversationDenied, match="approved cost limit"):
+                    await _direct_stage(
+                        setup, actor, recording_id, old_c5_request, key="supplement-low-cap"
+                    )
+                assert broker.c5_requests == 0
+                assert not await worker.run_once()
+                return
+
             old_c5_run = await _direct_stage(
                 setup, actor, recording_id, old_c5_request, key="supplement-old-c5"
             )
@@ -445,7 +457,7 @@ def test_paid_exact_source_supplement_completes_primary_and_one_repair(
                 stage="C5",
                 configuration_sha256=policy.stages[2].configuration_sha256,
             )
-            assert base_approval is not None and base_approval.max_cost_paise == 100
+            assert base_approval is not None and base_approval.max_cost_paise == 960
             issued = int(setup.clock[0].timestamp())
             supplement = StageCallSupplement(
                 id=uuid4(),
@@ -465,8 +477,8 @@ def test_paid_exact_source_supplement_completes_primary_and_one_repair(
                 issued_at_epoch=issued,
                 expires_at_epoch=min(base_approval.expires_at_epoch, policy.expires_at_epoch),
                 max_additional_requests=2,
-                max_cost_per_request_paise=100,
-                max_aggregate_cost_paise=200,
+                max_cost_per_request_paise=960,
+                max_aggregate_cost_paise=1_920,
             )
             granted_bundle = base_bundle.model_copy(
                 update={"stage_call_supplements": (supplement,)}
@@ -518,7 +530,7 @@ def test_paid_exact_source_supplement_completes_primary_and_one_repair(
                         key="named-tester-base-c5-other-language",
                         request=wrong_request,
                     )
-                    assert base_quote["max_cost_paise"] == 100
+                    assert base_quote["max_cost_paise"] == 960
             else:
                 async with setup.sessions() as database, database.begin():
                     with pytest.raises(ConversationDenied):
@@ -624,7 +636,7 @@ def test_paid_exact_source_supplement_completes_primary_and_one_repair(
                 assert len(c5_reservations) == 3
                 assert supplemental_reservations(
                     c5_reservations, base_max_requests=base_approval.max_requests
-                ) == (1, 100)
+                ) == (1, 960)
 
             scheduler = ProcessingPlanScheduler(
                 setup.sessions, setup.authority, setup.runtime.storage
@@ -717,8 +729,8 @@ def test_paid_exact_source_supplement_completes_primary_and_one_repair(
                 assert len(c5_reservations) == 4
                 assert supplemental_reservations(
                     c5_reservations, base_max_requests=base_approval.max_requests
-                ) == (2, 200)
-                assert sum(item.quote.max_cost_paise for item in c5_reservations) == 400
+                ) == (2, 1_920)
+                assert sum(item.quote.max_cost_paise for item in c5_reservations) == 3_840
                 assert broker.routes.count("elevenlabs") == 1
                 # The retained one-chunk facts checkpoint and C2 task are reused;
                 # only the two new C5 calls dispatch for the Marathi plan.

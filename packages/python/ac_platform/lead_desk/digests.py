@@ -16,8 +16,10 @@ Pure: a clock, work hours and counts in; a slot, or words, out. India time.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime, time, timedelta
 from typing import Final, Literal, NamedTuple
+from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 from ac_platform.lead_desk import hours as work_hours
@@ -60,23 +62,53 @@ def _plural(count: int, one: str, many: str) -> str:
     return f"{count} {one if count == 1 else many}"
 
 
-def digest_words(follow_ups: int) -> Words | None:
-    if follow_ups <= 0:
+class Elsewhere(NamedTuple):
+    """This person's own late follow-ups in one list that is not Sales."""
+
+    key: str
+    name: str
+    late: int
+
+
+def _beside(late: Sequence[Elsewhere]) -> str:
+    return (
+        "" if not late else " And " + ", ".join(f"{one.late} in {one.name}" for one in late) + "."
+    )
+
+
+def _only(late: Sequence[Elsewhere]) -> Words | None:
+    """Nothing in Sales, and somebody in another list waits."""
+    if not late:
         return None
+    first = late[0]
+    return Words(
+        f"{first.name}: {_plural(first.late, 'follow-up', 'follow-ups')} overdue",
+        "Tap to see who." + _beside(late[1:]),
+        f"/leads?pipeline={quote(first.key, safe='')}&due=late",
+    )
+
+
+def digest_words(follow_ups: int, late: Sequence[Elsewhere] = ()) -> Words | None:
+    if follow_ups <= 0:
+        return _only(late)
     return Words(
         f"Today: {_plural(follow_ups, 'follow-up', 'follow-ups')}",
-        "Tap to see who to call first.",
+        "Tap to see who to call first." + _beside(late),
         "/leads?due=today",
     )
 
 
-def sweep_words(overdue: int, new: int) -> Words | None:
+def sweep_words(overdue: int, new: int, late: Sequence[Elsewhere] = ()) -> Words | None:
     if overdue <= 0 and new <= 0:
-        return None
+        return _only(late)
     if overdue > 0 and new > 0:
         title = f"{overdue} overdue, {_plural(new, 'new lead', 'new leads')}"
     elif overdue > 0:
         title = f"{_plural(overdue, 'follow-up', 'follow-ups')} overdue"
     else:
         title = f"{_plural(new, 'new lead', 'new leads')} to call"
-    return Words(title, "Open Sales XRay to call them.", "/leads?due=late" if overdue else "/leads")
+    return Words(
+        title,
+        "Open Sales XRay to call them." + _beside(late),
+        "/leads?due=late" if overdue else "/leads",
+    )

@@ -35,6 +35,7 @@ import { AnalysisTimeSection } from "./analysis-time";
 import { AppScreen } from "./app-screens";
 import { CompanyNumberScreen } from "./company-number";
 import { ConnectedApps } from "./connected-apps";
+import { RazorpayScreen } from "./razorpay";
 import { DevelopersSection } from "./developers";
 import { DuplicatesSection } from "./duplicates/duplicates";
 import { family } from "./family";
@@ -57,6 +58,8 @@ import profileStyles from "./profile-details.module.css";
 import { SellingSettings } from "./selling";
 import { ThemePills } from "./theme-pills";
 import { MySounds, TeamSounds } from "./sounds";
+import { DeletePage } from "./delete-page/delete-page";
+import { TestsPage } from "./tests-page/tests-page";
 import { TeamLayoutSetting } from "../shell/layout-choice/layout-choice";
 import type { SettingsSectionId } from "./settings-sections";
 import { useCanHere } from "../workspace-role";
@@ -227,6 +230,8 @@ const ROWS: ReadonlySet<SettingsSectionId> = new Set([
   "sounds",
   "team-sounds",
   "call-ai",
+  "tests",
+  "delete",
   "devices",
   "notifications",
 ]);
@@ -296,6 +301,10 @@ function Section({ id, billing, screen, headless = false }: SectionProps) {
           <TeamLayoutSetting />
         </>
       );
+    case "tests":
+      return <TestsPage />;
+    case "delete":
+      return <DeletePage />;
     case "team":
       return (
         <OrganisationView embedded headless={headless} sections={["members"]} />
@@ -316,6 +325,8 @@ function Section({ id, billing, screen, headless = false }: SectionProps) {
     case "call-ai":
       return <CallAiSettingsSection />;
     case "apps":
+      // Its own small screen: it is no source of leads (razorpay.tsx).
+      if (screen === "razorpay") return <RazorpayScreen />;
       return screen ? <AppScreen slug={screen} /> : <ConnectedApps />;
     case "ai-replies":
       if (!screen) return <TrainingHub />;

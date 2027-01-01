@@ -16,6 +16,7 @@ import { AnswerMarkdown } from "./answer-markdown";
 import { LessonVideo } from "./lesson-video";
 import { go } from "./nav";
 import { useTyped } from "./use-typed";
+import { FounderAsk } from "./founder-ask";
 import css from "./chat.module.css";
 
 const COPY = {
@@ -63,6 +64,8 @@ export function ChatMessage({
   activeLessons,
   onGrowthChange,
   answered,
+  question,
+  thread,
 }: {
   message: Message;
   mode?: "chat" | "mentor";
@@ -79,6 +82,9 @@ export function ChatMessage({
   onGrowthChange?: (growth: Growth) => void;
   /** What the person said after this answer. */
   answered?: string;
+  /** What this answers, and the chat it stands in. */
+  question?: string;
+  thread?: string;
 }) {
   const copy = COPY[message.language ?? "en"];
   const [copied, setCopied] = useState(false);
@@ -103,7 +109,13 @@ export function ChatMessage({
     >
       <div className={css.replyHead}>
         <p className={css.source}>
-          {message.source === "ai" ? (
+          {message.buyer_card ? (
+            message.source === "ai" ? (
+              `${message.buyer_card.name}, made up and played by AI`
+            ) : (
+              "Practice"
+            )
+          ) : message.source === "ai" ? (
             (message.label ?? "Dipak (AI) · Sample guidance")
           ) : message.source === "founder" ? (
             <>
@@ -210,6 +222,14 @@ export function ChatMessage({
             {copy.open}
           </button>
         </div>
+      )}
+      {complete && (message.ask_founder || message.founder_asked) && (
+        <FounderAsk
+          message={message}
+          latest={active}
+          question={question ?? ""}
+          thread={thread}
+        />
       )}
       {/* A card that ends the answer already says what to do next. */}
       {complete && active && !endsWithCard(message.text) && (

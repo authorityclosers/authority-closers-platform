@@ -410,12 +410,12 @@ def test_whatsapp_connect_in_the_app_finishes_through_the_phones_browser(
                     f"{BASE}/whatsapp/callback", params={"error": "denied", "state": card_state}
                 )
                 assert stopped.headers["location"].endswith(
-                    "/settings/apps?connect_error=cancelled"
+                    "/settings/apps/whatsapp/connect?connect_error=cancelled"
                 )
                 plain = await app.get(f"{BASE}/whatsapp/callback", params={"error": "denied"})
                 assert plain.headers["location"].endswith(
-                    "/settings/apps?connect_error=cancelled"
-                )  # from anywhere else: Connected apps too, never Developers
+                    "/settings/apps/whatsapp/connect?connect_error=cancelled"
+                )  # from anywhere else: the same page
         finally:
             await setup.engine.dispose()
 

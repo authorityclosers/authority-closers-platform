@@ -32,6 +32,8 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.lead_desk import hours as work_hours
+from ac_platform.lead_desk import purposes
+from ac_platform.lead_desk.company_marks import is_open, open_company
 from ac_platform.lead_desk.models import (
     Lead,
     LeadDeskSettings,
@@ -57,6 +59,7 @@ NOT_CONFIRMED: Final[str] = (
 )
 Save = Callable[[], Awaitable[None]]
 GONE_WORDS: Final[str] = "Not sent: this conversation isn't here any more."
+CLOSED_WORDS: Final[str] = "Not sent: this organisation is closed."
 events_log = structlog.get_logger(__name__)
 OUT_OF_HOURS_EVERY: Final[timedelta] = timedelta(hours=12)
 CONVERSATION_LIMIT: Final[int] = 200
@@ -582,7 +585,7 @@ class Thread:
 
 async def _lead(desk: LeadDesk, lead_id: UUID) -> Lead:
     lead = await desk.db.get(Lead, lead_id)
-    if lead is None or lead.tenant_id != desk.tenant_id:
+    if lead is None or lead.tenant_id != desk.tenant_id or not await desk.may_open(lead):
         raise DeskError(404, "That lead isn't here.")
     if not (desk.viewer.can_manage or lead.owner_person_id == desk.viewer.person_id):
         raise DeskError(403, "Only the lead's owner or a manager can see their messages.")
@@ -692,6 +695,8 @@ async def send(
         if existing is not None:
             return existing
         raise DeskError(409, "That request was already used.")
+    if auto and not await is_open(desk.db, desk.tenant_id):
+        raise DeskError(409, CLOSED_WORDS)
     lead = await _auto_lead(desk, lead_id) if auto else await _lead(desk, lead_id)
     if not auto and lead.binned_at is not None:
         raise DeskError(409, "This lead is in the Bin. Restore it to reply.")
@@ -747,7 +752,7 @@ async def send(
         return message
     if before is not None:
         await before()
-    await _deliver(cfg, api, chat.account, message, now=desk.now)
+    await _deliver(desk.db, cfg, api, chat.account, message, now=desk.now)
     _record(desk, lead, message, command_id=command_id)
     if not auto and message.status != "failed":
         await _answered_by_hand(desk, lead, channel, seen_id)
@@ -756,6 +761,7 @@ async def send(
 
 
 async def _deliver(
+    db: AsyncSession,
     cfg: graph.SocialConfig,
     api: graph.Graph,
     row: LeadSocialAccount,
@@ -763,6 +769,10 @@ async def _deliver(
     *,
     now: datetime,
 ) -> None:
+    if not await is_open(db, row.tenant_id):
+        message.status = "failed"
+        message.error_code, message.error_title = "closed", CLOSED_WORDS
+        return
     try:
         message.mid = await api.send(
             row.page_id,
@@ -806,7 +816,7 @@ async def queued_sends(
     elif now - message.created_at > QUEUE_LATE:
         message.status, message.error_code, message.error_title = "failed", "late", LATE_WORDS
     else:
-        await _deliver(cfg, api, row, message, now=now)
+        await _deliver(db, cfg, api, row, message, now=now)
     if row is not None and lead is not None:
         # When the person wrote it, under their request's id (a repeat finds it).
         _record(_system(row, db, now), lead, message, command_id=message.id, at=message.created_at)
@@ -987,10 +997,15 @@ async def inbox(desk: LeadDesk, *, days: int = 30) -> list[InboxThread]:
     }
     owners = await owner_names(desk.db, (lead.owner_person_id for lead in leads.values()))
     out: list[InboxThread] = []
+    config = (await desk.settings())[1]
     for row in rows:
         lead = leads.get(row.lead_id) if row.lead_id else None
         if not desk.viewer.can_manage and (
-            lead is None or lead.owner_person_id != desk.viewer.person_id
+            lead is None
+            or lead.owner_person_id != desk.viewer.person_id
+            or not purposes.may_open(
+                config, lead.pipeline_key, manages=False, person_id=desk.viewer.person_id
+            )
         ):
             continue
         key = (row.account_id, row.channel, row.user_id)
@@ -1053,6 +1068,8 @@ async def comment_replies(
         why = (
             "page_off"
             if row is None or row.status != "active"
+            else "closed"
+            if not await is_open(db, row.tenant_id)
             else "rule_gone"
             if rule is None
             else "too_old"
@@ -1217,7 +1234,11 @@ async def first_replies(
     restart in between never sends it twice."""
     sent = 0
     for row in (
-        await db.scalars(select(LeadSocialAccount).where(LeadSocialAccount.status == "active"))
+        await db.scalars(
+            select(LeadSocialAccount).where(
+                LeadSocialAccount.status == "active", open_company(LeadSocialAccount.tenant_id)
+            )
+        )
     ).all():
         rule = account_config(row)["first_reply"]
         if not (rule["on"] and rule["text"]):
@@ -1262,7 +1283,11 @@ async def out_of_hours_replies(
     as for ``first_replies``."""
     sent = 0
     for row in (
-        await db.scalars(select(LeadSocialAccount).where(LeadSocialAccount.status == "active"))
+        await db.scalars(
+            select(LeadSocialAccount).where(
+                LeadSocialAccount.status == "active", open_company(LeadSocialAccount.tenant_id)
+            )
+        )
     ).all():
         rule = account_config(row)["out_of_hours"]
         if not (rule["on"] and rule["text"]):

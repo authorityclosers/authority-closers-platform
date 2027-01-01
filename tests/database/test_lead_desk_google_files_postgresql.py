@@ -20,6 +20,7 @@ from ac_platform.lead_desk.connectors import google_ads_api as gads
 from ac_platform.lead_desk.connectors import google_files
 from ac_platform.lead_desk.connectors.http import install_connectors_http
 from ac_platform.lead_desk.models import GoogleConnection, Lead, SheetRow
+from ac_platform.tenancy.models import Tenant
 from tests.database.conversation_harness import conversation_harness
 from tests.database.test_conversation_postgresql import run
 from tests.database.test_lead_os_acceptance_postgresql import BASE, ROOT, WRITE, world
@@ -169,6 +170,17 @@ def test_google_sheets_and_drive_slice_one(
                     files=FakeFiles,
                 )
 
+            async def company(status: str) -> None:
+                async with here.setup.sessions() as db, db.begin():
+                    tenant = here.setup.state.tenant_id
+                    await db.execute(
+                        update(Tenant).where(Tenant.id == tenant).values(status=status)
+                    )
+
+            # While the company is closed nothing of it goes to the Sheet.
+            await company("suspended")
+            assert await send() == 0 and FakeFiles.appended == []
+            await company("active")
             assert await send() == 2
             names = [row[1] for row in FakeFiles.appended]
             assert names == ["Fictional After One", "Fictional After Two"]

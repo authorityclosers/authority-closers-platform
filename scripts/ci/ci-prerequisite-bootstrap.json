@@ -38,5 +38,15 @@
     "source_sha": "971ce16dbb67143251702e551772fef86808f69b",
     "reviewed_source_sha": "8504d30f7f30a17f156bae660cf193977a56e6c2",
     "review": "Pin 26 Dec 2026 (v1.176.22): producer run 51863078437 (workbench-checks.yml, push, success) on a request whose only parent is the reviewed release source 8504d30f7f30 and which changes only .wb-ci/request.json. Same identity 085afa34 (no lockfile change); artifact digest from the API. Normal age recovery: artifact 17752639421 passed its 36-hour reuse window at 21:06Z on 25 Dec."
+  },
+  {
+    "artifact_id": 18384378129,
+    "digest": "a4df6e2848014f9a3829295837de08d5fe21dec984ca3412f369b768354fc010",
+    "identity": "8697dfed5bbe85ac3deff2df439f014c4453e149af76066171b5aadf2d61a917",
+    "repository": "authorityclosers/authority-closers-platform",
+    "run_id": 53097436330,
+    "source_sha": "7a39dcc3ce583e609f3143ec395d67216920bee9",
+    "reviewed_source_sha": "f700616babe219b65d3cadc874b0e5cac2a99893",
+    "review": "Sales XRay v1.176.30, 1 Jan 2027. New lockfile for maplibre-gl. Workbench checks 53097436330 succeeded on push. The request changes only .wb-ci/request.json on the reviewed release source f700616babe2. GitHub supplied the artifact digest. Artifact 18043898310 is gone."
   }
 ]

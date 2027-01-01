@@ -2533,6 +2533,18 @@
   min-width: 0;
 }
 
+/* Held for a price, day or promise: nothing broke, and the right one is read. */
+.failedLine[data-held] {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.failedLine[data-held] > span {
+  display: block;
+  margin-bottom: 8px;
+}
+
 .retryButton {
   position: relative;
   min-height: 36px;
