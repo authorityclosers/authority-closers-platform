@@ -12,7 +12,7 @@ on:
         type: string
         required: true
       recheck:
-        description: Include reviewed changes on the initial revision
+        description: Include reviewed changes on the selected revision
         type: boolean
         default: false
       shards:
@@ -179,7 +179,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "108a53a6b22e009af82dbaf903acfe6ee1513482"
-          for change in 9faac927ccedcba6419358805f15706909235dca ed02ffbc519b34874f4493bc035dfc60330ca2fa c28abf0a5591a8339191f31e2a9c22446751b4f5; do
+          for change in 9faac927ccedcba6419358805f15706909235dca ed02ffbc519b34874f4493bc035dfc60330ca2fa c28abf0a5591a8339191f31e2a9c22446751b4f5 2de7034dd3d2a7f56353e7c6706042dac152c530 a5940869ba617c4bc5ae938e278678a5987294eb 3d98a9e94b3ec2a413fabbaa3212662cb3f66bc6 348089b8c04f35ceafa8e7a92084b77879fc8e2b; do
             if ! git rev-parse --verify -q "$change^"; then
               git fetch --no-tags --depth=2 origin "$change"
             fi
@@ -312,7 +312,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "108a53a6b22e009af82dbaf903acfe6ee1513482"
-          for change in 9faac927ccedcba6419358805f15706909235dca ed02ffbc519b34874f4493bc035dfc60330ca2fa c28abf0a5591a8339191f31e2a9c22446751b4f5; do
+          for change in 9faac927ccedcba6419358805f15706909235dca ed02ffbc519b34874f4493bc035dfc60330ca2fa c28abf0a5591a8339191f31e2a9c22446751b4f5 2de7034dd3d2a7f56353e7c6706042dac152c530 a5940869ba617c4bc5ae938e278678a5987294eb 3d98a9e94b3ec2a413fabbaa3212662cb3f66bc6 348089b8c04f35ceafa8e7a92084b77879fc8e2b; do
             if ! git rev-parse --verify -q "$change^"; then
               git fetch --no-tags --depth=2 origin "$change"
             fi
@@ -447,7 +447,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "108a53a6b22e009af82dbaf903acfe6ee1513482"
-          for change in 9faac927ccedcba6419358805f15706909235dca ed02ffbc519b34874f4493bc035dfc60330ca2fa c28abf0a5591a8339191f31e2a9c22446751b4f5; do
+          for change in 9faac927ccedcba6419358805f15706909235dca ed02ffbc519b34874f4493bc035dfc60330ca2fa c28abf0a5591a8339191f31e2a9c22446751b4f5 2de7034dd3d2a7f56353e7c6706042dac152c530 a5940869ba617c4bc5ae938e278678a5987294eb 3d98a9e94b3ec2a413fabbaa3212662cb3f66bc6 348089b8c04f35ceafa8e7a92084b77879fc8e2b; do
             if ! git rev-parse --verify -q "$change^"; then
               git fetch --no-tags --depth=2 origin "$change"
             fi
