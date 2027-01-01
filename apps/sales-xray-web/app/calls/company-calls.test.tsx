@@ -159,6 +159,29 @@ function tap(text: string) {
   expect(button).toBeDefined();
   return act(async () => button?.click());
 }
+it("counts a manual connection without inventing talk time", async () => {
+  current = [{ ...first, seconds: 0, ask: false }];
+  await show();
+  expect(host.textContent).not.toMatch(/Talk time|0 sec/);
+  expect([...host.querySelectorAll("dd")].map((n) => n.textContent)).toEqual([
+    "1",
+    "1",
+    "2",
+  ]);
+});
+it("puts a compact measured length before direction and skips unknown lengths", async () => {
+  current = [
+    { ...first, seconds: 253 },
+    { ...first, id: "b", seconds: 0 },
+  ];
+  await show();
+  expect(
+    host.querySelector("article time[datetime='PT253S']")?.parentElement
+      ?.textContent,
+  ).toBe("4:13Outgoing");
+  expect(host.querySelectorAll("article time[datetime^=PT]")).toHaveLength(1);
+  expect(host.querySelector("dl")?.textContent).toContain("4 min 13 sec");
+});
 it("counts unique leads, keeps real seconds and opens the matching outcome", async () => {
   await show();
   expect([...host.querySelectorAll("dd")].map((n) => n.textContent)).toEqual([

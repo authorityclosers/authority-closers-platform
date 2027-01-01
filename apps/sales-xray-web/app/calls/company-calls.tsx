@@ -291,6 +291,10 @@ function Feed({
   }, [tenantId, personId, history, health, manager, week, version]);
   const calls = day?.calls ?? [];
   const connected = calls.filter((c) => c.outcome === "connected");
+  const seconds = connected.reduce(
+    (n, c) => (c.seconds > 0 ? n + c.seconds : n),
+    0,
+  );
   const first = calls.find((c) => c.ask);
   return (
     <>
@@ -313,10 +317,12 @@ function Feed({
             <dt>Leads reached</dt>
             <dd>{new Set(connected.map((c) => c.leadId)).size}</dd>
           </div>
-          <div>
-            <dt>Talk time</dt>
-            <dd>{duration(connected.reduce((n, c) => n + c.seconds, 0))}</dd>
-          </div>
+          {seconds > 0 && (
+            <div>
+              <dt>Talk time</dt>
+              <dd>{duration(seconds)}</dd>
+            </div>
+          )}
           <div>
             <dt>Follow-ups due</dt>
             <dd>{day.due}</dd>
@@ -446,9 +452,18 @@ function CallRow({
             {week && date.format(when) + " "}
             {clock.format(when)}
           </time>
-          <small>
-            <Icon aria-hidden="true" size={15} /> {direction(c.direction)}
-            {c.seconds > 0 && " · " + duration(c.seconds)}
+          <small className={css.callLine}>
+            {c.seconds > 0 && (
+              <time
+                dateTime={`PT${c.seconds}S`}
+                aria-label={duration(c.seconds)}
+              >
+                {Math.floor(c.seconds / 60)}:
+                {String(c.seconds % 60).padStart(2, "0")}
+              </time>
+            )}
+            <Icon aria-hidden="true" size={15} />
+            {direction(c.direction)}
           </small>
         </span>
       </button>

@@ -109,6 +109,9 @@ it("keeps saved calls and the manual question even when a report link was opened
 });
 it("keeps account help, sign out and deletion in Settings", async () => {
   await show("settings");
+  expect(
+    host.querySelector('aside[aria-label="Logging a call"]')?.textContent,
+  ).toContain("does not read your phone’s call history");
   expect(host.textContent).toContain("Delete account");
   expect(host.textContent).toContain("Sign out");
   expect(host.textContent).not.toMatch(

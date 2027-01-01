@@ -121,10 +121,35 @@
   vertical-align: middle;
   margin-inline-end: 4px;
 }
+.item:has(.callLine) {
+  container-type: inline-size;
+}
+.callLine {
+  display: inline-flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.when .callLine svg {
+  margin: 0;
+}
+@container (width < 17rem) {
+  .row:has(.callLine) {
+    flex-wrap: wrap;
+  }
+  .row .when:has(.callLine) {
+    flex-basis: 100%;
+    text-align: start;
+  }
+  .when .callLine {
+    justify-content: flex-start;
+  }
+}
 .when {
   display: grid;
   gap: 4px;
-  max-width: 36%;
+  max-width: 100%;
   text-align: end;
 }
 .actions {

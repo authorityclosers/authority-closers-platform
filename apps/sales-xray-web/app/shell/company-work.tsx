@@ -53,6 +53,12 @@ function CompanySettings() {
   return (
     <section className={css.page}>
       <h1>Settings</h1>
+      <aside className={css.card} aria-label="Logging a call">
+        <p className={css.item}>
+          This version does not read your phone’s call history. If you called
+          outside the app, open the lead and log the call by hand.
+        </p>
+      </aside>
       <div className={css.card}>
         {links.map(([label, href]) => (
           <div className={css.item} key={href}>
