@@ -98,6 +98,7 @@ class CompanyAppLoginPolicy(BaseModel):
 
 
 class Settings(BaseSettings):
+    company_app_areas: Literal["calls", "expanded"] = "calls"
     sales_xray_companies_only: bool = True
     company_app_login_policy: CompanyAppLoginPolicy = CompanyAppLoginPolicy()
 

@@ -348,6 +348,7 @@ initialize_release_profile_contract() {
   # Microsoft Clarity's public project id (owner, 28 Oct 2026). Production only:
   # validate_release_profile refuses it anywhere else, so test sessions never mix in.
   profile_allowed_keys[AC_SALES_XRAY_CLARITY_PROJECT]=1
+  profile_allowed_keys[AC_COMPANY_APP_AREAS]=1
   # The free trial's policy (owner, 22 Nov 2026: "1 month + 3 hours"). Both optional;
   # validate_release_profile admits v2 only with an exact UTC switch instant.
   profile_allowed_keys[AC_SALES_XRAY_TRIAL_POLICY]=1
@@ -489,6 +490,10 @@ validate_release_profile() {
       return 1
     fi
   fi
+  case "${profile_values[AC_COMPANY_APP_AREAS]-calls}" in
+    calls|expanded) ;;
+    *) printf 'AC_COMPANY_APP_AREAS must be calls or expanded.\n' >&2; return 1 ;;
+  esac
   local trial_policy="v1" trial_switch_at="" trial_15_days_from=""
   if [[ -n "${profile_values[AC_SALES_XRAY_TRIAL_POLICY]+present}" ]]; then
     trial_policy="${profile_values[AC_SALES_XRAY_TRIAL_POLICY]}"

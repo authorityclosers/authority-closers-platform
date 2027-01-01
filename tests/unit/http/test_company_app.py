@@ -499,3 +499,18 @@ async def test_company_account_deletion_is_limited_to_the_dedicated_account(stat
     with Session(state.engine) as db:
         rows = db.scalars(select(DeletionRequest.person_id)).all()
         assert rows == ([] if linked else [UUID(given["person_id"])])
+
+
+async def test_company_screens_expand_only_on_server_selection(state):
+    given = (await manage(state, "create", display_name="Seller")).json()
+    async with phone(state) as client:
+        response = await sign_in(
+            client, given["login"], given["start_password"], secrets.token_urlsafe(18)
+        )
+        assert response.status_code == 200
+        url = "/v1/me/company-access"
+        assert "expanded_areas" not in (await client.get(url)).json()
+        state.settings.company_app_areas = "expanded"
+        assert (await client.get(url)).json()["expanded_areas"] is True
+        state.settings.company_app_areas = "calls"
+        assert "expanded_areas" not in (await client.get(url)).json()

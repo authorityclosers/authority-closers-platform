@@ -5075,6 +5075,8 @@ def install_identity_http(
                 )
             )
         result: dict[str, str | bool] = {"login": login or "", "issued": scope.login_id is not None}
+        if settings.company_app_areas == "expanded":
+            result["expanded_areas"] = True
         if (
             not scope.login_id
             and not auth.resolved.companies

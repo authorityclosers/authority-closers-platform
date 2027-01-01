@@ -170,6 +170,7 @@ services:
       AC_PRACTICE_PILOT_ENABLED: ${AC_PRACTICE_PILOT_ENABLED:-false}
       AC_PRACTICE_PILOT_TENANT_ID: ${AC_PRACTICE_PILOT_TENANT_ID:-}
       AC_SALES_XRAY_APP_URL: ${AC_SALES_XRAY_APP_URL:-}
+      AC_COMPANY_APP_AREAS: ${AC_COMPANY_APP_AREAS:-calls}
       # uvicorn reads its worker count from WEB_CONCURRENCY (see the cpus/mem below).
       WEB_CONCURRENCY: ${AC_API_WORKERS:-3}
       # Microsoft Clarity's project id: the production profile only (install-application-release.sh).
