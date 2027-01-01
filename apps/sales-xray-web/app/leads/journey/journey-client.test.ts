@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   changed,
   drafts,
+  eventStatus,
   move,
   problem,
   qualityLine,
@@ -219,4 +220,12 @@ describe("match quality", () => {
     expect(line).toContain("emails on every event");
     expect(line).toContain("no phone numbers yet");
   });
+});
+
+it("explains account exclusions without naming an account or workspace", () => {
+  expect(eventStatus({ status: "dropped", error: "has_account" })).toBe(
+    "not sent: has an account",
+  );
+  expect(eventStatus({ status: "dropped", error: "too_old" })).toBe("Not sent");
+  expect(eventStatus({ status: "delivered", error: null })).toBe("Sent");
 });
