@@ -50,6 +50,8 @@ it.each(["Android", "iPhone"])("shows company access on %s", async (device) => {
   expect(host.querySelector("h1")?.textContent).toBe(
     "Sign in with your company's Sales XRay account",
   );
+  expect(host.textContent).toContain("Keep calls and leads together.");
+  expect(host.textContent).not.toMatch(/call history|logging|automatically/i);
   expect(host.textContent).toContain("No login yet? Ask your administrator.");
   expect(host.textContent).not.toMatch(
     /trial|price|plan|sign up|create|code|Facebook|Pulse|personal/i,
@@ -207,5 +209,7 @@ it.each(["off", "unsupported", "paused_permission", "paused_other_company"])(
     vi.stubGlobal("SXPhone", { callLogHealth: () => ({ v: 1, state }) });
     await mount("Android");
     expect(host.textContent).not.toContain(pauseWords);
+    expect(host.textContent).toContain("Keep calls and leads together.");
+    expect(host.textContent).not.toMatch(/call history|logging|automatically/i);
   },
 );

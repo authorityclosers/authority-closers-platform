@@ -64,10 +64,10 @@ export function CompanyFrame({
   );
 }
 
-// On the signed-out page only the reason for this pause is relevant.
+// No feature claims until the phone reports support for this session.
 // Read it from the phone again on return, ignoring stale replies and event data.
-function useSignInPause(iphone: boolean) {
-  const [paused, setPaused] = useState(false);
+function useSignInCalls(iphone: boolean) {
+  const [state, setState] = useState<"on" | "paused_signed_out" | null>(null);
   useEffect(() => {
     if (iphone || !/Android/i.test(navigator.userAgent)) return;
     let generation = 0;
@@ -77,9 +77,14 @@ function useSignInPause(iphone: boolean) {
         const raw = await phoneHistory("callLogHealth");
         const health = typeof raw === "string" ? JSON.parse(raw) : raw;
         if (current === generation)
-          setPaused(health?.v === 1 && health.state === "paused_signed_out");
+          setState(
+            health?.v === 1 &&
+              (health.state === "paused_signed_out" || health.state === "on")
+              ? health.state
+              : null,
+          );
       } catch {
-        if (current === generation) setPaused(false);
+        if (current === generation) setState(null);
       }
     }
     void refresh();
@@ -93,7 +98,7 @@ function useSignInPause(iphone: boolean) {
       document.removeEventListener("visibilitychange", refresh);
     };
   }, [iphone]);
-  return !iphone && paused;
+  return iphone ? null : state;
 }
 
 export function CompanySignIn({
@@ -109,7 +114,7 @@ export function CompanySignIn({
 }) {
   const iphone = useIPhoneApp();
   const online = useCompanyOnline();
-  const paused = useSignInPause(iphone);
+  const calls = useSignInCalls(iphone);
   const [changing, setChanging] = useState(false);
   const [show, setShow] = useState(false);
   const [pending, setPending] = useState(false);
@@ -227,7 +232,7 @@ export function CompanySignIn({
       lead={
         changing ? (
           "Use at least 12 characters. Don’t reuse the start password."
-        ) : paused ? (
+        ) : calls === "paused_signed_out" ? (
           <button
             type="button"
             className={styles.resume}
@@ -242,9 +247,9 @@ export function CompanySignIn({
         ) : (
           <>
             <PhoneCall size={17} aria-hidden />
-            {iphone
-              ? "Keep calls and leads together."
-              : "Save calls to leads automatically."}
+            {calls === "on"
+              ? "Save calls to leads automatically."
+              : "Keep calls and leads together."}
           </>
         )
       }

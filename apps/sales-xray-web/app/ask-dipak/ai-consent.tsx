@@ -3,7 +3,7 @@
 /**
  * Ask Dipak's AI is Google Gemini. In the iPhone app each person says yes to
  * that once on that phone, before their first message goes (App Store 5.1.2(i),
- * 18 Dec 2026). "Not now" sends nothing, keeps the words, and the next send asks
+ * 18 Dec 2026). "Not now" keeps the draft out of Gemini. The next send asks
  * again. The website and the Android app never show this.
  *
  * What the sheet lists is what the server sends (ask_dipak/chat_http.py and

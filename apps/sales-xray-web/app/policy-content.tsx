@@ -30,7 +30,7 @@ const UPDATED: Record<PolicySlug, [string, string]> = {
   pricing: ["2026-10-03", "3 October 2026"],
   terms: ["2026-10-03", "3 October 2026"],
   // What AI replies may remember and use beside the chat.
-  privacy: ["2026-12-26", "26 December 2026"],
+  privacy: ["2027-01-01", "1 January 2027"],
   refunds: ["2026-10-16", "16 October 2026"],
   delivery: ["2026-10-03", "3 October 2026"],
   contact: ["2026-10-16", "16 October 2026"],
@@ -273,10 +273,11 @@ const SECTIONS: Partial<Record<PolicySlug, Section[]>> = {
     {
       title: "Android app: calls and recordings",
       paragraphs: [
-        "With your permission, the Android app reads your phone's call log (phone number, time, duration and call type, such as incoming, outgoing or missed), phone state (whether a call is ringing, connected or ended), and recordings saved by your phone's dialer. It uses these to match calls and recordings to your leads and show their call history. Reading the call log does not record call audio.",
-        "Work-call logging is optional and requires a signed-in organisation workspace. After you enable it and grant permission, it can check call history in the background, including when the app is closed. Only calls matching that workspace's leads are uploaded; other calls are not uploaded.",
-        "The app reads saved recordings through audio permission or a recording folder you choose. A lead-call recording is uploaded for analysis only after you accept its processing terms, or enable automatic upload for that folder after accepting the automatic-upload terms. The accepted terms identify the analysis providers, purpose and retention. Audio and transcripts are shared with the analysis providers described below; call metadata is stored in your workspace to provide the service.",
-        "You can turn work-call logging and automatic upload off in the app, stop sharing a recording folder, or revoke permissions in Android Settings. This stops future access or upload for that feature; it does not delete data already uploaded. For deletion of uploaded calls, recordings or your account, see /data-deletion. Recordings saved by your dialer remain on your phone unless you delete them there.",
+        "In the Android version for manual call logging, tapping Call opens your phone's dialer. This version does not read your phone's call history or search for recordings. When you return, you can save the result and a follow-up. If you called outside the app, open the lead and log the call by hand.",
+        "Other Android versions may ask to read your call log (phone number, time, duration and call type, such as incoming, outgoing or missed). Some also ask for phone state (whether a call is ringing, connected or ended) or recordings saved by your dialer. With your permission, these versions use that information to match calls and recordings to leads and show their call history. Reading the call log does not record call audio.",
+        "Where available, automatic work-call logging is optional and requires a signed-in company account. After you enable it and grant permission, it can check call history in the background, including when the app is closed. Only calls matching that workspace's leads are uploaded; other calls are not uploaded.",
+        "Versions with recording access read saved recordings through audio permission or a recording folder you choose. A lead-call recording is uploaded for analysis only after you accept its processing terms, or enable automatic upload for that folder after accepting the automatic-upload terms. The accepted terms identify the analysis providers, purpose and retention. Audio and transcripts are shared with the analysis providers described below; call metadata is stored in your workspace to provide the service.",
+        "Where available, you can turn off work-call logging and automatic uploads in the app, stop sharing a recording folder or revoke permissions in Android Settings. This stops future access or upload for that feature; it does not delete data already uploaded. For deletion of uploaded calls, recordings or your account, see /data-deletion. Recordings saved by your dialer remain on your phone unless you delete them there.",
       ],
     },
     {
@@ -360,7 +361,7 @@ const SECTIONS: Partial<Record<PolicySlug, Section[]>> = {
       paragraphs: [
         "Ask Dipak uses Google (the Gemini API, provided by Google LLC) to write its answers. To write one, Sales XRay sends Google your question as text, earlier messages in the same chat, and the lessons by Dipak that match it.",
         "Sales XRay does not add your name, email address, leads, calls or recordings, or messages from your other chats. Anything you type in the chat yourself is sent as you wrote it.",
-        "In the iPhone app, Sales XRay asks for your permission before your first message goes to Google. If you choose Not now, nothing is sent.",
+        "In the iPhone app, Sales XRay asks for your permission before your first message goes to Google. If you choose Not now, Sales XRay does not send your question to Google.",
       ],
     },
     {
