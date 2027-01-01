@@ -34,7 +34,7 @@ from tests.database.test_lead_desk_tasks_postgresql import task
 from tests.database.test_lead_os_acceptance_postgresql import BASE, ROOT, WRITE, later, world
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def postgres_harness() -> Iterator[Engine]:
     yield from conversation_harness(ROOT)
 
