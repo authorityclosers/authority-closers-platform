@@ -66,6 +66,14 @@ def test_http_pages_search_missing_fields_and_constant_queries(
             ) -> None:
                 statements.append(statement)
 
+            def page_cost() -> int:
+                # Account for both company admission reads independently of page size.
+                company = int(setup.settings.sales_xray_companies_only)
+                directory = sum("FROM tenants JOIN organisations" in s for s in statements)
+                registry = sum("FROM organisations JOIN tenants" in s for s in statements)
+                assert directory == registry == company
+                return len(statements) - directory - registry
+
             event.listen(setup.engine.sync_engine, "before_cursor_execute", count)
             async with httpx.AsyncClient(
                 transport=httpx.ASGITransport(app=setup.app), base_url=ORIGIN
@@ -75,7 +83,7 @@ def test_http_pages_search_missing_fields_and_constant_queries(
                 statements.clear()
                 response = await client.get(PREFIX)
                 assert response.status_code == 200, response.text
-                counts.append(len(statements))
+                counts.append(page_cost())
                 data = response.json()
                 assert data["schema"] == SCHEMA and data["total"] == 1
                 row = data["prospects"][0]
@@ -99,7 +107,7 @@ def test_http_pages_search_missing_fields_and_constant_queries(
                         )
                 statements.clear()
                 response = await client.get(PREFIX)
-                counts.append(len(statements))
+                counts.append(page_cost())
                 data = response.json()
                 assert (
                     data["total"] == 23
@@ -150,7 +158,7 @@ def test_http_pages_search_missing_fields_and_constant_queries(
                 assert (
                     await client.get("https://learner.example.test" + PREFIX)
                 ).status_code == 404
-            assert counts[0] == counts[1] and counts[0] - directory_reads <= 20
+            assert counts[0] == counts[1] and counts[0] <= 20
         finally:
             await setup.engine.dispose()
 
