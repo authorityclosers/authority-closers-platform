@@ -1010,7 +1010,10 @@ export function rememberSubmission(id: string | null) {
     id &&
     UUID.test(id) &&
     typeof window !== "undefined" &&
-    herePath() === NEW_ANALYSIS_PATH
+    herePath() === NEW_ANALYSIS_PATH &&
+    // A visitor reopening an explicit report already has a reloadable URL.
+    // The saved calls page requires an account.
+    requestedSubmissionId() !== id
   )
     window.history.replaceState(window.history.state, "", callPath(id));
 }

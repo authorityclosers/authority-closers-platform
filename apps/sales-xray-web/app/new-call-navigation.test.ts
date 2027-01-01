@@ -72,3 +72,14 @@ it("starts a new call at New analysis in the phone app's own copy too, and moves
   expect(isNewCallRequested()).toBe(false);
   rememberSubmission(null);
 });
+
+it("keeps an explicit visitor report on its original analysis page", () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  const address = `/analysis/new?call=${id}&view=report#overview`;
+  window.history.replaceState({ router: "kept" }, "", address);
+  rememberSubmission(id);
+  expect(window.location.href).toBe(window.location.origin + address);
+  expect(window.history.state).toEqual({ router: "kept" });
+  expect(localStorage.getItem("ac.xray.submission.v1")).toBe(id);
+  rememberSubmission(null);
+});
