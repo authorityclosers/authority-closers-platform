@@ -6,9 +6,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 vi.mock("../shell/app-router", () => ({
   useAppRouter: () => ({ push: () => undefined }),
 }));
-vi.mock("../leads/auto-capture-state", () => ({
-  AutoCaptureState: () => <small>No recording</small>,
-}));
+const toolsLoaded = vi.hoisted(() => vi.fn());
+vi.mock("../leads/auto-capture-state", () => {
+  toolsLoaded();
+  return { AutoCaptureState: () => <small>No recording</small> };
+});
 
 import type { ActivityItem, LeadEvent } from "../leads/leads-client";
 import { CallRows, rowFromActivity } from "./call-rows";
@@ -62,13 +64,17 @@ const draw = (report: ActivityItem["report"], states: boolean) =>
   );
 const said = () => container.textContent?.match(/No recording/g)?.length ?? 0;
 
-it("says once that a call has no recording", () => {
+it("says once that a call has no recording", async () => {
   draw({ id: null, state: "no_recording", eta_s: null }, true);
+  await act(() => vi.dynamicImportSettled());
+  expect(toolsLoaded).not.toHaveBeenCalled();
   expect(said()).toBe(1);
 });
 
-it("keeps the recording's own line where no chip says it", () => {
+it("keeps the recording's own line where no chip says it", async () => {
   draw(null, true);
+  await act(() => vi.dynamicImportSettled());
+  expect(toolsLoaded).toHaveBeenCalledTimes(1);
   expect(said()).toBe(1);
   draw({ id: null, state: "no_recording", eta_s: null }, false);
   expect(said()).toBe(1);

@@ -26,6 +26,8 @@ import {
   Rows3,
   Search,
   Settings,
+  Store,
+  MapPinned,
   UserPlus,
   ListPlus,
   ListTodo,
@@ -39,6 +41,7 @@ import {
   UserRound,
   Users,
   UsersRound,
+  Tag,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -89,9 +92,20 @@ import { ProfileMenu } from "../profile-menu";
 import { helloLine } from "../dashboard/hello-line";
 import { profileDetails } from "../settings/profile-details-client";
 import { SettingsDialogHost } from "../settings-dialog";
-import { NoticeDock, notify } from "../notice-center";
+import { dismissNotice, NoticeDock, notify } from "../notice-center";
+import { OFFLINE_NOTICE } from "./offline-watch";
+import {
+  movedNotice,
+  moveToWorkspace,
+  movingNotice,
+  stopWaiting,
+  whenOnline,
+} from "../select-workspace";
 import { opensInPlace } from "../settings-open";
-import { useWorkspaceAccess } from "../workspace-access";
+import {
+  useWorkspaceAccess,
+  WorkspaceAccessContext,
+} from "../workspace-access";
 import { BrandLockup } from "./brand-lockup";
 import { phoneTabFor, shellActiveFor, type PhoneTab } from "./phone-nav";
 import {
@@ -127,6 +141,9 @@ import {
 } from "./sidebar-areas";
 import { CAMPAIGNS_HREF, TRACKING_HREF } from "../campaigns/campaigns-href";
 import { LEAKAGE_HREF, LeakyPipe } from "../leakage/leaky-pipe";
+import { useMapDoor } from "../map/map-door";
+import { MAP_HREF } from "../map/map-href";
+import { MARKET_HREF, useMarketOn } from "../market/market-on";
 import { can } from "../organisation/roles";
 import { identityOf, warmCallsList } from "../calls-cache";
 import { readyForAhead, useReadAhead } from "./ahead";
@@ -146,7 +163,6 @@ import {
   type CallSummary,
 } from "../dashboard/dashboard-data";
 import {
-  CREATE_ORGANISATION_EVENT,
   getShellState,
   markSidebar,
   OPEN_ADD_EVENT,
@@ -164,6 +180,7 @@ import { useDesktopUi } from "./calm/desktop-ui";
 import { recentCommands } from "./calm/recent-commands";
 import { useRecents } from "./calm/recents";
 import { GuestSwitcher, WorkspaceSwitcher } from "./workspace-switcher";
+import { NEW_COMPANY_PATH } from "../welcome/setup-state";
 import { WorkspacePicker, WorkspaceTile } from "./workspace-picker";
 import { Sheet } from "../ui/sheet";
 import { allowEarlyConversationReads, dropEarlyReads } from "../early-reads";
@@ -183,6 +200,8 @@ import { LayoutSync } from "./layout-choice/layout-choice";
 import { useReportWaiting } from "../bug-report/open";
 import { LocalSettingsButton } from "../live-data-banner";
 import { AccountAvatarImage } from "../speaker-avatar";
+import { useTestCompanies } from "../companies/my-companies";
+import { TestMark } from "../welcome/start/test-mark";
 import { afterFirstPaint } from "./after-first-paint";
 import { FrameReads } from "./frame-reads";
 import { useShellUpdates } from "./updates-store";
@@ -339,6 +358,8 @@ const UPLOAD_CALLS = "Upload calls";
 // server takes longer), never in the middle of the motion.
 const SWITCH_TICK_MS = 140;
 const SWITCH_LAND_MS = 320;
+/** A change that takes longer than this says so. */
+const SWITCH_SLOW_MS = 3500;
 /**
  * Add lead (about 1,000 lines with the pipelines it reads) loads when it is
  * first wanted, not with every page (launch readiness, 23 Oct 2026); opening
@@ -359,11 +380,6 @@ const SettingsMenu = late(() =>
 );
 const CommandBar = late(() =>
   import("../ui/command-bar").then((module) => module.CommandBar),
-);
-const CreateOrganisationDialog = late(() =>
-  import("./create-organisation-dialog").then(
-    (module) => module.CreateOrganisationDialog,
-  ),
 );
 
 const loadCaptureDialogs = () => import("../leads/capture-dialogs");
@@ -601,6 +617,18 @@ function LightboxShellFrame({
   // What the page slot shows its outline for: a tapped place, or this page
   // while a tapped workspace loads.
   const outline = standIn ?? (switchingTo ? pathname : null);
+  // A tapped workspace's outline is its own: Personal has no team.
+  const outlineAccess = useMemo(
+    () =>
+      access?.context && switchingTo
+        ? {
+            ...access,
+            status: "loading" as const,
+            context: { ...access.context, tenantId: switchingTo },
+          }
+        : access,
+    [access, switchingTo],
+  );
   const place = shellActiveFor(shownPath, active);
   const rowPlace = rowPlaceFor(place, shownPath);
   // Reports has its own row in the sidebar; elsewhere it belongs to Home.
@@ -1046,24 +1074,20 @@ function LightboxShellFrame({
     dropEarlyReads();
     allowEarlyConversationReads(false);
     announceWorkspaceChange("leaving");
+    const name =
+      workspaces.find((item) => item.tenant_id === tenantId)?.name ??
+      "The workspace";
+    stopWaiting();
+    dismissNotice("workspace-switch");
+    // Said only when it takes longer than a moment.
+    const slow = window.setTimeout(() => {
+      if (mounted.current) notify(movingNotice(name));
+    }, SWITCH_SLOW_MS);
+    const end = await moveToWorkspace(tenantId);
+    window.clearTimeout(slow);
+    if (mounted.current) dismissNotice("workspace-switch");
     try {
-      const res = await fetch("/v1/context", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tenant_id: tenantId }),
-        credentials: "same-origin",
-        cache: "no-store",
-        redirect: "error",
-      });
-      if (res.ok) {
-        const selected: unknown = await res.json();
-        if (
-          typeof selected !== "object" ||
-          selected === null ||
-          !("tenant_id" in selected) ||
-          selected.tenant_id !== tenantId
-        )
-          throw new Error("workspace_not_selected");
+      if (end === "moved") {
         // The next start opens there too, also when this page is gone by now.
         movedAccess(tenantId);
         if (!mounted.current) return false;
@@ -1111,16 +1135,14 @@ function LightboxShellFrame({
     setSwitchingTo(null);
     cancelSwitch();
     haptic("error");
-    notify({
-      id: "workspace-switch",
-      tone: "error",
-      title: "Couldn’t switch workspace",
-      message: "Try again in a moment.",
-      action: {
-        label: "Try again",
-        run: () => void handleSelectWorkspace(tenantId, next),
-      },
-    });
+    const again = () => {
+      dismissNotice("workspace-switch");
+      if (end === "offline") dismissNotice(OFFLINE_NOTICE);
+      void handleSelectWorkspace(tenantId, next);
+    };
+    if (end === "offline") whenOnline(again);
+    const said = movedNotice(end === "moved" ? "busy" : end, name, again);
+    if (said) notify(said);
     return false;
   }
 
@@ -1157,7 +1179,6 @@ function LightboxShellFrame({
     }
     setJoining(null);
   }
-  const [createOpen, setCreateOpen] = useState(false);
   const [workspaceSheetOpen, setWorkspaceSheetOpen] = useState(false);
 
   // Phones: the avatar in the top bar opens You (there is no More tab).
@@ -1207,6 +1228,8 @@ function LightboxShellFrame({
   // What counts everybody's leads is for those who may see the team.
   const teamViewer = inOrganisation && can(roleHere, "team.view");
   const brainOn = useBrainOn();
+  const mapOn = useMapDoor();
+  const marketOn = useMarketOn();
   const areas = sidebarAreas({
     organisation: inOrganisation,
     team: inOrganisation || orgHere,
@@ -1216,6 +1239,8 @@ function LightboxShellFrame({
     // Plan & billing only for whoever pays (persona QA, 31 Oct 2026).
     billing: can(roleHere, "billing.view"),
     brain: brainOn,
+    map: mapOn,
+    market: marketOn,
   });
   // Account belongs to no area: the panel keeps Home's pages there.
   const shownArea = areas.find((item) => item.key === listArea) ?? areas[0];
@@ -1263,12 +1288,6 @@ function LightboxShellFrame({
   const workWords = useLeadsBadgeWords(leadsLive, true);
   const leadsWords = useLeadsBadgeWords(leadsLive);
   const waitingChats = useWaitingChats(leadsLive);
-  useEffect(() => {
-    if (!invites.live) return;
-    const open = () => setCreateOpen(true);
-    window.addEventListener(CREATE_ORGANISATION_EVENT, open);
-    return () => window.removeEventListener(CREATE_ORGANISATION_EVENT, open);
-  }, [invites.live]);
   // Signed in but names not fetched yet: placeholders, never a guest-looking
   // "Workspace". A failed fetch settles too, so this cannot shimmer forever.
   const chromePending =
@@ -1398,6 +1417,26 @@ function LightboxShellFrame({
             ),
           ]
         : []),
+      ...(mapOn
+        ? [
+            place(
+              "Map",
+              MAP_HREF,
+              <MapPinned size={17} />,
+              "globe india state city where leads customers competitors",
+            ),
+          ]
+        : []),
+      ...(teamViewer && marketOn
+        ? [
+            place(
+              "Your market",
+              MARKET_HREF,
+              <Store size={17} />,
+              "competitors other companies price news what to say",
+            ),
+          ]
+        : []),
       place("Prospects", "/prospects", <Users size={17} />),
       ...(inOrganisation
         ? [
@@ -1418,6 +1457,12 @@ function LightboxShellFrame({
               "/leads/money",
               <Banknote size={17} />,
               "outstanding dues unpaid payment reminder upi qr udhari",
+            ),
+            place(
+              "Products",
+              "/leads/products",
+              <Tag size={17} />,
+              "catalogue price list stock items sell saman",
             ),
             place(
               "Notes",
@@ -1585,6 +1630,8 @@ function LightboxShellFrame({
   }, [
     go,
     inOrganisation,
+    mapOn,
+    marketOn,
     newAnalysisHref,
     openLeadForm,
     orgAdmin,
@@ -1696,6 +1743,8 @@ function LightboxShellFrame({
     (switchingTo &&
       workspaces.find((workspace) => workspace.tenant_id === switchingTo)) ||
     currentWorkspace;
+  const tests = useTestCompanies(authenticated);
+  const isTest = shownWorkspace ? tests.has(shownWorkspace.tenant_id) : false;
   const workspaceLabel = shownWorkspace
     ? shownWorkspace.kind === "personal"
       ? "Personal"
@@ -1716,7 +1765,10 @@ function LightboxShellFrame({
   // The workspace's name over it is never cut either: its length sizes it to
   // its line (owner, 13 Nov 2026, Growth on the Redmi: "Authority Closers…").
   const nameFit = {
-    "--sx-ws-chars": Math.max(1, (workspaceLabel ?? "").length),
+    "--sx-ws-chars": Math.max(
+      1,
+      (workspaceLabel ?? "").length + (isTest ? 7 : 0),
+    ),
   } as CSSProperties;
   // The organisation's own tile beside its name in the top bars (owner bug
   // #50): its logo, else its initials on its colour, the tapped one at once.
@@ -1782,7 +1834,7 @@ function LightboxShellFrame({
   const adds =
     !guest &&
     !inSettings(shownPath) &&
-    !/^\/leads\/money\/?$/.test(shownPath ?? "");
+    !/^\/leads\/money(\/commission)?\/?$/.test(shownPath ?? "");
   const addFloats = adds && phoneTab !== "ask" && !readingReport && !immersive;
   // A report on a phone: Back to Calls leads the bar, the workspace's mark
   // stays for context (its menu switches workspace), add, search and the bell
@@ -1820,7 +1872,7 @@ function LightboxShellFrame({
     </button>
   );
   const homeNameLines = workspaceLabel ? (
-    <CompanyName name={workspaceLabel} />
+    <CompanyName name={workspaceLabel} test={isTest} />
   ) : null;
   const personalWorkspace = workspaces.find(
     (workspace) =>
@@ -1940,7 +1992,7 @@ function LightboxShellFrame({
         invites.live
           ? () => {
               setSwitcherOpen(false);
-              setCreateOpen(true);
+              go(NEW_COMPANY_PATH);
             }
           : undefined
       }
@@ -2573,6 +2625,7 @@ function LightboxShellFrame({
                       <span className={styles.contextName}>
                         {workspaceLabel}
                       </span>
+                      {isTest ? <TestMark after /> : null}
                       <ChevronDown
                         size={12}
                         strokeWidth={2.5}
@@ -2825,7 +2878,9 @@ function LightboxShellFrame({
                 reloads into the new one. */}
             {outline ? (
               <StandInContext.Provider value>
-                <RouteLoading pathname={outline} />
+                <WorkspaceAccessContext.Provider value={outlineAccess}>
+                  <RouteLoading pathname={outline} />
+                </WorkspaceAccessContext.Provider>
               </StandInContext.Provider>
             ) : null}
             <div
@@ -2963,21 +3018,6 @@ function LightboxShellFrame({
         <LocalSettingsButton className={styles.bottomLink} />
       </nav>
       <SettingsDialogHost />
-      {/* Mounted only while open, so each opening starts fresh. */}
-      {invites.live && createOpen ? (
-        <CreateOrganisationDialog
-          open
-          onClose={() => setCreateOpen(false)}
-          onCreated={(tenantId) =>
-            void handleSelectWorkspace(tenantId, "/settings/team").then(
-              (moving) => {
-                // Created, but the switch failed: its corner card offers a retry.
-                if (!moving) setCreateOpen(false);
-              },
-            )
-          }
-        />
-      ) : null}
       <UpdateNotices
         updates={updates}
         contextKey={updatesContextKey}
@@ -3052,7 +3092,7 @@ function LightboxShellFrame({
               invites.live
                 ? () => {
                     setWorkspaceSheetOpen(false);
-                    setCreateOpen(true);
+                    go(NEW_COMPANY_PATH);
                   }
                 : undefined
             }

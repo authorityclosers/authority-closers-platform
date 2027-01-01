@@ -17,6 +17,7 @@ from sqlalchemy import delete, select
 
 from ac_platform.identity.models import Person
 from ac_platform.lead_desk import apns, outbound
+from ac_platform.lead_desk.company_marks import is_open
 from ac_platform.lead_desk.models import LeadDevice
 from ac_platform.lead_desk.push import Fcm, config
 from ac_platform.lead_desk.telephony import ledger
@@ -91,7 +92,7 @@ async def dispatch(
                 Membership.ended_at.is_(None),
             )
         )
-        if active is None:
+        if active is None or not await is_open(db, call.tenant_id):
             return 0
         events = await pipeline.events(db, call)
         ready = events.get("lead_desk.company_call.report_ready.v1", {})

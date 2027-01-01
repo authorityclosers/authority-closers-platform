@@ -26,6 +26,7 @@ import { WorkspaceAccessContext } from "../../workspace-access";
 import { sampleBrain } from "./sample-brain";
 import { sampleChats } from "./sample-chats";
 import { samplePractice } from "./sample-practice";
+import { sampleTraining, sampleYes } from "./sample-training";
 
 const SELLER = "00000000-0000-4000-8000-000000000002";
 const TENANT = "00000000-0000-4000-8000-000000000004";
@@ -102,8 +103,13 @@ function install() {
     // Founders Brain with made-up answers, saved for this visit only.
     if (path.startsWith("/v1/sales-xray/founders-brain")) {
       await new Promise((done) => setTimeout(done, 250));
+      const yes = sampleYes(path, init);
+      if (yes !== undefined) return json(yes);
       return json(sampleBrain(path, init, url.split("?")[1]));
     }
+    // A made-up new seller's week (&train=…).
+    if (path.startsWith("/v1/sales-xray/seller-path"))
+      return json(sampleTraining(path, init));
     const practice = samplePractice(
       path,
       init,

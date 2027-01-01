@@ -9,8 +9,11 @@ that says what reaches their phone and when.
 - Follow-up due: at the time they planned, or 15 minutes or an hour before.
 - Missed follow-up: the sweep of what is late (12, 2, 4 and 6 o'clock).
 - Team alerts: owners' and admins' alerts (``owner_alerts``).
+- Payments: somebody paid, or a lead was won (``paid_push``); without the amount on the lock
+  screen where they say so.
 - Quiet outside working hours: nothing buzzes outside the team's working hours, except a
-  follow-up the person set for that time themselves. Without working hours every hour counts.
+  follow-up the person set for that time themselves, and payments, unless they are held too:
+  then they come in one alert when the hours begin. Without working hours every hour counts.
 
 Every type is on and on time, and quiet hours off, by default, so a person who never opens
 the page hears what they heard before (the Leads session's condition, 1 Nov 2026). Kept
@@ -39,7 +42,13 @@ if TYPE_CHECKING:
 
 KEY: Final = "notify"
 Kind = Literal[
-    "new_enquiry", "chats", "ai_chats", "follow_up_due", "missed_follow_up", "team_alerts"
+    "new_enquiry",
+    "chats",
+    "ai_chats",
+    "follow_up_due",
+    "missed_follow_up",
+    "team_alerts",
+    "payments",
 ]
 KINDS: Final[tuple[Kind, ...]] = get_args(Kind)
 # A follow-up's alert: at the time, 15 minutes before, or an hour before.
@@ -57,6 +66,9 @@ class Prefs:
     due_lead_minutes: int
     quiet: bool
     test_at: datetime | None
+    # Payments wait for the end of the quiet hours; the lock screen says no amount.
+    hold_payments: bool = False
+    hide_amounts: bool = False
 
 
 def _when(value: Any) -> datetime | None:
@@ -82,11 +94,16 @@ def read(config: Mapping[str, Any], person_id: UUID) -> Prefs:
         on["chats"] = on["new_enquiry"]
     if not isinstance(mine.get("ai_chats"), bool):
         on["ai_chats"] = on["chats"]
+    if not isinstance(mine.get("payments"), bool):
+        # Who switched everything off before there were payments to hear of wants quiet.
+        on["payments"] = any(chosen for kind, chosen in on.items() if kind != "payments")
     return Prefs(
         on=on,
         due_lead_minutes=lead if lead in DUE_LEADS else 0,
         quiet=mine["quiet"] if isinstance(mine.get("quiet"), bool) else False,
         test_at=_when(mine.get("test_at")),
+        hold_payments=mine.get("hold_payments") is True,
+        hide_amounts=mine.get("hide_amounts") is True,
     )
 
 
@@ -96,6 +113,8 @@ def allows(config: Mapping[str, Any], person_id: UUID, kind: Kind, now: datetime
     prefs = read(config, person_id)
     if not prefs.on[kind]:
         return False
+    if kind == "payments" and not prefs.hold_payments:
+        return True
     if prefs.quiet and kind != "follow_up_due":
         return work_hours.inside(work_hours.parse(config), now)
     return True
@@ -127,6 +146,9 @@ class NotifyView(Model):
     team_alerts: bool
     due_lead_minutes: int
     quiet: bool
+    payments: bool
+    hold_payments: bool
+    hide_amounts: bool
     # The team's working hours in words ("10:30–7:00, Mon–Sat"), or None when none are set.
     working_hours: str | None
     # Whether a chat may ring for them this minute (``allows``): the computer app asks here.
@@ -146,6 +168,9 @@ class NotifyCommand(Command):
     team_alerts: bool
     due_lead_minutes: int
     quiet: bool
+    payments: bool | None = None
+    hold_payments: bool | None = None
+    hide_amounts: bool | None = None
 
 
 _DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
@@ -190,6 +215,9 @@ async def view(desk: LeadDesk) -> NotifyView:
         team_alerts=prefs.on["team_alerts"],
         due_lead_minutes=prefs.due_lead_minutes,
         quiet=prefs.quiet,
+        payments=prefs.on["payments"],
+        hold_payments=prefs.hold_payments,
+        hide_amounts=prefs.hide_amounts,
         working_hours=hours_words(config),
         chats_now=allows(config, desk.viewer.person_id, "chats", desk.now),
         manager=desk.viewer.can_manage,
@@ -227,8 +255,11 @@ async def save(desk: LeadDesk, command: NotifyCommand) -> NotifyView:
         team_alerts=command.team_alerts,
         due_lead_minutes=command.due_lead_minutes,
         quiet=command.quiet,
-        **({} if command.chats is None else {"chats": command.chats}),
-        **({} if command.ai_chats is None else {"ai_chats": command.ai_chats}),
+        **{
+            name: chosen
+            for name in ("chats", "ai_chats", "payments", "hold_payments", "hide_amounts")
+            if (chosen := getattr(command, name)) is not None
+        },
     )
     await desk.db.flush()
     return await view(desk)

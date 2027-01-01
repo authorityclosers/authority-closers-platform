@@ -121,8 +121,6 @@ def test_meta_approved_the_lead_ads_app_on_2_nov() -> None:
     assert review.state == "approved" and review.since.isoformat() == "2026-11-02"
     assert "Meta approved" in review.works_now and review.after is None
     assert apps.meta_blockers() == []
-    # The Messaging app is still in review.
-    assert apps.MESSAGING_APPROVED is False
 
 
 def test_meta_lead_ads_say_honestly_where_meta_review_stands(

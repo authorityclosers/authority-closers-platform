@@ -367,6 +367,28 @@ def test_the_api_and_mcp_hosts_describe_themselves_and_send_sign_in_to_the_app(
     )
 
 
+@pytest.mark.parametrize(
+    "path",
+    (
+        "/.well-known/openai-apps-challenge",
+        "/favicon.ico",
+        "/icon.svg",
+        "/apple-icon.png",
+        "/icons/icon-192.png",
+        "/icons/icon-512.png",
+    ),
+)
+def test_the_mcp_host_has_its_own_proof_and_pictures(edge: Edge, path: str):
+    _production_only(edge)
+    for method in ("GET", "HEAD"):
+        assert _page(edge, method, "mcp.salesxray.in", path) == (200, None)
+        assert edge.seen[0][:2] == (method, path)
+    # Only there: the API host still sends a visitor to the app.
+    assert _page(edge, "GET", "api.salesxray.in", path) == (302, f"https://app.salesxray.in{path}")
+    assert _page(edge, "POST", "mcp.salesxray.in", path) == (404, None)
+    assert edge.seen == []
+
+
 # Old links (owner, 10 Nov 2026): a browser's visit to a page on the old address moves to the same
 # page on app.salesxray.in. The installed app, the API, OAuth, a sign-in finishing, build files,
 # the website line and anything that is not a top-level page visit stay where they are.

@@ -9,7 +9,7 @@
  * The page gives each opening a new key, so every dialog starts empty.
  */
 
-import { viewedLeadsSide } from "../shell/shell-store";
+import { viewedLeadList, viewedLeadsSide } from "../shell/shell-store";
 import {
   ClipboardPaste,
   Contact,
@@ -27,6 +27,7 @@ import { Button, Dialog, Field, kitStyles, Segmented } from "../ui/kit";
 import { Picker } from "../ui/picker";
 import { Sheet } from "../ui/sheet";
 import { keptLead } from "./kept-lead";
+import { addWords, salesOnly } from "./lists/lists";
 import { several, usePipelines } from "./use-pipelines";
 import {
   addLead,
@@ -161,7 +162,7 @@ function PipelinePick({
   onChange: (next: string) => void;
   plural?: boolean;
 }) {
-  const pipes = usePipelines(open);
+  const pipes = salesOnly(usePipelines(open));
   if (!several(pipes)) return null;
   return (
     <Field label="Pipeline">
@@ -208,6 +209,8 @@ export function AddLeadDialog({
   const [side, setSide] = useState<"live" | "cold">(() =>
     viewedLeadsSide() === "cold" ? "cold" : "live",
   );
+  // Opened over a list that is not Sales: the person goes there, in its word.
+  const [list] = useState(viewedLeadList);
   const [assign, setAssign] = useState<"rules" | "me">(
     canManage ? "rules" : "me",
   );
@@ -363,8 +366,8 @@ export function AddLeadDialog({
         source,
         assign,
         referred_by: source === "referral" ? form.referred_by : undefined,
-        pipeline: pipeline || undefined,
-        side,
+        pipeline: pipeline || list?.key || undefined,
+        side: list ? "live" : side,
       };
       const detail = await addLead(lead, command.current);
       flow.done({ step: "save" });
@@ -413,7 +416,7 @@ export function AddLeadDialog({
   return (
     <Sheet
       open={open}
-      title="Add lead"
+      title={addWords(list)}
       onClose={close}
       wide="center"
       footer={
@@ -434,7 +437,7 @@ export function AddLeadDialog({
               form={formId}
               disabled={saving || teammates}
             >
-              {saving ? "Adding…" : "Add lead"}
+              {saving ? "Adding…" : addWords(list)}
             </Button>
           </div>
         )
@@ -646,21 +649,23 @@ export function AddLeadDialog({
             </div>
           </div>
         ) : null}
-        <div className={styles.whoGets}>
-          <span className={kitStyles.fieldLabel} aria-hidden="true">
-            Lead type
-          </span>
-          <Segmented
-            label="Lead type"
-            value={side}
-            onChange={setSide}
-            items={[
-              { key: "live", label: "Inbound" },
-              { key: "cold", label: "Cold" },
-            ]}
-          />
-        </div>
-        {canManage ? (
+        {list ? null : (
+          <div className={styles.whoGets}>
+            <span className={kitStyles.fieldLabel} aria-hidden="true">
+              Lead type
+            </span>
+            <Segmented
+              label="Lead type"
+              value={side}
+              onChange={setSide}
+              items={[
+                { key: "live", label: "Inbound" },
+                { key: "cold", label: "Cold" },
+              ]}
+            />
+          </div>
+        )}
+        {canManage && !list ? (
           <PipelinePick open={open} value={pipeline} onChange={setPipeline} />
         ) : null}
         {canManage ? (
@@ -721,6 +726,7 @@ export function ContactsDialog({
   const count = chosen.filter(Boolean).length;
 
   const run = async () => {
+    const list = viewedLeadList();
     setBusy(true);
     const misses: string[] = [];
     let made = 0;
@@ -735,6 +741,7 @@ export function ContactsDialog({
           email: person.email ?? "",
           source: "manual",
           assign,
+          ...(list ? { pipeline: list.key } : {}),
         });
         made += 1;
       } catch (reason) {

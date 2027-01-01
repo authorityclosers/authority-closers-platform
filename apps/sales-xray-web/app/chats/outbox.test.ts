@@ -6,6 +6,8 @@ import {
   asMessage,
   enqueue,
   onAnswered,
+  correct,
+  onCorrected,
   onCrossed,
   outgoing,
   resetOutbox,
@@ -440,6 +442,49 @@ it("asks once when somebody answered meanwhile, and never sends by itself", asyn
   expect(posts).toHaveLength(2);
   expect(posts[1]).not.toHaveProperty("seenId");
   expect(posts[1].commandId).toBe(id);
+  expect(outgoing()).toEqual([]);
+  stop();
+});
+
+// Sales XRay leads/say/: the founder's approved price beside a wrong one.
+it("keeps a held message here with the right price, back into the box or past it", async () => {
+  const paths: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init: RequestInit) => {
+      paths.push(url);
+      return answer(JSON.parse(String(init.body)) as Body);
+    }),
+  );
+  answer = () =>
+    new Response(
+      JSON.stringify({ detail: "You wrote “₹175”. Approved: ₹199 each." }),
+      { status: 409, headers: { "x-message-held": "1" } },
+    );
+  const back = vi.fn();
+  const stop = onCorrected(back);
+  const first = enqueue(words("One lamp is ₹175"));
+  await tick();
+  expect(outgoing()[0]).toMatchObject({
+    state: "failed",
+    held: true,
+    error: "You wrote “₹175”. Approved: ₹199 each.",
+  });
+  // It never goes by itself.
+  await tick(10 * 60_000);
+  expect(paths).toHaveLength(1);
+  correct(first);
+  expect(back).toHaveBeenCalledWith(
+    expect.objectContaining({ text: "One lamp is ₹175" }),
+  );
+  expect(outgoing()).toEqual([]);
+
+  const second = enqueue(words("One lamp is ₹170"));
+  await tick();
+  answer = ok;
+  retry(second, true);
+  await tick();
+  expect(paths.at(-1)).toContain("asItIs=true");
   expect(outgoing()).toEqual([]);
   stop();
 });

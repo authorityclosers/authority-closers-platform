@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -604,6 +604,300 @@ def _bare(words: frozenset[str]) -> frozenset[str]:
     return words - {extra for word in words for extra in _IMPLIED.get(word, ())}
 
 
+# ----- parts that a number names: "day 5", "fifth day", "पाचवा दिवस", "play two" ---------------
+
+
+def _numbered(*lines: str) -> dict[str, int]:
+    return {word: at for at, line in enumerate(lines, 1) for word in line.split()}
+
+
+_PART_NOUNS = {
+    word: line.split()[0]
+    for line in (
+        "day din divas दिन दिवस दिवशी",
+        "week hafta hafte athavda athavdyat हफ्ता हफ्ते हफ़्ता हफ़्ते आठवडा आठवड्यात",
+        "lesson paath पाठ धडा",
+        "step",
+        "part bhag bhaag भाग",
+        "chapter",
+        "module",
+        "play",
+    )
+    for word in line.split()
+}
+_ENGLISH = _numbered("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
+_COUNTED = _numbered(
+    "ek एक",
+    "do don दो दोन",
+    "teen tin तीन",
+    "char chaar चार",
+    "paanch panch pach paach पांच पाँच पाच",
+    "chhe che chah saha छह छः छे सहा",
+    "saat sat सात",
+    "aath आठ",
+    "nau नौ नऊ",
+    "das daha दस दहा",
+)
+_ORDINALS = _numbered(
+    "first pehla pehle pahla pahle pahila pahilya पहला पहले पहिला पहिल्या",
+    "second dusra dusre doosra doosre dusrya दूसरा दूसरे दुसरा दुसऱ्या",
+    "third teesra teesre tisra tisre tisrya तीसरा तीसरे तिसरा तिसऱ्या",
+    "fourth chautha chauthe chauthya चौथा चौथे चौथ्या",
+    "fifth paanchva paanchve panchva panchve pachva pachvya paachva पांचवा पांचवां पांचवें पाँचवा "
+    "पाँचवाँ पाँचवें पाचवा पाचव्या",
+    "sixth chhatha chhathe chatha chathe sahava sahavya छठा छठे छठवां सहावा सहाव्या",
+    "seventh saatva saatve satva satvya सातवा सातवां सातवाँ सातवें सातव्या",
+    "eighth aathva aathve athva athvya आठवा आठवां आठवें आठव्या",
+    "ninth nauva nauve navva navvya नौवां नौवें नववा नवव्या",
+    "tenth dasva dasve dahava dahavya दसवां दसवें दहावा दहाव्या",
+)
+_ORDINAL_ENDS = frozenset(
+    ["st", "nd", "rd", "th", "va", "ve", "vi", "wa", "we", "वा", "वां", "वाँ", "वें", "वे", "व्या"]
+)
+# "Per day 5 calls", "day 5%": a count or a price, never the fifth day.
+_EACH = frozenset(
+    [
+        "per",
+        "a",
+        "each",
+        "every",
+        "which",
+        "any",
+        "how",
+        "many",
+        "har",
+        "prati",
+        "roz",
+        "kis",
+        "kitne",
+        "kitna",
+        "kiti",
+        "ek",
+        "one",
+        "हर",
+        "प्रति",
+        "दर",
+        "किस",
+        "कितने",
+        "किती",
+        "एक",
+    ]
+)
+_UNITS = frozenset(
+    [
+        "₹",
+        "%",
+        "/",
+        "rs",
+        "inr",
+        "rupees",
+        "rupaye",
+        "percent",
+        "lakh",
+        "lakhs",
+        "crore",
+        "hazar",
+        "hazaar",
+        "thousand",
+        "hundred",
+        "k",
+        "copies",
+        "copy",
+        "pieces",
+        "piece",
+        "pcs",
+        "calls",
+        "people",
+        "am",
+        "pm",
+        "baje",
+        "vajta",
+        "days",
+        "hours",
+        "minutes",
+        "रुपये",
+        "रुपए",
+        "रुपयांना",
+        "टक्के",
+        "लाख",
+        "हजार",
+        "हज़ार",
+        "कॉल",
+        "बजे",
+        "वाजता",
+    ]
+)
+_PART_TOKENS = re.compile(r"\d+(?:[.,]\d+)*|[a-z\u0900-\u097f]+|[^\w\s-]")
+_HEAD_ENDS = frozenset(":|.,;?!()–—।")
+# What may stand beside a part and still only name it, and what asks for all of it.
+_NAMING = frozenset(
+    [
+        "the",
+        "my",
+        "our",
+        "your",
+        "of",
+        "for",
+        "on",
+        "in",
+        "no",
+        "number",
+        "training",
+        "train",
+        "practice",
+        "practise",
+        "program",
+        "programme",
+        "seller",
+        "sellers",
+        "sales",
+        "course",
+        "plan",
+        "ka",
+        "ki",
+        "ke",
+        "cha",
+        "chi",
+        "che",
+        "la",
+        "ko",
+        "ट्रेनिंग",
+        "प्रशिक्षण",
+        "सराव",
+        "अभ्यास",
+        "का",
+        "की",
+        "के",
+        "चा",
+        "ची",
+        "चे",
+        "ला",
+        "को",
+        "में",
+    ]
+)
+_WHOLE_PART = _NAMING | frozenset(
+    [
+        "planned",
+        "topic",
+        "topics",
+        "task",
+        "tasks",
+        "work",
+        "schedule",
+        "learn",
+        "happens",
+        "happen",
+        "open",
+        "start",
+        "kaam",
+        "sikhna",
+        "shikaycha",
+        "काम",
+        "सीखना",
+        "शिकायचं",
+    ]
+)
+
+
+def _part_tokens(text: str) -> list[str]:
+    plain = unicodedata.normalize("NFC", text).lower().translate(_DIGITS)
+    plain = re.sub(r"\bno\.", "no ", re.sub(r"\s-+\s", " : ", plain))
+    return _PART_TOKENS.findall(plain)
+
+
+def _parts_at(tokens: list[str]) -> dict[int, tuple[str, int, int]]:
+    """Each part a number names: where it begins, with its kind, its number and its end."""
+    found: dict[int, tuple[str, int, int]] = {}
+    for at, token in enumerate(tokens):
+        kind = _PART_NOUNS.get(token)
+        if kind is None:
+            continue
+        before = tokens[at - 1] if at else ""
+        if before in _ORDINALS:
+            found[at - 1] = (kind, _ORDINALS[before], at + 1)
+            continue
+        if before in _ORDINAL_ENDS and at >= 2 and re.fullmatch(r"0?[1-9]\d?", tokens[at - 2]):
+            found[at - 2] = (kind, int(tokens[at - 2]), at + 1)
+            continue
+        to = at + 1
+        while to < len(tokens) and tokens[to] in ("no", "number", "#"):
+            to += 1
+        said = tokens[to] if to < len(tokens) else ""
+        after = tokens[to + 1] if to + 1 < len(tokens) else ""
+        if before in _EACH or after in _UNITS:
+            continue
+        # "Day do ..." is English, "din do" is the second day.
+        words = _ENGLISH if token == kind else _ENGLISH | _COUNTED
+        number = int(said) if re.fullmatch(r"0?[1-9]\d?", said) else words.get(said)
+        if number is not None:
+            found[at] = (kind, number, to + 1)
+    return found
+
+
+@lru_cache(maxsize=8192)
+def named_part(text: str) -> tuple[str, int, str] | None:
+    """The part of a series that a heading is the name of, and what it calls it:
+    "Training day five: First talks" is ("day", 5, "First talks"). None for a sentence that
+    only speaks of a day, a price or a count."""
+    tokens = _part_tokens(text)
+    end = next((at for at, token in enumerate(tokens) if token in _HEAD_ENDS), len(tokens))
+    parts = _parts_at(tokens[:end])
+    if len(parts) != 1:
+        return None
+    ((start, (kind, number, stop)),) = parts.items()
+    if not _NAMING.issuperset(tokens[:start] + tokens[stop:end]):
+        return None
+    rest = re.split(r"[:|.,;?!()–—।]|\s-+\s", re.sub(r"(?i)\bno\.", "no ", text), maxsplit=1)
+    return kind, number, " ".join(rest[1].split()) if len(rest) > 1 else ""
+
+
+def in_parts[Row](
+    rows: Iterable[Row], topic: Callable[[Row], str], question: Callable[[Row], str]
+) -> list[Row]:
+    """The rows as they are, but the numbered parts of one series ("Training day one", "day
+    two") among themselves by their number, whatever order they were written in."""
+    out = list(rows)
+    series: dict[tuple[str, str], list[tuple[int, int]]] = {}
+    for at, row in enumerate(out):
+        if (part := named_part(question(row))) is not None:
+            series.setdefault((_plain(topic(row)), part[0]), []).append((part[1], at))
+    before = list(out)
+    for places in series.values():
+        for place, (_, at) in zip(sorted(at for _, at in places), sorted(places), strict=True):
+            out[place] = before[at]
+    return out
+
+
+def _fit_part(asked: str, question: str, answer: str) -> tuple[bool, Fit | None]:
+    """Whether this is the answer to a numbered part while a part of its kind is asked for,
+    and how it fits then: "day 5" is day five and never day one."""
+    part = named_part(question)
+    if part is None:
+        return False, None
+    tokens = _part_tokens(asked)
+    parts = _parts_at(tokens)
+    numbers = {number for kind, number, _ in parts.values() if kind == part[0]}
+    if not numbers:
+        return False, None
+    if part[1] not in numbers:
+        return True, None
+    left, at = [], 0
+    while at < len(tokens):
+        if at in parts:
+            at = parts[at][2]
+            continue
+        if tokens[at] not in _WHOLE_PART:
+            left.append(tokens[at])
+        at += 1
+    words = _kept_words(" ".join(left))
+    met = _shared(words, _kept_words(part[2]))
+    if len(parts) == 1 and met == words:
+        return True, Fit(True, 2.0 + len(met) / 100)
+    touched = met | _shared(words - _ASKS, _answer_words(answer))
+    return True, Fit(False, len(touched) / len(words) / 2) if touched else None
+
+
 def _fit_own(asked: str, question: str, answer: str) -> Fit | None:
     """How a question of the company's own fits. These are short, so the rule is strict: the
     same subject, all of it, asked in the same way (who, when, where, how much)."""
@@ -641,9 +935,13 @@ def _fit_own(asked: str, question: str, answer: str) -> Fit | None:
     return Fit(False, part / 2) if len(touched) >= 2 and part >= 0.75 else None
 
 
-def fit(asked: str, interview: str, answer: str = "", *, own: bool = False) -> Fit | None:
+def fit(
+    asked: str, interview: str, answer: str = "", *, own: bool = False, parts: bool = False
+) -> Fit | None:
     """How the answer to an interview question fits a seller's question; None when it
     doesn't. One word alone never fits. ``own``: a question the company wrote itself.
+    ``parts``: a team member asks, who may call an answer by its number ("day 5"); a
+    customer's "day 5" is a date and no lesson.
 
     The same question: at least two of the seller's real words are in the interview question
     itself, and they are most of what he says (three quarters of two or three words, 60% of
@@ -654,6 +952,10 @@ def fit(asked: str, interview: str, answer: str = "", *, own: bool = False) -> F
         # His own question word for word, as "Try it" in the interview asks it.
         return Fit(True, 3.0)
     if own:
+        if parts:
+            settled, found = _fit_part(asked, interview, answer)
+            if settled:
+                return found
         return _fit_own(asked, interview, answer)
     words, wanted = _kept_words(asked), _kept_words(interview)
     real = words - _ASKS

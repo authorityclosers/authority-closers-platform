@@ -12,8 +12,10 @@
  * shows where that provider's own screen opens. Then the setup steps, to the
  * page it would open next.
  *
- * `?step=` jumps to one screen: signin (the default), code, password, provider,
- * setup, setup-name, setup-business, setup-team, setup-first, setup-join.
+ * `?step=` jumps to one screen: signin (the default), code, password,
+ * provider, setup, setup-name, setup-business, setup-role,
+ * setup-photo, setup-team, setup-first, setup-join, setup-in, setup-solo,
+ * setup-company, and the pages of door-states.tsx.
  * `&provider=google|apple|facebook` picks the provider; `&chrome=0` hides the
  * preview bar (for recordings).
  */
@@ -24,7 +26,12 @@ import { AccountAuth } from "../../account-auth";
 import { providerLabel, type SignInProvider } from "../../account-auth-client";
 import { Picker } from "../../ui/picker";
 import { SetupFlow } from "../../welcome/setup-flow";
-import { forgetFreshSignIn, type SetupStep } from "../../welcome/setup-state";
+import {
+  forgetFreshSignIn,
+  type SetupPath,
+  type SetupStep,
+} from "../../welcome/setup-state";
+import { DOOR_STATES, DoorState, REVIEW_PERSON } from "./door-states";
 import styles from "./sign-in-preview.module.css";
 
 const PERSON = "00000000-0000-4000-8000-000000000001";
@@ -75,12 +82,18 @@ const SCREENS = [
   ["code", "Email code"],
   ["password", "Password"],
   ["provider", "Google, Apple or Facebook"],
+  ...DOOR_STATES,
+  ["setup-company", "Setup on the website: name"],
   ["setup", "Setup 1: how you'll use it"],
   ["setup-name", "Setup 2: business name"],
   ["setup-business", "Setup 3: business type"],
-  ["setup-team", "Setup 4: invite your team"],
-  ["setup-first", "Setup 5: first lead"],
+  ["setup-role", "Setup 4: your work"],
+  ["setup-photo", "Setup 5: your photo"],
+  ["setup-team", "Setup 6: invite your team"],
+  ["setup-first", "Setup 7: first lead"],
   ["setup-join", "Setup: join an invite"],
+  ["setup-in", "Setup: joined"],
+  ["setup-solo", "Setup: own calls only"],
 ] as const;
 type Screen = (typeof SCREENS)[number][0] | "done";
 const PROVIDERS: readonly SignInProvider[] = ["google", "apple", "facebook"];
@@ -146,6 +159,16 @@ function install() {
         selected_tenant_id: PERSONAL,
         workspaces: [],
       });
+    if (path === "/v1/me/sales-xray-profile")
+      return answer({
+        ...REVIEW_PERSON,
+        phone_number_e164: null,
+        phone_verified: false,
+        profile_complete: false,
+        revision: 1,
+      });
+    if (path === "/v1/organisation/invites") return answer({ invites: [] });
+    if (path.endsWith("/membership")) return answer({ member: false });
     if (path === "/v1/organisation" && method === "POST")
       return answer({
         tenant_id: ORGANISATION,
@@ -214,27 +237,28 @@ function Walkthrough({ search }: { search: string }) {
     forgetFreshSignIn();
     show("setup");
   };
-  const setupAt = (step: SetupStep, join = false) => (
+  const setupAt = (step: SetupStep, path: SetupPath = "business") => (
     <SetupFlow
       key={`${screen}:${run}`}
       preview={{
         step,
-        path: join ? "join" : "business",
+        path,
         person: {
           personId: PERSON,
           email: EMAIL,
           name: "Asha Example",
           personalId: PERSONAL,
-          invite: join
-            ? {
-                inviteId: INVITE,
-                tenantId: INVITED,
-                organisationName: "Fictional Homes",
-                role: "member",
-                invitedAt: null,
-                expiresAt: null,
-              }
-            : null,
+          invite:
+            path === "join"
+              ? {
+                  inviteId: INVITE,
+                  tenantId: INVITED,
+                  organisationName: "Fictional Homes",
+                  role: "member",
+                  invitedAt: null,
+                  expiresAt: null,
+                }
+              : null,
         },
         templates: step === "start" || step === "name" ? undefined : KINDS,
         orgName:
@@ -323,9 +347,18 @@ function Walkthrough({ search }: { search: string }) {
   else if (screen === "setup") body = setupAt("start");
   else if (screen === "setup-name") body = setupAt("name");
   else if (screen === "setup-business") body = setupAt("business");
+  else if (screen === "setup-company") body = setupAt("start", "company");
+  else if (screen === "setup-role") body = setupAt("role");
+  else if (screen === "setup-photo") body = setupAt("photo");
+  else if (screen === "setup-in") body = setupAt("first", "join");
+  else if (screen === "setup-solo") body = setupAt("first", "solo");
   else if (screen === "setup-team") body = setupAt("team");
   else if (screen === "setup-first") body = setupAt("first");
-  else if (screen === "setup-join") body = setupAt("start", true);
+  else if (screen === "setup-join") body = setupAt("start", "join");
+  else if (screen !== "done")
+    body = (
+      <DoorState key={run} state={screen} onGo={() => show("setup-role")} />
+    );
   else
     body = (
       <main className={styles.stand}>
@@ -335,7 +368,7 @@ function Walkthrough({ search }: { search: string }) {
           <p>
             {next === "/leads#add=lead"
               ? "Leads, with Add lead open."
-              : next === "/"
+              : next === "/dashboard"
                 ? "Home."
                 : "A new call, ready to analyse."}
           </p>
@@ -362,6 +395,7 @@ function Walkthrough({ search }: { search: string }) {
             <span className={styles.srOnly}>Screen</span>
             <Picker
               data-sx-feature="review_sign_in_screen"
+              // The newer addresses count as "custom": this page is never live.
               sxKeys={[
                 "signin",
                 "code",

@@ -778,7 +778,9 @@ button.line {
   display: flex;
   align-items: center;
   gap: 12px;
+  box-sizing: border-box;
   min-height: 56px;
+  padding-block: 10px;
   cursor: pointer;
 }
 
@@ -799,44 +801,6 @@ button.line {
   font-size: var(--sx-text-sm);
   font-weight: 600;
   line-height: var(--sx-leading-20);
-}
-
-.toggle input {
-  position: relative;
-  flex: none;
-  width: 52px;
-  height: 32px;
-  margin: 0;
-  border-radius: 16px;
-  background: color-mix(in oklab, var(--sx-ink) 22%, transparent);
-  appearance: none;
-  cursor: pointer;
-  transition: background-color 200ms;
-}
-
-.toggle input::after {
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: white;
-  box-shadow: 0 2px 5px color-mix(in srgb, black 30%, transparent);
-  content: "";
-  transition: translate 200ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.toggle input:checked {
-  background: var(--lx-home-emerald);
-}
-
-:global(:root[data-theme="dark"]) .toggle input:checked {
-  background: color-mix(in oklab, black 22%, var(--sx-tone-good));
-}
-
-.toggle input:checked::after {
-  translate: 20px;
 }
 
 /* ---------- The one field ---------- */
@@ -1291,13 +1255,6 @@ button.line {
     height: 330px;
     flex: none;
     margin-top: -60px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .toggle input,
-  .toggle input::after {
-    transition: none;
   }
 }
 

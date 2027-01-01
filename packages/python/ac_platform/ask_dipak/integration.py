@@ -40,6 +40,8 @@ _WRITES = {
     "idempotentHint": True,
     "openWorldHint": False,
 }
+# Each of these can also take away or replace what the person set before.
+_CHANGES = {**_WRITES, "destructiveHint": True}
 _QUESTION = {"type": "string", "pattern": QUESTION, "description": "A question ID, e.g. PB03."}
 _KEYS = {"type": "array", "items": {"type": "string", "maxLength": 40}, "maxItems": 16}
 
@@ -83,10 +85,10 @@ TOOLS: tuple[dict[str, Any], ...] = (
         "name": "ask_dipak_lesson",
         "title": "Read one of Dipak's lessons",
         "description": (
-            "A question and, when Dipak has written it, its lesson in his words: quick "
-            "answer, scenario with three options and his word on each, deep lesson, the line "
-            "to remember, the Next-call mission and what to learn next. lesson is null for a "
-            "question whose lesson isn't ready; never write one in Dipak's name."
+            "A question and, when Dipak has written it, its lesson in his words: quick answer, "
+            "scenario with three options and his word on each, deep lesson, the line to "
+            "remember, the Next-call mission and what to learn next. lesson is null for a "
+            "question whose lesson isn't ready."
         ),
         "inputSchema": {
             "type": "object",
@@ -115,7 +117,8 @@ TOOLS: tuple[dict[str, Any], ...] = (
         "name": "ask_dipak_my_missions",
         "title": "My Next-call missions and their counts",
         "description": (
-            "This person's ticked Next-call missions, the (up to 3) active ones, and for "
+            "This person's ticked Next-call missions, the active ones (up to "
+            f"{coaching.MAX_ACTIVE}), and for "
             "each the calls they said they did it on, and didn't. Their own answers, never "
             "a score."
         ),
@@ -155,7 +158,7 @@ TOOLS: tuple[dict[str, Any], ...] = (
             "properties": {"question_id": _QUESTION, "saved": {"type": "boolean"}},
             "required": ["question_id", "saved"],
         },
-        "annotations": _WRITES,
+        "annotations": _CHANGES,
         "scope": WRITE,
     },
     {
@@ -171,22 +174,22 @@ TOOLS: tuple[dict[str, Any], ...] = (
             "properties": {"question_id": _QUESTION, "ticked": {"type": "boolean"}},
             "required": ["question_id", "ticked"],
         },
-        "annotations": _WRITES,
+        "annotations": _CHANGES,
         "scope": WRITE,
     },
     {
         "name": "ask_dipak_set_active",
         "title": "Make a mission active, or drop it",
         "description": (
-            "Makes a ticked mission one of the person's active missions (at most 3; the "
-            "after-call question asks about these), or drops it."
+            "Makes a ticked mission one of the person's active missions (at most "
+            f"{coaching.MAX_ACTIVE}; the after-call question asks about these), or drops it."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {"question_id": _QUESTION, "active": {"type": "boolean"}},
             "required": ["question_id", "active"],
         },
-        "annotations": _WRITES,
+        "annotations": _CHANGES,
         "scope": WRITE,
     },
     {
@@ -214,7 +217,7 @@ TOOLS: tuple[dict[str, Any], ...] = (
             },
             "required": ["call_id", "answers"],
         },
-        "annotations": _WRITES,
+        "annotations": _CHANGES,
         "scope": WRITE,
     },
 )

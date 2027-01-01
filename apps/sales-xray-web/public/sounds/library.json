@@ -120,6 +120,14 @@
       "choices": "every sound whose kind is 'error' (any pack), plus 'none' and 'system'"
     },
     {
+      "id": "sx.payment",
+      "app": "sales-x-ray",
+      "label": "Payment or sale",
+      "kind": "success",
+      "default": "warm-v1.success",
+      "choices": "every sound whose kind is 'success' (any pack), plus 'none' and 'system'"
+    },
+    {
       "id": "pulse.incoming_call",
       "app": "vitals-os",
       "label": "Incoming call",

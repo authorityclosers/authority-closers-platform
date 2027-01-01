@@ -422,6 +422,17 @@ it("says that they asked to stop, and takes no reply then", async () => {
   expect(host.textContent).toContain("Open in Chats");
 });
 
+it("offers no new yes where only their own message can change the stop", async () => {
+  current = chat({
+    optedIn: false,
+    optInHow: "They wrote STOP on WhatsApp",
+    stopFinal: true,
+  });
+  await act(async () => root.render(<WhatsAppThread leadId="l1" canSend />));
+  expect(host.textContent).toContain("Only their own message can change that.");
+  expect(host.textContent).not.toContain("They said yes again");
+});
+
 it("keeps the words typed for a lead when its page is closed", async () => {
   await act(async () => root.render(<WhatsAppThread leadId="l1" canSend />));
   const field = () => host.querySelector("textarea")!;

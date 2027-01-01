@@ -20,6 +20,7 @@ import {
   Clock,
   Copy,
   Filter,
+  FlaskConical,
   Phone,
   Plug,
   RefreshCw,
@@ -34,6 +35,7 @@ import {
   ShieldCheck,
   Smartphone,
   SmartphoneNfc,
+  Trash2,
   UsersRound,
   type LucideIcon,
 } from "lucide-react";
@@ -52,6 +54,8 @@ export type SettingsSectionId =
   | "privacy"
   | "sounds"
   | "organisation"
+  | "tests"
+  | "delete"
   | "team"
   | "lead-rules"
   | "stages"
@@ -230,6 +234,16 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
     org: true,
   },
   {
+    // Owner, 26 Dec 2026: tests apart from the work, in one place.
+    id: "tests",
+    label: "Tests",
+    hint: "Test companies and test leads",
+    icon: FlaskConical,
+    group: "Company",
+    needs: "leads.manage",
+    org: true,
+  },
+  {
     id: "plan",
     label: "Plan & billing",
     hint: "Your plan, seats and invoices",
@@ -304,6 +318,14 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
     label: "Help & support",
     hint: "First call guide and support",
     icon: LifeBuoy,
+    group: "Just me",
+  },
+  {
+    // Owner, 26 Dec 2026: a company and an account end in one place.
+    id: "delete",
+    label: "Delete",
+    hint: "A company or your account",
+    icon: Trash2,
     group: "Just me",
   },
   {
@@ -562,6 +584,12 @@ const OLD_NAMES: Record<string, string> = {
   seats: "plan",
   subscription: "plan",
   support: "help",
+  test: "tests",
+  "test-leads": "tests",
+  close: "delete",
+  "delete-account": "delete",
+  "delete-company": "delete",
+  "delete-organisation": "delete",
 };
 
 /** The address of a section, from a new or an old name; Settings itself without one. */

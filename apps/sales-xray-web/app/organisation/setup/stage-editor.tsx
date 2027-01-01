@@ -50,7 +50,8 @@ import {
   addStage,
   destinations,
   live,
-  meaningLabel,
+  LIST_WORDS,
+  meaningWord,
   meaningOf,
   readyLeft,
   recommendedMap,
@@ -156,9 +157,15 @@ export function StageEditor({
   ads,
   onAds,
   onSaved,
+  sells = true,
+  word = "contact",
 }: {
   view: JourneyView;
   pipeline: string;
+  /** False: a list for people the company does not sell to. */
+  sells?: boolean;
+  /** One of its people, in the list's own word. */
+  word?: string;
   templates: TemplateView[] | null;
   /** The platforms that are sent stages; null: not this list, or not read yet. */
   ads: ProviderView[] | null;
@@ -197,7 +204,10 @@ export function StageEditor({
   // A stage of your own: its name is kept as typed, like the list.
   const customKey = `${draftKey}:new`;
   const [custom, setCustomNow] = useState<{ label: string; meaning: Meaning }>(
-    () => ({ label: readDraft(customKey), meaning: "interested" }),
+    () => ({
+      label: readDraft(customKey),
+      meaning: sells ? "interested" : "in_talks",
+    }),
   );
   const setCustom = (next: { label: string; meaning: Meaning }) => {
     setCustomNow(next);
@@ -290,7 +300,7 @@ export function StageEditor({
       keep?: Draft[] | null;
     } = {},
   ) {
-    const issue = problem(next);
+    const issue = problem(next, sells);
     if (issue) {
       notify({ id: "org-stage", tone: "error", title: issue });
       return;
@@ -355,7 +365,7 @@ export function StageEditor({
   function edit(next: Draft[]) {
     // One save at a time: a stage just added has no key until it comes back.
     if (pending) return;
-    const issue = problem(next);
+    const issue = problem(next, sells);
     if (issue) {
       notify({ id: "org-stage", tone: "error", title: issue });
       return;
@@ -407,7 +417,7 @@ export function StageEditor({
   function add(stage: { label: string; meaning: Meaning; milestone?: string }) {
     const meaning = MEANINGS.find((item) => item.key === stage.meaning)!;
     setOpen(null);
-    setCustom({ label: "", meaning: "interested" });
+    setCustom({ label: "", meaning: sells ? "interested" : "in_talks" });
     edit(
       addStage(list, {
         label: stage.label,
@@ -508,6 +518,7 @@ export function StageEditor({
           : null
       }
       ads={ads}
+      sells={sells}
       onAds={onAds}
       onChange={edit}
       onRemove={() => remove(sheetStage)}
@@ -521,11 +532,13 @@ export function StageEditor({
         {canEdit ? (
           <Say
             sub={
-              won
-                ? `${inWords(won)} became ${won === 1 ? "a customer" : "customers"}`
-                : walking
-                  ? "No customers yet"
-                  : "New leads start at the bottom"
+              !sells
+                ? "Not in your sales numbers"
+                : won
+                  ? `${inWords(won)} became ${won === 1 ? "a customer" : "customers"}`
+                  : walking
+                    ? "No customers yet"
+                    : "New leads start at the bottom"
             }
             tone={won ? "good" : undefined}
           >
@@ -549,7 +562,8 @@ export function StageEditor({
                 feature="org_stages_add_open"
                 icon={<Plus aria-hidden="true" />}
                 disabled={saving}
-                onClick={() => setOpen({ kind: "add" })}
+                // No ready ones for a list that does not sell: its own at once.
+                onClick={() => setOpen({ kind: sells ? "add" : "custom" })}
               >
                 Add a stage
               </Soft>
@@ -610,7 +624,13 @@ export function StageEditor({
             {one}
           </div>
         ) : (
-          <Preview list={list} side={side} onSide={setSide} />
+          <Preview
+            list={list}
+            side={side}
+            onSide={setSide}
+            sells={sells}
+            word={word}
+          />
         )}
       </section>
 
@@ -759,40 +779,40 @@ export function StageEditor({
               role="group"
               aria-label="What it means"
             >
-              {ADDABLE.filter((key) => key !== "junk" || !hasJunk).map(
-                (key) => {
-                  const item = MEANINGS.find((each) => each.key === key)!;
-                  return (
-                    <button
-                      data-sx-feature="org_setup_stage_editor_custom"
-                      data-sx-kind="change"
-                      data-sx-value={controlChoiceValue(
-                        [
-                          "new",
-                          "not_connected",
-                          "follow_up",
-                          "interested",
-                          "won",
-                          "lost",
-                          "junk",
-                        ],
-                        key,
-                      )}
-                      key={key}
-                      type="button"
-                      aria-pressed={custom.meaning === key}
-                      onClick={() => setCustom({ ...custom, meaning: key })}
-                    >
-                      <StageGlyph
-                        kind={item.kind}
-                        milestone={item.milestone}
-                        size={26}
-                      />
-                      {meaningLabel(key)}
-                    </button>
-                  );
-                },
-              )}
+              {ADDABLE.filter((key) =>
+                sells ? key !== "junk" || !hasJunk : key in LIST_WORDS,
+              ).map((key) => {
+                const item = MEANINGS.find((each) => each.key === key)!;
+                return (
+                  <button
+                    data-sx-feature="org_setup_stage_editor_custom"
+                    data-sx-kind="change"
+                    data-sx-value={controlChoiceValue(
+                      [
+                        "new",
+                        "not_connected",
+                        "follow_up",
+                        "interested",
+                        "won",
+                        "lost",
+                        "junk",
+                      ],
+                      key,
+                    )}
+                    key={key}
+                    type="button"
+                    aria-pressed={custom.meaning === key}
+                    onClick={() => setCustom({ ...custom, meaning: key })}
+                  >
+                    <StageGlyph
+                      kind={item.kind}
+                      milestone={item.milestone}
+                      size={26}
+                    />
+                    {meaningWord(key, sells)}
+                  </button>
+                );
+              })}
             </div>
           </div>
         ) : null}
@@ -854,10 +874,15 @@ function Preview({
   list,
   side,
   onSide,
+  sells,
+  word,
 }: {
   list: Draft[];
   side: Side;
   onSide: (next: Side) => void;
+  sells: boolean;
+  /** One of its people, for a list that does not sell. */
+  word: string;
 }) {
   // Open from the start where it sits beside the list (a computer).
   const [open, setOpen] = useState(
@@ -891,34 +916,40 @@ function Preview({
           className={styles.phone}
           data-side={side}
           role="group"
-          aria-label={`What sellers see on ${side === "inbound" ? "Inbound" : "Cold"} Leads`}
+          aria-label={
+            sells
+              ? `What sellers see on ${side === "inbound" ? "Inbound" : "Cold"} Leads`
+              : `What they see for a ${word}`
+          }
         >
-          <div
-            className={styles.selector}
-            role="group"
-            aria-label="Preview side"
-          >
-            <button
-              data-sx-feature="org_setup_stage_editor_inbound_leads"
-              type="button"
-              aria-pressed={side === "inbound"}
-              onClick={() => onSide("inbound")}
+          {sells ? (
+            <div
+              className={styles.selector}
+              role="group"
+              aria-label="Preview side"
             >
-              Inbound
-            </button>
-            <button
-              data-sx-feature="org_setup_stage_editor_cold_leads"
-              type="button"
-              aria-pressed={side === "cold"}
-              onClick={() => onSide("cold")}
-            >
-              Cold
-            </button>
-          </div>
+              <button
+                data-sx-feature="org_setup_stage_editor_inbound_leads"
+                type="button"
+                aria-pressed={side === "inbound"}
+                onClick={() => onSide("inbound")}
+              >
+                Inbound
+              </button>
+              <button
+                data-sx-feature="org_setup_stage_editor_cold_leads"
+                type="button"
+                aria-pressed={side === "cold"}
+                onClick={() => onSide("cold")}
+              >
+                Cold
+              </button>
+            </div>
+          ) : null}
           <div className={styles.views} aria-hidden="true">
-            <span data-on="">To Call</span>
+            <span data-on="">{sells ? "To Call" : "To contact today"}</span>
             <span>Follow-ups</span>
-            <span>All Leads</span>
+            <span>{sells ? "All Leads" : "All"}</span>
           </div>
           <div className={styles.dropHead} aria-hidden="true">
             <span>All stages</span>
@@ -939,13 +970,14 @@ function Preview({
                     size={14}
                   />
                   <span>
-                    {stageName(first, side)} ·{" "}
-                    {side === "cold" ? "Bulk Import" : "Meta Ads"}
+                    {sells
+                      ? `${stageName(first, side)} · ${side === "cold" ? "Bulk Import" : "Meta Ads"}`
+                      : first.label}
                   </span>
                 </small>
               ) : null}
               <small>
-                <span>First call pending</span>
+                <span>{sells ? "First call pending" : "Contact today"}</span>
               </small>
             </span>
             <span className={styles.call}>

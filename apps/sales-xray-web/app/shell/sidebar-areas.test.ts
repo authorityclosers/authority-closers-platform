@@ -263,6 +263,38 @@ it("has Campaigns under Results for those who manage leads, lit alone on its pag
   }
 });
 
+it("has Your market under Results only where it is on and for those who see the team", () => {
+  const keys = (manager: boolean, market?: boolean) =>
+    sidebarAreas({ organisation: true, team: true, manager, market })
+      .find((area) => area.key === "results")!
+      .pages.map((page) => page.key);
+  expect(keys(true, true)).toContain("market");
+  expect(keys(false, true)).not.toContain("market");
+  expect(keys(true)).not.toContain("market");
+  const place = rowPlaceFor("dashboard", "/reports/market");
+  expect(
+    ["dashboard", "reports", "leakage", "market"].filter((key) =>
+      pageHere(key, place, true),
+    ),
+  ).toEqual(["market"]);
+});
+
+it("has the Map under Results once it has a place on it, lit alone on its page", () => {
+  const keys = (organisation: boolean, map?: boolean) =>
+    sidebarAreas({ organisation, team: organisation, manager: false, map })
+      .find((area) => area.key === "results")!
+      .pages.map((page) => page.key);
+  expect(keys(true, true)).toContain("map");
+  expect(keys(true)).not.toContain("map");
+  expect(keys(false, true)).not.toContain("map");
+  const place = rowPlaceFor("dashboard", "/reports/map");
+  expect(
+    ["dashboard", "reports", "leakage", "market", "map"].filter((key) =>
+      pageHere(key, place, true),
+    ),
+  ).toEqual(["map"]);
+});
+
 it("has Founders Brain right below Ask Dipak, only where the company has it", () => {
   const results = (brain?: boolean) =>
     sidebarAreas({ organisation: true, team: false, manager: false, brain })

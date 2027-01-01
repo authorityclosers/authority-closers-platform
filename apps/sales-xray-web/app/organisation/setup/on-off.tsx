@@ -6,7 +6,7 @@
  * board 3, 22 Nov 2026). One control with role="switch", so a screen reader
  * hears one on/off switch, not two buttons.
  */
-import styles from "./on-off.module.css";
+import knob from "../../ui/knob.module.css";
 
 export function OnOff({
   label,
@@ -39,7 +39,7 @@ export function OnOff({
       aria-label={label}
       aria-busy={busy || undefined}
       aria-describedby={describedBy}
-      className={styles.switch}
+      className={knob.knob}
       disabled={disabled}
       data-sx-feature={feature}
       data-sx-kind={managed ? "managed" : undefined}

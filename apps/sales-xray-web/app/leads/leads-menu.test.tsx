@@ -93,8 +93,8 @@ it("keeps permission-filtered rows absent and omits empty groups", async () => {
   expect(
     Array.from(host.querySelectorAll("h3"), (el) => el.textContent),
   ).toEqual(["Your work", "Set up leads", "Manage leads"]);
-  // The three rows, and Money to collect and Outreach, links for everyone with leads.
-  expect(host.querySelectorAll("li")).toHaveLength(5);
+  // The three rows, and Money to collect, Products and Outreach, links for everyone with leads.
+  expect(host.querySelectorAll("li")).toHaveLength(6);
   for (const label of [
     "Share out leads",
     "Lead rules",

@@ -456,7 +456,8 @@ export type SoundEventName =
   | "sx.new_message"
   | "sx.follow_up_due"
   | "sx.report_ready"
-  | "sx.upload_failed";
+  | "sx.upload_failed"
+  | "sx.payment";
 /** A library pack, or none / the phone's own sound. */
 export type SoundPackName =
   | "glass-v1"
@@ -1028,6 +1029,7 @@ const STATIC_ROUTES = new Set([
   "/calls",
   "/leads",
   "/leads/money",
+  "/leads/products",
   "/chats",
   "/ask-dipak",
   "/login",
@@ -1037,6 +1039,8 @@ const STATIC_ROUTES = new Set([
   "/reports/campaigns",
   "/reports/campaigns/tracking",
   "/reports/leakage",
+  "/reports/market",
+  "/reports/map",
   "/performance",
   "/outreach",
   "/growth",
@@ -1101,6 +1105,7 @@ const SCREENS: Record<string, Screen> = {
   "/calls": "calls",
   "/leads": "leads",
   "/leads/money": "leads",
+  "/leads/products": "leads",
   "/chats": "chats",
   "/ask-dipak": "askdipak",
   "/login": "signin",
@@ -1110,6 +1115,8 @@ const SCREENS: Record<string, Screen> = {
   "/reports/campaigns": "reports",
   "/reports/campaigns/tracking": "reports",
   "/reports/leakage": "reports",
+  "/reports/market": "reports",
+  "/reports/map": "reports",
   "/performance": "performance",
   "/outreach": "outreach",
   "/growth": "growth",

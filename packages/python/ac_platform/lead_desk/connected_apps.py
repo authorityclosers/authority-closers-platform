@@ -69,10 +69,18 @@ from ac_platform.lead_desk.store import (
     phone_devices,
     phone_health,
 )
-from ac_platform.lead_desk.whatsapp import budget, cloud, dispatch, reach, template_rules
+from ac_platform.lead_desk.whatsapp import (
+    budget,
+    cloud,
+    dispatch,
+    reach,
+    refusals,
+    template_rules,
+)
 from ac_platform.lead_desk.whatsapp import inbox as wa_inbox
 from ac_platform.lead_desk.whatsapp import media as wa_media
 from ac_platform.lead_desk.whatsapp import not_leads as wa_not_leads
+from ac_platform.lead_desk.whatsapp import setup as wa_setup
 
 App = Literal[
     "meta_leads",
@@ -339,6 +347,7 @@ def _and(names: list[str]) -> str:
 
 
 async def health(db: AsyncSession, tenant_id: UUID, *, now: datetime) -> Health:
+    signup = wa_setup.open_for(tenant_id)
     found = [
         await _meta_leads(db, tenant_id),
         await _whatsapp(db, tenant_id),
@@ -350,10 +359,10 @@ async def health(db: AsyncSession, tenant_id: UUID, *, now: datetime) -> Health:
         await _webhook_sources(db, tenant_id),
         await _ai_replies(db, tenant_id, now=now),
     ]
-    return Health(checked_at=now, apps=[_card(app) for app in found])
+    return Health(checked_at=now, apps=[_card(app, signup=signup) for app in found])
 
 
-def _card(app: AppHealth) -> AppHealth:
+def _card(app: AppHealth, *, signup: bool = False) -> AppHealth:
     """What a Settings card needs besides the health: its group, the existing connect
     and disconnect routes, and whether it has a test."""
     path = DISCONNECT.get(app.app)
@@ -372,7 +381,7 @@ def _card(app: AppHealth) -> AppHealth:
         update={
             "group": GROUPS[app.app],
             "connect": Link(method="GET", path=f"{connect}{RETURN_QUERY}{app.app}")
-            if connect and app.configured and (app.app != "whatsapp" or MESSAGING_APPROVED)
+            if connect and app.configured and (app.app != "whatsapp" or signup)
             else None,
             "page": PAGES.get(app.app),
             "can_test": bool(app.tests),
@@ -407,9 +416,8 @@ def _source_problem(source: LeadSource) -> Problem | None:
 # (Meta's Lead Ads docs, "Limitations"). Meta approved it on 2 Nov 2026 (its developer
 # tools: last_reviewed_is_approved, completed 1793592824): any business connects its Pages.
 META_REVIEW: Final[tuple[Literal["pending", "approved"], date]] = ("approved", date(2026, 11, 2))
-# WhatsApp, Messenger and Instagram run on the "Sales Xray Messaging" Meta app, which
-# The app is published. Embedded Signup still needs assisted setup for WhatsApp.
-MESSAGING_APPROVED: Final[bool] = False
+# A company connects its WhatsApp number by itself once Meta lets our Messaging app take in
+# other businesses' numbers (whatsapp/setup.open_for); until then we do it together.
 WHATSAPP_SETUP: Final[str] = (
     "To connect your own WhatsApp number, message us and we'll set it up with you."
 )
@@ -562,7 +570,27 @@ async def _whatsapp(db: AsyncSession, tenant_id: UUID) -> AppHealth:
     rows = await wa_inbox.numbers(db, tenant_id)
     connections = []
     blockers: list[Blocker] = []
+    now = datetime.now(UTC)
+    ended: refusals.Way | None = None
     for row in rows:
+        # Taken away or held back by Meta: said first, for nothing else helps until then.
+        ended = ended or wa_setup.account_way(row, now)
+        if configured and wa_setup.unfinished(row):
+            blockers.append(
+                Blocker(
+                    short=f"{row.display_number}: not finished yet"
+                    if len(rows) > 1
+                    else "Not finished yet",
+                    reason="A step is left before messages go in and out.",
+                    fix="Go on where it stopped. It takes a minute.",
+                    page=wa_setup.PAGE,
+                    action="Finish connecting",
+                )
+            )
+            connections.append(
+                Connection(id=str(row.id), label=row.display_number, detail=row.verified_name)
+            )
+            continue
         held = await reach.blocks(db, row) if configured else []
         blockers.extend(
             Blocker(
@@ -638,9 +666,17 @@ async def _whatsapp(db: AsyncSession, tenant_id: UUID) -> AppHealth:
         and (last is None or reach.lasting(failed) or failed.created_at >= last - timedelta(days=1))
         else None
     )
+    if ended is not None:
+        problem = Problem(
+            at=now,
+            words=f"{ended.why} {ended.fix}",
+            page=wa_setup.PAGE,
+            action="See what to do" if ended.do != "connect" else "Connect again",
+            connect=ended.do == "connect",
+        )
     words = (
         WHATSAPP_SETUP
-        if not rows and not MESSAGING_APPROVED
+        if not rows and not wa_setup.open_for(tenant_id)
         else NOT_SET_UP
         if not configured
         else "Message leads on WhatsApp and answer their replies in Chats."
@@ -676,6 +712,7 @@ SKIP_WORDS: Final[dict[str, str]] = {
     "too_old": "It was more than 7 days old; Meta allows a private reply only within 7 days.",
     "rule_gone": "Its comment rule was changed or removed before the reply went.",
     "page_off": "The Page was disconnected before the reply went.",
+    "closed": "The organisation was closed before the reply went.",
 }
 # What each of the Page's webhook fields brings (graph.PAGE_FIELDS), for a missing one.
 FIELD_WORDS: Final[dict[str, str]] = {

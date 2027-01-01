@@ -120,6 +120,9 @@ def test_words_are_plain_and_never_name_anyone() -> None:
         assert "Asha" not in json.dumps(apns.payload(data))
     many = apns.words({"type": "lead_desk", "kind": "many", "count": "4"})
     assert many[0] == "4 leads to call now"
+    # None of them may be called: nothing says so.
+    none = {"type": "lead_desk", "kind": "many", "count": "0", "no_calls": "1"}
+    assert apns.words(none) == ("Your leads need a look", "Tap to see who.")
     late = apns.words({"type": "lead_desk", "kind": "due", "reason": "sla"})
     handed = apns.words({"type": "lead_desk", "kind": "due", "reason": "handoff"})
     assert late[0] == "A lead is still waiting" and handed[0] == "A lead is waiting for you"

@@ -1,0 +1,22 @@
+.closed {
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  max-width: 420px;
+  margin-inline: auto;
+  padding: 28px 8px;
+  text-align: center;
+}
+
+.closed p {
+  margin: 0;
+  font-size: var(--sx-text-xl);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: var(--sx-leading-28);
+  text-wrap: balance;
+}
+
+.go {
+  composes: go from "./go.module.css";
+}

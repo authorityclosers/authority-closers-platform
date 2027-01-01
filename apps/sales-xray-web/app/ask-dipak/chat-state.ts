@@ -1,3 +1,5 @@
+import type { OwnAsk } from "./founders-brain-client";
+
 export type Language = "auto" | "en" | "hi" | "mr" | "hinglish";
 export type Suggestion = Readonly<{ id: string; text: string }>;
 export type ChatMessage = Readonly<{
@@ -26,6 +28,12 @@ export type ChatMessage = Readonly<{
   saved?: boolean;
   /** A made-up buyer's line in a role play. */
   practice?: boolean;
+  /** The company's own practice buyer who speaks here. */
+  buyer_card?: Readonly<{ id: string; name: string; who?: string }>;
+  /** The founder hasn't said: the seller may ask, from under this reply. */
+  ask_founder?: boolean;
+  /** Asked from here: his question, and the answer once it is there. */
+  founder_asked?: OwnAsk;
 }>;
 export type Conversation = Readonly<{
   id: string;

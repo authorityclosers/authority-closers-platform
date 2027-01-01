@@ -36,7 +36,8 @@ from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased
 
-from ac_platform.lead_desk import outbound
+from ac_platform.lead_desk import outbound, purposes
+from ac_platform.lead_desk.company_marks import open_company
 from ac_platform.lead_desk.history import HISTORY
 from ac_platform.lead_desk.journey import mapping
 from ac_platform.lead_desk.journey import model as journeys
@@ -188,6 +189,11 @@ async def _collect_one(
         return 0, config
     earliest = min(datetime.fromtimestamp(settings.since, UTC) for _, settings, _ in targets)
     floor = max(earliest, now - MAX_AGE)
+    # Interest is what the lead did, never a letter of ours (interest.py, which reads this
+    # module).
+    from ac_platform.lead_desk import interest as interests
+
+    taught = interests.of([(journey.pipeline, journey)]).move_counts
     query = (
         select(LeadEvent, Lead)
         .join(Lead, and_(Lead.tenant_id == LeadEvent.tenant_id, Lead.id == LeadEvent.lead_id))
@@ -199,6 +205,8 @@ async def _collect_one(
             not_undone(),
             # Old leads brought in as history taught no ad anything (2 Nov 2026).
             Lead.pipeline.is_distinct_from(HISTORY),
+            purposes.sales(tenant_id),
+            taught,
         )
         .order_by(LeadEvent.created_at, LeadEvent.id)
         .limit(COLLECT_LIMIT)
@@ -354,7 +362,11 @@ async def deliver(
     due = (
         await db.scalars(
             select(LeadConversion)
-            .where(LeadConversion.status == "pending", LeadConversion.next_attempt_at <= now)
+            .where(
+                LeadConversion.status == "pending",
+                LeadConversion.next_attempt_at <= now,
+                open_company(LeadConversion.tenant_id),
+            )
             .order_by(LeadConversion.next_attempt_at, LeadConversion.event_time)
             .limit(limit)
             .with_for_update(skip_locked=True)
@@ -765,6 +777,11 @@ async def settling(
         min(datetime.fromtimestamp(settings.since, UTC) for settings, _ in targets),
         now - MAX_AGE,
     )
+    # Interest is what the lead did, never a letter of ours (interest.py, which reads this
+    # module).
+    from ac_platform.lead_desk import interest as interests
+
+    taught = interests.of([(journey.pipeline, journey)]).move_counts
     query = (
         select(LeadEvent.kind, LeadEvent.data, LeadEvent.created_at, Lead)
         .join(Lead, and_(Lead.tenant_id == LeadEvent.tenant_id, Lead.id == LeadEvent.lead_id))
@@ -773,6 +790,8 @@ async def settling(
             LeadEvent.kind.in_(KINDS),
             LeadEvent.created_at >= floor,
             LeadEvent.created_at > now - SETTLE,
+            purposes.sales(tenant_id),
+            taught,
         )
         .order_by(LeadEvent.created_at, LeadEvent.id)
         .limit(COLLECT_LIMIT)

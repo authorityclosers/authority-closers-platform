@@ -264,7 +264,7 @@ it("each connected call shows its way to a Report; missed calls and reports don'
     }),
   );
   await act(async () => root.render(<PhoneCalls />));
-  await act(async () => {});
+  await act(() => vi.dynamicImportSettled());
   const rows = [
     ...container.querySelectorAll<HTMLAnchorElement>("a[data-sx-action]"),
   ];

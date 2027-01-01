@@ -26,6 +26,7 @@ from ac_platform.conversation_intelligence.qualitative_pack import (
 )
 from ac_platform.conversation_intelligence.reporting_pipeline import COACHING_RECIPE
 from ac_platform.conversation_intelligence.reports import load_report_profile
+from tests.unit.conversation_intelligence.pricing_clock import LAST_SECOND, NEW_YEAR, price_at
 from tests.unit.conversation_intelligence.test_broker_router import (
     FakeChild,
     _bundle,
@@ -66,19 +67,28 @@ def long_input(*, exact_limit=False):
     return transcript, packet, prepared
 
 
-def approval_fields():
+@pytest.fixture(params=[2160, 4320], ids=["before-midnight", "after-midnight"])
+def exact_cost(request, monkeypatch):
+    """The same reviewed input on either side of the India price change."""
+    price_at(monkeypatch, LAST_SECOND if request.param == 2160 else NEW_YEAR)
+    return request.param
+
+
+def approval_fields(exact_cost):
     snapshot = PRICING_SNAPSHOTS[("gemini", "gemini-3.8-flash")]
     return dict(
         model="gemini-3.8-flash",
         maximum=8000,
         cost_basis="paid_pricing_evidence",
-        cost_paise=2500,
+        # Keep the December fixture at 2500. January's synthetic approval
+        # explicitly covers the higher rate. No real approval is changed.
+        cost_paise=max(2500, exact_cost),
         pricing_ref=snapshot.pricing_ref,
         price_evidence_sha256=snapshot.evidence_sha256,
     )
 
 
-def test_extended_schema_keeps_every_source_turn_and_fact_without_legacy_cap_drift():
+def test_extended_schema_keeps_every_source_turn_and_fact_without_legacy_cap_drift(exact_cost):
     transcript, packet, prepared = long_input()
     before = deepcopy((transcript, packet.model_dump(mode="json")))
     body = prepared.as_provider_body()
@@ -87,7 +97,7 @@ def test_extended_schema_keeps_every_source_turn_and_fact_without_legacy_cap_dri
     assert source["covered_segment_ids"] == [s["id"] for s in transcript["segments"]]
     assert source["uncertainties"] == packet.uncertainties
     assert type(prepared).from_dict(prepared.as_dict(), payload=prepared.payload) == prepared
-    require_long_coaching_cost_approval(body, **approval_fields())
+    require_long_coaching_cost_approval(body, **approval_fields(exact_cost))
     legacy = deepcopy(body)
     legacy["generationConfig"].pop("responseJsonSchema")
     part = legacy["systemInstruction"]["parts"][0]
@@ -97,22 +107,26 @@ def test_extended_schema_keeps_every_source_turn_and_fact_without_legacy_cap_dri
     assert (transcript, packet.model_dump(mode="json")) == before
 
 
-def test_exact_structured_byte_bound_and_conservative_cost_boundary():
+def test_exact_structured_byte_bound_and_conservative_cost_boundary(exact_cost):
     _, _, prepared = long_input(exact_limit=True)
     body = prepared.as_provider_body()
-    values = {**approval_fields(), "cost_paise": 2160}
+    values = {**approval_fields(exact_cost), "cost_paise": exact_cost}
     # 248000 input units at $0.75/M +8000 total output at $3.75/M,
-    # including thinking, with the pinned INR100/USD planning rate = INR21.60.
+    # including thinking, at INR100/USD = INR21.60, then INR43.20 from 1 Jan.
     require_long_coaching_cost_approval(body, **values)
     with pytest.raises(GeminiTaskError, match="long_coaching_cost_approval_required"):
-        require_long_coaching_cost_approval(body, **{**values, "cost_paise": 2159})
+        require_long_coaching_cost_approval(body, **{**values, "cost_paise": exact_cost - 1})
+    if exact_cost == 4320:
+        # The old approval must now fail closed, even with the original evidence.
+        with pytest.raises(GeminiTaskError, match="long_coaching_cost_approval_required"):
+            require_long_coaching_cost_approval(body, **{**values, "cost_paise": 2500})
     body["contents"][0]["parts"][0]["text"] += "x"
     payload = canonical(body)
     with pytest.raises(InferenceTaskError, match="report_prompt_budget_exceeded"):
         replace(prepared, payload=payload, input_sha256=hashlib.sha256(payload).hexdigest())
 
 
-def test_v7_sixty_minute_complete_context_fits_unchanged_input_and_completion_cap():
+def test_v7_sixty_minute_complete_context_fits_unchanged_input_and_completion_cap(exact_cost):
     transcript, packet = _full_call_c5_case()
     for index, segment in enumerate(transcript["segments"]):
         segment.update(start_ms=index * 23000, end_ms=index * 23000 + 22000)
@@ -139,7 +153,7 @@ def test_v7_sixty_minute_complete_context_fits_unchanged_input_and_completion_ca
     assert body["generationConfig"]["maxOutputTokens"] == 8000
     assert "speakers" in body["generationConfig"]["responseJsonSchema"]["properties"]
     assert "sensitive_segments" in body["generationConfig"]["responseJsonSchema"]["properties"]
-    require_long_coaching_cost_approval(body, **approval_fields())
+    require_long_coaching_cost_approval(body, **approval_fields(exact_cost))
 
 
 def largest_v7_value(schema, root=None):
@@ -196,9 +210,9 @@ def test_v7_largest_valid_output_fits_unchanged_completion_cap():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("change", [None, "small_cost", "pricing_ref", "price_evidence", "free"])
-async def test_dispatch_checks_exact_long_input_budget_before_child_call(change):
+async def test_dispatch_checks_exact_long_input_budget_before_child_call(change, exact_cost):
     _, _, prepared = long_input(exact_limit=True)
-    fields = approval_fields()
+    fields = approval_fields(exact_cost)
     stage = _stage(
         stage="C5",
         provider_id="gemini",

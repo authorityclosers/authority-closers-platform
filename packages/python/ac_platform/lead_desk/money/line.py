@@ -19,6 +19,8 @@ DID: Final[tuple[str, ...]] = (
     "removed",
     "back",
     "reminded",
+    "same",
+    "another",
 )
 
 

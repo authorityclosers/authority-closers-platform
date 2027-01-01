@@ -5,7 +5,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { takeBlankLeadAsk } from "../leads/leads-client";
 import { CHARACTERS_PATH, resetCharactersForTests } from "../people/characters";
-import { joinedWith, SetupFlow } from "./setup-flow";
+import { joinedWith } from "./joined";
+import { SetupFlow } from "./setup-flow";
 import {
   inviteEmails,
   needsAbout,
@@ -16,6 +17,15 @@ import {
   stepsFor,
   suggestedBusinessName,
 } from "./setup-state";
+
+const older = vi.hoisted(() => ({ asked: false }));
+vi.mock("./setup-state", async (real) => {
+  const all = await real<typeof import("./setup-state")>();
+  return {
+    ...all,
+    businessPath: () => (older.asked ? "business" : all.businessPath()),
+  };
+});
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -184,6 +194,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  older.asked = false;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -195,10 +206,13 @@ async function settle() {
 }
 
 async function press(name: string) {
-  // The last match: a step's own action comes after the choice it names.
-  const button = Array.from(host.querySelectorAll("button"))
-    .filter((item) => item.textContent?.includes(name))
-    .at(-1);
+  // Its words, or the name a reader hears; the whole of it before a part.
+  const all = Array.from(host.querySelectorAll("button"));
+  const button =
+    all.find(
+      (item) =>
+        item.textContent === name || item.getAttribute("aria-label") === name,
+    ) ?? all.find((item) => item.textContent?.includes(name));
   if (!button) throw new Error(`Missing button: ${name}`);
   await act(async () => button.click());
   await settle();
@@ -221,13 +235,15 @@ async function type(selector: string, value: string) {
   });
 }
 
-/** The phone apps keep these questions; the website asks what a business sells
- *  in its own way (company/company-flow.test.tsx). */
-const inThePhoneApp = () => vi.stubGlobal("SXPhone", {});
+/** The seven older questions, still there to go back to; everybody is asked
+ *  what the business sells now (company/company-flow.test.tsx). */
+const withOlderQuestions = () => {
+  older.asked = true;
+};
 
 const heading = () => host.querySelector("h1")?.textContent;
-const progress = () =>
-  host.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow");
+/** "2 of 7": which question this is. */
+const progress = () => host.textContent?.match(/\d of \d/)?.[0];
 const writes = () =>
   sent
     .filter((item) => item.method !== "GET")
@@ -256,8 +272,9 @@ it("knows a new account, a business name and invite addresses", () => {
     "team",
     "first",
   ]);
-  expect(stepsFor("solo")).toEqual(["start", "role", "photo", "first"]);
-  expect(stepsFor("join")).toEqual(["start", "role", "photo", "first"]);
+  // Alone there is no team to see either; who joins may add the photo after.
+  expect(stepsFor("solo")).toEqual(["start", "first"]);
+  expect(stepsFor("join")).toEqual(["start", "role", "first", "photo"]);
   expect(stepsFor("about")).toEqual(["role", "photo"]);
 });
 
@@ -285,7 +302,7 @@ it("turns a role choice into the job title it saves", () => {
 });
 
 it("sets up a business one question at a time, then adds the first lead", async () => {
-  inThePhoneApp();
+  withOlderQuestions();
   const assign = vi
     .spyOn(window.location, "assign")
     .mockImplementation(() => undefined);
@@ -293,31 +310,30 @@ it("sets up a business one question at a time, then adds the first lead", async 
   await settle();
 
   expect(heading()).toBe("How will you use Sales XRay?");
-  expect(host.textContent).toContain("Welcome, Asha");
-  expect(progress()).toBe("1");
+  expect(progress()).toBe("1 of 7");
   // Each answer is one tap (22 Dec 2026): no second button to press.
   await press("For my business");
 
-  expect(heading()).toBe("What’s your business called?");
+  expect(heading()).toBe("Your business name");
   // A work address suggests the name; nothing is created until asked.
   expect(host.querySelector<HTMLInputElement>("input")?.value).toBe(
     "Bright Homes",
   );
   expect(writes()).toEqual([]);
-  await press("Create my business");
+  await press("Next");
 
-  expect(heading()).toBe("What does your business sell?");
-  expect(progress()).toBe("3");
+  expect(heading()).toBe("What do you sell?");
+  expect(progress()).toBe("3 of 7");
   await press("Real estate");
 
   // Your role (owner, 10 Dec 2026), saved as the profile's job title.
-  expect(heading()).toBe("What’s your role at Bright Homes?");
-  expect(progress()).toBe("4");
+  expect(heading()).toBe("What do you do at Bright Homes?");
+  expect(progress()).toBe("4 of 7");
   await press("Sales manager");
 
-  expect(heading()).toBe("Add a photo");
+  expect(heading()).toBe("Add your photo");
   expect(host.textContent).toContain("Choose a face");
-  await press("Skip for now");
+  await press("Later");
 
   expect(heading()).toBe("Who sells with you?");
   await type(
@@ -326,15 +342,11 @@ it("sets up a business one question at a time, then adds the first lead", async 
   );
   await press("Send 2 invites");
 
-  expect(heading()).toBe("Add your first lead");
-  expect(host.textContent).toContain(
-    "Bright Homes is ready, with you as owner",
-  );
-  expect(host.textContent).toContain("Lead stages for real estate");
-  expect(host.textContent).toContain("2 invites sent");
+  expect(heading()).toBe("Bright Homes is ready");
+  expect(host.textContent).toContain("2 invites sent.");
   // Leads from ads: the apps are one tap away too.
   expect(host.textContent).toContain("Connect ads or WhatsApp");
-  await press("Add your first lead");
+  await press("Add a lead");
 
   expect(writes()).toEqual([
     ["/v1/organisation", { name: "Bright Homes" }],
@@ -372,14 +384,14 @@ it("sets up a business one question at a time, then adds the first lead", async 
 
 /** A new business at its invite step. */
 async function atTheTeamStep() {
-  inThePhoneApp();
+  withOlderQuestions();
   await act(async () => root.render(<SetupFlow />));
   await settle();
   await press("For my business");
-  await press("Create my business");
+  await press("Next");
   await press("Real estate");
   await press("Sales manager");
-  await press("Skip for now");
+  await press("Later");
   expect(heading()).toBe("Who sells with you?");
 }
 
@@ -412,8 +424,8 @@ it("says the seats are taken, not that an address is wrong", async () => {
     "ravi@bright-homes.example",
   );
   // The way on is there.
-  await press("Continue");
-  expect(heading()).toBe("Add your first lead");
+  await press("Next");
+  expect(heading()).toBe("Bright Homes is ready");
   expect(host.textContent).toContain("1 invite sent");
 });
 
@@ -467,11 +479,7 @@ it("tells someone starting with their own calls about the free trial", async () 
   await act(async () => root.render(<SetupFlow />));
   await settle();
   await press("Just my own calls");
-  expect(heading()).toBe("What’s your role?");
-  await press("Skip for now");
-  expect(heading()).toBe("Add a photo");
-  await press("Skip for now");
-  expect(heading()).toBe("Analyse your first call");
+  expect(heading()).toBe("Start with one call");
   // Owner, 25 Nov 2026: "fifteen days or three hours, no card, whichever ends".
   expect(host.textContent).toContain(
     "Free for 15 days or 3 hours of call analysis, whichever ends first. No card needed.",
@@ -479,13 +487,13 @@ it("tells someone starting with their own calls about the free trial", async () 
   expect(host.textContent).not.toMatch(/1 month/i);
 });
 
-it("lets every step be skipped, and Skip setup leaves at once", async () => {
+it("lets every step be skipped, and Later on the first one leaves at once", async () => {
   const assign = vi
     .spyOn(window.location, "assign")
     .mockImplementation(() => undefined);
   await act(async () => root.render(<SetupFlow />));
   await settle();
-  await press("Skip setup");
+  await press("Later");
   expect(assign).toHaveBeenCalledWith("/dashboard");
   expect(readSetupMark(PERSON)).toBe("skipped");
   expect(writes()).toEqual([]);
@@ -505,20 +513,20 @@ it("joins an organisation that invited the person, without the owner's steps", a
   await act(async () => root.render(<SetupFlow />));
   await settle();
   // The invite comes first, with what you will be there.
-  expect(host.querySelector('[role="group"] button')?.textContent).toBe(
-    "Join Fictional HomesFictional Homes invited you as a seller.",
-  );
-  expect(
-    host.querySelector('[role="progressbar"]')?.getAttribute("aria-valuemax"),
-  ).toBe("4");
+  expect(heading()).toContain("Fictional Homes invited you");
+  expect(host.textContent).toContain("You join as a seller.");
+  expect(host.textContent).toContain("Start my own business");
   await press("Join Fictional Homes");
-  expect(heading()).toBe("What’s your role at Fictional Homes?");
-  await press("Skip for now");
-  await press("Skip for now");
-  // Which company, and as what; then the leads given to them.
-  expect(heading()).toBe("You’re in Fictional Homes");
-  expect(host.textContent).toContain("You joined as a seller.");
+  expect(heading()).toBe("What do you do at Fictional Homes?");
+  await press("Later");
+  // Which company; then the leads given to them.
+  expect(heading()).toBe("You are in Fictional Homes");
   expect(host.textContent).toContain("Open my leads");
+  // The photo is theirs to add, and leads back here.
+  await press("Add my photo");
+  expect(heading()).toBe("Add your photo");
+  await press("Later");
+  expect(heading()).toBe("You are in Fictional Homes");
   expect(writes()).toEqual([
     [`/v1/organisation/invites/${INVITE}/accept`, undefined],
     ["/v1/context", { tenant_id: INVITED_ORG }],
@@ -530,7 +538,7 @@ it("leads someone who joined only to what their role may open", async () => {
   expect(joinedWith("finance").href).toBe("/settings/plan");
   expect(joinedWith("viewer").href).toBe("/dashboard");
   for (const role of ["admin", "manager", "member"])
-    expect(joinedWith(role)).toMatchObject({ href: "/leads", works: true });
+    expect(joinedWith(role)).toMatchObject({ href: "/leads" });
   invites = [
     {
       invite_id: INVITE,
@@ -544,16 +552,14 @@ it("leads someone who joined only to what their role may open", async () => {
   await act(async () => root.render(<SetupFlow />));
   await settle();
   await press("Join Fictional Homes");
-  await press("Skip for now");
-  await press("Skip for now");
-  expect(host.textContent).toContain("You joined as their finance person.");
+  await press("Later");
   expect(host.textContent).toContain("Open Plan & billing");
   for (const refused of ["Leads", "Add lead", "Analyse a recorded call"])
     expect(host.textContent).not.toContain(refused);
 });
 
 it("takes a double tap as one answer, never as the next question's too", async () => {
-  inThePhoneApp();
+  withOlderQuestions();
   await act(async () => root.render(<SetupFlow />));
   await settle();
   const second = [...host.querySelectorAll("button")].find((button) =>
@@ -564,7 +570,7 @@ it("takes a double tap as one answer, never as the next question's too", async (
   });
   expect(heading()).toBe("How will you use Sales XRay?");
   await press("For my business");
-  expect(heading()).toBe("What’s your business called?");
+  expect(heading()).toBe("Your business name");
 });
 
 it("sends someone who already has a business straight home", async () => {
@@ -618,20 +624,22 @@ it("asks where to work right after a sign-in, and opens the one picked", async (
   await settle();
   expect(heading()).toBe("Where do you want to work?");
   expect(progress()).toBeUndefined();
-  const choices = Array.from(host.querySelectorAll('[role="group"] button'));
-  expect(choices.map((item) => item.textContent)).toEqual([
-    "Bright HomesOwner · 383 leads",
-    "Just my own callsYour own calls and coaching, just for you.",
-  ]);
-  // Sign-in opened Personal: it is the one marked. One tap opens another.
-  expect(choices[1].getAttribute("aria-current")).toBe("true");
+  // The company first, with what is known about it; their own calls below.
+  const company = host.querySelector(`[data-tenant-id="${NEW_ORG}"]`)!;
+  const own = host.querySelector(`[data-tenant-id="${PERSONAL}"]`)!;
+  expect(company.textContent).toContain("Bright Homes");
+  expect(company.textContent).toContain("383 leads");
+  expect(own.textContent).toBe("Just my own calls");
+  expect(
+    company.compareDocumentPosition(own) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
   await press("Bright Homes");
   expect(writes()).toEqual([["/v1/context", { tenant_id: NEW_ORG }]]);
   // Never added a role or a photo: those two come next, then Home.
-  expect(heading()).toBe("What’s your role at Bright Homes?");
+  expect(heading()).toBe("What do you do at Bright Homes?");
   expect(assign).not.toHaveBeenCalled();
-  await press("Skip for now");
-  await press("Skip for now");
+  await press("Later");
+  await press("Later");
   expect(assign).toHaveBeenCalledWith("/dashboard");
   expect(readSetupMark(PERSON)).toBe("done");
   window.history.replaceState(null, "", "/");
@@ -655,19 +663,16 @@ it("asks a member in a business only their role and photo", async () => {
     .mockImplementation(() => undefined);
   await act(async () => root.render(<SetupFlow />));
   await settle();
-  expect(heading()).toBe("What’s your role at Fictional Homes?");
-  expect(progress()).toBe("1");
-  expect(
-    host.querySelector('[role="progressbar"]')?.getAttribute("aria-valuemax"),
-  ).toBe("2");
+  expect(heading()).toBe("What do you do at Fictional Homes?");
   await press("Something else");
-  await press("Save my role");
-  expect(host.textContent).toContain("Write your role, or skip for now.");
+  await press("Save");
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+    "Type your role.",
+  );
   await type("input", "Site visit lead");
-  await press("Save my role");
-  expect(heading()).toBe("Add a photo");
-  expect(host.textContent).toContain("Site visit lead");
-  await press("Skip for now");
+  await press("Save");
+  expect(heading()).toBe("Add your photo");
+  await press("Later");
   expect(writes()).toEqual([
     [
       "/v1/me/sales-xray-profile/details",
@@ -709,31 +714,52 @@ it("leaves a member with a role or photo alone, even when sent to ask", async ()
 // The photo step has one clear action, and names a face as Profile does.
 it("offers a photo first, a face when there are some, and goes on with a photo", async () => {
   const actions = () =>
-    Array.from(host.querySelectorAll("footer button")).map((item) =>
-      item.textContent?.trim(),
-    );
+    Array.from(host.querySelectorAll("button"))
+      .map((item) => item.textContent?.trim())
+      .filter((words) =>
+        [
+          "Choose a photo",
+          "Choose a face",
+          "Later",
+          "Continue",
+          "Change photo",
+        ].includes(words ?? ""),
+      );
+  organisations = [
+    {
+      tenant_id: INVITED_ORG,
+      kind: "organisation",
+      name: "Fictional Homes",
+      role: "member",
+      sales_xray_enabled: true,
+    },
+  ];
+  window.history.replaceState(null, "", "/welcome?about=1");
+  vi.spyOn(window.location, "assign").mockImplementation(() => undefined);
   await act(async () => root.render(<SetupFlow />));
   await settle();
-  await press("Just my own calls");
-  await press("Skip for now");
-  expect(heading()).toBe("Add a photo");
-  expect(actions()).toEqual([
-    "Choose a photo",
-    "Choose a face",
-    "Skip for now",
-  ]);
+  await press("Later");
+  expect(heading()).toBe("Add your photo");
+  expect(actions()).toEqual(["Choose a photo", "Choose a face", "Later"]);
 
+  // The photo came: going on is the main button now.
+  profileExtra = { avatar_url: `/v1/people/${PERSON}/photo?v=12345678` };
   await act(async () => root.unmount());
   root = createRoot(host);
-  window.history.replaceState(null, "");
   resetCharactersForTests();
   faces = [];
-  profileExtra = { avatar_url: `/v1/people/${PERSON}/photo?v=12345678` };
+  organisations = [];
+  withOlderQuestions();
+  window.history.replaceState(null, "", "/welcome");
   await act(async () => root.render(<SetupFlow />));
   await settle();
-  await press("Just my own calls");
-  await press("Skip for now");
+  await press("For my business");
+  await press("Next");
+  await press("Real estate");
+  await press("Sales manager");
+  expect(heading()).toBe("Add your photo");
   expect(actions()).toEqual(["Continue", "Change photo"]);
   await press("Continue");
-  expect(heading()).toBe("Analyse your first call");
+  expect(heading()).toBe("Who sells with you?");
+  window.history.replaceState(null, "", "/");
 });

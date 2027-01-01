@@ -26,11 +26,16 @@ const thread = (index: number, more: Partial<ChatThread> = {}): ChatThread => ({
   windowOpen: true,
   ...more,
 });
-const waits = (index: number, minutes: number) =>
+const waits = (
+  index: number,
+  minutes: number,
+  more: Partial<ChatThread> = {},
+) =>
   thread(index, {
     waiting: true,
     waitingSince: minutesAgo(minutes),
     turn: { who: "person", state: "waiting_for_person" },
+    ...more,
   });
 
 let root: Root;
@@ -118,6 +123,34 @@ it("shows who has waited longest, and one button opens that chat", async () => {
   expect(opened).toHaveBeenCalledWith(longest);
 });
 
+it("shows their message that waits, not our newer one", async () => {
+  const ours = "Our team will write to you here.";
+  const show = async (turn: object) =>
+    act(async () =>
+      root.render(
+        <DeskNext
+          threads={[
+            waits(1, 4, {
+              lastDirection: "out",
+              lastText: ours,
+              turn: { who: "ai", state: "waiting_for_person", ...turn },
+            }),
+          ]}
+          now={now}
+          onOpen={() => undefined}
+        />,
+      ),
+    );
+  await show({ said: "Is there parking?", kind: "text" });
+  expect(host.textContent).toContain("Is there parking?");
+  expect(host.textContent).not.toContain(ours);
+  await show({ kind: "image" });
+  expect(host.textContent).toContain("Photo");
+  await show({});
+  expect(host.textContent).toContain("Waits for 4 min");
+  expect(host.textContent).not.toContain(ours);
+});
+
 it("puts one that can still be answered before an older one that cannot", () => {
   const closed = { ...waits(8, 9000), windowOpen: false };
   const open = waits(1, 12);
@@ -188,6 +221,19 @@ it("says who this is only from what the lead and its calls say", () => {
     "Next call",
   ]);
   expect(lines.at(-1)?.tone).toBe("late");
+});
+
+it("the products a lead wants go before what its form said", () => {
+  const want = { name: "Fictional Lamp", version: null, pieces: 1200 };
+  const detail = {
+    ...lead(),
+    sales: { wants: [want, want], total: 24_000 },
+  } as unknown as LeadDetail;
+  expect(whoLines(detail, [], now)[0]).toEqual({
+    label: "Wants",
+    value: "1,200 × Fictional Lamp",
+    more: "and 1 more · ₹24,000",
+  });
 });
 
 function Keys({ onClose }: { onClose: () => void }) {

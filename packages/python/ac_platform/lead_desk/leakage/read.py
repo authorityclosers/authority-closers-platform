@@ -23,14 +23,16 @@ from uuid import UUID
 
 from sqlalchemy import func, or_, select, text
 
-from ac_platform.lead_desk import allocation, revenue
+from ac_platform.lead_desk import allocation, revenue, worth, worths
 from ac_platform.lead_desk.history import NOT_INBOUND
+from ac_platform.lead_desk.journey.model import MAIN_PIPELINE
 from ac_platform.lead_desk.leakage import settings, story
 from ac_platform.lead_desk.leakage.facts import Concern, Heard, LeadPath, Rules
 from ac_platform.lead_desk.leakage.judge import fault
 from ac_platform.lead_desk.leakage.words import concern_key
 from ac_platform.lead_desk.models import Lead
 from ac_platform.lead_desk.older_leads import META_TEST_LEAD
+from ac_platform.lead_desk.one_sale import one_sale
 from ac_platform.lead_desk.vocabulary import CLOSED_STAGES
 
 if TYPE_CHECKING:
@@ -97,6 +99,12 @@ _LINES: Final = text("""
 _AMOUNTS: Final = text("""
     SELECT DISTINCT ON (lead_id) lead_id, amount FROM lead_desk_deal_amounts
     WHERE tenant_id = :tenant AND lead_id = ANY(:leads)
+      AND NOT EXISTS (
+          SELECT 1 FROM lead_desk_events e
+          WHERE e.tenant_id = :tenant AND e.lead_id = lead_desk_deal_amounts.lead_id
+            AND e.kind = 'stage'
+            AND CAST(e.data -> 'refund' ->> 'won_at' AS timestamptz)
+                = lead_desk_deal_amounts.won_at)
     ORDER BY lead_id, created_at DESC, id DESC
 """)
 
@@ -207,6 +215,7 @@ async def _leads(
     desk: LeadDesk, only: Collection[UUID] | None = None
 ) -> tuple[list[story.LeadRow], bool]:
     """The newest leads, or only these; and whether there are more than one report reads."""
+    rule = await desk.interest()
     rows = (
         await desk.db.execute(
             select(
@@ -223,13 +232,24 @@ async def _leads(
                 Lead.outcome_reason,
                 Lead.interest,
                 Lead.last_submission_id,
+                Lead.pipeline_key,
+                rule.unheard,
             )
             .where(*await _which(desk), *(() if only is None else (Lead.id.in_(only),)))
             .order_by(Lead.created_at.desc(), Lead.id)
             .limit(MAX_LEADS + 1)
         )
     ).all()
-    return [story.LeadRow(*row) for row in rows[:MAX_LEADS]], len(rows) > MAX_LEADS
+    found = [
+        story.LeadRow._make(
+            (
+                *row,
+                rule.acts.get(key or MAIN_PIPELINE, frozenset()) if unheard else frozenset(),
+            )
+        )
+        for *row, key, unheard in rows[:MAX_LEADS]
+    ]
+    return found, len(rows) > MAX_LEADS
 
 
 async def _lines(desk: LeadDesk, ids: Sequence[UUID]) -> list[tuple[UUID, str]]:
@@ -518,6 +538,7 @@ async def load(desk: LeadDesk, now: datetime) -> Loaded:
     paths = await asyncio.to_thread(_with_courses, await _paths(desk, leads), leads)
     names = await desk._names(people_of(paths))
     rules = replace(settings.rules_of(config, cut=cut), sales=await revenue.last_sales(desk))
+    paths = await _with_worth(desk, paths, rules, config)
     return Loaded(paths, rules, names, revision)
 
 
@@ -532,6 +553,26 @@ def _with_courses(paths: Iterable[LeadPath], leads: Sequence[story.LeadRow]) -> 
     return [
         replace(path, course=wanted[path.lead_id]) if path.lead_id in wanted else path
         for path in paths
+    ]
+
+
+async def _with_worth(
+    desk: LeadDesk, paths: list[LeadPath], rules: Rules, config: Mapping[str, Any]
+) -> list[LeadPath]:
+    """Each lead with what is known of what it would bring, by the rule Home counts with."""
+    book = worth.Book(
+        usual=one_sale(rules.sales or (), rules.typical_deal, earns=rules.earns),
+        prices=worth.prices_of(config, rules.earns),
+        earns=rules.earns,
+    )
+    facts = await worths.facts_of(desk, await _which(desk), book)
+    own = {
+        lead_id: found.amount
+        for lead_id, known in facts.items()
+        if (found := book.own(known)) is not None
+    }
+    return [
+        replace(path, worth=own[path.lead_id]) if own.get(path.lead_id) else path for path in paths
     ]
 
 

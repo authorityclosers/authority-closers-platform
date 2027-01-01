@@ -44,7 +44,7 @@ from ac_platform.conversation_intelligence.acquisition_models import (
     ConversationVisitorClaim,
 )
 from ac_platform.conversation_intelligence.models import ConversationProcessingPlan
-from ac_platform.lead_desk import report_push
+from ac_platform.lead_desk import purposes, report_push
 from ac_platform.lead_desk.call_evidence import OUTCOME as NO_CONVERSATION_FOR
 from ac_platform.lead_desk.contracts import AlertText
 from ac_platform.lead_desk.models import Lead, LeadDeskSettings, LeadEvent
@@ -373,6 +373,12 @@ async def collect(
                 select(Lead).where(Lead.tenant_id == tenant_id, Lead.id == heard.lead_id)
             )
             seller = None if lead is None else await _seller(db, heard, lead)
+            if (
+                lead is not None
+                and seller is not None
+                and not await purposes.opens(db, tenant_id, config, lead.pipeline_key, seller)
+            ):
+                seller = None
             silent = await _silent(db, heard)
             for key, count, entry in due:
                 decided.add(key)

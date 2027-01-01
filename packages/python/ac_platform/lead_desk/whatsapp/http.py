@@ -22,7 +22,7 @@ import hashlib
 import json
 import logging
 from collections.abc import AsyncIterator, Mapping, Sequence
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from dataclasses import asdict
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated, Any, Literal
@@ -30,11 +30,20 @@ from urllib.parse import unquote
 from uuid import UUID, uuid5
 
 import structlog
-from fastapi import APIRouter, FastAPI, HTTPException, Path, Query, Request, Response
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    FastAPI,
+    HTTPException,
+    Path,
+    Query,
+    Request,
+    Response,
+)
 from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from ac_platform.conversation_intelligence.sales_xray_tenants import SALES_XRAY_MEMBER_ROLES
 from ac_platform.http.auth import require_safe_origin
@@ -54,10 +63,15 @@ from ac_platform.lead_desk.models import (
     LeadWhatsAppNumber,
     LeadWhatsAppTemplate,
 )
+from ac_platform.lead_desk.products import catalogue
+from ac_platform.lead_desk.products.book import Shelf, WantIn
+from ac_platform.lead_desk.products.offering import Counter
+from ac_platform.lead_desk.say import held
 from ac_platform.lead_desk.social import inbox as social_inbox
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer, person_name
 from ac_platform.lead_desk.vocabulary import MESSAGE_TEMPLATES
 from ac_platform.lead_desk.whatsapp import (
+    again,
     budget,
     chatfile,
     cloud,
@@ -66,12 +80,14 @@ from ac_platform.lead_desk.whatsapp import (
     moments,
     not_leads,
     reach,
+    refusals,
     runner,
     template_rules,
     things,
 )
 from ac_platform.lead_desk.whatsapp import campaigns as wa_campaigns
 from ac_platform.lead_desk.whatsapp import media as wa_media
+from ac_platform.lead_desk.whatsapp import setup as wa_setup
 from ac_platform.lead_desk.whatsapp.things_http import add_things_routes
 from ac_platform.tenancy.models import Membership, Organisation
 
@@ -308,6 +324,67 @@ class ConnectCommand(_Command):
     phone_number_id: str = Field(alias="phoneNumberId", pattern=r"^[0-9]{5,32}$")
 
 
+class RefusalView(BaseModel):
+    """What Meta says no to, and the one way on (whatsapp/refusals.py)."""
+
+    key: str
+    title: str
+    why: str
+    fix: str
+    do: refusals.Do
+    action: str
+    url: str | None = None
+
+
+class SetupStepView(BaseModel):
+    key: str
+    title: str
+    state: wa_setup.State
+    words: str
+    way: RefusalView | None = None
+    said: str | None = None
+    until: datetime | None = None
+
+
+class SetupHelloView(BaseModel):
+    link: str | None
+    state: Literal["none", "answering", "sent", "delivered", "failed"]
+    words: str
+
+
+class SetupNumberView(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+    id: UUID
+    display_number: str = Field(alias="displayNumber")
+    verified_name: str | None = Field(default=None, alias="verifiedName")
+    # Stays on the phone's WhatsApp Business app too.
+    on_app: bool = Field(alias="onApp")
+    ready: bool
+    # Seconds until the page asks for the next step; None: nothing happens by itself.
+    next_in: float | None = Field(default=None, alias="nextIn")
+    steps: list[SetupStepView]
+    hello: SetupHelloView | None = None
+
+
+class SetupView(BaseModel):
+    """The "Connect WhatsApp" page."""
+
+    # This company can connect its number by itself now.
+    open: bool
+    numbers: list[SetupNumberView]
+    # What Meta's window may have said, to find one's own.
+    refusals: list[RefusalView]
+    # The rest of them, for when Meta names one itself.
+    others: list[RefusalView]
+
+
+class SetupCommand(_Command):
+    """Do the next step; ``again``: this one once more; ``pin``: the number's own PIN."""
+
+    again: Literal["number", "messages", "templates", "payment"] | None = None
+    pin: str | None = Field(default=None, pattern=r"^[0-9]{6}$")
+
+
 class NewTemplate(_Command):
     # None: a name is made from the words.
     name: str | None = Field(default=None, pattern=r"^[a-z0-9_]{1,512}$")
@@ -378,6 +455,8 @@ class CampaignFilters(_Command):
     lead_ids: list[UUID] = Field(default_factory=list, alias="leadIds", max_length=5000)
     city: str | None = Field(default=None, max_length=120)
     since: datetime | None = None
+    # One list's key, for a list beside sales; left out, sales leads only.
+    pipeline: str | None = Field(default=None, max_length=40, exclude_if=lambda v: v is None)
 
 
 class CampaignCommand(_Command):
@@ -584,6 +663,8 @@ class ConversationView(BaseModel):
     # They asked us to stop, and haven't said yes since.
     stopped: bool = False
     stopped_at: datetime | None = Field(default=None, alias="stoppedAt")
+    # Only their own message can change that.
+    stop_final: bool = Field(default=False, alias="stopFinal")
     # The no that stands, also one said inside a longer message: a noted yes names it.
     no_at: datetime | None = Field(default=None, alias="noAt")
     held: HeldView | None = None
@@ -613,6 +694,15 @@ class OptionCommand(_Command):
     line: str = Field(default="", max_length=400)
 
 
+class OfferCommand(_Command):
+    """What this message offers: so many of a product, at this price for one."""
+
+    product_id: str = Field(alias="productId", pattern=r"^[0-9a-f]{12}$")
+    version_id: str | None = Field(default=None, alias="versionId", max_length=12)
+    pieces: int = Field(ge=1, le=1_000_000)
+    each: int | None = Field(default=None, ge=1, le=1_000_000_000_000)
+
+
 class SendCommand(_Command):
     command_id: UUID = Field(alias="commandId")
     number_id: UUID | None = Field(default=None, alias="numberId")
@@ -636,6 +726,8 @@ class SendCommand(_Command):
     # theirs goes too. ``ready``: the answer that stood ready, sent as it was.
     seen_id: UUID | None = Field(default=None, alias="seenId")
     ready: bool = False
+    # With a product (``thing``): the offer it makes, kept on the lead once it went out.
+    offer: OfferCommand | None = None
     # A template picked because nothing else could go: not sent once they have written.
     closed: bool = False
 
@@ -1158,21 +1250,89 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
     async def finish_whatsapp(
         desk: LeadDesk, cfg: cloud.WhatsAppConfig, code: str, redirect_uri: str
     ) -> str:
-        """Swap Embedded Signup's code and connect every number the customer shared."""
+        """Swap Embedded Signup's code and keep every number the customer shared. The rest is
+        done step by step while they look (``whatsapp_setup_step``), or without them."""
         api = cloud.Cloud(cfg)
         try:
             token = await api.exchange(code, redirect_uri=redirect_uri)
-            rows = await inbox.connect_shared(desk, cfg, api, token)
+            kept = await wa_setup.keep_shared(desk, cfg, api, token)
         except (HTTPException, cloud.WhatsAppError) as error:
             signup_log("failed", detail=str(getattr(error, "detail", None) or error))
             raise
-        signup_log("connected" if rows else "nonumbers")
-        for row in rows:
-            try:
-                await inbox.sync_templates(desk.db, cfg, api, row, now=desk.now)
-            except cloud.WhatsAppError as error:
-                log.warning("whatsapp templates not synced on connect: %s", error)
-        return "connected" if rows else "nonumbers"
+        signup_log(kept.outcome)
+        return kept.outcome
+
+    def way_view(way: refusals.Way) -> RefusalView:
+        return RefusalView(
+            key=way.key,
+            title=way.title,
+            why=way.why,
+            fix=way.fix,
+            do=way.do,
+            action=way.action,
+            url=way.url,
+        )
+
+    async def setup_number(desk: LeadDesk, row: LeadWhatsAppNumber) -> SetupNumberView:
+        view = await wa_setup.view(desk.db, row, desk.now)
+        return SetupNumberView(
+            id=row.id,
+            display_number=row.display_number,
+            verified_name=row.verified_name,
+            on_app=view.on_app,
+            ready=view.ready,
+            next_in=view.next_in,
+            steps=[
+                SetupStepView(
+                    key=step.key,
+                    title=step.title,
+                    state=step.state,
+                    words=step.words,
+                    way=way_view(step.way) if step.way else None,
+                    said=step.said,
+                    until=step.until,
+                )
+                for step in view.steps
+            ],
+            hello=SetupHelloView(
+                link=view.hello.link, state=view.hello.state, words=view.hello.words
+            )
+            if view.hello
+            else None,
+        )
+
+    @router.get("/whatsapp/setup", response_model=SetupView, response_model_by_alias=True)
+    async def whatsapp_setup(request: Request, response: Response) -> SetupView:
+        """How far each number is, from what is kept here: Meta isn't asked."""
+        async with desk_for(request, response) as desk:
+            desk._require_manager()
+            rows = await inbox.numbers(desk.db, desk.tenant_id)
+            return SetupView(
+                open=cloud.config() is not None and wa_setup.open_for(desk.tenant_id),
+                numbers=[await setup_number(desk, row) for row in rows],
+                refusals=[way_view(refusals.SIGNUP[key]) for key in refusals.HELP],
+                others=[
+                    way_view(way)
+                    for key, way in refusals.SIGNUP.items()
+                    if key not in refusals.HELP
+                ],
+            )
+
+    @router.post(
+        "/whatsapp/numbers/{number_id}/setup",
+        response_model=SetupNumberView,
+        response_model_by_alias=True,
+    )
+    async def whatsapp_setup_step(
+        number_id: UUID, command: SetupCommand, request: Request, response: Response
+    ) -> SetupNumberView:
+        """One step on for this number; safe to ask again and from two pages at once."""
+        cfg = whatsapp_config()
+        async with desk_for(request, response, write=True) as desk:
+            row = await wa_setup.advance(
+                desk, cfg, cloud.Cloud(cfg), number_id, pin=command.pin, again=command.again
+            )
+            return await setup_number(desk, row)
 
     @router.post("/whatsapp/app-complete", response_model=AppCompleted)
     async def whatsapp_app_complete(
@@ -1208,13 +1368,13 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
         except meta.MetaError:
             peeked = {}
         app_started = bool(peeked.get("a"))
-        card = app_return.card_of(peeked, WHATSAPP_CARDS)
         if app_started:
             # In the phone's browser, with no Sales Xray session: hand back to the app.
             params = request.query_params
             if params.get("error"):
-                signup_log("cancelled", params)
-                return app_return.return_page("whatsapp", result="cancelled")
+                why = refusals.of_signup(params)
+                signup_log("cancelled", params, detail=why)
+                return app_return.return_page("whatsapp", result=why or "cancelled")
             if not params.get("code"):
                 signup_log("failed", params, detail="no code from Meta")
                 return app_return.return_page("whatsapp", result="failed")
@@ -1228,15 +1388,17 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
                 ),
             )
 
-        def done(outcome: str) -> Response:
-            # Always Settings → Connected apps, at the card it started from or the
-            # WhatsApp card (the old Integrations address now opens Developers).
-            url = app_return.settings_url(app_url(request), card or "whatsapp", outcome)
+        def done(outcome: str, why: str | None = None) -> Response:
+            # Always the "Connect WhatsApp" page: it goes on by itself, or says what to do.
+            url = app_return.settings_url(app_url(request), "whatsapp", outcome)
+            if why is not None:
+                url = f"{url}&why={why}"
             return RedirectResponse(url, status_code=303, headers=PRIVATE)
 
         if request.query_params.get("error"):
-            signup_log("cancelled", request.query_params)
-            return done("cancelled")
+            why = refusals.of_signup(request.query_params)
+            signup_log("cancelled", request.query_params, detail=why)
+            return done("failed" if why else "cancelled", why)
         code = request.query_params.get("code", "")
         state = request.query_params.get("state", "")
         if not code or not state:
@@ -1709,6 +1871,7 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
             older=chat.older,
             stopped=chat.stopped,
             stopped_at=chat.stopped_at,
+            stop_final=chat.final,
             no_at=chat.said_no_at,
             held=held,
             way=WayView(
@@ -1842,15 +2005,68 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
             open_words=command.opens,
         )
 
+    async def offer_of(desk: LeadDesk, lead_id: UUID, command: SendCommand) -> WantIn | None:
+        """What this message offers, checked whole before anything leaves; the same request again
+        only finds its message."""
+        if (said := command.offer) is None:
+            return None
+        given = WantIn(
+            product_id=said.product_id,
+            version_id=said.version_id,
+            pieces=said.pieces,
+            each=said.each,
+        )
+        if await desk._command_seen(command.command_id) is None:
+            if command.thing != f"{catalogue.PREFIX}{said.product_id}":
+                raise DeskError(409, "This offer is of another product. Pick it again.")
+            await Shelf(desk).may_offer(lead_id, given)
+        return given
+
     @router.post(
         "/leads/{lead_id}/whatsapp", response_model=ConversationView, response_model_by_alias=True
     )
     async def lead_whatsapp_send(
-        lead_id: UUID, command: SendCommand, request: Request, response: Response
+        lead_id: UUID,
+        command: SendCommand,
+        request: Request,
+        response: Response,
+        as_it_is: Annotated[bool, Query(alias="asItIs")] = False,
     ) -> ConversationView:
         cfg = whatsapp_config()
         async with desk_for(request, response, write=True) as desk:
             await gate.hold(desk, lead_id)
+            priced = command.offer
+
+            async def beside() -> list[str | None]:
+                """What the customer reads besides the typed words."""
+                if command.again is not None:
+                    return await held.words_again(desk, lead_id, command.again)
+                filled = (
+                    await held.template_words(
+                        desk, command.template, command.language, command.values, command.number_id
+                    )
+                    if command.template is not None
+                    else []
+                )
+                taps = [words for one in command.options for words in (one.title, one.line)]
+                return [*filled, *taps]
+
+            await held.hold(
+                desk,
+                lead_id,
+                [command.text],
+                command_id=command.command_id,
+                beside=beside,
+                offer=held.Offer(
+                    product_id=priced.product_id,
+                    version_id=priced.version_id,
+                    pieces=priced.pieces,
+                    each=priced.each,
+                )
+                if priced is not None
+                else None,
+                as_it_is=as_it_is,
+            )
             if command.again is not None:
                 message = await inbox.send_again(
                     desk,
@@ -1863,6 +2079,7 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
                 )
             else:
                 offer = asked_for(command)
+                given = await offer_of(desk, lead_id, command)
                 await ask_once(
                     desk, lead_id, command.seen_id, command.command_id, ready=command.ready
                 )
@@ -1885,6 +2102,13 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
                     offer=offer,
                     seen_id=command.seen_id,
                 )
+                if given is not None and message.status != "failed":
+                    # It went out: nothing that is written after it may undo that.
+                    with suppress(DeskError, SQLAlchemyError):
+                        async with desk.db.begin_nested():
+                            await Shelf(desk).offered(
+                                lead_id, given, command_id=uuid5(command.command_id, "offer")
+                            )
             await desk.db.flush()
             view = await conversation_view(desk, lead_id)
             if message.status == "failed":
@@ -1906,10 +2130,12 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
         reply_to_id: Annotated[UUID | None, Query(alias="replyToId")] = None,
         number_id: Annotated[UUID | None, Query(alias="numberId")] = None,
         seen_id: Annotated[UUID | None, Query(alias="seenId")] = None,
+        as_it_is: Annotated[bool, Query(alias="asItIs")] = False,
+        offer_id: Annotated[str | None, Query(alias="offerId", pattern=r"^[0-9a-f]{12}$")] = None,
     ) -> ConversationView:
         """Send one file from this person's phone to this chat: the request body is the file,
         its caption the ``x-caption`` header (percent-encoded). It joins no shared list and
-        isn't kept here."""
+        isn't kept here. ``offerId``: the lead's offer this file is, sent once it went out."""
         cfg = whatsapp_config()
         caption = unquote(request.headers.get("x-caption", "")).strip()
         async with desk_for(request, response) as desk:
@@ -1932,6 +2158,9 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
             raise HTTPException(error.status, str(error), headers=PRIVATE) from None
         async with desk_for(request, response, write=True) as desk:
             await gate.hold(desk, lead_id)
+            if offer_id is not None and await desk._command_seen(command_id) is None:
+                await Counter(desk).may_send(lead_id, offer_id)
+            await held.hold(desk, lead_id, [caption], command_id=command_id, as_it_is=as_it_is)
             await ask_once(desk, lead_id, seen_id, command_id)
             message = await inbox.send(
                 desk,
@@ -1948,6 +2177,10 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
                 reply_to=await inbox.answered(desk, lead_id, reply_to_id),
                 seen_id=seen_id,
             )
+            if offer_id is not None and message.status != "failed":
+                with suppress(DeskError, SQLAlchemyError):
+                    async with desk.db.begin_nested():
+                        await Counter(desk).sent(lead_id, offer_id, uuid5(command_id, "offer"))
             await desk.db.flush()
             view = await conversation_view(desk, lead_id)
             if message.status == "failed":
@@ -2325,9 +2558,11 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
             return PlainTextResponse(params["hub.challenge"][:200], headers=NO_STORE)
         raise HTTPException(403, "Unknown verify token.", headers=NO_STORE)
 
+    unknown = again.filing(ctx.sessions)
+
     @router.post("/meta/webhook/whatsapp")
     @router.post("/whatsapp/webhook")
-    async def whatsapp_webhook(request: Request) -> dict[str, int]:
+    async def whatsapp_webhook(request: Request, after: BackgroundTasks) -> dict[str, int]:
         """Meta's signed notice of messages, delivery statuses and template reviews."""
         same_host(request)
         cfg = whatsapp_config()
@@ -2349,8 +2584,19 @@ def install_whatsapp_http(application: FastAPI, ctx: RouteContext) -> None:
         delivery = cloud.parse(payload)
         async with ctx.sessions() as database, database.begin():
             done = await inbox.receive(database, delivery, now=datetime.now(UTC))
+        unknown.add(done.unknown)
         if done.messages or done.changes:
             wake.nudge()  # filed and saved: the AI starts now, not with its next tick
+        for number_id, message_id in done.hellos:
+            # The test line of whoever connects the number: answered once Meta has its 200.
+            after.add_task(
+                wa_setup.answer,
+                ctx.sessions,
+                cloud.Cloud(cfg),
+                number_id,
+                message_id,
+                now=datetime.now(UTC),
+            )
         return {
             "messages": done.messages,
             "leads": done.leads_created,

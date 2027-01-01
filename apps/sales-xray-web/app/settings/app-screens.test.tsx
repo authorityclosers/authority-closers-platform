@@ -16,6 +16,9 @@ vi.mock("next/link", () => ({
     <a {...props} href={href} />
   ),
 }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: (url: string) => seen.trips.push(url) }),
+}));
 vi.mock("../notice-center", () => ({
   notify: (notice: { title?: string }) => seen.notices.push(notice),
 }));
@@ -211,7 +214,8 @@ it("says what is wrong once, with one button, and a row for each part", async ()
   await show("whatsapp");
   expect(host.textContent).toContain("+91 90000 00000");
   expect(host.textContent).toContain("Meta says the token expired.");
-  expect(button("Connect again")).toBeTruthy();
+  expect(host.textContent).toContain("Connect again");
+  expect(hrefs()).toContain("/settings/apps/whatsapp/connect");
   for (const part of ["replies", "templates", "test", "sending", "not-leads"]) {
     const href = `/settings/apps/whatsapp/${part}`;
     expect(hrefs()).toContain(href);
@@ -355,8 +359,8 @@ it("shows a number's name, how good it is and each time on a computer", async ()
   );
   for (const part of ["replies", "templates", "test", "sending", "not-leads"])
     expect(hrefs()).toContain(`/settings/apps/whatsapp/${part}`);
-  expect(button("Connect again")).toBeTruthy();
-  expect(button("Connect another number")).toBeTruthy();
+  expect(hrefs()).toContain("/settings/apps/whatsapp/connect");
+  expect(hrefs()).toContain("/settings/apps/whatsapp/connect?another=1");
   expect(button("Disconnect")).toBeTruthy();
 });
 

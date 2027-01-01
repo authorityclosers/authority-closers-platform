@@ -27,13 +27,14 @@ from ac_platform.conversation_intelligence.processing_plan import ProcessingPlan
 from ac_platform.conversation_intelligence.providers import ProviderResult
 from ac_platform.conversation_intelligence.report_store import ConversationReports
 from ac_platform.outbox.models import Job
-from tests.database.test_conversation_authority_postgresql import _setup
+from tests.database.test_conversation_authority_postgresql import AuthorityFixture, _setup
 from tests.database.test_conversation_postgresql import run
 from tests.database.test_conversation_processing_plan_postgresql import (
     _accept,
     _drive_to_completion,
     _make_due,
     _quote,
+    _view,
 )
 from tests.database.test_conversation_reporting_pipeline_postgresql import ReportingBroker
 from tests.database.test_conversation_worker_postgresql import _postgres_harness
@@ -91,6 +92,26 @@ class MaxTokensReportingBroker(ReportingBroker):
         return await super().execute(reservation, payload)
 
 
+def _with_router(setup: AuthorityFixture, broker: ReportingBroker) -> AuthorityFixture:
+    router = FixedProviderRouter(
+        {
+            provider: ProviderRoute(provider, f"ref:credential:{provider}", broker)
+            for provider in ("elevenlabs", "gemini")
+        },
+        authority=setup.authority,
+    )
+    return replace(
+        setup,
+        broker=broker,
+        worker=ConversationInferenceWorker(
+            setup.sessions,
+            setup.prepared.storage,
+            router,
+            authority=setup.authority,
+        ),
+    )
+
+
 @pytest.mark.parametrize("funded", [False, True])
 def test_server_approved_gemini_plan_reaches_private_structured_report(
     postgres_harness: Any,
@@ -103,29 +124,15 @@ def test_server_approved_gemini_plan_reaches_private_structured_report(
             tmp_path,
             text_provider="gemini",
             funded=funded,
-            text_cost_paise=25 if funded else 0,
+            # 44k input and 4k output cost at most 960 paise at January rates.
+            text_cost_paise=960 if funded else 0,
         )
-        router = FixedProviderRouter(
-            {
-                provider: ProviderRoute(provider, f"ref:credential:{provider}", setup.broker)
-                for provider in ("elevenlabs", "gemini")
-            },
-            authority=setup.authority,
-        )
-        setup = replace(
-            setup,
-            worker=ConversationInferenceWorker(
-                setup.sessions,
-                setup.prepared.storage,
-                router,
-                authority=setup.authority,
-            ),
-        )
+        setup = _with_router(setup, setup.broker)
         try:
             quote = await _quote(setup, "gemini-plan-quote")
-            assert quote["max_cost_paise"] == (50_050 if funded else 0)
+            assert quote["max_cost_paise"] == (51_920 if funded else 0)
             assert quote["cost_label"] == (
-                "Up to ₹500.50 · approved budget" if funded else "₹0 · approved allowance"
+                "Up to ₹519.20 · approved budget" if funded else "₹0 · approved allowance"
             )
             assert [stage["provider"] for stage in quote["stages"]] == [
                 "elevenlabs",
@@ -154,6 +161,47 @@ def test_server_approved_gemini_plan_reaches_private_structured_report(
     run(exercise())
 
 
+def test_a_paid_plan_holds_before_coaching_if_its_own_quote_is_too_small(
+    postgres_harness: Any,
+    tmp_path: Any,
+) -> None:
+    async def exercise() -> None:
+        setup = await _setup(
+            postgres_harness, tmp_path, text_provider="gemini", funded=True, text_cost_paise=25
+        )
+        setup = _with_router(setup, setup.broker)
+        try:
+            quote = await _quote(setup, "gemini-small-quote")
+            assert quote["max_cost_paise"] == 50_050
+            assert quote["cost_label"] == "Up to ₹500.50 · approved budget"
+            assert setup.broker.calls == 0
+            accepted = await _accept(setup, quote, "gemini-small-accept")
+            assert accepted["state"] == "active"
+            scheduler = ProcessingPlanScheduler(setup.sessions, setup.authority)
+            for _ in range(2):
+                assert await setup.worker.run_once()
+                await _make_due(setup, UUID(quote["id"]))
+                assert await scheduler.step()
+            view = await _view(setup)
+            assert view["state"] == "held"
+            assert view["failure_code"] == "processing_authorization_or_input_unavailable"
+            assert await setup.worker.run_once() is False
+            assert setup.broker.routes == ["elevenlabs", "gemini"]
+            async with setup.sessions() as db:
+                assert (
+                    await db.scalar(
+                        select(func.count())
+                        .select_from(ConversationInferenceTask)
+                        .where(ConversationInferenceTask.stage == "C5")
+                    )
+                    == 0
+                )
+        finally:
+            await setup.engine.dispose()
+
+    run(exercise())
+
+
 def test_gemini_max_tokens_persists_usage_without_checkpoint_or_redispatch(
     postgres_harness: Any,
     tmp_path: Any,
@@ -164,26 +212,10 @@ def test_gemini_max_tokens_persists_usage_without_checkpoint_or_redispatch(
             tmp_path,
             text_provider="gemini",
             funded=True,
-            text_cost_paise=25,
+            text_cost_paise=960,
         )
         broker = MaxTokensReportingBroker(setup.prepared.data)
-        router = FixedProviderRouter(
-            {
-                provider: ProviderRoute(provider, f"ref:credential:{provider}", broker)
-                for provider in ("elevenlabs", "gemini")
-            },
-            authority=setup.authority,
-        )
-        setup = replace(
-            setup,
-            broker=broker,
-            worker=ConversationInferenceWorker(
-                setup.sessions,
-                setup.prepared.storage,
-                router,
-                authority=setup.authority,
-            ),
-        )
+        setup = _with_router(setup, broker)
         try:
             quote = await _quote(setup, "gemini-max-tokens-quote")
             plan_id = UUID(quote["id"])

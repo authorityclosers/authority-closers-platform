@@ -7,7 +7,8 @@
  * are all in that one sheet. Sellers see their own customers.
  */
 
-import { FileSpreadsheet, Phone, Plus, Settings2 } from "lucide-react";
+import { FileSpreadsheet, Percent, Phone, Plus, Settings2 } from "lucide-react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -23,6 +24,7 @@ import { useWorkspaceAccess } from "../../workspace-access";
 import { handOverLead } from "../lead-handoff";
 import { AddSheet } from "./add-sheet";
 import { Face } from "./face";
+import { useCommissionDoor } from "./commission/commission-client";
 import {
   MoneyError,
   readMoney,
@@ -34,8 +36,15 @@ import {
 import { MoneyNumber } from "./money-number";
 import styles from "./money.module.css";
 import { MoneySettingsSheet } from "./money-settings";
+import {
+  MoneyLinkSheet,
+  PayLinks,
+  usePayLinks,
+  type LinkFor,
+} from "./pay-links";
 import { bigRupees, dueWords, payWords, rowRupees, today } from "./money-words";
 import { PersonSheet, sayFailed, type PersonView } from "./person-sheet";
+import { SameQuestion } from "./same-question";
 import { QrScreen } from "./qr-screen";
 
 const BACK = { href: "/leads", label: "Leads" };
@@ -71,7 +80,7 @@ function MoneyWaiting() {
         {[0, 1, 2, 3].map((row) => (
           <span key={row} className={styles.ghostRow}>
             <Skeleton width="46%" height={16} />
-            <Skeleton width={72} height={18} />
+            <Skeleton width="62%" height={18} />
           </span>
         ))}
       </div>
@@ -89,6 +98,8 @@ export const firstToRemind = (rows: readonly PersonRow[]): PersonRow | null =>
   rows.find(
     (row) =>
       row.can_change &&
+      // How much is left is asked first.
+      !row.same?.length &&
       !remindedToday(row) &&
       dueWords(row).tone !== "promised" &&
       (row.days_late > 0 || row.due === today()),
@@ -124,9 +135,17 @@ export function MoneyView({
     initialLead ? { lead: initialLead, view: "person" } : null,
   );
   const [qr, setQr] = useState<{ row: PersonRow; amount: number } | null>(null);
+  const [link, setLink] = useState<
+    (LinkFor & { open: boolean; round: number }) | null
+  >(null);
+  const { links, again: againLinks } = usePayLinks(!iPhoneApp);
+  const openLink = (one: LinkFor) =>
+    setLink((was) => ({ ...one, open: true, round: (was?.round ?? 0) + 1 }));
   const [adding, setAdding] = useState(false);
   const [settling, setSettling] = useState(false);
   const turn = useRef(0);
+  // Commission is not in the iPhone app, as payments aren't.
+  const commission = useCommissionDoor(iPhoneApp);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     const mine = ++turn.current;
@@ -182,8 +201,12 @@ export function MoneyView({
   };
   const page = read.state === "ready" ? read.page : null;
   const first = page ? firstToRemind(page.rows) : null;
+  // Each person once: a question about their payments stands above the list.
+  const asked = new Set(page?.asks?.map((row) => row.lead_id));
   const rest = page
-    ? page.rows.filter((row) => row.lead_id !== first?.lead_id)
+    ? page.rows.filter(
+        (row) => row.lead_id !== first?.lead_id && !asked.has(row.lead_id),
+      )
     : [];
   const faces =
     page !== null &&
@@ -197,8 +220,18 @@ export function MoneyView({
         titleInBar
         back={BACK}
         actions={
-          page && (page.can_add || page.can_manage) ? (
+          page && (page.can_add || page.can_manage || commission?.on) ? (
             <span className={styles.tools}>
+              {commission?.on ? (
+                <Link
+                  className={styles.round}
+                  href="/leads/money/commission"
+                  aria-label="Commission"
+                  data-sx-feature="money_page_commission"
+                >
+                  <Percent size={20} aria-hidden="true" />
+                </Link>
+              ) : null}
               {page.can_manage || setup?.can_set_upi ? (
                 <button
                   type="button"
@@ -255,14 +288,22 @@ export function MoneyView({
             Try again
           </button>
         </div>
-      ) : !read.page.rows.length && !read.page.came.length ? (
-        <Nobody
-          canAdd={read.page.can_add}
-          canManage={read.page.can_manage}
-          onAdd={() => setAdding(true)}
-        />
+      ) : !read.page.rows.length &&
+        !read.page.came.length &&
+        !read.page.asks?.length ? (
+        <>
+          <Nobody
+            canAdd={read.page.can_add}
+            canManage={read.page.can_manage}
+            onAdd={() => setAdding(true)}
+          />
+          <PayLinks links={links} onOpen={openLink} />
+        </>
       ) : (
-        <div className={styles.page}>
+        <div
+          className={styles.page}
+          data-alone={!rest.length && !read.page.asks?.length ? "" : undefined}
+        >
           <div className={styles.top}>
             <Sum page={read.page} />
             {first ? (
@@ -315,6 +356,40 @@ export function MoneyView({
             ) : null}
           </div>
           <div className={styles.lists}>
+            {read.page.asks?.length ? (
+              <ul className={styles.asks} aria-label="One payment, or two?">
+                {read.page.asks.map((row) =>
+                  row.same?.map((ask) => (
+                    <li key={ask.pay_id}>
+                      <button
+                        type="button"
+                        className={styles.asked}
+                        data-sx-feature="money_same_open"
+                        onClick={() =>
+                          setOpened({ lead: row.lead_id, view: "person" })
+                        }
+                      >
+                        <strong>
+                          <SlideText>{displayName(row.name)}</SlideText>
+                        </strong>
+                        <b>
+                          {row.left
+                            ? `${rowRupees(row.left)} left`
+                            : "Nothing left"}
+                        </b>
+                      </button>
+                      {row.can_change ? (
+                        <SameQuestion
+                          lead={row.lead_id}
+                          ask={ask}
+                          onDone={() => void load()}
+                        />
+                      ) : null}
+                    </li>
+                  )),
+                )}
+              </ul>
+            ) : null}
             {rest.length ? (
               <ul className={styles.rows} aria-label="Who still has to pay">
                 {rest.map((row) => {
@@ -358,6 +433,8 @@ export function MoneyView({
             {read.page.more ? (
               <p className={styles.more}>And {read.page.more} more people.</p>
             ) : null}
+          </div>
+          <div className={styles.after}>
             {read.page.came.length ? (
               <section className={styles.came} aria-label="Came in">
                 <h2>Came in</h2>
@@ -391,6 +468,7 @@ export function MoneyView({
                 </ul>
               </section>
             ) : null}
+            <PayLinks links={links} onOpen={openLink} />
           </div>
         </div>
       )}
@@ -411,6 +489,23 @@ export function MoneyView({
             : (row, amount) => {
                 setOpened(null);
                 setQr({ row, amount });
+              }
+        }
+        onLink={
+          iPhoneApp || !setup?.pay_link
+            ? null
+            : ({ person, dues }) => {
+                setOpened(null);
+                const what = dues.find((due) => due.left > 0);
+                openLink({
+                  lead: person.lead_id,
+                  who: displayName(person.name) || "A lead",
+                  ask: {
+                    // A link is in whole rupees; what is over closes the due.
+                    amount: Math.ceil(person.left),
+                    words: what?.what ?? (what?.ref ? `Bill ${what.ref}` : ""),
+                  },
+                });
               }
         }
         onLead={(lead) => {
@@ -436,6 +531,18 @@ export function MoneyView({
           }}
         />
       ) : null}
+      {link ? (
+        <MoneyLinkSheet
+          key={link.round}
+          of={link}
+          open={link.open}
+          onClose={() => setLink({ ...link, open: false })}
+          onChanged={() => {
+            againLinks();
+            void load();
+          }}
+        />
+      ) : null}
       {page?.can_add ? (
         <AddSheet
           open={adding}
@@ -451,6 +558,7 @@ export function MoneyView({
           open={settling}
           setup={setup}
           lastList={page?.last_list ?? null}
+          offersCommission={commission?.can_set === true && !commission.on}
           onClose={() => setSettling(false)}
           onSaved={setSetup}
           onChanged={() => void load()}
@@ -487,14 +595,13 @@ function Sum({ page }: { page: MoneyPageData }) {
           </>
         ) : (
           <>
+            <span data-tone="late">
+              to collect from {page.people}
+              {page.people === 1 ? " person" : " people"}
+            </span>
             {page.came_in ? (
               <span data-tone="came">{bigRupees(page.came_in)} came in</span>
-            ) : (
-              <span>
-                {page.people} {page.people === 1 ? "person" : "people"}
-              </span>
-            )}
-            <span data-tone="late">to collect</span>
+            ) : null}
           </>
         )}
       </div>

@@ -19,7 +19,6 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { CREATE_ORGANISATION_EVENT } from "../shell/shell-store";
 import { FirstRun } from "./first-run";
 
 (
@@ -60,18 +59,12 @@ it("gives a manager three steps: leads, the team, the first call", async () => {
   expect(host.querySelectorAll("p")).toHaveLength(0);
 });
 
-it("opens Create an organisation from your own workspace", async () => {
-  const created = vi.fn();
-  window.addEventListener(CREATE_ORGANISATION_EVENT, created);
-  try {
-    await act(async () => root.render(<FirstRun team="create" />));
-    const button = host.querySelector("button")!;
-    expect(button.textContent).toContain("Add your team");
-    await act(async () => button.click());
-    expect(created).toHaveBeenCalledTimes(1);
-  } finally {
-    window.removeEventListener(CREATE_ORGANISATION_EVENT, created);
-  }
+it("starts a new company's own way from your own workspace", async () => {
+  await act(async () => root.render(<FirstRun team="create" />));
+  expect(steps()[1]).toEqual({
+    title: "Add your team",
+    href: "/welcome?company=new",
+  });
 });
 
 it("gives a seller a call to analyse instead of a team step", async () => {

@@ -2,7 +2,13 @@
 
 /** The small screens of company-flow.tsx: one question each, with its taps. */
 
-import { ChevronRight, LoaderCircle, RefreshCw, Search } from "lucide-react";
+import {
+  ChevronRight,
+  FlaskConical,
+  LoaderCircle,
+  RefreshCw,
+  Search,
+} from "lucide-react";
 import {
   useDeferredValue,
   useState,
@@ -53,21 +59,21 @@ export const once = (act: () => void) => (event: { detail: number }) => {
 };
 
 export function NameScreen({ naming, ...head }: Head & { naming: Naming }) {
-  const { value, error, busy, made } = naming;
+  const { value, error, wrong, busy, made, solo } = naming;
   return (
     <form className={styles.form} onSubmit={naming.onSubmit} noValidate>
-      <Heading {...head}>Your business name</Heading>
+      <Heading {...head}>Business name or website</Heading>
       <input
         data-sx-feature="welcome_setup_flow_your_business_name"
         className={styles.field}
         value={value}
         onChange={(event) => naming.onChange(event.target.value)}
-        maxLength={80}
+        maxLength={200}
         autoComplete="organization"
         enterKeyHint="next"
         readOnly={made}
         aria-labelledby={head.titleId}
-        aria-invalid={error ? true : undefined}
+        aria-invalid={wrong || undefined}
         aria-describedby={error ? `${head.titleId}-wrong` : undefined}
       />
       {error ? (
@@ -75,16 +81,45 @@ export function NameScreen({ naming, ...head }: Head & { naming: Naming }) {
           {error}
         </p>
       ) : null}
+      {naming.test ? (
+        <button
+          data-sx-feature="welcome_setup_flow_test_company"
+          data-sx-kind="change"
+          type="button"
+          role="switch"
+          className={styles.trying}
+          aria-checked={naming.test.on}
+          disabled={busy || made}
+          onClick={() => naming.test?.onChange(!naming.test.on)}
+        >
+          <FlaskConical size={20} strokeWidth={2.2} aria-hidden="true" />
+          <span>Just a test</span>
+          <i aria-hidden="true" />
+        </button>
+      ) : null}
       <button
         data-sx-feature="welcome_setup_flow_create_my_business"
         data-sx-kind="submit"
         type="submit"
         className={styles.primary}
-        disabled={busy}
+        disabled={busy || solo?.opening}
       >
         {busy ? <Turning /> : null}
         Next
       </button>
+      {solo ? (
+        <button
+          data-sx-feature="welcome_setup_flow_pick"
+          data-sx-kind="change"
+          type="button"
+          className={styles.solo}
+          disabled={busy || solo.opening}
+          aria-busy={solo.opening || undefined}
+          onClick={once(solo.onPick)}
+        >
+          {solo.opening ? "Opening" : "Just my own calls"}
+        </button>
+      ) : null}
     </form>
   );
 }
@@ -393,7 +428,9 @@ export function ReadyScreen({
             >
               <span data-picture={key} aria-hidden="true" />
               <strong>{label}</strong>
-              <ChevronRight size={22} strokeWidth={2.4} aria-hidden="true" />
+              {index === 0 ? (
+                <ChevronRight size={22} strokeWidth={2.4} aria-hidden="true" />
+              ) : null}
             </button>
           </li>
         ))}

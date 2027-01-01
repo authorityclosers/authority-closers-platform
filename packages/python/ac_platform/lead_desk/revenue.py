@@ -29,13 +29,14 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, or_, select
 
-from ac_platform.lead_desk import call_marks
+from ac_platform.lead_desk import call_marks, purposes, refunds, worth
 from ac_platform.lead_desk import hours as work_hours
 from ac_platform.lead_desk.company_profile.told import earns
 from ac_platform.lead_desk.contracts import (
     DealAmountCommand,
     LeadDetail,
     OneSaleView,
+    PriceListLine,
     RevenueBreakdownView,
     RevenueNeedsView,
     RevenueSettingsCommand,
@@ -281,6 +282,7 @@ async def _deals(desk: LeadDesk, start: datetime, end: datetime) -> dict[UUID, L
                 LeadDealAmount.tenant_id == desk.tenant_id,
                 LeadDealAmount.won_at >= start,
                 LeadDealAmount.won_at < end,
+                refunds.kept(),
                 Lead.tenant_id == desk.tenant_id,
                 Lead.stage == "won",
                 *await desk.real_leads(),
@@ -360,6 +362,7 @@ async def _counts(desk: LeadDesk, start: datetime, end: datetime) -> Counts:
             LeadEvent.created_at < end,
             LeadEvent.actor_person_id.is_not(None),
             call_marks.not_mistake(),
+            purposes.sales_events(desk.tenant_id),
         )
         .execution_options(yield_per=AT_A_TIME)
     ):
@@ -370,21 +373,27 @@ async def _counts(desk: LeadDesk, start: datetime, end: datetime) -> Counts:
         if call_out(data) and (call_answered(data) or outcome_known(data)):
             calls += 1
             connected += call_answered(data)
+    history = select(LeadEvent.lead_id, LeadEvent.kind, LeadEvent.data, LeadEvent.created_at)
+    rule = await desk.interest()
+    if not rule.plain:
+        # A letter a program sent made nobody interested (interest.py).
+        history = history.where(rule.line_counts)
     moves = await desk.db.stream(
-        select(LeadEvent.lead_id, LeadEvent.kind, LeadEvent.data)
-        .where(
+        history.where(
+            purposes.sales_events(desk.tenant_id),
             LeadEvent.tenant_id == desk.tenant_id,
             LeadEvent.kind.in_(("result", "stage", "meeting")),
             LeadEvent.created_at >= start,
             LeadEvent.created_at < end,
             LeadEvent.actor_person_id.is_not(None),
-        )
-        .execution_options(yield_per=AT_A_TIME)
+        ).execution_options(yield_per=AT_A_TIME)
     )
     interested: set[UUID] = set()
     meetings: set[UUID] = set()
-    won: set[UUID] = set()
-    async for lead_id, kind, raw in moves:
+    won: dict[UUID, datetime] = {}
+    # A sale whose money went back is no win (refunds.py), unless it was won again since.
+    back: dict[UUID, datetime] = {}
+    async for lead_id, kind, raw, at in moves:
         data = raw if isinstance(raw, dict) else {}
         if kind == "meeting":
             if data.get("action") == "scheduled":
@@ -397,8 +406,11 @@ async def _counts(desk: LeadDesk, start: datetime, end: datetime) -> Counts:
         if stage == "interested" and before != stage:
             interested.add(lead_id)
         if _won_move(data):
-            won.add(lead_id)
-    return Counts(calls, connected, len(interested), len(meetings), len(won))
+            won[lead_id] = max(at, won.get(lead_id, at))
+        elif data.get("refund"):
+            back[lead_id] = max(at, back.get(lead_id, at))
+    wins = sum(lead_id not in back or back[lead_id] < at for lead_id, at in won.items())
+    return Counts(calls, connected, len(interested), len(meetings), wins)
 
 
 async def last_sales(desk: LeadDesk) -> tuple[int, ...]:
@@ -420,6 +432,7 @@ async def last_sales(desk: LeadDesk) -> tuple[int, ...]:
         .where(
             LeadDealAmount.tenant_id == desk.tenant_id,
             LeadDealAmount.won_at <= desk.now,
+            refunds.kept(),
             Lead.tenant_id == desk.tenant_id,
             Lead.stage == "won",
             Lead.merged_into_id.is_(None),
@@ -492,9 +505,9 @@ async def revenue(desk: LeadDesk, scope: str) -> RevenueView:
         )
 
     days_left = working_days_left(desk.now, month, work_hours.parse(config))
-    worth = await sale_worth(desk, config)
+    usual = await sale_worth(desk, config)
     rates, default_rates = rates_from(await _counts(desk, desk.now - LOOKBACK, desk.now))
-    estimate = worth.source != "own" or default_rates
+    estimate = usual.source != "own" or default_rates
     if scope == "mine":
         me = desk.viewer.person_id
         mine = line(me, desk.viewer.name)
@@ -509,7 +522,7 @@ async def revenue(desk: LeadDesk, scope: str) -> RevenueView:
             deals=mine.deals,
             amount_not_set=mine.amount_not_set,
             needs=what_it_takes(
-                (mine.target or 0) - mine.won, worth.amount, rates, days_left, estimate=estimate
+                (mine.target or 0) - mine.won, usual.amount, rates, days_left, estimate=estimate
             )
             if mine.target
             else None,
@@ -527,7 +540,7 @@ async def revenue(desk: LeadDesk, scope: str) -> RevenueView:
         won=won,
         deals=len(deals),
         amount_not_set=sum(not_set.values()),
-        needs=what_it_takes(team_target - won, worth.amount, rates, days_left, estimate=estimate)
+        needs=what_it_takes(team_target - won, usual.amount, rates, days_left, estimate=estimate)
         if team_target
         else None,
         sellers=lines,
@@ -545,7 +558,7 @@ async def targets_view(desk: LeadDesk, month: date | None = None) -> RevenueTarg
     organisation, own = await _targets(desk, wanted)
     share = even_split(organisation, len(sellers))
     team = desk.viewer.can_see_team
-    worth = await sale_worth(desk, config)
+    usual = await sale_worth(desk, config)
     return RevenueTargetsView(
         month=wanted,
         currency="INR",
@@ -563,14 +576,20 @@ async def targets_view(desk: LeadDesk, month: date | None = None) -> RevenueTarg
         sellers_set_own=set_own,
         typical_deal=typical,
         one_sale=OneSaleView(
-            amount=worth.amount,
-            source=worth.source,
-            sales=worth.sales,
-            can_type=worth.can_type,
-            stays=worth.stays,
-            earned=worth.part,
+            amount=usual.amount,
+            source=usual.source,
+            sales=usual.sales,
+            can_type=usual.can_type,
+            stays=usual.stays,
+            earned=usual.part,
+            # One sale of somebody else's is the team's to see, not every seller's.
+            low=usual.low if team else None,
+            high=usual.high if team else None,
         ),
         wins_in_100=wins_of(config),
+        prices=tuple(
+            PriceListLine(start=line.start, price=line.price) for line in worth.prices_of(config)
+        ),
         revision=revision,
         can_manage=desk.viewer.can_manage,
     )
@@ -677,7 +696,11 @@ async def set_amount(desk: LeadDesk, lead_id: UUID, command: DealAmountCommand) 
         raise DeskError(409, "Only a Won lead has a deal amount.")
     earlier = await desk.db.scalar(
         select(LeadDealAmount.won_at)
-        .where(LeadDealAmount.tenant_id == desk.tenant_id, LeadDealAmount.lead_id == lead.id)
+        .where(
+            LeadDealAmount.tenant_id == desk.tenant_id,
+            LeadDealAmount.lead_id == lead.id,
+            refunds.kept(),
+        )
         .order_by(LeadDealAmount.created_at.desc())
         .limit(1)
     )

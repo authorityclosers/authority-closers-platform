@@ -30,6 +30,7 @@ import Link from "next/link";
 import { askFeedback } from "../feedback/ask";
 import { displayName } from "../display-name";
 import { editLead, LeadsError, readLead } from "../leads/leads-client";
+import { useRoleHere } from "../leads/say/use-role-here";
 import { useLeadLink } from "../leads/use-lead-link";
 import { dismissNotice, notify } from "../notice-center";
 import { keepNewest } from "../shell/kept-data";
@@ -64,6 +65,7 @@ import { NotTeam } from "./not-team";
 import {
   asMessage,
   chatOf,
+  correct,
   enqueue,
   onAnswered,
   onCrossed,
@@ -254,6 +256,7 @@ export function ThreadView({
 }) {
   const leadLink = useLeadLink();
   const manages = useManagesChats() === true;
+  const owns = useRoleHere() === "owner";
   // The Not leads list is the owners' and admins'.
   const setsUp = useManagesChats("org.manage") === true;
   const [read, setHeld] = useState<Held | null>(null);
@@ -702,6 +705,16 @@ export function ThreadView({
   const acts = (message: ChatMessage): BubbleActs => {
     const { local } = message;
     const entry = local && mine.find((each) => each.id === local.id);
+    if (entry?.held)
+      return {
+        // Only words go back into the box; a file or a template is sent anew.
+        onCorrect:
+          entry.kind === "text" && entry.text && !entry.thing && !entry.template
+            ? () => correct(entry.id)
+            : undefined,
+        onAsItIs: owns ? () => retry(entry.id, true) : undefined,
+        onRemove: () => withdraw(entry.id),
+      };
     if (entry)
       return {
         onRetry:

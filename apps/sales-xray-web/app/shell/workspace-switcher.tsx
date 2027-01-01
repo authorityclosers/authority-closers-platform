@@ -8,8 +8,10 @@ import {
   type MouseEvent,
   type RefObject,
 } from "react";
+import { useTestCompanies } from "../companies/my-companies";
 import type { PendingInvite } from "../organisation/organisation-api";
 import type { SalesXrayWorkspace } from "../sales-xray-workspaces";
+import { TestMark } from "../welcome/start/test-mark";
 import type { Branding } from "./branding-store";
 import {
   WorkspacePicker,
@@ -98,6 +100,7 @@ export function WorkspaceSwitcher({
     ) ??
     workspaces[0] ??
     null;
+  const tests = useTestCompanies();
   const you = personName || "Your account";
   const shown: PickerWorkspace = current ?? {
     tenant_id: "",
@@ -173,7 +176,10 @@ export function WorkspaceSwitcher({
           ) : (
             <>
               <b>{workspaceName(shown)}</b>
-              <small>{workspaceShortLine(shown)}</small>
+              <small>
+                {tests.has(shown.tenant_id) ? <TestMark /> : null}
+                {workspaceShortLine(shown)}
+              </small>
             </>
           )}
         </span>

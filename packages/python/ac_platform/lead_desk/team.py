@@ -22,7 +22,7 @@ from sqlalchemy import and_, func, or_, select
 from ac_platform.lead_desk import distribute as spread
 from ac_platform.lead_desk import hours as work_hours
 from ac_platform.lead_desk import my_day as day_plan
-from ac_platform.lead_desk import next_best
+from ac_platform.lead_desk import next_best, permission, purposes
 from ac_platform.lead_desk import nudges as nudge_rules
 from ac_platform.lead_desk import targets as goals
 from ac_platform.lead_desk.contracts import (
@@ -54,6 +54,7 @@ from ac_platform.lead_desk.models import (
     LeadTarget,
     LeadTask,
 )
+from ac_platform.lead_desk.tasks import CALLING_KINDS
 from ac_platform.lead_desk.vocabulary import OPEN_STAGES, SOURCE_LABELS
 from ac_platform.tenancy.models import Membership
 from ac_platform.tenancy.roles import roles_with
@@ -411,29 +412,42 @@ async def my_day_for(desk: LeadDesk, person: UUID | None = None) -> MyDayView:
         Lead.owner_person_id == who,
         Lead.stage.in_(OPEN_STAGES),
         worked(),
+        # As Start calling: nobody who said no or stop, nobody at all while calls are closed.
+        *await desk._to_ring(who),
+        purposes.open_to(desk.viewer),
     )
-    tasks = (
+    # Sales are the day's work; of the other lists only what is late already.
+    sales = purposes.sales(desk.tenant_id)
+    found_tasks = (
         await desk.db.execute(
-            select(LeadTask, Lead.name)
+            select(LeadTask, Lead.name, Lead.pipeline_key)
             .join(Lead, and_(Lead.id == LeadTask.lead_id, Lead.tenant_id == LeadTask.tenant_id))
             .where(
                 LeadTask.tenant_id == desk.tenant_id,
                 LeadTask.owner_person_id == who,
                 LeadTask.status == "open",
+                purposes.open_to(desk.viewer),
             )
             .order_by(LeadTask.starts_at)
             .limit(200)
         )
     ).all()
-    tasked = {task.lead_id for task, _ in tasks}
+    tasked = {task.lead_id for task, _, _ in found_tasks}
+    calling = {task.lead_id for task, _, _ in found_tasks if task.kind in CALLING_KINDS}
+    no_call = await desk.not_to_ring({one for one in calling if one is not None}, who)
+    tasks = [
+        (task, name, key)
+        for task, name, key in found_tasks
+        if not (task.kind in CALLING_KINDS and task.lead_id in no_call)
+    ]
     leads = (
         await desk.db.scalars(
             select(Lead)
             .where(
                 mine,
                 or_(
-                    Lead.next_action_at <= soon,
-                    and_(Lead.stage == "new", Lead.next_action_at.is_(None)),
+                    and_(Lead.next_action_at <= soon, or_(sales, Lead.next_action_at < now)),
+                    and_(Lead.stage == "new", Lead.next_action_at.is_(None), sales),
                 ),
             )
             .order_by(Lead.next_action_at, Lead.created_at)
@@ -450,7 +464,7 @@ async def my_day_for(desk: LeadDesk, person: UUID | None = None) -> MyDayView:
             promised=True,
             missed_caller=task.lead_id in missed,
         )
-        for task, name in tasks
+        for task, name, _ in tasks
         if task.starts_at <= soon
     ]
     for lead in leads:
@@ -474,7 +488,7 @@ async def my_day_for(desk: LeadDesk, person: UUID | None = None) -> MyDayView:
     later_calls = (
         await desk.db.scalars(
             select(Lead)
-            .where(mine, Lead.next_action_at > soon)
+            .where(mine, sales, Lead.next_action_at > soon)
             .order_by(Lead.next_action_at)
             .limit(6)
         )
@@ -486,6 +500,7 @@ async def my_day_for(desk: LeadDesk, person: UUID | None = None) -> MyDayView:
                 Lead.tenant_id == desk.tenant_id,
                 Lead.owner_person_id == who,
                 Lead.last_contact_at.is_not(None),
+                purposes.open_to(desk.viewer),
             )
             .order_by(Lead.last_contact_at.desc())
             .limit(day_plan.RECENT)
@@ -502,7 +517,7 @@ async def my_day_for(desk: LeadDesk, person: UUID | None = None) -> MyDayView:
                 day_plan.Upcoming(
                     str(task.lead_id), name, task.starts_at, TASK_WHAT.get(task.kind, "To do")
                 )
-                for task, name in tasks
+                for task, name, _ in tasks
                 if task.starts_at > soon
             ),
             *(
@@ -519,6 +534,15 @@ async def my_day_for(desk: LeadDesk, person: UUID | None = None) -> MyDayView:
         now=now,
     )
     fallback = plan.fallback
+    names = await desk._list_names()
+    lists = {
+        str(lead_id): names[key]
+        for lead_id, key in (
+            *((task.lead_id, key) for task, _, key in tasks),
+            *((lead.id, lead.pipeline_key) for lead in leads),
+        )
+        if key in names
+    }
     return MyDayView(
         person_id=who,
         do_now=tuple(
@@ -529,6 +553,7 @@ async def my_day_for(desk: LeadDesk, person: UUID | None = None) -> MyDayView:
                 due_at=item.candidate.due_at,
                 score=round(item.score, 4),
                 because=item.because,
+                list_=lists.get(item.candidate.lead_id),
             )
             for item in plan.do_now
         ),
@@ -617,6 +642,21 @@ async def _given_already(desk: LeadDesk, command_id: UUID) -> Distribution | Non
     return Distribution.model_validate(done)
 
 
+async def _who_may_open(
+    desk: LeadDesk, people: list[UUID], leads: Sequence[Lead], *, chosen: bool
+) -> list[UUID]:
+    """Nobody is given a lead of a list they may not open: said when the manager chose them,
+    and passed over when they are simply next in line."""
+    if chosen:
+        for person in people:
+            await desk.require_opens(person, leads)
+        return people
+    free = [person for person in people if await desk.closed_list(person, leads) is None]
+    if not free:
+        raise DeskError(422, "Nobody who takes leads can open this list. Give access first.")
+    return free
+
+
 async def distribute_leads(desk: LeadDesk, command: DistributeLeads) -> Distribution:
     """Give chosen or unassigned leads out by a rule; a preview changes nothing (team
     engine, section 1). Each move is a manager's move, one history line each, and a retry
@@ -647,7 +687,12 @@ async def distribute_leads(desk: LeadDesk, command: DistributeLeads) -> Distribu
     if command.unassigned:
         query = (
             # Old leads kept as history are never handed out (2 Nov 2026).
-            query.where(Lead.owner_person_id.is_(None), Lead.stage.in_(OPEN_STAGES), worked())
+            query.where(
+                Lead.owner_person_id.is_(None),
+                Lead.stage.in_(OPEN_STAGES),
+                worked(),
+                *await desk.list_leads(command.pipeline),
+            )
             .order_by(Lead.created_at, Lead.id)
             .limit(spread.LIMIT + 1)
         )
@@ -667,6 +712,7 @@ async def distribute_leads(desk: LeadDesk, command: DistributeLeads) -> Distribu
         found.sort(key=lambda lead: place[lead.id])
         gone = len(place) - len(found)
 
+    people = await _who_may_open(desk, people, found, chosen=by_group or bool(command.sellers))
     all_cold = bool(found) and all(lead.pipeline == "cold" for lead in found)
     from ac_platform.lead_desk.leave import away
 
@@ -813,6 +859,8 @@ async def nudge_now(desk: LeadDesk) -> tuple[nudge_rules.Nudge, int] | None:
     )
     if window in sent or len(sent) >= nudge_rules.PER_DAY:
         return None
+    if await permission.closed(desk) is not None:
+        return None  # calls aren't open for them yet
     found = await facts(desk, person, goals.week_start(desk.now))
     wanted = await targets_on(desk, person, day.date())
     last_activity = await desk.db.scalar(

@@ -67,7 +67,7 @@ def test_new_leads_reach_the_seller_and_the_owner(postgres_harness: Any, tmp_pat
                                 attempts=0,
                                 calls=0,
                                 repeats=0,
-                                test_data=True,
+                                test_data=False,
                                 owner_person_id=seller.person_id,
                                 assigned_at=now,
                                 created_by_person_id=by,
