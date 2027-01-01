@@ -236,6 +236,23 @@ it("holds nobody after a call the phone knows didn't connect", () => {
   expect(opened).toEqual([]);
 });
 
+it("leaves a lead alone that is open without an address, in the company app", () => {
+  const agent = vi
+    .spyOn(window.navigator, "userAgent", "get")
+    .mockReturnValue("Android SalesXrayApp/1.0.219 SalesXrayCompany/1");
+  window.history.replaceState(null, "", "/leads/");
+  const closed = leadOpened("lead-1");
+  mount();
+  hear(ended("lead-1", null));
+  act(() => vi.advanceTimersByTime(6_000));
+  // Opened a second time, the phone's Back would only close the copy.
+  expect(opened).toEqual([]);
+  closed();
+  act(() => vi.advanceTimersByTime(2_000));
+  expect(opened).toEqual(["/leads?lead=lead-1"]);
+  agent.mockRestore();
+});
+
 it("does nothing in a browser", () => {
   phone.inApp = false;
   mount();

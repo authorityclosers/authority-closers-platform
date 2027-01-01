@@ -326,6 +326,10 @@ export function leadDidntOpen(call: PendingAnswer, now = Date.now()) {
   shutAt(call, Math.min(shutFrom(call) ?? now, now));
 }
 
+/** The lead on screen now, whatever the page's address says. */
+let standing: string | null = null;
+export const leadStands = (leadId: string) => standing === leadId;
+
 /** It opens: its question holds the seller again. What this gives back says the
  *  same when they leave it. */
 export function leadOpened(leadId: string): () => void {
@@ -333,7 +337,11 @@ export function leadOpened(leadId: string): () => void {
     if (readShut()?.leadId === leadId) writeShut(null);
   };
   opened();
-  return opened;
+  standing = leadId;
+  return () => {
+    if (standing === leadId) standing = null;
+    opened();
+  };
 }
 
 /** Whether the seller may be elsewhere, as this call's lead doesn't open. */

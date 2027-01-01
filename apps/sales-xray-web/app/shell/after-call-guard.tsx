@@ -17,6 +17,7 @@
 
 import { useCallback, useEffect, useRef } from "react";
 
+import { isCompanyApp } from "../in-app";
 import { restoreAnswerStates } from "../leads/after-call-draft";
 import { handOverAnswer } from "../leads/lead-handoff";
 import { LeadsError, readLead, readLeadAhead } from "../leads/leads-client";
@@ -37,6 +38,7 @@ import {
   forgetDial,
   leadAskedFor,
   leadOpened,
+  leadStands,
   leadStaysShut,
   rememberCallToAnswer,
 } from "../leads/pending-answer";
@@ -84,7 +86,12 @@ export function AfterCallGuard({
     if (document.visibilityState !== "visible") return;
     const pending = callToAnswer(account);
     if (!pending) return;
-    if (showingLead(window.location, pending.leadId)) {
+    // The company app's lists open a lead in place, with no address of its own:
+    // opened a second time, the phone's Back was spent on the copy.
+    if (
+      showingLead(window.location, pending.leadId) ||
+      (isCompanyApp() && leadStands(pending.leadId))
+    ) {
       sent.current = null;
       return;
     }
