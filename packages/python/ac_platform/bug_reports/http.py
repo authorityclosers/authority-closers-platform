@@ -433,7 +433,13 @@ def install_bug_reports_http(app: FastAPI, ctx: RouteContext) -> None:
     ) -> dict[str, Any]:
         response.headers.update(PRIVATE)
         on_app_host(request)
-        items = await BugReportStore(auth.database).mine(auth.resolved.actor.person_id)
+        actor = auth.resolved.actor
+        if actor.company_login and actor.tenant_id is None:
+            return {"items": []}
+        items = await BugReportStore(auth.database).mine(
+            actor.person_id,
+            tenant_id=actor.tenant_id if actor.company_login else None,
+        )
         return {"items": items}
 
     app.include_router(reports)
