@@ -6,6 +6,11 @@ on:
       - main
   pull_request:
   workflow_dispatch:
+    inputs:
+      site_checks:
+        type: choice
+        default: all
+        options: [all, browser, compiled, static]
 
 permissions:
   contents: read
@@ -46,6 +51,7 @@ jobs:
         uses: ./.github/actions/ci-prerequisite-bundle
 
   academy-capacity-simulation:
+    if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/feat/company-app-checks' || inputs.site_checks == 'all'
     runs-on: windows-2022
     timeout-minutes: 15
     steps:
@@ -57,6 +63,7 @@ jobs:
         run: ./scripts/Test-AcademyCapacitySimulation.ps1
 
   validate-python-static:
+    if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/feat/company-app-checks' || inputs.site_checks == 'all'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -78,6 +85,7 @@ jobs:
         run: uv run mypy packages/python
 
   validate-frontend:
+    if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/feat/company-app-checks' || inputs.site_checks == 'all'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -112,6 +120,7 @@ jobs:
         run: node --test scripts/ci/page_weight_lib.test.mjs && node scripts/ci/page_weight.mjs
 
   validate-sales-xray-acquisition-browser:
+    if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/feat/company-app-checks' || inputs.site_checks == 'all' || inputs.site_checks == 'browser' || inputs.site_checks == 'compiled'
     needs: ci-prerequisites
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -188,6 +197,7 @@ jobs:
           retention-days: 14
 
   validate-python-tests:
+    if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/feat/company-app-checks' || inputs.site_checks == 'all'
     needs: ci-prerequisites
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -296,6 +306,7 @@ jobs:
           retention-days: 1
 
   validate-python-gates:
+    if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/feat/company-app-checks' || inputs.site_checks == 'all' || inputs.site_checks == 'browser' || inputs.site_checks == 'static'
     needs: ci-prerequisites
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -559,7 +570,7 @@ jobs:
           retention-days: 14
 
   validate:
-    if: always()
+    if: always() && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/feat/company-app-checks' || inputs.site_checks == 'all')
     needs:
       - ci-prerequisites
       - academy-capacity-simulation
