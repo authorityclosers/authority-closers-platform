@@ -6,6 +6,21 @@ on:
       - main
   pull_request:
   workflow_dispatch:
+    inputs:
+      revision:
+        description: Full commit to check
+        type: string
+        required: true
+      shards:
+        description: Python groups as a JSON array
+        type: string
+        default: '[0,1,2,3]'
+      gates:
+        type: boolean
+        default: true
+      acquisition:
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -27,6 +42,7 @@ concurrency:
 
 jobs:
   ci-prerequisites:
+    if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/feat/company-app-checks'
     # Shared by release and workbench jobs, independent of branch/identity.
     # prepare rechecks availability only after this publication lock is acquired.
     concurrency:
@@ -46,6 +62,7 @@ jobs:
         uses: ./.github/actions/ci-prerequisite-bundle
 
   academy-capacity-simulation:
+    if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/feat/company-app-checks'
     runs-on: windows-2022
     timeout-minutes: 15
     steps:
@@ -57,6 +74,7 @@ jobs:
         run: ./scripts/Test-AcademyCapacitySimulation.ps1
 
   validate-python-static:
+    if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/feat/company-app-checks'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -78,6 +96,7 @@ jobs:
         run: uv run mypy packages/python
 
   validate-frontend:
+    if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/feat/company-app-checks'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -112,6 +131,10 @@ jobs:
         run: node --test scripts/ci/page_weight_lib.test.mjs && node scripts/ci/page_weight.mjs
 
   validate-sales-xray-acquisition-browser:
+    if: >-
+      always() && !cancelled() &&
+      (needs.ci-prerequisites.result == 'success' ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/company-app-checks' && inputs.acquisition))
     needs: ci-prerequisites
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -131,7 +154,7 @@ jobs:
           --health-retries 20
     env:
       AC_ENVIRONMENT: test
-      AC_RELEASE_ID: ci-${{ github.sha }}
+      AC_RELEASE_ID: ci-${{ inputs.revision || github.sha }}
       AC_TEST_DATABASE_URL: postgresql+psycopg://ac_owner:local-owner-only@127.0.0.1:5432/ac_sales_xray_browser
       AC_CONVERSATION_POSTGRES_TEST_URL: postgresql+psycopg://ac_owner:local-owner-only@127.0.0.1:5432/ac_sales_xray_browser
       AC_EXTERNAL_SIDE_EFFECTS_HOLD: "true"
@@ -140,6 +163,13 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+          ref: ${{ inputs.revision || github.sha }}
+      - name: Confirm checkout
+        env:
+          REVISION: ${{ inputs.revision || github.sha }}
+        run: |
+          git rev-parse HEAD
+          test "$(git rev-parse HEAD)" = "$REVISION"
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
           node-version: 24.19.0
@@ -154,10 +184,15 @@ jobs:
         run: pnpm install --frozen-lockfile && uv sync --frozen
       - name: Require codec and locked acquisition browser
         timeout-minutes: 13
+        if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/feat/company-app-checks'
         uses: ./.github/actions/ci-prerequisites
         with:
           bundle: ${{ needs.ci-prerequisites.outputs.bundle }}
           components: codec browser
+      - name: Prepare locked tools on the runner
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/company-app-checks'
+        timeout-minutes: 13
+        run: .venv/bin/python scripts/ci/ci_prerequisites.py codec browser
       - name: Build verified AudioAtlas for acquisition browser
         run: |
           set -euo pipefail
@@ -179,15 +214,17 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: sales-xray-acquisition-browser-${{ github.sha }}-${{ github.run_attempt }}
+          name: sales-xray-acquisition-browser-${{ inputs.revision || github.sha }}-${{ github.run_attempt }}
           path: |
-            ${{ runner.temp }}/sales-xray-acquisition-browser-${{ github.sha }}/sales-xray-acquisition-browser-receipt.json
-            ${{ runner.temp }}/sales-xray-acquisition-browser-${{ github.sha }}/proof.json
             ${{ runner.temp }}/sales-xray-acquisition-browser-${{ github.sha }}/acquisition-browser.junit.xml
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 1
 
   validate-python-tests:
+    if: >-
+      always() && !cancelled() &&
+      (needs.ci-prerequisites.result == 'success' ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/company-app-checks' && inputs.shards != '[]'))
     needs: ci-prerequisites
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -195,7 +232,7 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        shard: [0, 1, 2, 3]
+        shard: ${{ fromJSON(inputs.shards || '[0,1,2,3]') }}
     services:
       postgres:
         image: mirror.gcr.io/library/postgres@sha256:1c59e2c3c818eaa0f0628f695b36e7c9e362d6b219b36a54a32df645cbd7e1af
@@ -225,7 +262,7 @@ jobs:
           --health-retries 20
     env:
       AC_ENVIRONMENT: test
-      AC_RELEASE_ID: ci-${{ github.sha }}
+      AC_RELEASE_ID: ci-${{ inputs.revision || github.sha }}
       AC_DATABASE_URL: postgresql+psycopg://ac_runtime:local-runtime-only@localhost:5432/ac_platform
       AC_DATABASE_MIGRATOR_URL: postgresql+psycopg://ac_migrator:local-migrator-only@localhost:5432/ac_platform
       AC_TEST_DATABASE_URL: postgresql+psycopg://ac_owner:local-owner-only@localhost:5432/ac_platform
@@ -238,7 +275,14 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+          ref: ${{ inputs.revision || github.sha }}
           fetch-depth: 0
+      - name: Confirm checkout
+        env:
+          REVISION: ${{ inputs.revision || github.sha }}
+        run: |
+          git rev-parse HEAD
+          test "$(git rev-parse HEAD)" = "$REVISION"
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
           node-version: 24.19.0
@@ -253,10 +297,15 @@ jobs:
         run: pnpm install --frozen-lockfile && uv sync --frozen
       - name: Require codec, filesystem and locked browser prerequisites
         timeout-minutes: 13
+        if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/feat/company-app-checks'
         uses: ./.github/actions/ci-prerequisites
         with:
           bundle: ${{ needs.ci-prerequisites.outputs.bundle }}
           components: codec filesystem browser
+      - name: Prepare locked tools on the runner
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/company-app-checks'
+        timeout-minutes: 13
+        run: .venv/bin/python scripts/ci/ci_prerequisites.py codec filesystem browser
       - name: Build verified AudioAtlas for conversation regressions
         run: |
           set -euo pipefail
@@ -290,12 +339,16 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: python-test-shard-${{ github.sha }}-${{ github.run_attempt }}-${{ matrix.shard }}
-          path: ${{ runner.temp }}/python-test-shard-${{ matrix.shard }}
+          name: python-test-shard-${{ inputs.revision || github.sha }}-${{ github.run_attempt }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/python-test-shard-${{ matrix.shard }}/junit.xml
           if-no-files-found: error
           retention-days: 1
 
   validate-python-gates:
+    if: >-
+      always() && !cancelled() &&
+      (needs.ci-prerequisites.result == 'success' ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/company-app-checks' && inputs.gates))
     needs: ci-prerequisites
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -328,7 +381,7 @@ jobs:
           --health-retries 20
     env:
       AC_ENVIRONMENT: test
-      AC_RELEASE_ID: ci-${{ github.sha }}
+      AC_RELEASE_ID: ci-${{ inputs.revision || github.sha }}
       AC_DATABASE_URL: postgresql+psycopg://ac_runtime:local-runtime-only@localhost:5432/ac_platform
       AC_DATABASE_MIGRATOR_URL: postgresql+psycopg://ac_migrator:local-migrator-only@localhost:5432/ac_platform
       AC_TEST_DATABASE_URL: postgresql+psycopg://ac_owner:local-owner-only@localhost:5432/ac_platform
@@ -340,11 +393,18 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+          ref: ${{ inputs.revision || github.sha }}
           fetch-depth: 0
       # The tag historical/backup-controller-35c658bd keeps this commit in every
       # full clone now that main is squash-merged. Do not delete that tag.
       - name: Require the exact historical backup controller
         run: git cat-file -e '35c658bd028b4fc3a7c048ab72dae700cd7682d6:infra/application/scripts/restore-drill.py'
+      - name: Confirm checkout
+        env:
+          REVISION: ${{ inputs.revision || github.sha }}
+        run: |
+          git rev-parse HEAD
+          test "$(git rev-parse HEAD)" = "$REVISION"
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
           node-version: 24.19.0
@@ -367,10 +427,15 @@ jobs:
           --junitxml="${{ runner.temp }}/hosted-activation-root.xml"
       - name: Require codec, filesystem and locked browser prerequisites
         timeout-minutes: 13
+        if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/feat/company-app-checks'
         uses: ./.github/actions/ci-prerequisites
         with:
           bundle: ${{ needs.ci-prerequisites.outputs.bundle }}
           components: codec filesystem browser
+      - name: Prepare locked tools on the runner
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/company-app-checks'
+        timeout-minutes: 13
+        run: .venv/bin/python scripts/ci/ci_prerequisites.py codec filesystem browser
       - name: Build verified AudioAtlas for conversation regressions
         run: |
           set -euo pipefail
@@ -551,15 +616,16 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: hosted-activation-root-${{ github.sha }}
+          name: hosted-activation-root-${{ inputs.revision || github.sha }}
           path: |
             ${{ runner.temp }}/hosted-activation-root.xml
             ${{ runner.temp }}/sales-xray-static-browser.xml
+            ${{ runner.temp }}/registration-browser-${{ github.sha }}/registration.xml
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 1
 
   validate:
-    if: always()
+    if: always() && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/feat/company-app-checks')
     needs:
       - ci-prerequisites
       - academy-capacity-simulation
