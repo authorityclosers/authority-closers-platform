@@ -44,8 +44,10 @@ def postgres_harness():
     yield from _postgres_harness.__wrapped__()
 
 
+@pytest.mark.parametrize("companies_only", [False, True])
 def test_fixture_accounts_sign_in_on_sales_xray_and_rerun_is_a_no_op(
     postgres_harness: _Harness,
+    companies_only: bool,
 ) -> None:
     async def scenario() -> None:
         public_tenant, operations_tenant = uuid4(), uuid4()
@@ -64,6 +66,7 @@ def test_fixture_accounts_sign_in_on_sales_xray_and_rerun_is_a_no_op(
             operations_tenant_id=operations_tenant,
             consent_version=CONSENT,
         )
+        settings.sales_xray_companies_only = companies_only
         engine = create_async_engine(postgres_harness.schema_url, pool_pre_ping=True)
         sessions = async_sessionmaker(engine, expire_on_commit=False)
 
@@ -143,10 +146,12 @@ def test_fixture_accounts_sign_in_on_sales_xray_and_rerun_is_a_no_op(
                     assert login.json()["person_id"] == str(ids[email])
                     workspaces = await client.get("/v1/me/workspaces")
                     assert workspaces.status_code == 200
-                    assert workspaces.json()["selected_tenant_id"] == str(public_tenant)
-                    assert [w["tenant_id"] for w in workspaces.json()["workspaces"]] == [
-                        str(public_tenant)
-                    ]
+                    assert workspaces.json()["selected_tenant_id"] == (
+                        None if companies_only else str(public_tenant)
+                    )
+                    assert [w["tenant_id"] for w in workspaces.json()["workspaces"]] == (
+                        [] if companies_only else [str(public_tenant)]
+                    )
 
             before = snapshot()
             assert await seed() == ids
