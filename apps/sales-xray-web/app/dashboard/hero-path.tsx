@@ -18,7 +18,7 @@ import {
 import { useMemo } from "react";
 
 import { HeroCall } from "./hero-call";
-import { closestOf, firstName } from "./hero-closest-rule";
+import { closestOf, firstName, hasNumber } from "./hero-closest-rule";
 import { freshOf } from "./hero-fresh-rule";
 import styles from "./hero-month.module.css";
 import { PATH, pathOf, pathStairs, type PathKey } from "./hero-path-math";
@@ -50,6 +50,8 @@ export type PathWords = {
   /** What the button does: calls this lead, or goes there. */
   press: string;
   lead: HeroData["near"][number] | null;
+  /** This lead has no number yet: the button asks for it. */
+  ask?: HeroData["near"][number];
   href: string;
   /** The other way in. */
   second: { word: string; href: string } | null;
@@ -63,7 +65,15 @@ export function pathWords(data: HeroData): PathWords | null {
   const wait = (count: number) =>
     `${COUNT.format(count)} ${count === 1 ? "lead waits" : "leads wait"}`;
   const calls = (lead: HeroData["near"][number] | undefined) => {
-    const known = lead && (lead.phone_last4 || lead.phone) ? lead : null;
+    if (lead && !hasNumber(lead))
+      return {
+        press: "Add phone number",
+        lead: null,
+        ask: lead,
+        href: "/leads",
+        second: null,
+      };
+    const known = lead ?? null;
     const name = known && firstName(displayName(known.name));
     return {
       press: known ? (name ? `Call ${name}` : "Call") : "Open leads",
@@ -119,7 +129,7 @@ function Picture({ data, active, onAct, stage, live }: HeroPictureProps) {
   const words = pathWords(data);
   if (!path || !words) return null;
   const stop = active ? undefined : -1;
-  const { lead, second } = words;
+  const { lead, ask, second } = words;
   return (
     <div
       className={`${styles.month} ${styles.path}`}
@@ -161,7 +171,11 @@ function Picture({ data, active, onAct, stage, live }: HeroPictureProps) {
           tabIndex={stop}
           onClick={() =>
             onAct(
-              lead ? { kind: "call", lead } : { kind: "go", href: words.href },
+              lead
+                ? { kind: "call", lead }
+                : ask
+                  ? { kind: "number", lead: ask }
+                  : { kind: "go", href: words.href },
             )
           }
         >

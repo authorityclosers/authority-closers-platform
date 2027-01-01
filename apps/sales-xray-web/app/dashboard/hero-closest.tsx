@@ -405,9 +405,10 @@ function PeopleArc({
             {...heroAct(of.key, "open")}
             phone={false}
             tabIndex={active ? undefined : -1}
-            onClick={() => onAct({ kind: "lead", lead })}
+            aria-label={`Add a phone number for ${person.name}`}
+            onClick={() => onAct({ kind: "number", lead })}
           >
-            {name ? `Open ${name}` : "Open"}
+            Add phone number
           </HeroCall>
         )}
       </div>
