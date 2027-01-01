@@ -123,7 +123,11 @@ async def _over_at_provider(provider: RecurringPaymentProvider, reference: str) 
         snapshot = await provider.cancel_subscription(reference, at_period_end=False)
     except ProviderError:
         snapshot = await provider.fetch_subscription(reference)
-    return snapshot.state in _OVER
+    return (
+        snapshot.provider == provider.name
+        and snapshot.provider_subscription_ref == reference
+        and snapshot.state in _OVER
+    )
 
 
 async def _settle(
@@ -133,9 +137,9 @@ async def _settle(
     if subscription is None or subscription.provider_subscription_ref is None:
         return False
     provider = recurring_provider(service.providers.get(subscription.provider))
-    if provider is None or not await _over_at_provider(
-        provider, subscription.provider_subscription_ref
-    ):
+    if provider is None or provider.mode.value != subscription.mode:
+        return False
+    if not await _over_at_provider(provider, subscription.provider_subscription_ref):
         return False
     await _write(database, service, subscription.id, "confirmed", CONFIRMED, now)
     return True

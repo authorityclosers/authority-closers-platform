@@ -5,6 +5,7 @@ Fictional accounts only, disposable PostgreSQL and the in-process fake provider.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import timedelta
 from uuid import UUID
 
@@ -14,7 +15,7 @@ from ac_platform.billing import renewal_stop_email
 from ac_platform.billing.renewal_stops import OWED, owed_stops, stops_pass
 from ac_platform.outbox.models import OutboxEvent
 from ac_platform.payments.fake import FakePaymentProvider
-from ac_platform.payments.ports import PaymentEventKind
+from ac_platform.payments.ports import PaymentEventKind, PaymentMode
 from ac_platform.payments.recurring import SubscriptionState
 from ac_platform.providers.ports import PermanentProviderError, TransientProviderError
 from tests.database.test_billing_settlement_postgresql import Lab, PaidSubscription, scenario
@@ -122,6 +123,8 @@ def test_a_later_status_change_does_not_lose_it(postgres_harness, world, monkeyp
             *lab.state_event(PaymentEventKind.SUBSCRIPTION_PAST_DUE, paid, "late-callback")
         )
         assert await owed(lab) == [paid.subscription_id]
+        latest = (await lab.subscription_events(paid.subscription_id))[-1]
+        assert (latest.status, latest.cancel_state) == ("cancelled", "requested")
         # The provider's own word that it is over closes it.
         await lab.webhook(
             *lab.state_event(PaymentEventKind.SUBSCRIPTION_CANCELLED, paid, "over-callback")
@@ -175,5 +178,40 @@ def test_a_confirmed_stop_owes_nothing(postgres_harness, world):
         view = await lab.read_subscription(learner, paid.subscription_id)
         assert (view.status, view.cancel_state) == ("cancelled", "none")
         assert await owed(lab) == []
+
+    scenario(postgres_harness, world, exercise)
+
+
+def test_a_different_subscription_cannot_confirm_a_stop(postgres_harness, world, monkeypatch):
+    async def exercise(lab: Lab) -> None:
+        learner = await lab.learner()
+        paid = await lab.subscribe_and_pay(learner)
+        running = lab.fake.subscriptions[paid.provider_subscription_ref]
+
+        async def wrong_plan(self, reference: str, *, at_period_end: bool):
+            return replace(
+                running, provider_subscription_ref="other", state=SubscriptionState.CANCELLED
+            )
+
+        with monkeypatch.context() as patched:
+            patched.setattr(FakePaymentProvider, "cancel_subscription", wrong_plan)
+            await lab.refund(learner, paid.payment_ref, key="refund")
+            assert await owed(lab) == [paid.subscription_id]
+            assert (await ask_again(lab))["confirmed"] == 0
+        assert (await ask_again(lab))["confirmed"] == 1
+
+    scenario(postgres_harness, world, exercise)
+
+
+def test_a_stop_never_crosses_payment_modes(postgres_harness, world, monkeypatch):
+    async def exercise(lab: Lab) -> None:
+        paid = await refunded_without_a_confirmed_stop(lab, monkeypatch)
+        with monkeypatch.context() as patched:
+            patched.setattr(FakePaymentProvider, "mode", property(lambda self: PaymentMode.LIVE))
+            asked = fail_cancel(patched, PermanentProviderError("wrong mode"))
+            assert (await ask_again(lab))["confirmed"] == 0
+            assert asked == []
+        assert await owed(lab) == [paid.subscription_id]
+        assert (await ask_again(lab))["confirmed"] == 1
 
     scenario(postgres_harness, world, exercise)

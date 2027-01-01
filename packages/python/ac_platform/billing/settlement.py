@@ -72,6 +72,7 @@ from ac_platform.payments.ports import (
     RefundState,
 )
 from ac_platform.payments.recurring import SubscriptionState
+from ac_platform.payments.registry import UnknownPaymentProviderError
 from ac_platform.providers.ports import PermanentProviderError, ProviderError
 
 VERIFY_INTERVAL_SECONDS = 10.0
@@ -908,6 +909,15 @@ class Settlement:
     ) -> None:
         latest = await self.service.latest_subscription_event(database, subscription.id)
         cancel_state = latest.cancel_state if latest is not None else "none"
+        # A late non-terminal callback cannot reopen an ended plan or hide the
+        # unconfirmed stop in Admin. The payment event itself is still on record.
+        if (
+            latest is not None
+            and latest.status == "cancelled"
+            and cancel_state == "requested"
+            and status not in ("cancelled", "ended")
+        ):
+            return
         if status in ("cancelled", "ended") and cancel_state == "requested":
             cancel_state = "confirmed"
         if latest is not None and latest.status == status and latest.cancel_state == cancel_state:
@@ -1124,25 +1134,30 @@ class Settlement:
         await database.flush()
         if confirmed and order.subscription_id is not None:
             subscription = await database.get(BillingSubscription, order.subscription_id)
-            provider = self.service.providers.get(order.provider)
-            recurring = recurring_provider(provider)
-            if (
-                subscription is not None
-                and subscription.provider_subscription_ref is not None
-                and recurring is not None
-            ):
-                # The refund is already verified; a renewal stop the provider didn't
-                # confirm is kept as owed and retried (renewal_stops), never by the customer.
-                try:
-                    await recurring.cancel_subscription(
-                        subscription.provider_subscription_ref, at_period_end=True
-                    )
-                except ProviderError:
-                    await owe_stop(database, self.service, subscription.id, now)
-                else:
-                    await self._subscription_state(
-                        database, subscription, "cancelled", None, "refunded", now
-                    )
+            if subscription is None or subscription.provider_subscription_ref is None:
+                return
+            # A refund can arrive after an account closure has already queued
+            # an immediate stop. A period-end acknowledgement cannot settle it.
+            latest = await self.service.latest_subscription_event(database, subscription.id)
+            if latest is not None and latest.status in ("cancelled", "ended"):
+                return
+            reference = subscription.provider_subscription_ref
+            try:
+                recurring = recurring_provider(self.service.providers.get(subscription.provider))
+                if recurring is not None and recurring.mode.value == subscription.mode:
+                    snapshot = await recurring.cancel_subscription(reference, at_period_end=True)
+                    if (
+                        snapshot.provider == subscription.provider
+                        and snapshot.provider_subscription_ref == reference
+                    ):
+                        await self._subscription_state(
+                            database, subscription, "cancelled", None, "refunded", now
+                        )
+                        return
+            except (ProviderError, UnknownPaymentProviderError):
+                pass
+            # A missing adapter or a reply for another plan is not an acknowledgement.
+            await owe_stop(database, self.service, subscription.id, now)
 
 
 __all__ = ["VERIFY_INTERVAL_SECONDS", "Settlement"]
