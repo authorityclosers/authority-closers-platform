@@ -29,6 +29,13 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+          fetch-depth: 32
+      - name: Check focused test changes on the integrated server revision
+        run: |
+          git diff --binary addc2d8a18ea12436aede612b04835885e19fbfa HEAD -- tests > "$RUNNER_TEMP/checks.patch"
+          git fetch --no-tags --depth=1 origin 108a53a6b22e009af82dbaf903acfe6ee1513482
+          git switch --detach FETCH_HEAD
+          git apply --allow-empty "$RUNNER_TEMP/checks.patch"
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: "3.12"
@@ -37,8 +44,8 @@ jobs:
           python -m pip install -q uv==0.12.7
           uv sync --frozen --quiet
           if ! command -v ffmpeg; then
-            sudo apt-get update -qq
-            sudo apt-get install -y -qq ffmpeg
+            sudo apt-get -o Acquire::Retries=2 -o Acquire::https::Timeout=20 update -qq
+            sudo apt-get -o Acquire::Retries=2 -o Acquire::https::Timeout=20 install --no-install-recommends -y -qq ffmpeg
           fi
           uv run --frozen python -c 'from ac_platform.conversation_intelligence.signals import build_native; build_native()'
       - name: Check workspaces on disposable PostgreSQL
@@ -55,8 +62,27 @@ jobs:
             sleep 1
           done
           export AC_CONVERSATION_POSTGRES_TEST_URL="postgresql+psycopg://postgres:$POSTGRES_PASSWORD@127.0.0.1:5432/postgres"
+          export AC_TEST_DATABASE_URL="$AC_CONVERSATION_POSTGRES_TEST_URL"
+          status=0
+          if [ "$GROUP" = calls ]; then
+            uv run --frozen python -m pytest -q --disable-warnings \
+              tests/database/test_conversation_acquisition_postgresql.py \
+              tests/database/test_sales_xray_organisation_tenant_postgresql.py \
+              tests/database/test_ai_spend_postgresql.py::test_the_ledger_reads_a_run_and_the_guard_applies_every_rule \
+              tests/database/test_identity_tenancy.py::test_migration_columns_match_identity_tenancy_models \
+              tests/database/test_model_registry.py::test_g1_model_registry_contains_every_migrated_table \
+              tests/integration/test_{organisation_call_policy,dev_fixture_accounts,sales_xray_provider_sign_in}_postgresql.py \
+              tests/integration/test_password_identity_http_postgresql.py::test_email_login_code_concurrently_provisions_one_account_and_commits_failures \
+              tests/integration/test_password_identity_http_postgresql.py::test_email_login_reclaim_cancels_unverified_password_credentials_and_sessions \
+              tests/integration/test_sales_xray_{account_http,google_consent}_postgresql.py \
+              tests/unit/http/test_{sales_xray_auth,company_intake}.py \
+              tests/unit/conversation_intelligence/test_{long_coaching_budget,structured_provider_probe,mixed_script_prompt_budget}.py \
+              tests/unit/ai_spend/test_ai_spend_policy.py \
+              --junitxml="$RUNNER_TEMP/controls.xml" > "$RUNNER_TEMP/controls.log" 2>&1 || status=1
+          fi
           uv run --frozen python -m tests.company_workspaces "$GROUP" -q --disable-warnings \
-            --junitxml="$RUNNER_TEMP/workspace.xml" > "$RUNNER_TEMP/pytest.log" 2>&1
+            --junitxml="$RUNNER_TEMP/workspace.xml" > "$RUNNER_TEMP/pytest.log" 2>&1 || status=1
+          exit "$status"
       - name: Report test totals and source locations
         if: always()
         run: |
@@ -65,7 +91,12 @@ jobs:
           report = pathlib.Path(os.environ["RUNNER_TEMP"]) / "workspace.xml"
           if not report.exists():
               raise SystemExit("No workspace report")
-          for suite in ET.parse(report).iter("testsuite"):
+          reports = [report]
+          if report.with_name("controls.xml").exists():
+              reports.append(report.with_name("controls.xml"))
+          for report in reports:
+            print(report.name)
+            for suite in ET.parse(report).iter("testsuite"):
               print({key: suite.get(key) for key in ("tests", "failures", "errors", "skipped", "time")})
               for case in suite.iter("testcase"):
                   for result in case:
