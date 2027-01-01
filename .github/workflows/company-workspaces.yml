@@ -32,7 +32,7 @@ jobs:
           fetch-depth: 32
       - name: Check focused test changes on the integrated server revision
         run: |
-          git diff --binary addc2d8a18ea12436aede612b04835885e19fbfa HEAD -- tests > "$RUNNER_TEMP/checks.patch"
+          git diff --binary addc2d8a18ea12436aede612b04835885e19fbfa HEAD -- tests packages/python > "$RUNNER_TEMP/checks.patch"
           git fetch --no-tags --depth=1 origin 108a53a6b22e009af82dbaf903acfe6ee1513482
           git switch --detach FETCH_HEAD
           git apply --allow-empty "$RUNNER_TEMP/checks.patch"
