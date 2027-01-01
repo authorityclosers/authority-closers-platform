@@ -3,6 +3,7 @@
  * My work and Home say it the same way; it stands apart from the sheet, so a
  * page that only says it carries none of the sheet's code.
  */
+import { isCompanyApp } from "../in-app";
 import { inr } from "../dashboard/revenue-client";
 import { lengthWords } from "../report-library/call-words";
 import { FIELD_LABELS, when, type LeadEvent } from "./leads-client";
@@ -125,7 +126,9 @@ export function eventText(event: LeadEvent): {
                 .join(" · ") || undefined,
           }
         : {
-            title: `${who}: not connected, ${(event.reason_label ?? "").toLowerCase()}${next}`,
+            title: isCompanyApp()
+              ? `${who}: ${(event.reason_label ?? "No answer").toLowerCase()}${next}`
+              : `${who}: not connected, ${(event.reason_label ?? "").toLowerCase()}${next}`,
             detail: event.note ?? undefined,
           };
     }

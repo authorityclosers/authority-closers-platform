@@ -6,6 +6,7 @@
  * after a dropped connection never records the same thing twice.
  */
 
+import { companyWords } from "../company-words";
 import { withDisplayNames } from "../display-name";
 import { sendWrite, writesNow } from "../sync/write-queue";
 import { hashWords } from "../last-hash";
@@ -946,7 +947,7 @@ async function request<T>(
       );
     }
     // Names with capitals on every screen (owner, 22 Oct); stored as typed.
-    return withDisplayNames((await words()) as T, PEOPLE);
+    return companyWords(withDisplayNames((await words()) as T, PEOPLE));
   } finally {
     settle();
   }
