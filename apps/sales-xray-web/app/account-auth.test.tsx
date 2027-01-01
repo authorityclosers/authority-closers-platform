@@ -2135,3 +2135,37 @@ describe("one page, one tap", () => {
     expect(host.querySelector("#account-password")).not.toBeNull();
   });
 });
+
+it.each([
+  "Browser",
+  "Android SalesXrayApp/1.0.154",
+  "iPhone SalesXrayApp/0.3",
+  "Android SalesXrayApp/2 SalesXrayCompany/1",
+  "iPhone SalesXrayApp/2 SalesXrayCompany/1",
+])(
+  "offers learner registration on the account password page for %s",
+  async (ua) => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(ua);
+    vi.spyOn(window.location, "hostname", "get").mockReturnValue(
+      "app.salesxray.in",
+    );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json(config)),
+    );
+    await act(async () =>
+      root.render(
+        <AccountAuth startWith="password" onAuthenticated={vi.fn()} />,
+      ),
+    );
+    const link = host.querySelector(
+      'a[href="https://learner.authorityclosers.com/register"]',
+    );
+    if (ua.includes("SalesXrayCompany/1")) {
+      expect(link).toBeNull();
+      expect(host.textContent).not.toMatch(/learner account/i);
+    } else {
+      expect(link?.textContent).toBe("Create a learner account");
+    }
+  },
+);

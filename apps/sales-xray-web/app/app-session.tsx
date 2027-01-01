@@ -5,7 +5,6 @@ import { requestSalesXrayLogout } from "./account-navigation";
 import { useCompanyOnline } from "./company-online";
 import { CompanyFrame } from "./company-door";
 import door from "./company-door.module.css";
-import { useInApp } from "./in-app-client";
 import { InvitationLanding } from "./company-store";
 import { useCompanyApp } from "./company-app";
 import { companyScreen } from "./company-areas";
@@ -275,7 +274,6 @@ export function AppSession({
   companyOnServer?: boolean;
 }) {
   const signingOut = usePendingLogout();
-  const inAppPhone = useInApp();
   const company = useCompanyApp();
   useEffect(() => {
     const root = document.documentElement;
@@ -347,8 +345,6 @@ export function AppSession({
       </StandaloneStudio>
     );
   }
-  if (inAppPhone && /^\/welcome(?:\/|$)/.test(pathname ?? ""))
-    return <CompanyRedirect />;
   if (PURCHASE_ROUTES.has(pathname?.replace(/\/$/, "") ?? "")) {
     return <PurchaseSession>{children}</PurchaseSession>;
   }

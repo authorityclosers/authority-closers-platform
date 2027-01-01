@@ -1554,7 +1554,7 @@ export function AccountAuth({
           ) : (
             <p>Reset your password in the Authority Closers learning app.</p>
           )}
-          {phone ? null : learnerLinks.registerHref ? (
+          {company ? null : learnerLinks.registerHref ? (
             <a
               data-sx-feature="signin_account_auth_create_a_learner_account"
               className={styles.quiet}

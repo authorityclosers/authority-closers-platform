@@ -737,3 +737,50 @@ it("offers a photo first, a face when there are some, and goes on with a photo",
   await press("Continue");
   expect(heading()).toBe("Analyse your first call");
 });
+
+for (const ua of ["Android SalesXrayApp/1.0.218", "iPhone SalesXrayApp/0.3"]) {
+  it.each(["/welcome", "/welcome?pick=1"])(
+    "opens %s in " + ua,
+    async (route) => {
+      const { AppSession } = await import("../app-session");
+      const { PathnameContext } = await import(
+        "next/dist/shared/lib/hooks-client-context.shared-runtime"
+      );
+      vi.spyOn(navigator, "userAgent", "get").mockReturnValue(ua);
+      const replace = vi
+        .spyOn(window.location, "replace")
+        .mockImplementation(() => {});
+      const pick = route.includes("pick");
+      if (pick)
+        organisations = [
+          {
+            tenant_id: NEW_ORG,
+            kind: "organisation",
+            name: "Company",
+            role: "owner",
+            sales_xray_enabled: true,
+          },
+        ];
+      window.history.replaceState(null, "", route);
+      try {
+        await act(async () =>
+          root.render(
+            <PathnameContext.Provider value="/welcome">
+              <AppSession>
+                <SetupFlow />
+              </AppSession>
+            </PathnameContext.Provider>,
+          ),
+        );
+        await settle();
+        expect(replace).not.toHaveBeenCalled();
+        expect(heading()).toBe(
+          pick ? "Where do you want to work?" : "How will you use Sales XRay?",
+        );
+      } finally {
+        window.history.replaceState(null, "", "/");
+        document.documentElement.removeAttribute("data-sx-app");
+      }
+    },
+  );
+}

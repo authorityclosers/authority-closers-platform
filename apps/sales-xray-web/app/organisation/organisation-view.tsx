@@ -897,6 +897,7 @@ function SignedOut({ onSignIn }: { onSignIn?: () => void }) {
 }
 
 function PersonalState({ organisations }: { organisations: Workspace[] }) {
+  const companyApp = useCompanyApp();
   const invites = useInvites();
   const waiting = invites.invites.length;
   return (
@@ -927,7 +928,7 @@ function PersonalState({ organisations }: { organisations: Workspace[] }) {
             ? `See your invitation from ${invites.invites[0].organisationName}`
             : `See your ${waiting} invitations`}
         </Link>
-      ) : invites.live && organisations.length === 0 ? (
+      ) : !companyApp && invites.live && organisations.length === 0 ? (
         <button
           data-sx-feature="org_organisation_create_an_organisation"
           type="button"
