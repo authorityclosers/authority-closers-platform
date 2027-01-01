@@ -53,7 +53,7 @@ from ac_platform.integrations.models import (
     IntegrationOAuthGrant,
     IntegrationOAuthToken,
 )
-from ac_platform.integrations.standing import account_open
+from ac_platform.integrations.standing import account_open, can_issue
 from ac_platform.tenancy.models import Membership
 
 _ALPHABET = string.ascii_letters + string.digits
@@ -289,6 +289,8 @@ def issue_code(
     code_challenge: str,
     now: datetime,
 ) -> str:
+    if not can_issue(connection, person_id):
+        raise IntegrationError("invalid_grant", 400)
     code = _random("sxo_", 40)
     connection.execute(
         insert(CODES).values(
@@ -400,7 +402,7 @@ def exchange_code(
                 person_id=row.person_id if is_platform(client) else None,
             )
         raise IntegrationError("invalid_grant", 400)
-    if not account_open(connection, row.person_id):
+    if not can_issue(connection, row.person_id):
         raise IntegrationError("invalid_grant", 400)
     connection.execute(update(CODES).where(CODES.c.id == row.id).values(used_at=now))
     grant_id = uuid4()

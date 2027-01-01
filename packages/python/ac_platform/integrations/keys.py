@@ -24,7 +24,7 @@ from sqlalchemy import Table, and_, func, insert, or_, select, update
 from ac_platform.integrations import scopes as scope_rules
 from ac_platform.integrations.errors import IntegrationError
 from ac_platform.integrations.models import IntegrationApiKey
-from ac_platform.integrations.standing import account_open
+from ac_platform.integrations.standing import account_open, can_issue
 
 ALPHABET = string.ascii_letters + string.digits
 SECRET_CHARS = 40
@@ -120,6 +120,8 @@ def create(
         raise IntegrationError("scopes") from None
     if expires_days is not None and expires_days not in EXPIRY_DAYS:
         raise IntegrationError("expiry")
+    if not can_issue(connection, person_id):
+        raise IntegrationError("account_closed", 401)
     active = connection.scalar(
         select(func.count()).select_from(_TABLE).where(_active(tenant_id, now))
     )

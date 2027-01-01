@@ -26,3 +26,13 @@ def account_open(connection: Any, person_id: UUID) -> bool:
         )
     ).first()
     return found is not None
+
+
+def can_issue(connection: Any, person_id: UUID) -> bool:
+    """Serialize new credentials with close_account's exclusive person lock.
+
+    Check standing in a separate statement after taking the lock. A close that
+    committed while we waited must be visible to the deletion-request query.
+    """
+    connection.execute(select(Person.id).where(Person.id == person_id).with_for_update(read=True))
+    return account_open(connection, person_id)

@@ -177,3 +177,37 @@ def test_a_closed_accounts_key_or_app_stops_even_when_it_was_never_ended(
                 )
             )
     assert not any(_works(postgres_harness, access).values())
+
+
+def test_a_closing_account_cannot_issue_new_credentials(postgres_harness: _Harness) -> None:
+    personal, person_id = _seed(postgres_harness)
+    _, _, client_id, _ = _access(postgres_harness, personal, person_id)
+    now = datetime.now(UTC)
+    with Session(postgres_harness.engine) as database, database.begin():
+        database.add(
+            DeletionRequest(id=uuid4(), person_id=person_id, status="requested", requested_at=now)
+        )
+        database.flush()
+        connection = database.connection()
+        with pytest.raises(IntegrationError, match="account_closed"):
+            keys.create(
+                connection,
+                tenant_id=personal,
+                person_id=person_id,
+                name="Fictional key",
+                scopes=["leads:read"],
+                expires_days=None,
+                environment="test",
+                now=now,
+            )
+        with pytest.raises(IntegrationError, match="invalid_grant"):
+            oauth.issue_code(
+                connection,
+                client=oauth.find_client(connection, client_id),
+                tenant_id=personal,
+                person_id=person_id,
+                scopes=["leads:read"],
+                redirect_uri=RETURN,
+                code_challenge=oauth.challenge_for(VERIFIER),
+                now=now,
+            )

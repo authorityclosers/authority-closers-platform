@@ -42,6 +42,7 @@ PRIVATE = {"Cache-Control": "private, no-store", "Vary": "Cookie"}
 MANAGER_ROLES = frozenset(roles_with("org.manage"))
 
 WORDS = {
+    "account_closed": "Sign in to create an API key.",
     "name": "Give the key a name of up to 80 characters.",
     "scopes": "Choose at least one permission.",
     "expiry": "Choose when the key expires.",

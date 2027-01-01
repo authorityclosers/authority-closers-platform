@@ -470,7 +470,7 @@ def install_oauth_http(application: FastAPI, ctx: RouteContext) -> None:
                     },
                 )
                 return {"redirect": _with_query(body.redirect_uri, {"code": code, **extra})}
-        except DomainError:
+        except (DomainError, IntegrationError):
             raise HTTPException(401, "Sign in to connect this app.", headers=PRIVATE) from None
 
     @router.post("/token")
