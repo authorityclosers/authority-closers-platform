@@ -91,6 +91,14 @@ def _quiet_side_effects(monkeypatch: pytest.MonkeyPatch) -> None:
     async def select_tenant(_identity: object, _token: str, _tenant_id: object) -> None:
         return None
 
+    async def no_workspaces(
+        _database: object, person_id: object, *, settings: Settings, exclude_session_id: object
+    ) -> None:
+        # The provider double registers an account without a company membership.
+        assert settings.sales_xray_companies_only
+        assert person_id and exclude_session_id
+        return None
+
     async def append_audit(_repository: object, **_kwargs: object) -> None:
         return None
 
@@ -98,6 +106,7 @@ def _quiet_side_effects(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         auth_module, "AsyncLearnerProvisioningApplication", _LearnerProvisioningApplication
     )
+    monkeypatch.setattr(auth_module, "sales_xray_home", no_workspaces)
     monkeypatch.setattr(_IdentityApplication, "select_tenant", select_tenant)
     monkeypatch.setattr(auth_module.AuditRepository, "append", append_audit)
 
