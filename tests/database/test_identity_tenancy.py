@@ -149,9 +149,8 @@ def test_migration_columns_match_identity_tenancy_models() -> None:
                     "onboarding_revision",
                 }
             if model is Session:
-                # The reviewer audience is introduced at0038, not in this
-                # deliberately isolated0001 migration proof.
-                expected -= {"audience"}
+                # The audience arrived in 0038 and the company scope in 0179.
+                expected -= {"audience", "company_platform", "company_login_id", "company_email"}
             if model is ProviderIdentity:
                 # Each account's email is added at 0164 (20 Nov 2026).
                 expected -= {"email"}
