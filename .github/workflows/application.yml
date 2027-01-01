@@ -10,7 +10,7 @@ on:
       site_checks:
         type: choice
         default: all
-        options: [all, browser, compiled, static]
+        options: [all, browser, compiled, static, python]
 
 permissions:
   contents: read
@@ -207,7 +207,11 @@ jobs:
           retention-days: 14
 
   validate-python-tests:
-    if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/feat/company-app-checks' || inputs.site_checks == 'all'
+    if: >-
+      always() && !cancelled() &&
+      (needs.ci-prerequisites.result == 'success' ||
+        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/company-app-checks'
+        && inputs.site_checks == 'python'))
     needs: ci-prerequisites
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -273,10 +277,15 @@ jobs:
         run: pnpm install --frozen-lockfile && uv sync --frozen
       - name: Require codec, filesystem and locked browser prerequisites
         timeout-minutes: 13
+        if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/feat/company-app-checks' || inputs.site_checks == 'all'
         uses: ./.github/actions/ci-prerequisites
         with:
           bundle: ${{ needs.ci-prerequisites.outputs.bundle }}
           components: codec filesystem browser
+      - name: Prepare locked tools on this runner for focused site checks
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/company-app-checks' && inputs.site_checks != 'all'
+        timeout-minutes: 13
+        run: .venv/bin/python scripts/ci/ci_prerequisites.py codec filesystem browser
       - name: Build verified AudioAtlas for conversation regressions
         run: |
           set -euo pipefail
@@ -294,7 +303,27 @@ jobs:
           --file infra/local/postgres/init/001-roles.sql
       - name: Apply and verify PostgreSQL migration chain
         run: uv run alembic upgrade head && uv run alembic check
+      - name: Run affected Python files
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/company-app-checks' && inputs.site_checks == 'python'
+        run: |
+          set -euo pipefail
+          output="${RUNNER_TEMP}/python-test-shard-${{ matrix.shard }}"
+          mkdir -p "$output"
+          reports=(18413486107 18412677895 18412259838 18413350955)
+          GH_TOKEN="${{ github.token }}" gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/${reports[${{ matrix.shard }}]}/zip" > "$RUNNER_TEMP/report.zip"
+          python - "$RUNNER_TEMP/report.zip" > "$RUNNER_TEMP/affected" <<'PYTHON'
+          import re, sys, xml.etree.ElementTree as et, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as archive:
+              root = et.fromstring(archive.read("junit.xml"))
+          paths = {t.get("classname").replace(".", "/") + ".py" for t in root.iter("testcase")
+                   if t.find("failure") is not None or t.find("error") is not None}
+          assert paths and all(re.fullmatch(r"tests/[a-zA-Z0-9_/]+[.]py", p) for p in paths)
+          print(*sorted(paths), sep="\n")
+          PYTHON
+          mapfile -t files < "$RUNNER_TEMP/affected"
+          uv run python -m pytest -q --tb=short -r s "${files[@]}" --junitxml="$output/junit.xml" --basetemp="$RUNNER_TEMP/affected-tests"
       - name: Run deterministic Python test shard
+        if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/feat/company-app-checks' || inputs.site_checks == 'all'
         run: |
           set -euo pipefail
           mkdir -p "${RUNNER_TEMP}/python-test-shard-${{ matrix.shard }}"
