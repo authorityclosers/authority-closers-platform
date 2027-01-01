@@ -306,7 +306,7 @@ jobs:
           --file infra/local/postgres/init/001-roles.sql
       - name: Apply and verify PostgreSQL migration chain
         run: uv run alembic upgrade head && uv run alembic check
-      - name: Run affected Python files
+      - name: Run affected Python cases
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/company-app-checks' && inputs.site_checks == 'python'
         run: |
           set -euo pipefail
@@ -318,12 +318,16 @@ jobs:
           import re, sys, xml.etree.ElementTree as et, zipfile
           with zipfile.ZipFile(sys.argv[1]) as archive:
               root = et.fromstring(archive.read("junit.xml"))
-          paths = {t.get("classname").replace(".", "/") + ".py" for t in root.iter("testcase")
+          paths = {t.get("classname").replace(".", "/") + ".py::" + t.get("name").split("[")[0]
+                   for t in root.iter("testcase")
                    if t.find("failure") is not None or t.find("error") is not None}
-          assert paths and all(re.fullmatch(r"tests/[a-zA-Z0-9_/]+[.]py", p) for p in paths)
+          assert paths and all(re.fullmatch(r"tests/[a-zA-Z0-9_/]+[.]py::test_[a-zA-Z0-9_]+", p) for p in paths)
           print(*sorted(paths), sep="\n")
           PYTHON
           mapfile -t files < "$RUNNER_TEMP/affected"
+          if [[ "${{ matrix.shard }}" == "0" ]]; then
+            files+=(tests/unit/http/test_company_intake.py)
+          fi
           uv run python -m pytest -q --tb=short -r s "${files[@]}" --junitxml="$output/junit.xml" --basetemp="$RUNNER_TEMP/affected-tests"
       - name: Run deterministic Python test shard
         if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/feat/company-app-checks' || inputs.site_checks == 'all'
