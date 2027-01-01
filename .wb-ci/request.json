@@ -1,0 +1,1 @@
+{"schema":"wb-ci/2","source_sha":"e992ee7c546dc7b12a426740e2ce5111c1afe8ce","full":false,"checks":["py"],"changed_files":[],"routes":[],"py_tests":["tests/infra/test_ci_prerequisite_bundle.py","tests/infra/test_ci_prerequisites.py"],"include_paths":[],"py_shards":17,"requested_by":"SX-REPAIRS"}
