@@ -301,6 +301,11 @@
 .connect a {
   text-decoration: none;
 }
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 .connect .quiet {
   font-size: var(--sx-text-sm);
   color: var(--lx-muted);
