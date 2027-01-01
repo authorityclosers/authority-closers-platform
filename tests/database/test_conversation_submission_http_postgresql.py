@@ -196,6 +196,8 @@ async def _setup(
     postgres: Any,
     tmp_path: Path,
     *,
+    company_workspace: bool = False,
+    companies_only: bool = False,
     gemini: bool = False,
     asr_provider: str = "elevenlabs",
     separate_operations: bool = False,
@@ -233,7 +235,9 @@ async def _setup(
         coach_app_url="https://coach.example.test",
         api_url="https://api.example.test",
         sales_xray_app_url=ORIGIN,
-        public_learner_tenant_id=state.tenant_id,
+        # Identity and the routes must agree on which tenant is the public one.
+        public_learner_tenant_id=uuid4() if company_workspace else state.tenant_id,
+        sales_xray_companies_only=companies_only,
         operations_tenant_id=control_state.tenant_id if separate_operations else uuid4(),
         session_token_pepper=SecretStr(pepper),
     )
