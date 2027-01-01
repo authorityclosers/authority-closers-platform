@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ac_platform.billing.models import BillingAccount
 from ac_platform.billing.order_models import BillingSubscription
 from ac_platform.billing.renewal_stops import latest_event, owe_stop
+from ac_platform.identity.models import Person
 
 # A checkout not finished yet can still become a plan, and a halted one can start again.
 _MAY_RENEW = ("pending_authorisation", "active", "past_due", "halted")
@@ -77,6 +78,9 @@ async def end_plans(
 ) -> tuple[EndingPlan, ...]:
     """In the closing's transaction: each plan ends here and its renewal stop is owed."""
 
+    # Take close_account's person lock before scanning. A simultaneous checkout
+    # either committed first and is included, or will observe the closed account.
+    await database.execute(select(Person.id).where(Person.id == person_id).with_for_update())
     plans = await plans_ending(database, person_id, organisations)
     for plan in plans:
         await owe_stop(database, plan.subscription_id, now)

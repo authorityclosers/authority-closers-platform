@@ -1217,3 +1217,26 @@ def test_pending_refunds_settle_only_their_own_holds(
         assert await lab.closings(learner) == closings
 
     scenario(postgres_harness, world, exercise)
+
+
+def test_checkout_authenticated_before_account_closure_cannot_start_a_plan(postgres_harness, world):
+    from ac_platform.billing.errors import BillingForbidden
+    from ac_platform.identity.models import DeletionRequest
+
+    async def exercise(lab: Lab) -> None:
+        learner = await lab.learner()
+        async with lab.sessions() as database, database.begin():
+            database.add(
+                DeletionRequest(
+                    id=uuid4(),
+                    person_id=learner.person_id,
+                    status="requested",
+                    requested_at=lab.now,
+                )
+            )
+        before = set(lab.fake.subscriptions)
+        with pytest.raises(BillingForbidden, match="closed account"):
+            await lab.checkout(learner, subscription_command(f"closed:{learner.person_id.hex}"))
+        assert set(lab.fake.subscriptions) == before
+
+    scenario(postgres_harness, world, exercise)

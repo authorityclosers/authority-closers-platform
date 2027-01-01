@@ -72,6 +72,8 @@ from ac_platform.conversation_intelligence.minute_account_admin import (
     EligibleLearnerUnavailable,
     require_eligible_learner,
 )
+from ac_platform.identity.models import Person, PersonStatus
+from ac_platform.organisations.owners import account_closing
 from ac_platform.payments.fake import FakePaymentProvider
 from ac_platform.payments.ports import (
     CheckoutCustomer,
@@ -359,6 +361,19 @@ class CheckoutService:
         self, database: AsyncSession, caller: Caller, command: CheckoutCommand
     ) -> CheckoutView:
         now = _utc(self.clock())
+        if command.kind == "subscription":
+            # A request can have authenticated before closure. Hold a shared
+            # person lock until the new plan commits, or wait for closure and
+            # see its deletion request in a fresh statement before charging.
+            status = await database.scalar(
+                select(Person.status)
+                .where(Person.id == caller.person_id)
+                .with_for_update(read=True)
+            )
+            if status != PersonStatus.ACTIVE.value or await database.scalar(
+                select(account_closing(caller.person_id))
+            ):
+                raise BillingForbidden("A closed account cannot start a plan.")
         resolved = await self.resolve_account(database, caller, command.account, write=True)
         # One checkout per account at a time: two people of one organisation can pay for it.
         await database.execute(
@@ -417,7 +432,6 @@ class CheckoutService:
             )
         buyer = command.buyer
         if buyer is None:
-            from ac_platform.identity.models import Person
             from ac_platform.tenancy.models import Tenant
 
             name_query = (
