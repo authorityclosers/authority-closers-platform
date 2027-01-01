@@ -23,6 +23,9 @@ const UNITS: Record<string, number> = {
   कोटी: 10_000_000,
 };
 
+export const normalDigits = (text: string) =>
+  text.replace(/[०-९]/g, (digit) => String(digit.charCodeAt(0) - 0x0966));
+
 // Digits in the groups they are written in: 2,50,000, 250,000 or 2 50 000.
 const GROUPS = /^\d{1,3}(?:[,\s]\d{2,3})*[,\s]\d{3}(?!\d)/;
 
@@ -33,7 +36,8 @@ function oneNumber(text: string): boolean {
   const from = text.search(/\d/);
   const number = /^\d(?:[\d,\s]*\d)?/.exec(text.slice(from))?.[0] ?? "";
   // "2,5" is as likely 2.5: a comma never stands in so small a number.
-  if (/^\d,\d{1,2}$/.test(number)) return false;
+  if (/^\d+,\d{1,2}$/.test(number) || /\d\.\d*[,\s]+\d/.test(text))
+    return false;
   if (!/[,\s]/.test(number) || GROUPS.exec(number)?.[0] === number) return true;
   return !/\s/.test(number) && !/[a-z\u0900-\u097f]/.test(text.slice(from));
 }
@@ -41,12 +45,11 @@ function oneNumber(text: string): boolean {
 /** Rupees and paise from what is typed, by the one reader every form shares;
  *  `unit` false when no "lakh" or the like stood with the number. */
 function read(text: string): { rupees: number; unit: boolean } | null {
-  const written = text
+  const written = normalDigits(text)
     .toLowerCase()
     // हज़ार and हजार, करोड़ and करोड are one word each.
     .normalize("NFD")
-    .replace(/\u093c/g, "")
-    .replace(/[०-९]/g, (digit) => String(digit.charCodeAt(0) - 0x0966));
+    .replace(/\u093c/g, "");
   const plain = written
     .replace(/[₹,\s]/g, "")
     .replace(/^(?:rs\.?|inr)/, "")

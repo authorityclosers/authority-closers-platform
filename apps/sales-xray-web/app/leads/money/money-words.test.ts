@@ -53,6 +53,13 @@ describe("amounts", () => {
       expect(priceAmount(text)).toBeNull();
     }
   });
+  it("asks for a unit on small Devanagari deals and preserves explicit rupees", () => {
+    expect(priceAmount("५०")).toBeNull();
+    expect(priceAmount("₹५०")).toBe(50);
+    expect(typedAmount("५०")).toBe(50);
+    expect(typedAmount("१२,५")).toBeNull();
+    expect(typedAmount("12.5,6")).toBeNull();
+  });
   it("keeps the paise", () => {
     expect([1180.5, 0.05, 5000, 120_000.1].map(rupees)).toEqual([
       "₹1,180.50",

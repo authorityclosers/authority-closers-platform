@@ -7,7 +7,7 @@
 
 import type { Fact } from "../call-engine/call-data-client";
 import type { LeadEvent } from "./leads-client";
-import { amountOf } from "./pipeline/amount";
+import { amountOf, normalDigits } from "./pipeline/amount";
 
 /** What the seller answers; "removed" takes a lead's price off again. */
 export type PriceAnswer = "none" | "budget" | "quoted";
@@ -66,7 +66,9 @@ export function readBack(value: number): string {
  */
 export function bareNumber(text: string): string | null {
   // "2." is on its way to 2.5.
-  const plain = text.trim().replace(/(\d)\.$/, "$1");
+  const plain = normalDigits(text)
+    .trim()
+    .replace(/(\d)\.$/, "$1");
   const found =
     /^\d{1,3}(?:\.\d+)?$/.exec(plain)?.[0] ??
     /^(?:₹|rs\.?|inr)\s*(\d{1,3}\.\d*[1-9]\d*)$/i.exec(plain)?.[1];
@@ -92,7 +94,7 @@ export function typedAmount(text: string): number | null {
 /** What can't be read as one amount, as typed; null for nothing, or a 0. */
 export function typedWords(text: string): string | null {
   const words = text.trim().slice(0, PRICE_TEXT_MAX);
-  return /[1-9\p{L}]/u.test(words.replace(/^(?:rs\b|inr\b)/i, ""))
+  return /[1-9\p{L}]/u.test(normalDigits(words).replace(/^(?:rs\b|inr\b)/i, ""))
     ? words
     : null;
 }
