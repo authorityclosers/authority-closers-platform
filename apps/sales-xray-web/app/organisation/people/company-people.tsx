@@ -85,6 +85,7 @@ function DirectoryView({
 }) {
   const [data, setData] = useState<Directory | null>(null);
   const [failed, setFailed] = useState(false);
+  const [action, setAction] = useState<Action | null>(null);
   const [offline, setOffline] = useState(() => navigator.onLine === false);
   const [feedback, setFeedback] = useState("");
   useEffect(() => {
@@ -101,7 +102,6 @@ function DirectoryView({
     };
   }, []);
   const [version, setVersion] = useState(0);
-  const [action, setAction] = useState<Action | null>(null);
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
   const [email, setEmail] = useState("");

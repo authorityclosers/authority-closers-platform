@@ -248,18 +248,23 @@ export function lastChecked(at: number | null, now: number) {
   );
 }
 
-export function HistoryLine({ health }: { health: Health }) {
-  const access = useWorkspaceAccess();
-  const router = useAppRouter();
+function useClock() {
   const [now, setNow] = useState(() => Date.now());
-  const [sheet, setSheet] = useState<"stop" | "switch" | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const identity = usePhoneIdentity();
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 60000);
     return () => clearInterval(timer);
   }, []);
+  return now;
+}
+
+export function HistoryLine({ health }: { health: Health }) {
+  const access = useWorkspaceAccess();
+  const router = useAppRouter();
+  const now = useClock();
+  const [sheet, setSheet] = useState<"stop" | "switch" | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const identity = usePhoneIdentity();
   if (!identity) return null;
   const start = () => window.dispatchEvent(new Event(SETUP));
   async function stop() {
@@ -428,6 +433,7 @@ export function CompanyHistory() {
 function Logging({ health, identity }: { health: Health; identity: string }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const now = useClock();
   const [line, setLine] = useState("");
   const enabled = health.state !== "off";
   const paused = enabled && (health.state !== "on" || health.sim === "ask");
@@ -482,7 +488,7 @@ function Logging({ health, identity }: { health: Health; identity: string }) {
               (health.sim === "chosen"
                 ? line || "Selected"
                 : health.sims[0]?.label || "Single SIM")}{" "}
-          · {lastChecked(health.lastCheckedAt, Date.now())}
+          · {lastChecked(health.lastCheckedAt, now)}
         </p>
       )}
       {paused && <HistoryLine health={health} />}

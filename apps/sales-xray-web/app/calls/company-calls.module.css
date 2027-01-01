@@ -17,9 +17,9 @@
 .page h1 {
   margin: 0;
   font-family: var(--lx-font-display, inherit);
-  font-size: 2rem;
+  font-size: var(--sx-text-3xl);
   letter-spacing: -0.035em;
-  line-height: 1.2;
+  line-height: var(--sx-leading-36);
   font-weight: 800;
 }
 .page h2,
@@ -45,7 +45,7 @@
 .sub {
   color: var(--sx-muted);
   font-size: var(--sx-text-sm);
-  line-height: 1.45;
+  line-height: var(--sx-leading-20);
 }
 .page :is(time, dd) {
   font-variant-numeric: tabular-nums;
@@ -148,7 +148,7 @@
   background: var(--sx-surface);
   padding-inline: 12px;
   font: inherit;
-  font-size: max(16px, 1rem);
+  font-size: max(16px, var(--sx-text-md));
   width: 100%;
 }
 .form {

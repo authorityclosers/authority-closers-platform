@@ -6,7 +6,7 @@
  * "Switch to Play" and "Later" (a week). That app has no updater of its own,
  * so the page it shows is how its users hear.
  */
-import { useCompanyApp } from "../company-app";
+import { isCompanyApp } from "../company-app";
 import { useEffect, useState } from "react";
 
 import { inPhoneApp, phoneStatus } from "../leads/native-phone";
@@ -36,15 +36,10 @@ function hideForAWeek() {
 }
 
 export function PlayMoveCard() {
-  if (useCompanyApp()) return null;
-  return <LegacyPlayMoveCard />;
-}
-
-function LegacyPlayMoveCard() {
   const [shown, setShown] = useState(false);
   const { deviceTotal } = useWrites();
   useEffect(() => {
-    if (!inPhoneApp() || hidden()) return;
+    if (isCompanyApp() || !inPhoneApp() || hidden()) return;
     let alive = true;
     void phoneStatus().then((status) => {
       // Builds that don't say their store are download-link builds too.

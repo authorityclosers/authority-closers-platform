@@ -198,8 +198,12 @@ it("keeps phone status useful if login administration is unavailable", async () 
   expect(host.textContent).toContain("No update for a day");
 });
 it("waits for a tap to copy or open sharing and clears a one-time login on hide", async () => {
-  const writeText = vi.fn(async (_: string) => {});
-  const share = vi.fn(async (_: ShareData) => {});
+  const writeText = vi
+    .fn<(text: string) => Promise<void>>()
+    .mockResolvedValue(undefined);
+  const share = vi
+    .fn<(data: ShareData) => Promise<void>>()
+    .mockResolvedValue(undefined);
   vi.stubGlobal("navigator", { clipboard: { writeText }, share, onLine: true });
   await show();
   await tap("Seller 0");
