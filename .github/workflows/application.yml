@@ -178,8 +178,8 @@ jobs:
         if: github.ref == 'refs/heads/feat/company-app-checks' && inputs.recheck
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "d1008dd5758fdf8a7648557b7f04cb8155503a02"
-          for change in 2de7034dd3d2a7f56353e7c6706042dac152c530 a5940869ba617c4bc5ae938e278678a5987294eb 3d98a9e94b3ec2a413fabbaa3212662cb3f66bc6 348089b8c04f35ceafa8e7a92084b77879fc8e2b; do
+          test "$(git rev-parse HEAD)" = "7260257594f4f6d3ef49917676c0c57f588252b9"
+          for change in 9148fd21f6896e1e8f82d12edde5456a4a53d0da; do
             if ! git rev-parse --verify -q "$change^"; then
               git fetch --no-tags --depth=2 origin "$change"
             fi
@@ -311,8 +311,8 @@ jobs:
         if: github.ref == 'refs/heads/feat/company-app-checks' && inputs.recheck
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "d1008dd5758fdf8a7648557b7f04cb8155503a02"
-          for change in 2de7034dd3d2a7f56353e7c6706042dac152c530 a5940869ba617c4bc5ae938e278678a5987294eb 3d98a9e94b3ec2a413fabbaa3212662cb3f66bc6 348089b8c04f35ceafa8e7a92084b77879fc8e2b; do
+          test "$(git rev-parse HEAD)" = "7260257594f4f6d3ef49917676c0c57f588252b9"
+          for change in 9148fd21f6896e1e8f82d12edde5456a4a53d0da; do
             if ! git rev-parse --verify -q "$change^"; then
               git fetch --no-tags --depth=2 origin "$change"
             fi
@@ -446,8 +446,8 @@ jobs:
         if: github.ref == 'refs/heads/feat/company-app-checks' && inputs.recheck
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "d1008dd5758fdf8a7648557b7f04cb8155503a02"
-          for change in 2de7034dd3d2a7f56353e7c6706042dac152c530 a5940869ba617c4bc5ae938e278678a5987294eb 3d98a9e94b3ec2a413fabbaa3212662cb3f66bc6 348089b8c04f35ceafa8e7a92084b77879fc8e2b; do
+          test "$(git rev-parse HEAD)" = "7260257594f4f6d3ef49917676c0c57f588252b9"
+          for change in 9148fd21f6896e1e8f82d12edde5456a4a53d0da; do
             if ! git rev-parse --verify -q "$change^"; then
               git fetch --no-tags --depth=2 origin "$change"
             fi
