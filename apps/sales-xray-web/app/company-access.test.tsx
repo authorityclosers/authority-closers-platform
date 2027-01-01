@@ -13,6 +13,7 @@ import { useWorkspaceAccess } from "./workspace-access";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 let invited = false;
+let contextFails = false;
 let path = "/leads";
 vi.mock("next/navigation", () => ({
   usePathname: () => path,
@@ -61,6 +62,7 @@ beforeEach(() => {
   offline = false;
   anonymous = false;
   invited = false;
+  contextFails = false;
   calls.length = 0;
   startAgainForTests();
   dropEarlyReads();
@@ -133,6 +135,7 @@ beforeEach(() => {
             : [],
         });
       if (url === "/v1/context") {
+        if (contextFails) return new Response(null, { status: 503 });
         selected = JSON.parse(String(init?.body)).tenant_id;
         return Response.json({ tenant_id: selected });
       }
@@ -143,6 +146,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  window.history.replaceState(null, "", "/");
   localStorage.clear();
   dropEarlyReads();
   vi.unstubAllGlobals();
@@ -385,3 +389,71 @@ it.each(["google", "apple", "password"])(
     );
   },
 );
+
+it("can open another company if the remembered company’s access has ended", async () => {
+  choices = [
+    { ...team, sales_xray_enabled: false },
+    { ...team, tenant_id: "other", name: "Second" },
+  ];
+  selected = "team";
+  const replace = vi
+    .spyOn(window.location, "replace")
+    .mockImplementation(() => {});
+  await mount();
+  expect(host.textContent).toContain("Ask your administrator");
+  const choicesHere = host.querySelectorAll<HTMLButtonElement>(
+    '[data-sx-feature="company_choose"]',
+  );
+  expect(choicesHere).toHaveLength(1);
+  expect(choicesHere[0].textContent).toBe("Second");
+  await act(async () => choicesHere[0].click());
+  expect(selected).toBe("other");
+  expect(replace).toHaveBeenCalledWith(new URL("/leads", location.origin).href);
+});
+it("does not substitute another pending invitation for a stale link", async () => {
+  invited = true;
+  choices = [];
+  selected = null;
+  path = "/organisation/invites";
+  history.replaceState(
+    null,
+    "",
+    path + "?invite_id=00000000-bbbb-4000-8000-000000000001",
+  );
+  await mount();
+  expect(host.textContent).toContain(
+    "This invitation isn’t open for this login",
+  );
+  expect(
+    host.querySelector('[data-sx-feature="company_invite_join"]'),
+  ).toBeNull();
+  expect(calls).not.toContain("/v1/context");
+});
+it("retries a lost context response without accepting the invitation twice", async () => {
+  invited = true;
+  choices = [];
+  selected = null;
+  path = "/organisation/invites";
+  history.replaceState(null, "", path + "?invite_id=" + person);
+  const replace = vi
+    .spyOn(window.location, "replace")
+    .mockImplementation(() => {});
+  await mount();
+  const join = () =>
+    act(async () =>
+      host
+        .querySelector<HTMLButtonElement>(
+          '[data-sx-feature="company_invite_join"]',
+        )!
+        .click(),
+    );
+  contextFails = true;
+  await join();
+  expect(host.textContent).toContain("Open First");
+  expect(replace).not.toHaveBeenCalled();
+  contextFails = false;
+  await join();
+  expect(calls.filter((url) => url.endsWith("/accept"))).toHaveLength(1);
+  expect(selected).toBe(person);
+  expect(replace).toHaveBeenCalledWith(new URL("/leads", location.origin).href);
+});

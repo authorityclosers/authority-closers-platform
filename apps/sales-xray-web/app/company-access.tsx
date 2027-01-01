@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useSalesXraySignOut } from "./account-navigation";
+import { useCompanyOnline } from "./company-online";
 import { ConnectCompany } from "./company-connect";
 import { CompanyFrame } from "./company-door";
 import styles from "./company-door.module.css";
@@ -137,6 +138,7 @@ export function CompanyChoices({
   asked,
   disabled = false,
   failed = false,
+  ended = false,
 }: {
   workspaces: readonly SalesXrayWorkspace[];
   select: (id: string) => Promise<void>;
@@ -144,20 +146,35 @@ export function CompanyChoices({
   asked?: string | null;
   disabled?: boolean;
   failed?: boolean;
+  ended?: boolean;
 }) {
   const [joining, setJoining] = useState(false);
+  const online = useCompanyOnline();
+  const accepting = useRef(false);
+  const [accepted, setAccepted] = useState<ReadonlyMap<string, string>>(
+    () => new Map(),
+  );
+  const commands = useRef(new Map<string, string>());
   const [error, setError] = useState(false);
   const invites = entry.invites.filter(
     (item) => !asked || item.inviteId === asked,
   );
   async function join(item: PendingInvite) {
-    if (joining) return;
+    if (accepting.current || disabled || !online) return;
+    accepting.current = true;
     setJoining(true);
     setError(false);
     try {
-      const joined = await acceptInvite(item.inviteId, crypto.randomUUID());
-      if (joined.tenantId !== item.tenantId)
-        throw new Error("Unexpected company");
+      if (accepted.get(item.inviteId) !== item.tenantId) {
+        const key = commands.current.get(item.inviteId) ?? crypto.randomUUID();
+        commands.current.set(item.inviteId, key);
+        const joined = await acceptInvite(item.inviteId, key);
+        if (joined.tenantId !== item.tenantId)
+          throw new Error("Unexpected company");
+        setAccepted((previous) =>
+          new Map(previous).set(item.inviteId, item.tenantId),
+        );
+      }
       dropEarlyReads();
       const response = await fetch("/v1/context", {
         method: "POST",
@@ -165,18 +182,19 @@ export function CompanyChoices({
         cache: "no-store",
         redirect: "error",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ tenant_id: joined.tenantId }),
+        body: JSON.stringify({ tenant_id: item.tenantId }),
       });
-      if (!response.ok || (await response.json()).tenant_id !== joined.tenantId)
+      if (!response.ok || (await response.json()).tenant_id !== item.tenantId)
         throw new Error("Choose company");
       window.location.replace(new URL("/leads", window.location.origin).href);
     } catch {
+      accepting.current = false;
       setError(true);
       setJoining(false);
     }
   }
   const stale = !!asked && !invites.length;
-  if (!invites.length && !workspaces.length)
+  if (!ended && !invites.length && !workspaces.length)
     return (
       <ConnectCompany
         phone
@@ -188,13 +206,17 @@ export function CompanyChoices({
   return (
     <AccessMessage
       title={
-        stale
+        stale || ended
           ? "Ask your administrator"
           : invites.length
             ? "Your invitation"
             : "Choose your company"
       }
     >
+      {ended && (
+        <p>Your company’s access to Sales XRay isn’t available right now.</p>
+      )}
+      {!online && <p role="status">Reconnect to open a company.</p>}
       {entry.login && (
         <p>
           Signed in as <strong>{entry.login}</strong>
@@ -212,10 +234,11 @@ export function CompanyChoices({
           className={styles.primary}
           data-sx-feature="company_invite_join"
           type="button"
-          disabled={joining || disabled}
+          disabled={joining || disabled || !online}
           onClick={() => void join(item)}
         >
-          Join {item.organisationName}
+          {accepted.has(item.inviteId) ? "Open" : "Join"}{" "}
+          {item.organisationName}
         </button>
       ))}
       {error && (
@@ -231,7 +254,7 @@ export function CompanyChoices({
             type="button"
             className={styles.secondary}
             data-sx-feature="company_choose"
-            disabled={joining || disabled}
+            disabled={joining || disabled || !online}
             onClick={() => void select(item.tenant_id)}
           >
             {item.name}

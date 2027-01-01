@@ -1129,9 +1129,14 @@ function StandaloneStudioView({
       !salesXrayEnabled
     )
       return (
-        <AccessMessage title="Ask your administrator">
-          <p>Your company’s access to Sales XRay isn’t available right now.</p>
-        </AccessMessage>
+        <CompanyChoices
+          ended
+          workspaces={(accountChoices.salesXrayWorkspaces ?? []).filter(
+            (item) => item.sales_xray_enabled,
+          )}
+          entry={entry}
+          select={(id) => chooseWorkspace(accountChoices, id)}
+        />
       );
     return (
       <WorkspaceAccessProvider value={accessValue}>
