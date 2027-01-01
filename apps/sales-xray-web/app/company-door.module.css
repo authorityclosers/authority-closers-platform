@@ -333,3 +333,14 @@
   color: black;
   border-color: white;
 }
+
+.page button.resume {
+  min-height: 46px;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.resume svg {
+  flex: none;
+}

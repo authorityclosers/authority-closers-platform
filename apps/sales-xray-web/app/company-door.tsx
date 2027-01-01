@@ -18,6 +18,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { phoneHistory } from "./leads/native-phone";
 import { useCompanyOnline } from "./company-online";
 import { useTheme } from "./lightbox/theme-provider";
 import { BrandMark } from "./shell/brand-lockup";
@@ -63,6 +64,38 @@ export function CompanyFrame({
   );
 }
 
+// On the signed-out page only the reason for this pause is relevant.
+// Read it from the phone again on return, ignoring stale replies and event data.
+function useSignInPause(iphone: boolean) {
+  const [paused, setPaused] = useState(false);
+  useEffect(() => {
+    if (iphone || !/Android/i.test(navigator.userAgent)) return;
+    let generation = 0;
+    async function refresh() {
+      const current = ++generation;
+      try {
+        const raw = await phoneHistory("callLogHealth");
+        const health = typeof raw === "string" ? JSON.parse(raw) : raw;
+        if (current === generation)
+          setPaused(health?.v === 1 && health.state === "paused_signed_out");
+      } catch {
+        if (current === generation) setPaused(false);
+      }
+    }
+    void refresh();
+    window.addEventListener("sx:call-log-health", refresh);
+    window.addEventListener("pageshow", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      generation++;
+      window.removeEventListener("sx:call-log-health", refresh);
+      window.removeEventListener("pageshow", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [iphone]);
+  return !iphone && paused;
+}
+
 export function CompanySignIn({
   onAuthenticated,
   providers,
@@ -76,6 +109,7 @@ export function CompanySignIn({
 }) {
   const iphone = useIPhoneApp();
   const online = useCompanyOnline();
+  const paused = useSignInPause(iphone);
   const [changing, setChanging] = useState(false);
   const [show, setShow] = useState(false);
   const [pending, setPending] = useState(false);
@@ -193,6 +227,18 @@ export function CompanySignIn({
       lead={
         changing ? (
           "Use at least 12 characters. Don’t reuse the start password."
+        ) : paused ? (
+          <button
+            type="button"
+            className={styles.resume}
+            data-sx-feature="company_resume_sign_in"
+            onClick={() =>
+              (login.current?.value ? first : login).current?.focus()
+            }
+          >
+            <PhoneCall size={17} aria-hidden />
+            <span>Call logging is off. Sign in to turn it on.</span>
+          </button>
         ) : (
           <>
             <PhoneCall size={17} aria-hidden />

@@ -131,3 +131,81 @@ it("keeps account creation off the opening phone sign-in frame", async () => {
   expect(host.querySelector("h1")?.textContent).toBe("Sign in to Sales XRay");
   expect(host.textContent).not.toMatch(/create your account/i);
 });
+
+const pauseWords = "Call logging is off. Sign in to turn it on.";
+
+it("shows one Android sign-in action on session expiry and removes it on recovery", async () => {
+  let state = "paused_signed_out";
+  const health = vi.fn(() => JSON.stringify({ v: 1, state, waiting: 9 }));
+  vi.stubGlobal("SXPhone", { callLogHealth: health });
+  await mount("Android");
+  await act(async () => {
+    window.dispatchEvent(new Event("sx:call-log-health"));
+    window.dispatchEvent(new Event("pageshow"));
+  });
+  const button = () =>
+    host.querySelector<HTMLButtonElement>(
+      '[data-sx-feature="company_resume_sign_in"]',
+    );
+  expect(button()?.textContent).toBe(pauseWords);
+  expect(host.textContent?.split(pauseWords)).toHaveLength(2);
+  button()!.click();
+  expect(document.activeElement?.id).toBe("company-login");
+  host.querySelector<HTMLInputElement>("#company-login")!.value = "seller";
+  button()!.click();
+  expect(document.activeElement?.id).toBe("company-password");
+  state = "on";
+  await act(async () => {
+    window.dispatchEvent(new Event("sx:call-log-health"));
+  });
+  expect(button()).toBeNull();
+  expect(host.textContent).toContain("Save calls to leads automatically.");
+});
+
+it("uses the Android message channel and ignores a late pause after an explicit stop", async () => {
+  const replies = new EventTarget();
+  const pending: string[] = [];
+  vi.stubGlobal("SXPhone", {
+    addEventListener: replies.addEventListener.bind(replies),
+    postMessage: (raw: string) => {
+      const { id, method } = JSON.parse(raw);
+      if (method === "callLogHealth") pending.push(id);
+    },
+  });
+  const answer = (id: string, state: string) =>
+    replies.dispatchEvent(
+      new MessageEvent("message", {
+        data: JSON.stringify({ id, ok: true, result: { v: 1, state } }),
+      }),
+    );
+  await mount("Android");
+  expect(pending).toHaveLength(1);
+  await act(async () => {
+    answer(pending[0], "paused_signed_out");
+  });
+  expect(host.textContent).toContain(pauseWords);
+  await act(async () => {
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("sx:call-log-health"));
+    answer(pending[2], "off");
+    answer(pending[1], "paused_signed_out");
+  });
+  expect(host.textContent).not.toContain(pauseWords);
+});
+
+it("never asks for call logging on iPhone", async () => {
+  const health = vi.fn(() => ({ v: 1, state: "paused_signed_out" }));
+  vi.stubGlobal("SXPhone", { callLogHealth: health });
+  await mount("iPhone");
+  expect(health).not.toHaveBeenCalled();
+  expect(host.textContent).not.toMatch(/logging|automatically/);
+});
+
+it.each(["off", "unsupported", "paused_permission", "paused_other_company"])(
+  "does not show a sign-in pause for %s",
+  async (state) => {
+    vi.stubGlobal("SXPhone", { callLogHealth: () => ({ v: 1, state }) });
+    await mount("Android");
+    expect(host.textContent).not.toContain(pauseWords);
+  },
+);
