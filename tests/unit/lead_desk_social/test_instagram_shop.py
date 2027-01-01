@@ -167,6 +167,43 @@ def test_original_time_and_strict_window() -> None:
     assert graph.window_open(at, at + timedelta(hours=23, minutes=59))
 
 
+@pytest.mark.parametrize("timestamp", [None, "broken", 10**70])
+def test_an_undated_notification_cannot_reopen_the_window(timestamp: Any) -> None:
+    sender = {"id": "2400000000000077"}
+    delivery = graph.parse(
+        {
+            "object": "instagram",
+            "entry": [
+                {
+                    "id": "17800000000000001",
+                    "time": timestamp,
+                    "messaging": [
+                        {
+                            "sender": sender,
+                            "timestamp": timestamp,
+                            "message": {"mid": "fictional", "text": "STOP"},
+                        }
+                    ],
+                    "changes": [
+                        {
+                            "field": "comments",
+                            "value": {
+                                "from": sender,
+                                "id": "18000000000000001",
+                                "text": "book",
+                                "media": {"id": BOOK.reel},
+                            },
+                        }
+                    ],
+                }
+            ],
+        }
+    )
+    assert delivery.inbound[0].body == "STOP"
+    assert not graph.window_open(delivery.inbound[0].at, datetime.now(UTC))
+    assert datetime.now(UTC) - delivery.comments[0].at >= graph.COMMENT_REPLY_WINDOW
+
+
 def test_only_shop_admin_can_reconcile() -> None:
     with pytest.raises(DeskError) as error:
         orders.owner(SimpleNamespace(viewer=SimpleNamespace(can_delete=False)))

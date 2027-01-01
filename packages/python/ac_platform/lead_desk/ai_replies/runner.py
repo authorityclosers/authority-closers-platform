@@ -781,6 +781,18 @@ async def _tell_them(
     ready = await _may_tell(db, lead, row, now)
     if ready is None:
         return
+    if row.channel == orders.IG:
+        if (
+            not orders.eligible(lead)
+            or not ready.account_id
+            or not await orders.connected(db, lead.tenant_id, ready.account_id)
+        ):
+            return
+        mark = shop.Mark.read(row.sample)
+        if mark:
+            current = await orders.active(db, lead.tenant_id)
+            if not current or current.version != mark.version:
+                return
     words = holding.told(
         row.reason,
         ready.last_in_text,

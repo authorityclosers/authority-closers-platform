@@ -244,25 +244,30 @@ class Delivery:
     skipped: list[Skipped] = field(default_factory=list)
 
 
-def _time(value: Any) -> datetime:
+# Keep undated Instagram messages (including stops), but never allow a delayed
+# webhook or an unreadable date to open a new messaging window.
+_UNDATED = datetime(1970, 1, 1, tzinfo=UTC)
+
+
+def _time(value: Any, *, fallback: datetime | None = None) -> datetime:
     try:
         number = int(value)
-    except (TypeError, ValueError):
-        return datetime.now(UTC)
+    except (TypeError, ValueError, OverflowError):
+        return fallback or datetime.now(UTC)
     try:
         # Messaging timestamps are milliseconds; some fields are seconds.
         return datetime.fromtimestamp(number / 1000 if number > 10**11 else number, UTC)
     except (OverflowError, OSError, ValueError):
-        return datetime.now(UTC)
+        return fallback or datetime.now(UTC)
 
 
-def _iso(value: Any) -> datetime:
-    if isinstance(value, int | float):
-        return _time(value)
+def _iso(value: Any, *, fallback: datetime | None = None) -> datetime:
+    if isinstance(value, int | float) or (isinstance(value, str) and value.isdecimal()):
+        return _time(value, fallback=fallback)
     try:
         return datetime.strptime(str(value), "%Y-%m-%dT%H:%M:%S%z").astimezone(UTC)
     except ValueError:
-        return datetime.now(UTC)
+        return fallback or datetime.now(UTC)
 
 
 def _message(message: Mapping[str, Any], limit: int) -> tuple[str, str | None]:
@@ -298,7 +303,9 @@ def parse(payload: Mapping[str, Any]) -> Delivery:
                 continue
             sender = str((event.get("sender") or {}).get("id") or "")
             recipient = str((event.get("recipient") or {}).get("id") or "")
-            at = _time(event.get("timestamp"))
+            at = _time(
+                event.get("timestamp"), fallback=_UNDATED if channel == "instagram" else None
+            )
             message = event.get("message")
             if isinstance(message, Mapping):
                 mid = str(message.get("mid") or "")[:200]
@@ -431,7 +438,7 @@ def _comment(
         user,
         f"@{username}" if username else None,
         str(value.get("text") or "")[:4096] or None,
-        _iso(value.get("timestamp") or value.get("created_time") or event_time),
+        _iso(value.get("timestamp") or value.get("created_time") or event_time, fallback=_UNDATED),
     )
 
 
