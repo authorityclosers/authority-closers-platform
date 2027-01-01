@@ -10,8 +10,7 @@
   display: flex;
   align-items: center;
   min-height: 46px;
-  font: 800 var(--sx-text-lg) / var(--sx-leading-24)
-    var(--lx-font-display, inherit);
+  font: var(--sx-text-title);
 }
 .tabs {
   position: fixed;
