@@ -51,9 +51,10 @@ const EMPTY_TRANSCRIPT = {
 function useDocPeople(
   data: DocumentReportData | undefined,
   callId: string | null | undefined,
-): DocPeople {
+): DocPeople | null {
   const server = useContext(SpeakerProfilesContext);
   const { state } = useCallOutcome();
+  const pending = state.status === "loading";
   const value = state.status === "ready" ? state.record.value : null;
   const recorded = useMemo(
     () => (value ? recordedOutcome(value) : null),
@@ -69,6 +70,8 @@ function useDocPeople(
     .map((id) => [id, people.person(id)?.name ?? null] as const);
   const key = JSON.stringify([seller, prospect, names]);
   return useMemo(() => {
+    // A saved call can remount while its outcome is still being read.
+    if (pending) return null;
     const byId = new Map(names);
     return {
       roles: { seller, prospect },
@@ -78,7 +81,7 @@ function useDocPeople(
     };
     // `key` carries every input; the people helpers are new each render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, data?.speakerNames, recorded]);
+  }, [key, data?.speakerNames, recorded, pending]);
 }
 
 function Play({
@@ -482,7 +485,7 @@ export function ReportDocument({
 }) {
   const people = useDocPeople(data, callId);
   const doc = useMemo(() => {
-    if (!data?.report) return null;
+    if (!data?.report || !people) return null;
     try {
       return reportDocumentModel(data, people);
     } catch (error) {
@@ -504,7 +507,7 @@ export function ReportDocument({
   }, [ready, id, section]);
 
   async function downloadWord() {
-    if (!data?.report || word === "busy") return;
+    if (!data?.report || !people || word === "busy") return;
     setWord("busy");
     try {
       const { createReportDocx, reportDocxFilename } = await import(

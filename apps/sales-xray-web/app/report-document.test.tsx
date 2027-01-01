@@ -13,6 +13,7 @@ import {
 
 const mocks = vi.hoisted(() => ({
   generate: vi.fn(),
+  loading: false,
   /** What a person recorded for the call; null = no record (the usual case here). */
   recorded: null as null | {
     outcome: "won" | "lost" | "follow_up" | "no_decision";
@@ -29,7 +30,7 @@ vi.mock("./report-outcome-context", () => ({
           key: "fictional",
           record: { value: mocks.recorded, can_edit: true },
         }
-      : { status: "off" },
+      : { status: mocks.loading ? "loading" : "off" },
   }),
 }));
 vi.mock("./report-docx", () => ({
@@ -52,6 +53,7 @@ const DATA: DocumentReportData = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.loading = false;
   mocks.recorded = null;
   mocks.generate.mockReset().mockResolvedValue(blob);
   url.mockReturnValue("blob:generated-report");
@@ -317,6 +319,31 @@ it("a failed Word file says so and can be tried again", async () => {
   });
   expect(container.querySelector('[role="alert"]')).toBeNull();
   click.mockRestore();
+});
+
+it("waits for the saved outcome before showing or exporting the document", async () => {
+  mocks.loading = true;
+  await render();
+  expect(container.querySelector("article")).toBeNull();
+  expect(button("Print or save as PDF").disabled).toBe(true);
+  expect(button("Download Word file").disabled).toBe(true);
+  mocks.loading = false;
+  mocks.recorded = {
+    outcome: "lost",
+    lost_reason: "Chose another program.",
+    follow_up_on: null,
+    deal_value: null,
+  };
+  await render();
+  for (const section of ["overview", "facts"]) {
+    const text = container.querySelector(
+      `[data-document-section="${section}"]`,
+    )?.textContent;
+    expect(text).toContain("Lost");
+    expect(text).toContain("Set by your team");
+  }
+  expect(button("Print or save as PDF").disabled).toBe(false);
+  expect(button("Download Word file").disabled).toBe(false);
 });
 
 it("shows the outcome a person recorded, on the page and in the Word file", async () => {
