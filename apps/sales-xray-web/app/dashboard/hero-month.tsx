@@ -22,7 +22,7 @@ import {
   type HeroPicture,
   type HeroPictureProps,
 } from "./hero-types";
-import { amount } from "./money-math";
+import { amount, figureOf } from "./money-math";
 import { noneWord } from "./money-sum";
 import { inr, monthName } from "./revenue-client";
 
@@ -142,7 +142,7 @@ function Picture({ data, active, onAct, stage, live }: HeroPictureProps) {
     !money
       ? null
       : money[half].leads
-        ? amount(money[half].worth)
+        ? figureOf(money[half])
         : noneWord(half, money);
   // The target's flag stands on the last step only where it takes one there.
   const nextReaches =

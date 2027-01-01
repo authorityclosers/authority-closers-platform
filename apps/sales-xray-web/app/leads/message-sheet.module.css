@@ -174,3 +174,38 @@
   font-size: var(--sx-text-xs);
   text-align: center;
 }
+
+/* Another price, day or promise than the approved one, with the right one. */
+.wrong {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.wrong p {
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.wrong button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--sx-fill);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.wrong button[aria-pressed="true"] {
+  background: var(--sx-ink);
+  color: var(--sx-surface);
+}

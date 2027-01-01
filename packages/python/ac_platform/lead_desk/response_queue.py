@@ -12,6 +12,7 @@ from ac_platform.lead_desk.contracts import LeadRow, Model, TaskView
 from ac_platform.lead_desk.models import Lead, LeadMeeting, LeadTask
 from ac_platform.lead_desk.response_ladder import cycle, histories, stopped
 from ac_platform.lead_desk.sides import on_side
+from ac_platform.lead_desk.tasks import CALLING_KINDS
 from ac_platform.lead_desk.tasks import views as task_views
 from ac_platform.lead_desk.vocabulary import OPEN_STAGES
 
@@ -68,11 +69,14 @@ async def view(desk: LeadDesk, *, fresh_only: bool = False) -> View:
             )
         )
     visible = [lead for lead in leads if lead.id not in hidden]
+    # Whom nobody is asked to call waits in no list of calls (permission.py).
+    no_call = await desk.not_to_ring([lead.id for lead in leads])
     events = await histories(desk.db, desk.tenant_id, visible)
     uncontacted = [
         lead
         for lead in visible
         if lead.stage == "new"
+        and lead.id not in no_call
         and not any(
             stopped(e) and e.created_at >= cycle(lead, events[lead.id]) for e in events[lead.id]
         )
@@ -89,7 +93,11 @@ async def view(desk: LeadDesk, *, fresh_only: bool = False) -> View:
     )
     # Returning buyers are an explicit hot signal in the atlas. Buyer scoring is P1-1;
     # this slice does not invent a formula or assign a score to an unscored lead.
-    hot = tuple(rows[lead.id] for lead in visible if rows[lead.id].re_enquiry_count > 0)
+    hot = tuple(
+        rows[lead.id]
+        for lead in visible
+        if rows[lead.id].re_enquiry_count > 0 and lead.id not in no_call
+    )
     tasks = (
         await desk.db.scalars(
             select(LeadTask)
@@ -102,6 +110,7 @@ async def view(desk: LeadDesk, *, fresh_only: bool = False) -> View:
             .order_by(LeadTask.starts_at, LeadTask.id)
         )
     ).all()
+    tasks = tuple(t for t in tasks if not (t.kind in CALLING_KINDS and t.lead_id in no_call))
     names = {t.id: rows[t.lead_id].name for t in tasks if t.lead_id in rows}
     shaped = await task_views(desk.db, tasks, None, desk.now, names)
     day_end = desk._day_start() + timedelta(days=1)

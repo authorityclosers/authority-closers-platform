@@ -4,7 +4,8 @@
  * Is tracking working?, /reports/campaigns/tracking: the answer first, then the
  * five places data is heard, each with when and by whom. A fault says what is
  * wrong and has the one button that repairs it. A test is always a marked one:
- * it is no lead, no sale, and counts nowhere (lead_desk/tracking.py).
+ * it is no lead, no sale, and counts nowhere (lead_desk/tracking.py). Under them
+ * the Pixel of each website, what Meta hears and the last events (meta-part.tsx).
  */
 import {
   Check,
@@ -51,6 +52,7 @@ import {
   useManagerPage,
 } from "./campaigns-page";
 import { GoogleSheet } from "./google-sheet";
+import { MetaPart } from "./meta-part";
 import { CodeSheet, PixelSheet } from "./tracking-sheets";
 import styles from "./tracking.module.css";
 
@@ -379,6 +381,7 @@ function TrackingBody() {
       <p className={styles.fine}>
         A test is marked as a test. It is never counted as a lead or a sale.
       </p>
+      <MetaPart round={`${data.pixel}:${data.dataset}:${data.sites}`} />
       <PixelSheet
         open={pixel}
         view={data}

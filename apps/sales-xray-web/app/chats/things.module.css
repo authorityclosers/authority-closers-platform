@@ -439,3 +439,9 @@
   outline: 2px solid transparent;
   box-shadow: var(--sx-focus-ring);
 }
+
+/* A product's price and words matter more here than all of its picture. */
+.step[data-offer] img {
+  max-height: 150px;
+  object-fit: contain;
+}

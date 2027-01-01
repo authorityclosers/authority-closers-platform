@@ -184,14 +184,60 @@ async function open(query = "") {
 /** From the sign-up's first question to "What do you sell?". */
 async function toSells() {
   await open();
-  const choice = buttons().find((item) =>
-    item.textContent?.includes("For my business"),
-  )!;
-  await act(async () => choice.click());
-  await settle();
+  // The set-up begins with the name: there is no question before it.
+  expect(heading()).toBe("Business name or website");
+  expect(find("Back")).toBeUndefined();
   await type("input", server.company);
   await press("Next");
 }
+
+const creationKeys = () =>
+  vi
+    .mocked(fetch)
+    .mock.calls.filter(([url]) => String(url) === "/v1/organisation")
+    .map(([, init]) => new Headers(init?.headers).get("Idempotency-Key"));
+
+it("creates once per name, keeps the same key on a retry, and says why it failed", async () => {
+  await open();
+  await type("input", " B ");
+  await press("Next");
+  expect(host.textContent).toContain("Use 2 to 80 letters.");
+  expect(creationKeys()).toEqual([]);
+
+  await type("input", "  Bright   Homes  ");
+  const detail = "Verify your email before creating an organisation.";
+  vi.mocked(fetch).mockResolvedValueOnce(json({ detail }, 403));
+  await press("Next");
+  expect(alerts()).toContain(detail);
+  const [key] = creationKeys();
+  expect(key).toMatch(/^[0-9a-f-]{36}$/);
+  await press("Next");
+  expect(creationKeys()).toEqual([key, key]);
+  expect(sent).toContainEqual(
+    expect.objectContaining({
+      path: "/v1/organisation",
+      body: { name: "Bright Homes" },
+    }),
+  );
+  expect(heading()).toBe("What do you sell?");
+});
+
+it("sends one request with its command id when Create is pressed twice at once", async () => {
+  await open();
+  await type("input", server.company);
+  const form = host.querySelector("form")!;
+  await act(async () => {
+    for (let tap = 0; tap < 2; tap += 1)
+      form.dispatchEvent(
+        new Event("submit", { bubbles: true, cancelable: true }),
+      );
+  });
+  await settle();
+  expect(creationKeys()).toHaveLength(1);
+  expect(creationKeys()[0]).toMatch(/^[0-9a-f-]{36}$/);
+  expect(sent.filter(({ path }) => path === "/v1/context")).toHaveLength(1);
+  expect(heading()).toBe("What do you sell?");
+});
 
 it("asks what a new company sells and puts its own stages in place", async () => {
   await toSells();
@@ -333,7 +379,7 @@ it("goes back one question at a time and keeps what was said", async () => {
   expect(heading()).toBe("What do you sell?");
   await press("Back");
   await settle();
-  expect(heading()).toBe("Your business name");
+  expect(heading()).toBe("Business name or website");
   // It exists now: Next goes on and makes no second one.
   await press("Next");
   expect(heading()).toBe("What does one flat sell for?");
@@ -512,12 +558,6 @@ it("leaves the question about their own role and photo to the next sign-in", asy
   root = createRoot(host);
   exists = false;
   await open();
-  await act(async () =>
-    buttons()
-      .find((item) => item.textContent?.includes("For my business"))!
-      .click(),
-  );
-  await settle();
   await press("Later");
   expect(readSetupMark(PERSON)).toBe("skipped");
 });
@@ -572,16 +612,23 @@ it("offers to try again when the questions don't load", async () => {
   expect(heading()).toBe("What do you sell?");
 });
 
-it("keeps today's questions in the phone apps", async () => {
+it("starts without a business from the first page", async () => {
+  await open();
+  await press("Just my own calls");
+  expect(heading()).toBe("Start with one call");
+  expect(sent).toEqual([
+    expect.objectContaining({
+      path: "/v1/context",
+      body: { tenant_id: PERSONAL },
+    }),
+  ]);
+});
+
+it("asks the same in the phone apps", async () => {
   vi.stubGlobal("SXPhone", {});
   await open();
-  const choice = buttons().find((item) =>
-    item.textContent?.includes("For my business"),
-  )!;
-  await act(async () => choice.click());
-  await settle();
-  expect(heading()).toBe("What’s your business called?");
-  expect(host.querySelector('[role="progressbar"]')).toBeTruthy();
+  expect(heading()).toBe("Business name or website");
+  expect(host.textContent).toContain("1 of 4");
 });
 
 it("searches names first, then the words people use", () => {

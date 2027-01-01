@@ -47,6 +47,7 @@ FEATURES: Final[dict[str, str]] = {
     "partner_quote_facts": "Partner quote facts",
     "one_pass": "One pass (Google): deep call data and pointer review in one read",
     "brain4_shadow": "Brain 4.0 read: the AI coaching score in every Report",
+    "market_watch": "Your market: competitors, this week's news, what to say",
 }
 # Customer call analysis has its own budget (Execution & budget); never capped here.
 # Brain 4.0's read is the Report (owner, 23 Oct 2026), so it is analysis too.
@@ -60,7 +61,8 @@ CAPPED_ANALYSIS: Final[frozenset[str]] = frozenset({"brain4_shadow"})
 BACKGROUND: Final[frozenset[str]] = frozenset(FEATURES) - ANALYSIS
 # Features whose own cap lives here (the call data engine and AI replies keep theirs).
 # The one-pass trial (21 Oct 2026) starts at ₹0 everywhere: raising it is the approval.
-# So do Brain 4.0's shadow reads (21 Oct 2026, brain4_shadow).
+# So do Brain 4.0's shadow reads (21 Oct 2026, brain4_shadow) and Your market's looks
+# (26 Dec 2026, market_watch), which also stop at ₹300 a month for each company.
 CAPPED_HERE: Final[tuple[str, ...]] = (
     "ask_dipak",
     "canary",
@@ -68,6 +70,7 @@ CAPPED_HERE: Final[tuple[str, ...]] = (
     "partner_quote_facts",
     "one_pass",
     "brain4_shadow",
+    "market_watch",
 )
 # Where the other features' caps live in Admin.
 CAP_ELSEWHERE: Final[dict[str, str]] = {
@@ -107,6 +110,7 @@ _DEFAULTS: Final[dict[str, dict[str, Any]]] = {
             "partner_quote_facts": 10,
             "one_pass": 0,
             "brain4_shadow": 0,
+            "market_watch": 0,
         },
     },
     "staging": {
@@ -122,6 +126,7 @@ _DEFAULTS: Final[dict[str, dict[str, Any]]] = {
             "partner_quote_facts": 20,
             "one_pass": 0,
             "brain4_shadow": 0,
+            "market_watch": 0,
         },
     },
     "production": {
@@ -137,6 +142,7 @@ _DEFAULTS: Final[dict[str, dict[str, Any]]] = {
             "partner_quote_facts": 100,
             "one_pass": 0,
             "brain4_shadow": 0,
+            "market_watch": 0,
         },
     },
 }

@@ -27,7 +27,7 @@ from ac_platform.lead_desk.list_tools import (
     source_clauses,
     unique_number_leads,
 )
-from ac_platform.lead_desk.models import Lead
+from ac_platform.lead_desk.models import Lead, LeadJourneyVersion, LeadPipeline
 from ac_platform.lead_desk.store import LeadDesk, Viewer
 
 
@@ -47,11 +47,15 @@ async def test_export_rejects_growth_between_count_and_id_selection(
         async def execute(self, statement: Any) -> Results:
             return Results([("new", MAX_EXPORT)])
 
-        async def scalar(self, statement: Any) -> int:
+        async def scalar(self, statement: Any) -> int | None:
+            if statement.column_descriptions[0]["entity"] is LeadJourneyVersion:
+                return None  # The stages every company starts with.
             # A concurrent intake commits after this count, before the id read.
             return MAX_EXPORT
 
         async def scalars(self, statement: Any) -> Results:
+            if statement.column_descriptions[0]["entity"] is LeadPipeline:
+                return Results()  # The company's lists: none of its own.
             limit = statement._limit_clause
             assert limit is not None, "Both selection and contact reads must be bounded"
             self.limits.append(limit.value)

@@ -90,6 +90,8 @@ class SettingsView(Model):
     sample: str | None
     can_set_upi: bool
     can_manage: bool
+    # The company's own Razorpay is connected: who owes can be sent a payment link.
+    pay_link: bool = False
 
 
 def upi_in(config: Mapping[str, Any]) -> str | None:

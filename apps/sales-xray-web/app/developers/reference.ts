@@ -43,6 +43,7 @@ export const SCOPES: [string, string][] = [
   ["leads:read", "Read leads"],
   ["leads:write", "Add leads"],
   ["leads:notes", "Add notes to leads"],
+  ["leads:stage", "Change a lead's stage or list"],
   ["leads:tasks", "Add tasks and reminders to leads"],
   ["coaching:read", "Read Next-call missions and their counts"],
   ["coaching:write", "Save lessons and answer missions (connected apps only)"],
@@ -376,6 +377,12 @@ console.log(report.summary, report.next_action);`,
         text: "Only leads in this stage: one of your organisation's own stages, which every answer lists under stages, or open for every open lead.",
       },
       {
+        name: "pipeline",
+        where: "query",
+        type: "a list's key or name",
+        text: "One of your lists, from GET /lists. Without it: sales leads.",
+      },
+      {
         name: "limit",
         where: "query",
         type: "1–50",
@@ -618,6 +625,156 @@ const { id, status } = await response.json(); // 202 queued, or 200 for a retry`
     answer: `{ "rows": [{ "row": 10, "external_id": "crm-52", "outcome": "skipped", "reason": "Already a lead", "lead_id": null }], "next_after": null }`,
     notes:
       "Reasons are the app's own: Already a lead, Repeated in the file, Number can't be read, No name, phone or email.",
+  },
+  {
+    id: "api-lists",
+    method: "GET",
+    path: "/lists",
+    scope: "leads:read",
+    summary:
+      "Your lists of people: Sales, and the ones you keep for partners, suppliers, experts or others, who are in no sales number.",
+    params: [],
+    curl: `curl ${API}/lists \\\n  ${AUTH}`,
+    js: `const { lists } = await (
+  await fetch("${API}/lists", { headers: ${HEADERS} })
+).json();
+console.log(lists.map((list) => list.name));`,
+    answer: `{
+  "lists": [
+    {
+      "key": "main",
+      "name": "Sales",
+      "purpose": "sales",
+      "word": "lead",
+      "stages": [{ "key": "new", "label": "New lead" }]
+    },
+    {
+      "key": "printers",
+      "name": "Printers",
+      "purpose": "suppliers",
+      "word": "printer",
+      "stages": [{ "key": "to_ask", "label": "To ask" }]
+    }
+  ]
+}`,
+    notes:
+      "Shortened. Only lists the caller may open. A list it may not open is answered like one that isn't there: 422 list_unknown.",
+  },
+  {
+    id: "api-move-list",
+    method: "POST",
+    path: "/lists/move",
+    scope: "leads:stage",
+    summary:
+      "Move people to another list, up to 1,000. With preview it says how many leave your sales numbers and where each stage goes. It can be undone for 48 hours.",
+    params: [
+      {
+        name: "to",
+        where: "body",
+        type: "string",
+        text: "A list's key or name, from GET /lists.",
+      },
+      {
+        name: "lead_ids or filter",
+        where: "body",
+        type: "array | object",
+        text: "Who: their ids, or a filter such as { pipeline, stage, search }. One of the two.",
+      },
+      {
+        name: "request_id",
+        where: "body",
+        type: "string",
+        text: "8 to 80 characters, new for each move. The same one again changes nothing.",
+      },
+      {
+        name: "preview",
+        where: "body",
+        type: "boolean",
+        text: "true: see what would change, without changing it. Needed first above 5 people.",
+      },
+      {
+        name: "preview_sha",
+        where: "body",
+        type: "string",
+        text: "From the preview's answer, above 5 people.",
+      },
+      {
+        name: "places",
+        where: "body",
+        type: "object",
+        text: "Where a stage's people go when not as suggested: the key of a row in the preview's stages, to a stage key of the new list.",
+      },
+      {
+        name: "confirm_amount",
+        where: "body",
+        type: "number",
+        text: "The preview's amount, when won deals leave Sales; otherwise the answer is 409.",
+      },
+      {
+        name: "unarchive, let_owners_open",
+        where: "body",
+        type: "boolean",
+        text: "Bring archived people back to work there; let their owners open the list.",
+      },
+    ],
+    curl: `curl ${API}/lists/move \\\n  ${AUTH} \\\n  -H "Content-Type: application/json" \\\n  -d '{"to": "printers", "lead_ids": ["c7d2…"], "request_id": "crm-move-42", "preview": true}'`,
+    js: `const response = await fetch("${API}/lists/move", {
+  method: "POST",
+  headers: { ...${HEADERS}, "Content-Type": "application/json" },
+  body: JSON.stringify({
+    to: "printers",
+    lead_ids: [leadId],
+    request_id: "crm-move-42",
+  }),
+});
+const { change_id, words } = await response.json();`,
+    answer: `{
+  "change_id": "9b1e…",
+  "action": "list_move",
+  "words": "1 person moved to Printers",
+  "moved": 1,
+  "already_there": 0,
+  "request_id": "crm-move-42"
+}`,
+    notes:
+      "Shortened. An owner's or admin's organisation key only. POST /changes/{change_id}/undo takes the whole move back; somebody moved again since stays where they are.",
+  },
+  {
+    id: "api-signal",
+    method: "POST",
+    path: "/leads/{lead_id}/signals",
+    scope: "leads:notes",
+    summary:
+      "Say what a lead did elsewhere, such as a click to pay on your site: it counts as interest from them.",
+    params: [
+      { name: "lead_id", where: "path", type: "string", text: "From /leads." },
+      { name: "kind", where: "body", type: "string", text: "pay_click." },
+      {
+        name: "at",
+        where: "body",
+        type: "date and time",
+        text: "When, with its time zone (default now).",
+      },
+      {
+        name: "ref",
+        where: "body",
+        type: "string",
+        text: "Your own id for it. The same one again changes nothing.",
+      },
+    ],
+    curl: `curl ${API}/leads/c7d2…/signals \\\n  ${AUTH} \\\n  -H "Content-Type: application/json" \\\n  -d '{"kind": "pay_click", "ref": "shop-42"}'`,
+    js: `await fetch(\`${API}/leads/\${leadId}/signals\`, {
+  method: "POST",
+  headers: { ...${HEADERS}, "Content-Type": "application/json" },
+  body: JSON.stringify({ kind: "pay_click", ref: "shop-42" }),
+});`,
+    answer: `{
+  "id": "4a0c…",
+  "lead_id": "c7d2…",
+  "kind": "pay_click",
+  "counts_as": "interested",
+  "replayed": false
+}`,
   },
   {
     id: "api-add-note",

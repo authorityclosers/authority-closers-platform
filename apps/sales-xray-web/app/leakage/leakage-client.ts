@@ -548,6 +548,12 @@ export function parseLeakage(value: unknown): LeakageReport {
           (from) => from === basis.value_from,
         ) ?? null,
       value_deals: count(basis.value_deals),
+      ...(basis.value_low && basis.value_high
+        ? {
+            value_low: count(basis.value_low),
+            value_high: count(basis.value_high),
+          }
+        : {}),
       value_stays: basis.value_stays === true,
       value_earned: basis.value_earned === true,
       cut: basis.cut === true,

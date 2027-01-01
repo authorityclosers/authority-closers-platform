@@ -184,14 +184,16 @@ def test_haiku_gets_the_kept_part_first_and_the_changing_part_last() -> None:
     body, answer = sent("anthropic", request, CLAUDE)
     rules, knowledge = body["system"]
     assert rules["cache_control"] == knowledge["cache_control"] == {"type": "ephemeral"}
-    assert rules["text"] == mentor.request_for("Another question", {}).system
+    assert rules["text"] == mentor.request_for("Another question", {}).system + mentor_claude.RULES
     assert "How do I handle price?" not in knowledge["text"]
     assert "SYNTHETIC_EARLIER" not in knowledge["text"]
     assert len(json.loads(knowledge["text"].split("\n", 1)[1])) == 150
     assert body["thinking"] == {"type": "adaptive"}
-    assert body["output_config"] == {"effort": "low"}
+    assert body["output_config"] == {"effort": "medium"}
     assert body["max_tokens"] == 4096 and "temperature" not in body
-    last = json.loads(body["messages"][0]["content"])
+    said, _, language = body["messages"][0]["content"].rpartition("\n\n")
+    last = json.loads(said)
+    assert language.startswith("Write the whole answer in ")
     assert last["question"] == "How do I handle price?" and list(last["approved_lessons"]) == [
         "PB03"
     ]

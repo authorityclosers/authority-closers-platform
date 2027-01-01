@@ -1,0 +1,949 @@
+/* The map (map-page.tsx). It fills the screen behind the shell's own bars; what
+   floats on it is glass. The names --map-* are its colours: map-look.ts reads
+   them for WebGL, the flat map and the page use them as they are. */
+.pageHead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.page {
+  --map-sea: color-mix(in oklab, var(--lx-home-sky) 17%, var(--lx-paper));
+  --map-deep: color-mix(in oklab, var(--lx-film) 62%, var(--lx-muted));
+  --map-land: color-mix(in oklab, var(--lx-home-sky) 3%, var(--lx-line-soft));
+  --map-home: white;
+  --map-ground: color-mix(in oklab, var(--lx-line-soft) 62%, white);
+  --map-line: color-mix(in oklab, var(--lx-muted) 34%, white);
+  --map-border: color-mix(in oklab, var(--lx-home-violet) 52%, var(--lx-ink-3));
+  --map-green: color-mix(in oklab, var(--lx-home-emerald) 17%, white);
+  --map-water: color-mix(in oklab, var(--lx-home-sky) 26%, var(--lx-paper));
+  --map-road: white;
+  --map-road-case: var(--lx-line-strong);
+  --map-build: color-mix(in oklab, var(--lx-line-strong) 46%, white);
+  --map-ink: var(--lx-ink);
+  --map-ink-2: var(--lx-ink-3);
+  --map-halo: color-mix(in oklab, white 92%, transparent);
+  --map-glass: white;
+  --map-rim: white;
+  --map-leads: var(--lx-home-emerald);
+  --map-customers: var(--lx-home-violet);
+  --map-ads: var(--lx-closing);
+  --map-others: var(--lx-home-rose);
+  --map-quiet: color-mix(in oklab, var(--lx-home-rose) 34%, white);
+  --map-market: color-mix(in oklab, var(--lx-home-orange) 82%, white);
+  --map-on-tone: white;
+  --map-glow: var(--lx-home-emerald);
+  --tone: var(--map-leads);
+  --slab: color-mix(in oklab, white 80%, transparent);
+  --slab-ink: var(--lx-ink);
+  --covered: 110px;
+  --bar: calc(var(--lx-bottom-nav-h) + env(safe-area-inset-bottom, 0px));
+
+  position: fixed;
+  z-index: 0;
+  inset: 0;
+  overflow: hidden;
+  background: var(--map-space);
+  isolation: isolate;
+}
+
+.page {
+  --map-space:
+    radial-gradient(
+      90% 60% at 50% 42%,
+      color-mix(in oklab, var(--lx-home-sky) 34%, var(--lx-paper)),
+      transparent 72%
+    ),
+    var(--lx-paper);
+}
+
+:global(:root[data-theme="dark"]) .page {
+  --map-sea: color-mix(in oklab, var(--lx-home-sky) 27%, black);
+  --map-deep: black;
+  --map-land: color-mix(in oklab, var(--lx-home-sky) 13%, var(--lx-elevated));
+  --map-ground: color-mix(
+    in oklab,
+    var(--lx-home-emerald) 5%,
+    color-mix(in oklab, var(--lx-elevated) 56%, black)
+  );
+  --map-home: color-mix(
+    in oklab,
+    var(--lx-home-emerald) 13%,
+    var(--lx-elevated)
+  );
+  --map-line: color-mix(in oklab, white 21%, var(--lx-elevated));
+  --map-border: color-mix(in oklab, var(--lx-home-emerald) 58%, white);
+  --map-green: color-mix(
+    in oklab,
+    var(--lx-home-emerald) 20%,
+    var(--lx-elevated)
+  );
+  --map-water: color-mix(in oklab, var(--lx-home-sky) 21%, black);
+  --map-road: color-mix(in oklab, white 23%, var(--lx-elevated));
+  --map-road-case: color-mix(in oklab, black 55%, var(--lx-elevated));
+  --map-build: color-mix(in oklab, white 15%, var(--lx-elevated));
+  --map-ink: white;
+  --map-ink-2: color-mix(in oklab, white 72%, transparent);
+  --map-halo: color-mix(in oklab, black 82%, transparent);
+  --map-glass: color-mix(in oklab, white 12%, black);
+  --map-leads: color-mix(in oklab, var(--lx-home-emerald) 74%, black);
+  --map-customers: color-mix(in oklab, var(--lx-home-violet) 70%, black);
+  --map-ads: color-mix(in oklab, var(--lx-home-sky) 66%, black);
+  --map-others: color-mix(in oklab, var(--lx-home-rose) 70%, black);
+  --map-quiet: color-mix(in oklab, var(--lx-home-rose) 26%, dimgray);
+  --map-market: color-mix(in oklab, var(--lx-home-orange) 72%, black);
+  --slab: color-mix(in oklab, black 62%, transparent);
+  --map-space:
+    radial-gradient(
+      90% 60% at 50% 42%,
+      color-mix(in oklab, var(--lx-home-sky) 24%, black),
+      transparent 70%
+    ),
+    black;
+}
+
+.page * {
+  box-sizing: border-box;
+}
+
+.page[data-lens="customers"] {
+  --tone: var(--map-customers);
+}
+
+.page[data-lens="ads"] {
+  --tone: var(--map-ads);
+}
+
+.page[data-lens="others"] {
+  --tone: var(--map-others);
+}
+
+.page[data-lens="market"] {
+  --tone: var(--map-market);
+}
+
+.canvas {
+  position: absolute !important;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 520ms var(--sx-ease-out);
+}
+
+.page[data-map="live"] .canvas {
+  opacity: 1;
+}
+
+.page[data-map="flat"] .canvas {
+  display: none;
+}
+
+/* ---------- Glass on the map ---------- */
+.lenses button,
+.keys,
+.said,
+.tray,
+.ghostSlab {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--slab), var(--slab)) padding-box,
+    linear-gradient(
+        165deg,
+        var(--sx-glass-rim-hi),
+        var(--sx-glass-rim-lo) 46%,
+        var(--sx-glass-rim-hi)
+      )
+      border-box;
+  box-shadow:
+    inset 0 1px 0 var(--sx-lit-top),
+    0 14px 34px -14px color-mix(in oklab, var(--lx-film) 60%, transparent);
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  backdrop-filter: blur(22px) saturate(170%);
+}
+
+.lenses {
+  position: absolute;
+  z-index: 2;
+  top: calc(var(--lx-topbar-h) + env(safe-area-inset-top, 0px) + 8px);
+  right: 0;
+  left: 0;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  /* Room for the glass's own shadow; the map under it stays in reach. */
+  padding: 2px var(--sx-gutter) 40px;
+  pointer-events: none;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  scroll-behavior: smooth;
+}
+
+.lenses::-webkit-scrollbar {
+  display: none;
+}
+
+.lenses button {
+  pointer-events: auto;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 15px 0 12px;
+  border-radius: 22px;
+  color: var(--slab-ink);
+  font-family: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--sx-dur-fast) var(--sx-ease-out);
+}
+
+.lenses button:active {
+  transform: scale(0.96);
+}
+
+.lenses button[data-tone="customers"] {
+  --tone: var(--map-customers);
+}
+
+.lenses button[data-tone="leads"] {
+  --tone: var(--map-leads);
+}
+
+.lenses button[data-tone="ads"] {
+  --tone: var(--map-ads);
+}
+
+.lenses button[data-tone="others"] {
+  --tone: var(--map-others);
+}
+
+.lenses button[data-tone="market"] {
+  --tone: var(--map-market);
+}
+
+.lenses button[aria-pressed="true"] {
+  background:
+    linear-gradient(
+        180deg,
+        color-mix(in oklab, var(--tone) 88%, white),
+        var(--tone)
+      )
+      padding-box,
+    linear-gradient(
+        165deg,
+        color-mix(in oklab, white 78%, var(--tone)),
+        var(--tone) 60%
+      )
+      border-box;
+  color: var(--map-on-tone);
+}
+
+.keys {
+  position: absolute;
+  z-index: 2;
+  right: 12px;
+  bottom: calc(var(--bar) + var(--covered) + 40px);
+  display: grid;
+  overflow: hidden;
+  border-radius: 24px;
+  color: var(--slab-ink);
+  transition:
+    bottom 420ms var(--sx-ease-out),
+    opacity 220ms;
+}
+
+.keys button {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.keys button[aria-pressed="true"] {
+  color: var(--tone);
+}
+
+:global(:root[data-theme="dark"]) .keys button[aria-pressed="true"] {
+  color: color-mix(in oklab, var(--tone) 60%, white);
+}
+
+.keys button:active svg {
+  transform: scale(0.88);
+}
+
+.said {
+  position: absolute;
+  z-index: 2;
+  bottom: calc(var(--bar) + var(--covered) + 40px);
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 18px;
+  border-radius: 22px;
+  color: var(--slab-ink);
+  font-family: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+button.said {
+  cursor: pointer;
+}
+
+.credit {
+  position: absolute;
+  z-index: 1;
+  bottom: calc(var(--bar) + var(--covered) + 4px);
+  left: 14px;
+  margin: 0;
+  color: var(--map-ink-2);
+  font-size: var(--sx-text-2xs);
+  font-weight: 500;
+  line-height: var(--sx-leading-16);
+  border-radius: 9px;
+  background: color-mix(in oklab, var(--map-halo) 62%, transparent);
+  box-shadow: 0 0 9px 7px color-mix(in oklab, var(--map-halo) 62%, transparent);
+  text-shadow: 0 0 4px var(--map-halo);
+  transition: bottom 420ms var(--sx-ease-out);
+}
+
+.credit a {
+  display: inline-block;
+  margin: -10px 0;
+  padding: 14px 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.page[data-stand="full"] :is(.keys, .credit, .said) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ---------- The slab ---------- */
+.tray {
+  position: absolute;
+  z-index: 3;
+  right: 0;
+  bottom: var(--bar);
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  height: min(76dvh, 660px);
+  border-bottom: 0;
+  border-radius: 30px 30px 0 0;
+  color: var(--slab-ink);
+  transform: translate3d(0, calc(100% - 110px), 0);
+  transition: transform 420ms var(--sx-ease-sheet);
+  will-change: transform;
+}
+
+.tray[data-dragged] {
+  transition: none;
+}
+
+.trayTop {
+  flex: none;
+  padding: 0 18px 12px;
+  touch-action: none;
+}
+
+.grab {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: grab;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* A finger's room around the thin line. */
+.grab::before {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 120px;
+  height: 46px;
+  content: "";
+  transform: translateX(-50%);
+}
+
+.grab i {
+  width: 38px;
+  height: 5px;
+  border-radius: 3px;
+  background: color-mix(in oklab, var(--slab-ink) 26%, transparent);
+}
+
+.about {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 58px;
+}
+
+.about > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.about h2 {
+  margin: 0;
+  font-size: var(--sx-text-xl);
+  font-weight: 750;
+  line-height: var(--sx-leading-28);
+}
+
+.about p {
+  margin: 0;
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-sm);
+  font-weight: 500;
+  line-height: var(--sx-leading-20);
+}
+
+.hero h2 {
+  font-size: var(--sx-text-3xl);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.hero {
+  display: grid;
+  gap: 5px;
+}
+
+.close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -6px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--slab-ink) 9%, transparent);
+  color: inherit;
+  cursor: pointer;
+}
+
+.trayList {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 18px calc(24px + env(safe-area-inset-bottom, 0px));
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rows > li + li {
+  border-top: 1px solid var(--sx-hairline);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.row > svg {
+  flex: none;
+  color: var(--sx-muted);
+}
+
+/* A price with its unit takes a second line before it takes the name's room. */
+.row > b {
+  flex: none;
+  max-width: 38%;
+  font-size: var(--sx-text-md);
+  font-variant-numeric: tabular-nums;
+  font-weight: 750;
+  line-height: var(--sx-leading-28);
+  text-align: right;
+  text-wrap: balance;
+}
+
+.rowText {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+  min-width: 0;
+}
+
+.rowText strong {
+  min-width: 0;
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+  line-height: var(--sx-leading-24);
+}
+
+.rowText small {
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-xs);
+  font-weight: 500;
+  line-height: var(--sx-leading-16);
+  overflow-wrap: anywhere;
+}
+
+.row:active {
+  opacity: 0.7;
+}
+
+.figures {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.figures button {
+  --tone: var(--map-leads);
+
+  display: grid;
+  gap: 5px;
+  min-height: 66px;
+  padding: 10px 6px;
+  border: 0;
+  border-radius: 20px;
+  background: color-mix(in oklab, var(--slab-ink) 6%, transparent);
+  color: inherit;
+  font-family: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+
+.figures button[data-tone="customers"] {
+  --tone: var(--map-customers);
+}
+
+.figures button[data-tone="ads"] {
+  --tone: var(--map-ads);
+}
+
+.figures button[aria-selected="true"] {
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--tone) 88%, white),
+    var(--tone)
+  );
+  color: var(--map-on-tone);
+}
+
+.figures b {
+  font-size: var(--sx-text-xl);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.figures span {
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+  line-height: var(--sx-leading-16);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  gap: 8px 20px;
+  margin: 0;
+}
+
+.facts div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.facts dt,
+.other dt {
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-xs);
+  font-weight: 500;
+  line-height: var(--sx-leading-16);
+}
+
+.facts dd {
+  margin: 0;
+  white-space: nowrap;
+  font-size: var(--sx-text-md);
+  font-variant-numeric: tabular-nums;
+  font-weight: 750;
+  line-height: var(--sx-leading-24);
+}
+
+.small,
+.note,
+.sources {
+  margin: 12px 0 0;
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-xs);
+  font-weight: 500;
+  line-height: var(--sx-leading-16);
+}
+
+.facts + .small {
+  margin: 2px 0 8px;
+}
+
+.note {
+  margin: 14px 0;
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.missing {
+  display: grid;
+  gap: 4px;
+  margin-top: 20px;
+}
+
+.missing h3 {
+  margin: 0;
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-24);
+}
+
+.missing p {
+  margin: 0;
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.sources {
+  margin-top: 22px;
+}
+
+.more {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 10px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 24px;
+  background: color-mix(in oklab, var(--slab-ink) 8%, transparent);
+  color: inherit;
+  font-family: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.price {
+  margin: 0;
+  font-size: var(--sx-text-2xl);
+  font-weight: 800;
+  line-height: var(--sx-leading-36);
+}
+
+.gap {
+  margin: 0;
+  color: color-mix(in oklab, var(--tone) 70%, var(--slab-ink));
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+}
+
+.other dl {
+  display: grid;
+  gap: 12px;
+  margin: 14px 0 6px;
+}
+
+.other dd {
+  margin: 0;
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.other dd a {
+  display: inline-block;
+  padding: 4px 0;
+  color: inherit;
+}
+
+/* ---------- While it is read ---------- */
+.ghost {
+  position: absolute;
+  inset: 0 0 calc(var(--bar) + 90px);
+  display: grid;
+  place-items: center;
+}
+
+.ghost i {
+  width: min(78vw, 46vh);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 34% 26%,
+    color-mix(in oklab, var(--map-sea) 74%, white),
+    var(--map-sea) 46%,
+    color-mix(in oklab, var(--map-sea) 78%, var(--map-deep))
+  );
+  box-shadow: 0 0 60px color-mix(in oklab, var(--lx-home-sky) 38%, transparent);
+  animation: breathe 2.6s ease-in-out infinite;
+}
+
+@keyframes breathe {
+  50% {
+    opacity: 0.72;
+  }
+}
+
+.ghostSlab {
+  position: absolute;
+  right: 0;
+  bottom: var(--bar);
+  left: 0;
+  display: grid;
+  align-content: start;
+  gap: 9px;
+  height: 110px;
+  padding: 26px 18px;
+  border-bottom: 0;
+  border-radius: 30px 30px 0 0;
+}
+
+.ghostSlab i,
+.heroGhost,
+.rowGhost :is(i, span) {
+  display: block;
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--slab-ink) 10%, transparent);
+  animation: breathe 1.8s ease-in-out infinite;
+}
+
+.ghostSlab i {
+  width: 58%;
+  height: 16px;
+}
+
+.ghostSlab i:first-child {
+  width: 34%;
+  height: 28px;
+}
+
+.ghostSlab i:last-child {
+  display: none;
+}
+
+.heroGhost {
+  max-width: 190px;
+  height: 40px;
+}
+
+.rowGhost {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 60px;
+}
+
+.rowGhost i {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+
+.rowGhost span {
+  width: 54%;
+  height: 18px;
+}
+
+/* ---------- The map drawn flat ---------- */
+.flat {
+  position: absolute;
+  inset: calc(var(--lx-topbar-h) + 62px) 12px calc(var(--bar) + 126px);
+  width: calc(100% - 24px);
+  height: calc(100% - var(--lx-topbar-h) - var(--bar) - 188px);
+  filter: drop-shadow(
+    0 16px 26px color-mix(in oklab, var(--lx-film) 34%, transparent)
+  );
+  animation: rise 420ms var(--sx-ease-out);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.flat path {
+  fill: color-mix(in oklab, var(--tone) var(--v, 0%), var(--map-home));
+  stroke: var(--map-line);
+  stroke-width: 0.8;
+  cursor: pointer;
+}
+
+.flat path[data-chosen] {
+  stroke: var(--map-ink);
+  stroke-width: 2;
+}
+
+.flat g {
+  cursor: pointer;
+}
+
+.flat circle {
+  fill: var(--tone);
+  stroke: color-mix(in oklab, white 62%, transparent);
+  stroke-width: 1.2;
+}
+
+.flat text {
+  fill: var(--map-on-tone);
+  font-size: var(--sx-text-2xs);
+  font-weight: 750;
+  text-anchor: middle;
+}
+
+@media (min-width: 900px) {
+  .page {
+    --bar: 0px;
+    --covered: 0px;
+
+    position: relative;
+    inset: auto;
+    height: calc(100dvh - var(--map-over, 106px));
+    min-height: 520px;
+    border-radius: 26px;
+  }
+
+  .lenses {
+    top: 16px;
+    right: 0;
+    left: 392px;
+    gap: 6px;
+    padding: 2px 8px 40px 0;
+  }
+
+  .lenses button {
+    gap: 6px;
+    padding: 0 12px 0 10px;
+  }
+
+  .keys {
+    right: 16px;
+    bottom: 40px;
+  }
+
+  .credit {
+    bottom: 12px;
+    left: 400px;
+  }
+
+  .said {
+    bottom: 40px;
+  }
+
+  .tray {
+    top: 16px;
+    right: auto;
+    bottom: 16px;
+    left: 16px;
+    width: 360px;
+    height: auto;
+    border-bottom: 1px solid transparent;
+    border-radius: 28px;
+    transform: none;
+    transition: none;
+  }
+
+  .trayTop {
+    padding-top: 14px;
+    touch-action: auto;
+  }
+
+  .grab {
+    display: none;
+  }
+
+  .ghost {
+    inset: 0 0 0 376px;
+  }
+
+  .ghostSlab {
+    top: 16px;
+    right: auto;
+    bottom: 16px;
+    left: 16px;
+    width: 360px;
+    height: auto;
+    border-radius: 28px;
+  }
+
+  .flat {
+    inset: 76px 24px 24px 400px;
+    width: calc(100% - 424px);
+    height: calc(100% - 100px);
+  }
+
+  .row:hover strong {
+    color: color-mix(in oklab, var(--tone) 72%, var(--slab-ink));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page *,
+  .page {
+    animation: none !important;
+    transition: none !important;
+  }
+}

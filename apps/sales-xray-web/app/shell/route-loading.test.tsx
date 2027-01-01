@@ -56,6 +56,8 @@ it("loads every place with its own outline, never New analysis", () => {
   expect(routeLoadingKind("/leads/notes")).toBe("notes");
   expect(routeLoadingKind("/leads/alerts")).toBe("alerts");
   expect(routeLoadingKind("/leads/money")).toBe("money");
+  expect(routeLoadingKind("/leads/products")).toBe("products");
+  expect(routeLoadingKind("/leads/money/commission")).toBe("commission");
   expect(routeLoadingKind("/leads/older")).toBe("older");
   expect(routeLoadingKind("/leads/shelf")).toBe("shelf");
   expect(routeLoadingKind("/leads/summary")).toBe("summary");

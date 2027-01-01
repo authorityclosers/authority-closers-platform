@@ -1,0 +1,223 @@
+/* The sheets that move people between lists and change what a list is for. */
+.sheet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+}
+
+.sheet :is(p, h3, ul) {
+  margin: 0;
+}
+
+.part {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.part h3,
+.label {
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-xs);
+  font-weight: 600;
+  line-height: var(--sx-leading-16);
+}
+
+.actions {
+  display: flex;
+  flex: 1 1 auto;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 6px 16px;
+  border: 1px solid transparent;
+  border-radius: var(--sx-radius-pill);
+  background: color-mix(in oklab, var(--sx-ink) 7%, transparent);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition:
+    background 240ms var(--sx-ease-out),
+    color 240ms var(--sx-ease-out);
+}
+
+.chip:is([aria-checked="true"], [aria-pressed="true"]) {
+  background: var(--sx-gloss);
+  box-shadow: var(--sx-gloss-depth);
+  color: var(--sx-gloss-ink);
+}
+
+.chip:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.chip:focus-visible {
+  outline: 2px solid var(--sx-accent);
+  outline-offset: 2px;
+}
+
+.toOne {
+  font-size: var(--sx-text-md);
+  font-weight: 600;
+  line-height: var(--sx-leading-24);
+}
+
+/* What changes in the sales numbers: read before the button. */
+.note {
+  display: grid;
+  gap: 4px;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+  line-height: var(--sx-leading-24);
+  text-wrap: pretty;
+}
+
+.quiet {
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.error {
+  color: var(--sx-bad);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.map {
+  display: grid;
+  gap: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.place {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 56px;
+  padding: 6px 0;
+}
+
+.place + .place {
+  border-top: 1px solid var(--sx-line);
+}
+
+.place > svg {
+  color: var(--sx-ink-3);
+}
+
+.from {
+  display: grid;
+  min-width: 0;
+}
+
+.from strong {
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.from small {
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--sx-leading-16);
+}
+
+.to {
+  min-width: 0;
+}
+
+/* A long stage name takes a second line: it is what is being decided. */
+.to > button {
+  height: auto;
+  min-height: 44px;
+}
+
+.to > button span {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-align: start;
+  white-space: normal;
+}
+
+.switchLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.switchWords {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.switchWords strong {
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.switchWords small {
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+}
+
+.faces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.face {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-20);
+}
+
+/* The last answer stays while the next one is on its way. */
+.sheet[data-waits] :is(.note, .part, .switchLine, .quiet) {
+  opacity: 0.5;
+  transition: opacity 200ms var(--sx-ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chip,
+  .sheet[data-waits] :is(.note, .part, .switchLine, .quiet) {
+    transition: none;
+  }
+}

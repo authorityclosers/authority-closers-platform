@@ -29,7 +29,7 @@ import { late } from "../ui/late";
 import { Sheet } from "../ui/sheet";
 import styles from "./leakage-basis.module.css";
 import type { LeakageBasis, LeakageReport } from "./leakage-types";
-import { dateOf } from "./reason-words";
+import { dateOf, rupeesInFull } from "./reason-words";
 
 const LeakageSettingsSheet = late(() =>
   import("./leakage-settings").then((module) => module.LeakageSettingsSheet),
@@ -116,7 +116,9 @@ export function basisFacts(basis: LeakageBasis): BasisFact[] {
       notes:
         basis.value_from === "own"
           ? [
-              `The average of your last ${count(basis.value_deals)} sales.`,
+              basis.value_low && basis.value_high
+                ? `The middle of your last ${count(basis.value_deals)} sales, ${rupeesInFull(basis.value_low)} to ${rupeesInFull(basis.value_high)}.`
+                : `The average of your last ${count(basis.value_deals)} sales.`,
               "A course with 5 or more uses its own price. Where it isn't clear which sale was lost, the lower price counts.",
             ]
           : [

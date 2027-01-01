@@ -174,6 +174,11 @@ async def changed(
     return await _tell(db, lead, channel, now, sort=sort, body=body, now=now)
 
 
+async def may_stop(db: AsyncSession, lead: Lead, channel: str, now: datetime) -> int:
+    """They may want no more messages, and no AI is on that hands the chat over."""
+    return await _tell(db, lead, channel, now, sort="handoff", body=WORDS["may_stop"], now=now)
+
+
 async def _tell(
     db: AsyncSession,
     lead: Lead,

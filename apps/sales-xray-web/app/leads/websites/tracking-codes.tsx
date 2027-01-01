@@ -5,12 +5,15 @@
  * Google Analytics, Google Ads, Microsoft Clarity and LinkedIn. IDs only, checked for their
  * shape here and on the server; the website line starts them on that site and tells them of
  * each lead once (public/sx.js). The test reads the page and shows what real visits said;
- * its words are in tag-verdicts.ts.
+ * its words are in tag-verdicts.ts. The Meta Pixel is seen and tested here as well, and its
+ * ID is put in at one place only: "Is tracking working?".
  */
 
 import { Check, ExternalLink, Minus, Pencil, X } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useId, useState } from "react";
 
+import { pixelHref } from "../../campaigns/campaigns-href";
 import { notify } from "../../notice-center";
 import { BrandMark } from "../../report-entities";
 import { Button } from "../../ui/kit";
@@ -57,8 +60,12 @@ const EMPTY: SiteTags = {
 const EVERY_MS = 4000;
 const UP_TO_MS = 3 * 60_000;
 
-const hasCodes = (tags: SiteTags | undefined) =>
-  Boolean(tags && Object.values(tags).some(Boolean));
+/** The IDs put in here; the Pixel's place is another (campaigns/meta-part.tsx). */
+const codesOf = (tags: SiteTags | undefined) =>
+  Object.entries(tags ?? {}).filter(
+    ([field, id]) => id && field !== "meta_pixel",
+  );
+const hasCodes = (tags: SiteTags | undefined) => codesOf(tags).length > 0;
 
 const said = (reason: unknown) =>
   reason instanceof LeadsError
@@ -453,7 +460,16 @@ export function TrackingCodes({
                         : " · on your page"}
                   </small>
                 </div>
-                {row.mine ? (
+                {row.mine && row.kind === "meta" ? (
+                  <Link
+                    className={styles.pencil}
+                    href={pixelHref(site.site_id)}
+                    data-sx-feature="lead_websites_pixel"
+                    aria-label={`Change ${tag.name}`}
+                  >
+                    <Pencil size={16} aria-hidden="true" />
+                  </Link>
+                ) : row.mine ? (
                   <button
                     type="button"
                     className={styles.pencil}
@@ -495,7 +511,15 @@ export function TrackingCodes({
                     {row.words && look ? (
                       <p className={styles.words}>{row.words}</p>
                     ) : null}
-                    {act?.kind === "edit" && look ? (
+                    {act?.kind === "edit" && look && row.kind === "meta" ? (
+                      <Link
+                        className={styles.repair}
+                        href={pixelHref(site.site_id, act.use)}
+                        data-sx-feature="lead_websites_pixel"
+                      >
+                        {act.label}
+                      </Link>
+                    ) : act?.kind === "edit" && look ? (
                       <Button
                         data-sx-feature="lead_websites_tag_repair"
                         className={styles.repair}
@@ -530,23 +554,35 @@ export function TrackingCodes({
           aria-label="Add a tag"
           data-count={missing.length}
         >
-          {missing.map((tag) => (
-            <button
-              key={tag.kind}
-              type="button"
-              data-sx-feature="lead_websites_tag_add"
-              aria-expanded={editing?.kind === tag.kind}
-              aria-label={`Add ${tag.name}`}
-              onClick={() =>
-                setEditing(
-                  editing?.kind === tag.kind ? null : { kind: tag.kind },
-                )
-              }
-            >
-              <Mark tag={tag} size={22} />
-              {tag.short}
-            </button>
-          ))}
+          {missing.map((tag) =>
+            tag.kind === "meta" ? (
+              <Link
+                key={tag.kind}
+                href={pixelHref(site.site_id)}
+                data-sx-feature="lead_websites_pixel"
+                aria-label={`Add ${tag.name}`}
+              >
+                <Mark tag={tag} size={22} />
+                {tag.short}
+              </Link>
+            ) : (
+              <button
+                key={tag.kind}
+                type="button"
+                data-sx-feature="lead_websites_tag_add"
+                aria-expanded={editing?.kind === tag.kind}
+                aria-label={`Add ${tag.name}`}
+                onClick={() =>
+                  setEditing(
+                    editing?.kind === tag.kind ? null : { kind: tag.kind },
+                  )
+                }
+              >
+                <Mark tag={tag} size={22} />
+                {tag.short}
+              </button>
+            ),
+          )}
         </div>
       ) : null}
       {adding ? <div className={styles.new}>{editor(adding.kind)}</div> : null}
@@ -557,9 +593,7 @@ export function TrackingCodes({
           disabled={busy}
           onClick={() =>
             void save(
-              Object.fromEntries(
-                Object.entries(twin.tags ?? {}).filter(([, id]) => id),
-              ),
+              Object.fromEntries(codesOf(twin.tags)),
               "Saved. They start with the next visit.",
             )
           }

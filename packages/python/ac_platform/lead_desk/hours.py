@@ -262,11 +262,16 @@ def paused(hours: WorkHours | None, at: datetime) -> bool:
 
 async def release_held(database: AsyncSession, now: datetime) -> int:
     """Every workspace whose work hours have started gives its waiting leads to sellers."""
+    from ac_platform.lead_desk.company_marks import open_company
     from ac_platform.lead_desk.models import LeadDeskSettings
     from ac_platform.lead_desk.store import LeadDesk, Viewer
 
     released = 0
-    for row in (await database.scalars(select(LeadDeskSettings))).all():
+    for row in (
+        await database.scalars(
+            select(LeadDeskSettings).where(open_company(LeadDeskSettings.tenant_id))
+        )
+    ).all():
         hours = parse(row.config if isinstance(row.config, dict) else {})
         if hours is None or not hours.pause_leads or not inside(hours, now):
             continue

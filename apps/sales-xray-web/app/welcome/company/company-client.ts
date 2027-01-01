@@ -121,34 +121,39 @@ const ELSEWHERE = "You’re in another company now. Open this page again.";
  *  tab the server saves nothing here (lead_desk/sender.py). */
 export type Sender = Readonly<{ personId: string; tenantId: string }>;
 
-async function ask<T>(
+/** One call to the lead desk: a path of its own ("/v1/…") or one under BASE. */
+export async function ask<T>(
   path: string,
   method: "GET" | "PUT" | "POST" = "GET",
   body?: unknown,
   signal?: AbortSignal,
   sender?: Sender | null,
+  wait = WAIT_MS,
 ): Promise<T> {
   const ending = new AbortController();
   const leave = () => ending.abort();
-  const timer = setTimeout(leave, WAIT_MS);
+  const timer = setTimeout(leave, wait);
   if (signal?.aborted) leave();
   signal?.addEventListener("abort", leave, { once: true });
   try {
-    const response = await fetch(`${BASE}${path}`, {
-      method,
-      credentials: "same-origin",
-      cache: "no-store",
-      redirect: "error",
-      signal: ending.signal,
-      headers: {
-        accept: "application/json",
-        ...(body === undefined ? {} : { "content-type": "application/json" }),
-        ...(sender
-          ? { [SENDER_HEADER]: `${sender.personId}:${sender.tenantId}` }
-          : {}),
+    const response = await fetch(
+      path.startsWith("/v1/") ? path : `${BASE}${path}`,
+      {
+        method,
+        credentials: "same-origin",
+        cache: "no-store",
+        redirect: "error",
+        signal: ending.signal,
+        headers: {
+          accept: "application/json",
+          ...(body === undefined ? {} : { "content-type": "application/json" }),
+          ...(sender
+            ? { [SENDER_HEADER]: `${sender.personId}:${sender.tenantId}` }
+            : {}),
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    );
     const said = (await response.json().catch(() => null)) as {
       detail?: unknown;
     } | null;

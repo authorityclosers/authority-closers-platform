@@ -39,6 +39,7 @@ import {
   CircleX,
   Clock,
   FileText,
+  FlaskConical,
   History as HistoryIcon,
   Link2,
   Mail,
@@ -74,6 +75,8 @@ import {
   ClipboardList,
   ListTree,
   MessagesSquare,
+  IndianRupee,
+  Undo2,
 } from "lucide-react";
 import Link from "next/link";
 import {
@@ -84,6 +87,7 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -93,6 +97,7 @@ import {
 import { createPortal, flushSync } from "react-dom";
 
 import { storyHref, type UploadPolicy } from "../acquisition-client";
+import { useIPhoneApp } from "../in-app-client";
 import { dismissNotice, notify } from "../notice-center";
 import { unsentWrites, useWrites } from "../sync/write-queue";
 import { rememberOpened } from "../pick-up";
@@ -153,6 +158,7 @@ import {
   followUpPassed,
   isNewestCall,
   leadHasCall,
+  paidLine,
   HELD_MESSAGE,
   LeadsError,
   localInputValue,
@@ -243,8 +249,11 @@ import type { Kind, StageView } from "./journey/journey-client";
 import { stageTone as stageDot } from "./journey/stage-look";
 import { firstContactWords, inOneLine, ownerNote } from "./owner-words";
 import { arrivedAt, cameInWords, fullTime, metaWhen } from "./arrival";
-import { eventText, upperFirst } from "./event-text";
+import { eventText, linesHere, upperFirst } from "./event-text";
 export { eventText };
+import { AsksToBuy, withAsk } from "./lists/asks-to-buy";
+import { listsOf, NO_LISTS, NO_REPLY, noReplyYet } from "./lists/lists";
+import { MoveListSheet } from "./lists/move-sheet";
 import { several, usePipelines } from "./use-pipelines";
 import { afterCall, isAnswered, unanswered } from "./after-call";
 import type { LeadShown } from "./lead-handoff";
@@ -322,6 +331,7 @@ import { Sheet } from "./sheet-frame";
 import { useBackClose } from "../ui/back-close";
 import { Sheet as Picker } from "../ui/sheet";
 import deleteStyles from "./delete-leads.module.css";
+import { useTestLead } from "./test-lead";
 import { keepDraft, readDraft, wordsLeft } from "./drafts";
 import {
   hasRecording,
@@ -334,6 +344,7 @@ import { leadComingStands } from "./lead-coming";
 import { LeadOpeningSkeleton } from "./lead-opening-skeleton";
 import lens from "../ui/call-lens/call-lens.module.css";
 import { LeadBrief } from "./lead-brief";
+import { SayThis } from "./say-this";
 import { LeadPageFrame } from "./lead-page-frame";
 import page from "./lead-page.module.css";
 import wrap from "./wrap-up.module.css";
@@ -344,13 +355,17 @@ import { CallThings } from "./call-things";
 import type { Commitment } from "../call-engine/call-data-client";
 import { MissReasons, NextTry } from "./not-connected";
 import { PriceAsk } from "./price-ask";
+import { NoCalls, PermitRow } from "./permission";
 import { PriceLine, PriceSheet, usePriceHeard } from "./price-line";
+import { RefundSheet, WorthLine, WorthSheet, saysWorth } from "./worth-line";
 import {
   NO_PRICE,
   priceOf,
   recordingAsked,
   type PriceDraft,
 } from "./price-talk";
+import { LeadSale } from "./products/lead-sale";
+import { LeadSay } from "./say/lead-say";
 import { headerSource, sourceKind, SourceMark } from "./source-mark";
 import { mainPath, StageStepper } from "./stage-stepper";
 import { wallClock } from "./zone-clock";
@@ -3759,7 +3774,7 @@ function WhyPicked({ words }: { words: string }) {
  * has no recording. Day headers come back past five events.
  */
 export function History({
-  events,
+  events: told,
   me = null,
   mine = null,
   onChanged,
@@ -3797,6 +3812,15 @@ export function History({
    *  more for all of them). The follow-up to come is pinned and not counted. */
   shown?: number;
 }) {
+  const iPhone = useIPhoneApp();
+  const events = useMemo(
+    () =>
+      linesHere(
+        told.map((event) => ({ event })),
+        iPhone,
+      ).map(({ event }) => event),
+    [told, iPhone],
+  );
   const list = useRef<HTMLOListElement>(null);
   const [all, setAll] = useState(false);
   const [pulse, setPulse] = useState(0);
@@ -5240,6 +5264,7 @@ export function LeadCard({
   stages = null,
   menuSlot = null,
   onDelete,
+  testLead = null,
   things = null,
   onThings,
   agreed,
@@ -5257,6 +5282,8 @@ export function LeadCard({
   menuSlot?: HTMLElement | null;
   /** Owners and admins: Delete lead, from ⋯. */
   onDelete?: () => void;
+  /** Whoever manages leads: a real lead, or a test (test-lead.ts). */
+  testLead?: ReturnType<typeof useTestLead>;
   detail: LeadDetail;
   me: Me | null;
   onChanged: (next: LeadDetail) => void;
@@ -5486,6 +5513,8 @@ export function LeadCard({
   // browser follows the link. A touch acts as the finger lifts, so a tap
   // while the sheet still glides calls too (27 Oct 2026); a browser touch
   // dials itself, since its click may never come.
+  /** They said no to calls, or stop: no Call button, only why. */
+  const noCalls = detail.permit?.may_call === false ? detail.permit : null;
   const callHere = (event: FirstTapEvent<HTMLAnchorElement>) => {
     if (company.ready) {
       event.preventDefault();
@@ -5527,6 +5556,8 @@ export function LeadCard({
     if (intent === "email" ? !detail.email : !detail.phone || !detail.can_edit)
       return;
     acted.current = true;
+    // They said no to calls, or stop: the lead opens, nothing rings.
+    if (intent === "call" && noCalls) return;
     // Called or changed since its Call button was drawn, or its answer still
     // waits on this phone: the seller sees the lead first, and Call is there.
     if (
@@ -5541,6 +5572,7 @@ export function LeadCard({
     detail.phone,
     detail.email,
     detail.can_edit,
+    noCalls,
     shownRevision,
     lead.revision,
     lead.lead_id,
@@ -5642,6 +5674,8 @@ export function LeadCard({
   const [noting, setNoting] = useState(false);
   // The price that came up (price-line.tsx), corrected or added in a sheet.
   const [pricing, setPricing] = useState(false);
+  const [worthing, setWorthing] = useState(false);
+  const [refunding, setRefunding] = useState(false);
   // The Call bar steps aside while a form or sheet is open over the lead (phone QA,
   // 1 Nov 2026, ph2-32: Cancel in Edit sat under it, and a tap dialled).
   const formOpen =
@@ -5741,13 +5775,16 @@ export function LeadCard({
       ? [
           {
             label: "Phone",
-            value: (
+            value:
               // The number calls through the app too: a call from the dialler
               // is never seen (builder, 24 Oct 2026).
-              <CallLink phone={detail.phone} onCall={callHere}>
-                {displayPhone(detail.phone)}
-              </CallLink>
-            ),
+              noCalls ? (
+                displayPhone(detail.phone)
+              ) : (
+                <CallLink phone={detail.phone} onCall={callHere}>
+                  {displayPhone(detail.phone)}
+                </CallLink>
+              ),
           },
         ]
       : []),
@@ -5829,7 +5866,9 @@ export function LeadCard({
   // The one Call (lead page P5, spec §3): Home's Call lens, "Call Shrikant";
   // a closed lead's reads "Call again" in outline; with no number, "Add a
   // phone number" in the same place, never a bar over the page (#178).
-  const callAction = detail.phone ? (
+  const callAction = noCalls ? (
+    <NoCalls permit={noCalls} />
+  ) : detail.phone ? (
     <CallLink
       className={
         ["won", "lost", "junk"].includes(lead.stage)
@@ -5994,7 +6033,11 @@ export function LeadCard({
       : (stages ?? []).find(
           (stage) => stage.kind === lead.stage && !stage.archived,
         )?.key) ?? null;
-  const steps = mainPath(stages, side, currentStep);
+  // Another list's lead over this one's stages: no path that isn't its own.
+  const foreign =
+    !!lead.list && !(stages ?? []).some((stage) => stage.key === lead.step);
+  const steps = foreign ? [] : mainPath(stages, side, currentStep);
+  const quiet = noReplyYet(lead);
   const movable = new Set(
     canMove ? (detail.moves ?? []).map((move) => move.step) : [],
   );
@@ -6018,12 +6061,25 @@ export function LeadCard({
   const stageTop = (
     <div className={page.stageTop}>
       <span className={page.stageNow}>
-        <StageGlyph kind={lead.stage as Kind} size={26} />
-        <small>Stage</small>
-        <strong>
-          {lead.stage_label}
-          {wonWorth ? ` · ${wonWorth}` : ""}
-        </strong>
+        <StageGlyph
+          kind={quiet ? "follow_up" : (lead.stage as Kind)}
+          size={26}
+        />
+        {lead.list ? null : <small>Stage</small>}
+        {quiet || lead.list ? (
+          <span className={page.stageQuiet}>
+            {lead.list ? (
+              <span className={page.noReply}>{lead.list.name}</span>
+            ) : null}
+            <strong>{lead.stage_label}</strong>
+            {quiet ? <span className={page.noReply}>{NO_REPLY}</span> : null}
+          </span>
+        ) : (
+          <strong>
+            {lead.stage_label}
+            {wonWorth ? ` · ${wonWorth}` : ""}
+          </strong>
+        )}
       </span>
       {canMove ? (
         <button
@@ -6039,51 +6095,53 @@ export function LeadCard({
       ) : null}
     </div>
   );
-  const stageBlock = closed ? (
-    stageTop
-  ) : currentStep && steps.some((step) => step.key === currentStep) ? (
-    <>
-      {stageTop}
-      <StageTrack
-        steps={steps}
-        current={currentStep}
-        open={pathOpen}
-        onToggle={() => setPathOpen((open) => !open)}
-      />
-      <div className={now.path} data-open={pathOpen ? "" : undefined}>
-        {/* Opened, it is laid out anew: the current step comes into view. */}
-        <StageStepper
-          key={pathOpen ? "open" : "shut"}
+  // Outside Sales the list is always named, also with no path to draw.
+  const stageBlock =
+    closed || foreign ? (
+      stageTop
+    ) : currentStep && steps.some((step) => step.key === currentStep) ? (
+      <>
+        {stageTop}
+        <StageTrack
           steps={steps}
           current={currentStep}
-          movable={movable}
-          onPick={(key) => {
-            setStageTarget(key);
-            setStaging(true);
-          }}
+          open={pathOpen}
+          onToggle={() => setPathOpen((open) => !open)}
         />
-      </div>
-    </>
-  ) : canMove ? (
-    // No path to draw (the stages not read yet, or a stage beside it): the
-    // stage's chip, which opens the stages.
-    <button
-      type="button"
-      className={styles.stageRow}
-      aria-haspopup="dialog"
-      aria-label={`Stage: ${lead.stage_label}${wonWorth ? `, ${wonWorth}` : ""}. Move this lead`}
-      onClick={() => setStaging(true)}
-    >
-      <small>Stage</small>
-      {stageChip}
-      <ChevronDown size={16} aria-hidden="true" />
-    </button>
-  ) : (
-    <span className={styles.stageRow}>
-      <small>Stage</small>
-      {stageChip}
-    </span>
-  );
+        <div className={now.path} data-open={pathOpen ? "" : undefined}>
+          {/* Opened, it is laid out anew: the current step comes into view. */}
+          <StageStepper
+            key={pathOpen ? "open" : "shut"}
+            steps={steps}
+            current={currentStep}
+            movable={movable}
+            onPick={(key) => {
+              setStageTarget(key);
+              setStaging(true);
+            }}
+          />
+        </div>
+      </>
+    ) : canMove ? (
+      // No path to draw (the stages not read yet, or a stage beside it): the
+      // stage's chip, which opens the stages.
+      <button
+        type="button"
+        className={styles.stageRow}
+        aria-haspopup="dialog"
+        aria-label={`Stage: ${lead.stage_label}${wonWorth ? `, ${wonWorth}` : ""}. Move this lead`}
+        onClick={() => setStaging(true)}
+      >
+        <small>Stage</small>
+        {stageChip}
+        <ChevronDown size={16} aria-hidden="true" />
+      </button>
+    ) : (
+      <span className={styles.stageRow}>
+        <small>Stage</small>
+        {stageChip}
+      </span>
+    );
   const firstName = displayFirst(lead.name);
   const noPhoneFix = () => afterMore(editDetails);
   const lostMove = (detail.moves ?? []).find(
@@ -6101,6 +6159,13 @@ export function LeadCard({
   const noteTold =
     !!latestNote && detail.events.slice(0, 3).includes(latestNote);
   const isMine = !!me && lead.owner_person_id === me.person_id;
+  const canWorth = detail.can_edit && !!detail.takes_worth && !closed;
+  // Asked only where the page doesn't say it and one usual price doesn't either.
+  const asksWorth = canWorth && !!detail.worth && !saysWorth(detail);
+  const canRefund =
+    !!detail.takes_worth &&
+    detail.lead.stage === "won" &&
+    (!!me?.can_manage || (isMine && !!detail.won_amount));
   const lastGiven = detail.events.find(
     (event) => event.kind === "reassigned" || event.kind === "assigned",
   );
@@ -6269,6 +6334,17 @@ export function LeadCard({
               me={me?.person_id}
               onOpen={() => setPricing(true)}
             />
+            <LeadSale detail={detail} onChanged={onChanged} />
+            <WorthLine detail={detail} onOpen={() => setWorthing(true)} />
+            <LeadSay
+              detail={detail}
+              onChanged={() =>
+                void readLead(lead.lead_id, undefined, true).then(
+                  onChanged,
+                  () => undefined,
+                )
+              }
+            />
             <div className={page.followRow}>
               {followLine}
               {onThings ? <CallDoor things={things} onOpen={onThings} /> : null}
@@ -6293,6 +6369,15 @@ export function LeadCard({
               onOpen={() => setTouching(true)}
             />
           </div>
+        ) : null}
+        <PermitRow detail={detail} onChanged={onChanged} />
+        {lead.list ? (
+          <AsksToBuy
+            detail={detail}
+            onMoved={() =>
+              void readLead(lead.lead_id).then(onChanged, () => undefined)
+            }
+          />
         ) : null}
         {stageBlock}
       </section>
@@ -6425,6 +6510,9 @@ export function LeadCard({
       {/* What to know before calling (lead page P5): the problem, the goal,
           the last talk and the next step; See more for the rest. */}
       <LeadBrief detail={detail} onChanged={onChanged} headSays />
+      {/* What to say when they name another company, where the owner has
+          given it (Your market). */}
+      <SayThis lead={lead.lead_id} />
       {/* The suggested stage, the meeting and the open tasks, under the
           brief: the first screen is the lead, the row and the brief, with
           Call (spec §4, LP1). */}
@@ -6707,6 +6795,45 @@ export function LeadCard({
               </button>
             </li>
           ) : null}
+          {testLead ? (
+            <li>
+              <button
+                type="button"
+                className={page.moreItem}
+                data-sx-feature="lead_test_mark"
+                onClick={() => afterMore(testLead.press)}
+              >
+                <FlaskConical size={20} aria-hidden="true" />
+                {testLead.words}
+              </button>
+            </li>
+          ) : null}
+          {canWorth ? (
+            <li>
+              <button
+                type="button"
+                className={page.moreItem}
+                data-sx-feature="lead_worth_menu"
+                onClick={() => afterMore(() => setWorthing(true))}
+              >
+                <IndianRupee size={20} aria-hidden="true" />
+                What it may bring
+              </button>
+            </li>
+          ) : null}
+          {canRefund ? (
+            <li>
+              <button
+                type="button"
+                className={page.moreItem}
+                data-sx-feature="lead_refund_menu"
+                onClick={() => afterMore(() => setRefunding(true))}
+              >
+                <Undo2 size={20} aria-hidden="true" />
+                Money given back
+              </button>
+            </li>
+          ) : null}
           {onDelete ? (
             <li>
               <button
@@ -6807,6 +6934,7 @@ export function LeadCard({
           channel={messaging?.channel}
           manager={detail.can_assign}
           outreach={detail.outreach ?? null}
+          holds={detail.say?.hold}
           onClose={() => setMessaging(null)}
           onLogged={onChanged}
           onHeld={() =>
@@ -6940,6 +7068,21 @@ export function LeadCard({
           <PriceSheet
             detail={detail}
             onClose={() => setPricing(false)}
+            onSaved={onChanged}
+          />
+        ) : null}
+        {worthing ? (
+          <WorthSheet
+            detail={detail}
+            onClose={() => setWorthing(false)}
+            onSaved={onChanged}
+          />
+        ) : null}
+        {refunding ? (
+          <RefundSheet
+            detail={detail}
+            canUndo={!!me?.can_manage}
+            onClose={() => setRefunding(false)}
             onSaved={onChanged}
           />
         ) : null}
@@ -7108,7 +7251,7 @@ export function LeadCard({
             ) : (
               <p className={styles.hint}>No details yet.</p>
             )}
-            {detail.can_edit && (missing.length || canPrice) ? (
+            {detail.can_edit && (missing.length || canPrice || asksWorth) ? (
               <p className={styles.addRow}>
                 <span>Add</span>
                 {missing.map((key) => (
@@ -7132,6 +7275,18 @@ export function LeadCard({
                   >
                     <Plus size={13} aria-hidden="true" />
                     Price
+                  </button>
+                ) : null}
+                {asksWorth ? (
+                  <button
+                    type="button"
+                    className={styles.addChip}
+                    aria-haspopup="dialog"
+                    data-sx-feature="lead_worth_add"
+                    onClick={() => setWorthing(true)}
+                  >
+                    <Plus size={13} aria-hidden="true" />
+                    What it may bring
                   </button>
                 ) : null}
               </p>
@@ -7347,9 +7502,47 @@ function PipelinePanel({
   const pipes = usePipelines();
   const [busy, setBusy] = useState(false);
   const [moving, setMoving] = useState(false);
+  // A fresh sheet each time it opens.
+  const [round, setRound] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
   const lead = detail.lead;
   const here = lead.pipeline ?? "main";
+  const lists = pipes ? listsOf(pipes.pipelines) : NO_LISTS;
+  // Lists beside Sales: one sheet says where they go and what leaves the
+  // sales numbers.
+  if (detail.can_assign && lists.length)
+    return (
+      <section className={styles.panel} aria-label="List">
+        <button
+          type="button"
+          className={`${styles.ownerAction} ${styles.pipelineMove}`}
+          aria-haspopup="dialog"
+          data-sx-feature="lead_move_list_open"
+          onClick={() => {
+            setMoving(true);
+            setRound((value) => value + 1);
+          }}
+        >
+          <ArrowRightLeft size={16} aria-hidden="true" />
+          Move to a list
+        </button>
+        {round ? (
+          <MoveListSheet
+            key={round}
+            open={moving}
+            selection={{ kind: "ids", ids: [lead.lead_id] }}
+            who={lead.name}
+            lists={lists}
+            from={here === "main" ? null : here}
+            onClose={() => setMoving(false)}
+            onDone={() => {
+              setMoving(false);
+              void readLead(lead.lead_id).then(onChanged, () => undefined);
+            }}
+          />
+        ) : null}
+      </section>
+    );
   // Only a team with several pipelines moves a lead between them; the stage
   // is the Stage row above (owner, 31 Oct 2026).
   if (!detail.can_assign || !several(pipes)) return null;
@@ -7431,6 +7624,7 @@ export function LeadSheet({
   queue = false,
   inline = false,
   focusAt = null,
+  focusPaid = false,
   round = null,
   stages = null,
   framed = "page",
@@ -7449,6 +7643,8 @@ export function LeadSheet({
   onChanged: () => void;
   /** Opened from My work: the history line made at this time. */
   focusAt?: string | null;
+  /** Opened from a payment alert: at the newest payment or sale. */
+  focusPaid?: boolean;
   /** Do this as soon as the lead is open (swipe, hold, an alert's Call). */
   intent?: LeadIntent | null;
   /** What the button it was opened with showed, for a call or a question. */
@@ -7680,7 +7876,11 @@ export function LeadSheet({
       ? readLead(leadId, controller.signal, false, true)
       : readLead(leadId, controller.signal)
     )
+      .then((next) =>
+        next.lead?.list ? withAsk(next, controller.signal) : next,
+      )
       .then((next) => {
+        if (controller.signal.aborted) return;
         setFailed(null);
         setBehind(null);
         if (stood && sameLead(stood, next)) return;
@@ -7772,6 +7972,8 @@ export function LeadSheet({
     setFormKey((value) => value + 1);
     onChanged();
   };
+
+  const testLead = useTestLead(detail, update);
 
   const keptArrived =
     keptHere !== null &&
@@ -8059,6 +8261,7 @@ export function LeadSheet({
               round={queue ? round : null}
               stages={stages}
               menuSlot={inline ? null : menuSlot}
+              testLead={testLead}
               onDelete={
                 detail.can_assign
                   ? () =>
@@ -8084,7 +8287,7 @@ export function LeadSheet({
               phoneCall={phoneCall}
               intent={intent}
               shownRevision={shown?.revision ?? null}
-              focusAt={focusAt}
+              focusAt={focusAt ?? (focusPaid ? paidLine(detail.events) : null)}
               afterCall={
                 asking || logIntent || mustAnswer ? { step: "outcome" } : null
               }
@@ -8106,6 +8309,17 @@ export function LeadSheet({
             />
             {detail.can_assign && inline ? (
               <div className={deleteStyles.leadFoot}>
+                {testLead ? (
+                  <button
+                    type="button"
+                    className={deleteStyles.testLead}
+                    data-sx-feature="lead_test_mark"
+                    onClick={testLead.press}
+                  >
+                    <FlaskConical size={15} aria-hidden="true" />
+                    {testLead.words}
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className={deleteStyles.deleteLead}

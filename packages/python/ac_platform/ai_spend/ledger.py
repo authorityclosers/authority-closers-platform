@@ -19,6 +19,8 @@ and model:
   counts ₹2. Fictional benchmark runs are the research's money and are not here.
 - Brain 4.0 shadow reads: ``conversation_brain4_reviews`` (tokens); a start without an
   outcome counts ₹2.
+- Your market: the audit log's ``market_watch`` looks (its own rupees, web searches in them);
+  a look without an outcome counts all that was set aside for it.
 
 Rupees are list-price estimates from the Admin price sheet (``admin_pricing``), never a
 charge. Nothing here reads a transcript, prompt, answer, message or name.
@@ -36,7 +38,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
 
-from ac_platform.conversation_intelligence import gemini_audio
+from ac_platform.conversation_intelligence import gemini_audio, gemini_tiers
 from ac_platform.conversation_intelligence.admin_pricing import (
     FX_USD_TO_INR,
     LISTENING_INPUT_USD_PER_MILLION,
@@ -81,6 +83,12 @@ _LISTENING_INR = f"""CASE WHEN t.stage = 'C2'
             + ({_OUT}) * {LISTENING_OUTPUT_USD_PER_MILLION}) * {FX_USD_TO_INR} / 1000000
            * ({_HEARD} + least({_AT_STANDARD}, {_HEARD}) + {_UNANSWERED}) / (2 * {_HEARD})
       END"""
+# A text step on a half-price route that was answered at normal speed is billed as the plain
+# model, so it counts as the plain model.
+_AT_NORMAL_SPEED = _number(f"{_USAGE} ->> '{gemini_tiers.FALLBACK_USAGE}'")
+_MODEL = f"""CASE WHEN t.stage <> 'C2' AND {_AT_NORMAL_SPEED} > 0
+             THEN split_part(coalesce(j.provider_receipt ->> 'model', ''), ':', 1)
+             ELSE coalesce(j.provider_receipt ->> 'model', '') END"""
 _CANARY = """EXISTS (
       SELECT 1 FROM conversation_guest_submissions g
       JOIN conversation_canary_submissions c
@@ -103,7 +111,7 @@ SPEND_SQL = text(
                   ELSE 'person' END AS trigger,
              coalesce(j.created_at, t.created_at) AS at,
              coalesce(j.provider_receipt ->> 'provider', '') AS provider,
-             coalesce(j.provider_receipt ->> 'model', '') AS model,
+             {_MODEL} AS model,
              CASE WHEN t.stage <> 'C2' OR j.provider_receipt ->> 'provider' = 'gemini'
                   THEN {_IN} ELSE 0 END AS input_tokens,
              CASE WHEN t.stage <> 'C2' OR j.provider_receipt ->> 'provider' = 'gemini'
@@ -242,6 +250,23 @@ SPEND_SQL = text(
              coalesce(b.cost_inr, CASE WHEN b.state = 'running' THEN {OPEN_ATTEMPT_INR} END)
       FROM conversation_brain4_reviews b
       WHERE b.created_at >= :since AND b.created_by <> 'automatic:brain4-one-pass'
+      UNION ALL
+      SELECT 'market_watch', 'auto', r.occurred_at, 'reserved', '', 0, 0, 0,
+             (r.payload ->> 'reserved_inr')::numeric
+      FROM audit_events r
+      WHERE r.action = 'market_watch.look_reserved' AND r.occurred_at >= :since
+        AND NOT EXISTS (SELECT 1 FROM audit_events e
+          WHERE e.tenant_id = r.tenant_id AND e.resource_type = 'market_watch'
+            AND e.resource_id = r.resource_id AND e.action = 'market_watch.look_settled')
+      UNION ALL
+      SELECT 'market_watch', 'auto', e.occurred_at,
+             attempt ->> 'provider', attempt ->> 'model',
+             coalesce((attempt ->> 'input_tokens')::bigint, 0),
+             coalesce((attempt ->> 'output_tokens')::bigint, 0), 0,
+             (attempt ->> 'cost_inr')::numeric
+      FROM audit_events e
+      CROSS JOIN LATERAL jsonb_array_elements(e.payload::jsonb -> 'attempts') attempt
+      WHERE e.action = 'market_watch.look_settled' AND e.occurred_at >= :since
     )
     SELECT feature, trigger, (at AT TIME ZONE 'Asia/Kolkata')::date AS day, provider, model,
            count(*) AS requests, sum(input_tokens) AS input_tokens,

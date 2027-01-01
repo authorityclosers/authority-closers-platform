@@ -22,6 +22,7 @@ import {
   type CompanyNumber,
 } from "../leads/company-call-client";
 import { Button, Field, Panel, Segmented } from "../ui/kit";
+import knob from "../ui/knob.module.css";
 import styles from "./company-calling.module.css";
 import { CompanyNumberCard } from "./company-number";
 
@@ -230,6 +231,7 @@ function Setup({
           data-sx-feature="settings_company_calling_on"
           type="checkbox"
           role="switch"
+          className={knob.knob}
           checked={on}
           onChange={(event) => {
             setOn(event.target.checked);

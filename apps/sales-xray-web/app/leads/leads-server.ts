@@ -68,6 +68,16 @@ export async function serverLeads(
     person.session_id,
     tenant,
   ]);
+  // Lists beside Sales: this person may have another one open here, which only
+  // the browser knows, so it reads the rows itself.
+  if (desk.lists?.length)
+    return {
+      identity,
+      desk: withDisplayNames(desk, NAMES),
+      firstPage: null,
+      kept: null,
+      sides: null,
+    };
   const scope = listScope(desk.me);
   // The side and view this person's Leads opens on, where the browser says
   // them; an address that names either is a list of its own, and never said to

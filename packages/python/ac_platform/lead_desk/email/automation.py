@@ -8,6 +8,7 @@ from uuid import uuid5
 from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from ac_platform.lead_desk import purposes
 from ac_platform.lead_desk.email import providers, recovery, service
 from ac_platform.lead_desk.email.content import ContentError, Outgoing, render
 from ac_platform.lead_desk.email.models import (
@@ -103,6 +104,7 @@ async def enroll(
                         Lead.test_data.is_(False),
                         Lead.email.is_not(None),
                         Lead.payload["email_opt_in"].as_string() == "true",
+                        purposes.sales(job.tenant_id),
                         consented,
                         ~seen,
                     )

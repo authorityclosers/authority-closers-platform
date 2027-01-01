@@ -44,6 +44,15 @@ def test_the_ai_answers_by_itself_only_where_the_company_chose_it() -> None:
     assert (turn.state, turn.why) == ("waiting_for_person", "reply")
 
 
+def test_the_ai_writes_nobody_who_is_no_buyer() -> None:
+    """Somebody in a list that is not Sales waits for a person, also once a person has left."""
+    asks = [says("Is parking covered?", ago(minutes=9))]
+    for holds in ([], [wrote(ago(hours=2))]):
+        assert decide(Facts(waiting=asks, holds=holds), AUTO, NOW).state == "ai"  # type: ignore[arg-type]
+        turn = decide(Facts(waiting=asks, holds=holds, buys=False), AUTO, NOW)  # type: ignore[arg-type]
+        assert (turn.state, turn.why, turn.back_at) == ("waiting_for_person", "reply", None)
+
+
 def test_a_person_keeps_the_chat_for_the_companys_time_and_then_the_ai_answers() -> None:
     facts = Facts(
         waiting=[says("Is there a gym?", ago(minutes=3))],

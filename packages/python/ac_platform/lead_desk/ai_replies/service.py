@@ -27,7 +27,7 @@ import logging
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from functools import partial
 from itertools import takewhile
@@ -38,6 +38,7 @@ from sqlalchemy import and_, case, exists, func, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.lead_desk import hours as work_hours
+from ac_platform.lead_desk import purposes
 from ac_platform.lead_desk.ai_replies import (
     admin_settings,
     booking,
@@ -62,6 +63,7 @@ from ac_platform.lead_desk.ai_replies import (
     wants,
     when,
 )
+from ac_platform.lead_desk.company_marks import open_company
 from ac_platform.lead_desk.models import (
     Lead,
     LeadAiReply,
@@ -69,6 +71,8 @@ from ac_platform.lead_desk.models import (
     LeadSocialMessage,
     LeadWhatsAppMessage,
 )
+from ac_platform.lead_desk.products import catalogue
+from ac_platform.lead_desk.products import wants as product_wants
 from ac_platform.lead_desk.social import graph as social_graph
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer
 from ac_platform.lead_desk.whatsapp import cloud, counts, things
@@ -174,15 +178,18 @@ class Prepared:
         return offers.alone(self.shelf, prices=self.settings.quote_prices)
 
 
-async def _settings(db: AsyncSession, tenant_id: UUID) -> rules.Settings:
-    row = await db.get(LeadDeskSettings, tenant_id)
-    return rules.read((row.config if row else None) or {})
+def settings_for(config: Mapping[str, Any], lead: Lead) -> rules.Settings:
+    """How the company set the AI up, for this chat: off with somebody who is no buyer."""
+    settings = rules.read(config)
+    return settings if purposes.buys(config, lead) else replace(settings, mode="off")
 
 
-async def _read(db: AsyncSession, tenant_id: UUID) -> tuple[rules.Settings, Mapping[str, Any]]:
+async def _read(
+    db: AsyncSession, tenant_id: UUID, lead: Lead | None = None
+) -> tuple[rules.Settings, Mapping[str, Any]]:
     row = await db.get(LeadDeskSettings, tenant_id)
     config = (row.config if row else None) or {}
-    return rules.read(config), config
+    return rules.read(config) if lead is None else settings_for(config, lead), config
 
 
 async def prepare(
@@ -194,7 +201,7 @@ async def prepare(
     now: datetime,
 ) -> Prepared:
     """What the reply needs, read in one go."""
-    settings, config = await _read(db, lead.tenant_id)
+    settings, config = await _read(db, lead.tenant_id, lead)
     out = Prepared(
         tenant_id=lead.tenant_id,
         lead_id=lead.id,
@@ -270,6 +277,7 @@ async def prepare(
         )
         if account_id is None and channel != "whatsapp":
             out.account_id = getattr(last_in, "account_id", None)
+    await _products(db, out, lead, config)
     if rules.may_stop(_asked(out)):
         # Such words left their mark when they came in: without it a person has answered them since.
         out.eased = await gate.standing(db, lead, channel) not in ("stop", "firm", "rests")
@@ -284,6 +292,26 @@ async def prepare(
     out.private = await from_calls.part(db, lead, on=knows.uses(config, "calls"))
     await _founder(db, out, config)
     return out
+
+
+async def _products(db: AsyncSession, out: Prepared, lead: Lead, config: Mapping[str, Any]) -> None:
+    """The company's products this chat is about: what the reply may say of them, and what may
+    go along with it. Prices only where the company lets the AI say prices."""
+    products = catalogue.read(config)
+    if not products:
+        return
+    theirs = [turn.text for turn in out.turns if turn.direction == "in"][-4:]
+    found = catalogue.fitting(
+        products, " ".join(theirs), first=product_wants.product_ids(lead.payload)
+    )
+    if not found:
+        return
+    prices = out.settings.quote_prices
+    out.settings = replace(out.settings, products=catalogue.facts(found, prices=prices))
+    if out.shelf is not None:
+        out.shelf = await things.with_products(
+            db, lead.tenant_id, out.shelf, found, prices=prices, put=True
+        )
 
 
 async def remembered(
@@ -630,7 +658,7 @@ def _led(ready: Prepared, talk: closing.Talk) -> Outcome | None:
     ):
         if closing.wants_beside(said):
             return None  # "Eleven is fine. Please check if my brother can join": it is answered
-        if not _plainly(ready):
+        if not _plainly(ready, talk.planned[0]):
             return Outcome("handoff", "time")  # "Friday 11 is difficult now"
         return _stands(ready, talk.planned)
     if talk.planned is not None and (
@@ -647,7 +675,7 @@ def _own_time(ready: Prepared, talk: closing.Talk) -> Outcome | None:
     if picked is not None or (named := _time_said(ready)) is None:
         return picked
     what, at = named
-    if not _plainly(ready):
+    if not _plainly(ready, what):
         return Outcome("handoff", "time")  # one doubt beside it, and a person sets it
     if talk.planned is not None and talk.planned[1] == at:
         return None  # that one stands already
@@ -664,13 +692,21 @@ def _theirs(ready: Prepared) -> list[str]:
     return _unanswered(ready) or [ready.last_in_text or ""]
 
 
-def _plainly(ready: Prepared, *, offered: bool = False) -> bool:
+def _plainly(ready: Prepared, what: closing.What, *, offered: bool = False) -> bool:
     """All they wrote since our last message is plain, so that the time in it may be written down
-    with nobody reading it first; so is the message before that when the day stands there."""
+    with nobody reading it first; so is the message before that when the day stands there. It
+    names one time only, and this step (``what``) with who comes to whom."""
     talk, said = ready.talk, _theirs(ready)
-    if talk is not None and not offered and not when.names_day("\n".join(said), talk.now):
+    if talk is None:
+        return False
+    if not offered and not when.names_day("\n".join(said), talk.now):
         said += [text for text in _earlier(ready) if when.names_day(text, talk.now)]
-    return plain_time.settles(said, offered=offered)
+    before = next(iter(_earlier(ready)), None)
+    return (
+        plain_time.settles(said, offered=offered)
+        and plain_time.one_time(said, talk.now)
+        and closing.right_way(said, what, before=before)
+    )
 
 
 def _earlier(ready: Prepared) -> list[str]:
@@ -687,7 +723,12 @@ def still_plain(ready: Prepared) -> bool:
     if talk.tapped is not None:
         return True
     ours = _last_ours(ready)
-    if closing.is_offer(ours) and talk.offered and _plainly(ready, offered=True):
+    if (
+        closing.is_offer(ours)
+        and talk.offered
+        and _plainly(ready, _wanted(ready, talk.offered[0].what), offered=True)
+        and _one_pick(ready, talk, talk.offered[0].times)
+    ):
         pick = closing.pick(ready.last_in_text, talk.offered[0].times, talk.now)
         if pick is not None and (pick.at is not None or pick.sure):
             return True
@@ -697,7 +738,7 @@ def still_plain(ready: Prepared) -> bool:
 def _named_time(ready: Prepared) -> tuple[closing.What, datetime] | None:
     """The time they name, when nothing they wrote leaves it open."""
     found = _time_said(ready)
-    return found if found is not None and _plainly(ready) else None
+    return found if found is not None and _plainly(ready, found[0]) else None
 
 
 def _time_said(ready: Prepared) -> tuple[closing.What, datetime] | None:
@@ -720,7 +761,9 @@ def _time_said(ready: Prepared) -> tuple[closing.What, datetime] | None:
         return None
     what = closing.step_named(whole, talk.what, _last_ours(ready))
     if what is None and answers:
-        what = "call"  # "Is Wednesday at two fixed?"
+        # "Is Wednesday at two fixed?": of the step we offered, or of the call we asked about.
+        rung = closing.asks_when_to_call(_last_ours(ready)) or not talk.offered
+        what = "call" if rung else talk.offered[0].what
     if what is None and talk.what == "call" and _of_a_call(ready):
         # "Let us talk about it on a call." "Tomorrow at 11, all right?"
         what = "call" if any(closing.suits(text, talk.now) for text in _theirs(ready)) else None
@@ -807,19 +850,33 @@ def _picked(ready: Prepared, talk: closing.Talk, ours: str | None) -> Outcome | 
         return None
     if found is None or talk.planned is not None or not talk.host:
         return Outcome("handoff", "time")
-    if talk.tapped is None and not _plainly(ready, offered=True):
+    what = found.what if talk.tapped is not None else _wanted(ready, found.what)
+    if talk.tapped is None and not (
+        _plainly(ready, what, offered=True) and _one_pick(ready, talk, found.times)
+    ):
         return Outcome("handoff", "time")  # "Not sure yet" stands right before "Friday 11"
     said = voice(ready)
     if pick.at is not None:
-        if pick.at >= talk.now + closing.STILL and talk.free(pick.at, found.what):
-            step = closing.Step("book", found.what, (pick.at,))
-            return Outcome("drafted", draft=closing.set_words(found.what, pick.at, said), step=step)
-        return _offer_again(talk, found.what, None, said)
+        if pick.at >= talk.now + closing.STILL and talk.free(pick.at, what):
+            step = closing.Step("book", what, (pick.at,))
+            return Outcome("drafted", draft=closing.set_words(what, pick.at, said), step=step)
+        return _offer_again(talk, what, None, said)
     if pick.other is not None and pick.sure:
-        return _at_their_time(talk, found.what, pick.other, said)
+        return _at_their_time(talk, what, pick.other, said)
     if pick.other is not None:
-        return _offer_again(talk, found.what, pick.other, said)
+        return _offer_again(talk, what, pick.other, said)
     return Outcome("handoff", "time")
+
+
+def _wanted(ready: Prepared, offered: closing.What) -> closing.What:
+    """The step their time is for: the one we offered, or the call they ask for instead."""
+    return "call" if closing.rather_a_call(_theirs(ready)) else offered
+
+
+def _one_pick(ready: Prepared, talk: closing.Talk, times: tuple[datetime, ...]) -> bool:
+    """ "The first one", then "the second one": which of them, they tell a person."""
+    picks = [closing.pick(text, times, talk.now) for text in _theirs(ready)]
+    return len({one.at or one.other for one in picks if one is not None} - {None}) <= 1
 
 
 def _offer_again(
@@ -1199,7 +1256,14 @@ async def _asked_model(model: Model, ready: Prepared, heard: list[tuple[str, ...
         if (thing is not None and offers.priced(thing)) or _leaves_only_the_price(ready, checked):
             # The company's own price list answers it, or a person is told to write the price
             # and the rest is answered: no amount stands in our words.
-            return Outcome("drafted", draft=checked.reply, completion=completion, offer=offer)
+            # The times beside it go as buttons, and stay on record as offered.
+            return Outcome(
+                "drafted",
+                draft=checked.reply,
+                completion=completion,
+                offer=offer,
+                step=steps[0],
+            )
     said = ready.last_in_text or ""
     # "Too costly" asks for no amount: an answer without one may go.
     priced = intent.money(checked.reply) or (
@@ -1609,7 +1673,7 @@ def _and_a_call(ready: Prepared, words: str) -> Outcome:
         return Outcome("drafted", draft=words)
     if no_calls(ready):
         return Outcome("drafted", draft=words)
-    times = talk.times("call")
+    times = talk.times("call", refused=_refused(ready, talk))
     if len(times) < 2:
         return Outcome("drafted", draft=words)
     offer = closing.offer_words("call", times, voice(ready))
@@ -1855,6 +1919,15 @@ def _led_words(
 OPEN: Final = "-"
 
 
+def _day(at: datetime) -> date:
+    return at.astimezone(work_hours.IST).date()
+
+
+def _refused(ready: Prepared, talk: closing.Talk) -> list[when.Unsuited]:
+    """What they said does not suit them, since our last message: it is not offered again."""
+    return [one for text in _theirs(ready) for one in when.hear(text, talk.now).refused]
+
+
 def _with_offer(
     ready: Prepared,
     talk: closing.Talk,
@@ -1863,9 +1936,10 @@ def _with_offer(
     asked: fits.Asked,
 ) -> tuple[rules.After, closing.Step | None]:
     """The two times, or the one small step, under the words the rules let through."""
+    refused = _refused(ready, talk)
     if _small_step(ready, talk):
         theirs = "\n".join(_theirs(ready))
-        times = talk.small(closing.back_on(theirs, talk.now))
+        times = talk.small(closing.back_on(theirs, talk.now), refused)
         if times:
             said = voice(ready)
             words = "" if checked.reply == OPEN else checked.reply
@@ -1883,18 +1957,25 @@ def _with_offer(
     if _goal(ready, talk, answer, asked) != "offer" or not talk.may_offer:
         return checked, None
     said = ready.last_in_text
-    named = when.asked(said, talk.now)
+    heard = when.hear(said, talk.now)
+    named = heard.asked
     first = named.at if named is not None and named.exact else None
-    day = named.at.astimezone(work_hours.IST).date() if named is not None else None
+    day = _day(named.at) if named is not None else None
     at_once = calls_now(ready)
     what: closing.What = "call" if at_once or intent.wants_call(said or "") else talk.what
     seen = [at for one in talk.offered for at in one.times] if named is None else []
+    # "Friday is difficult", and then "Friday evening?": that day may be offered again.
+    refused = [one for one in refused if one.by_hour or _day(one.at) != day]
     # "5 January 2028" is no day to offer times on: a person writes back.
     far = named is not None and named.at > talk.now + timedelta(days=closing.DAYS)
-    times = () if far else talk.times(what, first, day, but=seen)
+    times = () if far else talk.times(what, first, day, but=seen, refused=refused)
     if len(times) < 2 and not far:
-        times = talk.times(what, first, day)
+        times = talk.times(what, first, day, refused=refused)
     words = "" if checked.reply == OPEN else checked.reply
+    if len(times) < 2 and refused and not far:
+        ask = closing.which_day_words(what, voice(ready))
+        if ask not in (_last_ours(ready) or ""):
+            return replace(checked, reply=closing.under(words, ask)), None
     if len(times) < 2:
         return (checked, None) if words else (rules.After(False, reason="unsure"), None)
     offer = closing.offer_words(what, times, voice(ready))
@@ -2090,7 +2171,9 @@ def gone_by(row: LeadAiReply, ready: Prepared) -> str | None:
     return None
 
 
-ASKED_TO_STOP: Final = "They asked to stop (AI replies)"
+def asked_to_stop(channel: str) -> str:
+    """As their history keeps it: a stop said on Instagram is kept for WhatsApp too."""
+    return f"They asked to stop on {gate.CHANNEL_WORDS.get(channel, channel)} (AI replies)"
 
 
 async def record_stop(db: AsyncSession, lead: Lead, row: LeadAiReply, now: datetime) -> bool:
@@ -2098,7 +2181,7 @@ async def record_stop(db: AsyncSession, lead: Lead, row: LeadAiReply, now: datet
     (``gate``). False: they said yes since, or it was none, or nobody can say which came first,
     and the row says no stop any more."""
     desk = system_desk(db, lead, now)
-    if await gate.settle_stop(desk, lead, row.channel, ASKED_TO_STOP, row.message_id):
+    if await gate.settle_stop(desk, lead, row.channel, asked_to_stop(row.channel), row.message_id):
         return True
     calls = row.reason == "call_only"
     row.outcome = "handoff"  # while it says a stop, it is one for whoever looks
@@ -2321,7 +2404,9 @@ async def prepare_drafts(db: AsyncSession, admin: Mapping[str, Any], *, now: dat
     costs nothing is written. Words they changed get a new one, and where the AI answers by
     itself that is all this writes: a person sends it."""
     made = 0
-    for saved in (await db.scalars(select(LeadDeskSettings))).all():
+    for saved in (
+        await db.scalars(select(LeadDeskSettings).where(open_company(LeadDeskSettings.tenant_id)))
+    ).all():
         config = saved.config or {}
         settings = rules.read(config)
         if settings.mode not in ("suggest", "auto") or not settings.has_profile:
@@ -2380,6 +2465,7 @@ async def prepare_drafts(db: AsyncSession, admin: Mapping[str, Any], *, now: dat
                         Lead.binned_at.is_(None),
                         Lead.merged_into_id.is_(None),
                         Lead.stage != "junk",
+                        purposes.sales(saved.tenant_id),
                     )
                 )
             ).all()
@@ -2497,7 +2583,7 @@ async def ready_now(
     the AI may not answer, a plain line in the buyer's own language."""
     if turn.newest_id is None or turn.why == "opt_out" or turn.rests:
         return None
-    settings = await _settings(db, lead.tenant_id)
+    settings, _ = await _read(db, lead.tenant_id, lead)
     if settings.mode == "off" or channel not in settings.channels:
         return None
     ready = await prepare(db, lead, channel, now=now)
@@ -2556,7 +2642,7 @@ class Draft:
 
 async def lead_for(desk: LeadDesk, lead_id: UUID) -> Lead:
     lead = await desk.db.get(Lead, lead_id)
-    if lead is None or lead.tenant_id != desk.tenant_id:
+    if lead is None or lead.tenant_id != desk.tenant_id or not await desk.may_open(lead):
         raise DeskError(404, "That lead isn't here.")
     if not (desk.viewer.can_manage or lead.owner_person_id == desk.viewer.person_id):
         raise DeskError(403, "Only the lead's owner or a manager can answer them.")
@@ -2682,7 +2768,9 @@ async def waiting(db: AsyncSession, *, now: datetime) -> list[Waiting]:
     """Messages from leads of organisations in auto mode that nobody (and no automation)
     has answered yet, newest ten minutes only."""
     out: list[Waiting] = []
-    for row in (await db.scalars(select(LeadDeskSettings))).all():
+    for row in (
+        await db.scalars(select(LeadDeskSettings).where(open_company(LeadDeskSettings.tenant_id)))
+    ).all():
         settings = rules.read(row.config or {})
         if settings.mode != "auto" or not settings.has_profile:
             continue
@@ -2700,7 +2788,9 @@ async def waiting(db: AsyncSession, *, now: datetime) -> list[Waiting]:
 async def missed(db: AsyncSession, *, now: datetime) -> list[Waiting]:
     """Unanswered messages the AI came too late for: a person is told, nothing goes late."""
     out: list[Waiting] = []
-    for row in (await db.scalars(select(LeadDeskSettings))).all():
+    for row in (
+        await db.scalars(select(LeadDeskSettings).where(open_company(LeadDeskSettings.tenant_id)))
+    ).all():
         settings = rules.read(row.config or {})
         if settings.mode != "auto" or not settings.has_profile:
             continue
@@ -2720,7 +2810,9 @@ async def missed(db: AsyncSession, *, now: datetime) -> list[Waiting]:
 async def without_profile(db: AsyncSession, *, now: datetime) -> list[UUID]:
     """Organisations in auto mode with leads waiting and nothing written about themselves."""
     out: list[UUID] = []
-    for row in (await db.scalars(select(LeadDeskSettings))).all():
+    for row in (
+        await db.scalars(select(LeadDeskSettings).where(open_company(LeadDeskSettings.tenant_id)))
+    ).all():
         settings = rules.read(row.config or {})
         if settings.mode != "auto" or settings.has_profile:
             continue

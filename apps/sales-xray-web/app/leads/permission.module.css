@@ -1,0 +1,148 @@
+/* What a person said to a call and to WhatsApp: two halves of one row. */
+.row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--sx-hairline);
+}
+
+.row > button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 52px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--sx-ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.row > button > svg,
+.mark {
+  flex: none;
+}
+
+.mark svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+
+.row > button > span:last-child {
+  display: grid;
+  min-width: 0;
+}
+
+.row small {
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+}
+
+.row b {
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  line-height: var(--sx-leading-24);
+}
+
+.row b[data-tone="yes"],
+.now b[data-tone="yes"] {
+  color: var(--lx-home-emerald);
+}
+
+.row b[data-tone="wait"],
+.now b[data-tone="wait"] {
+  color: var(--lx-home-sky);
+}
+
+.row b[data-tone="no"],
+.now b[data-tone="no"] {
+  color: var(--lx-home-orange);
+}
+
+.row > button:focus-visible {
+  outline: none;
+  border-radius: 14px;
+  box-shadow: var(--sx-focus-ring);
+}
+
+.answer {
+  padding-bottom: 4px;
+}
+
+.now {
+  display: grid;
+  gap: 4px;
+}
+
+.now b {
+  font-size: var(--sx-text-3xl);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: var(--sx-leading-36);
+}
+
+.now p {
+  margin: 0;
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+  line-height: var(--sx-leading-20);
+  overflow-wrap: anywhere;
+}
+
+.hows {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.hows button {
+  min-height: 48px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--sx-fill-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--sx-ink) 9%, transparent);
+  color: var(--sx-ink-2);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.hows button[aria-pressed="true"] {
+  background: color-mix(in oklab, var(--lx-home-emerald) 16%, transparent);
+  box-shadow: inset 0 0 0 1.5px
+    color-mix(in oklab, var(--lx-home-emerald) 62%, transparent);
+  color: var(--sx-ink);
+}
+
+/* In the Call button's own place, as high as it. */
+.noCalls {
+  display: grid;
+  place-items: center;
+  min-height: 56px;
+  margin: 0;
+  padding: 6px 12px;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+  line-height: var(--sx-leading-24);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.rule {
+  display: grid;
+  gap: 16px;
+}

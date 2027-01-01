@@ -169,7 +169,7 @@ it("draws both outlines of the day, the round Controls button's place, and one o
   const host = document.createElement("div");
   document.body.append(host);
   const root: Root = createRoot(host);
-  await act(async () => root.render(<HomeOutline manager />));
+  await act(async () => root.render(<HomeOutline role="manager" />));
   const line = host.querySelector("[data-quiet-wait]");
   expect(line?.nextElementSibling?.querySelector("[data-deck]")).not.toBeNull();
   expect(host.querySelector("[data-controls-room]")).not.toBeNull();

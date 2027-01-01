@@ -311,9 +311,3 @@
 .whole {
   white-space: nowrap;
 }
-
-/* The family's switches share one green (organisation/setup/on-off.module.css),
-   in the dark too. */
-:global(:root[data-theme]) :is(.family, .look) input[role="switch"]:checked {
-  background: var(--lx-home-primary);
-}

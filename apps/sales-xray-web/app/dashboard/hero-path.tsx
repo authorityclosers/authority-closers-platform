@@ -15,11 +15,12 @@ import {
   UserPlus,
   type LucideIcon,
 } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 
 import { HeroCall } from "./hero-call";
 import { closestOf, firstName, hasNumber } from "./hero-closest-rule";
 import { freshOf } from "./hero-fresh-rule";
+import type { Stairs } from "./hero-month-math";
 import styles from "./hero-month.module.css";
 import { PATH, pathOf, pathStairs, type PathKey } from "./hero-path-math";
 import { OnStep, StairsScene, useDrawn } from "./hero-stairs";
@@ -121,15 +122,30 @@ export function pathWords(data: HeroData): PathWords | null {
   };
 }
 
-function Picture({ data, active, onAct, stage, live }: HeroPictureProps) {
-  const { company } = data;
-  const path = useMemo(() => company && pathOf(company), [company]);
-  const stairs = useMemo(() => path && pathStairs(path), [path]);
+/** Steps with their words and one thing to press: a company's here, those of
+ *  somebody without one in hero-own.tsx. */
+export function StepsPicture({
+  stairs,
+  steps,
+  done,
+  head,
+  more,
+  stage,
+  live,
+  children,
+}: {
+  stairs: Stairs;
+  steps: readonly { key: string; word: string; icon: LucideIcon }[];
+  /** So many of them are. */
+  done: number;
+  head: string;
+  more: string;
+  stage: ReactNode;
+  live: boolean;
+  /** What to press. */
+  children: ReactNode;
+}) {
   const [box, drawn] = useDrawn(stairs);
-  const words = pathWords(data);
-  if (!path || !words) return null;
-  const stop = active ? undefined : -1;
-  const { lead, ask, second } = words;
   return (
     <div
       className={`${styles.month} ${styles.path}`}
@@ -138,15 +154,14 @@ function Picture({ data, active, onAct, stage, live }: HeroPictureProps) {
       <StairsScene box={box} drawn={drawn} stage={stage} />
       {drawn ? (
         <ol className={styles.steps} aria-label="First steps">
-          {PATH.map((key, index) => {
+          {steps.map(({ key, word, icon: Icon }, index) => {
             const at = drawn.steps[index];
-            const { word, icon: Icon } = STEP[key];
-            const is = index < path.done;
+            const is = index < done;
             return at ? (
               <OnStep
                 key={key}
                 at={at}
-                kind={is ? "won" : index === path.done ? "next" : "open"}
+                kind={is ? "won" : index === done ? "next" : "open"}
               >
                 {is ? (
                   <Check strokeWidth={3} aria-hidden="true" />
@@ -154,46 +169,69 @@ function Picture({ data, active, onAct, stage, live }: HeroPictureProps) {
                   <Icon strokeWidth={2.2} aria-hidden="true" />
                 )}
                 <span>{word}</span>
-                <i>{is ? "done" : index === path.done ? "now" : "later"}</i>
+                <i>{is ? "done" : index === done ? "now" : "later"}</i>
               </OnStep>
             ) : null;
           })}
         </ol>
       ) : null}
       <header className={styles.head}>
-        <strong>{words.head}</strong>
-        <span>{words.more}</span>
+        <strong>{head}</strong>
+        <span>{more}</span>
       </header>
-      <div className={styles.press}>
-        <HeroCall
-          {...heroAct("path", lead ? "call" : "open")}
-          phone={lead !== null}
-          tabIndex={stop}
-          onClick={() =>
-            onAct(
-              lead
-                ? { kind: "call", lead }
-                : ask
-                  ? { kind: "number", lead: ask }
-                  : { kind: "go", href: words.href },
-            )
-          }
-        >
-          {words.press}
-        </HeroCall>
-        {second ? (
-          <button
-            type="button"
-            className={styles.second}
-            tabIndex={stop}
-            {...heroAct("path", "open")}
-            onClick={() => onAct({ kind: "go", href: second.href })}
-          >
-            {second.word}
-          </button>
-        ) : null}
-      </div>
+      <div className={styles.press}>{children}</div>
     </div>
+  );
+}
+
+const STEPS = PATH.map((key) => ({ key, ...STEP[key] }));
+
+function Picture({ data, active, onAct, stage, live }: HeroPictureProps) {
+  const { company } = data;
+  const path = useMemo(() => company && pathOf(company), [company]);
+  const stairs = useMemo(() => path && pathStairs(path), [path]);
+  const words = pathWords(data);
+  if (!path || !stairs || !words) return null;
+  const stop = active ? undefined : -1;
+  const { lead, ask, second } = words;
+  return (
+    <StepsPicture
+      stairs={stairs}
+      steps={STEPS}
+      done={path.done}
+      head={words.head}
+      more={words.more}
+      stage={stage}
+      live={live}
+    >
+      <HeroCall
+        {...heroAct("path", lead ? "call" : "open")}
+        phone={lead !== null}
+        tabIndex={stop}
+        onClick={() =>
+          onAct(
+            lead
+              ? { kind: "call", lead }
+              : ask
+                ? { kind: "number", lead: ask }
+                : { kind: "go", href: words.href },
+          )
+        }
+      >
+        {words.press}
+      </HeroCall>
+      {second ? (
+        <button
+          type="button"
+          className={styles.second}
+          tabIndex={stop}
+          {...heroAct("path", "open")}
+          onClick={() => onAct({ kind: "go", href: second.href })}
+        >
+          {second.word}
+        </button>
+      ) : null}
+    </StepsPicture>
   );
 }
 

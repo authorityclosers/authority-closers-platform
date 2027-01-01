@@ -345,8 +345,9 @@ class AsyncIdentityApplication:
         require_active: bool = True,
         require_email: bool = True,
         provider_email: str | None = None,
+        reads_go_on: bool = False,
     ) -> PersonSnapshot:
-        person = await self._repository.get_person_for_update(person_id)
+        person = await self._repository.get_person_for_update(person_id, reads_go_on=reads_go_on)
         if person is None:
             raise IdentityResolutionError("canonical person does not exist")
         if require_active and person.status != PersonStatus.ACTIVE.value:
@@ -361,6 +362,7 @@ class AsyncIdentityApplication:
         *,
         current_time: datetime,
         expected_audience: SessionAudience = SessionAudience.ACCOUNT,
+        reads_go_on: bool = False,
     ) -> tuple[PersonSnapshot, StoredSession]:
         token_hash = self._token_hash(token)
         candidate = await self._repository.find_session_by_token_hash(token_hash)
@@ -368,8 +370,10 @@ class AsyncIdentityApplication:
             raise InvalidSessionTokenError("session token is invalid")
         # Person first is the global lock order. Re-read and lock the session
         # afterwards so revocation cannot be overwritten by a stale candidate.
-        person = await self._lock_person(candidate.person_id)
-        session = await self._repository.get_session_for_update(candidate.id)
+        person = await self._lock_person(candidate.person_id, reads_go_on=reads_go_on)
+        session = await self._repository.get_session_for_update(
+            candidate.id, reads_go_on=reads_go_on
+        )
         if (
             session is None
             or session.person_id != person.id
@@ -513,6 +517,7 @@ class AsyncIdentityApplication:
             token,
             current_time=current_time,
             expected_audience=expected_audience,
+            reads_go_on=True,
         )
         tenant: Tenant | None = None
         membership: Membership | None = None
@@ -545,8 +550,13 @@ class AsyncIdentityApplication:
         require_tenant: bool = False,
         expected_audience: SessionAudience = SessionAudience.ACCOUNT,
         now: datetime | None = None,
+        allow_workspace_change: bool = False,
     ) -> ResolvedActorContext:
         """Resolve an actor without updating session activity or taking write locks.
+
+        A Lead Desk report can finish in the workspace it started in. Other reads,
+        including playback, re-check ownership with FOR SHARE. Take that lock from
+        the start: upgrading KEY SHARE can deadlock with a concurrent request.
 
         Read-only surfaces use this while a long-lived source response retains
         shared identity/recording fences.  This method takes shared Person,
@@ -564,13 +574,17 @@ class AsyncIdentityApplication:
         # Preserve the canonical Person -> Session lock order used by all
         # identity mutations.  Plain reads here would allow revocation or
         # deletion to race with the later membership check.
-        person = await self._repository.get_person_for_share(candidate.person_id)
+        person = await self._repository.get_person_for_share(
+            candidate.person_id, allow_workspace_change=allow_workspace_change
+        )
         if person is None:
             raise IdentityResolutionError("canonical person does not exist")
         if person.status != PersonStatus.ACTIVE.value:
             raise AccountUnavailableError("suspended or deleted accounts cannot authenticate")
         require_verified_person(person)
-        session = await self._repository.get_session_for_share(candidate.id)
+        session = await self._repository.get_session_for_share(
+            candidate.id, allow_workspace_change=allow_workspace_change
+        )
         if (
             session is None
             or session.person_id != person.id
@@ -607,13 +621,19 @@ class AsyncIdentityApplication:
         *,
         now: datetime | None = None,
     ) -> ResolvedActorContext:
-        """Select a tenant while shared locks fence lifecycle mutation."""
+        """Select a tenant while shared locks fence lifecycle mutation.
+
+        What the person still reads for the workspace they leave goes on beside it: a
+        report over a long period runs for up to a minute, and the change of workspace
+        waited for it until the browser gave up.
+        """
 
         self._require_transaction()
         current_time = _now(now)
         person, session = await self._lock_authenticated_session(
             token,
             current_time=current_time,
+            reads_go_on=True,
         )
         tenant, membership = await self._lock_active_membership(person.id, tenant_id)
         updated = replace(
