@@ -73,7 +73,11 @@ def test_organisation_call_policy_on_postgresql(postgres_harness, tmp_path, monk
             person: character * 43 for person, character in zip(identities, "oamn", strict=True)
         }
         settings = _settings().model_copy(
-            update={"public_learner_tenant_id": personal, "operations_tenant_id": operations}
+            update={
+                "sales_xray_companies_only": False,
+                "public_learner_tenant_id": personal,
+                "operations_tenant_id": operations,
+            }
         )
         runtime = _runtime(tmp_path)
         intake = replace(

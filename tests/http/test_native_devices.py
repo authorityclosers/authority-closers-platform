@@ -41,8 +41,8 @@ ORIGIN = "https://xray.example.test"
 PREFIX = "/v1/native"
 
 
-@pytest.fixture
-async def native(postgres_harness, monkeypatch) -> AsyncIterator[Any]:
+@pytest.fixture(params=[False, True], ids=["personal", "company"])
+async def native(postgres_harness, monkeypatch, request) -> AsyncIterator[Any]:
     monkeypatch.setenv("AC_NATIVE_API_ENABLED", "1")
     person, tenant, other_person, other_tenant = [uuid4() for _ in range(4)]
     with Session(postgres_harness) as db, db.begin():
@@ -70,11 +70,21 @@ async def native(postgres_harness, monkeypatch) -> AsyncIterator[Any]:
                 Membership(tenant_id=other_tenant, person_id=person, role="member"),
             ]
         )
+        if request.param:
+            for workspace in (tenant, other_tenant):
+                db.add(
+                    Organisation(
+                        tenant_id=workspace,
+                        creation_command_id=uuid4(),
+                        domain_verification_token=uuid4().hex * 2,
+                    )
+                )
     engine = create_async_engine(postgres_harness.url)
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     settings = Settings(
         _env_file=None,
         environment="test",
+        sales_xray_companies_only=request.param,
         sales_xray_app_url=ORIGIN,
         allowed_origins=[ORIGIN],
     )
@@ -108,6 +118,7 @@ async def native(postgres_harness, monkeypatch) -> AsyncIterator[Any]:
         headers={"Origin": ORIGIN},
     ) as client:
         yield SimpleNamespace(
+            companies_only=request.param,
             client=client,
             app=application,
             sessions=sessions,
@@ -608,7 +619,8 @@ async def test_device_list_has_bounded_query_count_and_validated_cursor(native):
     finally:
         event.remove(native.engine.sync_engine, "before_cursor_execute", track)
     assert result.status_code == 200
-    assert len(statements) == 9  # Six shipped cookie-resolver queries plus three native reads.
+    # Six cookie-resolver queries and three device reads, plus one organisation lookup.
+    assert len(statements) == (10 if native.companies_only else 9)
     cursor = result.json()["devices"][0]["id"]
     assert (await native.client.get(PREFIX + "/devices", params={"after": cursor})).json()[
         "devices"
@@ -620,14 +632,15 @@ async def test_device_list_has_bounded_query_count_and_validated_cursor(native):
 async def test_removal_rejoin_without_native_traffic_does_not_revive_credentials(native):
     tokens = await paired(native)
     async with native.sessions() as db, db.begin():
-        db.add(
-            Organisation(
-                tenant_id=native.tenant,
-                creation_command_id=uuid4(),
-                domain_verification_token=uuid4().hex * 2,
+        if not native.companies_only:
+            db.add(
+                Organisation(
+                    tenant_id=native.tenant,
+                    creation_command_id=uuid4(),
+                    domain_verification_token=uuid4().hex * 2,
+                )
             )
-        )
-        await db.flush()
+            await db.flush()
         await OrganisationService(
             db,
             operations_tenant_id=uuid4(),
