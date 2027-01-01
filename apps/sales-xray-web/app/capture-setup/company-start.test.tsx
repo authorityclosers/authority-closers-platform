@@ -172,6 +172,9 @@ it.each([
 it("shows the disclosure before asking Android, then checks for a work SIM", async () => {
   await show();
   expect(host.textContent).toContain(
+    "With two SIMs you then choose your work SIM. Until you choose, no call is saved or sent.",
+  );
+  expect(host.textContent).toContain(
     "even when the app is closed or not in use",
   );
   expect(host.textContent).toContain(
@@ -252,4 +255,11 @@ it("iPhone never reads or offers history even when a bridge exists", async () =>
   );
   expect(host.textContent).toBe("");
   expect(sent).toHaveLength(0);
+});
+
+it("cannot start through a legacy setup step before disclosure", async () => {
+  const { callLogSetup, turnCallLog } = await import("../leads/native-phone");
+  expect(await callLogSetup(true, "")).toBeNull();
+  expect(await turnCallLog(true, "first")).toEqual({ error: "failed" });
+  expect(sent).toEqual([]);
 });

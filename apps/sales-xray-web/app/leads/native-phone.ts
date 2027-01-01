@@ -8,6 +8,7 @@
  * of this exists: Call stays a tel: link and the seller answers by hand.
  */
 
+import { isIPhoneApp } from "../in-app";
 import { isCompanyApp } from "../company-app";
 import { fromPhone, rememberCapture } from "../capture-source";
 import { hapticsOn } from "../ui/haptics";
@@ -811,6 +812,21 @@ export type CallLogOutcome =
 
 /** Turns call logging on or off for a work SIM; the phone asks for call-history access once. */
 export async function turnCallLog(
+  on: boolean,
+  sim: string,
+): Promise<CallLogOutcome> {
+  if (on && isCompanyApp()) return { error: "failed" };
+  return changeCallLog(on, sim);
+}
+
+/** The only company start path, called by the disclosure's affirmative action. */
+export function allowCompanyCallLog(): Promise<CallLogOutcome> {
+  if (!isCompanyApp() || isIPhoneApp(window.navigator.userAgent, window))
+    return Promise.resolve({ error: "failed" });
+  return changeCallLog(true, "");
+}
+
+async function changeCallLog(
   on: boolean,
   sim: string,
 ): Promise<CallLogOutcome> {

@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { requestWorkspace } from "../call-ownership";
 import {
   callLogStatus,
+  allowCompanyCallLog,
   phoneHistory,
   setupOpen,
   turnCallLog,
@@ -112,7 +113,7 @@ function Start({
       if (pick && (await phoneHistory("chooseSim", sim)) === false)
         throw Error();
       if (!pick) {
-        const outcome = await turnCallLog(true, "");
+        const outcome = await allowCompanyCallLog();
         if ("error" in outcome) throw Error();
         if (!outcome.status.on) logCallsByHand();
       }
@@ -173,7 +174,8 @@ function Start({
                   Work SIM only
                 </strong>
                 <p className={styles.line}>
-                  If you have two SIMs, choose your work SIM after Android asks.
+                  With two SIMs you then choose your work SIM. Until you choose,
+                  no call is saved or sent.
                 </p>
               </div>
             </div>
