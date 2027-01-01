@@ -24,6 +24,7 @@ def test_g1_model_registry_contains_every_migrated_table() -> None:
         "coaching_feedback",
         "coaching_learner_context",
         "password_credentials",
+        "company_logins",
         "email_challenges",
         "email_login_codes",
         "sales_xray_profiles",
