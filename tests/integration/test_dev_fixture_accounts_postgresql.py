@@ -44,10 +44,8 @@ def postgres_harness():
     yield from _postgres_harness.__wrapped__()
 
 
-@pytest.mark.parametrize("companies_only", [False, True])
 def test_fixture_accounts_sign_in_on_sales_xray_and_rerun_is_a_no_op(
     postgres_harness: _Harness,
-    companies_only: bool,
 ) -> None:
     async def scenario() -> None:
         public_tenant, operations_tenant = uuid4(), uuid4()
@@ -66,7 +64,6 @@ def test_fixture_accounts_sign_in_on_sales_xray_and_rerun_is_a_no_op(
             operations_tenant_id=operations_tenant,
             consent_version=CONSENT,
         )
-        settings.sales_xray_companies_only = companies_only
         engine = create_async_engine(postgres_harness.schema_url, pool_pre_ping=True)
         sessions = async_sessionmaker(engine, expire_on_commit=False)
 
@@ -132,26 +129,29 @@ def test_fixture_accounts_sign_in_on_sales_xray_and_rerun_is_a_no_op(
                         select(EmailChallenge).where(EmailChallenge.person_id.in_(fixture_ids))
                     )
                 )
-            for kind, email in ACCOUNTS.items():
-                async with httpx.AsyncClient(
-                    transport=httpx.ASGITransport(app=application),
-                    base_url=ORIGIN,
-                    headers={"Origin": ORIGIN},
-                ) as client:
-                    login = await client.post(
-                        "/v1/auth/password/login",
-                        json={"email": email, "password": PASSWORDS[kind]},
-                    )
-                    assert login.status_code == 200, login.text
-                    assert login.json()["person_id"] == str(ids[email])
-                    workspaces = await client.get("/v1/me/workspaces")
-                    assert workspaces.status_code == 200
-                    assert workspaces.json()["selected_tenant_id"] == (
-                        None if companies_only else str(public_tenant)
-                    )
-                    assert [w["tenant_id"] for w in workspaces.json()["workspaces"]] == (
-                        [] if companies_only else [str(public_tenant)]
-                    )
+            # The same fixture accounts keep their existing learner memberships.
+            for companies_only in (False, True):
+                settings.sales_xray_companies_only = companies_only
+                for kind, email in ACCOUNTS.items():
+                    async with httpx.AsyncClient(
+                        transport=httpx.ASGITransport(app=application),
+                        base_url=ORIGIN,
+                        headers={"Origin": ORIGIN},
+                    ) as client:
+                        login = await client.post(
+                            "/v1/auth/password/login",
+                            json={"email": email, "password": PASSWORDS[kind]},
+                        )
+                        assert login.status_code == 200, login.text
+                        assert login.json()["person_id"] == str(ids[email])
+                        workspaces = await client.get("/v1/me/workspaces")
+                        assert workspaces.status_code == 200
+                        assert workspaces.json()["selected_tenant_id"] == (
+                            None if companies_only else str(public_tenant)
+                        )
+                        assert [w["tenant_id"] for w in workspaces.json()["workspaces"]] == (
+                            [] if companies_only else [str(public_tenant)]
+                        )
 
             before = snapshot()
             assert await seed() == ids

@@ -13,6 +13,7 @@ import threading
 import wave
 from contextvars import ContextVar
 from copy import deepcopy
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -362,6 +363,10 @@ async def _setup(
             retention_ref=bundle.intake_retention_ref,
             retention_days=bundle.retention_days,
         )
+    if company_workspace:
+        public = settings.public_learner_tenant_id
+        assert public is not None and public != state.tenant_id
+        selected_policy = replace(selected_policy, tenant_ids=frozenset({public, state.tenant_id}))
     runtime = ConversationIntakeRuntime(
         selected_policy,
         PrivateLocalRecordingStorage(tmp_path / "source-store"),
