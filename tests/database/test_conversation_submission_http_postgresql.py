@@ -1382,6 +1382,8 @@ def test_original_upload_worker_and_expired_lease_playback_are_owner_bound(
     async def exercise() -> None:
         setup = await _setup(postgres_harness, tmp_path)
         try:
+            async with setup.sessions() as db, db.begin():
+                visitor = await setup.factory(db, setup.settings.public_learner_tenant_id).issue()
             async with httpx.AsyncClient(
                 transport=httpx.ASGITransport(app=setup.app), base_url=ORIGIN
             ) as client:
@@ -1458,7 +1460,7 @@ def test_original_upload_worker_and_expired_lease_playback_are_owner_bound(
                     assert denied.status_code == 404
                 client.cookies.clear()
                 setup.clock[0] += timedelta(hours=2)
-                client.cookies.set("ac_xray_guest", setup.guest.token)
+                client.cookies.set("ac_xray_guest", visitor.token)
                 assert (await client.get(path + "/source")).status_code == 404
                 _sign_in(setup, client)
                 audio = await client.get(path + "/source", headers={"Range": "bytes=0-43"})
