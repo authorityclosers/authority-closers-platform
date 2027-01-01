@@ -42,6 +42,7 @@ from ac_platform.organisations.invitations import (
     invitation_policies,
 )
 from ac_platform.organisations.invite_email import enqueue_invitation_email
+from ac_platform.organisations.login_email import enqueue_login_email
 from ac_platform.organisations.member_exit import release_member_work
 from ac_platform.organisations.owners import (
     ONLY_OWNER,
@@ -720,7 +721,12 @@ class OrganisationService:
             await self.session.flush()
         else:
             member = (await self._lock_members(tenant_id, person_id)).get(person_id)
-            if not member or not may_manage(actor.role, member.role) or display_name is not None:
+            own_login = actor_id == person_id and actor.role == "owner"
+            if (
+                not member
+                or not (own_login or may_manage(actor.role, member.role))
+                or display_name is not None
+            ):
                 raise AuthorizationDenied("Choose a member you manage.")
         row = await self.session.scalar(
             select(CompanyLogin)
@@ -752,7 +758,7 @@ class OrganisationService:
             await self.session.flush()
         except IntegrityError as error:
             raise ResourceConflict("Choose another company login.") from error
-        await self._audit(
+        changed = await self._audit(
             tenant_id,
             key,
             "organisation.company_login_" + action,
@@ -765,6 +771,8 @@ class OrganisationService:
             None,
             actor_person_id=actor_id,
         )
+        if action in {"create", "reset"}:
+            await enqueue_login_email(self.session, changed, person_id)
         return row, start
 
     async def remove_member(

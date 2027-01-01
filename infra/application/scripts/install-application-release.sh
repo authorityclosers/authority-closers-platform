@@ -348,9 +348,11 @@ initialize_release_profile_contract() {
   # Microsoft Clarity's public project id (owner, 28 Oct 2026). Production only:
   # validate_release_profile refuses it anywhere else, so test sessions never mix in.
   profile_allowed_keys[AC_SALES_XRAY_CLARITY_PROJECT]=1
-  profile_allowed_keys[AC_COMPANY_APP_AREAS]=1
   # The free trial's policy (owner, 22 Nov 2026: "1 month + 3 hours"). Both optional;
   # validate_release_profile admits v2 only with an exact UTC switch instant.
+  profile_allowed_keys[AC_SALES_XRAY_COMPANIES_ONLY]=1
+  profile_allowed_keys[AC_COMPANY_APP_LOGIN_POLICY]=1
+  profile_allowed_keys[AC_COMPANY_APP_AREAS]=1
   profile_allowed_keys[AC_SALES_XRAY_TRIAL_POLICY]=1
   profile_allowed_keys[AC_SALES_XRAY_TRIAL_POLICY_SWITCH_AT]=1
   profile_allowed_keys[AC_SALES_XRAY_TRIAL_15_DAYS_FROM]=1
@@ -1159,6 +1161,9 @@ compose_for() {
         -u AC_PUBLIC_APP_URL \
         -u AC_SALES_XRAY_APP_URL \
         -u AC_SALES_XRAY_UPLOAD_RESPONSE_BUDGET_SECONDS \
+        -u AC_SALES_XRAY_COMPANIES_ONLY \
+        -u AC_COMPANY_APP_AREAS \
+        -u AC_COMPANY_APP_LOGIN_POLICY \
         -u AC_SALES_XRAY_TRIAL_POLICY \
         -u AC_SALES_XRAY_TRIAL_POLICY_SWITCH_AT \
         -u AC_SALES_XRAY_TRIAL_15_DAYS_FROM \

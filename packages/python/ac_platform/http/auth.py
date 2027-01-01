@@ -2055,11 +2055,23 @@ def install_identity_http(
         database: AsyncSession,
         resolved: ResolvedActorContext,
     ) -> ResolvedActorContext:
+        platform = company_platform(request.headers.get("user-agent"))
         if (
-            settings.sales_xray_companies_only
+            (settings.sales_xray_companies_only or platform)
             and resolved.company is None
             and _sales_xray_host(request, settings)
         ):
+            if (
+                platform
+                and getattr(settings.company_app_login_policy, platform, "company_only") == "member"
+            ):
+                # Keep an existing account session, projecting only its verified
+                # identity and active memberships into this phone request.
+                person = await identity.repository.get_person(resolved.actor.person_id)
+                if person and person.email_verified_at and person.email:
+                    resolved = replace(
+                        resolved, company=CompanyScope(platform, email=person.email.strip().lower())
+                    )
             resolved = await identity.company_context(
                 resolved,
                 excluded={settings.public_learner_tenant_id, settings.operations_tenant_id},
@@ -2174,6 +2186,32 @@ def install_identity_http(
         except LearnerProvisioningError as error:
             raise PasswordRegistrationUnavailable(str(error)) from error
         return tenant_id
+
+    async def restore_personal(database: AsyncSession, person_id: UUID) -> None:
+        # Only recreate a missing membership after the usual consent and
+        # account checks. Never reactivate a suspended or ended membership.
+        public = settings.public_learner_tenant_id
+        if (
+            settings.sales_xray_companies_only
+            or public is None
+            or public == settings.operations_tenant_id
+            or not settings.learner_consent_version
+        ):
+            return
+        if (
+            await database.scalar(
+                select(Membership).where(
+                    Membership.tenant_id == public, Membership.person_id == person_id
+                )
+            )
+            is not None
+        ):
+            return
+        try:
+            await ensure_public_learner(database, person_id)
+        except PasswordRegistrationUnavailable:
+            # Existing company access does not require new learner consent.
+            return
 
     def require_handoff_surface(request: Request, surface: str) -> str:
         origin = _surface_origin(settings, surface, request.url.hostname)
@@ -2477,22 +2515,22 @@ def install_identity_http(
                         user_agent=request.headers.get("user-agent"),
                         ip_address=request.client.host if request.client else None,
                     )
-                    if not companies_only:
-                        await join_at_sign_in_best_effort(
-                            database,
-                            person.id,
-                            settings=settings,
-                            proved=body.email,
-                            internal_tester_policy=getattr(
-                                application.state, "internal_tester_policy", None
-                            ),
-                        )
+                    await join_at_sign_in_best_effort(
+                        database,
+                        person.id,
+                        settings=settings,
+                        proved=body.email,
+                        internal_tester_policy=getattr(
+                            application.state, "internal_tester_policy", None
+                        ),
+                    )
                     if (
                         companies_only or body.surface == "sales_xray"
                     ) and not verified.learner_provisioning_required:
                         # The workspace last used, or the one with this person's
                         # Sales X-Ray data, never an empty Personal (24 Oct 2026).
                         # After the join, so a work address's organisation counts.
+                        await restore_personal(database, person.id)
                         tenant_id = await sales_xray_home(
                             database,
                             person.id,
@@ -2523,6 +2561,19 @@ def install_identity_http(
                             previous_consent_version=verified.previous_consent_version,
                             previous_consented_at=verified.previous_consented_at,
                             accepted_via="email_otp",
+                        )
+                    platform = company_platform(request.headers.get("user-agent"))
+                    if platform and _sales_xray_host(request, settings):
+                        await identity.revoke_self(
+                            issued.token, issued.metadata.id, reason="Phone sign-in"
+                        )
+                        issued = await issue_phone(
+                            database,
+                            identity,
+                            request,
+                            settings,
+                            person.id,
+                            CompanyScope(platform, email=body.email.strip().lower()),
                         )
                     profile_complete = (
                         await get_sales_xray_profile(database, person_id=person.id)
@@ -2656,6 +2707,15 @@ def install_identity_http(
                     database, token_secret=challenge_secret
                 ).authenticate(email=body.email, password=body.password)
                 identity = _identity(database)
+                if _sales_xray_host(request, settings):
+                    await join_at_sign_in_best_effort(
+                        database,
+                        person.id,
+                        settings=settings,
+                        internal_tester_policy=getattr(
+                            application.state, "internal_tester_policy", None
+                        ),
+                    )
                 if platform:
                     issued = await issue_phone(
                         database,
@@ -2686,6 +2746,7 @@ def install_identity_http(
                     )
                 tenant_id = settings.public_learner_tenant_id
                 if _sales_xray_host(request, settings):
+                    await restore_personal(database, person.id)
                     home = await sales_xray_home(
                         database,
                         person.id,
@@ -4391,7 +4452,7 @@ def install_identity_http(
             )
         # Facebook asserts no email verification: no organisation joins by email.
         companies_only = settings.sales_xray_companies_only and transaction.surface == "sales_xray"
-        joins_by_email = provider_name != "facebook" and not companies_only
+        joins_by_email = provider_name != "facebook"
         session_token: str | None = None
         issued_session_id: UUID | None = None
         photo_refresh: tuple[UUID, str, str] | None = None
@@ -4555,6 +4616,7 @@ def install_identity_http(
                         # with this person's data, never an empty Personal: a
                         # tester's reinstall showed her none of her 383 leads
                         # (24 Oct 2026).
+                        await restore_personal(database, issued.metadata.person_id)
                         home = await sales_xray_home(
                             database,
                             issued.metadata.person_id,

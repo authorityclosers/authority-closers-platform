@@ -36,6 +36,9 @@ _CRM = (
     "/v1/me/sales-xray-workspaces",
     "/v1/people",
     "/v1/me/app-updates",
+    "/v1/me/coaching",
+    "/v1/bug-reports",
+    "/v1/updates",
     "/v1/telemetry",
     "/v1/notifications",
 )
@@ -71,7 +74,11 @@ def allowed_route(path: str, method: str, scope: CompanyScope, selected: bool) -
         return False
     if scope.login_id is None:
         return not (path == "/v1/organisation" and method == "POST")
+    if path.startswith("/v1/sales-xray/ask-dipak/conversations"):
+        return False
     # A password controlled by a company is never an account-management credential.
+    if method == "PUT" and path == "/v1/me/sales-xray-profile":
+        return True
     if method == "GET" and (
         path == "/v1/organisation"
         or path.startswith(
@@ -99,7 +106,9 @@ async def admit_company(
         raise InvalidSessionTokenError("Company access ended.")
     if not allowed_route(request.url.path, request.method, scope, actor.tenant_id is not None):
         raise HTTPException(403, "Ask your administrator.")
-    return replace(resolved, companies=allowed)
+    return replace(
+        resolved, companies=allowed, actor=replace(actor, company_login=scope.login_id is not None)
+    )
 
 
 async def issue_phone(

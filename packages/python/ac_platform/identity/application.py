@@ -547,7 +547,12 @@ class AsyncIdentityApplication:
         return replace(
             resolved,
             companies=allowed,
-            actor=replace(actor, tenant_id=tenant.id if tenant else None, permissions=frozenset()),
+            actor=replace(
+                actor,
+                tenant_id=tenant.id if tenant else None,
+                permissions=frozenset(),
+                company_projection=(actor.tenant_id, tenant.id) if tenant else None,
+            ),
             tenant_revision=tenant.revision if tenant else None,
             membership_role=membership.role if membership else None,
             membership_revision=membership.revision if membership else None,

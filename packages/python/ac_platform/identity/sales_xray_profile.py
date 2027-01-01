@@ -164,14 +164,14 @@ def _snapshot(
 ) -> SalesXrayProfileSnapshot:
     name = _resolved_name(person)
     email = person.email
-    if issued_login and email is None:
+    if issued_login and (email is None or person.email_verified_at is None):
         # A company-issued account can display its name before it has an
         # address. This read does not qualify it for verified-email writes.
         email = ""
     elif email is None or person.email_verified_at is None:
         raise SalesXrayProfileUnavailable("A verified AC account is required.")
     phone = None if profile is None else profile.phone_number_e164
-    complete = bool(name and phone and _E164.fullmatch(phone))
+    complete = issued_login or bool(name and phone and _E164.fullmatch(phone))
     handle = None if details is None else details.handle
     title = None if details is None else details.title
     team = None if details is None else details.team
@@ -277,7 +277,7 @@ async def get_sales_xray_profile(
     person, profile = await _read_rows(session, person_id)
     google_profile = await read_google_profile(session, person_id)
     if not extras:
-        return _snapshot(person, profile, google_profile)
+        return _snapshot(person, profile, google_profile, issued_login=issued_login)
     return _snapshot(
         person,
         profile,
@@ -372,6 +372,7 @@ async def update_sales_xray_profile(
     full_name: str,
     phone_number_e164: str | None,
     expected_revision: int,
+    issued_login: bool = False,
 ) -> SalesXrayProfileSnapshot:
     """Version one self-service update; never accepts a person or email selector."""
 
@@ -381,7 +382,7 @@ async def update_sales_xray_profile(
         raise ValueError("expected_revision_invalid")
 
     person, profile = await _read_rows(session, person_id, lock=True)
-    if person.email is None or person.email_verified_at is None:
+    if not issued_login and (person.email is None or person.email_verified_at is None):
         raise SalesXrayProfileUnavailable("A verified AC account is required.")
     current_revision = 0 if profile is None else profile.revision
     if expected_revision != current_revision:
@@ -458,7 +459,13 @@ async def update_sales_xray_profile(
             now=datetime.now(UTC),
         )
     google_profile = await read_google_profile(session, person_id)
-    return _snapshot(person, profile, google_profile, *await _extras(session, person_id))
+    return _snapshot(
+        person,
+        profile,
+        google_profile,
+        *await _extras(session, person_id),
+        issued_login=issued_login,
+    )
 
 
 async def update_profile_details(

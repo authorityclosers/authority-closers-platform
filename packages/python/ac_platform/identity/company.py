@@ -4,7 +4,7 @@ import re
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.application.settings import Settings
@@ -18,6 +18,7 @@ from ac_platform.identity.password_auth import (
 )
 from ac_platform.identity.person_emails import verified_emails
 from ac_platform.identity.services import CompanyScope, VerifiedProviderAssertion
+from ac_platform.lead_desk.models import LeadDevice
 from ac_platform.tenancy.models import (
     Membership,
     Organisation,
@@ -56,7 +57,7 @@ async def domain_allowed(
     db: AsyncSession, tenant_id: UUID, address: str, platform: str, settings: Settings
 ) -> bool:
     policy = getattr(settings.company_app_login_policy, platform, "company_only")
-    if policy == "invited_any":
+    if policy in {"invited_any", "member"}:
         return True
     domains = await db.scalar(
         select(OrganisationDomainSetting.verified_domains)
@@ -104,8 +105,11 @@ async def eligible_companies(
     if not person or not scope.email or scope.email not in await verified_emails(db, person):
         return frozenset()
     tenants = set(await db.scalars(query))
-    if not tenants:
-        return frozenset()
+    if (
+        not tenants
+        or getattr(settings.company_app_login_policy, scope.platform, "company_only") == "member"
+    ):
+        return frozenset(tenants)
     accepted: set[UUID] = set()
     if getattr(settings.company_app_login_policy, scope.platform, "company_only") == "invited_any":
         accepted.update(
@@ -149,6 +153,11 @@ async def end_company_sessions(
             revision=Session.revision + 1,
         )
     )
+    await db.execute(
+        delete(LeadDevice).where(
+            LeadDevice.tenant_id == tenant_id, LeadDevice.person_id == person_id
+        )
+    )
     if not issued_only:
         await db.execute(
             update(CompanyLogin)
@@ -178,3 +187,22 @@ async def authenticate_login(
         row.start_expires_at = None
         await db.flush()
     return row
+
+
+async def active_company_login(
+    db: AsyncSession, tenant_id: UUID, person_id: UUID, *, login_id: UUID | None = None
+) -> bool:
+    """Recheck company credentials for work that runs after request admission."""
+    query = (
+        select(CompanyLogin.id)
+        .join(Organisation, Organisation.tenant_id == CompanyLogin.tenant_id)
+        .where(
+            CompanyLogin.person_id == person_id,
+            CompanyLogin.tenant_id == tenant_id,
+            CompanyLogin.blocked_at.is_(None),
+            CompanyLogin.start_expires_at.is_(None),
+        )
+    )
+    if login_id is not None:
+        query = query.where(CompanyLogin.id == login_id)
+    return await db.scalar(query) is not None

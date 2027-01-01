@@ -783,6 +783,38 @@ def render_email(message: EmailMessage) -> RenderedEmail:
             ),
         )
 
+    if message.template == "organisation-login":
+        change = _required_text(message.variables, "change", maximum=12)
+        if message.communication_class != "verification_security" or change not in {
+            "created",
+            "reset",
+        }:
+            raise PermanentProviderError("Invalid login notice")
+        company = _required_text(message.variables, "organisation_name", maximum=256)
+        link = _action_link(message.variables)
+        subject = f"Your company login was {change}"
+        what = (
+            f"An administrator at {company} {change} your company login. "
+            "It opens your work in this company."
+        )
+        note = (
+            "If you did not expect this, contact your administrator or support. "
+            "Never share your password."
+        )
+        return RenderedEmail(
+            subject=subject,
+            text=f"Hi {first_name},\n\n{what}\n\n{note}\n{link}",
+            html=_email_layout(
+                preheader=subject,
+                eyebrow="Account security",
+                heading=subject,
+                greeting=f"Hi {safe_name},",
+                paragraphs=(html.escape(what),),
+                action_label="Contact support",
+                action_link=html.escape(link, quote=True),
+                security_note=note,
+            ),
+        )
     if message.template == "organisation-owners":
         return _owners_email(message, first_name)
 

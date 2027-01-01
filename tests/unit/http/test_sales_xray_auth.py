@@ -61,6 +61,12 @@ SALES_STAGING_HOST = "salesxray-staging.authorityclosers.com"
 
 
 class _CompletionIdentityApplication(_CallbackIdentityApplication):
+    async def company_context(
+        self, resolved: ResolvedActorContext, *, excluded: set[UUID | None]
+    ) -> ResolvedActorContext:
+        assert resolved.actor.tenant_id is None
+        return resolved
+
     async def resolve_actor(self, token: str) -> ResolvedActorContext:
         session_id = (
             UUID("22222222-2222-4222-8222-222222222222")
@@ -84,10 +90,16 @@ class _ConsentConflictIdentityApplication(_IdentityApplication):
         raise ProviderConsentVersionConflictError("consent projection changed")
 
 
-@pytest.fixture(autouse=True)
-def _replace_identity_application(monkeypatch: pytest.MonkeyPatch) -> None:
+_COMPANIES_ONLY = True
+
+
+@pytest.fixture(autouse=True, params=[False, True], ids=["all_workspaces", "companies"])
+def _replace_identity_application(
+    monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
+) -> None:
     """Keep these route tests on the same disposable identity adapter as auth route tests."""
 
+    monkeypatch.setitem(globals(), "_COMPANIES_ONLY", request.param)
     monkeypatch.setattr(auth_module, "AsyncIdentityApplication", _IdentityApplication)
     monkeypatch.setattr(
         auth_module,
@@ -105,7 +117,11 @@ def _replace_identity_application(monkeypatch: pytest.MonkeyPatch) -> None:
         # These fakes model a learner whose only workspace is Personal; which
         # workspace a real sign-in opens is tested on a database in
         # test_sales_xray_home.py.
-        return settings.public_learner_tenant_id
+        return (
+            APP_TENANT_ID
+            if settings.sales_xray_companies_only
+            else settings.public_learner_tenant_id
+        )
 
     monkeypatch.setattr(auth_module, "sales_xray_home", personal_only)
 
@@ -115,7 +131,7 @@ def _sales_staging_settings() -> Settings:
     values.update(
         {
             "sales_xray_app_url": SALES_STAGING_ORIGIN,
-            "sales_xray_companies_only": False,  # Rollback callback doubles.
+            "sales_xray_companies_only": _COMPANIES_ONLY,
             "learner_consent_version": "staging-test-document-v1",
             "public_learner_tenant_id": "22222222-2222-4222-8222-222222222222",
             "operations_tenant_id": "33333333-3333-4333-8333-333333333333",
@@ -371,7 +387,12 @@ def test_sales_google_consent_aware_entry_registers_in_the_same_academy(
         SALES_STAGING_ORIGIN
         + f"/auth/complete?flow={_completion_flow_id(transaction)}&auth_result=success"
     )
-    assert selected == [(VALID_SESSION_TOKEN, settings.public_learner_tenant_id)]
+    assert selected == [
+        (
+            VALID_SESSION_TOKEN,
+            APP_TENANT_ID if _COMPANIES_ONLY else settings.public_learner_tenant_id,
+        )
+    ]
     assert len(_IdentityApplication.registered_provider_calls) == 1
     assert _IdentityApplication.registered_provider_calls[0]["allow_consent_supersession"] is True
     assert callback.cookies[DEPLOYMENT_SESSION_COOKIE] == VALID_SESSION_TOKEN
@@ -1249,12 +1270,18 @@ class _AppExchangeIdentityApplication(_CallbackIdentityApplication):
         ip_address: str | None = None,
         auto_select_tenant: bool = True,
     ) -> SimpleNamespace:
-        assert auto_select_tenant
+        assert auto_select_tenant is not _COMPANIES_ONLY
         type(self).issued.append({"person_id": person_id, "user_agent": user_agent})
         return SimpleNamespace(
             token=SECOND_VALID_SESSION_TOKEN,
             metadata=SimpleNamespace(id=APP_NEW_SESSION_ID),
         )
+
+    async def company_context(
+        self, resolved: ResolvedActorContext, *, excluded: set[UUID | None]
+    ) -> ResolvedActorContext:
+        assert APP_TENANT_ID not in excluded
+        return resolved
 
     async def select_tenant(self, token: str, tenant_id: UUID) -> object:
         type(self).selected.append((token, tenant_id))

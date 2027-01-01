@@ -132,6 +132,9 @@ async def test_new_seller_and_removal(state):
 
 
 async def test_invitation_is_person_bound_and_opens_only_once(state):
+    state.settings.company_app_login_policy = CompanyAppLoginPolicy(
+        android="company_only", ios="invited_any"
+    )
     own = secrets.token_urlsafe(18)
     address = "invited@example.test"
     with Session(state.engine) as db, db.begin():
@@ -177,6 +180,9 @@ async def test_invitation_is_person_bound_and_opens_only_once(state):
 
 
 async def test_company_choice_and_latest_domain_proof(state):
+    state.settings.company_app_login_policy = CompanyAppLoginPolicy(
+        android="company_only", ios="invited_any"
+    )
     other = uuid4()
     own = secrets.token_urlsafe(18)
     with Session(state.engine) as db, db.begin():
@@ -352,6 +358,15 @@ async def test_new_seller_reads_own_profile_and_leads_without_a_verified_address
         me = (await client.get("/v1/me")).json()
         assert me["email"] == "" and me["email_verified_at"] is None
         assert (await client.get("/v1/me/sales-xray-profile")).json()["name"] == "Seller"
+        assert (await client.get("/v1/me/sales-xray-profile/write-eligibility")).status_code == 204
+        changed = await client.put(
+            "/v1/me/sales-xray-profile",
+            json={"full_name": "Team member", "phone_number_e164": None, "expected_revision": 0},
+        )
+        assert changed.status_code == 200
+        assert (
+            changed.json()["name"] == "Team member" and changed.json()["profile_complete"] is True
+        )
         assert (await client.get("/v1/lead-desk/leads?scope=mine")).json()["leads"] == []
 
 
@@ -471,7 +486,9 @@ async def test_prepared_seller_can_sign_in_on_a_new_phone_and_open_their_lead(st
 
 
 @pytest.mark.parametrize("linked", [True, False])
-async def test_company_account_deletion_is_limited_to_the_dedicated_account(state, linked):
+@pytest.mark.parametrize("only", [True, False])
+async def test_company_account_deletion_is_limited_to_the_dedicated_account(state, linked, only):
+    state.settings.sales_xray_companies_only = only
     from ac_platform.http.routes import RouteContext, account_deletion
     from ac_platform.identity.models import DeletionRequest
 

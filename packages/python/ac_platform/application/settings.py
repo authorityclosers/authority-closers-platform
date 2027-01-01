@@ -5,12 +5,12 @@ import re
 from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 from uuid import UUID
 
 from pydantic import AnyHttpUrl, BaseModel, ConfigDict, SecretStr, field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from sqlalchemy.engine import make_url
 
 from ac_platform.application.release_identity import require_baked_release_id
@@ -93,14 +93,23 @@ def _origin_host(origin: str) -> str:
 
 class CompanyAppLoginPolicy(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    android: Literal["company_only", "invited_any"] = "company_only"
-    ios: Literal["company_only", "invited_any"] = "invited_any"
+    android: Literal["member", "company_only", "invited_any"] = "member"
+    ios: Literal["member", "company_only", "invited_any"] = "member"
 
 
 class Settings(BaseSettings):
     company_app_areas: Literal["calls", "expanded"] = "calls"
     sales_xray_companies_only: bool = True
-    company_app_login_policy: CompanyAppLoginPolicy = CompanyAppLoginPolicy()
+    company_app_login_policy: Annotated[CompanyAppLoginPolicy, NoDecode] = CompanyAppLoginPolicy()
+
+    @field_validator("company_app_login_policy", mode="before")
+    @classmethod
+    def parse_company_policy(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            if value in {"member", "company_only", "invited_any"}:
+                return {"android": value, "ios": value}
+            return CompanyAppLoginPolicy.model_validate_json(value)
+        return value
 
     model_config = SettingsConfigDict(
         env_prefix="AC_",
