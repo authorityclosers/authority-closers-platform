@@ -8,6 +8,8 @@ import * as notices from "./notice-center";
 import { AppSession } from "./app-session";
 import { companyRoute } from "./company-access";
 import styles from "./company-door.module.css";
+import view from "./account-view.module.css";
+import own from "./account-delete.module.css";
 import { InvitationLanding, invitationStore } from "./company-store";
 import { APP_STORE_URL } from "./apps/iphone";
 import { PLAY_STORE_URL } from "./apps/release";
@@ -599,6 +601,74 @@ it.each(["Android SalesXrayApp/2 SalesXrayCompany/1", "Browser"])(
     expect(/\.rows \{([^}]*)\}/.exec(css)![1]).toMatch(/list-style: none;/);
   },
 );
+it("leaves the deletion form its own box and buttons without a company", async () => {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  const answer = fetch;
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+    url === "/v1/me/account-deletion"
+      ? Promise.resolve(
+          Response.json({
+            confirm_word: "DELETE",
+            fresh_sign_in: true,
+            fresh_minutes: 10,
+            staff: false,
+            transfer_first: [],
+            closes_with_account: [],
+          }),
+        )
+      : answer(url, init),
+  );
+  // The real rules, under the names the page gives them. The page's own come
+  // last, so only their reach decides. This DOM can't read "not inside a
+  // region", so what is inside carries a mark that says the same.
+  const sheet = document.createElement("style");
+  sheet.textContent = (
+    [
+      ["account-view", view],
+      ["account-delete", own],
+      ["company-door", styles],
+    ] as const
+  )
+    .map(([file, names]) =>
+      readFileSync(join(process.cwd(), `app/${file}.module.css`), "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replaceAll(':not([role="region"] *)', ":not([data-inside])")
+        .replace(/\.([a-zA-Z][\w-]*)/g, (_, name) => `.${names[name] ?? name}`),
+    )
+    .concat(":root { --lx-line-strong: gray; }")
+    .join("\n");
+  document.head.append(sheet);
+  try {
+    choices = [];
+    selected = null;
+    await mount();
+    await act(async () =>
+      [...host.querySelectorAll("button")]
+        .find((item) => item.textContent === "Delete account")!
+        .click(),
+    );
+    host
+      .querySelectorAll('[role="region"] *')
+      .forEach((item) => item.setAttribute("data-inside", ""));
+    const look = (feature: string) =>
+      getComputedStyle(
+        host.querySelector(`[data-sx-feature="account_delete_${feature}"]`)!,
+      );
+    expect(look("typed").borderTopStyle).toBe("solid");
+    expect(look("typed").paddingLeft).toBe("12px");
+    expect(look("delete_my_account").paddingLeft).toBe("16px");
+    expect(look("delete_my_account").opacity).toBe("0.45");
+    expect(look("cancel").borderTopStyle).toBe("solid");
+    expect(look("cancel").paddingLeft).toBe("14px");
+    expect(look("how_deletion_works").textDecoration).not.toBe("none");
+  } finally {
+    sheet.remove();
+  }
+});
 it("shows a closure receipt without promising an email", async () => {
   path = "/account-closed";
   anonymous = true;

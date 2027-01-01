@@ -20,7 +20,9 @@
 .page [hidden] {
   display: none;
 }
-.page :is(input, button) {
+/* The opened deletion text (account-delete.tsx, a region) brings its own box,
+   buttons and link, as in Settings: the page's resets stop at its edge. */
+.page :is(input, button):where(:not([role="region"] *)) {
   background: none;
   padding: 0;
   border: none;
@@ -35,7 +37,7 @@
   outline: 3px solid var(--lx-teal);
   outline-offset: 3px;
 }
-.page button:disabled {
+.page button:disabled:where(:not([role="region"] *)) {
   opacity: 0.65;
   cursor: wait;
 }
@@ -49,7 +51,7 @@
 .brand,
 .lead,
 .field,
-.page button,
+.page button:where(:not([role="region"] *)),
 .divider,
 .secondary {
   display: flex;
@@ -186,6 +188,9 @@
 .page .providers button + button {
   margin-top: 12px;
 }
+.page [role="region"] button {
+  min-height: 46px;
+}
 .page svg {
   flex: none;
 }
@@ -240,7 +245,7 @@
 .identity,
 .identity small,
 .identity > span,
-.connect a,
+.connect a:where(:not([role="region"] *)),
 .companyIcon {
   display: flex;
   align-items: center;
@@ -301,7 +306,7 @@
 .center .form .primary {
   margin-top: 26px;
 }
-.connect a {
+.connect a:where(:not([role="region"] *)) {
   text-decoration: none;
 }
 .rows {
