@@ -61,7 +61,7 @@ def sheet(rows: list[tuple[str, ...]]) -> str:
     return out.getvalue()
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def postgres_harness() -> Iterator[Engine]:
     yield from conversation_harness(ROOT)
 

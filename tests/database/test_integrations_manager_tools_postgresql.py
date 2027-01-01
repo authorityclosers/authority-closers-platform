@@ -41,7 +41,7 @@ ASK = " ".join(("leads:read", "leads:write", *scopes.MANAGER_SCOPES))
 DESK = "/v1/lead-desk"
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def postgres_harness() -> Any:
     yield from cast(Any, _postgres_harness).__wrapped__()
 

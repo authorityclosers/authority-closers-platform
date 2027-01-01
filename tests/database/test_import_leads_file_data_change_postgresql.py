@@ -47,7 +47,7 @@ def row(phone: str, name: str, email: str) -> dict[str, str]:
     }
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def postgres_harness() -> Iterator[Engine]:
     yield from conversation_harness(ROOT)
 

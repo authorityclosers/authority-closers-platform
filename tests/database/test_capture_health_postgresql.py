@@ -21,7 +21,7 @@ from tests.database.test_lead_os_acceptance_postgresql import ROOT, WRITE, world
 PATH = "/v1/sales-xray/call-ai/capture-setup"
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def postgres_harness() -> Iterator[Engine]:
     yield from conversation_harness(ROOT)
 
