@@ -54,6 +54,7 @@ def test_http_pages_search_missing_fields_and_constant_queries(
                 )
                 first_id = first.id
             counts: list[int] = []
+            directory_reads = int(setup.settings.sales_xray_companies_only)
             statements: list[str] = []
 
             def count(
@@ -75,7 +76,11 @@ def test_http_pages_search_missing_fields_and_constant_queries(
                 statements.clear()
                 response = await client.get(PREFIX)
                 assert response.status_code == 200, response.text
-                counts.append(len(statements))
+                assert (
+                    sum("FROM tenants JOIN organisations" in s for s in statements)
+                    == directory_reads
+                )
+                counts.append(len(statements) - directory_reads)
                 data = response.json()
                 assert data["schema"] == SCHEMA and data["total"] == 1
                 row = data["prospects"][0]
@@ -99,7 +104,11 @@ def test_http_pages_search_missing_fields_and_constant_queries(
                         )
                 statements.clear()
                 response = await client.get(PREFIX)
-                counts.append(len(statements))
+                assert (
+                    sum("FROM tenants JOIN organisations" in s for s in statements)
+                    == directory_reads
+                )
+                counts.append(len(statements) - directory_reads)
                 data = response.json()
                 assert (
                     data["total"] == 23
@@ -126,7 +135,6 @@ def test_http_pages_search_missing_fields_and_constant_queries(
                 statements.clear()
                 empty = await client.get(PREFIX + f"/{page['prospects'][0]['prospect_id']}")
                 # Company admission adds one directory lookup per request.
-                directory_reads = int(setup.settings.sales_xray_companies_only)
                 assert (
                     sum("FROM tenants JOIN organisations" in s for s in statements)
                     == directory_reads
@@ -150,7 +158,7 @@ def test_http_pages_search_missing_fields_and_constant_queries(
                 assert (
                     await client.get("https://learner.example.test" + PREFIX)
                 ).status_code == 404
-            assert counts[0] == counts[1] and counts[0] - directory_reads <= 20
+            assert counts[0] == counts[1] and counts[0] <= 20
         finally:
             await setup.engine.dispose()
 
