@@ -15,7 +15,9 @@ import { useEffect, useState } from "react";
 import { CALLS_PATH } from "../analysis-routes";
 import { inCompanyWorkspace } from "../capture-setup/company-call-log";
 import {
-  HEALTH,
+  AccountChanged,
+  checkAccess,
+  type Health,
   readPhones,
   type TeamPhone,
   usePhoneHealth,
@@ -104,10 +106,10 @@ async function read<T extends { tenantId: string; personId?: string }>(
     signal,
     headers: { ...sender(account), ...headers },
   });
-  if (!response.ok) throw Error();
+  checkAccess(response);
   const data: T = await response.json();
   if (data.tenantId !== account.tenantId || data.personId !== account.personId)
-    throw Error();
+    throw new AccountChanged();
   return data;
 }
 export function CompanyCalls({ week = false }: { week?: boolean }) {
@@ -127,6 +129,18 @@ export function CompanyCalls({ week = false }: { week?: boolean }) {
     (!can(ctx.role, "leads.work") && !can(ctx.role, "team.view"))
   )
     return <p>Ask your administrator for access to calls.</p>;
+  if (health === undefined)
+    return <CallRowsSkeleton label="Checking this phone" />;
+  if (
+    health?.state === "paused_signed_out" ||
+    health?.state === "paused_other_company"
+  )
+    return (
+      <section className={css.page}>
+        <h1>Calls paused</h1>
+        <HistoryLine key={identity} health={health} />
+      </section>
+    );
   const history = health?.state === "on" && health.sim !== "ask";
   const key = [
     ctx.tenantId,
@@ -152,6 +166,7 @@ export function CompanyCalls({ week = false }: { week?: boolean }) {
         tenantId={ctx.tenantId}
         week={week}
         history={history}
+        health={health}
         manager={can(ctx.role, "leads.manage")}
       />
       <nav className={css.section} aria-label="More about calls">
@@ -189,8 +204,14 @@ function Feed({
   personId,
   week,
   history,
+  health,
   manager,
-}: Account & { week: boolean; history: boolean; manager: boolean }) {
+}: Account & {
+  week: boolean;
+  history: boolean;
+  health: Health | null;
+  manager: boolean;
+}) {
   const [day, setDay] = useState<Day | null>(null);
   const [failed, setFailed] = useState(false);
   const [groups, setGroups] = useState<Group[]>([]);
@@ -202,8 +223,15 @@ function Feed({
     const account = { tenantId, personId };
     const controller = new AbortController();
     const signal = controller.signal;
-    const problem = () => {
-      if (!signal.aborted) setFailed(true);
+    const problem = (e: unknown) => {
+      if (signal.aborted) return;
+      setFailed(true);
+      if (e instanceof AccountChanged) {
+        controller.abort();
+        setDay(null);
+        setGroups([]);
+        setPhones([]);
+      }
     };
     const reads: Promise<void>[] = [
       read<Day>(base + "company-calls", account, signal, {
@@ -230,24 +258,31 @@ function Feed({
             setPhones(value.filter((p) => p.state === "silent"));
         }),
       );
-    void Promise.all(reads).then(() => {
-      if (!signal.aborted) setFailed(false);
-    }, problem);
+    void Promise.all(
+      reads.map((read) =>
+        read.catch((e) => {
+          problem(e);
+          return false;
+        }),
+      ),
+    ).then((results) => {
+      if (!signal.aborted && !results.includes(false)) setFailed(false);
+    });
     const refresh = () => {
       if (!document.hidden) retry();
     };
     const tick = setInterval(refresh, 60000);
-    window.addEventListener(HEALTH, refresh);
+
     window.addEventListener("online", refresh);
     document.addEventListener("visibilitychange", refresh);
     return () => {
       controller.abort();
       clearInterval(tick);
-      window.removeEventListener(HEALTH, refresh);
+
       window.removeEventListener("online", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [tenantId, personId, history, manager, week, version]);
+  }, [tenantId, personId, history, health, manager, week, version]);
   const calls = day?.calls ?? [];
   const connected = calls.filter((c) => c.outcome === "connected");
   const first = calls.find((c) => c.ask);
@@ -255,7 +290,10 @@ function Feed({
     <>
       {failed && (
         <div role="status">
-          Couldn’t update all calls. <Button onClick={retry}>Try again</Button>
+          {day
+            ? "Couldn’t update all calls. Showing previous results."
+            : "Couldn’t update all calls."}{" "}
+          <Button onClick={retry}>Try again</Button>
         </div>
       )}
       {!day && !failed && <CallRowsSkeleton label="Loading calls" />}
@@ -293,7 +331,18 @@ function Feed({
           key={group.ref}
           group={group}
           account={{ tenantId, personId }}
-          onSaved={retry}
+          onSaved={() => {
+            setGroups((previous) =>
+              previous.filter((g) => g.ref !== group.ref),
+            );
+            retry();
+          }}
+          onAccountChanged={() => {
+            setGroups([]);
+            setDay(null);
+            setPhones([]);
+            retry();
+          }}
         />
       ))}
       {day &&
@@ -371,11 +420,11 @@ function CallRow({
         className={css.row}
         type="button"
         onClick={() => {
-          handOverLead(c.leadId, false, c.id, true);
+          handOverLead(c.leadId, false, c.at, true);
           go("/leads");
         }}
       >
-        <Initials name={c.name} id={c.leadId} size={44} />
+        <Initials name={c.name} id={c.leadId} size={46} />
         <span className={css.info}>
           <strong>{displayName(c.name)}</strong>
           <small>
@@ -383,16 +432,18 @@ function CallRow({
               .filter(Boolean)
               .join(" · ")}
           </small>
+          {!c.ask && c.direction !== "missed" && <small>{result}</small>}
+        </span>
+        <span className={css.when}>
+          <time dateTime={c.at}>
+            {week && date.format(when) + " "}
+            {clock.format(when)}
+          </time>
           <small>
-            <Icon aria-hidden="true" size={15} />
-            {direction(c.direction)} · {duration(c.seconds)}
-            {!c.ask && " · " + result}
+            <Icon aria-hidden="true" size={15} /> {direction(c.direction)}
+            {c.seconds > 0 && " · " + duration(c.seconds)}
           </small>
         </span>
-        <time dateTime={c.at}>
-          {week && date.format(when) + " "}
-          {clock.format(when)}
-        </time>
       </button>
       {(c.ask || c.attach) && (
         <div className={css.actions}>
@@ -418,10 +469,12 @@ function Choose({
   account,
   group,
   onSaved,
+  onAccountChanged,
 }: {
   account: Account;
   group: Group;
   onSaved: () => void;
+  onAccountChanged: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -443,9 +496,10 @@ function Choose({
           cache: "no-store",
         },
       );
-      if (!response.ok) throw Error();
+      checkAccess(response);
       onSaved();
-    } catch {
+    } catch (e) {
+      if (e instanceof AccountChanged) onAccountChanged();
       setFailed(true);
       setBusy(false);
     }

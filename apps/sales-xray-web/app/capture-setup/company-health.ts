@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { isIPhoneApp } from "../in-app";
 import { isCompanyApp } from "../company-app";
-import { phoneHistory } from "../leads/native-phone";
+import { callLogStatus, phoneHistory } from "../leads/native-phone";
 import { can } from "../organisation/roles";
 import { useWorkspaceAccess } from "../workspace-access";
 import { inCompanyWorkspace } from "./company-call-log";
@@ -25,6 +25,7 @@ export type Health = {
   lastCheckedAt: number | null;
   lastLoggedAt: number | null;
   waiting: number;
+  reason?: string;
   sim: "single" | "chosen" | "ask";
   sims: { id: string; label: string }[];
 };
@@ -84,12 +85,23 @@ export function usePhoneHealth(identity: string | null) {
   useEffect(() => {
     if (!identity || !supported) return;
     let seq = 0;
-    const refresh = () => {
+    const refresh = (event?: Event) => {
       const request = ++seq;
       void phoneHistory("callLogHealth").then(
-        (value) => {
+        async (value) => {
+          const health = parseHealth(value);
+          if (seq !== request) return;
+          if (health?.state !== "on" || health.sim === "ask") {
+            setRead({ key: identity, health });
+            return;
+          }
+          const reason =
+            event instanceof CustomEvent &&
+            typeof event.detail?.reason === "string"
+              ? event.detail.reason
+              : (await callLogStatus())?.state;
           if (seq === request)
-            setRead({ key: identity, health: parseHealth(value) });
+            setRead({ key: identity, health: { ...health, reason } });
         },
         () => {
           if (seq === request) setRead({ key: identity, health: null });
@@ -117,6 +129,13 @@ export type TeamPhone = {
   lastCheckedAt?: number | null;
 };
 
+export class AccountChanged extends Error {}
+export function checkAccess(response: Response) {
+  if ([401, 403, 409, 425].includes(response.status))
+    throw new AccountChanged();
+  if (!response.ok) throw Error();
+}
+
 export async function readPhones(
   account: { personId: string; tenantId: string },
   signal: AbortSignal,
@@ -127,13 +146,13 @@ export async function readPhones(
     redirect: "error",
     signal,
   });
-  if (!response.ok) throw Error();
+  checkAccess(response);
   const data = await response.json();
   if (
     data.tenantId !== account.tenantId ||
     data.personId !== account.personId ||
     !Array.isArray(data.people)
   )
-    throw Error();
+    throw new AccountChanged();
   return data.people as TeamPhone[];
 }

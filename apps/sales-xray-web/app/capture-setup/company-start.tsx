@@ -351,12 +351,47 @@ export function HistoryLine({ health }: { health: Health }) {
         Call history paused. <Button onClick={start}>Choose work SIM</Button>
       </p>
     );
+  async function check() {
+    setBusy(true);
+    setFailed(false);
+    try {
+      if ((await phoneHistory("checkCallsNow")) === false) throw Error();
+      setSheet(null);
+      window.dispatchEvent(new Event(HEALTH));
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const reason = health.reason;
+  if (reason === "offline")
+    return <span>Offline. Calls will sync when you reconnect.</span>;
+  if (reason === "server" || reason === "error" || reason === "battery")
+    return (
+      <span>
+        {reason === "battery"
+          ? "Battery limits may delay calls."
+          : "Couldn’t check calls."}{" "}
+        <Button disabled={busy} onClick={() => void check()}>
+          Check now
+        </Button>
+        {failed && " Try again when connected."}
+      </span>
+    );
   return (
     <>
       <span>
-        <RefreshCw size={14} aria-hidden="true" />{" "}
-        {lastChecked(health.lastCheckedAt, now)}
-        {health.waiting > 0 && " · " + health.waiting + " waiting"}
+        {health.lastCheckedAt !== null && (
+          <>
+            <RefreshCw size={14} aria-hidden="true" />{" "}
+            {lastChecked(health.lastCheckedAt, now)}
+          </>
+        )}
+        {health.waiting > 0 &&
+          (health.lastCheckedAt !== null ? " · " : "") +
+            health.waiting +
+            " waiting"}
       </span>{" "}
       <Button variant="ghost" onClick={() => setSheet("stop")}>
         Call history
@@ -370,21 +405,7 @@ export function HistoryLine({ health }: { health: Health }) {
           Calls with leads are logged automatically. Turn this off to log calls
           by hand.
         </p>
-        <Button
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            try {
-              await phoneHistory("checkCallsNow");
-              setSheet(null);
-              window.dispatchEvent(new Event(HEALTH));
-            } catch {
-              setFailed(true);
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
+        <Button disabled={busy} onClick={() => void check()}>
           Check calls now
         </Button>
         <Button disabled={busy} onClick={() => void stop()}>

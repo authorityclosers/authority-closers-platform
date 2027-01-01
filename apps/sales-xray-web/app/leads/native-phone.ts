@@ -168,7 +168,7 @@ function ask<T>(
 ): Promise<T> {
   if (
     isCompanyApp() &&
-    /^(autoCapture|pickRecordingsFolder|pendingRecordings|readPhoneRecording|callRecorder)/.test(
+    /^(autoCapture|pickRecordingsFolder|pendingRecordings|readPhoneRecording|callRecorder|findOldRecordings|recorderOpen|recordingHandled|unknownCalls|captureHealth)/.test(
       method,
     )
   ) {

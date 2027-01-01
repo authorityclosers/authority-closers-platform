@@ -7,7 +7,7 @@ import {
   type WorkspaceAccessValue,
 } from "../workspace-access";
 import { HEALTH, HEALTH_PATH } from "../capture-setup/company-health";
-import { handOverAnswer } from "../leads/lead-handoff";
+import { handOverAnswer, handOverLead } from "../leads/lead-handoff";
 import { CompanyCalls } from "./company-calls";
 const go = vi.hoisted(() => vi.fn());
 vi.mock("./call-rows", () => ({ useGo: () => go }));
@@ -261,4 +261,56 @@ it("never opens a folder or starts automatic uploads in the company app", async 
     "unknown_method",
   );
   expect(postMessage).not.toHaveBeenCalled();
+});
+it.each(["paused_signed_out", "paused_other_company"])(
+  "withholds all company reads and competing actions while %s",
+  async (value) => {
+    state = value;
+    await show("admin");
+    expect(get).not.toHaveBeenCalled();
+    expect(host.querySelectorAll("button")).toHaveLength(1);
+    expect(host.querySelector("nav")).toBeNull();
+  },
+);
+it("opens the lead at the selected call time and omits missed durations", async () => {
+  await show();
+  const rows = host.querySelectorAll("article");
+  await act(async () => rows[1].querySelector("button")?.click());
+  expect(handOverLead).toHaveBeenCalledWith(
+    first.leadId,
+    false,
+    first.at,
+    true,
+  );
+  expect(rows[2].textContent).not.toContain("0 sec");
+});
+it("clears previously visible results on a stale account response", async () => {
+  await show();
+  expect(host.querySelectorAll("article")).toHaveLength(3);
+  tenant = "other";
+  await act(async () => {
+    window.dispatchEvent(new Event(HEALTH));
+  });
+  expect(host.querySelector("article")).toBeNull();
+});
+it("updates health before refreshing the feed on a stop event", async () => {
+  await show();
+  state = "off";
+  get.mockClear();
+  await act(async () => {
+    window.dispatchEvent(new Event(HEALTH));
+  });
+  expect(get.mock.calls.some(([url]) => url.endsWith("waiting-calls"))).toBe(
+    false,
+  );
+});
+it("offers one immediate check after a delayed check", async () => {
+  await show();
+  await act(async () => {
+    window.dispatchEvent(
+      new CustomEvent(HEALTH, { detail: { reason: "battery" } }),
+    );
+  });
+  expect(host.textContent).toContain("Battery limits may delay calls");
+  expect(host.textContent).toContain("Check now");
 });

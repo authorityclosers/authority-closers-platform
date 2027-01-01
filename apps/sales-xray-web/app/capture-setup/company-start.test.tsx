@@ -217,7 +217,11 @@ it("the settings switch stops the phone and stays off after a remount", async ()
   expect(host.textContent).toContain("Last checked just now");
   health = { ...health, state: "off" };
   await act(async () => toggle().click());
-  expect(sent[1]).toEqual({
+  expect(sent.slice(0, 2).map((s) => s.method)).toEqual([
+    "callLogHealth",
+    "callLogStatus",
+  ]);
+  expect(sent[2]).toEqual({
     method: "callLogSetup",
     args: { on: false, sim: "" },
   });

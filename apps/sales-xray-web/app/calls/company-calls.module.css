@@ -88,7 +88,7 @@
 }
 .item {
   min-width: 0;
-  padding-block: 12px;
+  padding-block: 14px;
   display: grid;
   gap: 6px;
 }
@@ -119,12 +119,15 @@
   flex: 1;
   gap: 2px;
 }
-.info svg {
+.info svg,
+.when svg {
   vertical-align: middle;
   margin-inline-end: 4px;
 }
-.row time {
-  max-width: 33%;
+.when {
+  display: grid;
+  gap: 4px;
+  max-width: 36%;
   text-align: end;
 }
 .actions {
@@ -188,4 +191,15 @@
 }
 [aria-checked="true"] > .toggle::after {
   margin-inline-start: auto;
+}
+
+.item .row {
+  min-height: 50px;
+}
+.page header {
+  display: grid;
+  gap: 6px;
+}
+.actions > button[data-variant="primary"] {
+  min-height: 54px;
 }
