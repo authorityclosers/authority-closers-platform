@@ -613,7 +613,7 @@ def test_call_log_heartbeat_is_member_bound_and_minimal(
             team = await here.client.get(url)
             assert team.json()["tenantId"] == str(here.tenant_id)
             item = next(row for row in team.json()["people"] if row["personId"] == person)
-            assert set(item) == {"personId", "name", "state"}
+            assert set(item) == {"personId", "name", "state", "lastCheckedAt"}
             assert item["state"] == "paused_other_company"
             assert (await here.client.post(url, json=body, headers=headers)).status_code == 409
             here.as_seller()

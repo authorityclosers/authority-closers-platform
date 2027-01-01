@@ -446,13 +446,24 @@ def install_capture_setup_http(application: FastAPI, ctx: RouteContext) -> None:
             row = await auth.database.get(LeadDeskSettings, tenant)
             now = datetime.now(UTC)
             people = []
+            config = row.config if row else {}
+            checks = config.get(capture_health.CALL_LOG_KEY) or {}
             for person in members:
-                state = capture_health.phone_state(row.config if row else {}, person.id, now)
+                state = capture_health.phone_state(config, person.id, now)
                 if admin or state == "silent":
                     people.append(
-                        {"personId": str(person.id), "name": person_name(person), "state": state}
+                        {
+                            "personId": str(person.id),
+                            "name": person_name(person),
+                            "state": state,
+                            "lastCheckedAt": checks.get(str(person.id), {}).get("lastCheckedAt"),
+                        }
                     )
-            return {"tenantId": str(tenant), "people": people}
+            return {
+                "tenantId": str(tenant),
+                "personId": str(auth.resolved.actor.person_id),
+                "people": people,
+            }
 
     @router.post("/state")
     async def report_state(
