@@ -9,7 +9,7 @@ from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import and_, case, func, or_, select, update
+from sqlalchemy import and_, case, false, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -73,11 +73,14 @@ def release_title(items: Sequence[VisibleUpdate]) -> str:
     return words if count == 1 else f"{words}s"
 
 
-def shown_here(tenant_id: UUID | None) -> Any:
+def shown_here(tenant_id: UUID | None, *, company_login: bool = False) -> Any:
     """The person's notifications the bell shows in this workspace. A workspace's capture
     reminder shows only there: one per day, with the count its own calls say (phone
     personas ph1-27, 1 Nov 2026: 2 and 4 for one day). So does a "<name> is your lead now"
-    line: its lead opens only there (lead_desk.bell; QA robot 5a5fb451, 2 Nov 2026)."""
+    line: its lead opens only there (lead_desk.bell; QA robot 5a5fb451, 2 Nov 2026).
+    Company logins use their own company feed."""
+    if company_login:
+        return Notification.tenant_id == tenant_id if tenant_id is not None else false()
     return and_(
         or_(
             Notification.dedupe_key.is_(None),
@@ -119,13 +122,20 @@ def shown_here(tenant_id: UUID | None) -> Any:
 
 
 async def listed(
-    database: AsyncSession, person_id: UUID, tenant_id: UUID | None
+    database: AsyncSession,
+    person_id: UUID,
+    tenant_id: UUID | None,
+    *,
+    company_login: bool = False,
 ) -> Sequence[Notification]:
     """The newest 50 the bell reads, newest first."""
     return (
         await database.scalars(
             select(Notification)
-            .where(Notification.person_id == person_id, shown_here(tenant_id))
+            .where(
+                Notification.person_id == person_id,
+                shown_here(tenant_id, company_login=company_login),
+            )
             .order_by(Notification.created_at.desc(), Notification.id.desc())
             .limit(50)
         )
@@ -318,7 +328,7 @@ class ProductUpdatesReading:
             for release_id, items in releases.items()
         ]
         unread = sum(not entry["read"] for entry in entries)
-        here = shown_here(self.actor.tenant_id)
+        here = shown_here(self.actor.tenant_id, company_login=self.actor.company_login)
         unread += (
             await self.database.scalar(
                 select(func.count())
@@ -331,7 +341,12 @@ class ProductUpdatesReading:
             )
             or 0
         )
-        events = await listed(self.database, self.actor.person_id, self.actor.tenant_id)
+        events = await listed(
+            self.database,
+            self.actor.person_id,
+            self.actor.tenant_id,
+            company_login=self.actor.company_login,
+        )
         counts = await self._capture_counts(events)
         # A lead line whose lead is gone or someone else's now is history: read, opening
         # nothing, never counted, so no banner rings for it (lead_desk.bell.stale).
