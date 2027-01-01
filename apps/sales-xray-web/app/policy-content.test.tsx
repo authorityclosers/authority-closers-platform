@@ -182,7 +182,7 @@ it("names Microsoft Clarity: masked replays and heatmaps, only while usage analy
     "Microsoft (Microsoft Clarity, provided by Microsoft Corporation, USA), for masked replays and heatmaps of how pages are used, only while usage analytics is on.",
   );
   expect(markup).toContain(
-    "is masked on your device before anything reaches Clarity, and Sales X-Ray never tells Clarity who you are",
+    "is masked on your device before anything reaches Clarity, and Sales XRay never tells Clarity who you are",
   );
   expect(markup).toContain(
     "keeps replays for 30 days (13 months for one we save to study) and heatmaps for 13 months",

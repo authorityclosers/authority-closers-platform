@@ -64,13 +64,10 @@
   --lx-ink: var(--lx-film-text, white);
   --lx-muted: var(--lx-film-text, white);
 }
-.brand > span:nth-child(2) > svg {
-  width: 136px;
-  max-width: 100%;
-  height: auto;
-}
-.brand > span:nth-child(2) > :not(svg) {
-  display: none;
+.brand > span:last-child {
+  font: inherit;
+  font-weight: 700;
+  font-size: 1.25rem;
 }
 .page .bar button,
 .field button {
@@ -359,7 +356,7 @@
   display: flex;
   align-items: center;
   width: 100%;
-  color: var(--sx-accent-ink);
+  color: var(--lx-ink);
   text-decoration: underline;
   text-underline-offset: 3px;
 }

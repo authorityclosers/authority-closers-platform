@@ -326,7 +326,8 @@ async function readWorkspaceChoices(
       ? companyEntry(
           signal,
           !choices.selected_tenant_id ||
-            !!inviteFromPath() ||
+            window.location.pathname.replace(/\/$/, "") ===
+              "/organisation/invites" ||
             needsInvitationCheck(),
         )
       : undefined,
@@ -1036,6 +1037,7 @@ function StandaloneStudioView({
     return () => controller.abort();
   }, [eligibilityKey, gateIntentId, selected?.intentId]);
   const accessValue: WorkspaceAccessValue = {
+    issuedCompanyLogin: company && entry?.issued === true,
     status: view.kind,
     authenticated:
       view.kind === "chooser" ||

@@ -22,7 +22,8 @@ import {
   type FormEvent,
 } from "react";
 import { DOOR_TITLE, DoorFrame, DoorGhosts } from "./door/door-frame";
-import { CompanySignIn } from "./company-door";
+import companyStyles from "./company-door.module.css";
+import { CompanyFrame, CompanySignIn } from "./company-door";
 import { rememberDoor } from "./door/door-mark";
 import styles from "./door/door.module.css";
 import { IN_APP_ATTRIBUTE, isCompanyApp, looksLikeApp } from "./in-app";
@@ -1654,16 +1655,66 @@ export function AccountAuth({
     </>
   );
 
+  if (company && emailOpen)
+    return (
+      <CompanyFrame
+        title={
+          displayedStep === "code" ? "Check your email" : "Sign in with email"
+        }
+        lead={displayedStep === "code" ? lead : null}
+      >
+        {displayedStep === "code" ? (
+          code
+        ) : (
+          <>
+            {emailWay(false)}
+            {consentBox}
+          </>
+        )}
+        {error && <p role="alert">{error}</p>}
+        <button
+          type="button"
+          className={styles.quiet}
+          data-sx-feature="company_email_back"
+          disabled={pending}
+          onClick={() => {
+            setEmailOpen(false);
+            setStep("email");
+            setError("");
+            setSessionCheckNeeded(false);
+            waiting.current = null;
+          }}
+        >
+          Back to sign-in
+        </button>
+      </CompanyFrame>
+    );
   if (company)
     return (
       <CompanySignIn
         onAuthenticated={complete}
         busy={pending}
         providers={
-          offered("google") || (iPhoneApp && offered("apple")) ? (
+          available || offered("google") || (iPhoneApp && offered("apple")) ? (
             <>
               {offered("google") && providerWay("google", false)}
               {iPhoneApp && offered("apple") && providerWay("apple", false)}
+              {available && (
+                <button
+                  type="button"
+                  className={styles.way}
+                  data-sx-feature="company_email"
+                  onClick={() => {
+                    waiting.current = null;
+                    focusEmail.current = true;
+                    setEmailOpen(true);
+                    setError("");
+                  }}
+                >
+                  <Mail size={22} aria-hidden />
+                  Continue with email
+                </button>
+              )}
             </>
           ) : null
         }
@@ -1677,11 +1728,15 @@ export function AccountAuth({
                 company login.
               </p>
             )}
-            {configError && (
+            {configError && !activeConfig && (
               <button
                 type="button"
                 data-sx-feature="company_retry_methods"
-                onClick={() => setLoadAttempt((value) => value + 1)}
+                className={companyStyles.secondary}
+                onClick={() => {
+                  setConfigError(false);
+                  setLoadAttempt((value) => value + 1);
+                }}
               >
                 Check sign-in options again
               </button>

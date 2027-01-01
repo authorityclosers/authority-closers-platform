@@ -48,7 +48,9 @@ const SECTIONS: Partial<Record<PolicySlug, Section[]>> = {
     {
       title: "How to ask",
       paragraphs: [
-        "In Sales XRay, open Settings, then Security, then Delete account, and type DELETE to confirm. Your account closes at once, you are signed out on every device, and we email you to confirm.",
+        "In Sales XRay, open Settings, then Security, then Delete account, and type DELETE to confirm. Your account closes at once and you are signed out on every device. We send confirmation if your account has an email address.",
+        "If a company login is linked to another sign-in, use your own sign-in to close the whole account. If you lost access or have no account email, use Delete account on the sign-in page or contact us with your company and login. Do not send a password. We verify your identity before deleting the account.",
+        "Your company keeps calls on its leads when you leave or delete your account.",
         'Or email admin@authorityclosers.com from the email address your data is linked to, with the subject "Delete my data". Say what you want deleted: your whole account, particular recordings or reports, or a lead.',
         "If you have a Sales XRay account, you can also ask for a recording or report to be deleted from inside your account.",
       ],
@@ -435,7 +437,9 @@ function ContentSections({
           ) : null}
           {section.paragraphs?.map((paragraph) => (
             <p key={paragraph}>
-              <Linked text={paragraph} />
+              <Linked
+                text={paragraph.replaceAll("Sales X-Ray", "Sales XRay")}
+              />
             </p>
           ))}
         </section>

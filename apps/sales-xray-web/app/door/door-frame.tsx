@@ -44,7 +44,8 @@ export function DoorFrame({
         <header className={styles.head}>
           {back ? <div className={styles.back}>{back}</div> : null}
           <div className={styles.brand} role="img" aria-label="Sales XRay">
-            <BrandMark />
+            <BrandMark markOnly />
+            <span>Sales XRay</span>
           </div>
           <h1 id={headingId}>{title}</h1>
           {lead ? <p className={styles.lead}>{lead}</p> : null}

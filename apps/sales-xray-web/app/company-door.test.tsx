@@ -16,7 +16,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-async function mount(device: string) {
+async function mount(device: string, failFirst = false) {
   vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
     device + " SalesXrayApp/2 SalesXrayCompany/1",
   );
@@ -24,6 +24,10 @@ async function mount(device: string) {
   root = createRoot(host);
   const done = vi.fn();
   const request = vi.fn(async (url: string, init: RequestInit) => {
+    if (failFirst) {
+      failFirst = false;
+      return new Response(null, { status: 503 });
+    }
     if (url.startsWith("/v1/auth/email-code/config"))
       return Response.json({
         enabled: true,
@@ -50,6 +54,9 @@ it.each(["Android", "iPhone"])("shows company access on %s", async (device) => {
   expect(host.querySelector("h1")?.textContent).toBe(
     "Sign in with your company's Sales XRay account",
   );
+  const brand = host.querySelector('[role=img][aria-label="Sales XRay"]');
+  expect(brand?.textContent).toBe("Sales XRay");
+  expect(brand?.querySelectorAll("svg")).toHaveLength(1);
   expect(host.textContent).toContain("Keep calls and leads together.");
   expect(host.textContent).not.toMatch(/call history|logging|automatically/i);
   expect(host.textContent).toContain("No login yet? Ask your administrator.");
@@ -87,6 +94,9 @@ it("exchanges a start password only with a new password and asks for no code", a
   expect(
     host.querySelector("#company-login")?.closest("[hidden]"),
   ).toBeTruthy();
+  expect(host.textContent).toContain(
+    "Your administrator gave you a start password. Now choose your own.",
+  );
   expect(host.textContent).toContain("Save and open Home");
   field.value =
     host.querySelector<HTMLInputElement>("#company-password")!.value;
@@ -227,4 +237,39 @@ it("lets a former member request deletion without a session or account email", a
     "Request deletion",
   );
   expect(request).toHaveBeenCalledTimes(before);
+});
+
+it.each(["Android", "iPhone"])(
+  "opens email sign-in separately from password entry on %s",
+  async (device) => {
+    await mount(device);
+    const open = host.querySelector<HTMLButtonElement>(
+      '[data-sx-feature="company_email"]',
+    )!;
+    expect(open.textContent).toContain("Continue with email");
+    await act(async () => open.click());
+    expect(host.querySelector("#account-email")).not.toBeNull();
+    expect(host.textContent).toContain("Send sign-in code");
+    expect(host.querySelector("#company-password")).toBeNull();
+    await act(async () =>
+      host
+        .querySelector<HTMLButtonElement>(
+          '[data-sx-feature="company_email_back"]',
+        )!
+        .click(),
+    );
+    expect(host.querySelector("#company-password")).not.toBeNull();
+  },
+);
+
+it("only offers a retry when sign-in options fail to load", async () => {
+  await mount("Android", true);
+  const retry = host.querySelector<HTMLButtonElement>(
+    '[data-sx-feature="company_retry_methods"]',
+  )!;
+  expect(retry.textContent).toContain("Check sign-in options again");
+  expect(retry.className).toBeTruthy();
+  await act(async () => retry.click());
+  expect(host.textContent).not.toContain("Check sign-in options again");
+  expect(host.textContent).toContain("Continue with Google");
 });

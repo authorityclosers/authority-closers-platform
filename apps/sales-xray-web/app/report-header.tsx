@@ -43,6 +43,7 @@ export type ReportHeaderProps = {
   sourceLabel: string;
   /** True once the report is saved to a signed-in account. */
   claimed: boolean;
+  claimEnabled?: boolean;
   busy: boolean;
   /** Download needs a saved submission. */
   canDownload: boolean;
@@ -148,6 +149,7 @@ export function ReportHeader({
   languageLabel,
   sourceLabel,
   claimed,
+  claimEnabled = true,
   busy,
   canDownload,
   canRequestDeletion,
@@ -434,7 +436,7 @@ export function ReportHeader({
         >
           {/* The lead's page opens from its name in the facts row: no second
               button for it (simplify pass, owner approved 2 Nov 2026). */}
-          {!claimed && (
+          {claimEnabled && !claimed && (
             <Link
               data-sx-feature="report_header_sign_in_to_save"
               className={styles.reportAction}

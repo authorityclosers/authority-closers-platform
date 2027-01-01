@@ -41,7 +41,8 @@ function AccessPage({
     <main className={`xray-app ${styles.page} ${styles.connect}`}>
       <header className={styles.bar}>
         <div className={styles.brand} role="img" aria-label="Sales XRay">
-          <BrandMark />
+          <BrandMark markOnly />
+          <span>Sales XRay</span>
         </div>
         {theme && (
           <button

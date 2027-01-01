@@ -197,7 +197,9 @@ export function PrivacySettings() {
   const words = (
     <>
       {value.notice.paragraphs.map((paragraph) => (
-        <p key={paragraph}>{paragraph}</p>
+        <p key={paragraph}>
+          {paragraph.replaceAll("Sales X-Ray", "Sales XRay")}
+        </p>
       ))}
       <p>
         <Link

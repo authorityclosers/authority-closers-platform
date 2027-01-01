@@ -44,7 +44,8 @@ export function CompanyFrame({
       <header className={styles.header}>
         <div className={styles.bar}>
           <div className={styles.brand} role="img" aria-label="Sales XRay">
-            <BrandMark onDark />
+            <BrandMark markOnly onDark />
+            <span>Sales XRay</span>
           </div>
           {theme && (
             <button
@@ -232,7 +233,7 @@ export function CompanySignIn({
       }
       lead={
         changing ? (
-          "Use at least 12 characters. Don’t reuse the start password."
+          "Your administrator gave you a start password. Now choose your own."
         ) : calls === "paused_signed_out" ? (
           <button
             type="button"
@@ -295,10 +296,14 @@ export function CompanySignIn({
           {changing && (
             <>
               <label htmlFor="own-password">New password</label>
+              <p id="own-password-help">
+                Use at least 12 characters. Don’t reuse the start password.
+              </p>
               <div className={styles.field}>
                 <LockKeyhole size={21} aria-hidden />
                 <input
                   id="own-password"
+                  aria-describedby="own-password-help"
                   ref={own}
                   type={show ? "text" : "password"}
                   autoComplete="new-password"
@@ -351,7 +356,7 @@ export function CompanySignIn({
           <fieldset disabled={pending || !online} className={styles.providers}>
             <legend className={styles.divider}>or</legend>
             {providers}
-            <p>Use your company Google account.</p>
+            <p>Use the address your company knows.</p>
           </fieldset>
         )}
         {!changing && providerStatus}
