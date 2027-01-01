@@ -1,5 +1,6 @@
 "use client";
 
+import { useInApp } from "../in-app-client";
 import { useCompanyApp } from "../company-app";
 import {
   Archive,
@@ -443,6 +444,7 @@ function LightboxShellFrame({
   );
   const [, setCounts] = useState<CallSummary | null>(cached.counts);
   const companyApp = useCompanyApp();
+  const inPhone = useInApp();
   const workspaces = access?.workspaces ?? [];
   const workspacesSettled = access?.status === "ready";
   const [workspaceReloadPending, setWorkspaceReloadPending] = useState(false);
@@ -1253,7 +1255,7 @@ function LightboxShellFrame({
     authenticated && !loading && process.env.NODE_ENV !== "test",
     true,
   );
-  const mayCreateCompany = invites.live && !companyApp;
+  const mayCreateCompany = invites.live && !companyApp && !inPhone;
   // The Leads tab badge reads on the same terms.
   const leadsBadgeLive =
     authenticated && !loading && process.env.NODE_ENV !== "test";

@@ -18,6 +18,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { useCompanyOnline } from "./company-online";
 import { useTheme } from "./lightbox/theme-provider";
 import { BrandMark } from "./shell/brand-lockup";
 import { useIPhoneApp } from "./in-app-client";
@@ -74,6 +75,7 @@ export function CompanySignIn({
   providerStatus?: ReactNode;
 }) {
   const iphone = useIPhoneApp();
+  const online = useCompanyOnline();
   const [changing, setChanging] = useState(false);
   const [show, setShow] = useState(false);
   const [pending, setPending] = useState(false);
@@ -82,13 +84,35 @@ export function CompanySignIn({
   const first = useRef<HTMLInputElement>(null);
   const own = useRef<HTMLInputElement>(null);
   const request = useRef<AbortController | null>(null);
-  useEffect(() => () => request.current?.abort(), []);
+  useEffect(() => {
+    function clear() {
+      request.current?.abort();
+      for (const field of [login, first, own])
+        if (field.current) field.current.value = "";
+      setChanging(false);
+      setShow(false);
+      setPending(false);
+      setError("");
+    }
+    window.addEventListener("pagehide", clear);
+    return () => {
+      request.current?.abort();
+      window.removeEventListener("pagehide", clear);
+    };
+  }, []);
   useEffect(() => {
     if (changing) own.current?.focus();
   }, [changing]);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (request.current || busy) return;
+    if (request.current || busy || !online) return;
+    if (
+      changing &&
+      (!own.current?.value || own.current.value === first.current?.value)
+    ) {
+      setError("Choose your own password. Don’t reuse the start password.");
+      return;
+    }
     const controller = new AbortController();
     request.current = controller;
     setError("");
@@ -141,7 +165,7 @@ export function CompanySignIn({
       if (!controller.signal.aborted) setPending(false);
     }
   }
-  const disabled = busy || pending;
+  const disabled = busy || pending || !online;
   const reveal = (
     <button
       aria-label={show ? "Hide password" : "Show password"}
@@ -168,7 +192,7 @@ export function CompanySignIn({
       }
       lead={
         changing ? (
-          "Use at least 12 characters. Keep it to yourself."
+          "Use at least 12 characters. Don’t reuse the start password."
         ) : (
           <>
             <PhoneCall size={17} aria-hidden />
@@ -181,8 +205,10 @@ export function CompanySignIn({
     >
       <div className={styles.body}>
         <form className={styles.form} onSubmit={submit} aria-busy={disabled}>
-          <label htmlFor="company-login">Company login</label>
-          <div className={styles.field}>
+          <label hidden={changing} htmlFor="company-login">
+            Company login
+          </label>
+          <div className={styles.field} hidden={changing}>
             <Building2 size={21} aria-hidden />
             <input
               id="company-login"
@@ -193,7 +219,7 @@ export function CompanySignIn({
               placeholder="Login name or work email"
               maxLength={320}
               required
-              readOnly={changing || disabled}
+              readOnly={changing || pending || busy}
               data-sx-feature="company_login"
             />
           </div>
@@ -209,7 +235,7 @@ export function CompanySignIn({
               autoComplete="current-password"
               required
               maxLength={256}
-              readOnly={disabled || changing}
+              readOnly={pending || busy || changing}
               data-sx-feature="company_password"
             />
             {!changing && reveal}
@@ -227,12 +253,15 @@ export function CompanySignIn({
                   minLength={12}
                   maxLength={256}
                   required
-                  readOnly={disabled}
+                  readOnly={pending || busy}
                   data-sx-feature="company_new_password"
                 />
                 {reveal}
               </div>
             </>
+          )}
+          {!online && (
+            <p role="status">You’re offline. Reconnect to sign in.</p>
           )}
           {error && <p role="alert">{error}</p>}
           <button
@@ -245,14 +274,14 @@ export function CompanySignIn({
             {pending
               ? "Signing in…"
               : changing
-                ? "Save and sign in"
+                ? "Save and open Home"
                 : "Sign in"}
             <ArrowRight size={21} aria-hidden />
           </button>
           {changing && (
             <button
               type="button"
-              disabled={disabled}
+              disabled={pending || busy}
               className={styles.quiet}
               data-sx-feature="company_login_back"
               onClick={() => {
@@ -267,7 +296,7 @@ export function CompanySignIn({
           )}
         </form>
         {!changing && providers && (
-          <fieldset disabled={pending} className={styles.providers}>
+          <fieldset disabled={pending || !online} className={styles.providers}>
             <legend className={styles.divider}>or</legend>
             {providers}
             <p>Use your company Google account.</p>

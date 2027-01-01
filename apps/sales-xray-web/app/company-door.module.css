@@ -172,7 +172,7 @@
   text-decoration: none;
 }
 .page .providers button + button {
-  margin-top: 10px;
+  margin-top: 12px;
 }
 .page svg {
   flex: none;
@@ -310,4 +310,21 @@
   border-radius: var(--lx-radius-md);
   padding: 10px;
   font: inherit;
+}
+.page .providers button[data-provider] {
+  min-height: 3.375rem;
+  height: auto;
+  font: 700 1rem/1.35 var(--lx-font-ui);
+  border-radius: 16px;
+  white-space: normal;
+}
+.page .providers button[data-provider="apple"] {
+  background: black;
+  color: white;
+  border-color: black;
+}
+:global(:root[data-theme="dark"]) .page .providers button[data-provider="apple"] {
+  background: white;
+  color: black;
+  border-color: white;
 }

@@ -27,7 +27,7 @@ import { useCompanyApp } from "./company-app";
 import { rememberDoor } from "./door/door-mark";
 import styles from "./door/door.module.css";
 import { IN_APP_ATTRIBUTE, looksLikeApp } from "./in-app";
-import { useIPhoneApp } from "./in-app-client";
+import { useIPhoneApp, useInApp } from "./in-app-client";
 import {
   ACCOUNT_CLOSED,
   ACCOUNT_CLOSED_MESSAGE,
@@ -281,6 +281,7 @@ export function AccountAuth({
   const reviewSignIn =
     process.env.NODE_ENV !== "production" ? reviewProvider : undefined;
   const iPhoneApp = useIPhoneApp();
+  const phone = useInApp();
   const company = useCompanyApp();
   const [config, setConfig] = useState<EmailCodeConfig | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -1153,7 +1154,9 @@ export function AccountAuth({
         ? "Let’s get you ready."
         : displayedStep === "password"
           ? "Welcome back."
-          : DOOR_TITLE;
+          : phone
+            ? "Sign in to Sales XRay"
+            : DOOR_TITLE;
   const lead =
     displayedStep === "code" ? (
       <>
@@ -1233,7 +1236,13 @@ export function AccountAuth({
         disabled={preview || pending}
       >
         <Mark />
-        <span>Continue with {providerLabel(provider)}</span>
+        <span>
+          {company && provider === "apple" ? (
+            "Sign in with Apple"
+          ) : (
+            <>Continue with {providerLabel(provider)}</>
+          )}
+        </span>
         {!company && lastUsed(provider)}
       </button>
     );
@@ -1534,7 +1543,7 @@ export function AccountAuth({
           ) : (
             <p>Reset your password in the Authority Closers learning app.</p>
           )}
-          {learnerLinks.registerHref ? (
+          {phone ? null : learnerLinks.registerHref ? (
             <a
               data-sx-feature="signin_account_auth_create_a_learner_account"
               className={styles.quiet}

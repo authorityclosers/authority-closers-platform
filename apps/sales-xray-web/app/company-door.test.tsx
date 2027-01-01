@@ -56,7 +56,7 @@ it.each(["Android", "iPhone"])("shows company access on %s", async (device) => {
   );
   expect(host.querySelector("a")).toBeNull();
   expect(host.textContent).toContain("Continue with Google");
-  expect(host.textContent?.includes("Continue with Apple")).toBe(
+  expect(host.textContent?.includes("Sign in with Apple")).toBe(
     device === "iPhone",
   );
   expect(host.querySelector("input")?.autocomplete).toBe("username");
@@ -82,10 +82,43 @@ it("exchanges a start password only with a new password and asks for no code", a
   expect(done).not.toHaveBeenCalled();
   const field = host.querySelector<HTMLInputElement>("#own-password")!;
   expect(field.autocomplete).toBe("new-password");
+  expect(
+    host.querySelector("#company-login")?.closest("[hidden]"),
+  ).toBeTruthy();
+  expect(host.textContent).toContain("Save and open Home");
+  field.value =
+    host.querySelector<HTMLInputElement>("#company-password")!.value;
+  await submit();
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+    "Don’t reuse",
+  );
   field.value = crypto.randomUUID();
   await submit();
   expect(done).toHaveBeenCalledOnce();
   expect(
     request.mock.calls.filter(([url]) => url === "/v1/auth/password/login"),
   ).toHaveLength(2);
+});
+
+it("disables both iPhone providers and password submission offline and clears the fields on leaving", async () => {
+  const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  await mount("iPhone");
+  expect(host.textContent).toContain("You’re offline");
+  expect(
+    host.querySelectorAll("fieldset[disabled] button[data-provider]"),
+  ).toHaveLength(2);
+  expect(
+    host.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled,
+  ).toBe(true);
+  const password = host.querySelector<HTMLInputElement>("#company-password")!;
+  password.value = crypto.randomUUID();
+  online.mockReturnValue(true);
+  await act(async () => {
+    window.dispatchEvent(new Event("online"));
+  });
+  expect(host.querySelector("fieldset[disabled]")).toBeNull();
+  await act(async () => {
+    window.dispatchEvent(new Event("pagehide"));
+  });
+  expect(password.value.length).toBe(0);
 });
