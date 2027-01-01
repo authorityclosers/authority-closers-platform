@@ -1,0 +1,37 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "ea19d455302a978425b0bfa1d3ef32ddb6499100",
+  "full": false,
+  "checks": [
+    "py",
+    "control",
+    "visual"
+  ],
+  "changed_files": [],
+  "routes": [
+    "/review-fixture/home?role=seller",
+    "/review-fixture/home?role=owner",
+    "/review-fixture/sign-in?step=places-many&chrome=0",
+    "/review-fixture/sign-in?step=signed-in&chrome=0",
+    "/review-fixture/product-use?show=given",
+    "/review-fixture/money?show=samelinks",
+    "/review-fixture/commission",
+    "/review-fixture/products",
+    "/review-fixture/map",
+    "/review-fixture/report",
+    "/review-fixture/map?flat=1"
+  ],
+  "py_tests": [
+    "tests/unit/lead_desk/test_request_sender.py",
+    "tests/database/test_company_razorpay_postgresql.py",
+    "tests/database/test_refund_same_money_postgresql.py",
+    "tests/database/test_new_company_postgresql.py",
+    "tests/database/test_writes_by_others_postgresql.py",
+    "tests/database/test_workspace_switch_locks_postgresql.py",
+    "tests/database/test_ai_spend_postgresql.py",
+    "tests/unit/conversation_intelligence/test_long_coaching_budget.py"
+  ],
+  "include_paths": [],
+  "py_shards": 17,
+  "requested_by": "sales-xray-release"
+}
