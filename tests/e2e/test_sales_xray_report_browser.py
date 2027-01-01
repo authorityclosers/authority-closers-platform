@@ -528,9 +528,7 @@ def _exercise_browser(backend: BrowserBackend, evidence: Path) -> None:
             page.reload(wait_until="networkidle")
             page.locator(".recording-history-item").filter(has_text="Open report").click()
             expect(page.get_by_role("region", name="Sales call report")).to_be_visible()
-            assert not any(item["method"] != "GET" for item in network), [
-                item for item in network if item["method"] != "GET"
-            ]
+            assert not any(item["method"] != "GET" for item in network)
             checks.append(
                 "Refreshing and reopening a saved report requires no upload or provider rerun."
             )
