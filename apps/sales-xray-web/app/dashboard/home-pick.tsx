@@ -1,5 +1,8 @@
 "use client";
 
+import { useCompanyApp } from "../company-app";
+import { LightboxShell } from "../shell/lightbox-shell";
+import { useWorkspaceAccess } from "../workspace-access";
 import { DESKTOP_UI_ATTRIBUTE, DESKTOP_UI_MEDIA } from "../shell/shell-store";
 import { late } from "../ui/late";
 import type { ServerDashboard } from "./dashboard-seed";
@@ -33,7 +36,20 @@ const classicComputer = () =>
 // There its code comes beside the page's own, not after it.
 if (classicComputer()) void ClassicHome.load();
 
+const CompanyCalls = late(
+  () => import("../calls/company-calls").then((m) => m.CompanyCalls),
+  HomeLoading,
+);
+
 export function HomePick({ initial }: { initial: ServerDashboard | null }) {
+  const company = useCompanyApp();
+  const access = useWorkspaceAccess();
+  if (company && access?.authenticated)
+    return (
+      <LightboxShell active="dashboard" authenticated homeHref="/dashboard">
+        <CompanyCalls />
+      </LightboxShell>
+    );
   return (
     <HomeFirst classic={<ClassicHome initial={initial} />}>
       <HeroHomeOn.Provider value={true}>

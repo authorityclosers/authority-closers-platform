@@ -91,7 +91,7 @@ async function show(value = account, component = <CompanyStart />) {
 }
 function button(label: string) {
   return Array.from(document.querySelectorAll("button")).find(
-    (b) => b.textContent === label,
+    (b) => b.textContent?.trim() === label,
   )!;
 }
 it("asks only about history, and Not now leaves the bridge untouched on return", async () => {
@@ -110,6 +110,7 @@ it("asks only about history, and Not now leaves the bridge untouched on return",
 it("never chooses a SIM implicitly and requests history only after Allow", async () => {
   health = {
     ...health,
+    state: "on",
     sim: "ask",
     sims: [
       { id: "first", label: "SIM A" },
@@ -117,13 +118,13 @@ it("never chooses a SIM implicitly and requests history only after Allow", async
     ],
   };
   await show();
-  expect(button("Allow call history").disabled).toBe(true);
+  expect(button("Use work SIM").disabled).toBe(true);
   await act(async () => button("SIM B").click());
   expect(sent).toHaveLength(1);
-  await act(async () => button("Allow call history").click());
+  await act(async () => button("Use work SIM").click());
   expect(sent.slice(1, 3)).toEqual([
     { method: "chooseSim", args: { id: "second" } },
-    { method: "callLogSetup", args: { on: true, sim: "second" } },
+    { method: "callLogHealth", args: {} },
   ]);
 });
 it("never starts for unconfirmed accounts, another company, missing support or older apps", async () => {
@@ -160,3 +161,22 @@ it.each([
     expect(lastChecked(1000, 241000)).toBe("Last checked 4 minutes ago");
   },
 );
+
+it("shows the disclosure before asking Android, then checks for a work SIM", async () => {
+  await show();
+  expect(host.textContent).toContain("even in the background");
+  expect(host.textContent).toContain("Switch this off on Home");
+  health = {
+    ...health,
+    state: "on",
+    sim: "ask",
+    sims: [{ id: "work", label: "Work line" }],
+  };
+  await act(async () => button("Allow call history").click());
+  expect(sent[1]).toEqual({
+    method: "callLogSetup",
+    args: { on: true, sim: "" },
+  });
+  expect(host.textContent).toContain("Which SIM is for work?");
+  expect(button("Use work SIM").disabled).toBe(true);
+});

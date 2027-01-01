@@ -1,11 +1,18 @@
 "use client";
 
-import { History } from "lucide-react";
+import {
+  ArrowRight,
+  BookUser,
+  CardSim,
+  ShieldCheck,
+  RefreshCw,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { requestWorkspace } from "../call-ownership";
 import { phoneHistory, setupOpen, turnCallLog } from "../leads/native-phone";
 import styles from "../leads/phone-onboarding.module.css";
 import { useAppRouter } from "../shell/app-router";
+import css from "../calls/company-calls.module.css";
 import { Sheet } from "../ui/sheet";
 import { Button } from "../ui/kit";
 import { useBackClose } from "../ui/back-close";
@@ -40,15 +47,19 @@ function Start({ identity, health }: { identity: string; health: Health }) {
   const [open, setOpen] = useState(
     () => health.state === "off" && !seen(identity),
   );
+  const [skipSim, setSkipSim] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [sim, setSim] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   const ask = health.sim === "ask";
   const pick = ask && health.state === "on";
-  const visible = (open && health.state === "off") || (open && pick);
+  const visible =
+    (open && health.state === "off") ||
+    (pick && !skipSim && (open || health.sims.length > 0));
   useEffect(() => {
     const start = () => {
+      setSkipSim(false);
       setOpen(true);
       setFailed(false);
     };
@@ -65,7 +76,8 @@ function Start({ identity, health }: { identity: string; health: Health }) {
     if (busy) return;
     seen(identity, true);
     setOpen(false);
-    if (!pick) logCallsByHand();
+    if (pick) setSkipSim(true);
+    else logCallsByHand();
   }
   useBackClose(visible, close);
   if (!visible) return null;
@@ -74,13 +86,14 @@ function Start({ identity, health }: { identity: string; health: Health }) {
     setBusy(true);
     setFailed(false);
     try {
-      if (ask && (await phoneHistory("chooseSim", sim)) === false)
+      if (pick && (await phoneHistory("chooseSim", sim)) === false)
         throw Error();
       if (!pick) {
         const outcome = await turnCallLog(true, ask ? sim : "");
         if ("error" in outcome) throw Error();
         if (!outcome.status.on) logCallsByHand();
       }
+      if (pick) setSkipSim(true);
       seen(identity, true);
       setOpen(false);
       window.dispatchEvent(new Event(HEALTH));
@@ -101,27 +114,58 @@ function Start({ identity, health }: { identity: string; health: Health }) {
       }}
     >
       <div className={styles.body}>
-        <span className={styles.icon}>
-          <History aria-hidden="true" />
-        </span>
         <h1 className={styles.title} id="history-title">
-          {pick ? "Which SIM is for work?" : "Log calls with leads"}
+          {pick
+            ? "Which SIM is for work?"
+            : "Save work calls to leads automatically?"}
         </h1>
         {!pick && (
           <>
             <p className={styles.line}>
-              Sales XRay reads numbers, times, direction and length from your
-              call history to match calls on this phone.
+              Sales XRay checks numbers in your call history on this phone for
+              matches with your company’s leads, even in the background.
             </p>
+            <div className={css.card}>
+              <div className={css.item}>
+                <strong className={css.label}>
+                  <BookUser size={20} />
+                  Saved to the lead
+                </strong>
+                <p className={styles.line}>
+                  Only calls with your company’s leads are saved. This includes
+                  the number, when the call happened, who called whom and how
+                  long it lasted.
+                </p>
+              </div>
+              <div className={css.item}>
+                <strong className={css.label}>
+                  <ShieldCheck size={20} />
+                  Stays on your phone
+                </strong>
+                <p className={styles.line}>
+                  Other calls stay on this phone. Their numbers stay here too.
+                </p>
+              </div>
+              <div className={css.item}>
+                <strong className={css.label}>
+                  <CardSim size={20} />
+                  Work SIM only
+                </strong>
+                <p className={styles.line}>
+                  If you have two SIMs, choose your work SIM after Android asks.
+                </p>
+              </div>
+            </div>
             <p className={styles.line}>
-              Only calls with your company’s leads are saved to your company.
-              Other calls stay on this phone.
-            </p>
-            <p className={styles.line}>
-              Switch this off any time on Home under Call history. You can also
-              log calls by hand from a lead.
+              Switch this off on Home under Call history. You can log calls by
+              hand from a lead.
             </p>
           </>
+        )}
+        {pick && !health.sims.length && (
+          <p className={styles.line}>
+            Make a call on your work SIM first, then come back to choose it.
+          </p>
         )}
         {ask && (
           <div role="group" aria-label="Work SIM">
@@ -148,12 +192,18 @@ function Start({ identity, health }: { identity: string; health: Health }) {
         )}
       </div>
       <div className={styles.actions}>
+        {!pick && (
+          <span className={css.sub}>
+            Android will ask for access to call history.
+          </span>
+        )}
         <Button
           variant="primary"
           disabled={busy || (ask && !sim)}
           onClick={() => void allow()}
         >
-          {pick ? "Use work SIM" : "Allow call history"}
+          {pick ? "Use work SIM" : "Allow call history"}{" "}
+          <ArrowRight size={18} />
         </Button>
         <Button variant="ghost" disabled={busy} onClick={close}>
           Not now
@@ -276,6 +326,7 @@ export function HistoryLine({ health }: { health: Health }) {
   return (
     <>
       <span>
+        <RefreshCw size={14} aria-hidden="true" />{" "}
         {lastChecked(health.lastCheckedAt, now)}
         {health.waiting > 0 && " · " + health.waiting + " waiting"}
       </span>{" "}
@@ -291,10 +342,27 @@ export function HistoryLine({ health }: { health: Health }) {
           Calls with leads are logged automatically. Turn this off to log calls
           by hand.
         </p>
+        <Button
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              await phoneHistory("checkCallsNow");
+              setSheet(null);
+              window.dispatchEvent(new Event(HEALTH));
+            } catch {
+              setFailed(true);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          Check calls now
+        </Button>
         <Button disabled={busy} onClick={() => void stop()}>
           Turn off call history
         </Button>
-        {failed && <p role="alert">Couldn’t turn it off. Try again.</p>}
+        {failed && <p role="alert">Couldn’t update call history. Try again.</p>}
       </Sheet>
     </>
   );

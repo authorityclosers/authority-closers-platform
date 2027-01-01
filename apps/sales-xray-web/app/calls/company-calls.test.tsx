@@ -1,0 +1,264 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import {
+  WorkspaceAccessContext,
+  type WorkspaceAccessValue,
+} from "../workspace-access";
+import { HEALTH, HEALTH_PATH } from "../capture-setup/company-health";
+import { handOverAnswer } from "../leads/lead-handoff";
+import { CompanyCalls } from "./company-calls";
+const go = vi.hoisted(() => vi.fn());
+vi.mock("./call-rows", () => ({ useGo: () => go }));
+vi.mock("../leads/lead-handoff", () => ({
+  handOverAnswer: vi.fn(),
+  handOverLead: vi.fn(),
+}));
+const ctx = {
+  tenantId: "org",
+  personId: "seller",
+  sessionId: "session",
+  role: "member",
+};
+const first = {
+  id: "a",
+  name: "lead a",
+  company: "Group",
+  stage: "Interested",
+  leadId: "lead",
+  at: "2027-01-01T04:30:00Z",
+  seconds: 60,
+  direction: "outgoing",
+  outcome: "connected",
+  ask: true,
+  attach: true,
+};
+const calls = [
+  first,
+  { ...first, id: "b", seconds: 24, ask: false, direction: "incoming" },
+  {
+    ...first,
+    id: "c",
+    leadId: "other",
+    seconds: 0,
+    ask: false,
+    outcome: "unanswered",
+    direction: "missed",
+  },
+];
+let host: HTMLElement;
+let root: Root;
+let state: string;
+let waiting: boolean;
+let tenant: string;
+let fail: boolean;
+let current: typeof calls;
+const get = vi.fn(async (path: string, init: RequestInit) => {
+  if (fail) throw Error();
+  const data = { tenantId: tenant, personId: ctx.personId };
+  if (path === HEALTH_PATH)
+    return Response.json({
+      ...data,
+      people: [{ name: "quiet seller", state: "silent", personId: "other" }],
+    });
+  if (path.endsWith("waiting-calls/ref/second")) {
+    waiting = false;
+    return Response.json({ ok: true });
+  }
+  if (path.endsWith("waiting-calls"))
+    return Response.json({
+      ...data,
+      groups: waiting
+        ? [
+            {
+              ref: "ref",
+              calls: [first],
+              leads: [
+                { name: "Lead A", id: "first" },
+                { name: "Lead B", id: "second" },
+              ],
+            },
+          ]
+        : [],
+    });
+  const enabled =
+    (init.headers as Record<string, string>)["X-Call-History"] === "on";
+  return Response.json({
+    ...data,
+    calls: enabled ? current : [],
+    due: 2,
+    team: false,
+  });
+});
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(
+    "SalesXrayApp/1 SalesXrayCompany/1",
+  );
+  state = "on";
+  tenant = "org";
+  fail = false;
+  waiting = false;
+  current = calls;
+  vi.stubGlobal("SXPhone", {
+    callLogHealth: () => ({
+      v: 1,
+      state,
+      sim: "single",
+      sims: [],
+      lastCheckedAt: null,
+      lastLoggedAt: null,
+      waiting: 0,
+    }),
+  });
+  vi.stubGlobal("fetch", get);
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  vi.restoreAllMocks();
+  vi.clearAllMocks();
+  vi.unstubAllGlobals();
+});
+async function show(role = "member", tenantId = "org", week = false) {
+  const value: WorkspaceAccessValue = {
+    status: "ready",
+    authenticated: true,
+    retry: vi.fn(),
+    context: { ...ctx, role, tenantId },
+    workspaces: [
+      {
+        kind: "organisation",
+        role: "member",
+        tenant_id: tenantId,
+        name: "Team",
+        sales_xray_enabled: true,
+      },
+    ],
+  };
+  await act(async () =>
+    root.render(
+      <WorkspaceAccessContext.Provider value={value}>
+        <CompanyCalls week={week} />
+      </WorkspaceAccessContext.Provider>,
+    ),
+  );
+}
+function tap(text: string) {
+  const button = Array.from(host.querySelectorAll("button")).find(
+    (b) => b.textContent?.trim() === text,
+  );
+  expect(button).toBeDefined();
+  return act(async () => button?.click());
+}
+it("counts unique leads, keeps real seconds and opens the matching outcome", async () => {
+  await show();
+  expect([...host.querySelectorAll("dd")].map((n) => n.textContent)).toEqual([
+    "3",
+    "1",
+    "1 min 24 sec",
+    "2",
+  ]);
+  for (const label of [
+    "Today’s calls",
+    "Group",
+    "Interested",
+    "Incoming",
+    "Outgoing",
+    "Missed call",
+    "How did it go?",
+    "Add a recording",
+    "Coaching",
+    "Reports",
+  ])
+    expect(host.textContent).toContain(label);
+  expect(host.textContent).not.toMatch(/folder|auto.*upload/i);
+  expect(host.querySelector('input[type="file"]')).toBeNull();
+  await tap("How did it go?");
+  expect(handOverAnswer).toHaveBeenCalledWith(first.leadId, first.at);
+  expect(go).toHaveBeenCalledWith("/leads");
+});
+it("binds choices to the account and sends exactly the selected lead", async () => {
+  waiting = true;
+  await show();
+  expect(host.textContent).toContain("Which lead was this?");
+  expect(get.mock.calls.some(([, init]) => init.method === "POST")).toBe(false);
+  await tap("Lead B");
+  expect(get).toHaveBeenCalledWith(
+    "/v1/lead-desk/waiting-calls/ref/second",
+    expect.objectContaining({
+      method: "POST",
+      headers: { "X-Lead-Desk-Sender": "seller:org" },
+    }),
+  );
+  expect(host.textContent).not.toContain("Which lead was this?");
+});
+it("keeps manager silence separate from administration", async () => {
+  await show("manager");
+  expect(host.textContent).toContain("Quiet Seller");
+  expect(host.querySelector('[href="/settings/team"]')).toBeNull();
+  await show("admin");
+  expect(host.querySelector('[href="/settings/team"]')).not.toBeNull();
+});
+it("drops the last company's calls immediately and rejects stale responses", async () => {
+  await show();
+  expect(host.querySelectorAll("article")).toHaveLength(3);
+  await show("member", "other");
+  expect(host.querySelectorAll("article")).toHaveLength(0);
+  expect(host.textContent).toContain("Try again");
+});
+it("off never reads waiting calls and hides phone rows before and after consent", async () => {
+  state = "off";
+  waiting = true;
+  await show();
+  expect(
+    get.mock.calls.every(
+      ([url, init]) =>
+        !url.endsWith("waiting-calls") &&
+        (init.headers as Record<string, string>)["X-Call-History"] === "off",
+    ),
+  ).toBe(true);
+  expect(host.textContent).toContain("Log calls by hand");
+  state = "on";
+  await act(async () => {
+    window.dispatchEvent(new Event(HEALTH));
+  });
+  expect(host.querySelectorAll("article")).toHaveLength(3);
+  state = "off";
+  await act(async () => {
+    window.dispatchEvent(new Event(HEALTH));
+  });
+  expect(host.querySelectorAll("article")).toHaveLength(0);
+  expect(host.textContent).not.toContain("Which lead");
+});
+it("keeps offline and empty distinct and requests the week on Calls", async () => {
+  fail = true;
+  current = [];
+  await show("member", "org", true);
+  expect(host.textContent).not.toContain("No calls yet");
+  fail = false;
+  await tap("Try again");
+  expect(host.textContent).toContain("No calls yet");
+  expect(host.textContent).toContain("This week’s calls");
+  expect(
+    get.mock.calls.some(
+      ([, init]) =>
+        (init.headers as Record<string, string>)["X-Call-Period"] === "week",
+    ),
+  ).toBe(true);
+});
+
+it("never opens a folder or starts automatic uploads in the company app", async () => {
+  const postMessage = vi.fn();
+  vi.stubGlobal("SXPhone", { postMessage, addEventListener: vi.fn() });
+  const phone = await import("../leads/native-phone");
+  expect(await phone.pickRecordingsFolder()).toBeNull();
+  await expect(phone.autoCaptureSetup(true, false)).rejects.toThrow(
+    "unknown_method",
+  );
+  expect(postMessage).not.toHaveBeenCalled();
+});

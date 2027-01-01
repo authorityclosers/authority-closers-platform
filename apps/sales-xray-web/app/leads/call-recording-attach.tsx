@@ -1,5 +1,6 @@
 "use client";
 
+import { useCompanyApp } from "../company-app";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -66,6 +67,7 @@ function AttachForCall({
   visible,
   ...target
 }: Target & { identity: string | null; visible: boolean }) {
+  const company = useCompanyApp();
   const [open, setOpen] = useState(false);
   const [ready, setReady] = useState<Ready | null>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -199,7 +201,7 @@ function AttachForCall({
             void start();
           }}
         >
-          Attach a recording
+          {company ? "Add a recording" : "Attach a recording"}
         </button>
       ) : null}
       {open

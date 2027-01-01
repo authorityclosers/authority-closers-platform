@@ -8,6 +8,7 @@
  * of this exists: Call stays a tel: link and the seller answers by hand.
  */
 
+import { isCompanyApp } from "../company-app";
 import { fromPhone, rememberCapture } from "../capture-source";
 import { hapticsOn } from "../ui/haptics";
 import { rememberDial } from "./pending-answer";
@@ -165,6 +166,14 @@ function ask<T>(
   args: Record<string, unknown> = {},
   timeoutMs = 20_000,
 ): Promise<T> {
+  if (
+    isCompanyApp() &&
+    /^(autoCapture|pickRecordingsFolder|pendingRecordings|readPhoneRecording|callRecorder)/.test(
+      method,
+    )
+  ) {
+    return Promise.reject(new Error("unknown_method"));
+  }
   const target = channel();
   if (!target) return Promise.reject(new Error("no_phone_app"));
   listen(target);

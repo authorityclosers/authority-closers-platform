@@ -7,6 +7,7 @@
  * lead at a time, and the next one appears only after this one is saved.
  */
 
+import { useCompanyApp } from "../company-app";
 import { appOrigin } from "../app-origin";
 import { identityOf } from "../calls-cache";
 import { WhatsAppLogo } from "./brand-glyphs";
@@ -5286,6 +5287,7 @@ export function LeadCard({
   const canHere = useCanHere();
   const { lead } = detail;
   const setup = useContext(MessageSetup);
+  const companyApp = useCompanyApp();
   const waitingRecording = usePendingRecording(lead.lead_id);
   const [permits, setPermits] = useState(false);
   const [calling, setCalling] = useState(false);
@@ -5681,6 +5683,7 @@ export function LeadCard({
       ? pending
       : null;
   const recording =
+    !companyApp &&
     detail.can_edit &&
     detail.call_mode === "phone" &&
     me &&
@@ -6461,7 +6464,7 @@ export function LeadCard({
               </button>
             </li>
           ) : null}
-          {detail.can_edit && detail.call_mode === "phone" ? (
+          {!companyApp && detail.can_edit && detail.call_mode === "phone" ? (
             <li>
               <button
                 type="button"

@@ -1,4 +1,6 @@
 "use client";
+import { useCompanyApp } from "./company-app";
+import { CompanyCalls } from "./calls/company-calls";
 import { useIPhoneApp } from "./in-app-client";
 import { ReportCallNext } from "./leads/report-call-next";
 import { AppInbox } from "./app-inbox";
@@ -385,7 +387,23 @@ export function remainingAllowanceLabel(
   return null;
 }
 
-export function AcquisitionStudio({
+export function AcquisitionStudio(props: React.ComponentProps<typeof Studio>) {
+  const company = useCompanyApp();
+  if (
+    company &&
+    !props.requestedCallId &&
+    !props.initialSavedReport &&
+    !props.deferRouteSelection
+  )
+    return (
+      <AcquisitionShell active="calls" authenticated mobileFit={false}>
+        <CompanyCalls week />
+      </AcquisitionShell>
+    );
+  return <Studio {...props} />;
+}
+
+function Studio({
   variant = "standalone",
   homeHref = "/",
   requestedCallId,
