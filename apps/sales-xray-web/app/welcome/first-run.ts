@@ -57,10 +57,14 @@ export async function pageAfterSignIn(path: string): Promise<string> {
   const late = new AbortController();
   const timer = setTimeout(() => late.abort(), FIRST_PAGE_MS);
   try {
-    const [session, { workspaces }] = await Promise.all([
+    const [session, { workspaces, companiesOnly }] = await Promise.all([
       readCanonicalSession(late.signal),
       readSalesXrayWorkspaces(late.signal),
     ]);
+    if (companiesOnly) {
+      forgetFreshSignIn();
+      return path.startsWith("/welcome") ? "/dashboard" : path;
+    }
     const companies = workspaces.filter((item) => item.kind === "organisation");
     const page = await firstRunPage(
       {

@@ -212,3 +212,102 @@
   margin-top: 14px;
   color: var(--lx-home-rose);
 }
+
+.page.connect {
+  padding: calc(24px + env(safe-area-inset-top)) clamp(16px, 6vw, 24px)
+    calc(14px + env(safe-area-inset-bottom));
+}
+.connect .brand {
+  --lx-ink: var(--sx-ink);
+  --lx-muted: var(--sx-muted);
+}
+.connect .bar {
+  padding-bottom: 26px;
+  border-bottom: 1px solid var(--lx-line-strong);
+}
+.identity,
+.identity small,
+.identity > span,
+.connect a,
+.companyIcon {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.identity {
+  padding-block: 18px;
+  border-bottom: 1px solid var(--lx-line-strong);
+  gap: 12px;
+}
+.identity > span,
+.companyIcon {
+  background: var(--lx-teal-soft);
+  color: var(--lx-teal);
+  justify-content: center;
+  flex: none;
+}
+.identity > span {
+  border-radius: 50%;
+  width: 46px;
+  height: 46px;
+  font-weight: 800;
+}
+.identity small {
+  font-weight: 700;
+  color: var(--lx-teal);
+}
+.companyIcon {
+  width: 76px;
+  height: 76px;
+  border-radius: var(--lx-radius-xl);
+}
+.center {
+  padding-block: 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  margin: auto 0;
+  text-align: center;
+}
+.center h1 {
+  font: 800 var(--sx-text-3xl, 2rem) / 1.27 var(--lx-font-display);
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+  color: var(--lx-ink);
+  margin: 0;
+}
+.center p {
+  margin: 0;
+  color: var(--lx-muted);
+  font-weight: 600;
+}
+.center .primary {
+  margin-top: 0;
+}
+.connect a {
+  text-decoration: none;
+}
+.connect .quiet {
+  font-size: var(--sx-text-sm);
+  color: var(--lx-muted);
+}
+.center label,
+.center form,
+.center select {
+  display: block;
+  text-align: left;
+  width: 100%;
+  font-weight: 700;
+}
+.center select {
+  appearance: auto;
+  min-height: 54px;
+  margin-top: 6px;
+  background: var(--lx-surface);
+  color: var(--lx-ink);
+  border: 1px solid var(--lx-line-strong);
+  border-radius: var(--lx-radius-md);
+  padding: 10px;
+  font: inherit;
+}

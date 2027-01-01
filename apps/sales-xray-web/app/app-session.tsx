@@ -1,5 +1,6 @@
 "use client";
 
+import { useInApp } from "./in-app-client";
 import { InvitationLanding } from "./company-store";
 import { useCompanyApp } from "./company-app";
 import { companyRoute, CompanyRedirect } from "./company-access";
@@ -195,6 +196,8 @@ function PurchaseSession({ children }: { children: ReactNode }) {
         )}
       </PurchaseShell>
     );
+  if (access.status === "empty" || access.status === "chooser")
+    return <CompanyRedirect />;
   return (
     <WorkspaceAccessProvider value={{ ...access, retry }}>
       {children}
@@ -217,6 +220,7 @@ export function AppSession({
   children: ReactNode;
   companyOnServer?: boolean;
 }) {
+  const inAppPhone = useInApp();
   const company = useCompanyApp();
   useEffect(() => {
     if (!company) return;
@@ -259,6 +263,8 @@ export function AppSession({
       </StandaloneStudio>
     );
   }
+  if (inAppPhone && /^\/welcome(?:\/|$)/.test(pathname ?? ""))
+    return <CompanyRedirect />;
   if (PURCHASE_ROUTES.has(pathname?.replace(/\/$/, "") ?? "")) {
     return <PurchaseSession>{children}</PurchaseSession>;
   }

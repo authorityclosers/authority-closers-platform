@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { useSalesXraySignOut } from "./account-navigation";
+import { ConnectCompany } from "./company-connect";
 import { CompanyFrame } from "./company-door";
 import styles from "./company-door.module.css";
 import {
@@ -168,11 +169,12 @@ export function CompanyChoices({
     }
   }
   const stale = !!asked && !invites.length;
-  const noCompany = !invites.length && !workspaces.length;
+  if (!invites.length && !workspaces.length)
+    return <ConnectCompany phone login={entry.login} stale={stale} />;
   return (
     <AccessMessage
       title={
-        noCompany || stale
+        stale
           ? "Ask your administrator"
           : invites.length
             ? "Your invitation"
@@ -189,8 +191,6 @@ export function CompanyChoices({
           This invitation isn’t open for this login. Check the address you were
           invited with or ask for a new invitation.
         </p>
-      ) : noCompany ? (
-        <p>Ask your administrator for an invitation.</p>
       ) : null}
       {invites.map((item) => (
         <button
@@ -224,20 +224,46 @@ export function CompanyChoices({
           </button>
         ))}
       {failed && <p role="alert">Couldn’t open this company. Try again.</p>}
-      {noCompany && (
-        <>
-          <p>Is your company new here? It is set up on the website.</p>
-          <a
-            className={styles.secondary}
-            data-sx-feature="company_open_website"
-            href="https://app.salesxray.in/help/your-data"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Help and your data
-          </a>
-        </>
-      )}
     </AccessMessage>
+  );
+}
+
+export function InvitationChoices({ phone }: { phone: boolean }) {
+  const [attempt, setAttempt] = useState(0);
+  const [invites, setInvites] = useState<PendingInvite[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const stop = new AbortController();
+    void readPendingInvites(stop.signal).then(
+      (items) => {
+        if (!stop.signal.aborted) setInvites(items ?? []);
+      },
+      () => {
+        if (!stop.signal.aborted) setFailed(true);
+      },
+    );
+    return () => stop.abort();
+  }, [attempt]);
+  const asked = inviteFromPath();
+  if (failed)
+    return (
+      <AccessMessage
+        title="We couldn’t check your invitations"
+        retry={() => {
+          setFailed(false);
+          setAttempt((n) => n + 1);
+        }}
+      />
+    );
+  if (!invites) return <p role="status">Checking invitations…</p>;
+  if (!invites.some((i) => !asked || i.inviteId === asked))
+    return <ConnectCompany phone={phone} stale />;
+  return (
+    <CompanyChoices
+      workspaces={[]}
+      entry={{ login: "", invites }}
+      asked={asked}
+      select={async () => {}}
+    />
   );
 }

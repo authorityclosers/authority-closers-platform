@@ -12,6 +12,7 @@ import { dropEarlyReads } from "./early-reads";
 import { useWorkspaceAccess } from "./workspace-access";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+let invited = false;
 let path = "/leads";
 vi.mock("next/navigation", () => ({
   usePathname: () => path,
@@ -59,6 +60,7 @@ beforeEach(() => {
   selected = "old";
   offline = false;
   anonymous = false;
+  invited = false;
   calls.length = 0;
   startAgainForTests();
   dropEarlyReads();
@@ -80,6 +82,17 @@ beforeEach(() => {
     vi.fn(async (url: string, init?: RequestInit) => {
       calls.push(url);
       if (offline) throw new Error("Offline");
+      if (url === "/v1/me")
+        return Response.json({ email: "seller@example.test" });
+      if (url === "/v1/auth/logout") return new Response(null, { status: 204 });
+      if (url === "/v1/organisation")
+        return Response.json({ tenant_id: person, name: "Company" });
+      if (url === "/v1/organisation/invites/" + person + "/accept")
+        return Response.json({
+          tenant_id: person,
+          status: "accepted",
+          role: "member",
+        });
       if (url === "/v1/me/workspaces")
         return anonymous
           ? new Response(null, { status: 401 })
@@ -93,14 +106,28 @@ beforeEach(() => {
               }),
             });
       if (url === "/v1/me/sales-xray-workspaces")
-        return Response.json({
-          selected_tenant_id: selected,
-          workspaces: choices,
-        });
+        return Response.json(
+          {
+            selected_tenant_id: selected,
+            workspaces: choices,
+          },
+          { headers: { "x-sx-companies-only": "1" } },
+        );
       if (url === "/v1/me/company-access")
         return Response.json({ login: "seller@example.test", issued: false });
       if (url === "/v1/organisation/invites")
-        return Response.json({ invites: [] });
+        return Response.json({
+          invites: invited
+            ? [
+                {
+                  invite_id: person,
+                  tenant_id: person,
+                  role: "member",
+                  organisation_name: "First",
+                },
+              ]
+            : [],
+        });
       if (url === "/v1/context") {
         selected = JSON.parse(String(init?.body)).tenant_id;
         return Response.json({ tenant_id: selected });
@@ -138,7 +165,7 @@ it("keeps the login and website available without a company", async () => {
   await mount();
   expect(host.textContent).toContain("Ask your administrator");
   expect(host.textContent).toContain("seller@example.test");
-  expect(host.textContent).toContain("Sign out");
+  expect(host.textContent).toContain("Use another account");
   expect(host.querySelector('a[target="_blank"]')).not.toBeNull();
   expect(host.textContent).not.toContain("Personal");
 });
@@ -198,4 +225,101 @@ it("sends an invitation to the correct store only outside an installed app", () 
   expect(invitationStore("Android SalesXrayApp/1", person)).toBeNull();
   expect(invitationStore("Android", null)).toBeNull();
   expect(invitationStore("Desktop", person)).toBeNull();
+});
+
+it.each(["Android SalesXrayApp/1", "iPhone SalesXrayApp/1", "Browser"])(
+  "an existing %s session without a company sees help and can switch accounts",
+  async (ua) => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(ua);
+    choices = [];
+    selected = null;
+    const replace = vi
+      .spyOn(window.location, "replace")
+      .mockImplementation(() => {});
+    localStorage.setItem("sx.lastSignIn", "google");
+    await mount();
+    expect(host.textContent).toContain(
+      "Ask your administrator for an invitation.",
+    );
+    expect(host.textContent).toContain("seller@example.test");
+    expect(host.textContent?.includes("Create your company")).toBe(
+      ua === "Browser",
+    );
+    expect(host.textContent).not.toMatch(/personal|trial|price|checkout/i);
+    expect(host.querySelector('a[href$="/help/your-data"]')).not.toBeNull();
+    await act(async () =>
+      host
+        .querySelector<HTMLButtonElement>('[data-sx-feature="company_logout"]')!
+        .click(),
+    );
+    expect(calls).toContain("/v1/auth/logout");
+    expect(localStorage.getItem("sx.lastSignIn")).toBeNull();
+    expect(replace).toHaveBeenCalledWith(
+      new URL("/login", location.origin).href,
+    );
+  },
+);
+it("a website user creates only after entering a company name and confirming", async () => {
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Browser");
+  choices = [];
+  selected = null;
+  const replace = vi
+    .spyOn(window.location, "replace")
+    .mockImplementation(() => {});
+  await mount();
+  await act(async () =>
+    host
+      .querySelector<HTMLButtonElement>('[data-sx-feature="company_start"]')!
+      .click(),
+  );
+  expect(calls).not.toContain("/v1/organisation");
+  host.querySelector<HTMLInputElement>("#new-company")!.value = "Company";
+  await act(async () => {
+    host
+      .querySelector("form")!
+      .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+  expect(calls.filter((url) => url === "/v1/organisation")).toHaveLength(1);
+  expect(selected).toBe(person);
+  expect(replace).toHaveBeenCalledWith(
+    new URL("/dashboard", location.origin).href,
+  );
+});
+it("after installation a pending invitation opens only the accepted company", async () => {
+  choices = [];
+  selected = null;
+  const replace = vi
+    .spyOn(window.location, "replace")
+    .mockImplementation(() => {});
+  invited = true;
+  await mount();
+  expect(host.textContent).toContain("Join First");
+  expect(calls).not.toContain("/v1/context");
+  await act(async () =>
+    host
+      .querySelector<HTMLButtonElement>(
+        '[data-sx-feature="company_invite_join"]',
+      )!
+      .click(),
+  );
+  expect(selected).toBe(person);
+  expect(replace).toHaveBeenCalledWith(new URL("/leads", location.origin).href);
+});
+it("the data page prepares the requested scope without submitting anything", async () => {
+  const { DataHelp } = await import("./company-connect");
+  await act(async () => root.render(<DataHelp />));
+  const [action, scope] = host.querySelectorAll("select");
+  const draft = () =>
+    new URL(host.querySelector<HTMLAnchorElement>('a[href^="mailto:"]')!.href);
+  expect(draft().searchParams.get("subject")).toBe("Copy of my data");
+  await act(async () => {
+    action.value = "Request deletion";
+    action.dispatchEvent(new Event("change", { bubbles: true }));
+    scope.value = "Connected apps";
+    scope.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(draft().searchParams.get("subject")).toBe("Delete my data");
+  expect(draft().searchParams.get("body")).toContain("Connected apps");
+  expect(calls).toEqual([]);
+  expect(host.textContent).toContain("Nothing is deleted automatically");
 });

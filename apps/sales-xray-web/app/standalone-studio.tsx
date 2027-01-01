@@ -1,8 +1,11 @@
 "use client";
+import { ConnectCompany } from "./company-connect";
+import { useInApp } from "./in-app-client";
 import { isCompanyApp, useCompanyApp } from "./company-app";
 import {
   AccessMessage,
   CompanyChoices,
+  InvitationChoices,
   companyEntry,
   inviteFromPath,
   checkInvitationsAfterSignIn,
@@ -184,6 +187,7 @@ type IdentityWorkspaceChoices = Readonly<{
 
 export type WorkspaceChoices = IdentityWorkspaceChoices &
   Readonly<{
+    companiesOnly?: boolean;
     salesXrayWorkspaces?: readonly SalesXrayWorkspace[];
   }>;
 
@@ -326,14 +330,15 @@ async function readWorkspaceChoices(
       : undefined,
   ]);
   // Personal, or after leaving a workspace the only one still open.
-  const landing = company
-    ? directory.workspaces.length === 1
-      ? directory.workspaces[0]
-      : undefined
-    : (directory.workspaces.find((item) => item.kind === "personal") ??
-      (left && directory.workspaces.length === 1
+  const landing =
+    company || directory.companiesOnly
+      ? directory.workspaces.length === 1
         ? directory.workspaces[0]
-        : undefined));
+        : undefined
+      : (directory.workspaces.find((item) => item.kind === "personal") ??
+        (left && directory.workspaces.length === 1
+          ? directory.workspaces[0]
+          : undefined));
   let selected = directory.selected_tenant_id;
   if (selected === null && landing) {
     // Reads started before a workspace was chosen must not be used.
@@ -488,6 +493,7 @@ function StandaloneStudioView({
   openingExistingCall?: boolean;
 }) {
   const embedded = variant === "embedded";
+  const inApp = useInApp();
   const phone = useCompanyApp();
   const company = phone && !embedded;
   const [entry, setEntry] = useState<Entry | null>(null);
@@ -1042,6 +1048,7 @@ function StandaloneStudioView({
     retry,
     confirmed,
     ...(view.kind === "ready" ? { switched } : {}),
+    companiesOnly: company || accountChoices?.companiesOnly,
     workspaces: accountChoices?.salesXrayWorkspaces,
     ...(review.readOnly === false && !review.fixtureRequested
       ? { requestAccountSignIn, requestAnalysisAccess }
@@ -1056,6 +1063,30 @@ function StandaloneStudioView({
           }
         : null,
   };
+  if (
+    !embedded &&
+    !company &&
+    accountChoices?.salesXrayWorkspaces?.every((w) => w.kind === "organisation")
+  ) {
+    if (view.kind === "empty") {
+      if (pathname === "/organisation/invites")
+        return <InvitationChoices phone={inApp} />;
+      return <ConnectCompany phone={inApp} />;
+    }
+    if (
+      accountChoices.companiesOnly &&
+      (view.kind === "chooser" || view.kind === "selecting")
+    )
+      return (
+        <CompanyChoices
+          workspaces={accountChoices.salesXrayWorkspaces}
+          entry={{ login: "", invites: [] }}
+          select={(id) => chooseWorkspace(accountChoices, id)}
+          disabled={view.kind === "selecting"}
+          failed={view.kind === "chooser" && !!view.error}
+        />
+      );
+  }
   if (company) {
     if (view.kind === "unauthenticated")
       return (

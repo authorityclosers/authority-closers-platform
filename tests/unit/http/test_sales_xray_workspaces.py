@@ -350,6 +350,7 @@ async def test_learner_session_keeps_its_context_and_sales_rollback(state, enabl
         learner = await client.get("https://learner.authorityclosers.test/v1/context")
         assert learner.json()["tenant_id"] == str(public)
         sales = await client.get("https://sales.example.test/v1/me/sales-xray-workspaces")
+        assert (sales.headers.get("x-sx-companies-only") == "1") is enabled
         assert (str(public) in sales.text) is (not enabled)
         assert sales.json()["selected_tenant_id"] == str(
             state.tenants["Alpha"] if enabled else public

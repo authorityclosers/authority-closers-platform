@@ -34,6 +34,7 @@ export type WorkspaceAccessValue = Readonly<{
    * before that.
    */
   confirmed?: boolean;
+  companiesOnly?: boolean;
   retry: () => void;
   /**
    * The server has selected this workspace (its POST /v1/context answered

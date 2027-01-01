@@ -82,7 +82,7 @@ export async function requestSalesXrayLogout(
  * an unresolved upload needs explicit confirmation, and a confirmed logout
  * replaces the document so private report state cannot linger.
  */
-export function useSalesXraySignOut() {
+export function useSalesXraySignOut(destination: "/" | "/login" = "/") {
   const upload = useUploadSession();
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState("");
@@ -99,8 +99,13 @@ export function useSalesXraySignOut() {
     setError("");
     try {
       await requestSalesXrayLogout(upload, unresolved);
-      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- Confirmed sign out must discard the privileged document and route cache.
-      window.location.assign("/");
+      if (destination === "/login") {
+        try {
+          localStorage.removeItem("sx.lastSignIn");
+          sessionStorage.removeItem("sx.check-invitations");
+        } catch {}
+        window.location.replace(new URL("/login", window.location.origin).href);
+      } else window.location.assign(new URL("/", window.location.origin).href);
     } catch (caught) {
       setError(
         caught instanceof UploadNeedsSignOutConfirmationError
