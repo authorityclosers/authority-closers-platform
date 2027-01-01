@@ -157,9 +157,13 @@ export function personOf(row: LeadRow, now: Date): ClosePerson {
       row.owner_person_id && row.owner_name
         ? { id: row.owner_person_id, name: displayName(row.owner_name) }
         : null,
-    reach: Boolean(row.phone_last4 || row.phone),
+    reach: hasNumber(row),
   };
 }
+
+/** Somebody can be called: they have a number. */
+export const hasNumber = (row: LeadRow): boolean =>
+  Boolean(row.phone_last4 || row.phone);
 
 /** What a button calls them: "Ashwini", "Dr. Arun"; nothing for a name too long
  *  for it. */
