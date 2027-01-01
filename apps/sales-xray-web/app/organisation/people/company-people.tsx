@@ -14,6 +14,7 @@ import { useWorkspaceAccess } from "../../workspace-access";
 import { Initials } from "../family";
 import {
   addMember,
+  OrgApiError,
   organisationRequest,
   readMembers,
   readOrganisation,
@@ -38,13 +39,13 @@ type Directory = {
 type Action =
   | { step: "invite" }
   | { step: "member" | "remove" | "reset"; member: OrgMember }
-  | { step: "issued"; login: string; password: string };
+  | { step: "issued"; personId: string; login: string; password: string };
 const stateWords: Record<string, string> = {
   silent: "No update for a day",
-  on: "Connected",
   paused_signed_out: "Paused · sign in again",
-  paused_permission: "Paused · call history access needed",
+  paused_permission: "Paused · phone permission needed",
   paused_other_company: "Paused · another company selected",
+  on: "Connected",
   never: "Never set up",
   invited: "Invited",
   unknown: "Phone status unavailable",
@@ -84,6 +85,21 @@ function DirectoryView({
 }) {
   const [data, setData] = useState<Directory | null>(null);
   const [failed, setFailed] = useState(false);
+  const [offline, setOffline] = useState(() => navigator.onLine === false);
+  const [feedback, setFeedback] = useState("");
+  useEffect(() => {
+    const disconnected = () => {
+      setOffline(true);
+      setAction(null);
+    };
+    const connected = () => setOffline(false);
+    window.addEventListener("offline", disconnected);
+    window.addEventListener("online", connected);
+    return () => {
+      window.removeEventListener("offline", disconnected);
+      window.removeEventListener("online", connected);
+    };
+  }, []);
   const [version, setVersion] = useState(0);
   const [action, setAction] = useState<Action | null>(null);
   const [busy, setBusy] = useState(false);
@@ -118,10 +134,16 @@ function DirectoryView({
       setData({ role: org.role, members, phones, logins });
       setFailed(false);
     }
-    void load().catch(() => {
+    void load().catch((e: unknown) => {
       if (!signal.aborted) {
         setFailed(true);
-        setData(null);
+        if (
+          !(
+            e instanceof TypeError ||
+            (e instanceof OrgApiError && e.status >= 500)
+          )
+        )
+          setData(null);
         setAction(null);
       }
     });
@@ -149,12 +171,13 @@ function DirectoryView({
   function open(next: Action | null) {
     if (lock.current) return;
     setIssue("");
+    setFeedback("");
     setAction(next);
     setName("");
     setEmail("");
   }
   async function run(fn: (signal: AbortSignal) => Promise<Action | null>) {
-    if (lock.current) return;
+    if (lock.current || offline || failed) return;
     lock.current = true;
     setBusy(true);
     setIssue("");
@@ -170,7 +193,8 @@ function DirectoryView({
         throw Error();
       const result = await fn(ctrl.signal);
       if (ctrl.signal.aborted) return;
-      setAction(result);
+      setFeedback("");
+      setAction(document.hidden && result?.step === "issued" ? null : result);
       retry();
     } catch {
       if (!ctrl.signal.aborted)
@@ -209,10 +233,31 @@ function DirectoryView({
         throw Error();
       return {
         step: "issued",
+        personId: result.person_id,
         login: result.login,
         password: result.start_password,
       };
     });
+  }
+  async function transfer(text: string, share = false) {
+    setFeedback("");
+    try {
+      if (share) {
+        if (!navigator.share) {
+          setFeedback(
+            "Sharing isn’t available here. Use Copy and give the login to this seller privately.",
+          );
+          return;
+        }
+        await navigator.share({ text });
+      } else {
+        await navigator.clipboard.writeText(text);
+        setFeedback("Copied");
+      }
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === "AbortError"))
+        setFeedback("Couldn’t share. Select the text and copy it.");
+    }
   }
   if (!data)
     return failed ? (
@@ -235,6 +280,12 @@ function DirectoryView({
     groups.set(state, [...(groups.get(state) ?? []), member]);
   }
   const member = action && "member" in action ? action.member : null;
+  const recipient =
+    action?.step === "issued"
+      ? data.members.find((m) => m.personId === action.personId)
+      : null;
+  const phone = member?.personId ? phones.get(member.personId) : null;
+  const stale = offline || failed;
   const editable =
     member && member.personId !== personId && mayManage(data.role, member.role);
   const login = member?.personId ? logins.get(member.personId) : null;
@@ -257,7 +308,13 @@ function DirectoryView({
           </p>
         )}
       </header>
-      {(!data.phones || !data.logins) && (
+      {stale && (
+        <p role="status">
+          Showing previous checks. Reconnect to manage your team.{" "}
+          <Button onClick={retry}>Try again</Button>
+        </p>
+      )}
+      {!stale && (!data.phones || !data.logins) && (
         <p role="status">
           Some details are unavailable.{" "}
           <Button onClick={retry}>Try again</Button>
@@ -287,11 +344,12 @@ function DirectoryView({
                 return (
                   <div className={css.item} key={idOf(m)}>
                     <button
+                      disabled={stale}
                       className={css.row}
                       type="button"
                       onClick={() => open({ step: "member", member: m })}
                     >
-                      <Initials id={idOf(m)} name={nameOf(m)} size={44} />
+                      <Initials id={idOf(m)} name={nameOf(m)} size={46} />
                       <span className={css.info}>
                         <strong>{nameOf(m)}</strong>
                         <small>
@@ -317,7 +375,11 @@ function DirectoryView({
           </section>
         );
       })}
-      <Button variant="primary" onClick={() => open({ step: "invite" })}>
+      <Button
+        disabled={stale}
+        variant="primary"
+        onClick={() => open({ step: "invite" })}
+      >
         <UserPlus size={19} /> Invite a teammate
       </Button>
       <Sheet open={!!action} title={title} onClose={() => open(null)}>
@@ -382,6 +444,32 @@ function DirectoryView({
                   {stateWords[phones.get(member.personId)?.state ?? "unknown"]}
                 </p>
               )}
+              {phone?.lastCheckedAt && (
+                <p>
+                  Last checked{" "}
+                  {new Date(phone.lastCheckedAt).toLocaleString("en-IN", {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                  })}
+                </p>
+              )}
+              {phone?.state === "silent" && (
+                <Button
+                  onClick={() =>
+                    void transfer(
+                      "Please open Sales XRay and check your phone status on Home.",
+                    )
+                  }
+                >
+                  Copy reminder
+                </Button>
+              )}
+              {editable && data.logins && (
+                <p>
+                  Their usual sign-in still works on the website, and their
+                  company login opens the same leads in the phone app.
+                </p>
+              )}
               {login && (
                 <p>
                   Company login · {login.login} ·{" "}
@@ -417,15 +505,31 @@ function DirectoryView({
           {action?.step === "issued" && (
             <>
               <p>
-                Show this to the seller now. The starting password is shown once
-                and expires in 24 hours.
+                Valid for 24 hours. You will not see this password again. Give
+                it only to this seller. They must choose a new password at
+                sign-in.
               </p>
               <p>
                 Login <strong>{action.login}</strong>
               </p>
               <p>
-                Starting password <strong>{action.password}</strong>
+                Start password <strong>{action.password}</strong>
               </p>
+              <div className={css.actions}>
+                <Button onClick={() => void transfer(loginText(action))}>
+                  Copy
+                </Button>
+                <Button onClick={() => void transfer(loginText(action), true)}>
+                  Share
+                </Button>
+              </div>
+              {recipient && (
+                <Button
+                  onClick={() => open({ step: "reset", member: recipient })}
+                >
+                  Make a new one
+                </Button>
+              )}
               <Button variant="primary" onClick={() => open(null)}>
                 Done
               </Button>
@@ -464,10 +568,20 @@ function DirectoryView({
               </Button>
             </>
           )}
+          {feedback && <p role="status">{feedback}</p>}
           {issue && <p role="alert">{issue}</p>}
           {busy && <p role="status">Saving…</p>}
         </div>
       </Sheet>
     </section>
   );
+}
+
+function loginText({ login, password }: Extract<Action, { step: "issued" }>) {
+  return [
+    "Sales XRay",
+    "Company login: " + login,
+    "Start password: " + password,
+    "Valid for 24 hours. Choose your own password at sign-in.",
+  ].join("\n");
 }

@@ -145,7 +145,7 @@ it("distinguishes each paused reason, silence and no setup", async () => {
     "Connected",
     "sign in again",
     "another company",
-    "call history access needed",
+    "phone permission needed",
     "Never set up",
   ])
     expect(host.textContent).toContain(text);
@@ -196,4 +196,48 @@ it("keeps phone status useful if login administration is unavailable", async () 
   await show();
   expect(host.textContent).toContain("Some details are unavailable");
   expect(host.textContent).toContain("No update for a day");
+});
+it("waits for a tap to copy or open sharing and clears a one-time login on hide", async () => {
+  const writeText = vi.fn(async (_: string) => {});
+  const share = vi.fn(async (_: ShareData) => {});
+  vi.stubGlobal("navigator", { clipboard: { writeText }, share, onLine: true });
+  await show();
+  await tap("Seller 0");
+  await tap("Give company login");
+  const present = (text: string) => !!document.body.textContent?.includes(text);
+  for (const text of [
+    "Valid for 24 hours",
+    "You will not see this password again",
+    "Make a new one",
+  ])
+    expect(present(text)).toBe(true);
+  expect(writeText).not.toHaveBeenCalled();
+  expect(share).not.toHaveBeenCalled();
+  await tap("Copy");
+  expect(writeText.mock.calls[0]?.[0].includes(issued)).toBe(true);
+  await tap("Share");
+  expect(share.mock.calls[0]?.[0].text?.includes(issued)).toBe(true);
+  await act(async () => {
+    window.dispatchEvent(new Event("pagehide"));
+  });
+  expect(present(issued)).toBe(false);
+});
+it("identifies old checks offline without allowing invitations", async () => {
+  await show();
+  await act(async () => {
+    window.dispatchEvent(new Event("offline"));
+  });
+  expect(host.textContent).toContain("Showing previous checks");
+  await tap("Invite a teammate");
+  expect(document.querySelector("input")).toBeNull();
+  expect(host.textContent).toContain("Seller 0");
+});
+it("offers a reminder only on a silent phone and never sends it", async () => {
+  const writeText = vi.fn();
+  vi.stubGlobal("navigator", { clipboard: { writeText }, onLine: true });
+  await show();
+  await tap("Seller 4");
+  expect(writeText).not.toHaveBeenCalled();
+  await tap("Copy reminder");
+  expect(writeText).toHaveBeenCalledTimes(1);
 });
