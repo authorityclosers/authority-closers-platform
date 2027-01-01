@@ -2489,8 +2489,15 @@ def install_identity_http(
                 if person is not None:
                     identity = _identity(database)
                     tenant_id = None
-                    companies_only = settings.sales_xray_companies_only and (
-                        body.surface == "sales_xray" or _sales_xray_host(request, settings)
+                    platform = (
+                        company_platform(request.headers.get("user-agent"))
+                        if _sales_xray_host(request, settings)
+                        else None
+                    )
+                    companies_only = (
+                        platform is not None
+                        or settings.sales_xray_companies_only
+                        and (body.surface == "sales_xray" or _sales_xray_host(request, settings))
                     )
                     if companies_only:
                         # This remains the audit anchor for consent, never a workspace.
@@ -2509,24 +2516,36 @@ def install_identity_http(
                         )
                         if membership is not None:
                             tenant_id = candidate_tenant
-                    issued = await identity.issue_authenticated_session(
-                        person.id,
-                        auto_select_tenant=not companies_only,
-                        user_agent=request.headers.get("user-agent"),
-                        ip_address=request.client.host if request.client else None,
-                    )
-                    await join_at_sign_in_best_effort(
-                        database,
-                        person.id,
-                        settings=settings,
-                        proved=body.email,
-                        internal_tester_policy=getattr(
-                            application.state, "internal_tester_policy", None
-                        ),
-                    )
+                    if platform:
+                        issued = await issue_phone(
+                            database,
+                            identity,
+                            request,
+                            settings,
+                            person.id,
+                            CompanyScope(platform, email=body.email.strip().lower()),
+                        )
+                    else:
+                        issued = await identity.issue_authenticated_session(
+                            person.id,
+                            auto_select_tenant=not companies_only,
+                            user_agent=request.headers.get("user-agent"),
+                            ip_address=request.client.host if request.client else None,
+                        )
+                        await join_at_sign_in_best_effort(
+                            database,
+                            person.id,
+                            settings=settings,
+                            proved=body.email,
+                            internal_tester_policy=getattr(
+                                application.state, "internal_tester_policy", None
+                            ),
+                        )
                     if (
-                        companies_only or body.surface == "sales_xray"
-                    ) and not verified.learner_provisioning_required:
+                        (companies_only or body.surface == "sales_xray")
+                        and not verified.learner_provisioning_required
+                        and not platform
+                    ):
                         # The workspace last used, or the one with this person's
                         # Sales X-Ray data, never an empty Personal (24 Oct 2026).
                         # After the join, so a work address's organisation counts.
@@ -2537,8 +2556,10 @@ def install_identity_http(
                             settings=settings,
                             exclude_session_id=issued.metadata.id,
                         )
-                    if tenant_id is not None and not (
-                        companies_only and verified.learner_provisioning_required
+                    if (
+                        not platform
+                        and tenant_id is not None
+                        and not (companies_only and verified.learner_provisioning_required)
                     ):
                         await identity.select_tenant(issued.token, tenant_id)
                     if verified.consent_audit_required:
@@ -2561,19 +2582,6 @@ def install_identity_http(
                             previous_consent_version=verified.previous_consent_version,
                             previous_consented_at=verified.previous_consented_at,
                             accepted_via="email_otp",
-                        )
-                    platform = company_platform(request.headers.get("user-agent"))
-                    if platform and _sales_xray_host(request, settings):
-                        await identity.revoke_self(
-                            issued.token, issued.metadata.id, reason="Phone sign-in"
-                        )
-                        issued = await issue_phone(
-                            database,
-                            identity,
-                            request,
-                            settings,
-                            person.id,
-                            CompanyScope(platform, email=body.email.strip().lower()),
                         )
                     profile_complete = (
                         await get_sales_xray_profile(database, person_id=person.id)
@@ -2707,7 +2715,7 @@ def install_identity_http(
                     database, token_secret=challenge_secret
                 ).authenticate(email=body.email, password=body.password)
                 identity = _identity(database)
-                if _sales_xray_host(request, settings):
+                if not platform and _sales_xray_host(request, settings):
                     await join_at_sign_in_best_effort(
                         database,
                         person.id,
@@ -2857,8 +2865,9 @@ def install_identity_http(
             async with sessions() as database, database.begin():
                 passwords = PasswordIdentityService(database, token_secret=challenge_secret)
                 person = await passwords.consume_verification(body.token)
-                companies_only = settings.sales_xray_companies_only and _sales_xray_host(
-                    request, settings
+                companies_only = _sales_xray_host(request, settings) and (
+                    settings.sales_xray_companies_only
+                    or company_platform(request.headers.get("user-agent")) is not None
                 )
                 tenant_id = (
                     settings.public_learner_tenant_id
@@ -3773,6 +3782,16 @@ def install_identity_http(
             app_challenge=app_challenge,
             provider=provider_name,
         )
+        if surface == "sales_xray":
+            # An external provider can return in the system browser. Keep the
+            # originating client's restrictions with the signed transaction.
+            phone_platform = company_platform(request.headers.get("user-agent"))
+            if app_challenge and not phone_platform:
+                hint = request.query_params.get("company_app")
+                if hint in {"ios", "android"}:
+                    phone_platform = hint
+            if phone_platform:
+                transaction = replace(transaction, company_platform=phone_platform)
         response: Response
         if native:
             response = JSONResponse(
@@ -4451,8 +4470,15 @@ def install_identity_http(
                 family_name=apple_name[1],
             )
         # Facebook asserts no email verification: no organisation joins by email.
-        companies_only = settings.sales_xray_companies_only and transaction.surface == "sales_xray"
-        joins_by_email = provider_name != "facebook"
+        platform = (
+            (transaction.company_platform or company_platform(request.headers.get("user-agent")))
+            if transaction.surface == "sales_xray"
+            else None
+        )
+        companies_only = (
+            platform is not None or settings.sales_xray_companies_only
+        ) and transaction.surface == "sales_xray"
+        joins_by_email = not platform and provider_name != "facebook"
         session_token: str | None = None
         issued_session_id: UUID | None = None
         photo_refresh: tuple[UUID, str, str] | None = None
@@ -4510,11 +4536,15 @@ def install_identity_http(
                                 raise PasswordRegistrationUnavailable(
                                     "Account setup is unavailable."
                                 )
-                            home = await sales_xray_home(
-                                database,
-                                registered.person.id,
-                                settings=settings,
-                                exclude_session_id=registered.session.metadata.id,
+                            home = (
+                                None
+                                if platform
+                                else await sales_xray_home(
+                                    database,
+                                    registered.person.id,
+                                    settings=settings,
+                                    exclude_session_id=registered.session.metadata.id,
+                                )
                             )
                             if home is not None:
                                 await identity.select_tenant(session_token, home)
@@ -4611,7 +4641,7 @@ def install_identity_http(
                     # existing learner context just as password login does.
                     existing_learner_tenant_id = settings.public_learner_tenant_id
                     selected_learner_tenant_id: UUID | None = None
-                    if transaction.surface == "sales_xray":
+                    if transaction.surface == "sales_xray" and not platform:
                         # Sales X-Ray opens the workspace last used, or the one
                         # with this person's data, never an empty Personal: a
                         # tester's reinstall showed her none of her 383 leads
@@ -4697,7 +4727,6 @@ def install_identity_http(
                         pulse_photo = await _record_pulse_profile_best_effort(
                             database, person_id=linked.person_id, state=state_value
                         )
-                platform = company_platform(request.headers.get("user-agent"))
                 if (
                     platform
                     and transaction.surface == "sales_xray"
@@ -4909,6 +4938,7 @@ def install_identity_http(
                         session_id=issued_session_id,
                         flow_id=completion_flow_id,
                         app_challenge=transaction.app_challenge,
+                        company_platform=platform,
                         verified_email=provider_address(assertion)
                         if provider_name in {"google", "apple"}
                         else None,
@@ -5042,6 +5072,8 @@ def install_identity_http(
                     reason="Handed to the Sales XRay app",
                 )
                 platform = company_platform(user_agent)
+                if handoff.company_platform and handoff.company_platform != platform:
+                    return outcome("failed")
                 if platform:
                     if handoff.provider not in (
                         {"google", "apple"} if platform == "ios" else {"google"}

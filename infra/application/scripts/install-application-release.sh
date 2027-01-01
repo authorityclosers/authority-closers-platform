@@ -497,6 +497,10 @@ validate_release_profile() {
     *) printf 'AC_COMPANY_APP_AREAS must be calls or expanded.\n' >&2; return 1 ;;
   esac
   local trial_policy="v1" trial_switch_at="" trial_15_days_from=""
+  case "${profile_values[AC_SALES_XRAY_COMPANIES_ONLY]:-false}" in
+    true|false) ;;
+    *) printf 'AC_SALES_XRAY_COMPANIES_ONLY must be true or false.\n' >&2; return 1 ;;
+  esac
   if [[ -n "${profile_values[AC_SALES_XRAY_TRIAL_POLICY]+present}" ]]; then
     trial_policy="${profile_values[AC_SALES_XRAY_TRIAL_POLICY]}"
   fi

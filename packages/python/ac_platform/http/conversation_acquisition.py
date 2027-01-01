@@ -93,6 +93,13 @@ def install_acquisition_http(
         assert actor.tenant_id is not None
         return actor.tenant_id
 
+    def can_claim(request: Request) -> bool:
+        from ac_platform.identity.company import company_platform
+
+        return not settings.sales_xray_companies_only and not company_platform(
+            request.headers.get("user-agent")
+        )
+
     def surface(request: Request) -> str | None:
         if settings.is_sales_xray_host(request.url.hostname):
             return "sales"
@@ -191,7 +198,7 @@ def install_acquisition_http(
             response.status_code = 200
             return {
                 "state": "guest",
-                "claim_enabled": not settings.sales_xray_companies_only,
+                "claim_enabled": can_claim(request),
                 "allowance": allowance,
             }
         await result(challenge.verify(body["challenge_token"]))
@@ -209,7 +216,7 @@ def install_acquisition_http(
         )
         return {
             "state": "guest",
-            "claim_enabled": not settings.sales_xray_companies_only,
+            "claim_enabled": can_claim(request),
             "allowance": allowance,
         }
 
@@ -254,7 +261,7 @@ def install_acquisition_http(
                         return {"state": "account", "allowance": allowance}
                     return {
                         "state": "claim_required",
-                        "claim_enabled": not settings.sales_xray_companies_only,
+                        "claim_enabled": can_claim(request),
                         "allowance": allowance,
                     }
                 try:
@@ -275,7 +282,7 @@ def install_acquisition_http(
                     )
                     return {
                         "state": "claim_required",
-                        "claim_enabled": not settings.sales_xray_companies_only,
+                        "claim_enabled": can_claim(request),
                         "allowance": allowance,
                     }
                 except ConversationError as error:
@@ -287,7 +294,7 @@ def install_acquisition_http(
             allowance = await result(service(database).allowance(token=current))
         return {
             "state": "guest",
-            "claim_enabled": not settings.sales_xray_companies_only,
+            "claim_enabled": can_claim(request),
             "allowance": allowance,
         }
 

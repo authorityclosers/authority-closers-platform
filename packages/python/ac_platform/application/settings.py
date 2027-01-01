@@ -99,7 +99,7 @@ class CompanyAppLoginPolicy(BaseModel):
 
 class Settings(BaseSettings):
     company_app_areas: Literal["calls", "expanded"] = "calls"
-    sales_xray_companies_only: bool = True
+    sales_xray_companies_only: bool = False
     company_app_login_policy: Annotated[CompanyAppLoginPolicy, NoDecode] = CompanyAppLoginPolicy()
 
     @field_validator("company_app_login_policy", mode="before")

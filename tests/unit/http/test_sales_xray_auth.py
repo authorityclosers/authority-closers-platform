@@ -947,8 +947,10 @@ def test_sales_xray_callback_keeps_account_specific_consent_conflicts_generic(
     ("audit_required", "provisioning_required"),
     [(True, True), (False, False)],
 )
+@pytest.mark.parametrize("device", ["Android", "iPhone", "browser"])
 def test_email_login_audits_only_full_consent_that_establishes_eligibility(
     monkeypatch: pytest.MonkeyPatch,
+    device: str,
     audit_required: bool,
     provisioning_required: bool,
 ) -> None:
@@ -973,9 +975,18 @@ def test_email_login_audits_only_full_consent_that_establishes_eligibility(
     )
     appended: list[dict[str, Any]] = []
 
+    phone = device != "browser"
+    issued = []
+
     class _EmailAuditIdentityApplication(_IdentityApplication):
+        async def issue_company_session(self, person_id, scope, **kwargs):
+            assert phone and person_id == person.id
+            assert scope.email == person.email and kwargs["tenant_id"] is None
+            issued.append(scope.platform)
+            return SimpleNamespace(token=VALID_SESSION_TOKEN, metadata=SimpleNamespace(id=uuid4()))
+
         async def issue_authenticated_session(self, person_id: UUID, **_kwargs: Any) -> Any:
-            assert person_id == person.id
+            assert not phone and person_id == person.id
             return SimpleNamespace(
                 token=VALID_SESSION_TOKEN,
                 metadata=SimpleNamespace(id=UUID("22222222-2222-4222-8222-222222222222")),
@@ -1000,13 +1011,31 @@ def test_email_login_audits_only_full_consent_that_establishes_eligibility(
     monkeypatch.setattr(auth_module, "EmailLoginCodeService", _EmailService)
     monkeypatch.setattr(auth_module, "get_sales_xray_profile", profile)
     monkeypatch.setattr(auth_module.AuditRepository, "append", append_audit)
+    if phone:
+        from ac_platform.http import auth_company
+
+        async def no_companies(*args, **kwargs):
+            return frozenset()
+
+        async def unexpected(*args, **kwargs):
+            pytest.fail("Company entry must not create, join or select a workspace.")
+
+        monkeypatch.setattr(auth_company, "eligible_companies", no_companies)
+        monkeypatch.setattr(auth_module, "join_at_sign_in_best_effort", unexpected)
+        monkeypatch.setattr(auth_module.AsyncLearnerProvisioningApplication, "ensure", unexpected)
+        monkeypatch.setattr(_EmailAuditIdentityApplication, "select_tenant", unexpected)
     response = _client(settings=settings, provider=_SuccessfulProvider()).post(
         "/v1/auth/email-code/verify",
-        headers={"host": SALES_STAGING_HOST, "origin": SALES_STAGING_ORIGIN},
+        headers={
+            "host": SALES_STAGING_HOST,
+            "origin": SALES_STAGING_ORIGIN,
+            "user-agent": device + " SalesXrayApp/1 SalesXrayCompany/1" if phone else "Mozilla/5.0",
+        },
         json={"email": "learner@example.test", "code": "123456", "surface": "sales_xray"},
     )
 
     assert response.status_code == 200
+    assert issued == (["ios" if device == "iPhone" else "android"] if phone else [])
     assert response.json()["profile_complete"] is False
     if audit_required:
         assert len(appended) == 1
@@ -1288,7 +1317,9 @@ class _AppExchangeIdentityApplication(_CallbackIdentityApplication):
         return object()
 
 
-def _app_start(client: TestClient, *, challenge: str = APP_CHALLENGE) -> tuple[Any, Any]:
+def _app_start(
+    client: TestClient, *, challenge: str = APP_CHALLENGE, platform: str | None = None
+) -> tuple[Any, Any]:
     response = client.get(
         "/v1/auth/google/start",
         params={
@@ -1296,6 +1327,7 @@ def _app_start(client: TestClient, *, challenge: str = APP_CHALLENGE) -> tuple[A
             "surface": "sales_xray",
             "return_path": f"/auth/complete?flow={uuid4()}",
             "app_challenge": challenge,
+            **({"company_app": platform} if platform else {}),
         },
         headers={"host": SALES_STAGING_HOST},
         follow_redirects=False,
@@ -1315,8 +1347,8 @@ def _app_return_target(body: str) -> str:
     return target
 
 
-def _app_code(client: TestClient) -> tuple[str, AuthTransaction]:
-    started, transaction = _app_start(client)
+def _app_code(client: TestClient, platform: str | None = None) -> tuple[str, AuthTransaction]:
+    started, transaction = _app_start(client, platform=platform)
     callback = _complete_google_callback(
         client, transaction, started.cookies[DEPLOYMENT_OAUTH_COOKIE]
     )
@@ -1737,14 +1769,19 @@ def test_company_app_exchange_uses_the_verified_provider_identity_once(
     async def no_home(*_args: Any, **_kwargs: Any) -> None:
         return None
 
+    async def no_join(*_args: Any, **_kwargs: Any) -> None:
+        pytest.fail("A marked phone must not join a company by email.")
+
+    monkeypatch.setattr(auth_module, "join_at_sign_in_best_effort", no_join)
     monkeypatch.setattr(auth_module, "sales_xray_home", no_home)
     monkeypatch.setattr(auth_module, "AsyncIdentityApplication", CompanyIdentity)
     monkeypatch.setattr(auth_company, "eligible_companies", eligible_companies)
     CompanyIdentity.reset()
     settings = _sales_staging_settings()
-    settings.sales_xray_companies_only = True
+    settings.sales_xray_companies_only = _COMPANIES_ONLY
     client = _client(settings=settings, provider=_SuccessfulProvider())
-    code, _transaction = _app_code(client)
+    code, transaction = _app_code(client, platform)
+    assert transaction.company_platform == platform
     agent = f"{device} SalesXrayApp/3 SalesXrayCompany/1"
     body = f"code={code}&verifier={APP_VERIFIER}"
     first = _exchange(client, body, user_agent=agent)

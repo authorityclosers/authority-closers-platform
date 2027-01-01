@@ -981,6 +981,8 @@ export function AccountAuth({
           consent_version: current.consent_version,
           return_path: `/auth/complete?flow=${flow}`,
         });
+        if (company)
+          parameters.set("company_app", iPhoneApp ? "ios" : "android");
         const start = `/v1/auth/${provider}/start?${parameters}`;
         if (child) {
           child.location.assign(start);

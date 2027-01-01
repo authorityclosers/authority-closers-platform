@@ -297,7 +297,11 @@ async def test_member_receives_a_notice_for_every_login_change(state):
 
 
 @pytest.mark.parametrize("auto_join", [True, False])
-async def test_company_domain_choice_applies_at_sign_in(state, auto_join):
+@pytest.mark.parametrize("only", [False, True])
+@pytest.mark.parametrize("device", ["Android", "iPhone", "browser"])
+async def test_company_domain_choice_applies_at_sign_in(state, auto_join, only, device):
+    state.settings.sales_xray_companies_only = only
+    install_seller_routes(state)
     person_id = uuid4()
     own = secrets.token_urlsafe(18)
     with Session(state.engine) as db, db.begin():
@@ -316,11 +320,24 @@ async def test_company_domain_choice_applies_at_sign_in(state, auto_join):
                 command_id=uuid4(),
             )
         )
-    async with phone(state) as client:
+    async with phone(state, device) as client:
+        if device == "browser":
+            client.headers["user-agent"] = "Mozilla/5.0"
         assert (await sign_in(client, "joining@example.test", own)).status_code == 200
         assert (await client.get("/v1/context")).json()["tenant_id"] == (
-            str(state.tenant) if auto_join else None
+            str(state.tenant) if auto_join and device == "browser" else None
         )
+        if device != "browser":
+            for path in ("/v1/me/workspaces", "/v1/me/sales-xray-workspaces"):
+                assert (await client.get(path)).json()["workspaces"] == []
+            assert (await client.get("/v1/me/company-access")).json()[
+                "login"
+            ] == "joining@example.test"
+            assert (await client.get("/v1/lead-desk/leads")).status_code == 403
+            with Session(state.engine) as db:
+                assert not db.scalars(
+                    select(Membership).where(Membership.person_id == person_id)
+                ).all()
 
 
 def test_company_policy_supports_shared_and_platform_settings():
@@ -342,7 +359,7 @@ def test_installer_and_api_share_company_settings():
     install = (infra / "scripts/install-application-release.sh").read_text()
     api = (infra / "compose.yaml").read_text()
     for key, default in (
-        ("AC_SALES_XRAY_COMPANIES_ONLY", "true"),
+        ("AC_SALES_XRAY_COMPANIES_ONLY", "false"),
         ("AC_COMPANY_APP_LOGIN_POLICY", "member"),
     ):
         assert f"profile_allowed_keys[{key}]=1" in install
@@ -409,7 +426,10 @@ async def test_recording_access_rechecks_both_ends_of_the_company_choice(state):
 
 @pytest.mark.parametrize("companies_only", [True, False])
 @pytest.mark.parametrize("has_company", [True, False])
-async def test_claim_after_sign_in(state, tmp_path, companies_only, has_company, monkeypatch):
+@pytest.mark.parametrize("device", ["Android", "iPhone", "browser"])
+async def test_claim_after_sign_in(
+    state, tmp_path, companies_only, has_company, monkeypatch, device
+):
     from dataclasses import replace
 
     from ac_platform.conversation_intelligence.acquisition_sessions import AcquisitionSessions
@@ -456,6 +476,18 @@ async def test_claim_after_sign_in(state, tmp_path, companies_only, has_company,
         base_url=ORIGIN,
         headers={"origin": ORIGIN, "cookie": f"ac_session={TOKEN}; ac_xray_guest=" + "a" * 43},
     ) as web:
+        if device != "browser":
+            web.headers["user-agent"] = device + MARK
+            assert (await web.get("/v1/me")).json()["selected_tenant_id"] == (
+                str(state.tenant) if has_company else None
+            )
+            assert str(public) not in (await web.get("/v1/me/workspaces")).text
+            assert (
+                await web.post("/v1/context", json={"tenant_id": str(public)})
+            ).status_code == 403
+            if not has_company:
+                assert (await web.get("/v1/me/workspaces")).json()["workspaces"] == []
+            companies_only = True
         where = (await web.get("/v1/context")).json()["tenant_id"]
 
         expected = (str(state.tenant) if has_company else None) if companies_only else str(public)

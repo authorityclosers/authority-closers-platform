@@ -32,7 +32,7 @@ x-application-environment: &application-environment
   AC_PUBLIC_LEARNER_TENANT_ID: ${AC_PUBLIC_LEARNER_TENANT_ID:-}
   # The free trial (owner, 22 Nov 2026: "1 month + 3 hours"): v2 from the profile's
   # UTC switch instant on; v1 (three hours, no end) when the profile names none.
-  AC_SALES_XRAY_COMPANIES_ONLY: ${AC_SALES_XRAY_COMPANIES_ONLY:-true}
+  AC_SALES_XRAY_COMPANIES_ONLY: ${AC_SALES_XRAY_COMPANIES_ONLY:-false}
   AC_COMPANY_APP_LOGIN_POLICY: ${AC_COMPANY_APP_LOGIN_POLICY:-member}
   AC_SALES_XRAY_TRIAL_POLICY: ${AC_SALES_XRAY_TRIAL_POLICY:-v1}
   AC_SALES_XRAY_TRIAL_POLICY_SWITCH_AT: ${AC_SALES_XRAY_TRIAL_POLICY_SWITCH_AT:-}

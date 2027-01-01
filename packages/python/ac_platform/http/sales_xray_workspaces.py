@@ -201,7 +201,7 @@ def install_sales_xray_workspaces_http(
         choices = await choices_for(auth)
         selected = auth.resolved.actor.tenant_id
         private(response)
-        if settings.sales_xray_companies_only:
+        if auth.resolved.companies is not None or settings.sales_xray_companies_only:
             response.headers["x-sx-companies-only"] = "1"
         return SalesXrayWorkspacesResponse(
             selected_tenant_id=selected if selected in {c.tenant_id for c in choices} else None,
