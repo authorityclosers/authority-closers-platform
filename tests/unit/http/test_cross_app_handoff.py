@@ -85,11 +85,12 @@ class Identity:
         if record.get("expired"):
             raise SessionExpiredError("expired")
         return SimpleNamespace(
+            company=record.get("company"),
             actor=SimpleNamespace(
                 session_id=record["id"],
                 person_id=PERSON,
                 tenant_id=record.get("tenant"),
-            )
+            ),
         )
 
     async def issue_authenticated_session(self, person_id, **kwargs):
@@ -156,8 +157,8 @@ class Database(_AsyncContext):
         return Transaction()
 
 
-@pytest.fixture
-def client(monkeypatch):
+@pytest.fixture(params=[False, True], ids=["personal", "company"])
+def client(monkeypatch, request):
     Identity.records = {VALID_SESSION_TOKEN: {"id": uuid4(), "tenant": uuid4()}}
     Identity.selected = []
     Identity.deleting = Identity.disabled = False
@@ -169,7 +170,9 @@ def client(monkeypatch):
     monkeypatch.setattr(auth_module, "AsyncLearnerProvisioningApplication", Provisioning)
     monkeypatch.setattr(auth_module, "AuditRepository", Audit)
     monkeypatch.setattr("tests.unit.http.test_auth_routes._sessions", Database)
-    return _client(settings=SETTINGS)
+    return _client(
+        settings=SETTINGS.model_copy(update={"sales_xray_companies_only": request.param})
+    )
 
 
 def start(
@@ -226,6 +229,13 @@ def decode(code, **kwargs):
 
 def test_start_needs_account_cookie(client):
     assert start(client, signed_in=False).status_code == 401
+
+
+def test_company_session_stays_on_its_own_surface(client):
+    Identity.records[VALID_SESSION_TOKEN]["company"] = object()
+    assert_expired(start(client))
+    assert len(Identity.records) == 1
+    assert Audit.events == []
 
 
 def test_start_cannot_use_reviewer_session(client):
