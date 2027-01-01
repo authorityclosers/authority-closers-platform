@@ -1,0 +1,16 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "108a53a6b22e009af82dbaf903acfe6ee1513482",
+  "full": false,
+  "checks": [
+    "py"
+  ],
+  "changed_files": [],
+  "routes": [],
+  "py_tests": [
+    "tests/infra/test_ci_prerequisite_bundle.py"
+  ],
+  "include_paths": [],
+  "py_shards": 17,
+  "requested_by": "sales-xray-release"
+}
