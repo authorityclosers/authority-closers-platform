@@ -1761,6 +1761,25 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
                 raise DeskError(409, "Refresh the phone account.")
             return await lead_desk.log_phone_calls(command, company=company)
 
+    @router.get("/company-calls")
+    async def company_calls(request: Request, response: Response) -> dict[str, Any]:
+        from ac_platform.call_ai.capture_day import company_calls as read_calls
+        from ac_platform.tenancy.roles import can
+
+        no_query(request)
+        async with desk_for(request, response) as desk:
+            if not (can(desk.viewer.role, "leads.work") or desk.viewer.can_see_team):
+                raise DeskError(403, "Your role cannot read calls.")
+            if request.headers.getlist(sender.HEADER) != [
+                f"{desk.viewer.person_id}:{desk.tenant_id}"
+            ]:
+                raise DeskError(409, "Refresh the phone account.")
+            return await read_calls(
+                desk,
+                history=request.headers.get("x-call-history") == "on",
+                week=request.headers.get("x-call-period") == "week",
+            )
+
     @router.get("/waiting-calls")
     async def waiting_calls(request: Request, response: Response) -> dict[str, Any]:
         from ac_platform.call_ai.capture_choices import pending

@@ -90,3 +90,52 @@ def test_choose_once_replay_and_recheck_account(postgres_harness: Any, tmp_path:
             assert not [e for e in await here.events(first) if e.kind == "call"]
 
     run(exercise())
+
+
+def test_company_day_filters_history_and_binds_the_selected_company(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            number = str(9 * 10**9 + uuid4().int % 10**9)
+            lead = await here.add("Lead", number)
+            person = here.seller.person_id
+            tenant = here.tenant_id
+            url = BASE + "/company-calls"
+            sender = {"X-Lead-Desk-Sender": f"{person}:{tenant}"}
+            posted = await here.client.post(
+                BASE + "/phone-log",
+                json={
+                    "device_id": str(uuid4()),
+                    "calls": [
+                        {
+                            "log_id": "a",
+                            "number": number,
+                            "started_at": datetime.now(UTC).isoformat(),
+                            "direction": "incoming",
+                            "duration_seconds": 18,
+                        }
+                    ],
+                },
+                headers=WRITE,
+            )
+            assert posted.json()["logged"] == 1
+            assert not (await here.client.get(url, headers=sender)).json()["calls"]
+            headers = sender | {"X-Call-History": "on"}
+            reply = await here.client.get(url, headers=headers)
+            assert reply.headers["cache-control"] == "private, no-store"
+            day = reply.json()
+            assert day["team"] is False and day["tenantId"] == str(tenant)
+            (call,) = day["calls"]
+            assert call["leadId"] == lead and call["seconds"] == 18
+            assert call["outcome"] == "connected" and call["direction"] == "incoming"
+            assert number not in reply.text
+            wrong = headers | {"X-Lead-Desk-Sender": f"{person}:{uuid4()}"}
+            assert (await here.client.get(url, headers=wrong)).status_code == 409
+            here.as_admin()
+            assert (await here.client.get(url, headers=headers)).status_code == 409
+            admin = {"X-Lead-Desk-Sender": f"{here.setup.state.person_id}:{tenant}"}
+            team = (await here.client.get(url, headers=admin)).json()
+            assert team["team"] is True and not team["calls"][0]["attach"]
+
+    run(exercise())
