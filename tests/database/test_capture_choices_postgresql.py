@@ -158,3 +158,62 @@ def test_disclosed_team_call_readers_match_the_server() -> None:
     from ac_platform.lead_desk.store import SEERS
 
     assert {"owner", "admin", "manager", "viewer"} == SEERS
+
+
+def test_two_phones_repeating_a_hundred_calls_count_each_once(
+    postgres_harness: Any, tmp_path: Path
+) -> None:
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            number = str(9 * 10**9 + uuid4().int % 10**9)
+            lead = await here.add("Lead", number)
+            person, tenant = here.seller.person_id, here.tenant_id
+            headers = WRITE | {
+                "User-Agent": "SalesXrayApp/1.0 SalesXrayCompany/1",
+                "X-Auto-Capture-Identity": f"{tenant}:{person}",
+                "X-Lead-Desk-Sender": f"{person}:{tenant}",
+            }
+            start = datetime.now(UTC).replace(microsecond=0) - timedelta(minutes=30)
+            events: set[str] = set()
+            for device in range(2):
+                body = {
+                    "device_id": str(uuid4()),
+                    "calls": [
+                        {
+                            "log_id": f"{device}-{i}",
+                            "number": number,
+                            "started_at": (start + timedelta(seconds=15 * i)).isoformat(),
+                            "direction": "incoming",
+                            "duration_seconds": 10,
+                        }
+                        for i in range(100)
+                    ],
+                }
+                for attempt in range(2):
+                    response = await here.client.post(
+                        BASE + "/phone-log", json=body, headers=headers
+                    )
+                    assert response.status_code == 200
+                    receipt = response.json()
+                    totals = receipt["logged"], receipt["already"], receipt["skipped"]
+                    ids = {item["event_id"] for item in receipt["calls"]}
+                    if device == 0 and attempt == 0:
+                        assert totals == (100, 0, 0)
+                        assert len(ids) == 100
+                        events = ids
+                    else:
+                        assert totals == (0, 100, 0)
+                        assert ids == events
+            assert (await here.stored(lead)).calls == 100
+            assert {str(e.id) for e in await here.events(lead) if e.kind == "call"} == events
+            result = await here.client.get(
+                BASE + "/company-calls",
+                headers=headers | {"X-Call-History": "on", "X-Call-Period": "week"},
+            )
+            assert result.status_code == 200
+            calls = [row for row in result.json()["calls"] if row["leadId"] == lead]
+            assert len(calls) == 100
+            assert {row["id"] for row in calls} == events
+            assert sum(row["seconds"] for row in calls) == 1000
+
+    run(exercise())
