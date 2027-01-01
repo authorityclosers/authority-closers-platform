@@ -67,7 +67,7 @@
 .brand > span:last-child {
   font: inherit;
   font-weight: 700;
-  font-size: 1.25rem;
+  font-size: var(--sx-text-xl);
 }
 .page .bar button,
 .field button {

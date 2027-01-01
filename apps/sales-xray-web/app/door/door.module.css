@@ -77,7 +77,7 @@
 .brand {
   font-family: inherit;
   font-weight: 700;
-  font-size: 1.25rem;
+  font-size: var(--sx-text-xl);
   display: inline-flex;
   align-items: center;
   gap: 10px;
