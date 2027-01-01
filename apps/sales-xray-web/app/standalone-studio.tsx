@@ -44,7 +44,6 @@ import { CaptureSetupGate } from "./capture-setup/capture-setup-gate";
 import { PermissionsGate } from "./capture-setup/permissions-gate";
 import { PhoneOnboarding } from "./leads/phone-onboarding";
 import { PersistentShell } from "./shell/lightbox-shell";
-import { PlayMoveCard } from "./apps/play-move-card";
 import { WriteSync } from "./sync/write-sync";
 import { StuckWatch } from "./shell/stuck-watch";
 import { useTheme } from "./lightbox/theme-provider";
@@ -455,7 +454,6 @@ function AppFrame({
       <PermissionsGate />
       <CaptureSetupGate />
       <PhoneOnboarding />
-      {!company && <PlayMoveCard />}
       <WriteSync />
       <StuckWatch />
     </>

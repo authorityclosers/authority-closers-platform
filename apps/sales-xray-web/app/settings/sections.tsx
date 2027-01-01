@@ -20,7 +20,6 @@ import { PLAY } from "../apps/play";
 import { UnsentBeforeSwitch } from "../apps/unsent-before-switch";
 import { useIPhoneApp } from "../in-app-client";
 import { refreshAppData } from "../shell/refresh-app";
-import { ANDROID_APK_URL } from "../apps/release";
 import { CallAiSettingsSection } from "../call-ai/call-ai-settings";
 import { AlertsCard } from "../leads/alerts-card";
 import { CaptureSetupPanel } from "../organisation/capture-setup-panel";
@@ -29,7 +28,7 @@ import { OrganisationRules } from "../organisation/setup/rules";
 import { OrganisationSources } from "../organisation/setup/sources";
 import { OrganisationStages } from "../organisation/setup/stages";
 import { PulsePanel } from "../organisation/pulse/pulse-panel";
-import { BILLING_WITH_OWNER, useApkLinksAllowed } from "../purchase-policy";
+import { BILLING_WITH_OWNER, usePhoneStore } from "../purchase-policy";
 import { WhatItUses } from "../ai-memory/what-it-uses";
 import { TrainingHub } from "../ai-training/training-hub";
 import { TrainingScreen } from "../ai-training/training-screens";
@@ -65,14 +64,9 @@ import type { SettingsSectionId } from "./settings-sections";
 import { useCanHere } from "../workspace-role";
 import styles from "./sections.module.css";
 
-/**
- * The app on this phone: from Google Play, or the download link; and on a
- * computer, its own window (Apps, /apps). That page offers the app file too,
- * so the store apps don't link to it.
- */
 function AppPanel() {
-  // The Google Play app updates only through Play: no APK link there (Play policy).
-  const apkLinks = useApkLinksAllowed();
+  const source = usePhoneStore();
+  const installed = source !== "browser";
   const iPhone = useIPhoneApp();
   return (
     <PhoneRows name="The app on your phone">
@@ -83,7 +77,7 @@ function AppPanel() {
           title="iPhone app"
           sub={IPHONE_APP_LINE}
         />
-      ) : apkLinks ? (
+      ) : !installed ? (
         <PhoneFold
           icon={Smartphone}
           tone="leads"
@@ -103,24 +97,16 @@ function AppPanel() {
           >
             {PLAY.get}
           </a>
-          <a
-            data-sx-feature="settings_sections_file"
-            className={styles.fileLink}
-            href={ANDROID_APK_URL}
-            rel="noopener"
-          >
-            {PLAY.file}
-          </a>
         </PhoneFold>
       ) : (
         <PhoneLink
           icon={Smartphone}
           tone="leads"
           title="Android app"
-          value="From Google Play"
+          value={source === "play" ? "From Google Play" : "Installed"}
         />
       )}
-      {apkLinks && !iPhone ? (
+      {!installed && !iPhone ? (
         <PhoneLink
           feature="settings_apps_open"
           icon={Monitor}

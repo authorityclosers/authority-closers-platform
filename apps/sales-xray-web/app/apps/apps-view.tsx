@@ -1,38 +1,19 @@
 "use client";
 
-/**
- * Get the Sales Xray apps (owner order 18 Oct: "extremely easy to download and
- * install"). One public page, phone-first: a big button per platform, a QR
- * code for the Android file, its version, size and SHA-256, and three install
- * steps with pictures of the prompts people actually meet. A computer installs
- * the site itself (computer-app.tsx); the meeting recorder and the Chrome
- * extension say "Coming soon" until they ship.
- */
-
-import {
-  Check,
-  ChevronLeft,
-  Copy,
-  Download,
-  Globe,
-  Smartphone,
-  Video,
-} from "lucide-react";
+import { ChevronLeft, Globe, Smartphone, Video } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import Link from "next/link";
-import { useState, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 
 import { Badge } from "../ui/kit";
 import { inPhoneApp } from "../leads/native-phone";
-import { useIPhoneApp } from "../in-app-client";
-import { useApkLinksAllowed } from "../purchase-policy";
+import { useInApp, useIPhoneApp } from "../in-app-client";
 import { useAppRouter } from "../shell/app-router";
 import { cameFromTheApp, markStep, stepBack } from "../shell/step-back";
 import { ComputerApp } from "./computer-app";
 import { APP_STORE_URL, IPHONE_APP_LINE } from "./iphone";
 import { PLAY } from "./play";
 import { UnsentBeforeSwitch } from "./unsent-before-switch";
-import { formatSize, type AndroidRelease } from "./release";
 import styles from "./apps.module.css";
 
 const never = () => () => undefined;
@@ -51,204 +32,6 @@ function useDevice() {
   );
   const app = useSyncExternalStore(never, inPhoneApp, () => false);
   return { android, iPhone, app };
-}
-
-function shortDate(iso: string | null): string | null {
-  if (!iso) return null;
-  return new Date(iso).toLocaleDateString("en-IN", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "Asia/Kolkata",
-  });
-}
-
-function CopyValue({ value, label }: { value: string; label: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <button
-      data-sx-feature="apps_copy_value_copied"
-      type="button"
-      className={styles.copy}
-      aria-label={`Copy ${label}`}
-      onClick={() =>
-        navigator.clipboard
-          ?.writeText(value)
-          .then(() => setCopied(true))
-          .catch(() => undefined)
-      }
-    >
-      {copied ? (
-        <Check size={14} aria-hidden="true" />
-      ) : (
-        <Copy size={14} aria-hidden="true" />
-      )}
-      {copied ? "Copied" : "Copy"}
-    </button>
-  );
-}
-
-/* ---------- Pictures of the prompts (drawn, so they match any phone's words) ---------- */
-
-function AndroidPrompt() {
-  return (
-    <svg
-      className={styles.picture}
-      viewBox="0 0 220 150"
-      role="img"
-      aria-label="Android asks to allow installs from this source; turn on Allow from this source"
-    >
-      <rect
-        x="1"
-        y="1"
-        width="218"
-        height="148"
-        rx="14"
-        className={styles.pPhone}
-      />
-      <rect
-        x="14"
-        y="14"
-        width="192"
-        height="122"
-        rx="10"
-        className={styles.pCard}
-      />
-      <text x="26" y="36" className={styles.pTitle}>
-        Install unknown apps
-      </text>
-      <text x="26" y="56" className={styles.pText}>
-        Chrome
-      </text>
-      <rect
-        x="26"
-        y="70"
-        width="168"
-        height="34"
-        rx="8"
-        className={styles.pRow}
-      />
-      <text x="36" y="91" className={styles.pText}>
-        Allow from this source
-      </text>
-      <rect
-        x="158"
-        y="79"
-        width="28"
-        height="16"
-        rx="8"
-        className={styles.pOn}
-      />
-      <circle cx="178" cy="87" r="6" className={styles.pKnob} />
-      <circle cx="172" cy="87" r="17" className={styles.pTap} />
-      <text x="26" y="124" className={styles.pHint}>
-        Then go back and tap Install
-      </text>
-    </svg>
-  );
-}
-
-function OpenPrompt() {
-  return (
-    <svg
-      className={styles.picture}
-      viewBox="0 0 220 150"
-      role="img"
-      aria-label="When the download finishes, tap Open, then Install"
-    >
-      <rect
-        x="1"
-        y="1"
-        width="218"
-        height="148"
-        rx="14"
-        className={styles.pPhone}
-      />
-      <rect
-        x="14"
-        y="78"
-        width="192"
-        height="58"
-        rx="10"
-        className={styles.pCard}
-      />
-      <text x="26" y="100" className={styles.pTitle}>
-        sales-xray-android.apk
-      </text>
-      <text x="26" y="120" className={styles.pText}>
-        Download complete
-      </text>
-      <rect
-        x="150"
-        y="106"
-        width="46"
-        height="22"
-        rx="11"
-        className={styles.pButton}
-      />
-      <text x="161" y="121" className={styles.pButtonText}>
-        Open
-      </text>
-      <circle cx="173" cy="117" r="17" className={styles.pTap} />
-    </svg>
-  );
-}
-
-function SignInPrompt() {
-  return (
-    <svg
-      className={styles.picture}
-      viewBox="0 0 220 150"
-      role="img"
-      aria-label="Open Sales XRay and sign in with the code sent to your email"
-    >
-      <rect
-        x="1"
-        y="1"
-        width="218"
-        height="148"
-        rx="14"
-        className={styles.pPhone}
-      />
-      <rect
-        x="14"
-        y="14"
-        width="192"
-        height="122"
-        rx="10"
-        className={styles.pCard}
-      />
-      <text x="26" y="38" className={styles.pTitle}>
-        Sales XRay
-      </text>
-      <rect
-        x="26"
-        y="52"
-        width="168"
-        height="26"
-        rx="7"
-        className={styles.pRow}
-      />
-      <text x="36" y="69" className={styles.pText}>
-        {/* Two spans: Cloudflare's email obfuscation must not rewrite the
-            example address (its decoder fails on SVG links). */}
-        <tspan>you@</tspan>
-        <tspan>company.com</tspan>
-      </text>
-      <rect
-        x="26"
-        y="88"
-        width="168"
-        height="28"
-        rx="14"
-        className={styles.pButton}
-      />
-      <text x="62" y="106" className={styles.pButtonText}>
-        Email me a code
-      </text>
-      <circle cx="110" cy="102" r="17" className={styles.pTap} />
-    </svg>
-  );
 }
 
 /* ---------- The page ---------- */
@@ -390,19 +173,14 @@ function AppsFooter() {
   );
 }
 
-export function AppsView({ android }: { android: AndroidRelease }) {
+export function AppsView() {
   const iPhone = useIPhoneApp();
-  return iPhone ? <IPhoneApps /> : <AllApps android={android} />;
+  return iPhone ? <IPhoneApps /> : <AllApps />;
 }
 
-function AllApps({ android }: { android: AndroidRelease }) {
+function AllApps() {
   const device = useDevice();
-  const apkLinks = useApkLinksAllowed();
-  const facts = [
-    android.version ? `Version ${android.version}` : null,
-    formatSize(android.sizeBytes),
-    android.updatedAt ? `updated ${shortDate(android.updatedAt)}` : null,
-  ].filter(Boolean);
+  const installed = useInApp();
 
   return (
     <main className={styles.page} data-apps-page="">
@@ -412,9 +190,7 @@ function AllApps({ android }: { android: AndroidRelease }) {
         <p className={styles.eyebrow}>Sales XRay apps</p>
         <h1>Get Sales XRay on your phone</h1>
         <p className={styles.lead}>
-          Call leads with one tap. The app notes who picked up and for how long,
-          logs every work call, and sends the phone&apos;s own recording for
-          analysis.
+          Keep your company’s leads and calls together.
         </p>
       </section>
 
@@ -427,23 +203,15 @@ function AllApps({ android }: { android: AndroidRelease }) {
           </span>
           <span>
             <strong>Android</strong>
-            <small>{!apkLinks ? "From Google Play" : PLAY.where}</small>
+            <small>{installed ? "Installed" : PLAY.where}</small>
           </span>
-          <Badge tone="good">Ready</Badge>
         </div>
-
-        {!apkLinks ? (
+        {installed ? (
           <p className={styles.note} role="status">
-            You&apos;re using Sales XRay from Google Play. Updates come from
-            Google Play.
+            You’re using Sales XRay for Android.
           </p>
-        ) : null}
-
-        {/* The Google Play app updates only through Play (Play policy): no file to download. */}
-        {apkLinks ? (
+        ) : (
           <>
-            {/* Google Play first (24 Oct 2026): Android won't update the file's
-                app from Play; the file stays for people without a Play invite. */}
             <div className={styles.get}>
               <a
                 data-sx-feature="apps_main_download"
@@ -452,89 +220,25 @@ function AllApps({ android }: { android: AndroidRelease }) {
               >
                 {PLAY.get}
               </a>
+              {!device.android && !device.iPhone && (
+                <figure className={styles.qrBox}>
+                  <QRCodeSVG
+                    value={PLAY.url}
+                    size={112}
+                    marginSize={2}
+                    className={styles.qr}
+                    title="Scan with your Android phone's camera"
+                  />
+                  <figcaption>Scan to open Google Play</figcaption>
+                </figure>
+              )}
             </div>
             <p className={styles.small}>
               {PLAY.switching}
               <UnsentBeforeSwitch />
             </p>
-            <details className={styles.fallback}>
-              <summary data-sx-feature="apps_main_file">{PLAY.file}</summary>
-              <p className={styles.small}>
-                {facts.length ? facts.join(" · ") : "Newest build"}
-              </p>
-              <>
-                <div className={styles.get}>
-                  <a
-                    data-sx-feature="apps_main_download_for_android"
-                    className={styles.download}
-                    href={android.url}
-                    download
-                  >
-                    <Download size={20} aria-hidden="true" />
-                    Download for Android
-                  </a>
-                  {device.android ? null : (
-                    <figure className={styles.qrBox}>
-                      <QRCodeSVG
-                        value={android.url}
-                        size={148}
-                        marginSize={2}
-                        className={styles.qr}
-                        title="Scan with your Android phone's camera"
-                      />
-                      <figcaption>
-                        Scan with your phone&apos;s camera
-                      </figcaption>
-                    </figure>
-                  )}
-                </div>
-
-                {android.sha256 ? (
-                  <details className={styles.check}>
-                    <summary data-sx-feature="apps_main_check_the_file_sha">
-                      Check the file (SHA-256)
-                    </summary>
-                    <p>
-                      <code>{android.sha256}</code>
-                      <CopyValue value={android.sha256} label="SHA-256" />
-                    </p>
-                  </details>
-                ) : null}
-
-                <ol className={styles.steps} aria-label="Install on Android">
-                  <li>
-                    <OpenPrompt />
-                    <span>
-                      <strong>1. Download and open</strong>
-                      Tap Download, then Open when it finishes.
-                    </span>
-                  </li>
-                  <li>
-                    <AndroidPrompt />
-                    <span>
-                      <strong>2. Allow the install</strong>
-                      If the phone asks, tap Settings, turn on &ldquo;Allow from
-                      this source&rdquo;, go back and tap Install.
-                    </span>
-                  </li>
-                  <li>
-                    <SignInPrompt />
-                    <span>
-                      <strong>3. Sign in</strong>
-                      Open Sales XRay and sign in with the code we email you. On
-                      a lead, tap Call and allow Phone, Call history and Music
-                      and audio.
-                    </span>
-                  </li>
-                </ol>
-                <p className={styles.small}>
-                  Works best on phones that record calls by themselves: Samsung,
-                  Xiaomi, Redmi, POCO, OnePlus, Realme, Oppo, Vivo and Motorola.
-                </p>
-              </>
-            </details>
           </>
-        ) : null}
+        )}
       </section>
 
       {/* Inside the Android app there is nothing to get for an iPhone. */}

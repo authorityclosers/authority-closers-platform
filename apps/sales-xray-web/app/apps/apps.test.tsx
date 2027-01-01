@@ -5,40 +5,21 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { markStep, resetStepsForTests } from "../shell/step-back";
 import { AppsView } from "./apps-view";
 import { APP_STORE_URL } from "./iphone";
-import {
-  ANDROID_APK_URL,
-  formatSize,
-  latestAndroidRelease,
-  readRelease,
-  UNKNOWN_RELEASE,
-} from "./release";
+import { PLAY_OPT_IN_URL } from "./play";
+import AppsPage, { metadata } from "./page";
+import { QRCodeSVG } from "qrcode.react";
+import { renderToStaticMarkup } from "react-dom/server";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
-const SHA = "0d83526a89747b2571cc0c5d009c53c95c31d5ed9b384dcda9741f33c0f4d836";
-// GitHub's /releases/latest answer for 0.3.35, trimmed.
-const GITHUB = {
-  tag_name: "sales-xray-android-latest",
-  name: "Sales XRay for Android 0.3.35",
-  prerelease: false,
-  published_at: "2026-10-16T21:45:51Z",
-  assets: [
-    {
-      name: "sales-xray-android.apk",
-      size: 4099815,
-      digest: `sha256:${SHA}`,
-      updated_at: "2026-10-18T10:58:02Z",
-    },
-    { name: "SHA256SUMS.txt", size: 89, digest: "sha256:af32" },
-  ],
-};
-
 let root: Root;
 let host: HTMLDivElement;
 
 beforeEach(() => {
+  resetStepsForTests();
+  history.replaceState(null, "", "/apps");
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -50,80 +31,99 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-it("reads version, size, SHA-256 and the APK's own date from the release", () => {
-  expect(readRelease(GITHUB)).toEqual({
-    url: ANDROID_APK_URL,
-    version: "0.3.35",
-    sizeBytes: 4099815,
-    sha256: SHA,
-    updatedAt: "2026-10-18T10:58:02Z",
-  });
-  expect(ANDROID_APK_URL).toBe(
-    "https://github.com/authorityclosers/sales-xray-apps/releases/latest/download/sales-xray-android.apk",
+it("keeps release assets and file metadata off the Android page and its metadata", async () => {
+  const request = vi.fn(async () =>
+    Response.json({
+      assets: [
+        {
+          browser_download_url: "https://example.test/direct.apk",
+          size: 4099815,
+          digest: "sha256:untrusted",
+        },
+      ],
+    }),
   );
-  expect(formatSize(4099815)).toBe("4.1 MB");
+  vi.stubGlobal("fetch", request);
+  await act(async () => root.render(<AppsPage />));
+  expect(request).not.toHaveBeenCalled();
+  expect(JSON.stringify(metadata)).not.toMatch(
+    /github|\.apk|sideload|allow installs|app file/i,
+  );
+  expect(host.innerHTML).not.toMatch(
+    /direct\.apk|sha256:untrusted|4\.1 MB|Newest build|install from this source/i,
+  );
+  expect(host.querySelector("code")).toBeNull();
+  expect(host.querySelector("a[download]")).toBeNull();
+  expect(new URL(PLAY_OPT_IN_URL).hostname).toBe("play.google.com");
 });
 
-it("leaves out anything odd but keeps the download", () => {
-  expect(readRelease(null)).toEqual(UNKNOWN_RELEASE);
-  expect(readRelease({ assets: [{ name: "other.apk" }] })).toEqual(
-    UNKNOWN_RELEASE,
-  );
-  const odd = readRelease({
-    name: "no version",
-    assets: [
-      {
-        name: "sales-xray-android.apk",
-        size: -1,
-        digest: "md5:x",
-        updated_at: "soon",
-      },
-    ],
-  });
-  expect(odd).toEqual({ ...UNKNOWN_RELEASE });
-  expect(odd.url).toBe(ANDROID_APK_URL);
+it("never takes another install destination from a query, fragment or release response", async () => {
+  const where = location.href;
+  try {
+    for (const query of [
+      "?android=https://example.test/direct.apk",
+      "?download=1",
+      "#file",
+      "?url=other.apk",
+    ]) {
+      history.replaceState(null, "", "/apps" + query);
+      await act(async () => root.render(<AppsPage key={query} />));
+      const section = host.querySelector('section[aria-label="Android"]')!;
+      expect([...section.querySelectorAll("a")].map((a) => a.href)).toEqual([
+        PLAY_OPT_IN_URL,
+      ]);
+      expect(section.innerHTML).not.toMatch(/\.apk|github|sha-?256|app file/i);
+    }
+  } finally {
+    history.replaceState(null, "", where);
+  }
 });
 
-it("falls back quietly when GitHub can't be reached", async () => {
-  const down = vi.fn(async () => {
-    throw new Error("offline");
-  }) as unknown as typeof fetch;
-  expect(await latestAndroidRelease(down)).toEqual(UNKNOWN_RELEASE);
-  const limited = vi.fn(
-    async () => new Response("{}", { status: 403 }),
-  ) as unknown as typeof fetch;
-  expect(await latestAndroidRelease(limited)).toEqual(UNKNOWN_RELEASE);
-  const ok = vi.fn(async () =>
-    Response.json(GITHUB),
-  ) as unknown as typeof fetch;
-  expect((await latestAndroidRelease(ok)).version).toBe("0.3.35");
+it("keeps Google Play available without a release API, even offline or rate limited", async () => {
+  for (const mode of ["offline", "limited", "online"]) {
+    const request = vi.fn(async () => {
+      if (mode === "offline") throw new Error("offline");
+      return Response.json(
+        { url: "other.apk" },
+        { status: mode === "limited" ? 403 : 200 },
+      );
+    });
+    vi.stubGlobal("fetch", request);
+    await act(async () => root.render(<AppsPage key={mode} />));
+    expect(request).not.toHaveBeenCalled();
+    expect(
+      host
+        .querySelector('section[aria-label="Android"] a')
+        ?.getAttribute("href"),
+    ).toBe(PLAY_OPT_IN_URL);
+    expect(host.querySelector("a[download]")).toBeNull();
+  }
 });
 
-it("offers one big Android download with a QR code, the file's facts and three steps", async () => {
-  await act(async () =>
-    root.render(<AppsView android={readRelease(GITHUB)} />),
+it("encodes the existing Play destination in the Android QR and offers no file instructions", async () => {
+  await act(async () => root.render(<AppsView />));
+  const section = host.querySelector('section[aria-label="Android"]')!;
+  expect(section.querySelector("a")?.textContent).toBe(
+    "Testers: install from Google Play",
   );
-  const download = host.querySelector("a[download]") as HTMLAnchorElement;
-  expect(download.textContent).toContain("Download for Android");
-  expect(download.getAttribute("href")).toBe(ANDROID_APK_URL);
-  expect(host.querySelector("svg title")?.textContent).toBe(
+  expect(section.querySelector("a")?.getAttribute("href")).toBe(
+    PLAY_OPT_IN_URL,
+  );
+  const expected = document.createElement("div");
+  expected.innerHTML = renderToStaticMarkup(
+    <QRCodeSVG value={PLAY_OPT_IN_URL} size={112} marginSize={2} />,
+  );
+  expect(section.querySelector("svg title")?.textContent).toBe(
     "Scan with your Android phone's camera",
   );
-  expect(host.textContent).toContain(
-    "Version 0.3.35 · 4.1 MB · updated 18 Oct 2026",
+  const paths = (node: Element) =>
+    [...node.querySelectorAll("path")].map((path) => path.getAttribute("d"));
+  expect(paths(expected).length).toBeGreaterThan(0);
+  expect(paths(section.querySelector("figure")!)).toEqual(paths(expected));
+  expect(section.querySelector("details, a[download], ol, code")).toBeNull();
+  expect(section.innerHTML).not.toMatch(
+    /\.apk|github|SHA-256|Download for Android|allow installs|allow from this source/i,
   );
-  expect(host.querySelector("code")?.textContent).toBe(SHA);
-  const steps = [
-    ...host.querySelectorAll('ol[aria-label="Install on Android"] li strong'),
-  ];
-  expect(steps.map((step) => step.textContent)).toEqual([
-    "1. Download and open",
-    "2. Allow the install",
-    "3. Sign in",
-  ]);
-  expect(
-    host.querySelector('[aria-label^="Android asks to allow installs"]'),
-  ).not.toBeNull();
 });
 
 it("offers the iPhone app on the App Store, first to someone on an iPhone", async () => {
@@ -136,7 +136,7 @@ it("offers the iPhone app on the App Store, first to someone on an iPhone", asyn
       (title) => title.textContent === "Scan with your iPhone's camera",
     );
 
-  await act(async () => root.render(<AppsView android={UNKNOWN_RELEASE} />));
+  await act(async () => root.render(<AppsView />));
   const link = host.querySelector(`a[href="${APP_STORE_URL}"]`);
   expect(link?.textContent).toBe("Get it on the App Store");
   expect(code()).toBe(true);
@@ -152,7 +152,7 @@ it("offers the iPhone app on the App Store, first to someone on an iPhone", asyn
     maxTouchPoints: 5,
   });
   root = createRoot(host);
-  await act(async () => root.render(<AppsView android={UNKNOWN_RELEASE} />));
+  await act(async () => root.render(<AppsView />));
   expect(regions().filter((name) => name === "iPhone")).toHaveLength(1);
   expect(regions().indexOf("iPhone")).toBeLessThan(
     regions().indexOf("Android"),
@@ -161,24 +161,22 @@ it("offers the iPhone app on the App Store, first to someone on an iPhone", asyn
 });
 
 it("shows the meeting recorder and Chrome as coming soon", async () => {
-  await act(async () => root.render(<AppsView android={UNKNOWN_RELEASE} />));
+  await act(async () => root.render(<AppsView />));
   for (const key of ["meetings", "chrome"]) {
     expect(
       host.querySelector(`[data-platform="${key}"]`)?.textContent,
     ).toContain("Coming soon");
   }
-  // Without release details the button still downloads the newest APK.
-  expect(host.textContent).toContain("Newest build");
-  expect((host.querySelector("a[download]") as HTMLAnchorElement).href).toBe(
-    ANDROID_APK_URL,
-  );
+  expect(host.textContent).not.toContain("Newest build");
+  expect(host.querySelector("a[download]")).toBeNull();
+  expect(
+    host.querySelector('section[aria-label="Android"] a')?.getAttribute("href"),
+  ).toBe(PLAY_OPT_IN_URL);
   expect(host.querySelector("code")).toBeNull();
 });
 
 it("has a Back for someone who came from inside the app, and none for a visitor", async () => {
-  await act(async () =>
-    root.render(<AppsView android={readRelease(GITHUB)} />),
-  );
+  await act(async () => root.render(<AppsView />));
   expect(host.querySelector('[aria-label="Back"]')).toBeNull();
   await act(async () => root.unmount());
 
@@ -191,9 +189,7 @@ it("has a Back for someone who came from inside the app, and none for a visitor"
     ],
   });
   root = createRoot(host);
-  await act(async () =>
-    root.render(<AppsView android={readRelease(GITHUB)} />),
-  );
+  await act(async () => root.render(<AppsView />));
   await act(async () =>
     host.querySelector<HTMLButtonElement>('[aria-label="Back"]')!.click(),
   );
@@ -202,8 +198,7 @@ it("has a Back for someone who came from inside the app, and none for a visitor"
 });
 
 it("has that Back where the browser cannot list its history, too", async () => {
-  const show = () =>
-    act(async () => root.render(<AppsView android={readRelease(GITHUB)} />));
+  const show = () => act(async () => root.render(<AppsView />));
   const arrow = () => host.querySelector('[aria-label="Back"]');
   resetStepsForTests();
   window.history.replaceState(null, "", "/apps");
@@ -225,9 +220,7 @@ it("shows the iPhone app only what is true on an iPhone", async () => {
   vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
     "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) SalesXrayApp/0.3",
   );
-  await act(async () =>
-    root.render(<AppsView android={readRelease(GITHUB)} />),
-  );
+  await act(async () => root.render(<AppsView />));
   vi.restoreAllMocks();
   expect(host.textContent).toContain(
     "You're using Sales XRay for iPhone. Updates come from the App Store.",

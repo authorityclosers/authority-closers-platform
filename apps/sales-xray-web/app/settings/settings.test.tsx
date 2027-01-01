@@ -3,7 +3,6 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PLAY_OPT_IN_URL } from "../apps/play";
-import { ANDROID_APK_URL } from "../apps/release";
 
 const nav = vi.hoisted(() => ({ pathname: "/settings", replace: vi.fn() }));
 vi.mock("next/navigation", () => ({
@@ -390,14 +389,16 @@ it("builds each section from the existing screens, with only its own parts", asy
   expect(host.querySelector('[data-testid="connected-apps"]')).not.toBeNull();
   // Apps & devices and Phone & alerts each have their own page (v1.96).
   await render("devices");
-  // Google Play first; the app file stays under it (24 Oct 2026).
+  // The existing Play link is the only Android destination.
   await act(async () =>
     [...host.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")]
       .find((row) => row.textContent?.startsWith("Android app"))!
       .click(),
   );
   expect(host.querySelector(`a[href="${PLAY_OPT_IN_URL}"]`)).not.toBeNull();
-  expect(host.querySelector(`a[href="${ANDROID_APK_URL}"]`)).not.toBeNull();
+  expect(
+    host.querySelector('a[href*=".apk"], a[download], a[href*="github.com"]'),
+  ).toBeNull();
   expect(host.textContent).toContain("Look");
   expect(host.querySelector('[aria-label="Usage analytics"]')).toBeNull();
   await render("notifications");

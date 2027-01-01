@@ -1,36 +1,29 @@
 "use client";
 
-/**
- * Inside the download-link app, for everyone on it (orchestrator, 24 Oct
- * 2026): a corner card saying Sales X-Ray is moving to Google Play, with
- * "Switch to Play" and "Later" (a week). That app has no updater of its own,
- * so the page it shows is how its users hear.
- */
+/** An existing Android installation gets this notice once, in Settings only. */
 import { useEffect, useState } from "react";
 
+import { isCompanyApp } from "../in-app";
 import { inPhoneApp, phoneStatus } from "../leads/native-phone";
-import { notify } from "../notice-center";
+import { dismissNotice, notify } from "../notice-center";
 import { replayWrites, useWrites } from "../sync/write-queue";
 import { PLAY, unsentLine } from "./play";
 
-export const PLAY_MOVE_SEEN = "sx-play-move-card";
-/** "Later", the X or "Switch to Play" hide the card for a week. */
-export const PLAY_MOVE_AGAIN_MS = 7 * 24 * 60 * 60 * 1000;
-
+export const PLAY_MOVE_SEEN = "sx.play.settings.seen";
+let shownWithoutStorage = false;
 function hidden(): boolean {
   try {
-    const at = Date.parse(window.localStorage.getItem(PLAY_MOVE_SEEN) ?? "");
-    return Number.isFinite(at) && Date.now() - at < PLAY_MOVE_AGAIN_MS;
+    return shownWithoutStorage || localStorage.getItem(PLAY_MOVE_SEEN) !== null;
   } catch {
-    return true;
+    return shownWithoutStorage;
   }
 }
 
-function hideForAWeek() {
+function rememberSeen() {
   try {
-    window.localStorage.setItem(PLAY_MOVE_SEEN, new Date().toISOString());
+    localStorage.setItem(PLAY_MOVE_SEEN, "1");
   } catch {
-    // Storage blocked: the card may come back next time.
+    shownWithoutStorage = true;
   }
 }
 
@@ -38,20 +31,32 @@ export function PlayMoveCard() {
   const [shown, setShown] = useState(false);
   const { deviceTotal } = useWrites();
   useEffect(() => {
-    if (!inPhoneApp() || hidden()) return;
+    if (isCompanyApp() || !inPhoneApp() || hidden()) return;
     let alive = true;
     void phoneStatus().then((status) => {
       // Builds that don't say their store are download-link builds too.
-      if (alive && status && status.store !== "play") setShown(true);
+      if (
+        alive &&
+        status?.platform.toLowerCase() === "android" &&
+        status.store !== "play" &&
+        !hidden()
+      )
+        setShown(true);
     });
     return () => {
       alive = false;
     };
   }, []);
   useEffect(() => {
+    if (shown)
+      return () => {
+        dismissNotice("play-move");
+      };
+  }, [shown]);
+  useEffect(() => {
     if (!shown) return;
+    rememberSeen();
     const later = async () => {
-      hideForAWeek();
       setShown(false);
     };
     // An uninstall deletes changes not sent yet: no Switch until they're sent.
@@ -62,12 +67,12 @@ export function PlayMoveCard() {
         title: PLAY.cardTitle,
         message: `${unsentLine(deviceTotal)} Uninstalling this app now would delete ${
           deviceTotal === 1 ? "it" : "them"
-        }; you can switch once ${deviceTotal === 1 ? "it's" : "they're"} sent.`,
+        }. You can switch once ${deviceTotal === 1 ? "it's" : "they're"} sent.`,
         action: {
           label: "Send now",
           run: () => void replayWrites({ force: true }),
         },
-        dismissLabel: "Later",
+        dismissLabel: "Got it",
         onDismiss: later,
       });
       return;
@@ -81,11 +86,11 @@ export function PlayMoveCard() {
         label: "Switch to Play",
         icon: "open",
         run: () => {
-          hideForAWeek();
+          setShown(false);
           window.location.href = PLAY.url;
         },
       },
-      dismissLabel: "Later",
+      dismissLabel: "Got it",
       // Stays until dismissed.
       onDismiss: later,
     });
