@@ -45,9 +45,11 @@ from ac_platform.http.conversation_acquisition_runtime import install_acquisitio
 from ac_platform.http.conversation_intake import ConversationIntakeRuntime
 from ac_platform.http.problem import register_problem_handlers
 from ac_platform.http.request_limits import RequestBodyLimitMiddleware
+from ac_platform.http.routes import RouteContext
 from ac_platform.http.sales_xray_workspaces import install_sales_xray_workspaces_http
 from ac_platform.identity.models import Session as IdentitySession
-from ac_platform.tenancy.models import Organisation
+from ac_platform.lead_desk.ai_replies.http import install_ai_replies_http
+from ac_platform.tenancy.models import Membership, Organisation
 from tests.database.test_conversation_inference_postgresql import _provider_quote
 from tests.database.test_conversation_intake_postgresql import policy
 from tests.database.test_conversation_postgresql import postgres_harness as _postgres_harness
@@ -209,6 +211,11 @@ def _make_live_backend(
                     )
                 )
                 if companies_only:
+                    membership = await database.get(
+                        Membership, (prepared.state.tenant_id, prepared.state.person_id)
+                    )
+                    assert membership is not None
+                    membership.role = "member"
                     # Keep the same report owner, worker and storage in a registered workspace.
                     database.add(
                         Organisation(
@@ -231,6 +238,8 @@ def _make_live_backend(
             app = FastAPI(docs_url=None, redoc_url=None)
             register_problem_handlers(app)
             require_actor = install_identity_http(app, settings=settings, sessions=sessions)
+            if companies_only:
+                install_ai_replies_http(app, RouteContext(settings, require_actor, sessions))
             intake_runtime = ConversationIntakeRuntime(
                 policy(prepared.scope_id, prepared.state.tenant_id),
                 prepared.storage,
@@ -357,6 +366,7 @@ def _exercise_browser(backend: BrowserBackend, evidence: Path) -> None:
     receipt_path = evidence / f"{prefix}authenticated-browser.json"
     assert not receipt_path.exists(), "Use a fresh browser evidence directory."
     network: list[dict[str, Any]] = []
+    presence: list[bool] = []
     external: list[str] = []
     errors: list[str] = []
     checks: list[str] = []
@@ -389,6 +399,7 @@ def _exercise_browser(backend: BrowserBackend, evidence: Path) -> None:
         "production_runtime_tested": False,
         "checks": checks,
         "network": network,
+        "company_presence": presence,
         "external_requests": external,
         "browser_errors": errors,
         "passed": False,
@@ -414,6 +425,19 @@ def _exercise_browser(backend: BrowserBackend, evidence: Path) -> None:
 
         def record(response: Any) -> None:
             path = urlsplit(response.url).path
+            # The company shell announces a foreground screen independently
+            # of the recording. Check its exact request and real response.
+            if (
+                backend.companies_only
+                and path == "/v1/lead-desk/chats/here"
+                and response.request.method == "POST"
+                and response.status == 200
+            ):
+                body = response.request.post_data_json
+                assert set(body) == {"front", "device"}
+                assert isinstance(body["front"], bool) and body["device"]
+                presence.append(body["front"])
+                return
             if path.startswith("/v1/"):
                 network.append(
                     {"method": response.request.method, "path": path, "status": response.status}
@@ -432,6 +456,7 @@ def _exercise_browser(backend: BrowserBackend, evidence: Path) -> None:
             expect(page.get_by_role("link", name="Sign in with AC")).to_be_visible()
             expect(page.locator(".recording-history-item")).to_have_count(0)
             assert not any(item["path"] == "/v1/conversation/recordings" for item in network)
+            assert presence == []
             page.screenshot(path=str(evidence / f"{prefix}onboarding-desktop.png"), full_page=True)
             checks.append("Unauthenticated onboarding shows AC sign-in and no private history.")
             context.add_cookies(
@@ -528,7 +553,13 @@ def _exercise_browser(backend: BrowserBackend, evidence: Path) -> None:
             page.reload(wait_until="networkidle")
             page.locator(".recording-history-item").filter(has_text="Open report").click()
             expect(page.get_by_role("region", name="Sales call report")).to_be_visible()
-            assert not any(item["method"] != "GET" for item in network)
+            assert not any(item["method"] != "GET" for item in network), [
+                item for item in network if item["method"] != "GET"
+            ]
+            if backend.companies_only:
+                assert presence.count(True) >= 2  # First open and reload.
+            else:
+                assert presence == []
             checks.append(
                 "Refreshing and reopening a saved report requires no upload or provider rerun."
             )
