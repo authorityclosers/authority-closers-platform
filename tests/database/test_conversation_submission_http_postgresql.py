@@ -218,7 +218,7 @@ async def _setup(
     company_workspace = company_workspace or fixture is not None
     if companies_only is None:
         companies_only = fixture is not None
-    state = await seed(engine, role="member" if fixture else "learner")
+    state = await seed(engine, role="member" if fixture == "seller" else "learner")
     public = state.tenant_id
     if company_workspace:
         public = uuid4()
@@ -247,7 +247,7 @@ async def _setup(
         )
 
     async with sessions() as db, db.begin():
-        guest, stranger = await factory(db).issue(), await factory(db).issue()
+        guest, stranger = await factory(db).issue(), await factory(db, public).issue()
     token, pepper = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
     settings = Settings(
         _env_file=None,
@@ -687,7 +687,8 @@ def test_reupload_earlier_report_hint_is_scoped_to_the_current_owner(
 
                 monkeypatch.setattr(AcquisitionReports, "progress", guest_progress)
                 async with setup.sessions() as database, database.begin():
-                    sessions = setup.factory(database)
+                    sessions = setup.factory(database, setup.settings.public_learner_tenant_id)
+                    visitor = await sessions.issue()
                     ownership = GuestOwnership(sessions)
                     source_sha256 = hashlib.sha256(data).hexdigest()
 
@@ -706,26 +707,26 @@ def test_reupload_earlier_report_hint_is_scoped_to_the_current_owner(
                         return submission
 
                     guest_first = await guest_submission(
-                        setup.guest.token, "earlier-report-guest-first"
+                        visitor.token, "earlier-report-guest-first"
                     )
                     assert (
                         await earlier_report_submission_id(
                             ownership,
                             submission_id=guest_first,
                             source_sha256=source_sha256,
-                            token=setup.guest.token,
+                            token=visitor.token,
                         )
                         is None
                     )
                     available_guest_reports.add(guest_first)
                     guest_repeat = await guest_submission(
-                        setup.guest.token, "earlier-report-guest-repeat"
+                        visitor.token, "earlier-report-guest-repeat"
                     )
                     assert await earlier_report_submission_id(
                         ownership,
                         submission_id=guest_repeat,
                         source_sha256=source_sha256,
-                        token=setup.guest.token,
+                        token=visitor.token,
                     ) == str(guest_first)
                     stranger = await guest_submission(
                         setup.stranger.token, "earlier-report-stranger"
@@ -742,7 +743,7 @@ def test_reupload_earlier_report_hint_is_scoped_to_the_current_owner(
 
                     # An unavailable recent history must do bounded report reads.
                     recent = [
-                        await guest_submission(setup.guest.token, f"bounded-{n}")
+                        await guest_submission(visitor.token, f"bounded-{n}")
                         for n in range(PAGE_SIZE + 2)
                     ]
                     checked: list[UUID] = []
@@ -759,7 +760,7 @@ def test_reupload_earlier_report_hint_is_scoped_to_the_current_owner(
                             ownership,
                             submission_id=recent[-1],
                             source_sha256=source_sha256,
-                            token=setup.guest.token,
+                            token=visitor.token,
                         )
                         is None
                     )
@@ -1862,6 +1863,21 @@ def test_create_app_mounts_account_first_flow_and_streams_more_than_generic_body
 
         setup = await _setup(postgres_harness, tmp_path)
         try:
+            if setup.settings.sales_xray_companies_only:
+                # The composed runtime gives a company no personal trial.
+                async with setup.sessions() as db, db.begin():
+                    ledger = setup.factory(db).ledger
+                    account = await ledger.organisation_account(
+                        tenant_id=setup.state.tenant_id, create=True
+                    )
+                    await ledger.write_lot(
+                        account=account,
+                        kind="grant",
+                        seconds=3600,
+                        valid_from=setup.state.now,
+                        source_ref=f"test:company-upload:{uuid4()}",
+                        actor_type="system",
+                    )
             secret_file = tmp_path / "challenge.secret"
             secret_file.write_text(secrets.token_urlsafe(32), encoding="ascii")
             secret_file.chmod(0o600)
