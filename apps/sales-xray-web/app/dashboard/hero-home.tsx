@@ -2,24 +2,29 @@
 
 /**
  * The team's Home for those who run it (owner, 25 Dec 2026): one big picture on
- * top (hero-deck.tsx), under it the first thing to do and the team's day, then
- * a question for the owner and one's own tasks. All of the Home before it, Team
- * | Me, the day, the lead type, Team controls, every number and way on, stands
- * whole behind "Team today", as it was. Which picture is first and what stands
+ * top (hero-deck.tsx), under it one thing at a time (home-rail.tsx): whom to
+ * call now, the team's day, one's own day, the next thing to set up. All of the
+ * Home before it, Team | Me, the day, the lead type, Team controls, every
+ * number and way on, stands whole behind "Team today", as it was. Which picture is first and what stands
  * where: hero-rule.ts and hero-order.ts. The figures: hero-data.ts.
  */
-import { ChevronDown, ChevronRight, SlidersHorizontal } from "lucide-react";
+import {
+  ChevronLeft,
+  ListChecks,
+  PhoneOutgoing,
+  SlidersHorizontal,
+  Sparkles,
+  UsersRound,
+  type LucideIcon,
+} from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useGo } from "../calls/call-rows";
-import { displayName } from "../display-name";
-import type { Effort, SellerEffort } from "../performance/performance-client";
 import type { Desk } from "../leads/leads-client";
 import { late } from "../ui/late";
 import { Sheet } from "../ui/sheet";
 import { ArrangeHome, useArrangement, useWhose } from "./hero-arrange";
-import { HeroCall } from "./hero-call";
 import { closestPicture } from "./hero-closest";
 import { freshPicture } from "./hero-fresh";
 import { useHeroData } from "./hero-data";
@@ -45,10 +50,12 @@ import { weekPicture } from "./hero-week";
 import { useHomeDay } from "./home-day";
 import { HomeLeadHost, useHomeLead } from "./home-lead";
 import { retryHome } from "./home-load";
-import { sellerDay, type FloorSide } from "./home-side";
+import { NowPlate, TeamPlate } from "./home-plates";
+import { HomeRail } from "./home-rail";
+import type { FloorSide } from "./home-side";
 import { MoneyCard } from "./money-card";
 import { MonthSheet } from "./revenue-bar";
-import { Face, type Need, type StageKeys } from "./team-floor";
+import type { StageKeys } from "./team-floor";
 
 const PICTURE: Record<HeroKey, HeroPicture> = {
   month: monthPicture,
@@ -64,210 +71,51 @@ const TargetDetail = late(() =>
   import("./revenue-target-card").then((card) => card.RevenueTargetDetail),
 );
 
-const COUNT = new Intl.NumberFormat("en-IN");
-const say = (count: number, one: string, more: string) =>
-  count === 1 ? one : more;
-
-const JOB: Record<string, (count: number) => string> = {
-  missed: (n) => say(n, "missed call", "missed calls"),
-  // Kept whole where it wraps: the joiner is no letter.
-  late: (n) => say(n, "late follow-\u2060up", "late follow-\u2060ups"),
-  fresh: (n) => say(n, "new lead", "new leads"),
-  unowned: (n) => say(n, "lead with no owner", "leads with no owner"),
-  gaps: (n) => say(n, "seller on a long break", "sellers on a long break"),
-  recordings: (n) =>
-    say(n, "call without a recording", "calls without a recording"),
+const SIGN: Record<PanelKey, { name: string; icon: LucideIcon }> = {
+  todo: { name: "Do now", icon: PhoneOutgoing },
+  team: { name: "Team", icon: UsersRound },
+  mine: { name: "Yours", icon: ListChecks },
+  ask: { name: "Set up", icon: Sparkles },
 };
-/** So many jobs stand on a computer's plate; the phone's has the first. */
-const JOBS = 3;
 
-function Jobs({
-  jobs,
-  onCall,
-}: {
-  jobs: readonly Need[];
-  /** Calls the first of the late ones, where there is one to call. */
-  onCall: (() => void) | null;
-}) {
-  if (!jobs.length) return null;
-  return (
-    <section className={styles.plate} aria-label="Do now">
-      <ul className={styles.jobs}>
-        {jobs.slice(0, JOBS).map((job) => {
-          const words = (
-            <>
-              <b>{COUNT.format(job.count)}</b>
-              <span>{JOB[job.key]?.(job.count) ?? job.label}</span>
-            </>
-          );
-          const calls = job.key === "late" && onCall;
-          return (
-            <li key={job.key}>
-              <Link
-                href={job.href}
-                className={styles.job}
-                data-sx-feature="home_hero_job_open"
-              >
-                {words}
-                {calls ? null : (
-                  <ChevronRight
-                    size={20}
-                    strokeWidth={2.2}
-                    aria-hidden="true"
-                  />
-                )}
-              </Link>
-              {calls ? (
-                <HeroCall
-                  data-sx-feature="home_hero_job_call"
-                  data-sx-value="call"
-                  aria-label="Call the first late follow-up"
-                  onClick={calls}
-                >
-                  Call
-                </HeroCall>
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
-    </section>
-  );
-}
-
-/** Rows on the plate before the rest is behind it. */
-const NAMED = 4;
-
-function Team({
-  effort,
-  held,
-  me,
-  open,
-  onOpen,
+/** The whole of the team's day, in the place of the plates: its head leads
+ *  back to them, where they were. */
+function WholeDay({
+  title,
+  onClose,
   children,
 }: {
-  effort: Effort | null;
-  /** Late follow-ups by seller. */
-  held: ReadonlyMap<string, number>;
-  me: string | null;
-  open: boolean;
-  onOpen: (open: boolean) => void;
+  title: string;
+  onClose: () => void;
   children: ReactNode;
 }) {
-  const sellers = [...(effort?.sellers ?? [])].sort(
-    (a, b) => sellerDay(b, "all").attempted - sellerDay(a, "all").attempted,
+  const box = useRef<HTMLElement>(null);
+  const [opened] = useState(() =>
+    typeof window === "undefined" ? 0 : window.scrollY,
   );
-  const calls = effort
-    ? effort.inbound.attempted + effort.cold.attempted
-    : null;
-  const taken = effort
-    ? effort.inbound.connected + effort.cold.connected
-    : null;
-  const idle = sellers.filter((one) => !sellerDay(one, "all").attempted).length;
-  const team = sellers.length > 1;
-  // One person alone is no team: the day on one line.
-  const alone = effort !== null && !team;
-  const title = alone ? "Today" : "Team today";
-  const name = (one: SellerEffort) =>
-    one.person_id === me ? "You" : displayName(one.name);
-  const rest = sellers.length - NAMED;
+  useEffect(() => {
+    // Its first line stands where the plates stood.
+    const at = box.current?.getBoundingClientRect().top ?? 0;
+    if (at < 0) box.current?.scrollIntoView?.({ block: "start" });
+  }, []);
   return (
-    <section
-      className={styles.team}
-      data-open={open ? "" : undefined}
-      data-alone={alone ? "" : undefined}
-      aria-label={title}
-    >
-      <div className={styles.plate}>
-        <button
-          type="button"
-          className={styles.teamHead}
-          aria-expanded={open}
-          data-sx-feature="home_hero_team"
-          onClick={() => onOpen(!open)}
-        >
-          <h2>{title}</h2>
-          <ChevronDown size={18} strokeWidth={2.4} aria-hidden="true" />
-        </button>
-        {open ? null : (
-          <>
-            <dl className={styles.day}>
-              <div>
-                <dt>Calls</dt>
-                <dd>{calls === null ? "–" : COUNT.format(calls)}</dd>
-              </div>
-              <div>
-                <dt>Picked up</dt>
-                <dd>{taken === null ? "–" : COUNT.format(taken)}</dd>
-              </div>
-              {team && idle ? (
-                <div data-tone="late">
-                  <dt>Not started</dt>
-                  <dd>{COUNT.format(idle)}</dd>
-                </div>
-              ) : null}
-            </dl>
-            {team ? (
-              <table className={styles.people}>
-                <thead>
-                  <tr>
-                    <th scope="col">Seller</th>
-                    <th scope="col">Calls</th>
-                    <th scope="col">Picked up</th>
-                    {held.size ? <th scope="col">Late</th> : null}
-                  </tr>
-                </thead>
-                <tbody>
-                  {sellers.slice(0, NAMED).map((one) => {
-                    const day = sellerDay(one, "all");
-                    const waits = held.get(one.person_id) ?? 0;
-                    return (
-                      <tr key={one.person_id}>
-                        <th scope="row">
-                          <span className={styles.face} aria-hidden="true">
-                            <Face seller={one} />
-                          </span>
-                          <span className={styles.name}>{name(one)}</span>
-                        </th>
-                        {day.attempted ? (
-                          <>
-                            <td>
-                              {COUNT.format(day.attempted)}
-                              <small>
-                                {" "}
-                                {say(day.attempted, "call", "calls")}
-                              </small>
-                            </td>
-                            <td>{COUNT.format(day.connected)}</td>
-                          </>
-                        ) : (
-                          <td colSpan={2} className={styles.idle}>
-                            Not started
-                          </td>
-                        )}
-                        {held.size ? (
-                          <td>{waits ? COUNT.format(waits) : ""}</td>
-                        ) : null}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            ) : null}
-            {rest > 0 ? (
-              <button
-                type="button"
-                className={styles.rest}
-                data-sx-feature="home_hero_team"
-                onClick={() => onOpen(true)}
-              >
-                {rest} more
-              </button>
-            ) : null}
-          </>
-        )}
-      </div>
-      {open ? <div className={styles.full}>{children}</div> : null}
+    <section ref={box} className={styles.whole} aria-label={title} data-open="">
+      <button
+        type="button"
+        className={styles.wholeHead}
+        aria-expanded
+        data-sx-feature="home_hero_team"
+        onClick={() => {
+          onClose();
+          window.requestAnimationFrame?.(() =>
+            window.scrollTo?.({ top: opened, behavior: "instant" }),
+          );
+        }}
+      >
+        <ChevronLeft size={22} strokeWidth={2.4} aria-hidden="true" />
+        <h2>{title}</h2>
+      </button>
+      <div className={styles.full}>{children}</div>
     </section>
   );
 }
@@ -339,6 +187,7 @@ function Page({
   onSide,
   ask,
   mine,
+  others: lists = null,
   floor,
 }: HeroHomeProps) {
   const read = useHeroData(stages, !undecided);
@@ -451,40 +300,43 @@ function Page({
 
   if (!stands) return <HeroOutline />;
 
-  // The picture in front says this number itself: the row has the next job.
-  const others = jobs.filter(({ key }) => key !== "late");
-  // With no other job, the picture Home opens on is enough: it has its own Call.
-  const waiting =
-    (front ?? order[0]) === "late" && others.length
-      ? others
-      : order[0] === "late" && !others.length
-        ? []
-        : jobs;
-  const firstLate = data.late?.leads[0];
+  // The picture Home opened on says this one itself, with its own Call. Not the
+  // one in front: turning the pictures never changes what stands under them.
+  const said = order[0] === "late" || order[0] === "fresh" ? order[0] : null;
+  const fresh = data.near.filter(({ stage }) => stage === "new");
   const held = new Map(
     (data.late?.sellers ?? []).flatMap(({ id, count }) =>
       id ? [[id, count] as const] : [],
     ),
   );
+  const dayName =
+    effort !== null && effort.sellers.length < 2 ? "Today" : "Team today";
   const PANEL: Record<PanelKey, ReactNode> = {
     todo: (
-      <Jobs
-        jobs={waiting}
-        onCall={
-          firstLate ? () => onAct({ kind: "call", lead: firstLate }) : null
-        }
+      <NowPlate
+        jobs={jobs}
+        said={said}
+        late={data.late?.leads ?? []}
+        fresh={fresh}
+        now={data.now}
+        onCall={(lead) => onAct({ kind: "call", lead })}
+        onWrite={(lead) => onAct({ kind: "whatsapp", lead })}
+        onOpen={(lead) => onAct({ kind: "lead", lead })}
       />
     ),
     team: (
-      <Team effort={effort} held={held} me={me} open={open} onOpen={onOpen}>
-        {arrangement.hidden.includes("ask") ? ask : null}
-        {floor(arrangement.hidden.includes("mine"))}
-      </Team>
+      <TeamPlate
+        effort={effort}
+        company={data.company}
+        held={held}
+        me={me}
+        now={data.now}
+        onOpen={() => onOpen(true)}
+      />
     ),
-    ask: ask ? <div className={styles.ask}>{ask}</div> : null,
-    mine: mine ? <div className={styles.mine}>{mine}</div> : null,
+    ask,
+    mine,
   };
-  const panels = panelsOf(arrangement);
   return (
     <div className={styles.home} data-hero-home="">
       {order.length ? (
@@ -499,18 +351,26 @@ function Page({
       {data.company && !data.company.called ? (
         <StepsWays steps={order.includes("path")} />
       ) : null}
-      <div
-        className={styles.panels}
-        data-first={panels[0]}
-        data-open={open ? "" : undefined}
-      >
-        {/* On a computer: the team on one side, what is yours on the other. */}
-        {panels.map((key) => (
-          <div key={key} className={styles.panel} data-panel={key}>
-            {PANEL[key]}
-          </div>
-        ))}
-      </div>
+      {open ? (
+        <WholeDay title={dayName} onClose={() => onOpen(false)}>
+          {arrangement.hidden.includes("ask") ? ask : null}
+          {floor(arrangement.hidden.includes("mine"))}
+        </WholeDay>
+      ) : (
+        <HomeRail
+          id="team"
+          label="Today"
+          plates={panelsOf(arrangement).map((key) => ({
+            key,
+            ...SIGN[key],
+            ...(key === "team" && dayName === "Today"
+              ? { name: "Today" }
+              : null),
+            body: PANEL[key],
+          }))}
+        />
+      )}
+      {lists}
       <button
         type="button"
         className={styles.arrange}
@@ -570,6 +430,8 @@ export type HeroHomeProps = {
   /** Today's question for the owner, and one's own tasks. */
   ask: ReactNode;
   mine: ReactNode;
+  /** The lists beside Sales with somebody waiting: a quiet line each. */
+  others?: ReactNode;
   /** The team's whole Home as it was; with one's own tasks in it when they
    *  are not shown on the page. */
   floor: (withMine: boolean) => ReactNode;

@@ -21,11 +21,13 @@ import {
   UserRound,
 } from "lucide-react";
 
+import { useTestCompanies } from "../companies/my-companies";
 import type { PendingInvite } from "../organisation/organisation-api";
 import type { SalesXrayWorkspace } from "../sales-xray-workspaces";
 import type { Branding } from "./branding-store";
 import { OrgLogo } from "./org-logo";
 import { AccountAvatarImage } from "../speaker-avatar";
+import { TestMark } from "../welcome/start/test-mark";
 import { accountInitials } from "./account-initials";
 import styles from "./workspace-picker.module.css";
 
@@ -182,6 +184,7 @@ export function WorkspacePicker({
   personPhotoUrl?: string | null;
   personEmail?: string | null;
 }) {
+  const tests = useTestCompanies();
   // One tap switches (owner, live bench, 11 Dec 2026), replacing the
   // "Switch to <name>?" step ph2-15 added on 1 Nov 2026.
   const current =
@@ -219,7 +222,10 @@ export function WorkspacePicker({
           />
           <span className={styles.copy}>
             <b title={workspaceName(current)}>{workspaceName(current)}</b>
-            <small>{line(current)}</small>
+            <small>
+              {tests.has(current.tenant_id) ? <TestMark /> : null}
+              {line(current)}
+            </small>
           </span>
           {picked && picked !== current.tenant_id ? null : sheet ? (
             <Check size={20} className={styles.check} aria-label="Current" />
@@ -264,7 +270,10 @@ export function WorkspacePicker({
                     <b title={workspaceName(workspace)}>
                       {workspaceName(workspace)}
                     </b>
-                    <small>{line(workspace)}</small>
+                    <small>
+                      {tests.has(workspace.tenant_id) ? <TestMark /> : null}
+                      {line(workspace)}
+                    </small>
                   </span>
                   {workspace.tenant_id === picked ? (
                     <Check

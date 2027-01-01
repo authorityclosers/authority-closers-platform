@@ -617,3 +617,42 @@ it("shows the owner's photo beside their name", async () => {
     ),
   ).toEqual(["/v1/people/fictional/photo"]);
 });
+
+it("offers what they said as columns only where people are asked first", async () => {
+  const table = (rows: LeadRow[]) => (
+    <LeadsTable rows={rows} onOpen={() => undefined} showOwner={false} />
+  );
+  const columns = () =>
+    act(async () =>
+      [...host.querySelectorAll("button")]
+        .find((one) => one.textContent?.trim() === "Columns")!
+        .click(),
+    );
+  const offered = () =>
+    [...host.querySelectorAll("fieldset label")].map((one) =>
+      one.textContent?.trim(),
+    );
+  await act(async () => root.render(table([row(1)])));
+  await columns();
+  expect(offered()).not.toContain("WhatsApp");
+  await act(async () =>
+    root.render(
+      table([
+        row(1, {
+          permit: { call: "yes", whatsapp: "not_asked", may_call: true },
+        }),
+      ]),
+    ),
+  );
+  expect(offered()).toEqual(expect.arrayContaining(["Phone call", "WhatsApp"]));
+  await act(async () =>
+    [...host.querySelectorAll<HTMLElement>("fieldset label")]
+      .find((one) => one.textContent?.trim() === "Phone call")!
+      .querySelector("input")!
+      .click(),
+  );
+  expect(host.querySelector('td[data-column="may_call"]')?.textContent).toBe(
+    "Yes",
+  );
+  window.localStorage.clear();
+});

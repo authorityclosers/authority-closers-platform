@@ -74,6 +74,9 @@ const WORDS: Partial<Record<SettingsSectionId, string>> = {
   pulse: "vitals attendance link",
   privacy: "usage analytics tracking",
   help: "support contact guide",
+  tests: "test company test lead sample practice trial clear",
+  delete:
+    "delete account delete organisation delete company close remove leave take back restore",
 };
 
 function Tile({

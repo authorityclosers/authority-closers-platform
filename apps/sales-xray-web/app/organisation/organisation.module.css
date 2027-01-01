@@ -1517,52 +1517,6 @@
   pointer-events: none;
 }
 
-.switch {
-  position: relative;
-  width: 30px;
-  height: 18px;
-  flex: none;
-  margin-top: 1px;
-  border-radius: var(--lx-radius-pill);
-  background: var(--lx-line-strong);
-  transition: background-color var(--lx-dur-quick, 120ms) ease;
-}
-
-.switch::after {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--lx-surface);
-  box-shadow: var(--lx-shadow-1);
-  content: "";
-  transition: transform var(--lx-dur-quick, 120ms) ease;
-}
-
-.toggle input:checked + .switch {
-  background: var(--lx-teal);
-}
-
-.toggle input:checked + .switch::after {
-  transform: translateX(12px);
-}
-
-.toggle input:focus-visible + .switch {
-  box-shadow: var(--lx-ring-focus);
-}
-
-.toggle input:disabled + .switch {
-  opacity: 0.5;
-}
-
-/* v1.92 judge round (21 Nov 2026): on the dark card the off track (line-strong)
-   vanished; an ink-tinted track shows in both themes. */
-.toggle input:not(:checked) + .switch {
-  background: color-mix(in srgb, var(--lx-ink) 34%, transparent);
-}
-
 .toggle span:last-child {
   display: grid;
   gap: 1px;

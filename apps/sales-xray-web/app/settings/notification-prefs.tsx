@@ -4,7 +4,7 @@
  * Notifications, one place (competitor teardown 26, 1 Nov 2026; Privyr's
  * per-type alerts and test button, HubSpot's per-type switches): what reaches
  * this person's phone and when. New enquiry, Follow-up due (at the time, 15
- * minutes or an hour before), Missed follow-up, and for owners and admins Team
+ * minutes or an hour before), Missed follow-up, Payments, and for owners and admins Team
  * alerts and the Daily summary. Quiet hours follow the team's working hours.
  * "Send me a test notification" proves the phone hears.
  */
@@ -42,7 +42,10 @@ type Switch =
   | "follow_up_due"
   | "missed_follow_up"
   | "team_alerts"
-  | "quiet";
+  | "quiet"
+  | "payments"
+  | "hold_payments"
+  | "hide_amounts";
 
 const LEADS: { minutes: DueLead; label: string }[] = [
   { minutes: 0, label: "On time" },
@@ -73,6 +76,7 @@ export function hears(prefs: NotifyPrefs, summary: boolean): string | null {
     prefs.new_enquiry && "new enquiries",
     (prefs.chats || prefs.ai_chats) && "chats",
     (prefs.follow_up_due || prefs.missed_follow_up) && "follow-ups",
+    prefs.payments && "payments",
     prefs.manager && prefs.team_alerts && "your team",
     prefs.manager && summary && "the day's summary",
   ].filter((word): word is string => !!word);
@@ -206,6 +210,13 @@ export function NotificationPrefs({
           team_alerts: next.team_alerts,
           due_lead_minutes: next.due_lead_minutes,
           quiet: next.quiet,
+          ...(typeof next.payments === "boolean"
+            ? {
+                payments: next.payments,
+                hold_payments: next.hold_payments,
+                hide_amounts: next.hide_amounts,
+              }
+            : {}),
         }),
       );
     } catch (error) {
@@ -333,7 +344,11 @@ export function NotificationPrefs({
               : !prefs.quiet
                 ? "At any hour"
                 : prefs.working_hours
-                  ? `Only ${prefs.working_hours}`
+                  ? `Only ${prefs.working_hours}${
+                      prefs.payments && prefs.hold_payments === false
+                        ? ". Payments at any hour"
+                        : ""
+                    }`
                   : "At any hour: your team has no working hours yet"
         }
       >
@@ -358,6 +373,18 @@ export function NotificationPrefs({
         </div>
         {flip("missed_follow_up", "Missed follow-up", "At 12, 2, 4 and 6 pm")}
       </Part>
+      {typeof prefs.payments === "boolean" ? (
+        <Part title="Money">
+          {flip("payments", "Payments", "When somebody pays or a lead is won")}
+          {prefs.payments
+            ? flip(
+                "hide_amounts",
+                "Hide amounts",
+                "Your lock screen still shows the name",
+              )
+            : null}
+        </Part>
+      ) : null}
       {prefs.manager ? (
         <Part title="Your team">
           {flip("team_alerts", "Team alerts", "As they happen")}
@@ -379,6 +406,13 @@ export function NotificationPrefs({
           "Quiet after work",
           "Follow-ups you set yourself still reach you",
         )}
+        {prefs.quiet && prefs.payments
+          ? flip(
+              "hold_payments",
+              "Hold payments too",
+              "One alert when work starts",
+            )
+          : null}
       </Part>
       <Soft
         feature="settings_notice_send_test"

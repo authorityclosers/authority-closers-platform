@@ -8,6 +8,7 @@ and the source's own key is its authority.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import re
 from collections.abc import AsyncIterator
@@ -19,7 +20,7 @@ from uuid import UUID
 
 import structlog
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, Response
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
@@ -57,10 +58,13 @@ from ac_platform.lead_desk import (
     older_leads,
     outreach,
     owner_alerts,
+    paid_push,
+    permission,
     price_talk,
     pulse,
     push,
     recording_guard,
+    refunds,
     report_push,
     response_ladder,
     response_queue,
@@ -71,12 +75,14 @@ from ac_platform.lead_desk import (
     simulation,
     spool,
     task_push,
+    worths,
 )
 from ac_platform.lead_desk import revenue as revenue_engine
 from ac_platform.lead_desk import tags as lead_tags
 from ac_platform.lead_desk import tasks as task_book
 from ac_platform.lead_desk import team as team_engine
 from ac_platform.lead_desk.activity_summary import ActivitySummary, summarize
+from ac_platform.lead_desk.capture import CaptureError, read_file
 from ac_platform.lead_desk.contracts import (
     ActivityPage,
     AlertText,
@@ -154,6 +160,7 @@ from ac_platform.lead_desk.contracts import (
     OverrideView,
     OwnTaskCommand,
     Performance,
+    PermitState,
     PhoneBook,
     PhoneCall,
     PhoneHealth,
@@ -162,10 +169,12 @@ from ac_platform.lead_desk.contracts import (
     PhoneLogResult,
     PhoneReport,
     PriceCommand,
+    PriceListCommand,
     PushConfig,
     Reassign,
     RecordingCall,
     RecordingCommand,
+    RefundCommand,
     RepRules,
     RestoreLeads,
     ResultUndo,
@@ -218,6 +227,7 @@ from ac_platform.lead_desk.contracts import (
     UndoMerge,
     WorkDay,
     WorkHoursCommand,
+    WorthCommand,
 )
 from ac_platform.lead_desk.imports import ImportBook
 from ac_platform.lead_desk.intake import MAX_FILE_BYTES, Intake
@@ -230,6 +240,7 @@ from ac_platform.lead_desk.leakage.contracts import (
     LeakageSettingsView,
     PeriodKey,
 )
+from ac_platform.lead_desk.razorpay.twice import CameBack
 from ac_platform.lead_desk.sides import Side, SideNumbers, side_numbers
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer, person_name
 from ac_platform.lead_desk.vocabulary import STAGES
@@ -265,7 +276,9 @@ class _Active(BaseModel):
 
 def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
     router = APIRouter(prefix="/v1/lead-desk", tags=["lead-desk"])
-    read_actor = getattr(ctx.require_actor, "read_only", ctx.require_actor)
+    read_actor = getattr(
+        ctx.require_actor, "desk_read", getattr(ctx.require_actor, "read_only", ctx.require_actor)
+    )
     settings = ctx.settings
 
     def app_url() -> str:
@@ -425,11 +438,15 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         moved: Moved | None = None,
         moved_from: date | None = None,
         moved_to: date | None = None,
+        call_permit: permission.PermitFilter | None = None,
+        whatsapp_permit: PermitState | None = None,
+        worth: Literal["1"] | None = None,
     ) -> LeadPage:
         no_query(
             request,
             frozenset(
                 {
+                    "worth",
                     "interest",
                     "tag",
                     "catalogue",
@@ -467,6 +484,8 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
                     "moved",
                     "moved_from",
                     "moved_to",
+                    "call_permit",
+                    "whatsapp_permit",
                 }
             ),
         )
@@ -519,7 +538,59 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
                 moved=moved,
                 moved_from=moved_from,
                 moved_to=moved_to,
+                call_permit=call_permit,
+                whatsapp_permit=whatsapp_permit,
+                worth=worth == "1",
             )
+
+    @router.get("/permission", response_model=permission.PermissionView)
+    async def read_permission(request: Request, response: Response) -> permission.PermissionView:
+        """Ask before calling: whether it is on here, and whom Start calling takes."""
+        no_query(request)
+        async with desk_for(request, response) as lead_desk:
+            return await permission.settings_view(lead_desk)
+
+    @router.put("/permission", response_model=permission.PermissionView)
+    async def save_permission(
+        command: permission.PermissionCommand, request: Request, response: Response
+    ) -> permission.PermissionView:
+        no_query(request)
+        async with desk_for(request, response, write=True) as lead_desk:
+            return await permission.save_settings(lead_desk, command)
+
+    @router.post("/permission/file", response_model=permission.PermitFile)
+    async def permission_file(
+        request: Request,
+        response: Response,
+        file: Annotated[str, Query(min_length=1, max_length=200)],
+        command_id: UUID | None = None,
+        digest: Annotated[str | None, Query(min_length=64, max_length=64)] = None,
+    ) -> permission.PermitFile:
+        """Who may be called, from a file: first only read (no ``command_id``), then the same
+        bytes again to put it in."""
+        no_query(request, frozenset({"file", "command_id", "digest"}))
+        data = await _body(request, MAX_FILE_BYTES)
+        found = hashlib.sha256(data).hexdigest()
+        if command_id is not None and digest != found:
+            raise HTTPException(409, "The file changed. Check it again.", headers=PRIVATE)
+        async with desk_for(request, response, write=True) as lead_desk:
+            lead_desk._require_manager()
+            try:
+                table = await asyncio.to_thread(read_file, file, data)
+            except CaptureError as error:
+                raise DeskError(422, str(error)) from None
+            return await permission.from_file(lead_desk, file, found, table, command_id=command_id)
+
+    @router.post(
+        "/leads/{lead_id}/permission", response_model=LeadDetail, response_model_by_alias=True
+    )
+    async def note_permission(
+        lead_id: UUID, command: permission.PermitNote, request: Request, response: Response
+    ) -> LeadDetail:
+        """What this person answered to a phone call or to WhatsApp."""
+        no_query(request)
+        async with desk_for(request, response, write=True) as lead_desk:
+            return await lead_desk.detail(await permission.note(lead_desk, lead_id, command))
 
     @router.get("/sides", response_model=SideNumbers, response_model_by_alias=True)
     async def sides(
@@ -527,12 +598,15 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         response: Response,
         scope: Literal["mine", "team"] = "mine",
         fresh: Literal["1"] | None = None,
+        pipeline: str | None = None,
     ) -> SideNumbers:
         """Inbound Leads and Cold Leads: each side's three header numbers, for the same
         people as the list (Dipak, 30 Oct 2026)."""
-        no_query(request, frozenset({"scope", "fresh"}))
+        no_query(request, frozenset({"scope", "fresh", "pipeline"}))
         async with desk_for(request, response) as lead_desk:
-            return await side_numbers(lead_desk, scope=scope, fresh=fresh == "1")
+            return await side_numbers(
+                lead_desk, scope=scope, fresh=fresh == "1", pipeline=pipeline_key(pipeline)
+            )
 
     @router.get("/activity", response_model=ActivityPage, response_model_by_alias=True)
     async def activity(
@@ -600,11 +674,11 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
 
     @router.get("/leads/source-options")
     async def lead_source_options(
-        request: Request, response: Response
+        request: Request, response: Response, pipeline: str | None = None
     ) -> dict[str, list[dict[str, str]]]:
-        no_query(request)
+        no_query(request, frozenset({"pipeline"}))
         async with desk_for(request, response) as lead_desk:
-            return await list_tools.source_options(lead_desk)
+            return await list_tools.source_options(lead_desk, pipeline_key(pipeline))
 
     @router.get("/leads/interests", response_model=choices.Interests, response_model_by_alias=True)
     async def lead_interests(request: Request, response: Response) -> choices.Interests:
@@ -888,13 +962,25 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         over: bool = False,
         cursor: str | None = Query(default=None, max_length=120),
         limit: int = Query(default=50, ge=1, le=100),
+        pipeline: str | None = None,
     ) -> OutreachPage:
         """What the team sent (v1.95.3): by lead or by message, filtered by who, channel,
         dates, replies and limits; a seller's own only."""
         no_query(
             request,
             frozenset(
-                {"view", "by", "channel", "from", "to", "replied", "over", "cursor", "limit"}
+                {
+                    "view",
+                    "by",
+                    "channel",
+                    "from",
+                    "to",
+                    "replied",
+                    "over",
+                    "cursor",
+                    "limit",
+                    "pipeline",
+                }
             ),
         )
         async with desk_for(request, response) as lead_desk:
@@ -909,6 +995,7 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
                 over=over,
                 cursor=cursor,
                 limit=limit,
+                pipeline=pipeline_key(pipeline),
             )
 
     @router.get("/outreach/rules", response_model=OutreachRules)
@@ -1169,6 +1256,15 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         async with desk_for(request, response, write=True) as lead_desk:
             return await revenue_engine.save_settings(lead_desk, command)
 
+    @router.put("/revenue/prices", response_model=RevenueTargetsView, response_model_by_alias=True)
+    async def write_price_list(
+        command: PriceListCommand, request: Request, response: Response
+    ) -> RevenueTargetsView:
+        """The company's price list, where one price is not enough (worth.py)."""
+        no_query(request)
+        async with desk_for(request, response, write=True) as lead_desk:
+            return await worths.save_prices(lead_desk, command)
+
     @router.get(
         "/revenue/breakdown", response_model=RevenueBreakdownView, response_model_by_alias=True
     )
@@ -1273,6 +1369,43 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         no_query(request)
         async with desk_for(request, response, write=True) as lead_desk:
             return await revenue_engine.set_amount(lead_desk, lead_id, command)
+
+    @router.post("/leads/{lead_id}/worth", response_model=LeadDetail, response_model_by_alias=True)
+    async def write_worth(
+        lead_id: UUID, command: WorthCommand, request: Request, response: Response
+    ) -> LeadDetail:
+        """What an open lead may bring: an amount, or how many it wants (worth.py)."""
+        no_query(request)
+        async with desk_for(request, response, write=True) as lead_desk:
+            return await worths.put(lead_desk, lead_id, command)
+
+    @router.post("/leads/{lead_id}/refund", response_model=LeadDetail, response_model_by_alias=True)
+    async def write_refund(
+        lead_id: UUID, command: RefundCommand, request: Request, response: Response
+    ) -> LeadDetail | JSONResponse:
+        """Money given back on a Won lead: a part of it, or the whole sale (refunds.py). 409
+        with ``came_back`` where Razorpay told of that amount already: the page asks, and sends
+        their ids in ``another_than`` when it is another refund. 409 with ``rest_open`` where
+        all that came in goes back while a part is still to pay: ``rest`` answers it."""
+        no_query(request)
+        asked: CameBack | refunds.RestOpen | None = None
+        try:
+            async with desk_for(request, response, write=True) as lead_desk:
+                try:
+                    return await refunds.refund(lead_desk, lead_id, command)
+                except (CameBack, refunds.RestOpen) as question:
+                    asked = question
+                    raise
+        except HTTPException:
+            if asked is None:
+                raise
+        more: dict[str, Any] = (
+            {"rest_open": asked.said()}
+            if isinstance(asked, refunds.RestOpen)
+            else {"came_back": [one.said() for one in asked.found]}
+        )
+        said = {"detail": str(asked), **more}
+        return JSONResponse(said, status_code=409, headers=PRIVATE)
 
     @router.get("/response-ladder", response_model=response_ladder.View)
     async def response_ladder_read(request: Request, response: Response) -> response_ladder.View:
@@ -1476,11 +1609,14 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
 
     @router.get("/badge", response_model=Badge, response_model_by_alias=True)
     async def badge(
-        request: Request, response: Response, fresh: Literal["1"] | None = None
+        request: Request,
+        response: Response,
+        fresh: Literal["1"] | None = None,
+        pipeline: str | None = None,
     ) -> Badge:
-        no_query(request, frozenset({"fresh"}))
+        no_query(request, frozenset({"fresh", "pipeline"}))
         async with desk_for(request, response) as lead_desk:
-            return await lead_desk.badge(fresh=fresh == "1")
+            return await lead_desk.badge(fresh=fresh == "1", pipeline=pipeline_key(pipeline))
 
     @router.get("/alert", response_model=AlertText, response_model_by_alias=True)
     async def alert_summary(
@@ -1489,12 +1625,14 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         kind: Literal["nudge", "digest", "sweep"] | None = None,
     ) -> AlertText:
         """The words on a phone alert for several leads at once; with kind=nudge, on the
-        seller's latest nudge (team engine); with digest or sweep, the day's follow-ups or
-        what is late and new, counted now (demo notifications)."""
+        seller's latest nudge or payment (team engine); with digest or sweep, the day's
+        follow-ups or what is late and new, counted now (demo notifications)."""
         no_query(request, frozenset({"kind"}))
         async with desk_for(request, response) as lead_desk:
             if kind == "nudge":
-                return await team_engine.nudge_words(lead_desk)
+                # A payment or a sale goes to a phone as a nudge does (``paid_push``).
+                paid = await paid_push.words(lead_desk)
+                return paid or await team_engine.nudge_words(lead_desk)
             if kind in ("digest", "sweep"):
                 return await digest_push.words(lead_desk, kind)
             # A task of their own (no lead) just reminded (Dipak #12, 18 Dec 2026): its words,
@@ -1562,6 +1700,10 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
         async with desk_for(request, response) as lead_desk:
             from ac_platform.lead_desk.response_ladder import words
 
+            # Somebody just paid, or the lead was won: it is no lead to call any more.
+            paid = await paid_push.words(lead_desk, lead_id)
+            if paid is not None:
+                return paid
             # They just wrote on WhatsApp: what they said, and the way to the chat.
             wrote = await chat_push.words(lead_desk, lead_id)
             if wrote is not None:

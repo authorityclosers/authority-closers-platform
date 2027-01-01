@@ -6,6 +6,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SELECT_WORKSPACE_EVENT } from "../../call-ownership";
 import { resetInvitesForTests } from "../../shell/invites-store";
 import { WorkspaceAccessContext } from "../../workspace-access";
+import { joinedWith } from "../../welcome/joined";
+import { ABOUT_PATH } from "../../welcome/setup-state";
 import { InvitesView } from "./invites-view";
 
 vi.mock("../../acquisition-shell", () => ({
@@ -13,11 +15,15 @@ vi.mock("../../acquisition-shell", () => ({
     <main>{children}</main>
   ),
 }));
-const notices = vi.hoisted(() => ({
-  notify: vi.fn(),
-  dismissNotice: vi.fn(),
+// The sign-in has its own tests; here only that it is what a visitor meets.
+vi.mock("../../account-auth", () => ({
+  AccountAuth: ({ title, line }: { title?: ReactNode; line?: ReactNode }) => (
+    <section data-testid="sign-in">
+      <h1>{title}</h1>
+      <p>{line}</p>
+    </section>
+  ),
 }));
-vi.mock("../../notice-center", () => notices);
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
@@ -39,13 +45,13 @@ let host: HTMLDivElement;
 let invites: { status: number; body: unknown };
 let accept: { status: number; body: unknown };
 let membership: { status: number; body: unknown };
+let profile: { status: number; body: unknown };
 let fetchMock: ReturnType<typeof vi.fn>;
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status });
 
 beforeEach(() => {
   resetInvitesForTests();
-  notices.notify.mockClear();
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -61,6 +67,7 @@ beforeEach(() => {
     },
   };
   membership = { status: 200, body: { member: false } };
+  profile = { status: 404, body: { detail: "Not Found" } };
   fetchMock = vi.fn(async (path: string, init?: RequestInit) => {
     if (path.endsWith("/membership"))
       return json(membership.body, membership.status);
@@ -70,7 +77,7 @@ beforeEach(() => {
     if (path.endsWith("/accept") && init?.method === "POST")
       return json(accept.body, accept.status);
     if (path === "/v1/me/sales-xray-profile")
-      return json({ detail: "Not Found" }, 404);
+      return json(profile.body, profile.status);
     return json({ detail: "Not Found" }, 404);
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -83,7 +90,6 @@ afterEach(async () => {
 });
 
 async function render(id: string | null, authenticated = true) {
-  const signIn = vi.fn();
   await act(async () =>
     root.render(
       <WorkspaceAccessContext.Provider
@@ -94,7 +100,7 @@ async function render(id: string | null, authenticated = true) {
             ? { personId, sessionId: "s-1", tenantId: "personal" }
             : null,
           retry: () => {},
-          requestAccountSignIn: signIn,
+          requestAccountSignIn: () => {},
         }}
       >
         <InvitesView inviteId={id} />
@@ -102,9 +108,13 @@ async function render(id: string | null, authenticated = true) {
     ),
   );
   await act(async () => {});
-  return signIn;
 }
-const buttons = () => [...host.querySelectorAll<HTMLButtonElement>("button")];
+/** A key by its words, or by the name a reader hears. */
+const key = (text: string) =>
+  [...host.querySelectorAll<HTMLElement>("button, a")].find(
+    (item) =>
+      item.textContent === text || item.getAttribute("aria-label") === text,
+  );
 
 it("joins the invitation from the email link and opens the organisation", async () => {
   invites.body = {
@@ -116,16 +126,14 @@ it("joins the invitation from the email link and opens the organisation", async 
   const moved = vi.fn();
   window.addEventListener(SELECT_WORKSPACE_EVENT, moved);
   await render(inviteId);
-  // The linked invitation leads and alone carries the primary button.
-  const rows = [...host.querySelectorAll("li")];
-  expect(rows[0].textContent).toContain("Brightline Coaching");
-  expect(rows[0].textContent).toContain("Invited as seller");
-  expect(rows[0].textContent).toContain("Open until");
-  const join = rows[0].querySelector("button")!;
-  expect(join.getAttribute("data-variant")).toBe("primary");
-  expect(rows[1].querySelector("button")!.getAttribute("data-variant")).toBe(
-    "secondary",
+  // The linked invitation is the page and alone has the main button.
+  expect(host.querySelector("h1")?.textContent).toContain(
+    "Brightline Coaching",
   );
+  expect(host.textContent).toContain("You join as a seller.");
+  const join = key("Join Brightline Coaching")!;
+  expect(join.textContent).toBe("Join");
+  expect(key("Join Other")!.className).not.toBe(join.className);
   await act(async () => join.click());
   await act(async () => {});
   const [url, init] = fetchMock.mock.calls.find(([path]) =>
@@ -138,16 +146,12 @@ it("joins the invitation from the email link and opens the organisation", async 
   expect(moved).toHaveBeenCalledTimes(1);
   expect((moved.mock.calls[0][0] as CustomEvent).detail).toEqual({
     tenantId,
-    next: "/organisation",
+    next: "/leads",
   });
   // While the shell moves (or if its move fails), the page says so and
-  // offers the organisation again; nothing is left spinning.
-  expect(host.textContent).toContain("You joined Brightline Coaching");
-  await act(async () =>
-    buttons()
-      .find((button) => button.textContent === "Open Brightline Coaching")!
-      .click(),
-  );
+  // offers their work there again; nothing is left spinning.
+  expect(host.textContent).toContain("You are in Brightline Coaching");
+  await act(async () => key(joinedWith("member").label)!.click());
   expect(moved).toHaveBeenCalledTimes(2);
   window.removeEventListener(SELECT_WORKSPACE_EVENT, moved);
 });
@@ -155,13 +159,12 @@ it("joins the invitation from the email link and opens the organisation", async 
 it("says plainly when the linked invitation isn't open for this account", async () => {
   invites.body = { invites: [] };
   await render(inviteId);
-  expect(host.querySelector('[role="status"]')?.textContent).toContain(
-    "That invitation isn’t open for this account",
+  expect(host.querySelector("h1")?.textContent).toBe(
+    "This invitation won’t open",
   );
-  expect(host.textContent).toContain("No invitations waiting");
+  expect(key("Use another account")).toBeDefined();
   // The way on names the page as every menu does.
-  expect(host.querySelector('a[href="/"]')?.textContent).toBe("Go to Home");
-  expect(buttons()).toHaveLength(0);
+  expect(key("Go to Home")?.getAttribute("href")).toBe("/dashboard");
 });
 
 it("says you're already in the organisation when its invitation is closed", async () => {
@@ -177,21 +180,17 @@ it("says you're already in the organisation when its invitation is closed", asyn
   const moved = vi.fn();
   window.addEventListener(SELECT_WORKSPACE_EVENT, moved);
   await render(inviteId);
-  expect(host.textContent).toContain("You’re already in Estate Autopilots");
-  expect(host.textContent).not.toContain("isn’t open");
+  expect(host.textContent).toContain("You are in Estate Autopilots");
+  expect(host.textContent).not.toContain("won’t open");
   expect(
     fetchMock.mock.calls.some(
       ([path]) => path === `/v1/organisation/invites/${inviteId}/membership`,
     ),
   ).toBe(true);
-  await act(async () =>
-    buttons()
-      .find((button) => button.textContent === "Open Estate Autopilots")!
-      .click(),
-  );
+  await act(async () => key("Open Estate Autopilots")!.click());
   expect((moved.mock.calls[0][0] as CustomEvent).detail).toEqual({
     tenantId,
-    next: "/organisation",
+    next: "/dashboard",
   });
   window.removeEventListener(SELECT_WORKSPACE_EVENT, moved);
 });
@@ -199,20 +198,56 @@ it("says you're already in the organisation when its invitation is closed", asyn
 it("keeps the invitation and offers a retry when joining fails", async () => {
   accept = { status: 503, body: { detail: "Try again in a moment." } };
   await render(inviteId);
-  await act(async () => buttons()[0].click());
+  await act(async () => key("Join Brightline Coaching")!.click());
   await act(async () => {});
-  const notice = notices.notify.mock.calls[0][0];
-  expect(notice.title).toBe("Couldn’t join Brightline Coaching");
-  expect(notice.action?.label).toBe("Try again");
-  expect(buttons()[0].disabled).toBe(false);
-  expect(host.textContent).toContain("Brightline Coaching");
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+    "That did not work. Try again.",
+  );
+  const join = key("Join Brightline Coaching") as HTMLButtonElement;
+  expect(join.disabled).toBe(false);
+  // The same press again is the same request, never a second one.
+  await act(async () => join.click());
+  await act(async () => {});
+  const sent = fetchMock.mock.calls
+    .filter(([path]) => String(path).endsWith("/accept"))
+    .map(([, init]) =>
+      new Headers((init as RequestInit).headers).get("Idempotency-Key"),
+    );
+  expect(sent).toHaveLength(2);
+  expect(sent[1]).toBe(sent[0]);
+});
+
+it("asks a joiner who never said their role about it before their work", async () => {
+  profile = {
+    status: 200,
+    body: {
+      name: "Asha Rao",
+      email: "asha@example.test",
+      phone_number_e164: null,
+      phone_verified: false,
+      profile_complete: false,
+      revision: 1,
+    },
+  };
+  const moved = vi.fn();
+  window.addEventListener(SELECT_WORKSPACE_EVENT, moved);
+  await render(inviteId);
+  await act(async () => key("Join Brightline Coaching")!.click());
+  await act(async () => {});
+  expect((moved.mock.calls[0][0] as CustomEvent).detail).toEqual({
+    tenantId,
+    next: ABOUT_PATH,
+  });
+  window.removeEventListener(SELECT_WORKSPACE_EVENT, moved);
 });
 
 it("asks a signed-out visitor to sign in with the invited email", async () => {
-  const signIn = await render(inviteId, false);
-  expect(host.textContent).toContain("Sign in to answer your invitation");
-  await act(async () => buttons()[0].click());
-  expect(signIn).toHaveBeenCalledTimes(1);
+  await render(inviteId, false);
+  await vi.waitFor(async () => {
+    await act(async () => {});
+    expect(host.textContent).toContain("Your team is waiting");
+  });
+  expect(host.textContent).toContain("Use the email that got the invitation.");
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
@@ -220,5 +255,5 @@ it("offers nothing it can't keep where the server has no invitations", async () 
   invites = { status: 404, body: { detail: "Not Found" } };
   await render(inviteId);
   expect(host.textContent).toContain("Invitations aren’t available here yet");
-  expect(buttons()).toHaveLength(0);
+  expect(key("Join Brightline Coaching")).toBeUndefined();
 });

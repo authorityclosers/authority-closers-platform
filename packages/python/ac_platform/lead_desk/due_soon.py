@@ -13,11 +13,13 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Final
 from uuid import UUID
 
-from sqlalchemy import and_, select
+from sqlalchemy import and_, or_, select
 
 from ac_platform.lead_desk import hours as work_hours
+from ac_platform.lead_desk import purposes
 from ac_platform.lead_desk.contracts import Soon, SoonItem
 from ac_platform.lead_desk.models import Lead, LeadMeeting, LeadTask
+from ac_platform.lead_desk.tasks import CALLING_KINDS
 from ac_platform.lead_desk.vocabulary import OPEN_STAGES
 
 if TYPE_CHECKING:
@@ -48,15 +50,18 @@ async def soon(desk: LeadDesk) -> Soon:
     me = desk.viewer.person_id
     start, end = desk.now - BEHIND, desk.now + AHEAD
     found: list[tuple[datetime, str, UUID, str, str | None]] = []
+    ring = await desk._to_ring()
     lead = (
         await desk.db.execute(
             select(Lead.next_action_at, Lead.id, Lead.name)
             .where(
                 Lead.tenant_id == desk.tenant_id,
+                purposes.open_to(desk.viewer),
                 Lead.owner_person_id == me,
                 Lead.stage.in_(OPEN_STAGES),
                 Lead.next_action_at >= start,
                 Lead.next_action_at <= end,
+                *ring,
             )
             .order_by(Lead.next_action_at, Lead.id)
             .limit(1)
@@ -71,9 +76,11 @@ async def soon(desk: LeadDesk) -> Soon:
             .where(
                 LeadTask.tenant_id == desk.tenant_id,
                 LeadTask.owner_person_id == me,
+                purposes.open_to(desk.viewer),
                 LeadTask.status == "open",
                 LeadTask.starts_at >= start,
                 LeadTask.starts_at <= end,
+                *([or_(LeadTask.kind.not_in(CALLING_KINDS), and_(*ring))] if ring else []),
             )
             .order_by(LeadTask.starts_at, LeadTask.id)
             .limit(1)
@@ -90,6 +97,7 @@ async def soon(desk: LeadDesk) -> Soon:
             .where(
                 LeadMeeting.tenant_id == desk.tenant_id,
                 LeadMeeting.host_person_id == me,
+                purposes.open_to(desk.viewer),
                 LeadMeeting.status == "scheduled",
                 LeadMeeting.starts_at >= start,
                 LeadMeeting.starts_at <= end,

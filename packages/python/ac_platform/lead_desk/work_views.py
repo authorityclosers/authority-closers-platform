@@ -30,9 +30,16 @@ CallView = Literal["to_call", "follow_ups", "interested"]
 FollowUpWhen = Literal["today", "overdue", "upcoming"]
 
 
-def in_view(view: CallView, day_end: datetime, waiting: Collection[UUID] = ()) -> Any:
+def in_view(
+    view: CallView,
+    day_end: datetime,
+    waiting: Collection[UUID] = (),
+    *,
+    interested: Any = None,
+) -> Any:
     """SQL for one work view. ``waiting``: the leads who called and weren't reached since
-    (LeadDesk._waiting_call_back), which To Call holds too."""
+    (LeadDesk._waiting_call_back), which To Call holds too. ``interested``: who is, by the
+    company's own rule (interest.py); none: whoever stands in a stage of interest."""
     if view == "to_call":
         # Due before today ends (late, retries, today's follow-ups), or new and never called,
         # or a missed call not yet called back (orchestrator, 1 Nov 2026, #9 option A: the
@@ -49,7 +56,7 @@ def in_view(view: CallView, day_end: datetime, waiting: Collection[UUID] = ()) -
         )
     if view == "interested":
         # By the stage's kind, never its name: the owner's own words differ.
-        return and_(Lead.stage == "interested", worked())
+        return and_(Lead.stage == "interested" if interested is None else interested, worked())
     # Planned contact: any open lead with a time, on its side (phone personas, 1 Nov 2026:
     # ph2-14, a "No answer" retry showed nowhere but All Leads; ph2-18, a Cold lead's booked
     # call-back never reached Cold > Follow-ups). A retry due today is in To Call too.

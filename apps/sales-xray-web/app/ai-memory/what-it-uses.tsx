@@ -11,10 +11,10 @@
 import { Brain, ChevronDown, MessagesSquare, Phone } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
+import knob from "../ui/knob.module.css";
 import training from "../ai-training/training.module.css";
 import { LeadsError } from "../leads/leads-client";
 import { notify } from "../notice-center";
-import look from "../settings/app-screens.module.css";
 import { haptic } from "../ui/haptics";
 import { DidntLoad } from "../ui/didnt-load";
 import { Skeleton } from "../ui/kit";
@@ -167,7 +167,7 @@ export function WhatItUses() {
                     type="checkbox"
                     role="switch"
                     aria-label={name}
-                    className={look.switch}
+                    className={knob.knob}
                     checked={knows[id]}
                     disabled={still || busy !== null}
                     data-sx-feature="ai_uses_source"
@@ -263,7 +263,7 @@ function AnswerRow({
         type="checkbox"
         role="switch"
         aria-label={answer.question}
-        className={look.switch}
+        className={knob.knob}
         checked={answer.told}
         disabled={disabled}
         data-sx-feature="ai_uses_answer"

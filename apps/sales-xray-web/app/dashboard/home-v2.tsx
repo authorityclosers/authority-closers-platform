@@ -17,7 +17,6 @@ import {
   ArrowRightLeft,
   AudioLines,
   CalendarClock,
-  Check,
   ChevronRight,
   Clock,
   FileUp,
@@ -29,12 +28,18 @@ import {
   UserPlus,
   Smartphone,
   SmilePlus,
+  Store,
   UserRound,
   UsersRound,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 
 import { storyHref, type LibrarySubmission } from "../acquisition-client";
 import {
@@ -51,13 +56,15 @@ import { CallRowsSkeleton } from "../calls/call-rows-skeleton";
 import { displayName } from "../display-name";
 import { useIPhoneApp } from "../in-app-client";
 import { useFaceAsk } from "../people/choose-face-once";
-import { eventText } from "../leads/event-text";
+import { eventText, linesHere } from "../leads/event-text";
 import { handOverLead } from "../leads/lead-handoff";
 import { ago, type ActivityItem } from "../leads/leads-client";
 import { callLogStatus, inPhoneApp } from "../leads/native-phone";
 import { PHONE_APP_HREF } from "../leads/phone-app-flag";
 import { onPickUp, pickUpFrom, readPickUp } from "../pick-up";
 import { useWorkspaceAccess } from "../workspace-access";
+import { HomeRail } from "./home-rail";
+import { SetupStep } from "./setup-step";
 import styles from "./home-v2.module.css";
 import homeStyles from "./sales-home.module.css";
 
@@ -215,7 +222,11 @@ export function HomeActivity({
 }) {
   const go = useGo();
   const [now] = useState(() => new Date());
-  const items = activityItems(week).slice(0, RECENT_ACTIVITY);
+  const iPhone = useIPhoneApp();
+  const items = linesHere(activityItems(week), iPhone).slice(
+    0,
+    RECENT_ACTIVITY,
+  );
   if (bare && week.status === "loading")
     return <CallRowsSkeleton label="Activity" />;
   if (bare && items.length === 0)
@@ -415,44 +426,115 @@ export const SAMPLE_REPORT_HREF = "/analysis/sample";
  */
 export const SAMPLE_REPORT_READY = true;
 
+const STEP_NAME: Record<string, string> = {
+  phone: "Phone",
+  team: "Team",
+};
+
+/** What else a new company can set up, under its first steps: one thing at a
+ *  time, each with one thing to press (home-rail.tsx). What is done is gone. */
+export function SetupRail({
+  desk,
+  company,
+  sample = SAMPLE_REPORT_READY,
+}: {
+  desk: StartDesk;
+  /** What the company sells, or today's question for it. */
+  company: ReactNode;
+  sample?: boolean;
+}) {
+  const phone = usePhoneLogging();
+  const steps = startSteps(desk, phone, true, useIPhoneApp()).filter(
+    ({ key, done }) => key in STEP_NAME && !done,
+  );
+  return (
+    <HomeRail
+      id="start"
+      label="Also to set up"
+      plates={[
+        { key: "company", name: "Company", icon: Store, body: company },
+        ...steps.map(({ key, title, hint, href, icon: Icon }) => ({
+          key,
+          name: STEP_NAME[key],
+          icon: Icon,
+          body: (
+            <SetupStep
+              sign={<Icon strokeWidth={1.8} />}
+              title={title}
+              note={hint}
+              go={key === "team" ? "Add them" : "Open"}
+              href={href}
+              feature={`home_start_${key}`}
+            />
+          ),
+        })),
+        {
+          key: "sample",
+          name: "Sample",
+          icon: AudioLines,
+          body: sample ? (
+            <SetupStep
+              sign={<AudioLines strokeWidth={1.8} />}
+              title="See a call report"
+              note="A sample, with made-up people"
+              go="See it"
+              href={SAMPLE_REPORT_HREF}
+              feature="home_v2_sample"
+            />
+          ) : null,
+        },
+      ]}
+    />
+  );
+}
+
+/** What the open step's own button says. */
+const START_GO: Record<StartStep["key"], string> = {
+  phone: "Set it up",
+  leads: "Add your first lead",
+  call: "Open your leads",
+  team: "Add them",
+};
+
 export function SetupStart({
   desk,
   manager,
   sample = SAMPLE_REPORT_READY,
-  rest = false,
 }: {
   desk: StartDesk;
   manager: boolean;
   /** Whether to offer the sample report (the fixture shows it for review). */
   sample?: boolean;
-  /** The first lead and the first call stand above it (hero-path.tsx): only
-   *  what else can be set up. */
-  rest?: boolean;
 }) {
   const phone = usePhoneLogging();
-  const steps = startSteps(desk, phone, manager, useIPhoneApp()).filter(
-    ({ key }) => !rest || (key !== "leads" && key !== "call"),
-  );
+  const steps = startSteps(desk, phone, manager, useIPhoneApp());
   // Your face is a step too, the last one (22 Dec 2026: its sheet covered this
   // list before anyone had read it).
   const face = useFaceAsk();
+  const [now, ...rest] = steps.filter((step) => !step.done);
   const total = steps.length + (face.has === null ? 0 : 1);
   const done = steps.filter((step) => step.done).length + (face.has ? 1 : 0);
   return (
     <div className={styles.start}>
-      <section
-        className={styles.steps}
-        aria-labelledby={rest ? undefined : "start-title"}
-        aria-label={rest ? "Also to set up" : undefined}
-      >
-        {rest ? null : (
-          <header className={styles.startHead}>
-            <h2 id="start-title">Let&apos;s get you calling</h2>
-            <StartRing done={done} total={total} />
-          </header>
-        )}
+      <section className={styles.steps} aria-labelledby="start-title">
+        <header className={styles.startHead}>
+          <h2 id="start-title">Let&apos;s get you calling</h2>
+          <StartRing done={done} total={total} />
+        </header>
+        {/* The first one still open, large, with the one thing to press; the
+            rest wait under it, and what is done is only in the ring. */}
+        {now ? (
+          <SetupStep
+            sign={<now.icon strokeWidth={1.8} />}
+            title={now.title}
+            note={now.hint}
+            go={START_GO[now.key]}
+            href={now.key === "leads" ? "/leads#add=lead" : now.href}
+            feature={`home_start_${now.key}`}
+          />
+        ) : null}
         <ol>
-          {steps.map((step) => {
+          {rest.map((step) => {
             const Icon = step.icon;
             return (
               <li key={step.key}>
@@ -461,44 +543,39 @@ export function SetupStart({
                   className={styles.step}
                   href={step.href}
                   prefetch={false}
-                  data-done={step.done ? "" : undefined}
                   title={step.hint}
                   aria-description={step.hint}
                 >
                   <span className={styles.stepIcon} aria-hidden="true">
-                    {step.done ? <Check size={18} /> : <Icon size={18} />}
+                    <Icon size={18} />
                   </span>
                   <span className={styles.words}>
                     <strong>{step.title}</strong>
-                    {step.done ? <span>Done</span> : null}
                   </span>
                   <ChevronRight size={18} aria-hidden="true" />
                 </Link>
               </li>
             );
           })}
-          {face.has === null ? null : (
+          {face.has === false ? (
             <li>
               <button
                 data-sx-feature="home_v2_choose_face"
                 type="button"
                 className={styles.step}
-                data-done={face.has ? "" : undefined}
                 aria-haspopup="dialog"
-                disabled={face.has}
                 onClick={face.choose}
               >
                 <span className={styles.stepIcon} aria-hidden="true">
-                  {face.has ? <Check size={18} /> : <SmilePlus size={18} />}
+                  <SmilePlus size={18} />
                 </span>
                 <span className={styles.words}>
                   <strong>Choose your face</strong>
-                  {face.has ? <span>Done</span> : null}
                 </span>
                 <ChevronRight size={18} aria-hidden="true" />
               </button>
             </li>
-          )}
+          ) : null}
         </ol>
         {face.sheet}
       </section>
@@ -520,16 +597,6 @@ export function SetupStart({
           <ChevronRight size={18} aria-hidden="true" />
         </Link>
       ) : null}
-      {rest ? null : (
-        <Link
-          data-sx-feature="home_v2_add_your_first_lead"
-          className={homeStyles.primary}
-          href="/leads#add=lead"
-        >
-          <UserPlus size={18} aria-hidden="true" />
-          Add your first lead
-        </Link>
-      )}
     </div>
   );
 }

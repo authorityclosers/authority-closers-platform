@@ -304,3 +304,60 @@ it("says so and offers to try again when there is no connection", async () => {
     await act(async () => Promise.resolve());
   expect(toggle("New enquiry")).not.toBeNull();
 });
+
+it("has a switch for payments, and hides their amounts and holds them in quiet time", async () => {
+  // An older server knows none of it: nothing shows and nothing is sent.
+  serve(true);
+  await act(async () => root.render(<NotificationPrefs key="older" />));
+  expect(toggle("Payments")).toBeNull();
+  await act(async () => toggle("Missed follow-up")!.click());
+  expect(sent.at(-1)?.body).not.toHaveProperty("payments");
+
+  const now = {
+    ...prefs(true),
+    payments: true,
+    hold_payments: false,
+    hide_amounts: false,
+  };
+  let mine: Record<string, unknown> = now;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string, init: RequestInit = {}) => {
+      const body = init.body ? JSON.parse(String(init.body)) : null;
+      if (body) sent.push({ method: "PUT", path, body });
+      return new Response(
+        JSON.stringify(
+          path.endsWith("/notifications")
+            ? (mine = { ...mine, ...body })
+            : owner,
+        ),
+      );
+    }),
+  );
+  await act(async () => root.render(<NotificationPrefs />));
+  expect(toggle("Payments")!.checked).toBe(true);
+  expect(host.querySelector("h2")!.textContent).toContain("payments");
+  // Only the amount goes: the lock screen says who paid (paid_push.py).
+  expect(document.body.textContent).toContain(
+    "Your lock screen still shows the name",
+  );
+  await act(async () => toggle("Hide amounts")!.click());
+  expect(sent.at(-1)?.body).toMatchObject({
+    payments: true,
+    hold_payments: false,
+    hide_amounts: true,
+  });
+  // Payments ring after work too, until the person holds them.
+  const hold = "Hold payments too";
+  expect(toggle(hold)!.checked).toBe(false);
+  expect(host.textContent).toContain(". Payments at any hour");
+  await act(async () => toggle(hold)!.click());
+  expect(sent.at(-1)?.body).toMatchObject({ hold_payments: true });
+  expect(host.textContent).not.toContain("Payments at any hour");
+  // Without quiet time there is nothing to hold.
+  await act(async () => toggle("Quiet after work")!.click());
+  expect(toggle(hold)).toBeNull();
+  await act(async () => toggle("Payments")!.click());
+  expect(toggle("Hide amounts")).toBeNull();
+  expect(host.querySelector("h2")!.textContent).not.toContain("payments");
+});

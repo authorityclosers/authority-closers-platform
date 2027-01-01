@@ -4,7 +4,8 @@
  * Brain's "Try it") the founder's own answer with Dipak's tip, else a sample
  * of guidance. &chat=none shows a person's first visit; &card=quiz (or any
  * other card) answers every question with that card. &talk=1 opens a practice
- * talk with a made-up buyer, long enough for a score.
+ * talk with a made-up buyer, long enough for a score. &asks=1 is a seller's
+ * chat with the founder's answer to his question, and one he can still ask.
  */
 import { sampleBrain } from "./sample-brain";
 import { sampleCards } from "./sample-cards";
@@ -67,6 +68,48 @@ function talk(): Thread {
   };
 }
 
+const wantsAsks = () =>
+  new URLSearchParams(window.location.search).get("asks") === "1";
+
+/** A chat where the founder answered one question and may get another. */
+function asked(): Thread {
+  const turn = (id: string, text: string, more: object = {}): Turn => ({
+    id,
+    role: "assistant",
+    source: "ai",
+    label: "Dipak (AI) · Sample guidance",
+    language: "en",
+    text,
+    ...more,
+  });
+  return {
+    id: "00000000-0000-4000-9000-000000000009",
+    title: "Can I give EMI on ten chairs?",
+    created_at: ago(3),
+    updated_at: ago(0.1),
+    messages: [
+      { id: "q1", role: "user", text: "Can I give EMI on ten chairs?" },
+      turn("r1", "Say you will check, and by when. Do not promise it yet.", {
+        founder_asked: {
+          id: "made-up-1",
+          question: "Can I give EMI on ten chairs?",
+          asked_at: ago(3),
+          answered: true,
+          answer: "Yes, three months without extra cost, from ten chairs on.",
+          by: "Kavya Nair",
+          answered_at: ago(0.1),
+          only_you: false,
+        },
+      }),
+      { id: "q2", role: "user", text: "Can they visit the workshop?" },
+      turn("r2", "Offer a day and a time, and say who will meet them.", {
+        ask_founder: true,
+        suggestions: [{ id: "PB04", text: "What if it really is the budget?" }],
+      }),
+    ],
+  };
+}
+
 function begin(): Thread[] {
   const practice =
     new URLSearchParams(window.location.search).get("talk") === "1";
@@ -88,7 +131,11 @@ function begin(): Thread[] {
       },
     ],
   }));
-  return practice ? [talk(), ...list] : list;
+  return [
+    ...(practice ? [talk()] : []),
+    ...(wantsAsks() ? [asked()] : []),
+    ...list,
+  ];
 }
 
 let made = 0;

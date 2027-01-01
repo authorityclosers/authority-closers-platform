@@ -123,6 +123,7 @@ it("maps every section, and the old account sections, to an address of its own",
     ["Connections", "developers"],
     ["Connections", "pulse"],
     ["Company", "organisation"],
+    ["Company", "tests"],
     ["Plan & billing", "plan"],
     ["Plan & billing", "analysis-time"],
     ["Just me", "profile"],
@@ -132,6 +133,7 @@ it("maps every section, and the old account sections, to an address of its own",
     ["Just me", "ai-apps"],
     ["Just me", "privacy"],
     ["Just me", "help"],
+    ["Just me", "delete"],
     ["This phone", "notifications"],
     ["This phone", "call-uploads"],
     ["This phone", "app-updates"],
@@ -257,8 +259,8 @@ it("shows every setting on the Settings home too, one click each, in named cards
   expect(cards.filter(([, rows]) => rows)).toEqual([
     ["Leads", 7],
     ["Calls", 3],
-    ["Set once", 5],
-    ["Company", 3],
+    ["Set once", 6],
+    ["Company", 4],
     ["Just me", 5],
     ["Your phone", 4],
   ]);
@@ -431,7 +433,7 @@ it("keeps the Settings frame while the session is checked", async () => {
   expect(host.querySelector("h1")?.textContent).toBe("Settings");
   expect(
     host.querySelectorAll("[data-hub] section[aria-label] a[data-section]"),
-  ).toHaveLength(27);
+  ).toHaveLength(29);
 });
 
 // Round-2 board 7 (20 Nov 2026): the organisation's settings live in Settings

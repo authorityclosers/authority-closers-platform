@@ -25,7 +25,8 @@ export type SxEventId =
   | "sx.new_message"
   | "sx.follow_up_due"
   | "sx.report_ready"
-  | "sx.upload_failed";
+  | "sx.upload_failed"
+  | "sx.payment";
 
 export type SoundEvent = {
   id: SxEventId;
@@ -90,6 +91,12 @@ export const SX_EVENTS: readonly SoundEvent[] = [
     label: "Recording/upload problem",
     kind: "error",
     default: "warm-v2.error",
+  },
+  {
+    id: "sx.payment",
+    label: "Payment or sale",
+    kind: "success",
+    default: "warm-v1.success",
   },
 ];
 

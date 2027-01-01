@@ -18,7 +18,14 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import cast, select
 from sqlalchemy.dialects.postgresql import JSONB
 
-from ac_platform.ask_dipak import chat, founders_brain, library
+from ac_platform.ask_dipak import (
+    buyers,
+    chat,
+    founders_brain,
+    founders_brain_asks,
+    library,
+    role_play,
+)
 from ac_platform.ask_dipak.chat_language import Choice, Language
 from ac_platform.ask_dipak.http import PRIVATE
 from ac_platform.ask_dipak.models import AskDipakConversation as Conversation
@@ -97,7 +104,11 @@ def public(row: Conversation, *, messages: bool = True) -> dict[str, Any]:
         visible_messages = rendered(row.messages)
         result["pending"] = bool(visible_messages and "_pending" in visible_messages[-1])
         result["messages"] = [
-            {k: v for k, v in message.items() if not k.startswith("_")}
+            {
+                **{k: v for k, v in message.items() if not k.startswith("_")},
+                # Of a company's own buyer only who it is, in talks kept before too.
+                **buyers.seen(message),
+            }
             for message in visible_messages
         ]
     return result
@@ -212,11 +223,44 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
         return row
 
     async def closed_answers(auth: AuthenticatedTransaction, messages: Any) -> set[str]:
-        """Which of the founder's answers are owner-only now; asked only where one stands."""
+        """Which of the founder's answers are owner-only now, or had their last day; asked
+        only where one stands."""
         tenant = auth.resolved.actor.tenant_id
         if tenant is None or not any(m.get("source") == "founder" for m in messages):
             return set()
-        return await founders_brain.private_ids(auth.database, tenant)
+        return await founders_brain.private_ids(
+            auth.database, tenant
+        ) | await founders_brain.ended_ids(auth.database, tenant)
+
+    async def with_asks(
+        auth: AuthenticatedTransaction, row: Conversation, messages: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """What was asked of the founder from this chat, as it stands now, under the reply it
+        was asked from (founders_brain_asks). Read here and never kept with the messages: the
+        answer goes to nobody else and to no AI."""
+        marks = {"ask_founder", "founder_ask"}
+        if not any(marks & message.keys() for message in messages):
+            return messages
+        on = await founders_brain.enabled(auth.database, row.tenant_id)
+        wanted = {str(m["founder_ask"]) for m in messages if m.get("founder_ask")} if on else set()
+        asked = (
+            await founders_brain_asks.in_chat(auth.database, row.tenant_id, row.person_id, wanted)
+            if wanted
+            else {}
+        )
+        return [
+            {
+                **{key: value for key, value in message.items() if key not in marks},
+                **(
+                    {"founder_asked": asked[str(message.get("founder_ask"))]}
+                    if message.get("founder_ask") in asked
+                    else {"ask_founder": True}
+                    if on and message.get("ask_founder")
+                    else {}
+                ),
+            }
+            for message in messages
+        ]
 
     async def shown(auth: AuthenticatedTransaction, row: Conversation) -> dict[str, Any]:
         """The chat as this person may read it now: an answer that is the owner's alone is
@@ -228,6 +272,7 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
             await founders_brain.sees_private(auth.database, row.tenant_id, row.person_id)
         ):
             result["messages"] = founders_brain.without_private(messages, closed)
+        result["messages"] = await with_asks(auth, row, result["messages"])
         return result
 
     @router.get("")
@@ -404,25 +449,53 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
             **answer,
             "created_at": now.isoformat(),
         }
+        # A buyer of the company's own (buyers.py) plays by their card. While the AI can't, the
+        # reply says so plainly, and never in the buyer's name.
+        card = (
+            await buyers.playing(auth.database, tenant, history, command.text)
+            if answer.get("practice")
+            else None
+        )
+        if card is not None:
+            assistant = {
+                "id": assistant["id"],
+                "role": "assistant",
+                "text": buyers.NO_REPLY if ai_on else buyers.OFF,
+                "source": "diagnosis",
+                "language": answer["language"],
+                "version": served.version,
+                "practice": True,
+                "suggestions": [],
+                buyers.KEPT: card,
+                "created_at": now.isoformat(),
+            }
         # Founders Brain (founders_brain.py): with the workspace's brain on and an answer
         # to this very question, that answer is the reply. Under it stands Dipak's tip in
         # his lesson's own words; no second full answer is written, so the two never
         # disagree. An answer that only touches on the question is a note above Dipak's own
         # full answer. A practice turn stays the buyer's, a lesson picked or named by its
         # title is that lesson, and "More from Dipak" asks him as before.
-        found = (
-            None
-            if command.more
+        his_own = bool(
+            command.more
             or command.suggestion_id
             or answer.get("practice")
             or asks_for_lesson(asked, answer, served)
-            else await founders_brain.answer_for(
-                auth.database,
-                tenant,
-                asked,
-                private=await founders_brain.sees_private(auth.database, tenant, person),
-            )
         )
+        teaches = not his_own and await founders_brain.sees_private(auth.database, tenant, person)
+        found = (
+            None
+            if his_own
+            else await founders_brain.answer_for(auth.database, tenant, asked, private=teaches)
+        )
+        if (
+            not his_own
+            and not teaches
+            and not (found and found["alone"])
+            and founders_brain_asks.worth_asking(command.text)
+            and await founders_brain.enabled(auth.database, tenant)
+        ):
+            # The founder hasn't answered this one: the seller may ask, from under the reply.
+            assistant["ask_founder"] = True
         language = answer["language"]
         founder = (
             [founders_brain.founder_message(found, now.isoformat(), language)] if found else []
@@ -474,6 +547,13 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
                 "fictional buyer, one turn at a time. The seller's latest message is: "
                 + command.text
             )
+        if card is not None:
+            question = buyers.question_for(
+                card,
+                answer["language"],
+                command.text,
+                first=chat.practice_requested(command.text),
+            )
         runtime, prepared = None, None
         if needs_ai:
             from ac_platform.provider_hub import mentor
@@ -498,7 +578,9 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
                             )
                         )
                 except Failure as error:
-                    if error.code == "feature_daily_cap":
+                    if error.code == "feature_daily_cap" and card is not None:
+                        assistant["text"] = buyers.FULL
+                    elif error.code == "feature_daily_cap":
                         assistant["text"] = (
                             "Detailed AI answers are paused for today; "
                             "here's Dipak's lesson\n\n"
@@ -577,7 +659,9 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
                     **({"preview": preview} if preview is not None else {}),
                 )
             except Failure as error:
-                if error.code == "feature_daily_cap":
+                if error.code == "feature_daily_cap" and card is not None:
+                    assistant["text"] = buyers.FULL
+                elif error.code == "feature_daily_cap":
                     assistant["text"] = (
                         "Detailed AI answers are paused for today; here's Dipak's lesson\n\n"
                         + chat.lesson_reply(ids[0], answer["language"], served, set())["text"]
@@ -598,8 +682,20 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
                     row.messages = current
                     return await shown(fresh, row)
                 if result:
+                    reply = result["answer"]
+                    if card is not None:
+                        here = await buyers.known(fresh.database, tenant)
+                        reply = await asyncio.to_thread(
+                            buyers.shown,
+                            role_play.blocks_free(reply),
+                            language,
+                            here,
+                            history,
+                            command.text,
+                            card,
+                        )
                     assistant.update(
-                        text=result["answer"],
+                        text=reply,
                         source="ai",
                         label=chat.AI_LABEL,
                         translated=False,
@@ -630,7 +726,12 @@ def install_ask_dipak_chat_http(app: FastAPI, ctx: RouteContext) -> None:
             )
             return final
 
-        if not settings.ask_dipak_gemini_enabled or request.headers.get("accept") != EVENT_STREAM:
+        # A company's buyer is read whole before anything of the reply is shown.
+        if (
+            card is not None
+            or not settings.ask_dipak_gemini_enabled
+            or request.headers.get("accept") != EVENT_STREAM
+        ):
             return await complete()
 
         async def can_show_preview() -> bool:

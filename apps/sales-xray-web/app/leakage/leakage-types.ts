@@ -239,6 +239,10 @@ export interface LeakageBasis {
   value: number | null;
   value_from: "own" | "typical" | null;
   value_deals: number;
+  /** The sales lie far apart: the lowest and the highest; `value` is the
+   *  middle one. */
+  value_low?: number | null;
+  value_high?: number | null;
   /** What the company set counts for good, however many sales it has. */
   value_stays?: boolean;
   /** One sale is worth what the company earns on it, not the price of what it

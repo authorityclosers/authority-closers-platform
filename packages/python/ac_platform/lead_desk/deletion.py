@@ -18,6 +18,7 @@ by itself. Everything happens in the request's one transaction:
   of them: one that arrives after the lead is gone becomes the seller's call on no lead,
   and erasing that call takes our copy and the calling service's with it
   (telephony/pipeline.py).
+- **Its pictures:** a product's picture with its name or logo goes with it, the file too.
 - **Retired:** the bell's "is your lead now" lines for the lead are marked read, so none
   pops again or opens a lead that is gone; they stay in the bell's history (bell.py).
 - **Audit:** one audit event names who deleted which lead ids, with counts; never a
@@ -56,6 +57,7 @@ from ac_platform.lead_desk.models import (
     LeadTouchReply,
     LeadWhatsAppMessage,
 )
+from ac_platform.lead_desk.products import offers
 from ac_platform.partner_events.models import PartnerLeadEvent
 
 MAX_LEADS: Final = 500
@@ -231,6 +233,19 @@ async def remove(
         ),
     }
 
+    # Pictures with its name on a product (products/offers.py): nobody else's.
+    from ac_platform.lead_desk.products import pictures  # the store imports this module
+
+    named = await db.scalars(
+        select(Lead.payload).where(
+            Lead.tenant_id == tenant_id,
+            Lead.id.in_(ids),
+            Lead.payload[offers.NAMES].as_string().is_not(None),
+        )
+    )
+    await pictures.forget(
+        db, tenant_id, [one for payload in named.all() for one in offers.names(payload)]
+    )
     # Its tags go first (migration 0165; each change was in its history, removed below).
     await db.execute(delete(LeadTagLink).where(*mine(LeadTagLink)).execution_options(**_QUIET))
     # Its outreach log (migration 0166): replies, then touches, then managers' overrides; the

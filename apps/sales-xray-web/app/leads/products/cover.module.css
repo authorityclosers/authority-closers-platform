@@ -1,0 +1,119 @@
+/* A cover stands like a thing on a shelf: lit from the top, a soft shadow under
+   it. Without a picture its letter is set large on one of five inks. */
+.cover {
+  --ink: var(--lx-home-emerald);
+
+  position: relative;
+  display: grid;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: 22px;
+  background:
+    linear-gradient(
+      176deg,
+      color-mix(in oklab, white 26%, transparent),
+      transparent 34%
+    ),
+    radial-gradient(
+      120% 90% at 100% 108%,
+      color-mix(in oklab, var(--ink) 62%, black),
+      transparent 72%
+    ),
+    color-mix(in oklab, var(--ink) 78%, black);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, white 18%, transparent),
+    0 14px 26px -16px color-mix(in oklab, var(--ink) 60%, black);
+  transition: filter 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cover[data-ink="1"] {
+  --ink: var(--lx-home-violet);
+}
+
+.cover[data-ink="2"] {
+  --ink: var(--lx-home-orange);
+}
+
+.cover[data-ink="3"] {
+  --ink: var(--lx-home-sky);
+}
+
+.cover[data-ink="4"] {
+  --ink: var(--lx-home-rose);
+}
+
+.cover[data-picture] {
+  background: var(--sx-fill);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--sx-ink) 9%, transparent),
+    0 14px 26px -16px color-mix(in oklab, black 58%, transparent);
+}
+
+.cover[data-quiet] {
+  filter: saturate(0.25) opacity(0.62);
+}
+
+.behind,
+.picture {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* The picture's own colours fill what its shape leaves open. */
+.behind {
+  object-fit: cover;
+  filter: blur(26px) saturate(1.25);
+  transform: scale(1.3);
+}
+
+.picture {
+  object-fit: contain;
+}
+
+/* Almost the cover's own shape: it fills it. Anything else is shown whole. */
+.picture[data-fills] {
+  object-fit: cover;
+}
+
+.cover[data-shown] .picture {
+  opacity: 1;
+}
+
+.cover[data-shown] .behind {
+  opacity: 0.7;
+}
+
+/* The letter is drawn, so it is as large as its cover and never cut. */
+.letter {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.letter text {
+  fill: color-mix(in oklab, white 88%, transparent);
+  font-weight: 800;
+}
+
+.cover[data-small] {
+  flex: none;
+  width: 48px;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, white 18%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cover,
+  .behind,
+  .picture {
+    transition: none;
+  }
+}

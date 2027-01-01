@@ -27,6 +27,7 @@ import {
   type RepView,
   type Team,
 } from "../../leads/leads-client";
+import { PermissionPanel } from "../../leads/permission-panel";
 import { ResponseLadderPanel } from "../../leads/response-ladder";
 import {
   ListsPanel,
@@ -518,6 +519,7 @@ function SellerRules({
             }
           />
         </PhoneRows>
+        <PermissionPanel />
         <PhoneRows name="Hours and messages">
           <PhoneFold
             icon={Clock}
@@ -614,6 +616,7 @@ function SellerRules({
         </p>
         <MoveWait rules={rules} workHoursSet={workHoursSet} />
       </section>
+      <PermissionPanel desk />
       <WorkHoursCard
         draft={rules.hours}
         current={team.settings.work_hours}

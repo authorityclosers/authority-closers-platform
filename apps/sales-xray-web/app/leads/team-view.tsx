@@ -56,6 +56,7 @@ import { SellerSheet } from "./seller-sheet";
 import { RoutingRules } from "./routing-rules";
 import { can, roleLabel } from "../organisation/roles";
 import { useWorkspaceAccess } from "../workspace-access";
+import knob from "../ui/knob.module.css";
 import styles from "./leads.module.css";
 import hours from "./work-hours.module.css";
 
@@ -228,6 +229,8 @@ export function WorkHoursPanel({
         <label className={`${styles.toggle} ${hours.toggle}`}>
           <input
             type="checkbox"
+            role="switch"
+            className={knob.knob}
             checked={pause}
             onChange={(event) => setPause(event.target.checked)}
           />
@@ -236,6 +239,8 @@ export function WorkHoursPanel({
         <label className={`${styles.toggle} ${hours.toggle}`}>
           <input
             type="checkbox"
+            role="switch"
+            className={knob.knob}
             checked={lunch !== null}
             onChange={(event) =>
               setLunch(

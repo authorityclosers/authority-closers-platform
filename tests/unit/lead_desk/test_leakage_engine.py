@@ -268,7 +268,10 @@ def test_far_apart_prices_nobody_named_a_course_for_count_at_the_lower_end() -> 
     ]
     _, report = full(paths)
     late = row(report, "late_first_call")
-    assert (late.gap, late.value, late.amount) == (6.6, 15_000, 297_000)
+    # The middle sale of the company, not an average that no sale brought.
+    assert (late.gap, late.value, late.amount) == (6.6, 10_000, 198_000)
+    basis = report.basis
+    assert (basis.value, basis.value_low, basis.value_high) == (10_000, 10_000, 200_000)
     # What came in is what came in: 165 sales of the cheap kind and 75 of the dear.
     assert report.headline.now_amount == round((165 * 10_000 + 75 * 200_000) / 3 / 100) * 100
     # A discount here and there changes nothing.
@@ -278,6 +281,22 @@ def test_far_apart_prices_nobody_named_a_course_for_count_at_the_lower_end() -> 
     ]
     values = engine.values_of(near, RULES)
     assert values.low == pytest.approx(values.overall)
+
+
+def test_leads_that_say_what_they_would_bring_count_as_that() -> None:
+    paths = [*leads(400, 20, wait=LATE, price=20_000), *leads(600, 90, price=20_000)]
+    ours = replace(RULES, sales=(20_000,) * 5, typical_deal=None, earns="all")
+    plain = engine.values_of(paths, ours)
+    told = [replace(path, worth=5_000) if path.result != "paid" else path for path in paths]
+    values = engine.values_of(told, ours)
+    course = paths[0].course
+    assert (plain.lost(course), values.lost(course)) == (20_000, 5_000)
+    # What was sold is what it brought, and one lead alone says nothing of the others.
+    assert values.overall == plain.overall == 20_000
+    assert values.of(course) == 20_000
+    unsold = next(path for path in paths if path.result != "paid")
+    alone = [replace(path, worth=5_000) if path is unsold else path for path in paths]
+    assert engine.values_of(alone, ours) == plain
 
 
 def test_one_sale_is_worth_here_what_it_is_on_home() -> None:

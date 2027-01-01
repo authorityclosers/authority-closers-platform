@@ -15,6 +15,9 @@ vi.mock("next/link", () => ({
     <a {...props} href={href} />
   ),
 }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: (url: string) => seen.trips.push(url) }),
+}));
 vi.mock("../notice-center", () => ({
   notify: (notice: { title?: string; tone?: string }) =>
     seen.notices.push(notice),
@@ -665,16 +668,18 @@ it("leads an app that needs attention with Reconnect, the one filled button", as
   await act(async () => root.render(<ConnectedApps />));
   await flush();
   const filled = [
-    ...host.querySelectorAll<HTMLButtonElement>(
-      'article button[data-variant="primary"]',
+    ...host.querySelectorAll<HTMLElement>(
+      'article button[data-variant="primary"], article a[data-variant="primary"]',
     ),
   ];
   expect(filled.map((item) => item.textContent)).toEqual(["Reconnect"]);
   expect(filled[0].closest("article")?.getAttribute("data-app")).toBe(
     "whatsapp",
   );
-  await act(async () => filled[0].click());
-  expect(seen.trips).toEqual(["/v1/lead-desk/whatsapp/start"]);
+  // Connecting WhatsApp has a page of its own, with every step on it.
+  expect(filled[0].getAttribute("href")).toBe(
+    "/settings/apps/whatsapp/connect",
+  );
   // Connect elsewhere is tinted, not filled.
   expect(
     button(card("google_ads"), "Connect")?.getAttribute("data-variant"),
@@ -944,7 +949,7 @@ it("opens lead stages on their own page, and follows only this app's pages", asy
     ).toBeNull();
 });
 
-it("finishes a WhatsApp connect the phone app brings back here, and says how it went", async () => {
+it("finishes a WhatsApp connect the phone app brings back here, and goes on to its steps", async () => {
   const verifier = "v".repeat(43);
   window.localStorage.setItem(
     "sx.appConnect",
@@ -964,9 +969,10 @@ it("finishes a WhatsApp connect the phone app brings back here, and says how it 
       (call) => call.key === "POST /v1/lead-desk/whatsapp/app-complete",
     )?.body,
   ).toEqual({ handoff: "h".repeat(40), verifier });
-  expect(seen.notices.map((notice) => notice.title)).toContain(
-    "WhatsApp is connected",
-  );
+  // It goes on where the rest is set up, step by step.
+  expect(seen.trips).toEqual([
+    "/settings/apps/whatsapp/connect?connected=whatsapp",
+  ]);
   expect(window.location.hash).toBe("");
 });
 

@@ -37,7 +37,8 @@ from ac_platform.conversation_intelligence.acquisition_models import (
     ConversationAcquisitionUsage,
 )
 from ac_platform.identity.models import Person
-from ac_platform.lead_desk.models import Lead, LeadEvent
+from ac_platform.lead_desk import purposes
+from ac_platform.lead_desk.models import Lead, LeadDeskSettings, LeadEvent
 
 #: At most this many missions (pinned skills) are active at a time: 3 to 5 at once, Dipak
 #: said (call, 12 Dec 2026); it was 6 (meeting, section 5, point 7). A seller who already has
@@ -398,9 +399,9 @@ async def recent_calls(
     lead's name and the active missions it still waits on, for the after-call question. A
     recording attached to a call later is that call, not another one: it shows as the call's
     submission."""
-    rows = (
+    found = (
         await db.execute(
-            select(LeadEvent, Lead.name)
+            select(LeadEvent, Lead.name, Lead.pipeline_key)
             .join(Lead, (Lead.tenant_id == LeadEvent.tenant_id) & (Lead.id == LeadEvent.lead_id))
             .where(
                 LeadEvent.tenant_id == tenant_id,
@@ -412,6 +413,15 @@ async def recent_calls(
             .limit(max(1, min(limit, 50)))
         )
     ).all()
+    config = await db.scalar(
+        select(LeadDeskSettings.config).where(LeadDeskSettings.tenant_id == tenant_id)
+    )
+    # Never the name of somebody in a list this person may not open.
+    rows = [
+        (event, name)
+        for event, name, key in found
+        if await purposes.opens(db, tenant_id, config, key, person_id)
+    ]
     attached: dict[str, UUID] = {}
     if rows:
         later = await db.execute(

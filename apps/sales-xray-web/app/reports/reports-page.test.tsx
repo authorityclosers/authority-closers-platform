@@ -3,6 +3,7 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { heardPlaces } from "../map/map-door";
 import { ReportsRoute } from "./reports-page";
 
 const role = vi.hoisted(() => ({ now: "seller", here: null as string | null }));
@@ -34,6 +35,7 @@ let asked: string[];
 
 beforeEach(() => {
   asked = [];
+  localStorage.clear();
   role.here = null;
   vi.stubGlobal(
     "fetch",
@@ -105,6 +107,8 @@ it.each([
     role.here = here;
     await overdue();
     expect(host.querySelector('a[href="/reports/leakage"]') !== null).toBe(has);
+    // Nothing is known of the map yet: no row leads to it.
+    expect(host.querySelector('a[href="/reports/map"]')).toBeNull();
     expect(host.querySelector('a[href="/reports/campaigns"]') !== null).toBe(
       here === "owner",
     );
@@ -116,6 +120,20 @@ it.each([
     );
   },
 );
+
+it("has a row to the map where this person's map has a place on it", async () => {
+  role.here = "member";
+  const map = () => host.querySelector('a[href="/reports/map"]');
+  heardPlaces("tenant-1:person-1", true);
+  await overdue();
+  expect(map()).not.toBeNull();
+  // Another person's map on this device says nothing about this one's.
+  heardPlaces("tenant-1:person-2", true);
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await overdue();
+  expect(map()).toBeNull();
+});
 
 it("says that Campaigns didn't load, and reads it again", async () => {
   role.now = "manager";

@@ -21,6 +21,9 @@ Leads given out by a rule (``team.distribute_leads``: Share, and a seller's late
 handed over) leave the same record (``given_out``), undoable for the rest of the India day.
 There a lead goes back only while it is still with the person who got it and they have not
 worked on it: whoever has just talked to a customer keeps them.
+
+Moving people between lists with different purposes, and changing what a list is for, are jobs
+here too, with their own preview, stage map and 48 hours of Undo (``list_moves.py``).
 """
 
 from __future__ import annotations
@@ -34,7 +37,7 @@ from sqlalchemy import and_, select, update
 
 from ac_platform.audit.models import AuditEvent
 from ac_platform.audit.service import AuditRepository
-from ac_platform.lead_desk import shelf, tags
+from ac_platform.lead_desk import list_moves, purposes, shelf, tags
 from ac_platform.lead_desk.contracts import (
     BulkFailure,
     BulkJob,
@@ -145,10 +148,23 @@ async def _audit(desk: LeadDesk, resource_id: str, action: str) -> AuditEvent | 
     return event
 
 
+async def done_before(desk: LeadDesk, job_id: UUID) -> BulkJob | None:
+    """The job this command id already made, if any (a retry, a second tap)."""
+    done = await _audit(desk, str(job_id), APPLIED)
+    if done is None:
+        return None
+    return await _view(desk, done, await _audit(desk, f"undo:{job_id}", UNDONE))
+
+
 async def _words(desk: LeadDesk, payload: Mapping[str, Any]) -> str:
     action = payload.get("action")
     changed = int(payload.get("changed", 0))
     leads = f"{changed} lead{'' if changed == 1 else 's'}"
+    if action == list_moves.MOVE:
+        people = f"{changed:,} {'person' if changed == 1 else 'people'}"
+        return f"{people} moved to {payload.get('pipeline_label')}"
+    if action == list_moves.PURPOSE:
+        return f"{payload.get('pipeline_label')} changed to {payload.get('purpose_label')}"
     if action == "assign":
         person = payload.get("person_id")
         if not person and payload.get("via") == GIVEN_OUT:
@@ -189,7 +205,7 @@ async def _view(desk: LeadDesk, event: AuditEvent, undone: AuditEvent | None) ->
         undo_until=datetime.fromisoformat(payload["undo_until"]),
         undoable=undone is None
         and desk.now < datetime.fromisoformat(payload["undo_until"])
-        and int(payload.get("changed", 0)) > 0,
+        and (int(payload.get("changed", 0)) > 0 or payload["action"] == list_moves.PURPOSE),
         undone_at=undone.occurred_at if undone is not None else None,
         from_person_id=UUID(payload["from_person_id"]) if payload.get("from_person_id") else None,
         restored=int(undone.payload.get("restored", 0)) if undone is not None else None,
@@ -226,6 +242,8 @@ async def _selection(desk: LeadDesk, command: BulkJobCommand) -> list[UUID]:
         moved=chosen.moved,
         moved_from=chosen.moved_from,
         moved_to=chosen.moved_to,
+        call_permit=chosen.call_permit,
+        whatsapp_permit=chosen.whatsapp_permit,
         offset=0,
         test_only=chosen.test,
         no_test=chosen.no_test,
@@ -258,6 +276,21 @@ async def _selection(desk: LeadDesk, command: BulkJobCommand) -> list[UUID]:
     return list(desk.frozen_ids)
 
 
+async def _crosses(desk: LeadDesk, wanted: Sequence[UUID], target: str | None) -> bool:
+    """Whether a move between pipelines touches a list that is not sales."""
+    others = purposes.read((await desk.settings())[1])
+    if not others or not target:
+        return False
+    if target in others:
+        return True
+    found = await desk.db.scalar(
+        select(Lead.id)
+        .where(desk._visible(), Lead.id.in_(wanted), Lead.pipeline_key.in_(list(others)))
+        .limit(1)
+    )
+    return found is not None
+
+
 async def run(desk: LeadDesk, command: BulkJobCommand) -> BulkJob:
     """Apply one bulk change to a frozen selection, in the request's one transaction."""
     _allowed(desk, command.action)
@@ -268,6 +301,14 @@ async def run(desk: LeadDesk, command: BulkJobCommand) -> BulkJob:
     wanted = await _selection(desk, command)
     if len(wanted) > MAX_LEADS:
         raise DeskError(422, f"Up to {MAX_LEADS:,} leads at a time.")
+    if command.action == "pipeline" and await _crosses(desk, wanted, command.pipeline):
+        # Into or out of a list that is not sales: the stages differ, so it is that move.
+        return await list_moves.move(
+            desk,
+            list_moves.MoveLists(
+                command_id=job_id, lead_ids=tuple(wanted), to=command.pipeline or ""
+            ),
+        )
     shelved = command.action in SHELF_ACTIONS
     tagged = command.action in TAG_ACTIONS
     chosen_tags = await tags.known(desk, command.tag_ids) if tagged else []
@@ -518,6 +559,8 @@ async def undo(desk: LeadDesk, job_id: UUID) -> BulkUndone:
     job = await _audit(desk, str(job_id), APPLIED)
     if job is None:
         raise DeskError(404, "This change isn't here.")
+    if job.payload["action"] in list_moves.ACTIONS:
+        return await list_moves.undo(desk, job)
     _allowed(desk, job.payload["action"])
     resource = f"undo:{job_id}"
     earlier = await _audit(desk, resource, UNDONE)

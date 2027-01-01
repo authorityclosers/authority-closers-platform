@@ -26,6 +26,58 @@ export type NewsEntry = Readonly<{
 
 export const NEWS: readonly NewsEntry[] = [
   {
+    id: "payments-ring",
+    date: "2027-01-02",
+    title: "Payments ring at once",
+    line: "When a customer pays, owners, admins and the lead’s seller hear it on the phone.",
+  },
+  {
+    id: "map-of-india",
+    date: "2027-01-02",
+    title: "Your map of India",
+    line: "See in which states and cities your leads and customers are, down to the streets.",
+  },
+  {
+    id: "train-new-sellers",
+    date: "2027-01-02",
+    title: "Train your new sellers",
+    line: "They learn your own answers day by day, and you see who is ready to call.",
+    needs: "org.manage",
+  },
+  {
+    id: "commission",
+    date: "2027-01-02",
+    title: "Commission, counted for you",
+    line: "Set a percent of the money received or of the profit, and every payment adds to it.",
+    needs: "org.manage",
+    website: true,
+  },
+  {
+    id: "other-lists",
+    date: "2027-01-02",
+    title: "Lists for other people",
+    line: "Keep partners, suppliers and experts beside Sales, so only buyers count as sales.",
+    needs: "leads.manage",
+  },
+  {
+    id: "who-is-interested",
+    date: "2027-01-02",
+    title: "What Interested now means",
+    line: "It counts only people who answered or whom a person moved there, so it can be lower.",
+  },
+  {
+    id: "products",
+    date: "2027-01-02",
+    title: "Products on a shelf",
+    line: "Bring them in from your website or price list, and see the price for any number.",
+  },
+  {
+    id: "clear-start",
+    date: "2027-01-02",
+    title: "A clear start",
+    line: "Sign in, join your team or set up your business with one clear step at a time.",
+  },
+  {
     id: "stop-in-any-words",
     date: "2026-12-27",
     title: "Stop in any words",

@@ -100,6 +100,8 @@ async def _count(desk: LeadDesk, query: LeadFilter) -> int | None:
             moved=query.moved,
             moved_from=query.moved_from,
             moved_to=query.moved_to,
+            call_permit=query.call_permit,
+            whatsapp_permit=query.whatsapp_permit,
             freeze=0,
         )
     except DeskError:

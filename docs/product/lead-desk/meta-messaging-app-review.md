@@ -3,7 +3,8 @@
 WhatsApp, Messenger and Instagram for Sales Xray run on this app (see `meta-apps.md`,
 `whatsapp-app.md`, `instagram-messenger-app.md`). Until Meta grants Advanced Access,
 only people with a role on the app can connect, and only their messages arrive; the
-Connected apps cards say so (`connected_apps.messaging_blockers`, `MESSAGING_APPROVED`).
+Connected apps cards say so (`connected_apps.messaging_blockers`; WhatsApp:
+`AC_WHATSAPP_SIGNUP_OPEN`).
 
 Method: the same as the Leads app on 19 Oct 2026 (`meta-app-review.md`). One captioned
 screencast per area, recorded from the browser-pane region with ffmpeg; texts filled in

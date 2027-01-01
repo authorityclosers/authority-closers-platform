@@ -31,7 +31,7 @@ export const PICTURES: readonly HeroKey[] = [
 ];
 
 export type PanelKey = "todo" | "team" | "ask" | "mine";
-export const PANELS: readonly PanelKey[] = ["todo", "team", "ask", "mine"];
+export const PANELS: readonly PanelKey[] = ["todo", "team", "mine", "ask"];
 
 export type Arrangement = {
   /** "smart": the rule above says which is first. */
