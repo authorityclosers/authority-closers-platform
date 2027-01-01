@@ -51,6 +51,7 @@ let host: HTMLElement;
 let root: Root;
 let state: string;
 let waiting: boolean;
+let reassigned: boolean;
 let tenant: string;
 let fail: boolean;
 let current: typeof calls;
@@ -74,10 +75,12 @@ const get = vi.fn(async (path: string, init: RequestInit) => {
             {
               ref: "ref",
               calls: [first],
-              leads: [
-                { name: "Lead A", id: "first" },
-                { name: "Lead B", id: "second" },
-              ],
+              leads: reassigned
+                ? []
+                : [
+                    { name: "Lead A", id: "first" },
+                    { name: "Lead B", id: "second" },
+                  ],
             },
           ]
         : [],
@@ -97,6 +100,7 @@ beforeEach(() => {
     "SalesXrayApp/1 SalesXrayCompany/1",
   );
   state = "on";
+  reassigned = false;
   tenant = "org";
   fail = false;
   waiting = false;
@@ -313,4 +317,16 @@ it("offers one immediate check after a delayed check", async () => {
   });
   expect(host.textContent).toContain("Battery limits may delay calls");
   expect(host.textContent).toContain("Check now");
+});
+
+it("keeps a waiting call visible without names when both leads have moved", async () => {
+  waiting = true;
+  reassigned = true;
+  current = [];
+  await show();
+  expect(host.textContent).toContain(
+    "This call is waiting for a matching lead",
+  );
+  expect(host.textContent).not.toContain("Lead A");
+  expect(get.mock.calls.every(([, init]) => init.method !== "POST")).toBe(true);
 });

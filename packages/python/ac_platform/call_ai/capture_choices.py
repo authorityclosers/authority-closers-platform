@@ -69,17 +69,31 @@ async def pending(desk: LeadDesk) -> list[dict[str, Any]]:
     ids = {UUID(i) for g in groups.values() if g.get("waiting") for i in g["ids"]}
     if not ids:
         return []
+    country = str(config.get("default_country") or "91")
     leads = {
         str(lead.id): lead
         for lead in (
-            await desk.db.scalars(select(Lead).where(desk._visible(), Lead.id.in_(ids)))
+            await desk.db.scalars(
+                select(Lead).where(desk._visible(), Lead.id.in_(ids), Lead.binned_at.is_(None))
+            )
         ).all()
     }
     result = []
     for ref, group in groups.items():
         waiting = group.get("waiting")
-        if not waiting or not all(i in leads for i in group["ids"]):
+        if not waiting:
             continue
+        # A reassignment can remove one or both candidates before the next check.
+        # Keep the seller's call visible without showing an old name or guessing.
+        available = [
+            i
+            for i in group["ids"]
+            if i in leads
+            and any(
+                reference(desk, n) == ref
+                for n in contact_numbers(leads[i].phone, leads[i].payload, default_country=country)
+            )
+        ]
         result.append(
             {
                 "ref": ref,
@@ -92,8 +106,7 @@ async def pending(desk: LeadDesk) -> list[dict[str, Any]]:
                     for item in waiting.values()
                 ],
                 "leads": [
-                    {"id": i, "name": leads[i].name, "company": leads[i].company}
-                    for i in group["ids"]
+                    {"id": i, "name": leads[i].name, "company": leads[i].company} for i in available
                 ],
             }
         )
@@ -115,14 +128,17 @@ async def choose(desk: LeadDesk, ref: UUID, lead_id: UUID) -> None:
     }
     shared: dict[str, dict[UUID, Lead]] = {}
     if numbers:
-        await desk.number_leads(numbers, country, lock=True, shared=shared)
+        unique = await desk.number_leads(numbers, country, lock=True, shared=shared)
+        for match, (only, _) in unique.items():
+            shared[match] = {only.id: only}
     # Same lock order as phone-log: leads, then the settings row.
     row, _ = await desk._phones()
     people = dict(row.config.get(KEY) or {})
     groups = deepcopy(people.get(person, {}))
     current = groups.get(str(ref))
     number = next(iter(numbers), "")
-    if not current or sorted(map(str, shared.get(number, {}))) != current["ids"]:
+    matches = shared.get(number, {})
+    if not current or lead_id not in matches or str(lead_id) not in current["ids"]:
         raise DeskError(409, "These leads changed. Check your calls again.")
     if current.get("chosen") == str(lead_id):
         return
@@ -134,6 +150,7 @@ async def choose(desk: LeadDesk, ref: UUID, lead_id: UUID) -> None:
         if call.started_at < desk.now - timedelta(days=PHONE_LOG_MAX_DAYS):
             raise DeskError(409, "The call is outside the phone history window.")
         batches[UUID(item["device"])].append(call)
+    current["ids"] = sorted(map(str, matches))
     current["chosen"] = str(lead_id)
     people[person] = groups
     row.config = {**row.config, KEY: people}

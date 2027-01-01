@@ -63,6 +63,19 @@ def test_choose_once_replay_and_recheck_account(postgres_harness: Any, tmp_path:
             assert (
                 await here.client.post(url + "/" + str(uuid4()), headers=headers)
             ).status_code == 404
+
+            async def assign(owner: UUID) -> None:
+                async with here.setup.sessions() as db, db.begin():
+                    await db.execute(
+                        update(Lead).where(Lead.id == UUID(first)).values(owner_person_id=owner)
+                    )
+
+            await assign(here.setup.state.person_id)
+            changed = (await here.client.get(waiting, headers=headers)).json()["groups"]
+            assert len(changed[0]["calls"]) == 2
+            assert [item["id"] for item in changed[0]["leads"]] == [second]
+            assert (await here.client.post(url + "/" + first, headers=headers)).status_code == 404
+            await assign(person)
             here.as_admin()
             assert (await here.client.get(waiting, headers=headers)).status_code == 409
             assert (await here.client.post(url + "/" + first, headers=headers)).status_code == 425

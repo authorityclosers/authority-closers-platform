@@ -514,7 +514,11 @@ function Choose({
             {direction(c.direction)} · {duration(c.seconds)}
           </p>
         ))}
-        <p>We’ll remember your choice for this number.</p>
+        <p>
+          {group.leads.length
+            ? "We’ll remember your choice for this number."
+            : "This call is waiting for a matching lead. Ask your administrator to check your leads."}
+        </p>
         {group.leads.map((l) => (
           <Button key={l.id} disabled={busy} onClick={() => void save(l.id)}>
             {displayName(l.name)}

@@ -235,6 +235,7 @@ from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer, person_name
 from ac_platform.lead_desk.vocabulary import STAGES
 from ac_platform.lead_desk.work_views import FollowUpWhen, WorkView
 from ac_platform.tenancy.models import Membership, Organisation
+from ac_platform.tenancy.roles import can
 
 PRIVATE = {"Cache-Control": "private, no-store", "Vary": "Cookie"}
 LEAKAGE_FILTERS = frozenset({"period", "start", "end", "person", "course", "source"})
@@ -1764,7 +1765,6 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
     @router.get("/company-calls")
     async def company_calls(request: Request, response: Response) -> dict[str, Any]:
         from ac_platform.call_ai.capture_day import company_calls as read_calls
-        from ac_platform.tenancy.roles import can
 
         no_query(request)
         async with desk_for(request, response) as desk:
@@ -1786,6 +1786,8 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
 
         no_query(request)
         async with desk_for(request, response) as desk:
+            if not can(desk.viewer.role, "leads.work"):
+                raise DeskError(403, "Only a seller can choose a lead for a call.")
             if request.headers.getlist(sender.HEADER) != [
                 f"{desk.viewer.person_id}:{desk.tenant_id}"
             ]:
@@ -1804,6 +1806,8 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
 
         no_query(request)
         async with desk_for(request, response, write=True) as desk:
+            if not can(desk.viewer.role, "leads.work"):
+                raise DeskError(403, "Only a seller can choose a lead for a call.")
             if not request.headers.get(sender.HEADER):
                 raise DeskError(409, "Refresh the phone account.")
             await choose(desk, ref, lead_id)
