@@ -29,8 +29,15 @@ TEST_PATH = TEST_FILE.relative_to(ROOT).as_posix()
 TEST_NODE = f"{TEST_PATH}::{TEST_NAME}"
 COMPANY_NAME = "test_compiled_company_member_call_and_account"
 VISITOR_NAME = "test_compiled_visitor_report"
-REQUIRED_TESTS = (TEST_NAME, COMPANY_NAME, VISITOR_NAME)
-REQUIRED_CASES = (TEST_NAME, COMPANY_NAME, f"{VISITOR_NAME}[personal]", f"{VISITOR_NAME}[company]")
+NO_COMPANY_NAME = "test_compiled_first_sign_in_without_company_stops_before_upload"
+REQUIRED_TESTS = (TEST_NAME, COMPANY_NAME, NO_COMPANY_NAME, VISITOR_NAME)
+REQUIRED_CASES = (
+    TEST_NAME,
+    COMPANY_NAME,
+    NO_COMPANY_NAME,
+    f"{VISITOR_NAME}[personal]",
+    f"{VISITOR_NAME}[company]",
+)
 API_ORIGIN = "http://127.0.0.1:18116"
 
 REQUIRED_ASSERTIONS = {

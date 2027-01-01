@@ -170,6 +170,19 @@ def test_compiled_company_member_call_and_account(
     _compiled_journey(postgres_harness, tmp_path, monkeypatch, record_property, companies_only=True)
 
 
+def test_compiled_first_sign_in_without_company_stops_before_upload(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, record_property: Any
+) -> None:
+    _compiled_journey(
+        postgres_harness,
+        tmp_path,
+        monkeypatch,
+        record_property,
+        companies_only=True,
+        no_company=True,
+    )
+
+
 async def _publish_visitor_report(case: dict[str, Any]) -> None:
     # Reuse the pre-account-first fixture, including its original audio and transcript.
     from ac_platform.conversation_intelligence.application import ConversationApplication
@@ -294,12 +307,15 @@ def _compiled_journey(
     *,
     companies_only: bool,
     visitor: bool = False,
+    no_company: bool = False,
 ) -> None:
     evidence = os.environ.get("AC_SALES_XRAY_ACQUISITION_BROWSER_EVIDENCE_DIR")
     node = os.environ.get("AC_SALES_XRAY_TEST_NODE")
     if not evidence or not node:
         pytest.skip("Opt in with a fresh external receipt directory and Node path.")
     receipt = Path(evidence) / "company" if companies_only else Path(evidence)
+    if no_company:
+        receipt = receipt / "no-company"
     receipt.mkdir(parents=True, exist_ok=True)
     if not (WEB / ".next/BUILD_ID").is_file():
         pytest.fail("Build the actual Next app with API origin 127.0.0.1:18116 first.")
@@ -329,7 +345,7 @@ def _compiled_journey(
             member = None
             if case is not None:
                 await _publish_visitor_report(case)
-            elif companies_only:
+            elif companies_only and not no_company:
                 member = await _prepare_member(setup, email)
             secret_file = tmp_path / "challenge.secret"
             secret_file.write_text(secrets.token_urlsafe(32), encoding="ascii")
@@ -715,6 +731,35 @@ def _compiled_journey(
                     await db(assert_no_usage_before_auth())
 
                     authenticated = await authenticate_with_email_code(page)
+                    if no_company:
+                        assert authenticated["account_created"] is True
+                        assert authenticated["profile_complete"] is False
+                        await expect(
+                            page.get_by_role("heading", name="Connect your company", exact=True)
+                        ).to_be_visible()
+                        await expect(
+                            page.get_by_role("link", name="Join with an invitation", exact=True)
+                        ).to_have_attribute("href", "/organisation/invites")
+                        await expect(page.get_by_label("Selected audio file")).to_have_count(0)
+                        await expect(analyse_button).to_have_count(0)
+                        directory = await context.request.get(
+                            ORIGIN + "/v1/me/sales-xray-workspaces"
+                        )
+                        assert directory.status == 200
+                        assert directory.headers["x-sx-companies-only"] == "1"
+                        assert await directory.json() == {
+                            "selected_tenant_id": None,
+                            "workspaces": [],
+                        }
+                        await db(assert_no_usage_before_auth())
+                        assert not any(source_or_plan_write(item) for item in requests)
+                        assert (
+                            source_request_hashes == [] and plan_posts == [] and broker.calls == 0
+                        )
+                        assert external_mutating_requests == [] and not errors
+                        await context.close()
+                        await browser.close()
+                        return
                     if companies_only:
                         assert authenticated["account_created"] is False
                         assert authenticated["person_id"] == str(member)

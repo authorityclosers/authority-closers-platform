@@ -129,6 +129,7 @@ def test_required_browser_journeys_each_pass_once(tmp_path: Path) -> None:
     names = (
         gate.TEST_NAME,
         gate.COMPANY_NAME,
+        "test_compiled_first_sign_in_without_company_stops_before_upload",
         f"{gate.VISITOR_NAME}[personal]",
         f"{gate.VISITOR_NAME}[company]",
     )
