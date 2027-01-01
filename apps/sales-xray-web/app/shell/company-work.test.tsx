@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { act } from "react";
+import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
+import { act, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { CompanyWork } from "./company-work";
@@ -64,35 +65,43 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
-async function show(screen: CompanyScreen, role = "member") {
+const router = { push: vi.fn(), prefetch: vi.fn() };
+type Router = ComponentProps<typeof AppRouterContext.Provider>["value"];
+async function show(
+  screen: CompanyScreen,
+  role = "member",
+  moves: Router = null,
+) {
   await act(async () =>
     root.render(
-      <WorkspaceAccessContext.Provider
-        value={{
-          status: "ready",
-          authenticated: true,
-          context: {
-            tenantId: "org",
-            personId: "seller",
-            sessionId: "session",
-            role,
-          },
-          workspaces: [
-            {
-              kind: "organisation",
-              role: "member",
-              tenant_id: "org",
-              name: "Team",
-              sales_xray_enabled: true,
+      <AppRouterContext.Provider value={moves}>
+        <WorkspaceAccessContext.Provider
+          value={{
+            status: "ready",
+            authenticated: true,
+            context: {
+              tenantId: "org",
+              personId: "seller",
+              sessionId: "session",
+              role,
             },
-          ],
-          retry: vi.fn(),
-        }}
-      >
-        <CompanyArea.Provider value={screen}>
-          <CompanyWork />
-        </CompanyArea.Provider>
-      </WorkspaceAccessContext.Provider>,
+            workspaces: [
+              {
+                kind: "organisation",
+                role: "member",
+                tenant_id: "org",
+                name: "Team",
+                sales_xray_enabled: true,
+              },
+            ],
+            retry: vi.fn(),
+          }}
+        >
+          <CompanyArea.Provider value={screen}>
+            <CompanyWork />
+          </CompanyArea.Provider>
+        </WorkspaceAccessContext.Provider>
+      </AppRouterContext.Provider>,
     ),
   );
 }
@@ -146,6 +155,33 @@ it("keeps account help, sign out and deletion in Settings", async () => {
   ])
     expect(host.querySelector('a[href="' + path + '"]')).not.toBeNull();
   expect(host.querySelector('a[href="/settings/team"]')).toBeNull();
+});
+it("goes from Home to the person picked, and closing the sheet never undoes it", async () => {
+  const back = vi.spyOn(window.history, "go");
+  await show("today", "member", router as unknown as Router);
+  const settle = () =>
+    act(async () => {
+      await vi.dynamicImportSettled();
+      await new Promise((resolve) => window.setTimeout(resolve, 15));
+    });
+  await act(async () =>
+    host
+      .querySelector<HTMLButtonElement>('[data-sx-feature="company_log_call"]')!
+      .click(),
+  );
+  await settle();
+  await settle();
+  await act(async () =>
+    document
+      .querySelector<HTMLButtonElement>(
+        '[data-sx-feature="log_call_pick_lead"]',
+      )!
+      .click(),
+  );
+  await settle();
+  expect(router.push).toHaveBeenCalledWith("/leads");
+  expect(back).not.toHaveBeenCalled();
+  back.mockRestore();
 });
 it("sends a problem report from Settings", async () => {
   const sent: string[] = [];

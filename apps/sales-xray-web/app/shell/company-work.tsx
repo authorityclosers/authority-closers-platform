@@ -19,6 +19,7 @@ import { CompanyCalls } from "../calls/company-calls";
 import { CallRowsSkeleton } from "../calls/call-rows-skeleton";
 import { handOverByHand } from "../leads/lead-handoff";
 import { can } from "../organisation/roles";
+import { leavingOverlay } from "../ui/back-close";
 import { Button } from "../ui/kit";
 import { late } from "../ui/late";
 import { useWorkspaceAccess } from "../workspace-access";
@@ -203,7 +204,10 @@ export function CompanyWork() {
           onPick={(leadId) => {
             setLogging(false);
             handOverByHand(leadId);
-            if (area !== "leads") router?.push("/leads");
+            if (area === "leads") return;
+            // The sheet closes onto the page being opened, not back to this one.
+            leavingOverlay();
+            router?.push("/leads");
           }}
         />
       )}
