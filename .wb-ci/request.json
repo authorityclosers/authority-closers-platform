@@ -1,0 +1,28 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "15ce118161cc904e8c4dcab8a10844374391b630",
+  "full": false,
+  "checks": [
+    "py"
+  ],
+  "changed_files": [],
+  "routes": [
+    "/review-fixture/home?role=seller",
+    "/review-fixture/home?role=owner",
+    "/review-fixture/sign-in?step=places-many&chrome=0",
+    "/review-fixture/sign-in?step=signed-in&chrome=0",
+    "/review-fixture/product-use?show=given",
+    "/review-fixture/money?show=samelinks",
+    "/review-fixture/commission",
+    "/review-fixture/products",
+    "/review-fixture/map",
+    "/review-fixture/report"
+  ],
+  "py_tests": [
+    "tests/database/test_ai_replies_closing_postgresql.py",
+    "tests/unit/ai_spend/test_ai_spend_policy.py"
+  ],
+  "include_paths": [],
+  "py_shards": 17,
+  "requested_by": "sales-xray-release"
+}
