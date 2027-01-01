@@ -26,6 +26,7 @@ import {
   type AlertKind,
   type OwnerAlerts,
 } from "./owner-alerts-client";
+import knob from "../ui/knob.module.css";
 import styles from "./team-controls.module.css";
 import own from "./owner-alerts.module.css";
 
@@ -62,7 +63,7 @@ function Toggle({
       aria-checked={on}
       aria-label={label}
       disabled={disabled}
-      className={styles.toggle}
+      className={knob.knob}
       onClick={() => onChange(!on)}
     >
       <span aria-hidden="true" />

@@ -1,0 +1,456 @@
+/* One product, and the form that makes or changes one. */
+.back {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-inline: -12px -4px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--sx-ink);
+  cursor: pointer;
+}
+
+.look {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  min-width: 0;
+}
+
+.show {
+  position: relative;
+  justify-self: center;
+  width: min(62%, 230px);
+}
+
+.camera {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 46px;
+  min-height: 46px;
+  box-sizing: border-box;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 23px;
+  background: color-mix(in oklab, black 58%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, white 26%, transparent);
+  color: white;
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+}
+
+.camera[aria-busy="true"] {
+  opacity: 0.6;
+}
+
+.say {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-content: start;
+  min-width: 0;
+}
+
+.versions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.versions button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--sx-fill-soft);
+  color: var(--sx-ink-2);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.versions button[aria-pressed="true"] {
+  background: var(--sx-ink);
+  color: var(--sx-surface);
+}
+
+.price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  margin: 0;
+}
+
+.price b {
+  font-size: var(--sx-text-3xl);
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+  line-height: var(--sx-leading-36);
+  animation: turn 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.price span {
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes turn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.lines {
+  display: grid;
+  margin: 0;
+}
+
+.lines > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+  line-height: var(--sx-leading-24);
+}
+
+.lines > div + div {
+  border-top: 1px solid var(--sx-hairline);
+}
+
+.lines > div[data-on] {
+  color: var(--sx-ink);
+  font-weight: 800;
+}
+
+.lines dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* What a seller earns on a piece, under its price. */
+.earn {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  margin: 0;
+  color: var(--lx-home-emerald);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: var(--sx-leading-20);
+}
+
+.lines > div:has(.earn) {
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+
+.lines .earn {
+  flex-basis: 100%;
+}
+
+.words {
+  margin: 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-md);
+  font-weight: 550;
+  line-height: var(--sx-leading-24);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.small {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  margin: 0;
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+}
+
+.small:empty {
+  display: none;
+}
+
+.small a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  color: var(--sx-ink);
+  text-decoration: none;
+}
+
+/* Send stays in reach under a long page. */
+.act {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+}
+
+.act::before {
+  position: absolute;
+  inset: -18px -24px -24px;
+  z-index: -1;
+  background: color-mix(in oklab, var(--sx-surface) 94%, transparent);
+  backdrop-filter: blur(16px);
+  content: "";
+  mask-image: linear-gradient(transparent, black 34%);
+  pointer-events: none;
+}
+
+.act > :only-child {
+  grid-column: 1 / -1;
+}
+
+.disc {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--sx-ink) 9%, var(--sx-surface));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--sx-ink) 18%, transparent),
+    inset 0 1px 0 color-mix(in oklab, white 22%, transparent);
+  color: var(--sx-ink);
+  cursor: pointer;
+}
+
+.form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  min-width: 0;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.field > span,
+.set > legend {
+  padding: 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+}
+
+.set {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.set > legend {
+  margin-bottom: 6px;
+}
+
+.form :is(input, textarea, select),
+.field select {
+  width: 100%;
+  min-width: 0;
+  min-height: 52px;
+  box-sizing: border-box;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--sx-fill);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklab, var(--sx-ink) 10%, transparent);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 600;
+  appearance: none;
+}
+
+.form textarea {
+  padding-block: 13px;
+  line-height: var(--sx-leading-24);
+  resize: vertical;
+}
+
+.form :is(input, textarea)::placeholder {
+  color: var(--sx-ink-3);
+  opacity: 0.75;
+}
+
+.pair,
+.trio {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.pair:has(.cross) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px;
+}
+
+.trio {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 40px;
+}
+
+/* The unit stands in the field, before the number. */
+:is(.pair, .trio) label {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+
+:is(.pair, .trio) label > span {
+  position: absolute;
+  inset-block: 0;
+  left: 14px;
+  display: grid;
+  align-items: center;
+  color: var(--sx-ink-3);
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+  pointer-events: none;
+}
+
+:is(.pair, .trio) label > input {
+  padding-left: calc(18px + 1em);
+}
+
+.pair:has(.cross) label:first-child > input {
+  padding-left: calc(20px + 2.6em);
+}
+
+/* "from" is a longer word in Marathi. */
+.costs .pair:has(.cross) label:first-child > input {
+  padding-left: calc(20px + 3.4em);
+}
+
+.cross {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-inline: -2px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--sx-ink-3);
+  cursor: pointer;
+}
+
+.add {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 6px;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 0 16px 0 12px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--sx-fill-soft);
+  color: var(--sx-ink-2);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.problem {
+  margin: 0;
+  color: var(--lx-home-orange);
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+}
+
+.foot {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.foot button {
+  min-height: 48px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 24px;
+  background: var(--sx-fill-soft);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.foot button:disabled {
+  opacity: 0.5;
+}
+
+:is(
+  .back,
+  .camera,
+  .versions button,
+  .disc,
+  .cross,
+  .add,
+  .foot button,
+  .small a
+):focus-visible,
+:is(.form, .field) :is(input, textarea, select):focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
+@media (min-width: 900px) {
+  .show {
+    width: min(100%, 300px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .price b {
+    animation: none;
+  }
+}

@@ -218,7 +218,7 @@ export const JOURNEYS = {
   async "sign-in"(page, { origin }) {
     await page.goto(`${origin}/login`, { waitUntil: "domcontentloaded" });
     await page
-      .getByRole("button", { name: /Use my existing password/ })
+      .getByRole("button", { name: "Password", exact: true })
       .first()
       .click();
     await page

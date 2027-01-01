@@ -14,7 +14,7 @@ import { deskCard, DeskCard, forWhom } from "../ui/desk-card/desk-card";
 import { Avatar } from "../ui/kit";
 import { ChannelMark } from "../chats/channel-mark";
 import { stepLine, waiting, waitWords, type RowActions } from "./desk-view";
-import { ago, type LeadRow } from "./leads-client";
+import { ago, noCallsTo, type LeadRow } from "./leads-client";
 import { shortSource } from "./source-mark";
 
 const DAY = 86_400_000;
@@ -116,15 +116,17 @@ export function DeskLead({
     >
       {reachable ? (
         <>
-          <button
-            data-sx-feature="leads_desk_card_call"
-            type="button"
-            className={deskCard.main}
-            onClick={onCall ?? (() => actions.onTap?.(row, "call"))}
-          >
-            <Phone size={20} strokeWidth={2.25} aria-hidden="true" />
-            {forWhom("Call", row.name)}
-          </button>
+          {noCallsTo(row.permit?.call) ? null : (
+            <button
+              data-sx-feature="leads_desk_card_call"
+              type="button"
+              className={deskCard.main}
+              onClick={onCall ?? (() => actions.onTap?.(row, "call"))}
+            >
+              <Phone size={20} strokeWidth={2.25} aria-hidden="true" />
+              {forWhom("Call", row.name)}
+            </button>
+          )}
           <button
             data-sx-feature="leads_desk_card_whatsapp"
             type="button"

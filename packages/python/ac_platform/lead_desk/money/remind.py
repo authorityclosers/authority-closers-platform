@@ -28,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ac_platform.lead_desk import hours as work_hours
 from ac_platform.lead_desk import outreach
+from ac_platform.lead_desk.company_marks import open_company
 from ac_platform.lead_desk.contracts import Command, Model
 from ac_platform.lead_desk.enquiry_dates import IST
 from ac_platform.lead_desk.errors import DeskError
@@ -51,6 +52,7 @@ from ac_platform.lead_desk.money.book import (
     read,
     today_of,
 )
+from ac_platform.lead_desk.products import wants
 from ac_platform.lead_desk.store import LeadDesk, Viewer
 from ac_platform.lead_desk.whatsapp import budget, chatfile, cloud, inbox, template_rules
 from ac_platform.tenancy.models import Tenant
@@ -615,6 +617,7 @@ async def settings_view(desk: LeadDesk) -> rules.SettingsView:
         sample=sample,
         can_set_upi=desk.viewer.can_delete,
         can_manage=desk.viewer.can_manage,
+        pay_link=wants.connected(config),
     )
 
 
@@ -629,7 +632,8 @@ async def save_settings(desk: LeadDesk, command: rules.SettingsCommand) -> rules
 def step_now(purse: Purse, setup: rules.Settings, today: date) -> tuple[rules.Step, Asked] | None:
     """The reminder whose day is today (or was yesterday, when the company was closed), for the
     dues of one due day together; the latest step when two fall together."""
-    if setup.since is None:
+    # Nobody is asked by itself while a person still has to say how much is left.
+    if setup.since is None or purse.same():
         return None
     first = today_of(setup.since)
     done = {
@@ -673,7 +677,8 @@ async def ladder_pass(
             for row in (
                 await db.scalars(
                     select(LeadDeskSettings).where(
-                        LeadDeskSettings.config[(rules.KEY, "ladder")].as_boolean().is_(True)
+                        LeadDeskSettings.config[(rules.KEY, "ladder")].as_boolean().is_(True),
+                        open_company(LeadDeskSettings.tenant_id),
                     )
                 )
             ).all()

@@ -1,0 +1,24 @@
+.go {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 60px;
+  box-sizing: border-box;
+  padding: 8px 20px;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-gloss);
+  box-shadow: var(--sx-gloss-depth);
+  color: var(--sx-gloss-ink);
+  font-size: var(--sx-text-md);
+  font-weight: 800;
+  line-height: var(--sx-leading-24);
+  text-align: center;
+  text-decoration: none;
+}
+
+.go svg {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}

@@ -711,7 +711,11 @@ def _exercise_browser(backend: StandaloneBackend, evidence: Path) -> None:
                     re.compile(re.escape(f"{backend.origin}/welcome") + r"/?\?about=1$")
                 )
                 expect(
-                    page.get_by_role("heading", name=re.compile(r"^What.s your role"))
+                    page.get_by_role(
+                        "heading",
+                        name="What do you do at Synthetic second Sales XRay workspace?",
+                        exact=True,
+                    )
                 ).to_be_visible()
                 _at_rest(page, rests)
             # The sign-in opens that question itself. Where the reads it needs take
@@ -722,7 +726,11 @@ def _exercise_browser(backend: StandaloneBackend, evidence: Path) -> None:
             page.screenshot(path=str(evidence / "about-you.png"), full_page=True)
             checks.append("Correct password login asks a new member for a role and a photo.")
             with _navigation_window(page, navigation_windows):
-                page.get_by_role("button", name="Skip setup", exact=True).click()
+                page.get_by_role("button", name="Later", exact=True).click()
+                expect(
+                    page.get_by_role("heading", name="Add your photo", exact=True)
+                ).to_be_visible()
+                page.get_by_role("button", name="Later", exact=True).click()
                 expect(page).to_have_url(f"{backend.origin}/dashboard/")
                 _at_rest(page, rests)
             checks.append("Both can be skipped; Home opens and asks nothing more.")

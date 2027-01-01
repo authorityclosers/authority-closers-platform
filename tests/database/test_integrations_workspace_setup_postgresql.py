@@ -134,7 +134,8 @@ def test_owner_onboards_and_imports_with_audited_setup(
                 }
 
                 initial = await _tool(server, bearer, "get_setup")
-                assert initial["workspace"]["id"] == str(tenant_id)
+                assert str(tenant_id) not in str(initial)
+                assert initial["workspace"]["kind"] == "organisation"
                 assert initial["checklist"]["total"] == 5 and initial["checklist"]["done"] == 0
                 assert initial["logo_upload_url"].endswith("/settings/organisation")
                 payload = {

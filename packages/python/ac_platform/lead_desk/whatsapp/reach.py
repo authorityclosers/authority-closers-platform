@@ -23,7 +23,7 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ac_platform.lead_desk import hours as work_hours
-from ac_platform.lead_desk import outreach
+from ac_platform.lead_desk import outreach, purposes
 from ac_platform.lead_desk.models import (
     Lead,
     LeadDeskSettings,
@@ -604,6 +604,7 @@ async def missed(db: AsyncSession, row: LeadWhatsAppNumber, *, now: datetime) ->
                 Lead.test_data.is_(False),
                 Lead.binned_at.is_(None),
                 Lead.merged_into_id.is_(None),
+                purposes.sales(row.tenant_id),
                 Lead.source.in_(inbox.first_reply_sources(every)),
                 ~spoken,
                 ~on_social,

@@ -124,7 +124,7 @@ def test_legacy_c4_hold_is_preserved_while_compact_plan_reuses_c2(
                 tmp_path,
                 funded=True,
                 text_provider="gemini",
-                text_cost_paise=25,
+                text_cost_paise=960,  # Full 48k envelope, including up to 4k output.
             )
         # The upgrade intentionally exercises two bounded C4 attempts: one
         # legacy hold and one compact retry. Keep the synthetic approval at

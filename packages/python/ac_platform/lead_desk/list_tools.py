@@ -403,7 +403,9 @@ async def form_names(desk: LeadDesk) -> dict[str, str]:
     return names
 
 
-async def named_options(desk: LeadDesk, name: str) -> list[dict[str, str]]:
+async def named_options(
+    desk: LeadDesk, name: str, pipeline: str | None = None
+) -> list[dict[str, str]]:
     id_key, name_key = NAMED_SOURCES[name]
     # A lead that carries a plain word ("campaign", "form") only is matched by that word.
     plain = tuple(key for key in SOURCE_FIELDS[name] if key not in (id_key, name_key))
@@ -411,7 +413,7 @@ async def named_options(desk: LeadDesk, name: str) -> list[dict[str, str]]:
     rows = (
         await desk.db.execute(
             select(ids, names)
-            .where(desk._seen(), Lead.binned_at.is_(None))
+            .where(desk._seen(), Lead.binned_at.is_(None), *await desk.list_leads(pipeline))
             .distinct()
             .order_by(names, ids)
             .limit(300)
@@ -430,17 +432,21 @@ async def named_options(desk: LeadDesk, name: str) -> list[dict[str, str]]:
     return [{"value": value, "label": label} for value, label in list(found.items())[:100]]
 
 
-async def source_options(desk: LeadDesk) -> dict[str, list[dict[str, str]]]:
-    """Pick actual sources on visible leads; bounded values, no unscoped metadata."""
+async def source_options(
+    desk: LeadDesk, pipeline: str | None = None
+) -> dict[str, list[dict[str, str]]]:
+    """Pick actual sources on visible leads; bounded values, no unscoped metadata. Of the
+    list named, else of Sales."""
+    in_list = await desk.list_leads(pipeline)
     options: dict[str, list[dict[str, str]]] = {}
     for name in SOURCE_FIELDS:
         if name in NAMED_SOURCES:
-            options[name] = await named_options(desk, name)
+            options[name] = await named_options(desk, name, pipeline)
             continue
         column = func.coalesce(*source_columns(name))
         values = await desk.db.scalars(
             select(column)
-            .where(desk._seen(), Lead.binned_at.is_(None), column.is_not(None))
+            .where(desk._seen(), Lead.binned_at.is_(None), column.is_not(None), *in_list)
             .distinct()
             .order_by(column)
             .limit(100)
@@ -452,7 +458,7 @@ async def source_options(desk: LeadDesk) -> dict[str, list[dict[str, str]]]:
         await desk.db.execute(
             select(LeadEvent.data["import"].as_string(), LeadEvent.data["import_file"].as_string())
             .join(Lead, (Lead.id == LeadEvent.lead_id) & (Lead.tenant_id == LeadEvent.tenant_id))
-            .where(desk._seen(), LeadEvent.data["import"].as_string().is_not(None))
+            .where(desk._seen(), LeadEvent.data["import"].as_string().is_not(None), *in_list)
             .distinct()
             .limit(100)
         )

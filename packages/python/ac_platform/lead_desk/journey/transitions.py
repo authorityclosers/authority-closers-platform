@@ -53,6 +53,9 @@ AMOUNT: Final[str] = "amount"
 # where it already stood, under the new list's names. Ad platforms and the
 # pipeline's numbers never count it as progress.
 STAGES_CHANGED: Final[str] = "template"
+# People moved from one of the company's lists to another (list_moves.py): where they stand
+# is put into the other list's words. Nobody's progress, and nobody's sale.
+LIST_MOVE: Final[str] = "list_move"
 # The history line its seller adds to undo a call's answer (store.undo_result, kind
 # "edited"): it names the answer, which stays; the answer then reached no stage.
 UNDONE_RESULT: Final[str] = "undone_result"
@@ -73,13 +76,14 @@ NEED_WORDS: Final[dict[str, str]] = {
 }
 # Where a move may come from (the stage event's ``source``).
 SOURCES: Final[frozenset[str]] = frozenset(
-    {"seller", "ai_suggestion", "rule", "import", "merge", "capture", "template"}
+    {"seller", "ai_suggestion", "rule", "import", "merge", "capture", "template", LIST_MOVE}
 )
 
 
-# Moves that keep the books, never a person's progress: the stage list placing leads, and a
-# merge (duplicates) keeping the furthest stage or closing the lead merged away.
-BOOKKEEPING: Final[frozenset[str]] = frozenset({STAGES_CHANGED, "merge"})
+# Moves that keep the books, never a person's progress: the stage list placing leads, a move
+# to another list, and a merge (duplicates) keeping the furthest stage or closing the lead
+# merged away.
+BOOKKEEPING: Final[frozenset[str]] = frozenset({STAGES_CHANGED, LIST_MOVE, "merge"})
 # Moves that say where a lead stands, not how it got there: the stage list's moves and what
 # a seller gives with a move don't apply (a file, a merge).
 PLACING: Final[frozenset[str]] = frozenset({"import", "merge"})

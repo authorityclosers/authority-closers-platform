@@ -35,6 +35,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 from uuid import UUID, uuid4
 
+from ac_platform.lead_desk.purposes import sales_sql
 from ac_platform.partner_events.amounts import clean_text
 from ac_platform.partner_events.models import LEAD_EVENT_TYPES
 from ac_platform.partner_events.payload import body_bytes, body_sha256, iso, ref
@@ -454,6 +455,7 @@ _PENDING = """
       JOIN lead_desk_leads l ON l.tenant_id = e.tenant_id AND l.id = e.lead_id
       WHERE r.status = 'active'
         AND (NOT l.test_data OR :environment <> 'production')
+        AND {sales}
         AND e.kind = 'result'
         AND (e.data::jsonb ->> 'stage') = 'won'
         AND (e.data::jsonb ->> 'from_stage') IS DISTINCT FROM 'won'
@@ -469,6 +471,7 @@ _PENDING = """
       JOIN lead_desk_leads l ON l.tenant_id = e.tenant_id AND l.id = e.lead_id
       WHERE p.status = 'active'
         AND (NOT l.test_data OR :environment <> 'production')
+        AND {sales}
         AND (
           (e.kind = 'captured' AND jsonb_exists(CAST(p.events AS jsonb), 'lead.created'))
           OR (e.kind = 'repeat' AND (e.data::jsonb ->> 'reopened') = 'true'
@@ -487,7 +490,7 @@ _PENDING = """
         )
     )
     SELECT * FROM pending ORDER BY created_at, source_id LIMIT :limit
-"""
+""".replace("{sales}", sales_sql("l", None))
 
 
 async def read_context(
@@ -771,6 +774,7 @@ _CLAIM = """
     WHERE e.status = 'pending' AND e.next_attempt_at <= :now
       AND (e.leased_until IS NULL OR e.leased_until < :now)
       AND (p.status = 'active' OR r.status = 'active')
+      AND EXISTS (SELECT 1 FROM tenants t WHERE t.id = e.tenant_id AND t.status = 'active')
     ORDER BY e.next_attempt_at, e.occurred_at, e.id
     LIMIT 1
     FOR UPDATE OF e SKIP LOCKED

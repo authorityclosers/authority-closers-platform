@@ -58,6 +58,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 
+from ac_platform.lead_desk import purposes_write
 from ac_platform.lead_desk.capture import CaptureError, clean, first_email, normalise_phone
 from ac_platform.lead_desk.capture import key as field_key
 from ac_platform.lead_desk.journey.providers import refused
@@ -1594,6 +1595,7 @@ async def file_lead(
             mapping=mapping,
             actor=None,
             test_data=is_test_host(visit.host),
+            pipeline=await purposes_write.from_form(desk, record),
             kind="website",
         )
     except CaptureError as error:

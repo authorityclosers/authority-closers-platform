@@ -24,7 +24,7 @@ from sqlalchemy import and_, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ac_platform.lead_desk import digests, notify_prefs
+from ac_platform.lead_desk import digests, notify_prefs, purposes
 from ac_platform.lead_desk import hours as work_hours
 from ac_platform.lead_desk.contracts import AlertText
 from ac_platform.lead_desk.history import worked
@@ -54,15 +54,20 @@ class DigestAlert:
         }
 
 
-async def counts(desk: LeadDesk) -> dict[str, int]:
+async def counts(desk: LeadDesk, *, tests: bool = False) -> dict[str, int]:
     """The seller's own work: follow-ups due by the end of today (late ones too), follow-ups
-    already late, and new leads not yet called."""
+    already late, and new leads not yet called. ``tests``: test leads too."""
     mine = and_(
         Lead.tenant_id == desk.tenant_id,
         Lead.owner_person_id == desk.viewer.person_id,
         Lead.stage.in_(OPEN_STAGES),
         # An old lead kept as history is no one's work today (2 Nov 2026).
         worked(),
+        # Whom nobody is asked to call is no follow-up to hear of (permission.py).
+        *await desk._to_ring(),
+        # Only sales leads, and no test lead, as on Home and the badge.
+        purposes.sales(desk.tenant_id),
+        *(() if tests else await desk.no_tests()),
     )
     day_end = desk._day_start() + timedelta(days=1)
     row = (
@@ -77,10 +82,38 @@ async def counts(desk: LeadDesk) -> dict[str, int]:
     return {"follow_ups": int(row[0]), "overdue": int(row[1]), "new": int(row[2])}
 
 
-def _words(kind: digests.Kind, found: dict[str, int]) -> digests.Words | None:
+async def elsewhere(desk: LeadDesk) -> tuple[digests.Elsewhere, ...]:
+    """This person's own late follow-ups in the lists that are not Sales, each by its name."""
+    names = await desk._list_names()
+    if not names:
+        return ()
+    rows = await desk.db.execute(
+        select(Lead.pipeline_key, func.count())
+        .where(
+            Lead.tenant_id == desk.tenant_id,
+            Lead.owner_person_id == desk.viewer.person_id,
+            Lead.pipeline_key.in_(names),
+            Lead.stage.in_(OPEN_STAGES),
+            Lead.next_action_at < desk.now,
+            worked(),
+            purposes.open_to(desk.viewer),
+            *await desk._to_ring(),
+            *await desk.no_tests(),
+        )
+        .group_by(Lead.pipeline_key)
+    )
+    late = {str(key): int(count) for key, count in rows.tuples()}
+    return tuple(
+        digests.Elsewhere(key, item.name, late[key]) for key, item in names.items() if key in late
+    )
+
+
+def _words(
+    kind: digests.Kind, found: dict[str, int], late: tuple[digests.Elsewhere, ...] = ()
+) -> digests.Words | None:
     if kind == "digest":
-        return digests.digest_words(found["follow_ups"])
-    return digests.sweep_words(found["overdue"], found["new"])
+        return digests.digest_words(found["follow_ups"], late)
+    return digests.sweep_words(found["overdue"], found["new"], late)
 
 
 def _count(kind: digests.Kind, found: dict[str, int]) -> int:
@@ -89,7 +122,7 @@ def _count(kind: digests.Kind, found: dict[str, int]) -> int:
 
 async def words(desk: LeadDesk, kind: digests.Kind) -> AlertText:
     """The words on a digest or sweep push, counted now on the seller's own session."""
-    said = _words(kind, await counts(desk))
+    said = _words(kind, await counts(desk), await elsewhere(desk))
     if said is None:
         return AlertText(title="Nothing due right now", body="", lead_id=None, url="/leads")
     return AlertText(title=said.title, body=said.body, lead_id=None, url=said.url)
@@ -109,9 +142,10 @@ async def collect(
     from ac_platform.lead_desk.store import SELLER_ROLES, LeadDesk, Viewer
 
     phones: dict[UUID, dict[UUID, list[str]]] = defaultdict(lambda: defaultdict(list))
-    for tenant_id, person_id, token in (
+    roles: dict[tuple[UUID, UUID], str] = {}
+    for tenant_id, person_id, token, role in (
         await database.execute(
-            select(LeadDevice.tenant_id, LeadDevice.person_id, LeadDevice.token)
+            select(LeadDevice.tenant_id, LeadDevice.person_id, LeadDevice.token, Membership.role)
             .join(
                 Membership,
                 and_(
@@ -128,6 +162,7 @@ async def collect(
         )
     ).tuples():
         phones[tenant_id][person_id].append(token)
+        roles[tenant_id, person_id] = role
     alerts: list[DigestAlert] = []
     for tenant_id, people in phones.items():
         first = next(iter(people))
@@ -163,11 +198,18 @@ async def collect(
                 continue
             desk = LeadDesk(
                 database,
-                Viewer(person_id=person_id, tenant_id=tenant_id, role="member", name=""),
+                Viewer(
+                    person_id=person_id,
+                    tenant_id=tenant_id,
+                    role=roles[tenant_id, person_id],
+                    name="",
+                ),
                 now=now,
             )
-            found = await counts(desk)
-            say = _words(slot.kind, found) is not None
+            # The on-demand test runs on test leads.
+            found = await counts(desk, tests=forced is not None)
+            late = await elsewhere(desk)
+            say = _words(slot.kind, found, late) is not None
             claimed = await database.scalar(
                 insert(LeadDigest)
                 .values(
@@ -185,6 +227,12 @@ async def collect(
             )
             if claimed is not None and say:
                 alerts.append(
-                    DigestAlert(tenant_id, person_id, slot.kind, _count(slot.kind, found), tokens)
+                    DigestAlert(
+                        tenant_id,
+                        person_id,
+                        slot.kind,
+                        _count(slot.kind, found) or late[0].late,
+                        tokens,
+                    )
                 )
     return alerts

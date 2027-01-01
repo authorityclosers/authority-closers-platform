@@ -53,7 +53,7 @@ from ac_platform.lead_desk.leakage.judge import (
     judge,
     rank,
 )
-from ac_platform.lead_desk.one_sale import MIN_SALES, one_sale, round_money
+from ac_platform.lead_desk.one_sale import MIN_SALES, exact, one_sale, round_money
 
 log = logging.getLogger(__name__)
 
@@ -209,6 +209,8 @@ class Values:
     # The same for a sale that was lost (``_careful``).
     low: float | None
     low_by_course: Mapping[str | None, float]
+    # The company's sales lie far apart: the lowest and the highest of them.
+    ends: tuple[int, int] | None = None
 
     def of(self, course: str | None) -> float | None:
         return self.by_course.get(course, self.overall)
@@ -219,34 +221,49 @@ class Values:
 
 def values_of(paths: Iterable[LeadPath], rules: Rules) -> Values:
     """What one sale is worth: the figure Home counts with too (``one_sale``), and by course
-    where these leads show it. Three or four sales are no value here."""
+    where these leads show it. Three or four sales are no value here. Where at least half the
+    leads for a course say themselves what they would bring (``worth``: an amount somebody put
+    on them, or so many pieces at the company's price), a lost sale of it counts as those."""
     amounts: dict[str | None, list[int]] = defaultdict(list)
+    unsold: Counter[str | None] = Counter()
+    told: dict[str | None, list[int]] = defaultdict(list)
     for path in paths:
-        if path.result == "paid" and path.amount:
-            amounts[path.course].append(path.amount)
+        if path.result == "paid":
+            if path.amount:
+                amounts[path.course].append(path.amount)
+        elif path.valid:
+            unsold[path.course] += 1
+            if path.worth:
+                told[path.course].append(path.worth)
+    said = {
+        course: _careful(found)
+        for course, found in told.items()
+        if len(found) >= NEED_DEALS and 2 * len(found) >= unsold[course]
+    }
     read = [amount for found in amounts.values() for amount in found]
     every = read if rules.sales is None else rules.sales
     worth = one_sale(every, rules.typical_deal, earns=rules.earns)
     if worth.source == "own":
         own = {course: found for course, found in amounts.items() if len(found) >= NEED_DEALS}
         return Values(
-            sum(every) / len(every),
-            {course: sum(found) / len(found) for course, found in own.items()},
+            exact(every),
+            {course: exact(found) for course, found in own.items()},
             len(every),
             "own",
             _careful(every),
-            {course: _careful(found) for course, found in own.items()},
+            {course: _careful(found) for course, found in own.items()} | said,
+            None if worth.low is None or worth.high is None else (worth.low, worth.high),
         )
     usual = float(worth.amount) if worth.amount and worth.source == "typed" else None
-    return Values(usual, {}, len(every), "typical" if usual else None, usual, {})
+    return Values(usual, {}, len(every), "typical" if usual else None, usual, said)
 
 
 def _careful(amounts: Sequence[int]) -> float:
-    """What a lost sale counts as beside these. It is their average; but where they are far
+    """What a lost sale counts as beside these: what they say one is worth. Where they are far
     apart, as when nobody typed the course, which kind was lost isn't known, and it never
     counts for more than one price above what the cheaper quarter of them brought."""
     cheaper = sorted(amounts)[len(amounts) // 4]
-    return min(sum(amounts) / len(amounts), SAME_PRICE * cheaper)
+    return min(exact(amounts), SAME_PRICE * cheaper)
 
 
 def day_start(day: date) -> datetime:
@@ -1010,11 +1027,18 @@ def _money(reason: str, worked: Worked) -> Money:
     amount = None
     amounts: dict[UUID | None, int] = {}
     if estimate.state == "shown" and estimate.gap is not None and counts:
-        value = _hundreds(estimate.gap.value)
+        value = _one(estimate.gap.value, worked.values)
         if value is not None:
             amount = round(leads * estimate.gap.points / 100 * value)
             amounts = _parts(amount, tenths)
     return Money({person: part / 10 for person, part in tenths.items()}, amounts, leads, amount)
+
+
+def _one(value: float | None, values: Values) -> int | None:
+    """One sale's figure: to the rupee where small sales stand beside big ones, as on Home."""
+    if values.ends is None or value is None or value <= 0:
+        return _hundreds(value)
+    return round_money(value)
 
 
 def _hundreds(value: float | None) -> int | None:
@@ -1098,7 +1122,7 @@ def reason_view(reason: str, worked: Worked) -> view.LeakageReason | None:
         amount = money.amounts.get(worked.person) if amount is not None else None
     gap = estimate.gap
     points = gap.points if gap is not None else None
-    value = _hundreds(gap.value) or None if gap is not None else None
+    value = _one(gap.value, worked.values) or None if gap is not None else None
     more: float | None = None
     if amount is not None and points is not None:
         more = round(per_month * points / 100, 1)
@@ -1177,8 +1201,11 @@ def _value(cases: Sequence[Case], worked: Worked) -> int | None:
     weigh it by."""
     if worked.values.low is None or not cases:
         return None
-    each = [worked.values.lost(case.path.course) or worked.values.low for case in cases]
-    return _hundreds(sum(each) / len(each))
+    each = [
+        case.path.worth or worked.values.lost(case.path.course) or worked.values.low
+        for case in cases
+    ]
+    return _one(sum(each) / len(each), worked.values)
 
 
 def _said(reason: str, worked: Worked) -> list[Case]:
@@ -1366,7 +1393,7 @@ def _recovery(worked: Worked) -> view.LeakageRecovery | None:
         "left_rate": _percent(gap.affected),
         "gap": gap.points,
     }
-    value = _hundreds(gap.value)
+    value = _one(gap.value, worked.values)
     if value is None:
         return view.LeakageRecovery(state="no_value", leads=len(now_leads), **rates)
     return view.LeakageRecovery(
@@ -1619,6 +1646,8 @@ def _basis(worked: Worked) -> view.LeakageBasis:
         value=None if overall is None else round_money(overall),
         value_from=worked.values.source,
         value_deals=worked.values.deals,
+        value_low=worked.values.ends[0] if worked.values.ends else None,
+        value_high=worked.values.ends[1] if worked.values.ends else None,
         value_stays=rules.earns != "all",
         value_earned=rules.earns == "part",
         cut=rules.cut,

@@ -126,6 +126,7 @@ it("lists every moment in one card, the library's order, the team's or mine", as
     "Follow-up due",
     "Call report ready",
     "Upload problem",
+    "Payment or sale",
   ]);
   expect(host.textContent).toContain("Warm V2 · Ringtone");
   expect(host.textContent).toContain("Warm V1 · Success");
@@ -136,7 +137,7 @@ it("lists every moment in one card, the library's order, the team's or mine", as
   expect(host.textContent).toContain("Hear a different sound?");
   // Every row is a 44 px tap that opens its picker, with a telemetry name.
   const rows = host.querySelectorAll('button[data-sx-feature="sound_open"]');
-  expect(rows).toHaveLength(6);
+  expect(rows).toHaveLength(7);
 });
 
 it("picks from the sheet: hear it, pick it, Done saves mine and says when it plays", async () => {
@@ -232,7 +233,7 @@ it("lets the owner set the team's sound per moment, who may pick their own, and 
       '[aria-label="Sounds for everyone"] button[aria-expanded]',
     ),
   ];
-  expect(rows).toHaveLength(6);
+  expect(rows).toHaveLength(7);
   await act(async () => rows[0]!.click());
   expect(
     host.querySelectorAll('[data-sx-feature="team_sound_pick"]'),

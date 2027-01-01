@@ -184,6 +184,7 @@ export function emptyWords(
  */
 export function WorkHead({
   chip = null,
+  lists = null,
   side = null,
   search = null,
   stage,
@@ -192,6 +193,8 @@ export function WorkHead({
   barSlot,
 }: {
   chip?: ReactNode;
+  /** Sales | Partners | Suppliers: whose list this is, over everything. */
+  lists?: ReactNode;
   side?: ReactNode;
   search?: ReactNode;
   stage: ReactNode;
@@ -219,6 +222,7 @@ export function WorkHead({
   }, []);
   return (
     <>
+      {lists}
       {side ? <div className={styles.headSide}>{side}</div> : null}
       <div ref={head} className={styles.head}>
         {chip}
@@ -486,7 +490,10 @@ export function ViewTabs({
   value,
   onChange,
   counts = null,
+  views = WORK_VIEWS,
 }: {
+  /** Another list than Sales has its own (lists/lists.ts). */
+  views?: readonly { key: WorkView; label: string }[];
   value: WorkView;
   onChange: (view: WorkView) => void;
   counts?: Partial<Record<WorkView, number>> | null;
@@ -539,20 +546,20 @@ export function ViewTabs({
       .querySelectorAll<HTMLElement>('[role="tab"]')
       .forEach((tab) => watch.observe(tab));
     return () => watch.disconnect();
-  }, [value, counts]);
+  }, [value, counts, views]);
   return (
     <div ref={track} className={styles.viewTrack} data-sx-feature="leads_tab">
       <CountTabs
         label="Work views"
         // Unknown counts say so, "—", never nothing (Leads part 05).
-        items={WORK_VIEWS.map((view) => ({
+        items={views.map((view) => ({
           ...view,
           count: counts ? (counts[view.key] ?? null) : UNKNOWN,
         }))}
         value={value}
         onChange={onChange}
         format={(count) => (count === UNKNOWN ? "—" : tabCount(count))}
-        sxKeys={WORK_VIEWS.map((view) => view.key)}
+        sxKeys={views.map((view) => view.key)}
       />
     </div>
   );

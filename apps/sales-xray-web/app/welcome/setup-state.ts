@@ -99,29 +99,42 @@ export const ABOUT_PATH = `${WELCOME_PATH}?about=1`;
  *  this page loaded again half way through a sign-up. */
 export const SELL_PATH = `${WELCOME_PATH}?sell=1`;
 
-/** The phone apps keep their own setup for now. */
-export const businessPath = (): SetupPath =>
-  looksLikeApp(window.navigator.userAgent, window) ? "business" : "company";
+/** Another company, for someone who is in one already. */
+export const NEW_COMPANY_PATH = `${WELCOME_PATH}?company=new`;
+/** The same, already told to be a test (Settings, Tests). */
+export const NEW_TEST_PATH = `${NEW_COMPANY_PATH}&test=1`;
+
+/** The domain of a work address: the company's website, as good as said. */
+export function workDomain(email: string | null | undefined): string | null {
+  const domain = email?.split("@")[1]?.trim().toLowerCase();
+  return domain && !OPEN_MAIL.has(domain) ? domain : null;
+}
+
+/** A business is set up the same way on the website and in the phone apps.
+ *  "business", the seven older questions, is still here to go back to. */
+export const businessPath = (): SetupPath => "company";
 
 /**
- * The steps a path shows, in order. Members who join skip the owner's setup;
- * everyone says their role and adds a photo (both skippable).
+ * The steps a path shows, in order. Members who join say their role; their
+ * photo is one tap from the last page. Nobody's team sees who works alone, so
+ * they are asked neither.
  */
 export function stepsFor(path: SetupPath): SetupStep[] {
   if (path === "pick") return ["workspace"];
   if (path === "about") return ["role", "photo"];
   if (path === "company") return ["start", "name", "company"];
+  if (path === "solo") return ["start", "first"];
   return path === "business"
     ? ["start", "name", "business", "role", "photo", "team", "first"]
-    : ["start", "role", "photo", "first"];
+    : ["start", "role", "first", "photo"];
 }
 
 /** The roles offered, in plain words; "Something else" lets them write it. */
 export const ROLE_CHOICES = [
-  { title: "Owner or founder", text: "I run the business." },
-  { title: "Sales manager", text: "I lead the people who sell." },
-  { title: "Salesperson", text: "I call and meet customers." },
-  { title: "Telecaller", text: "I make the first calls to new leads." },
+  "Salesperson",
+  "Telecaller",
+  "Sales manager",
+  "Owner or founder",
 ] as const;
 export const OTHER_ROLE = "other";
 export const ROLE_MAX = 80;
@@ -142,10 +155,10 @@ export function roleChoiceOf(title: string | null | undefined): {
   const clean = title?.trim() ?? "";
   if (!clean) return { choice: null, written: "" };
   const known = ROLE_CHOICES.find(
-    (item) => item.title.toLowerCase() === clean.toLowerCase(),
+    (item) => item.toLowerCase() === clean.toLowerCase(),
   );
   return known
-    ? { choice: known.title, written: "" }
+    ? { choice: known, written: "" }
     : { choice: OTHER_ROLE, written: clean };
 }
 
@@ -225,12 +238,6 @@ export function inviteEmails(text: string) {
     (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? valid : invalid).push(email);
   }
   return { valid, invalid };
-}
-
-/** "Asha" from "Asha Rao"; null when there is no name to greet. */
-export function firstName(name: string | null | undefined) {
-  const first = name?.trim().split(/\s+/)[0];
-  return first ? first[0].toUpperCase() + first.slice(1) : null;
 }
 
 // Set when the sign-in screen finishes without a call file waiting, so Home

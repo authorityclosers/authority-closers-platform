@@ -21,9 +21,18 @@ function firstWords(root: Element | null): string {
   return root?.querySelector(LIST)?.textContent?.slice(0, 240) ?? "";
 }
 
-/** null: no side is known yet; the first one is drawn, not swapped to. */
-export function useSideSwap(side: string | null) {
+/** `side` null: no side is known yet; the first one is drawn, not swapped to.
+ *  `order`: the company's lists as its switch has them, Sales first (the side
+ *  shown stands for it), so a change of list slides the same way. */
+export function useSideSwap(
+  side: string | null,
+  order: readonly string[] = [],
+) {
   const last = useRef(side);
+  const along = useRef(order);
+  useEffect(() => {
+    along.current = order;
+  });
   useEffect(() => {
     if (last.current === side || side === null) return;
     const from = last.current;
@@ -34,7 +43,11 @@ export function useSideSwap(side: string | null) {
     if (!root) return;
     // All | Inbound | Cold: going right along them, cards come from the right;
     // going back, from the left.
-    const dir = ORDER.indexOf(side) > ORDER.indexOf(from) ? 1 : -1;
+    const at = (one: string) =>
+      ORDER.includes(one)
+        ? ORDER.indexOf(one)
+        : ORDER.length + along.current.indexOf(one);
+    const dir = at(side) > at(from) ? 1 : -1;
     const before = firstWords(root);
     let done = false;
     const play = () => {

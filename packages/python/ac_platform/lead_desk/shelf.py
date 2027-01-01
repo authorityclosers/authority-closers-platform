@@ -114,7 +114,7 @@ def apply(desk: LeadDesk, action: ShelfAction, lead: Lead, command_id: UUID) -> 
     )
 
 
-async def _done_before(db: AsyncSession, tenant_id: UUID, command_id: UUID) -> AuditEvent | None:
+async def done_before(db: AsyncSession, tenant_id: UUID, command_id: UUID) -> AuditEvent | None:
     event: AuditEvent | None = await db.scalar(
         select(AuditEvent).where(
             AuditEvent.tenant_id == tenant_id,
@@ -162,12 +162,12 @@ async def move(
     wanted = list(dict.fromkeys(lead_ids))
     if not 0 < len(wanted) <= MAX_LEADS:
         raise DeskError(422, f"Choose 1 to {MAX_LEADS:,} leads.")
-    before = await _done_before(desk.db, desk.tenant_id, command_id)
+    before = await done_before(desk.db, desk.tenant_id, command_id)
     if before is not None:
         return _answer(action, before.payload)
     leads = await locked(desk, wanted)
     # A twin request (a second tap, a retry) may have finished while this one waited.
-    before = await _done_before(desk.db, desk.tenant_id, command_id)
+    before = await done_before(desk.db, desk.tenant_id, command_id)
     if before is not None:
         return _answer(action, before.payload)
     changed: list[UUID] = []

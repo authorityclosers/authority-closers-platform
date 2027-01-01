@@ -22,6 +22,7 @@ import {
 import { tick } from "../../ui/haptics";
 import { Initials } from "../family";
 import type { Person } from "./people";
+import knob from "../../ui/knob.module.css";
 import styles from "./steps.module.css";
 
 type Act = { onClick?: () => void; href?: string; newTab?: boolean };
@@ -403,6 +404,7 @@ export function Toggle({
         data-sx-kind="change"
         type="checkbox"
         role="switch"
+        className={knob.knob}
         checked={on}
         disabled={disabled}
         onChange={(event) => {

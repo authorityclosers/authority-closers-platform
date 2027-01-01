@@ -47,6 +47,8 @@ from sqlalchemy import and_, cast, func, or_, select, text
 from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from ac_platform.lead_desk import purposes
+from ac_platform.lead_desk.company_marks import open_company
 from ac_platform.lead_desk.connectors import meta
 from ac_platform.lead_desk.models import (
     Lead,
@@ -372,7 +374,9 @@ async def collect(
     async with sessions() as db, db.begin():
         rows = (
             await db.scalars(
-                select(LeadDeskSettings).where(_settings_on()).with_for_update(skip_locked=True)
+                select(LeadDeskSettings)
+                .where(_settings_on(), open_company(LeadDeskSettings.tenant_id))
+                .with_for_update(skip_locked=True)
             )
         ).all()
         for row in rows:
@@ -402,6 +406,7 @@ async def _collect_one(
             LeadEvent.created_at <= now - SETTLE,
             Lead.source == "meta",
             Lead.source_ref.is_not(None),
+            purposes.sales(row.tenant_id),
         )
         .order_by(LeadEvent.created_at, LeadEvent.id)
         .limit(COLLECT_LIMIT)
@@ -505,7 +510,9 @@ async def deliver(
         await db.scalars(
             select(LeadMetaConversion)
             .where(
-                LeadMetaConversion.status == "pending", LeadMetaConversion.next_attempt_at <= now
+                LeadMetaConversion.status == "pending",
+                LeadMetaConversion.next_attempt_at <= now,
+                open_company(LeadMetaConversion.tenant_id),
             )
             .order_by(LeadMetaConversion.next_attempt_at, LeadMetaConversion.event_time)
             .limit(limit)
@@ -715,6 +722,7 @@ async def settling(
             LeadEvent.created_at >= floor,
             Lead.source == "meta",
             Lead.source_ref.is_not(None),
+            purposes.sales(tenant_id),
         )
         .order_by(LeadEvent.created_at, LeadEvent.id)
         .limit(COLLECT_LIMIT)

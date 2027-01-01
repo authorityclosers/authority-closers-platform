@@ -140,7 +140,23 @@ ADMIN_WRITES = (
     "shelve_leads",
     "reassign_leads",
 )
-DESTRUCTIVE = {"undo_change", "revoke_invite", "remove_member", "shelve_leads"}
+# Everything that replaces, moves, ends or takes away something that stands (26 Dec 2026).
+DESTRUCTIVE = {
+    "add_lead",
+    "import_leads",
+    "create_lead_import_upload",
+    "update_lead",
+    "move_stage",
+    "assign_lead",
+    "update_leads",
+    "move_to_list",
+    "complete_task",
+    "snooze_task",
+    "undo_change",
+    *ADMIN_WRITES,
+}
+# These send an e-mail to an address of the caller's choice.
+SENDS = {"invite_member", "resend_invite"}
 
 
 def _admin_action_names() -> set[str]:
@@ -220,6 +236,8 @@ def test_mcp_tools_follow_the_connection_scopes() -> None:
         "snooze_task",
         "list_my_changes",
         "undo_change",
+        "list_lists",
+        "move_to_list",
         *LESSONS,
         "ask_dipak_my_missions",
         "ask_dipak_recent_calls",
@@ -279,6 +297,7 @@ def test_mcp_tools_follow_the_connection_scopes() -> None:
         "list_duplicates",
         "get_duplicate",
         "list_tasks",
+        "list_lists",
         *LESSONS,
     }
     # The team (15 Nov 2026): names, never emails, its own scope.
@@ -314,6 +333,7 @@ def test_mcp_tools_follow_the_connection_scopes() -> None:
         "whoami",
         "move_stage",
         "update_leads",
+        "move_to_list",
         "list_my_changes",
         "undo_change",
         *LESSONS,
@@ -338,6 +358,7 @@ def test_mcp_tools_follow_the_connection_scopes() -> None:
         "move_stage",
         "assign_lead",
         "update_leads",
+        "move_to_list",
         "complete_task",
         "snooze_task",
         "undo_change",
@@ -350,13 +371,12 @@ def test_mcp_tools_follow_the_connection_scopes() -> None:
     for tool in mcp_http.listed(frozenset(scopes.SCOPES)):
         assert "scope" not in tool and tool["inputSchema"]["type"] == "object"
         assert tool["annotations"]["readOnlyHint"] is (tool["name"] not in writes)
-        # The directories ask for every hint, true or false, never left out. Undo takes
-        # something away (a note stops showing), and so do the admin tools that end an
-        # invite or a membership, or archive or bin leads.
+        # The directories ask for every hint, true or false, never left out; that there is an
+        # undo doesn't make a change an addition.
         assert tool["annotations"]["destructiveHint"] is (
             tool["name"] in DESTRUCTIVE | admin_action_hints()[1]
         )
-        assert tool["annotations"]["openWorldHint"] is False
+        assert tool["annotations"]["openWorldHint"] is (tool["name"] in SENDS)
         # A new lead and a new upload are each a new thing; the rest repeat safely.
         if tool["name"] in writes - {
             "add_lead",
@@ -386,9 +406,12 @@ class FakeReader:
     tier = tiers.DEFAULT_PLATFORM.tier("unbilled")
 
     def __init__(self, granted: set[str], *, personal: bool = False) -> None:
-        self.key = SimpleNamespace(scopes=frozenset(granted))
+        self.key = SimpleNamespace(scopes=frozenset(granted), prefix="app fixture")
         self.personal = personal
         self.searched: list[str | None] = []
+
+    def effective_scopes(self) -> frozenset[str]:
+        return self.key.scopes
 
     def _call(self, call_id: str, title: str | None, day: str) -> dict[str, Any]:
         return {
@@ -521,6 +544,7 @@ def test_server_metadata_describes_connect() -> None:
     assert meta["code_challenge_methods_supported"] == ["S256"]
     assert meta["scopes_supported"] == [
         *scopes.SCOPES,
+        "coaching:write",
         "workspace:setup",
         *scopes.MANAGER_SCOPES,
     ]
@@ -549,6 +573,7 @@ def test_the_web_discovery_documents_list_the_same_scopes() -> None:
     source = (ROOT / "apps/sales-xray-web/app/oauth-discovery.ts").read_text(encoding="utf-8")
     assert _ts_list(source, "SCOPES") == [
         *scopes.SCOPES,
+        "coaching:write",
         scopes.WORKSPACE_SETUP,
         *scopes.MANAGER_SCOPES,
     ]
