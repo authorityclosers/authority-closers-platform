@@ -107,6 +107,10 @@ def test_delivery(
         destination=destination,
         dataset_id=destination,
         stage="new",
+        stage_key="new",
+        event_name="Lead",
+        delivered_at=None,
+        test=False,
         payload=body,
         payload_sha256=digest(body),
         status="pending",
@@ -150,6 +154,16 @@ def test_delivery(
         assert row.last_error_code == lines[0]["dropped"] == "has_account"
         assert row.payload is None and row.erased_at == NOW and row.attempts == attempts
         db.execute.assert_not_awaited()
+        # Show the same delivery status in both recent-event lists.
+        empty, recent = Mock(), Mock()
+        empty.tuples.return_value = []
+        recent.tuples.return_value = [(row, "Sample")]
+        legacy = provider == "legacy"
+        db.execute = AsyncMock(side_effect=[empty] * (1 if legacy else 3) + [recent])
+        db.scalar = AsyncMock(return_value=None)
+        summary = meta_capi.summary if legacy else engine.summary
+        (item,) = asyncio.run(summary(db, tenant, NOW))["recent"]
+        assert item["status"] == "dropped" and item["error"] is None
 
 
 def test_contacts_are_checked_again_including_previous_numbers(directory: Connection) -> None:

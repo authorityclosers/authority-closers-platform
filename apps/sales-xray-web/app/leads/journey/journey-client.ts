@@ -635,7 +635,5 @@ export const STATUS_WORDS: Record<AdEvent["status"], string> = {
 };
 
 export function eventStatus(item: Pick<AdEvent, "status" | "error">): string {
-  return item.status === "dropped" && item.error === "has_account"
-    ? "not sent: has an account"
-    : STATUS_WORDS[item.status];
+  return STATUS_WORDS[item.status];
 }

@@ -222,9 +222,9 @@ describe("match quality", () => {
   });
 });
 
-it("explains account exclusions without naming an account or workspace", () => {
+it("uses the same status for all unsent events", () => {
   expect(eventStatus({ status: "dropped", error: "has_account" })).toBe(
-    "not sent: has an account",
+    "Not sent",
   );
   expect(eventStatus({ status: "dropped", error: "too_old" })).toBe("Not sent");
   expect(eventStatus({ status: "delivered", error: null })).toBe("Sent");

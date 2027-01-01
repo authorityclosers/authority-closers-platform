@@ -747,7 +747,7 @@ async def summary(db: AsyncSession, tenant_id: UUID, now: datetime) -> dict[str,
                 "attempts": row.attempts,
                 "event_time": row.event_time,
                 "delivered_at": row.delivered_at,
-                "error": row.last_error_code,
+                "error": None if row.last_error_code == HAS_ACCOUNT else row.last_error_code,
                 "test": row.test,
             }
             for row, name in recent

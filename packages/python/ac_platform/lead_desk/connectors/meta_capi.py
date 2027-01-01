@@ -825,7 +825,7 @@ async def summary(
                 "attempts": row.attempts,
                 "event_time": row.event_time,
                 "delivered_at": row.delivered_at,
-                "error": row.last_error_code,
+                "error": None if row.last_error_code == HAS_ACCOUNT else row.last_error_code,
             }
             for row, name in recent
         ],
