@@ -143,6 +143,7 @@ import { CallFacts } from "../call-engine/call-facts";
 import { Avatar, Badge, Button, Empty, Field } from "../ui/kit";
 import { look, one } from "../ui/one/one";
 import {
+  commandId,
   leadLink,
   addNote,
   ago,
@@ -7981,10 +7982,29 @@ export function LeadSheet({
         ? unansweredCall(detail)
         : null));
 
+  // A call the seller writes down by hand is a call too: saved with its own
+  // id, kept for a second try, so it is counted, and counted once.
+  const companyApp = useCompanyApp();
+  const byHand =
+    companyApp &&
+    !placed &&
+    !shown?.calledAt &&
+    (logIntent || logging === leadId);
+  const handCall = useRef<{ leadId: string; id: string; at: number } | null>(
+    null,
+  );
+  const logByHand = (current: LeadDetail) => {
+    const id = current.lead.lead_id;
+    if (handCall.current?.leadId !== id)
+      handCall.current = { leadId: id, id: commandId(), at: Date.now() };
+    return logPhoneCall(id, null, handCall.current.id, handCall.current.at);
+  };
+
   const freshKey = `${formKey}-${after?.heard?.startedMs ?? 0}`;
   // The question is over: the next one starts afresh.
   const endQuestion = (saved = true) => {
     setHeldKey(null);
+    handCall.current = null;
     if (!leadId) return;
     forgetAppCall(leadId);
     if (saved) setAnsweredHere({ leadId, at: Date.now() });
@@ -8008,7 +8028,7 @@ export function LeadSheet({
       heard={after?.heard ?? null}
       attention={asking || mustAnswer}
       ask={logIntent || logging === leadId || mustAnswer}
-      beforeSave={() => logWaitingCall(detail)}
+      beforeSave={() => (byHand ? logByHand(detail) : logWaitingCall(detail))}
       onSkip={
         mustAnswer
           ? undefined

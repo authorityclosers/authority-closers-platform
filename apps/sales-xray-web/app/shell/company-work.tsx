@@ -5,15 +5,18 @@ import {
   ChevronRight,
   LogOut,
   Phone,
+  Plus,
   Settings,
   Users,
 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
+import { useState } from "react";
 import { useSalesXraySignOut } from "../account-navigation";
 import { useCompanyArea } from "../company-areas";
 import { DeleteAccountRow } from "../account-delete";
 import { CompanyCalls } from "../calls/company-calls";
 import { CallRowsSkeleton } from "../calls/call-rows-skeleton";
+import { handOverByHand } from "../leads/lead-handoff";
 import { can } from "../organisation/roles";
 import { Button } from "../ui/kit";
 import { late } from "../ui/late";
@@ -29,6 +32,11 @@ const Leads = late<{ follow: boolean }>(
   () => import("../leads/company-leads").then((m) => m.CompanyLeads),
   () => <CallRowsSkeleton label="Loading leads" />,
 );
+const LogCall = late<{
+  team: boolean;
+  onClose: () => void;
+  onPick: (leadId: string) => void;
+}>(() => import("../leads/log-call-sheet").then((m) => m.LogCallSheet));
 const Team = late(
   () =>
     import("../organisation/people/company-people").then(
@@ -85,6 +93,7 @@ export function CompanyWork() {
   const access = useWorkspaceAccess();
   const router = useAppRouter();
   const params = useSearchParams();
+  const [logging, setLogging] = useState(false);
   const follow = area === "leads" && params.get("view") === "follow_ups";
   const ctx = access?.context;
   const org = access?.workspaces?.find(
@@ -133,6 +142,16 @@ export function CompanyWork() {
       <div data-shell-content="">
         <header className={styles.head}>
           <CompanyName name={org.name} />
+          {can(ctx.role, "leads.work") && (
+            <button
+              type="button"
+              className={styles.add}
+              data-sx-feature="company_log_call"
+              onClick={() => setLogging(true)}
+            >
+              <Plus size={20} aria-hidden /> Log a call
+            </button>
+          )}
         </header>
         <main id="main-content">
           {area === "today" || area === "week" ? (
@@ -158,6 +177,17 @@ export function CompanyWork() {
           </ScreenLink>
         ))}
       </nav>
+      {logging && (
+        <LogCall
+          team={can(ctx.role, "leads.manage")}
+          onClose={() => setLogging(false)}
+          onPick={(leadId) => {
+            setLogging(false);
+            handOverByHand(leadId);
+            if (area !== "leads") router?.push("/leads");
+          }}
+        />
+      )}
       <AfterCallGuard
         openLead={(href) =>
           router ? router.push(href) : window.location.assign(href)

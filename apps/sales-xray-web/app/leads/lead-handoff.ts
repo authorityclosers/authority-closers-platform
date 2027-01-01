@@ -20,6 +20,8 @@ export type LeadShown = {
   revision?: number;
   /** When the call was made that its question is about. */
   calledAt?: string;
+  /** The seller writes down a call this app knows nothing of. */
+  byHand?: boolean;
 };
 
 /** `at`: the line of its history to show, such as the call tapped on Calls;
@@ -107,6 +109,11 @@ export function handOverAnswer(leadId: string, calledAt?: string) {
     log: true,
     ...(calledAt ? { calledAt } : {}),
   });
+}
+
+/** "Log a call": this lead, on the question, for a call made elsewhere. */
+export function handOverByHand(leadId: string) {
+  hand({ leadId, call: false, log: true, byHand: true });
 }
 
 /** One waits to be opened by Leads as it comes. */
