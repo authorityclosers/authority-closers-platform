@@ -195,6 +195,10 @@
   font-size: max(16px, var(--sx-text-md));
   width: 100%;
 }
+.form input::placeholder {
+  color: var(--sx-muted);
+  opacity: 1;
+}
 .form {
   padding: 12px 2px;
 }
