@@ -86,7 +86,7 @@ export function DoorGhosts() {
 /** The page before it can answer: the same frame, its ways still blank. */
 export function DoorGround() {
   return (
-    <DoorFrame title={DOOR_TITLE} busy>
+    <DoorFrame title="Sign in to Sales XRay" busy>
       <DoorGhosts />
       <span className={styles.ghostPassword} aria-hidden="true" />
       <span className={styles.ghostConsent} aria-hidden="true" />

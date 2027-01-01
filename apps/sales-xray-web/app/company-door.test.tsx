@@ -122,3 +122,12 @@ it("disables both iPhone providers and password submission offline and clears th
   });
   expect(password.value.length).toBe(0);
 });
+
+it("keeps account creation off the opening phone sign-in frame", async () => {
+  const { DoorGround } = await import("./door/door-frame");
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () => root.render(<DoorGround />));
+  expect(host.querySelector("h1")?.textContent).toBe("Sign in to Sales XRay");
+  expect(host.textContent).not.toMatch(/create your account/i);
+});

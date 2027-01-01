@@ -1,4 +1,4 @@
-import { isCompanyApp } from "./company-app";
+import { isCompanyApp } from "./in-app";
 import { ORG_ROLES, type OrgRole } from "./organisation/organisation-api";
 import { earlyFetch } from "./early-reads";
 

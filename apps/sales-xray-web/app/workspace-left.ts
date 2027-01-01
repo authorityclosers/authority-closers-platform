@@ -1,4 +1,4 @@
-import { isCompanyApp } from "./company-app";
+import { isCompanyApp } from "./in-app";
 /**
  * A workspace the person is no longer in (orchestrator, 1 Nov 2026): someone
  * removed them, or the organisation was deleted, while their session still

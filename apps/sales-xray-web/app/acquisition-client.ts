@@ -1,4 +1,4 @@
-import { isCompanyApp } from "./company-app";
+import { isCompanyApp } from "./in-app";
 import { earlyFetch, forgetSharedReads } from "./early-reads";
 import { herePath } from "./plain-path";
 import { isReleaseHold } from "./release-hold";

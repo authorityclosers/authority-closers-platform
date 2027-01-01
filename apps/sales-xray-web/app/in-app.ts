@@ -17,6 +17,13 @@ export function isCompanyAppUserAgent(ua: string | null | undefined): boolean {
   return COMPANY_TOKEN.test(ua ?? "");
 }
 
+export function isCompanyApp(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    isCompanyAppUserAgent(window.navigator.userAgent)
+  );
+}
+
 export function isAppUserAgent(userAgent: string | null | undefined): boolean {
   return APP_TOKEN.test(userAgent ?? "");
 }

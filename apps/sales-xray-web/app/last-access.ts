@@ -1,4 +1,4 @@
-import { isCompanyApp } from "./company-app";
+import { isCompanyApp } from "./in-app";
 /**
  * Who this device last confirmed, in which workspace: the app opens on it at
  * once and checks behind it (the salesperson's cold start), and a check that
