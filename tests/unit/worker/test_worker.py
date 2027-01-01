@@ -38,6 +38,7 @@ from ac_platform.identity.provider_link_email import (
     PROVIDER_REMOVED_JOB,
 )
 from ac_platform.identity.reviewer_auth import REVIEWER_AUTH_EVENT, REVIEWER_AUTH_JOB
+from ac_platform.organisations.login_email import LOGIN_EVENT, LOGIN_JOB
 from ac_platform.organisations.owners_email import OWNERS_EVENT, OWNERS_JOB
 from ac_platform.organisations.ownership_email import OWNERSHIP_EVENT, OWNERSHIP_JOB
 from ac_platform.outbox.models import (
@@ -217,6 +218,7 @@ async def test_dispatcher_rejects_job_kinds_outside_the_exact_allowlist() -> Non
 def test_outbox_route_is_exact_and_contains_no_unsafe_default_email_kind() -> None:
     assert set(OUTBOX_JOB_ROUTES) == {
         ORGANISATION_INVITATION_EVENT,
+        LOGIN_EVENT,
         OWNERSHIP_EVENT,
         OWNERS_EVENT,
         STAFF_KEY_CREATED_EVENT,
@@ -244,9 +246,14 @@ def test_outbox_route_is_exact_and_contains_no_unsafe_default_email_kind() -> No
     assert invitation_route.job_kind == ORGANISATION_INVITATION_JOB
     assert invitation_route.required_payload_keys == frozenset({"invite_id"})
     assert invitation_route.uuid_payload_keys == frozenset({"invite_id"})
+    login_route = OUTBOX_JOB_ROUTES[LOGIN_EVENT]
+    assert login_route.job_kind == LOGIN_JOB
+    assert login_route.required_payload_keys == frozenset({"audit_event_id", "recipient_person_id"})
+    assert login_route.uuid_payload_keys == login_route.required_payload_keys
     assert ENROLLMENT_WELCOME_JOB != "email.send"
     assert EMAIL_LOGIN_REQUEST_JOB in build_default_dispatcher(_settings()).allowed_kinds
     assert ORGANISATION_INVITATION_JOB in build_default_dispatcher(_settings()).allowed_kinds
+    assert LOGIN_JOB in build_default_dispatcher(_settings()).allowed_kinds
     assert OUTBOX_JOB_ROUTES[ENROLLMENT_WELCOME_EVENT].allowed_payload_values["source"] == {
         "free_self",
         "manual_grant",
@@ -873,6 +880,7 @@ def test_default_worker_provider_is_fake_and_unconfigured_resend_is_rejected() -
         {
             ENROLLMENT_WELCOME_JOB,
             ORGANISATION_INVITATION_JOB,
+            LOGIN_JOB,
             OWNERSHIP_JOB,
             OWNERS_JOB,
             STAFF_KEY_CREATED_JOB,
