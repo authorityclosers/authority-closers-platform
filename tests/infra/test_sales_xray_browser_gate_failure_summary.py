@@ -6,6 +6,8 @@ import importlib.util
 import json
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location(
     "sales_xray_acquisition_browser_gate",
@@ -120,3 +122,35 @@ def test_failure_receipt_includes_a_redacted_failure_summary(tmp_path: Path) -> 
     assert "learner@example.test" not in saved["failure_summary"]
     assert "928371" not in saved["failure_summary"]
     assert "[redacted email]" in saved["failure_summary"]
+
+
+def test_required_browser_journeys_each_pass_once(tmp_path: Path) -> None:
+    path = tmp_path / "browser.xml"
+    names = (
+        gate.TEST_NAME,
+        gate.COMPANY_NAME,
+        f"{gate.VISITOR_NAME}[personal]",
+        f"{gate.VISITOR_NAME}[company]",
+    )
+    cases = [f'<testcase name="{name}"></testcase>' for name in names]
+
+    def write(items: list[str]) -> None:
+        path.write_text("<testsuite>" + "".join(items) + "</testsuite>", encoding="utf-8")
+
+    write(cases)
+    gate._parse_junit(path)
+    for i in range(len(cases)):
+        write(cases[:i] + cases[i + 1 :])
+        with pytest.raises(gate.GateError):
+            gate._parse_junit(path)
+        write(cases + [cases[i]])
+        with pytest.raises(gate.GateError):
+            gate._parse_junit(path)
+        for problem in ("skipped", "error", "failure"):
+            changed = cases.copy()
+            changed[i] = changed[i].replace("</testcase>", f"<{problem}/></testcase>")
+            write(changed)
+            with pytest.raises(gate.GateError):
+                gate._parse_junit(path)
+            if problem != "skipped":
+                assert f"node={gate.TEST_PATH}::{names[i]}" in gate._pytest_failure_summary(path)
