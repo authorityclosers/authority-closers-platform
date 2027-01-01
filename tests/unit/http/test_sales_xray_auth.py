@@ -1676,3 +1676,55 @@ def test_google_photo_is_fetched_when_google_is_added_to_an_account(
     assert "auth_result=linked" in callback.headers["location"]
     assert fetched == [picture_url]
     assert len(saved) == 1
+
+
+@pytest.mark.parametrize(("device", "platform"), [("Android", "android"), ("iPhone", "ios")])
+def test_company_app_exchange_uses_the_verified_provider_identity_once(
+    monkeypatch: pytest.MonkeyPatch, device: str, platform: str
+) -> None:
+    from ac_platform.http import auth_company
+    from ac_platform.identity.services import CompanyScope
+
+    observed: list[CompanyScope] = []
+
+    class CompanyIdentity(_AppExchangeIdentityApplication):
+        async def issue_company_session(
+            self, person_id: UUID, scope: CompanyScope, *, tenant_id: UUID | None, **_kwargs: Any
+        ) -> SimpleNamespace:
+            assert person_id == APP_PERSON_ID
+            assert tenant_id is None
+            observed.append(scope)
+            return SimpleNamespace(
+                token=SECOND_VALID_SESSION_TOKEN, metadata=SimpleNamespace(id=APP_NEW_SESSION_ID)
+            )
+
+    async def no_eligible_companies(
+        _db: Any, person_id: UUID, scope: CompanyScope, _settings: Settings
+    ) -> frozenset[UUID]:
+        assert person_id == APP_PERSON_ID
+        assert scope.platform == platform
+        assert scope.email and scope.login_id is None
+        return frozenset()
+
+    async def no_home(*_args: Any, **_kwargs: Any) -> None:
+        return None
+
+    monkeypatch.setattr(auth_module, "sales_xray_home", no_home)
+    monkeypatch.setattr(auth_module, "AsyncIdentityApplication", CompanyIdentity)
+    monkeypatch.setattr(auth_company, "eligible_companies", no_eligible_companies)
+    CompanyIdentity.reset()
+    settings = _sales_staging_settings()
+    settings.sales_xray_companies_only = True
+    client = _client(settings=settings, provider=_SuccessfulProvider())
+    code, _transaction = _app_code(client)
+    agent = f"{device} SalesXrayApp/3 SalesXrayCompany/1"
+    body = f"code={code}&verifier={APP_VERIFIER}"
+    first = _exchange(client, body, user_agent=agent)
+    assert first.headers["location"].endswith("auth_result=success")
+    assert len(_session_cookies(first)) == 1
+    again = _exchange(client, body, user_agent=agent)
+    assert again.headers["location"].endswith("auth_result=failed")
+    assert not _session_cookies(again)
+    assert len(observed) == 1
+    assert not CompanyIdentity.issued
+    assert not CompanyIdentity.selected
