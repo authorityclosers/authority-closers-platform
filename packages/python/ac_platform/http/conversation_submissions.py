@@ -1008,7 +1008,7 @@ def install_submission_http(
                 # guest claim acquires those fences before the upload lock.
                 async with sessions() as database, database.begin():
                     earlier_report_id = await earlier_report_submission_id(
-                        ownership(database),
+                        ownership(database, workspace),
                         submission_id=submission_id,
                         source_sha256=measured.source.source_sha256,
                         token=keeper.token,
