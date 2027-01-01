@@ -119,6 +119,8 @@ async def issue_phone(
     person_id: UUID,
     scope: CompanyScope,
 ) -> IssuedSession:
+    if scope.login_id is None and not scope.email:
+        raise InvalidSessionTokenError("Use a verified sign-in method.")
     allowed = await eligible_companies(db, person_id, scope, settings)
     if scope.login_id and not allowed:
         raise TenantScopeDeniedError("Ask your administrator.")

@@ -98,6 +98,16 @@ def test_provider_mail(mail, verified, hosted, expected):
     assert provider_address(assertion) == expected
 
 
+async def test_phone_session_needs_an_issued_login_or_verified_email(state):
+    from ac_platform.http.auth_company import issue_phone
+    from ac_platform.identity.services import InvalidSessionTokenError
+
+    with Session(state.engine) as db, pytest.raises(InvalidSessionTokenError):
+        await issue_phone(
+            HttpDatabase(db), None, None, state.settings, state.member, CompanyScope("android")
+        )
+
+
 async def test_company_login_is_scoped_to_work(state):
     from ac_platform.ask_dipak.chat_http import install_ask_dipak_chat_http
     from ac_platform.http.auth_company import allowed_route

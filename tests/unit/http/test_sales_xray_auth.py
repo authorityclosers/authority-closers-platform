@@ -1706,8 +1706,9 @@ def test_google_photo_is_fetched_when_google_is_added_to_an_account(
 
 
 @pytest.mark.parametrize(("device", "platform"), [("Android", "android"), ("iPhone", "ios")])
+@pytest.mark.parametrize("member", [False, True])
 def test_company_app_exchange_uses_the_verified_provider_identity_once(
-    monkeypatch: pytest.MonkeyPatch, device: str, platform: str
+    monkeypatch: pytest.MonkeyPatch, device: str, platform: str, member: bool
 ) -> None:
     from ac_platform.http import auth_company
     from ac_platform.identity.services import CompanyScope
@@ -1719,26 +1720,26 @@ def test_company_app_exchange_uses_the_verified_provider_identity_once(
             self, person_id: UUID, scope: CompanyScope, *, tenant_id: UUID | None, **_kwargs: Any
         ) -> SimpleNamespace:
             assert person_id == APP_PERSON_ID
-            assert tenant_id is None
+            assert tenant_id == (APP_TENANT_ID if member else None)
             observed.append(scope)
             return SimpleNamespace(
                 token=SECOND_VALID_SESSION_TOKEN, metadata=SimpleNamespace(id=APP_NEW_SESSION_ID)
             )
 
-    async def no_eligible_companies(
+    async def eligible_companies(
         _db: Any, person_id: UUID, scope: CompanyScope, _settings: Settings
     ) -> frozenset[UUID]:
         assert person_id == APP_PERSON_ID
         assert scope.platform == platform
         assert scope.email and scope.login_id is None
-        return frozenset()
+        return frozenset({APP_TENANT_ID}) if member else frozenset()
 
     async def no_home(*_args: Any, **_kwargs: Any) -> None:
         return None
 
     monkeypatch.setattr(auth_module, "sales_xray_home", no_home)
     monkeypatch.setattr(auth_module, "AsyncIdentityApplication", CompanyIdentity)
-    monkeypatch.setattr(auth_company, "eligible_companies", no_eligible_companies)
+    monkeypatch.setattr(auth_company, "eligible_companies", eligible_companies)
     CompanyIdentity.reset()
     settings = _sales_staging_settings()
     settings.sales_xray_companies_only = True
