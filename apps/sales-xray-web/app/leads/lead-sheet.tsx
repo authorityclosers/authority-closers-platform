@@ -5543,7 +5543,9 @@ export function LeadCard({
   });
   useEffect(() => {
     // "log" only opens the call's outcome; nothing to place or write.
-    if (!intent || intent === "log" || acted.current) return;
+    // "number" opens the box for one, below.
+    if (!intent || intent === "log" || intent === "number" || acted.current)
+      return;
     if (intent === "email" ? !detail.email : !detail.phone || !detail.can_edit)
       return;
     acted.current = true;
@@ -5611,6 +5613,14 @@ export function LeadCard({
     field?.select();
     field?.scrollIntoView?.({ block: "center", behavior: "smooth" });
   };
+  // Home asked for the number this lead does not have yet: the box for it is
+  // open, once, after the sheet has drawn.
+  useEffect(() => {
+    if (intent !== "number" || acted.current) return;
+    if (detail.phone || !detail.can_edit) return;
+    acted.current = true;
+    window.setTimeout(() => startEdit("phone"), 0);
+  });
   const [savedKey, setSavedKey] = useState<EditKey | null>(null);
   useEffect(() => {
     if (!savedKey) return;
@@ -7334,7 +7344,7 @@ function CopyLeadLink({
 /* ---------- Lead sheet ---------- */
 
 /** What a lead opens for: a call, a message, or saying how a call went (L). */
-export type LeadIntent = "call" | "message" | "log" | "email";
+export type LeadIntent = "call" | "message" | "log" | "email" | "number";
 
 /** A calling round's place for its card: "12 of 900 · 3 skipped", and Pause. */
 export type RoundPlace = {
