@@ -1,6 +1,7 @@
 "use client";
 
 import { useInApp } from "../in-app-client";
+import { useCompanyArea } from "../company-areas";
 import { useCompanyApp } from "../company-app";
 import {
   Archive,
@@ -3221,7 +3222,17 @@ const StandInContext = createContext(false);
  * Pages keep rendering <LightboxShell>; inside this frame it describes the
  * chrome (active item, heading, allowance) instead of drawing a second one.
  */
+const CompanyWork = late(
+  () => import("./company-work").then((m) => m.CompanyWork),
+  () => <p role="status">Opening Sales XRay…</p>,
+);
+
 export function PersistentShell({ children }: { children: ReactNode }) {
+  if (useCompanyArea()) return <CompanyWork />;
+  return <WebsiteShell>{children}</WebsiteShell>;
+}
+
+function WebsiteShell({ children }: { children: ReactNode }) {
   // Pages hand the frame their settings before paint; until then it starts
   // from what the session already knows, so a page drawn on the server with
   // its session (dev) arrives with its full bar, not loading placeholders.

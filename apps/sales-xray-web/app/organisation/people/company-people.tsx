@@ -2,6 +2,7 @@
 
 import { CheckCircle2, ChevronRight, Smartphone, UserPlus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useCompanyArea } from "../../company-areas";
 import { readPhones, type TeamPhone } from "../../capture-setup/company-health";
 import { inCompanyWorkspace } from "../../capture-setup/company-call-log";
 import { lastChecked } from "../../capture-setup/company-start";
@@ -84,6 +85,7 @@ function DirectoryView({
   tenantId: string;
   personId: string;
 }) {
+  const limited = !!useCompanyArea();
   const [data, setData] = useState<Directory | null>(null);
   const [failed, setFailed] = useState(false);
   const [action, setAction] = useState<Action | null>(null);
@@ -124,7 +126,9 @@ function DirectoryView({
         throw Error();
       const [members, phones, logins] = await Promise.all([
         readMembers(signal),
-        readPhones({ tenantId, personId }, signal).catch(() => null),
+        limited
+          ? []
+          : readPhones({ tenantId, personId }, signal).catch(() => null),
         organisationRequest("/company-logins", { signal })
           .then((value) => {
             const result = (value as { logins?: Login[] })?.logins;
@@ -159,7 +163,7 @@ function DirectoryView({
       window.removeEventListener("online", refresh);
       clearInterval(timer);
     };
-  }, [tenantId, personId, version]);
+  }, [tenantId, personId, version, limited]);
   useEffect(() => {
     const clear = () => setAction((a) => (a?.step === "issued" ? null : a));
     window.addEventListener("pagehide", clear);

@@ -12,6 +12,7 @@ import {
   Smartphone,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useCompanyArea } from "../company-areas";
 import { CALLS_PATH } from "../analysis-routes";
 import { inCompanyWorkspace } from "../capture-setup/company-call-log";
 import {
@@ -116,7 +117,8 @@ export function CompanyCalls({ week = false }: { week?: boolean }) {
   const access = useWorkspaceAccess();
   const ctx = access?.context;
   const identity = usePhoneIdentity();
-  const health = usePhoneHealth(identity);
+  const limited = !!useCompanyArea();
+  const health = usePhoneHealth(limited ? null : identity);
   if (
     !ctx ||
     !access?.authenticated ||
@@ -167,7 +169,7 @@ export function CompanyCalls({ week = false }: { week?: boolean }) {
         week={week}
         history={history}
         health={health}
-        manager={can(ctx.role, "leads.manage")}
+        manager={!limited && can(ctx.role, "leads.manage")}
       />
       <nav className={css.section} aria-label="More about calls">
         <ScreenLink className={css.row} href={week ? "/dashboard" : CALLS_PATH}>
@@ -177,16 +179,20 @@ export function CompanyCalls({ week = false }: { week?: boolean }) {
           </strong>
           <ChevronRight />
         </ScreenLink>
-        <ScreenLink className={css.row} href="/coaching">
-          <MessagesSquare size={20} />
-          <strong className={css.info}>Coaching</strong>
-          <ChevronRight />
-        </ScreenLink>
-        <ScreenLink className={css.row} href={CALLS_PATH + "?view=reports"}>
-          <FileText size={20} />
-          <strong className={css.info}>Reports</strong>
-          <ChevronRight />
-        </ScreenLink>
+        {!limited && (
+          <>
+            <ScreenLink className={css.row} href="/coaching">
+              <MessagesSquare size={20} />
+              <strong className={css.info}>Coaching</strong>
+              <ChevronRight />
+            </ScreenLink>
+            <ScreenLink className={css.row} href={CALLS_PATH + "?view=reports"}>
+              <FileText size={20} />
+              <strong className={css.info}>Reports</strong>
+              <ChevronRight />
+            </ScreenLink>
+          </>
+        )}
         {can(ctx.role, "members.manage") && (
           <ScreenLink className={css.row} href="/settings/team">
             <Smartphone size={20} />
@@ -401,6 +407,7 @@ function CallRow({
   week: boolean;
 }) {
   const go = useGo();
+  const attach = !useCompanyArea() && c.attach;
   const when = new Date(c.at);
   const Icon =
     c.direction === "incoming"
@@ -445,7 +452,7 @@ function CallRow({
           </small>
         </span>
       </button>
-      {(c.ask || c.attach) && (
+      {(c.ask || attach) && (
         <div className={css.actions}>
           {c.ask && (
             <Button
@@ -458,7 +465,7 @@ function CallRow({
               How did it go? <ArrowRight size={17} />
             </Button>
           )}
-          {c.attach && <CallRecordingAttach leadId={c.leadId} eventId={c.id} />}
+          {attach && <CallRecordingAttach leadId={c.leadId} eventId={c.id} />}
         </div>
       )}
     </article>

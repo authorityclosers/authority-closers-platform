@@ -1,0 +1,46 @@
+.frame {
+  width: min(100%, 792px);
+  margin-inline: auto;
+  padding: calc(12px + env(safe-area-inset-top, 0px)) 16px
+    calc(84px + env(safe-area-inset-bottom, 0px));
+  color: var(--sx-ink);
+  overflow-wrap: anywhere;
+}
+.head {
+  display: flex;
+  align-items: center;
+  min-height: 46px;
+  font: 800 var(--sx-text-lg) / var(--sx-leading-24)
+    var(--lx-font-display, inherit);
+}
+.tabs {
+  position: fixed;
+  inset: auto 0 0;
+  display: flex;
+  justify-content: space-evenly;
+  background: var(--sx-surface);
+  border-top: 1px solid var(--sx-line);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  z-index: 20;
+}
+.tabs a {
+  display: grid;
+  place-items: center;
+  width: min(25%, 100px);
+  min-height: 64px;
+  color: var(--sx-muted);
+}
+.tabs a[aria-current] {
+  color: var(--sx-accent-words, var(--sx-accent));
+}
+.tabs a[aria-current] svg {
+  stroke-width: 2.5;
+}
+.head > span {
+  display: grid;
+  min-width: 0;
+}
+.head small {
+  font-size: var(--sx-text-sm);
+  color: var(--sx-muted);
+}

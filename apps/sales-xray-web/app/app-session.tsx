@@ -8,7 +8,8 @@ import door from "./company-door.module.css";
 import { useInApp } from "./in-app-client";
 import { InvitationLanding } from "./company-store";
 import { useCompanyApp } from "./company-app";
-import { companyRoute, CompanyRedirect } from "./company-access";
+import { companyScreen } from "./company-areas";
+import { CompanyRedirect } from "./company-access";
 import { RefreshCw } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
@@ -309,17 +310,9 @@ export function AppSession({
     return <p role="status">Opening Sales XRay…</p>;
   if (company) {
     const route = pathname?.replace(/\/$/, "") || "/";
-    if (
-      [
-        "/auth/complete",
-        "/privacy",
-        "/terms",
-        "/data-deletion",
-        "/contact",
-      ].includes(route)
-    )
-      return <>{children}</>;
-    if (route === "/account-closed")
+    const screen = companyScreen(route);
+    if (screen === "public") return <>{children}</>;
+    if (screen === "closed")
       return (
         <CompanyFrame title="Your account is closed">
           <div className={door.body}>
@@ -347,8 +340,7 @@ export function AppSession({
     const permitted =
       route !== "/" &&
       route !== "/organisation/invites" &&
-      (isShellRoute(route) || route === "/review") &&
-      companyRoute(route);
+      (isShellRoute(route) || route === "/review");
     return (
       <StandaloneStudio>
         {permitted ? children : <CompanyRedirect />}

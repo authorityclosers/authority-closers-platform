@@ -7,6 +7,7 @@
  * lead at a time, and the next one appears only after this one is saved.
  */
 
+import { useCompanyArea } from "../company-areas";
 import { useCompanyApp } from "../company-app";
 import { appOrigin } from "../app-origin";
 import { identityOf } from "../calls-cache";
@@ -2954,14 +2955,18 @@ export function CallOutcome({
  * further down): "Called from another phone? Log it".
  */
 export function LogThis({
+  justAdded = false,
   hint,
   onOpen,
 }: {
+  justAdded?: boolean;
   /** What just happened, when something did: then the line says "Log this". */
   hint: string | null;
   onOpen: () => void;
 }) {
   const id = useId();
+  if (justAdded)
+    return <Button onClick={onOpen}>Already had a call? Add it</Button>;
   return (
     <p className={styles.logThis}>
       <span id={id} className={styles.logThisHint}>
@@ -3227,6 +3232,7 @@ export function usePhoneAppCall(
  * hides its recordings. Nothing in a browser or an older app.
  */
 function usePendingRecording(leadId: string) {
+  const limited = !!useCompanyArea();
   const [item, setItem] = useState<PendingRecording | null>(null);
   const [hidden, setHidden] = useState(false);
   const read = useCallback(() => {
@@ -3238,13 +3244,13 @@ function usePendingRecording(leadId: string) {
     });
   }, [leadId]);
   useEffect(() => {
-    if (!inPhoneApp()) return;
+    if (limited || !inPhoneApp()) return;
     read();
     return onPhoneSignal((event) => {
       if (event === "recordings" || event === "calls" || event === "resume")
         read();
     });
-  }, [read]);
+  }, [read, limited]);
   const done = useCallback(() => {
     if (!item) return;
     void recordingHandled(item.eventId).then(() => setItem(null));
@@ -5288,6 +5294,7 @@ export function LeadCard({
   const { lead } = detail;
   const setup = useContext(MessageSetup);
   const companyApp = useCompanyApp();
+  const limited = !!useCompanyArea();
   const waitingRecording = usePendingRecording(lead.lead_id);
   const [permits, setPermits] = useState(false);
   const [calling, setCalling] = useState(false);
@@ -5414,7 +5421,7 @@ export function LeadCard({
   // contacted is called through it, and the call lands on the lead by itself.
   const company = useCompanyCall(
     lead.lead_id,
-    Boolean(detail.phone && detail.can_edit),
+    Boolean(!limited && detail.phone && detail.can_edit),
     () => void readLead(lead.lead_id).then(onChanged, () => undefined),
   );
   // Inside the phone app the call is placed and followed by the app.
@@ -5428,7 +5435,7 @@ export function LeadCard({
       else if (callAccess.current !== true) {
         const status = await phoneStatus();
         callStep("status", { ms: performance.now() - began });
-        if (status && !status.callAccess) {
+        if (!limited && status && !status.callAccess) {
           callAccess.current = false;
           setPermits(true);
           callStep("permits");
@@ -5737,7 +5744,7 @@ export function LeadCard({
       ? inr(detail.won_amount)
       : null;
   // The lead's chats, read once for the timeline and the chat sections.
-  const conversations = useLeadConversations(lead.lead_id);
+  const conversations = useLeadConversations(lead.lead_id, !limited);
   const chats = chatDays(lead.lead_id, conversations.wa, conversations.social);
   const rows: { label: string; value: ReactNode }[] = [
     ...(detail.phone
@@ -6175,6 +6182,99 @@ export function LeadCard({
       </OpenMessage.Provider>
     ) : null;
 
+  if (limited)
+    return (
+      <div {...one(`${styles.card} ${page.stack}`)}>
+        <section className={page.head} aria-label={lead.name} data-lead-head="">
+          <h2 className={page.name}>{lead.name}</h2>
+          {lead.company && <p>{lead.company}</p>}
+          {stageTop}
+          {followLine}
+        </section>
+        {canMove && (
+          <StageSheet
+            open={staging}
+            lead={lead}
+            moves={detail.moves ?? []}
+            initial={stageTarget}
+            onClose={() => setStaging(false)}
+            onMoved={(next, made) => {
+              if (next) onChanged(next);
+              else if (made) movedUnread(made);
+            }}
+          />
+        )}
+        {reminding && (
+          <RemindSheet
+            open
+            leadId={lead.lead_id}
+            leadName={lead.name}
+            hours={detail.work_hours ?? null}
+            onClose={() => setReminding(false)}
+            onSaved={() => {
+              setReminding(false);
+              void readLead(lead.lead_id).then(onChanged, () => undefined);
+            }}
+          />
+        )}
+        {editKey === "phone" && (
+          <form
+            ref={(form) => {
+              detailsPanel.current = form;
+            }}
+            onSubmit={(e) => {
+              e.preventDefault();
+              void saveRow();
+            }}
+          >
+            <label data-edit-key="phone">
+              Phone number
+              <input
+                type="tel"
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                required
+              />
+            </label>
+            {rowError && <p role="alert">{rowError}</p>}
+            <Button type="submit" disabled={savingRow}>
+              Save number
+            </Button>
+            <Button type="button" onClick={() => setEditKey(null)}>
+              Cancel
+            </Button>
+          </form>
+        )}
+        {!hidePrimary &&
+          !formOpen &&
+          (primarySlot
+            ? createPortal(primaryAction, primarySlot)
+            : primaryAction)}
+        {detail.can_edit && outcome}
+        {detail.can_edit && (
+          <Button onClick={() => setNoting(true)}>Add a note</Button>
+        )}
+        {noting && (
+          <Picker open onClose={() => setNoting(false)} title="Notes">
+            <NotesSection
+              detail={detail}
+              me={me?.person_id}
+              onSaved={onChanged}
+              all
+            />
+          </Picker>
+        )}
+        <History
+          events={detail.events
+            .filter((e) => e.kind === "call" || e.kind === "note")
+            .map((e) => ({ ...e, submission_id: null }))}
+          me={me?.person_id}
+          leadId={lead.lead_id}
+          focusAt={focusAt}
+          shown={5}
+        />
+      </div>
+    );
   return (
     <div {...one(`${styles.card} ${page.stack}`)}>
       <MergedInto detail={detail} />
@@ -7423,6 +7523,7 @@ function PipelinePanel({
 }
 
 export function LeadSheet({
+  justAdded = false,
   leadId,
   me,
   onClose,
@@ -7439,6 +7540,7 @@ export function LeadSheet({
   framed = "page",
   onCallNext,
 }: {
+  justAdded?: boolean;
   /** The wrap-up's "Call next lead" outside a round: Leads starts To call. */
   onCallNext?: () => void;
   /** "sheet": a tall pop-up with an X and a drag down to close, over the page
@@ -8098,6 +8200,7 @@ export function LeadSheet({
                   )
                 ) : (
                   <LogThis
+                    justAdded={justAdded && !detail.lead.calls}
                     hint={after?.ask === false ? after.hint : null}
                     onOpen={() => {
                       setLeftSaving(false);

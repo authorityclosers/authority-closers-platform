@@ -124,13 +124,17 @@ export type LeadConversations = {
 };
 
 /** The lead's WhatsApp and Messenger / Instagram chats, read once per lead. */
-export function useLeadConversations(leadId: string): LeadConversations {
+export function useLeadConversations(
+  leadId: string,
+  enabled = true,
+): LeadConversations {
   const [read, setRead] = useState<{
     leadId: string;
     wa?: WaConversation | null;
     social?: SocialConversation | null;
   }>({ leadId });
   useEffect(() => {
+    if (!enabled) return;
     let live = true;
     // A reply for this lead keeps what this lead has already; another lead's goes.
     const keep = (part: {
@@ -152,7 +156,7 @@ export function useLeadConversations(leadId: string): LeadConversations {
     return () => {
       live = false;
     };
-  }, [leadId]);
+  }, [leadId, enabled]);
   return read.leadId === leadId
     ? { wa: read.wa, social: read.social }
     : { wa: undefined, social: undefined };

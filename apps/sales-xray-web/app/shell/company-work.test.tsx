@@ -1,0 +1,151 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { CompanyWork } from "./company-work";
+import { CompanyArea, type CompanyScreen } from "../company-areas";
+import { WorkspaceAccessContext } from "../workspace-access";
+
+let host: HTMLDivElement, root: Root;
+let query: string;
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(query),
+  usePathname: () => "/leads",
+}));
+vi.mock("./after-call-guard", () => ({ AfterCallGuard: () => null }));
+const get = vi.fn(async (path: string) => {
+  if (path === "/v1/lead-desk/company-calls")
+    return Response.json({
+      tenantId: "org",
+      personId: "seller",
+      team: false,
+      due: 1,
+      calls: [
+        {
+          id: "a",
+          name: "Lead A",
+          leadId: "lead",
+          at: "2027-01-01T04:30:00Z",
+          seconds: 10,
+          direction: "outgoing",
+          outcome: "connected",
+          ask: true,
+          attach: true,
+        },
+      ],
+    });
+  if (path.startsWith("/v1/lead-desk/leads?"))
+    return Response.json({
+      total: 1,
+      next_offset: null,
+      leads: [{ lead_id: "lead", name: "Lead A", stage_label: "Interested" }],
+    });
+  return new Response(null, { status: 404 });
+});
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("fetch", get);
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  query = "view=reports&tab=sources";
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+async function show(screen: CompanyScreen, role = "member") {
+  await act(async () =>
+    root.render(
+      <WorkspaceAccessContext.Provider
+        value={{
+          status: "ready",
+          authenticated: true,
+          context: {
+            tenantId: "org",
+            personId: "seller",
+            sessionId: "session",
+            role,
+          },
+          workspaces: [
+            {
+              kind: "organisation",
+              role: "member",
+              tenant_id: "org",
+              name: "Team",
+              sales_xray_enabled: true,
+            },
+          ],
+          retry: vi.fn(),
+        }}
+      >
+        <CompanyArea.Provider value={screen}>
+          <CompanyWork />
+        </CompanyArea.Provider>
+      </WorkspaceAccessContext.Provider>,
+    ),
+  );
+}
+it("keeps saved calls and the manual question even when a report link was opened", async () => {
+  const callLogHealth = vi.fn();
+  vi.stubGlobal("SXPhone", { callLogHealth });
+  await show("week", "admin");
+  expect(host.textContent).toContain("How did it go?");
+  expect(host.textContent).toContain("Lead A");
+  expect(host.textContent).not.toMatch(
+    /report|recording|automatic|coaching|call logging/i,
+  );
+  expect(callLogHealth).not.toHaveBeenCalled();
+  expect(get.mock.calls.map(([url]) => url)).toEqual([
+    "/v1/lead-desk/company-calls",
+  ]);
+  expect(
+    [...host.querySelectorAll('nav[aria-label="Main"] a')].map((a) =>
+      a.getAttribute("aria-label"),
+    ),
+  ).toEqual(["Calls", "Leads", "Follow-ups", "Settings"]);
+});
+it("keeps account help, sign out and deletion in Settings", async () => {
+  await show("settings");
+  expect(host.textContent).toContain("Delete account");
+  expect(host.textContent).toContain("Sign out");
+  expect(host.textContent).not.toMatch(
+    /plan|connected apps|upload|call logging|recording|team management/i,
+  );
+  for (const path of [
+    "/privacy",
+    "/terms",
+    "/contact",
+    "/data-deletion",
+    "/organisation/invites",
+  ])
+    expect(host.querySelector('a[href="' + path + '"]')).not.toBeNull();
+  expect(host.querySelector('a[href="/settings/team"]')).toBeNull();
+});
+it.each([false, true])(
+  "opens only the requested lead list (follow-ups %s)",
+  async (follow) => {
+    query = follow ? "view=follow_ups" : "tab=sources&view=reports";
+    await show("leads");
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 15));
+    });
+    expect(host.textContent).toContain("Lead A");
+    expect(host.textContent).toContain("Add lead");
+    expect(host.textContent).not.toMatch(
+      /sources|report|upload|chat|contacts|recording/i,
+    );
+    expect(
+      get.mock.calls.some(
+        ([url]) =>
+          url.includes("scope=mine") &&
+          url.includes(follow ? "view=follow_ups" : "view=all"),
+      ),
+    ).toBe(true);
+  },
+);

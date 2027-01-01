@@ -12,6 +12,7 @@ import { dropEarlyReads } from "./early-reads";
 import { useWorkspaceAccess } from "./workspace-access";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+let expanded = false;
 let invited = false;
 let contextFails = false;
 let path = "/leads";
@@ -61,6 +62,7 @@ beforeEach(() => {
   selected = "old";
   offline = false;
   anonymous = false;
+  expanded = false;
   invited = false;
   contextFails = false;
   calls.length = 0;
@@ -119,6 +121,7 @@ beforeEach(() => {
         return Response.json({
           login: "seller@example.test",
           issued: false,
+          expanded_areas: expanded,
           needs_company_login: choices.length === 1 && selected === "old",
         });
       if (url === "/v1/organisation/invites")
@@ -507,4 +510,45 @@ it("shows a closure receipt without promising an email", async () => {
   await mount();
   expect(host.textContent).toContain("Your account is closed");
   expect(host.textContent).not.toMatch(/email|trial|billing|pricing/i);
+});
+
+it.each([
+  "/coaching",
+  "/chats",
+  "/review",
+  "/settings/apps",
+  "/analysis/new",
+  "/leads/alerts",
+])("keeps %s outside the company phone screens", async (route) => {
+  choices = [team];
+  selected = "team";
+  path = route;
+  const replace = vi
+    .spyOn(window.location, "replace")
+    .mockImplementation(() => {});
+  await mount();
+  expect(host.querySelector("[data-content]")).toBeNull();
+  expect(replace).toHaveBeenCalledWith(
+    new URL("/dashboard", location.origin).href,
+  );
+});
+it.each(["Browser", "Android SalesXrayApp/1"])(
+  "keeps the existing pages for %s",
+  async (ua) => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(ua);
+    path = "/coaching";
+    choices = [team];
+    selected = "team";
+    await mount();
+    expect(host.querySelector("[data-content]")?.textContent).toBe("team");
+  },
+);
+it("supports expanded company navigation only when enabled by the server", async () => {
+  choices = [team];
+  selected = "team";
+  path = "/coaching";
+  expanded = true;
+  await mount();
+  expect(host.querySelector("[data-content]")?.textContent).toBe("team");
+  expect(companyRoute("/plans", true)).toBe(false);
 });

@@ -11,6 +11,7 @@ import {
   readPendingInvites,
   type PendingInvite,
 } from "./organisation/organisation-api";
+import { companyScreen } from "./company-areas";
 import { companySettingAllowed } from "./settings/settings-sections";
 import { UUID_RE } from "./uuid";
 import type { SalesXrayWorkspace } from "./sales-xray-workspaces";
@@ -44,7 +45,8 @@ export function inviteFromPath() {
   return ids.length === 1 && UUID_RE.test(ids[0]) ? ids[0] : null;
 }
 
-export function companyRoute(path: string) {
+export function companyRoute(path: string, expanded = false) {
+  if (!expanded) return companyScreen(path) !== null;
   const section = path.match(/^\/settings\/(?:group\/)?([^/?#]+)/)?.[1];
   if (section && !companySettingAllowed(section)) return false;
   return (
@@ -104,7 +106,12 @@ export function AccessMessage({
   );
 }
 
-type Entry = { needsLogin?: boolean; login: string; invites: PendingInvite[] };
+type Entry = {
+  expanded?: boolean;
+  needsLogin?: boolean;
+  login: string;
+  invites: PendingInvite[];
+};
 
 export async function companyEntry(
   signal: AbortSignal,
@@ -128,6 +135,7 @@ export async function companyEntry(
     login: data.login,
     invites,
     needsLogin: data.needs_company_login === true,
+    expanded: data.expanded_areas === true,
   };
 }
 

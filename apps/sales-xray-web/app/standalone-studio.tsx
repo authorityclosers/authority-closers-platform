@@ -3,6 +3,8 @@ import { ConnectCompany, HELP_PATH } from "./company-connect";
 import { useInApp } from "./in-app-client";
 import { isCompanyApp, useCompanyApp } from "./company-app";
 import {
+  CompanyRedirect,
+  companyRoute,
   AccessMessage,
   CompanyChoices,
   InvitationChoices,
@@ -13,6 +15,7 @@ import {
   checkedInvitations,
 } from "./company-access";
 
+import { companyScreen, CompanyArea } from "./company-areas";
 import { callIdFromPath } from "./analysis-routes";
 import { ArrowRight, RefreshCw, ShieldCheck } from "lucide-react";
 import {
@@ -1144,11 +1147,16 @@ function StandaloneStudioView({
           select={(id) => chooseWorkspace(accountChoices, id)}
         />
       );
+    if (!companyRoute(pathname, entry.expanded)) return <CompanyRedirect />;
     return (
       <WorkspaceAccessProvider value={accessValue}>
-        <AppFrame key={frameRound} embedded={false}>
-          {children}
-        </AppFrame>
+        <CompanyArea.Provider
+          value={entry.expanded ? null : companyScreen(pathname)}
+        >
+          <AppFrame key={frameRound} embedded={false}>
+            {children}
+          </AppFrame>
+        </CompanyArea.Provider>
       </WorkspaceAccessProvider>
     );
   }

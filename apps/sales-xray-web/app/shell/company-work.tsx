@@ -1,0 +1,160 @@
+"use client";
+
+import {
+  CalendarClock,
+  ChevronRight,
+  LogOut,
+  Phone,
+  Settings,
+  Users,
+} from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { useSalesXraySignOut } from "../account-navigation";
+import { useCompanyArea } from "../company-areas";
+import { DeleteAccountRow } from "../account-delete";
+import { CompanyCalls } from "../calls/company-calls";
+import { CallRowsSkeleton } from "../calls/call-rows-skeleton";
+import { can } from "../organisation/roles";
+import { Button } from "../ui/kit";
+import { late } from "../ui/late";
+import { useWorkspaceAccess } from "../workspace-access";
+import { AfterCallGuard } from "./after-call-guard";
+import { useAppRouter } from "./app-router";
+import { ScreenLink } from "./screen-link";
+import { CompanyName } from "./company-name";
+import css from "../calls/company-calls.module.css";
+import styles from "./company-work.module.css";
+
+const Leads = late<{ follow: boolean }>(
+  () => import("../leads/company-leads").then((m) => m.CompanyLeads),
+  () => <CallRowsSkeleton label="Loading leads" />,
+);
+const Team = late(
+  () =>
+    import("../organisation/people/company-people").then(
+      (m) => m.CompanyPeople,
+    ),
+  () => <CallRowsSkeleton label="Loading your team" />,
+);
+
+function CompanySettings() {
+  const access = useWorkspaceAccess();
+  const { signOut, signingOut, error } = useSalesXraySignOut("/login");
+  const links = [
+    ...(can(access?.context?.role, "members.manage")
+      ? [["Your team", "/settings/team"]]
+      : []),
+    ["Invitations and companies", "/organisation/invites"],
+    ["Privacy policy", "/privacy"],
+    ["Terms", "/terms"],
+    ["Help and contact", "/contact"],
+    ["How deletion works", "/data-deletion"],
+  ];
+  return (
+    <section className={css.page}>
+      <h1>Settings</h1>
+      <div className={css.card}>
+        {links.map(([label, href]) => (
+          <div className={css.item} key={href}>
+            <ScreenLink href={href} className={css.row}>
+              <strong className={css.info}>{label}</strong>
+              <ChevronRight aria-hidden />
+            </ScreenLink>
+          </div>
+        ))}
+      </div>
+      <DeleteAccountRow />
+      <Button disabled={signingOut} onClick={() => void signOut()}>
+        <LogOut size={18} /> Sign out
+      </Button>
+      {error && <p role="alert">{error}</p>}
+    </section>
+  );
+}
+
+export function CompanyWork() {
+  const area = useCompanyArea();
+  const access = useWorkspaceAccess();
+  const router = useAppRouter();
+  const params = useSearchParams();
+  const follow = area === "leads" && params.get("view") === "follow_ups";
+  const ctx = access?.context;
+  const org = access?.workspaces?.find(
+    (w) =>
+      w.tenant_id === ctx?.tenantId &&
+      w.kind === "organisation" &&
+      w.sales_xray_enabled,
+  );
+  if (
+    !ctx ||
+    !org ||
+    !access?.authenticated ||
+    access.confirmed === false ||
+    access.status !== "ready"
+  )
+    return <CallRowsSkeleton label="Checking your company" />;
+  const key = [ctx.tenantId, ctx.personId, ctx.sessionId, ctx.role].join(":");
+  const tabs = [
+    {
+      label: "Calls",
+      href: "/dashboard",
+      Icon: Phone,
+      active: area === "today" || area === "week",
+    },
+    {
+      label: "Leads",
+      href: "/leads",
+      Icon: Users,
+      active: area === "leads" && !follow,
+    },
+    {
+      label: "Follow-ups",
+      href: "/leads?view=follow_ups",
+      Icon: CalendarClock,
+      active: follow,
+    },
+    {
+      label: "Settings",
+      href: "/settings",
+      Icon: Settings,
+      active: area === "settings" || area === "team",
+    },
+  ];
+  return (
+    <div key={key} className={styles.frame}>
+      <div data-shell-content="">
+        <header className={styles.head}>
+          <CompanyName name={org.name} />
+        </header>
+        <main id="main-content">
+          {area === "today" || area === "week" ? (
+            <CompanyCalls week={area === "week"} />
+          ) : area === "leads" ? (
+            <Leads follow={follow} />
+          ) : area === "team" ? (
+            <Team />
+          ) : (
+            <CompanySettings />
+          )}
+        </main>
+      </div>
+      <nav className={styles.tabs} aria-label="Main">
+        {tabs.map(({ label, href, Icon, active }) => (
+          <ScreenLink
+            key={href}
+            href={href}
+            aria-label={label}
+            aria-current={active ? "page" : undefined}
+          >
+            <Icon aria-hidden />
+          </ScreenLink>
+        ))}
+      </nav>
+      <AfterCallGuard
+        openLead={(href) =>
+          router ? router.push(href) : window.location.assign(href)
+        }
+      />
+    </div>
+  );
+}
