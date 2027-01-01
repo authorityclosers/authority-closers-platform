@@ -484,7 +484,8 @@ function OrganisationDetails({
   const seesTeam = live && can(myRole, "team.view");
   const managesOrg = live && can(myRole, "org.manage");
   // Each person's phone, for Team's hero and rows (owners, admins, managers).
-  const seesPhones = live && can(myRole, "leads.manage");
+  const companyApp = useCompanyApp();
+  const seesPhones = !companyApp && live && can(myRole, "leads.manage");
   const capture = useCaptureTeam(seesPhones && shows("members"));
   const captureByPerson = useMemo(
     () =>
@@ -715,25 +716,29 @@ function OrganisationDetails({
 
             {shows("members") && (
               <SectionBoundary name="Members">
-                <MembersPanel
-                  members={members}
-                  reload={() => {
-                    reloadMembers();
-                    reloadOrg();
-                    setSeatsVersion((value) => value + 1);
-                  }}
-                  canManage={canManage}
-                  seesTeam={seesTeam}
-                  isOwner={live && myRole === "owner"}
-                  viewerRole={myRole}
-                  orgName={name}
-                  yourPersonId={access?.context?.personId ?? null}
-                  onMissing={() => setMissing(true)}
-                  inviteBlocked={seesSeats ? inviteBlock(orgSeats) : null}
-                  inviteOnOpen={inviteOnOpen}
-                  onInviteOpened={() => setInviteOnOpen(false)}
-                  capture={captureByPerson}
-                />
+                {companyApp ? (
+                  <CompanyPeople />
+                ) : (
+                  <MembersPanel
+                    members={members}
+                    reload={() => {
+                      reloadMembers();
+                      reloadOrg();
+                      setSeatsVersion((value) => value + 1);
+                    }}
+                    canManage={canManage}
+                    seesTeam={seesTeam}
+                    isOwner={live && myRole === "owner"}
+                    viewerRole={myRole}
+                    orgName={name}
+                    yourPersonId={access?.context?.personId ?? null}
+                    onMissing={() => setMissing(true)}
+                    inviteBlocked={seesSeats ? inviteBlock(orgSeats) : null}
+                    inviteOnOpen={inviteOnOpen}
+                    onInviteOpened={() => setInviteOnOpen(false)}
+                    capture={captureByPerson}
+                  />
+                )}
               </SectionBoundary>
             )}
 

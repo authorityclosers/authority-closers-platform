@@ -28,7 +28,7 @@
  */
 
 import { useCompanyApp } from "../company-app";
-import { CompanyCalls } from "../calls/company-calls";
+import { CompanyWeek } from "../calls/company-week";
 import {
   Ban,
   CalendarClock,
@@ -230,7 +230,7 @@ export function ReportLibrary({
   return (
     <AcquisitionShell authenticated active="calls" mobileFit={false}>
       {company && params?.get("view") !== "reports" ? (
-        <CompanyCalls week />
+        <CompanyWeek />
       ) : (
         <LibraryBody
           key={identity}

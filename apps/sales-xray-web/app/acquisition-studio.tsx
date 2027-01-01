@@ -1,6 +1,7 @@
 "use client";
 import { useCompanyApp } from "./company-app";
-import { CompanyCalls } from "./calls/company-calls";
+import { CompanyWeek } from "./calls/company-week";
+import { CALLS_PATH } from "./analysis-routes";
 import { useIPhoneApp } from "./in-app-client";
 import { ReportCallNext } from "./leads/report-call-next";
 import { AppInbox } from "./app-inbox";
@@ -393,11 +394,11 @@ export function AcquisitionStudio(props: React.ComponentProps<typeof Studio>) {
     company &&
     !props.requestedCallId &&
     !props.initialSavedReport &&
-    !props.deferRouteSelection
+    !(props.deferRouteSelection && requestedSubmissionId())
   )
     return (
       <AcquisitionShell active="calls" authenticated mobileFit={false}>
-        <CompanyCalls week />
+        <CompanyWeek />
       </AcquisitionShell>
     );
   return <Studio {...props} />;
@@ -427,6 +428,7 @@ function Studio({
   noticeDock?: boolean;
 }) {
   const embedded = variant === "embedded";
+  const companyApp = useCompanyApp();
   // The standalone shell owns the page landmark; embedded mounts inherit one.
   const access = useWorkspaceAccess();
   // Plans are for whoever pays: nobody inside the Play app (purchase-policy),
@@ -2343,6 +2345,10 @@ function Studio({
   }
 
   function startAnotherCall() {
+    if (companyApp) {
+      router.push(CALLS_PATH);
+      return;
+    }
     if (inFlight.current || uploadUnresolved) return;
     if (uploadSnapshot.phase === "saved")
       uploadStore?.settle(uploadSnapshot.intentId);
@@ -2959,6 +2965,18 @@ function Studio({
             : busy
               ? "uploading"
               : "upload";
+    if (
+      companyApp &&
+      studioStage === "upload" &&
+      !deletionOnlyId &&
+      !routeSelectionPending &&
+      !activeRequestedCallId
+    )
+      return (
+        <AcquisitionShell active="calls" authenticated mobileFit={false}>
+          <CompanyWeek />
+        </AcquisitionShell>
+      );
     // What a chosen call still needs before it is sent: its report's language
     // and yes to these terms (call-choices.tsx draws them under its voice).
     const callChoices =
@@ -3449,7 +3467,7 @@ function Studio({
             className={`${styles.layout} ${!embedded && !report && !submission && !deletionOnlyId ? styles.quietIntake : ""} ${report ? styles.withReport : submission ? styles.withProcessing : busy && !submission ? styles.withBusy : ""}`}
           >
             <div className={styles.primaryColumn}>
-              {studioStage === "upload" && !embedded ? (
+              {!companyApp && studioStage === "upload" && !embedded ? (
                 <NewAnalysisHero />
               ) : null}
               <section
@@ -3474,7 +3492,10 @@ function Studio({
                     addFiles(event.dataTransfer.files);
                 }}
               >
-                {!submission && !deletionOnlyId && studioStage === "upload" ? (
+                {!companyApp &&
+                !submission &&
+                !deletionOnlyId &&
+                studioStage === "upload" ? (
                   <h2 className="visually-hidden">Add a call to review</h2>
                 ) : null}
                 {!submission && !deletionOnlyId && studioStage !== "upload" && (
@@ -4118,7 +4139,7 @@ function Studio({
                   </div>
                 )}
               </section>
-              {studioStage === "upload" && !embedded ? (
+              {!companyApp && studioStage === "upload" && !embedded ? (
                 <NewAnalysisFooter
                   allowanceLabel={
                     minutesOut && !purchasesAllowed ? null : allowanceLine
