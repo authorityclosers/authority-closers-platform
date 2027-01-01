@@ -34,7 +34,7 @@ const UPDATED: Record<PolicySlug, [string, string]> = {
   refunds: ["2026-10-16", "16 October 2026"],
   delivery: ["2026-10-03", "3 October 2026"],
   contact: ["2026-10-16", "16 October 2026"],
-  "data-deletion": ["2026-10-23", "23 October 2026"],
+  "data-deletion": ["2027-01-02", "2 January 2027"],
 };
 
 type Section = {
@@ -48,7 +48,7 @@ const SECTIONS: Partial<Record<PolicySlug, Section[]>> = {
     {
       title: "How to ask",
       paragraphs: [
-        "In Sales XRay, open Settings, then Security, then Delete account, and type DELETE to confirm. Your account closes at once and you are signed out on every device. We send confirmation if your account has an email address.",
+        "In Sales XRay, open Settings, then Delete account, and type DELETE to confirm. If Delete account is not there, as on the website, open Sign-in & security first. Your account closes at once and you are signed out on every device. We send confirmation if your account has an email address.",
         "If a company login is linked to another sign-in, use your own sign-in to close the whole account. If you lost access or have no account email, use Delete account on the sign-in page or contact us with your company and login. Do not send a password. We verify your identity before deleting the account.",
         "Your company keeps calls on its leads when you leave or delete your account.",
         'Or email admin@authorityclosers.com from the email address your data is linked to, with the subject "Delete my data". Say what you want deleted: your whole account, particular recordings or reports, or a lead.',
