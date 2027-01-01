@@ -25,7 +25,10 @@ ROOT = Path(__file__).resolve().parents[2]
 WEB = ROOT / "apps/sales-xray-web"
 TEST_FILE = ROOT / "tests/e2e/test_sales_xray_acquisition_browser.py"
 TEST_NAME = "test_compiled_account_required_upload_profile_otp_report_relogin_and_deletion"
-TEST_NODE = f"tests/e2e/test_sales_xray_acquisition_browser.py::{TEST_NAME}"
+TEST_PATH = TEST_FILE.relative_to(ROOT).as_posix()
+TEST_NODE = f"{TEST_PATH}::{TEST_NAME}"
+COMPANY_NAME = "test_compiled_company_member_call_and_account"
+REQUIRED_CASES = (TEST_NAME, COMPANY_NAME)
 API_ORIGIN = "http://127.0.0.1:18116"
 
 REQUIRED_ASSERTIONS = {
@@ -53,6 +56,7 @@ REQUIRED_ASSERTIONS = {
     "rendered Sign out button returns204 and private endpoints401",
     "stranger denied",
     "deletion accepted",
+    "account closed from settings",
 }
 
 
@@ -169,7 +173,12 @@ def _pytest_failure_summary(path: Path) -> str:
     except (OSError, UnicodeError, ET.ParseError):
         return _redact_failure_summary(fallback)
     testcase = next(
-        (case for case in root.iter("testcase") if case.attrib.get("name") == TEST_NAME),
+        (
+            case
+            for case in root.iter("testcase")
+            if case.attrib.get("name") in REQUIRED_CASES
+            and (case.find("failure") is not None or case.find("error") is not None)
+        ),
         None,
     )
     if testcase is None:
@@ -182,7 +191,7 @@ def _pytest_failure_summary(path: Path) -> str:
     details = "\n".join((failure.attrib.get("message", ""), failure.text or ""))
     exception_type, first_line = _failure_exception(failure)
     summary = (
-        f"node={TEST_NODE} location={_failure_location(details)} "
+        f"node={TEST_PATH}::{testcase.attrib['name']} location={_failure_location(details)} "
         f"exception={exception_type} message={first_line}"
     )
     return _redact_failure_summary(summary)
@@ -201,10 +210,8 @@ def _require_test_source() -> None:
         tree = ast.parse(TEST_FILE.read_text(encoding="utf-8"))
     except (OSError, SyntaxError) as error:
         raise GateError("The required Sales Xray acquisition browser test is unreadable") from error
-    if not any(
-        isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == TEST_NAME
-        for node in ast.walk(tree)
-    ):
+    functions = {node.name for node in tree.body if isinstance(node, ast.FunctionDef)}
+    if not functions.issuperset(REQUIRED_CASES):
         raise GateError("The required Sales Xray acquisition browser test case is missing")
 
 
@@ -274,11 +281,11 @@ def _parse_junit(path: Path) -> None:
         for suite in root.iter("testsuite")
         for key in ("failures", "errors", "skipped")
     )
-    if names != [TEST_NAME] or problems or bad_counts:
+    if names != list(REQUIRED_CASES) or problems or bad_counts:
         raise GateError("Exactly the required Sales Xray browser case must pass without skips")
 
 
-def _load_browser_receipt(path: Path, build_id: str) -> dict[str, Any]:
+def _load_browser_receipt(path: Path, build_id: str, *, company: bool = False) -> dict[str, Any]:
     if not path.is_file() or path.is_symlink():
         raise GateError("The required browser-network receipt is missing")
     try:
@@ -311,7 +318,7 @@ def _load_browser_receipt(path: Path, build_id: str) -> dict[str, Any]:
         "pre_auth_provider_calls": 0,
         "pre_auth_external_mutations": 0,
         "email_otp_verified": True,
-        "account_created_before_profile": True,
+        "account_created_before_profile": not company,
         "pre_profile_source_or_plan_writes": 0,
         "profile_complete_before_upload": True,
         "selected_filename_in_auth_modal": True,
@@ -323,13 +330,19 @@ def _load_browser_receipt(path: Path, build_id: str) -> dict[str, Any]:
         "charged_seconds": 1,
         "relogin_existing_account": True,
         "external_mutations": 0,
+        "account_closed": True,
     }
     if not isinstance(journey, dict) or any(
         journey.get(key) != expected for key, expected in required_journey.items()
     ):
         raise GateError("The browser proof did not establish account-first and one-charge evidence")
     passed = value.get("passed")
-    if not isinstance(passed, list) or not REQUIRED_ASSERTIONS.issubset(passed):
+    assertions = REQUIRED_ASSERTIONS
+    if company:
+        assertions = (assertions - {"new canonical account exists before profile completion"}) | {
+            "existing member signs in before profile completion"
+        }
+    if not isinstance(passed, list) or not assertions.issubset(passed):
         raise GateError("The browser receipt is missing one or more required journey assertions")
     receipts = value.get("http_receipts")
     if not isinstance(receipts, list) or not receipts:
@@ -373,6 +386,7 @@ def _write_sanitized_receipt(path: Path, source: dict[str, Any], build_id: str) 
             )
         },
         "passed": sorted(REQUIRED_ASSERTIONS),
+        "browser_cases": list(REQUIRED_CASES),
         "synthetic_only": True,
     }
     path.write_text(json.dumps(sanitized, indent=2) + "\n", encoding="utf-8")
@@ -434,7 +448,7 @@ def main() -> int:
             sys.executable,
             "-m",
             "pytest",
-            TEST_NODE,
+            *(f"{TEST_PATH}::{name}" for name in REQUIRED_CASES),
             "-p",
             "no:cacheprovider",
             "--basetemp",
@@ -457,6 +471,7 @@ def main() -> int:
             raise GateError("The required Sales Xray browser case failed")
         _parse_junit(junit)
         source = _load_browser_receipt(evidence / "browser-network.json", build_id)
+        _load_browser_receipt(evidence / "company" / "browser-network.json", build_id, company=True)
         _write_sanitized_receipt(
             evidence / "sales-xray-acquisition-browser-receipt.json", source, build_id
         )
