@@ -137,8 +137,12 @@ class World:
 
 
 @asynccontextmanager
-async def world(postgres_harness: Any, tmp_path: Path) -> AsyncIterator[World]:
-    setup = await _setup(postgres_harness, tmp_path)
+async def world(
+    postgres_harness: Any, tmp_path: Path, *, companies_only: bool = True
+) -> AsyncIterator[World]:
+    setup = await _setup(
+        postgres_harness, tmp_path, company_workspace=True, companies_only=companies_only
+    )
     try:
         async with setup.sessions() as db, db.begin():
             db.add(
@@ -154,8 +158,7 @@ async def world(postgres_harness: Any, tmp_path: Path) -> AsyncIterator[World]:
                 .where(Membership.person_id == setup.state.person_id)
                 .values(role="admin")
             )
-        settings = setup.settings.model_copy(update={"public_learner_tenant_id": uuid4()})
-        context = RouteContext(settings, setup.require_actor, setup.sessions)
+        context = RouteContext(setup.settings, setup.require_actor, setup.sessions)
         install_lead_desk_http(setup.app, context)
         install_journey_http(setup.app, context)
         seller = await seed(setup.engine, tenant_id=setup.state.tenant_id, role="member")
@@ -199,11 +202,12 @@ def digest(events: list[LeadEvent]) -> dict[UUID, str]:
 # ----- 1. A new inquiry creates one record in New -----------------------------------------
 
 
+@pytest.mark.parametrize("companies_only", [False, True])
 def test_at01_a_new_inquiry_creates_one_record_in_new(
-    postgres_harness: Any, tmp_path: Path
+    postgres_harness: Any, tmp_path: Path, companies_only: bool
 ) -> None:
     async def exercise() -> None:
-        async with world(postgres_harness, tmp_path) as here:
+        async with world(postgres_harness, tmp_path, companies_only=companies_only) as here:
             admin = here.setup.state.person_id
             async with here.setup.sessions() as db, db.begin():
                 desk = LeadDesk(
