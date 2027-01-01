@@ -40,6 +40,9 @@ it("binds verified identities to the exact package and scoped user pages", () =>
     package_name: "com.authorityclosers.salesxray",
     sha256_cert_fingerprints: [fingerprint],
   });
+  expect(result.apple.applinks.details[0].paths).toContain(
+    "/organisation/invites",
+  );
   expect(result.apple.applinks.details[0].paths).not.toContain("*");
   expect(result.apple.applinks.details[0].paths).not.toContain("/v1/*");
   const invalid = associations({

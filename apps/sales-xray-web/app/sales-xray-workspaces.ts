@@ -1,3 +1,4 @@
+import { isCompanyApp } from "./company-app";
 import { ORG_ROLES, type OrgRole } from "./organisation/organisation-api";
 import { earlyFetch } from "./early-reads";
 
@@ -80,5 +81,18 @@ export async function readSalesXrayWorkspaces(signal: AbortSignal) {
   if (!response.ok) throw new Error("sales_xray_workspace_read_rejected");
   const choices = parseSalesXrayWorkspaces(await response.json());
   if (!choices) throw new Error("sales_xray_workspace_shape_invalid");
+  if (isCompanyApp()) {
+    const workspaces = choices.workspaces.filter(
+      (item) => item.kind === "organisation",
+    );
+    return {
+      workspaces,
+      selected_tenant_id: workspaces.some(
+        (item) => item.tenant_id === choices.selected_tenant_id,
+      )
+        ? choices.selected_tenant_id
+        : null,
+    };
+  }
   return choices;
 }

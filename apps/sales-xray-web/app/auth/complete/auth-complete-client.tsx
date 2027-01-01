@@ -11,6 +11,8 @@ import {
   validAuthFlow,
   type AuthCompletionResult,
 } from "../../account-auth-client";
+import { checkInvitationsAfterSignIn } from "../../company-access";
+import { isCompanyApp } from "../../company-app";
 import { rememberDoor } from "../../door/door-mark";
 import { noteSignIn } from "../../telemetry";
 import { noteFreshSignIn, settleFreshSignIn } from "../../welcome/setup-state";
@@ -61,11 +63,12 @@ export function AuthCompleteClient({
           rememberDoor("in");
           // Only the sign-in page itself has a last step left to do. Any other
           // address opens signed in, and Home may offer the first run.
-          if (/^\/login(?:[/?#]|$)/.test(returnTo)) {
+          if (!isCompanyApp() && /^\/login(?:[/?#]|$)/.test(returnTo)) {
             keepSignInResult("success", provider);
             return;
           }
           noteSignIn(provider);
+          if (isCompanyApp()) return checkInvitationsAfterSignIn();
           noteFreshSignIn();
           settleFreshSignIn(returnTo);
         },

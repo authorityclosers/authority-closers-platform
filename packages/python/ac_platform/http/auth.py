@@ -1967,13 +1967,16 @@ async def identity_error_handler(
         code = "identity_rejected"
         title = "The identity operation was rejected"
         detail = "The requested identity operation violates a policy."
-    return problem_response(
+    response = problem_response(
         request=request,
         status_code=error_status,
         code=code,
         title=title,
         detail=detail,
     )
+    if error_status == 401 and company_platform(request.headers.get("user-agent")):
+        response.headers["x-sx-session-ended"] = "1"
+    return response
 
 
 def install_identity_http(

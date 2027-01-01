@@ -1,3 +1,4 @@
+import { isCompanyAppUserAgent } from "./in-app";
 import { headers } from "next/headers";
 
 import { serverDisplayDates as displayDatesFor } from "./display-dates";
@@ -84,6 +85,7 @@ export async function serverReads(
   // built; the origin then decides at run time, so clearing it switches the
   // reads off without a new build.
   const incoming = await headers();
+  if (isCompanyAppUserAgent(incoming.get("user-agent"))) return null;
   const origin = serverApiOrigin();
   if (!origin) return null;
   // Full page loads only, and only where the browser says it is one. An

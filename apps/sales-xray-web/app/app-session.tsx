@@ -1,5 +1,8 @@
 "use client";
 
+import { InvitationLanding } from "./company-store";
+import { useCompanyApp } from "./company-app";
+import { companyRoute, CompanyRedirect } from "./company-access";
 import { RefreshCw } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
@@ -207,7 +210,30 @@ function PurchaseSession({ children }: { children: ReactNode }) {
  * plans confirms the same identity inside its focused purchase shell;
  * other pages (login, auth, review fixtures) receive their children directly.
  */
-export function AppSession({ children }: { children: ReactNode }) {
+export function AppSession({
+  children,
+  companyOnServer = false,
+}: {
+  children: ReactNode;
+  companyOnServer?: boolean;
+}) {
+  const company = useCompanyApp();
+  useEffect(() => {
+    if (!company) return;
+    const root = document.documentElement;
+    root.setAttribute("data-sx-company-ready", "");
+    const hide = () => root.removeAttribute("data-sx-company-ready");
+    const show = (event: PageTransitionEvent) => {
+      if (event.persisted) window.location.reload();
+    };
+    window.addEventListener("pagehide", hide);
+    window.addEventListener("pageshow", show);
+    return () => {
+      hide();
+      window.removeEventListener("pagehide", hide);
+      window.removeEventListener("pageshow", show);
+    };
+  }, [company]);
   const pathname = usePathname();
   const inApp =
     isShellRoute(pathname) ||
@@ -217,9 +243,34 @@ export function AppSession({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!inApp) forgetAccess();
   }, [inApp]);
+  if (companyOnServer && !company)
+    return <p role="status">Opening Sales XRay…</p>;
+  if (company) {
+    const route = pathname?.replace(/\/$/, "") || "/";
+    if (route === "/auth/complete") return <>{children}</>;
+    const permitted =
+      route !== "/" &&
+      route !== "/organisation/invites" &&
+      isShellRoute(route) &&
+      companyRoute(route);
+    return (
+      <StandaloneStudio>
+        {permitted ? children : <CompanyRedirect />}
+      </StandaloneStudio>
+    );
+  }
   if (PURCHASE_ROUTES.has(pathname?.replace(/\/$/, "") ?? "")) {
     return <PurchaseSession>{children}</PurchaseSession>;
   }
+  if (pathname?.replace(/\/$/, "") === "/organisation/invites")
+    return (
+      <InvitationLanding>
+        <StandaloneStudio>
+          {children}
+          <WorkspaceLeadsPrompt />
+        </StandaloneStudio>
+      </InvitationLanding>
+    );
   if (isShellRoute(pathname)) {
     return (
       <StandaloneStudio>

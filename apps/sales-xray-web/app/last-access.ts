@@ -1,3 +1,4 @@
+import { isCompanyApp } from "./company-app";
 /**
  * Who this device last confirmed, in which workspace: the app opens on it at
  * once and checks behind it (the salesperson's cold start), and a check that
@@ -100,6 +101,7 @@ let opening: Choices | null | undefined;
  * until the check has answered (openingAnswered) or it is forgotten.
  */
 export function openingAccess<T extends Choices>(): T | null {
+  if (isCompanyApp()) return null;
   if (opening === undefined) opening = keptAccess();
   return opening as T | null;
 }
