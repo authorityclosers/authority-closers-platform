@@ -819,8 +819,8 @@ export async function turnCallLog(
   return changeCallLog(on, sim);
 }
 
-/** The only company start path, called by the disclosure's affirmative action. */
-export function allowCompanyCallLog(): Promise<CallLogOutcome> {
+/** Open the phone’s own disclosure. Android verifies the account and collects consent. */
+export function openCompanyCallSetup(): Promise<CallLogOutcome> {
   if (!isCompanyApp() || isIPhoneApp(window.navigator.userAgent, window))
     return Promise.resolve({ error: "failed" });
   return changeCallLog(true, "");
@@ -832,7 +832,7 @@ async function changeCallLog(
 ): Promise<CallLogOutcome> {
   try {
     const status = parseCallLog(
-      await ask("callLogSetup", { on, sim }, 120_000),
+      await ask("callLogSetup", isCompanyApp() ? { on } : { on, sim }, 120_000),
     );
     return status ? { status } : { error: "failed" };
   } catch (error) {
@@ -1832,12 +1832,9 @@ export async function closeApp(): Promise<void> {
 /** Both the origin-bound message channel and the synchronous phone adapter. */
 export async function phoneHistory(
   method: "callLogHealth" | "chooseSim" | "checkCallsNow",
-  id?: string,
 ): Promise<unknown> {
-  const phone = (
-    globalThis as { SXPhone?: Record<string, (id?: string) => unknown> }
-  ).SXPhone;
-  if (typeof phone?.[method] === "function")
-    return id === undefined ? phone[method]() : phone[method](id);
-  return ask(method, id === undefined ? {} : { id }, 5000);
+  const phone = (globalThis as { SXPhone?: Record<string, () => unknown> })
+    .SXPhone;
+  if (typeof phone?.[method] === "function") return phone[method]();
+  return ask(method, {}, method === "chooseSim" ? 120_000 : 5000);
 }

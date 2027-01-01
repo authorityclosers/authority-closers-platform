@@ -9,7 +9,6 @@ import { useWorkspaceAccess } from "../workspace-access";
 import { inCompanyWorkspace } from "./company-call-log";
 
 export const HEALTH = "sx:call-log-health";
-export const SETUP = "sx:call-history-setup";
 export const HEALTH_PATH =
   "/v1/sales-xray/call-ai/capture-setup/call-log-health";
 const states = [
@@ -27,7 +26,6 @@ export type Health = {
   waiting: number;
   reason?: string;
   sim: "single" | "chosen" | "ask";
-  sims: { id: string; label: string }[];
 };
 
 export function parseHealth(input: unknown): Health | null {
@@ -49,15 +47,12 @@ export function parseHealth(input: unknown): Health | null {
     !time(raw.lastLoggedAt) ||
     !Number.isSafeInteger(raw.waiting) ||
     raw.waiting < 0 ||
-    !["single", "chosen", "ask"].includes(raw.sim) ||
-    !Array.isArray(raw.sims) ||
-    !raw.sims.every(
-      (s) =>
-        s && typeof s.id === "string" && s.id && typeof s.label === "string",
-    )
+    !["single", "chosen", "ask"].includes(raw.sim)
   )
     return null;
-  return raw.state === "unsupported" ? null : raw;
+  if (raw.state === "unsupported") return null;
+  const { state, sim, waiting, lastCheckedAt, lastLoggedAt } = raw;
+  return { state, sim, waiting, lastCheckedAt, lastLoggedAt };
 }
 
 export function usePhoneIdentity() {

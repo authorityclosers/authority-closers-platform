@@ -22,7 +22,6 @@
  */
 
 import { useCompanyApp } from "../company-app";
-import { CompanyStart } from "./company-start";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
@@ -132,7 +131,7 @@ type Decision = {
 };
 
 export function CaptureSetupGate() {
-  if (useCompanyApp()) return <CompanyStart />;
+  if (useCompanyApp()) return null;
   return <LegacyCaptureSetupGate />;
 }
 

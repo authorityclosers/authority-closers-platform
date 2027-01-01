@@ -13,7 +13,6 @@
 .page :is(h1, h2, p, dl, dd) {
   margin: 0;
 }
-.title,
 .page h1 {
   margin: 0;
   font-family: var(--lx-font-display, inherit);
@@ -22,8 +21,7 @@
   line-height: var(--sx-leading-36);
   font-weight: 800;
 }
-.page h2,
-.label {
+.page h2 {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -109,8 +107,7 @@
   font: inherit;
   cursor: pointer;
 }
-.row > :is(i, svg),
-.label svg {
+.row > :is(i, svg) {
   flex-shrink: 0;
 }
 .info {
@@ -159,16 +156,6 @@
 }
 .form p {
   margin: 0;
-}
-.disclosure {
-  overflow-wrap: anywhere;
-  grid-template-columns: minmax(0, 1fr);
-}
-.disclosure a {
-  color: var(--sx-accent-words, var(--sx-accent));
-  display: flex;
-  align-items: center;
-  min-height: 46px;
 }
 .toggle {
   width: 48px;

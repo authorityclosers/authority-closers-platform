@@ -6,13 +6,13 @@ import {
   WorkspaceAccessContext,
   type WorkspaceAccessValue,
 } from "../workspace-access";
+import { CompanyHistory, HistoryLine, lastChecked } from "./company-start";
 import {
-  CompanyHistory,
-  CompanyStart,
-  HistoryLine,
-  lastChecked,
-} from "./company-start";
-import { parseHealth, type Health } from "./company-health";
+  parseHealth,
+  usePhoneHealth,
+  usePhoneIdentity,
+  type Health,
+} from "./company-health";
 import { resetBackCloseForTests } from "../ui/back-close";
 
 vi.mock("../notice-center", () => ({ notify: vi.fn() }));
@@ -23,7 +23,6 @@ const base = {
   lastCheckedAt: null,
   lastLoggedAt: null,
   sim: "single",
-  sims: [],
 } as const;
 const account = {
   status: "ready",
@@ -57,7 +56,7 @@ beforeEach(() => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  health = { ...base, sims: [] };
+  health = { ...base };
   sent = [];
   let hear: (event: { data: string }) => void;
   vi.stubGlobal("SXPhone", {
@@ -85,7 +84,12 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
-async function show(value = account, component = <CompanyStart />) {
+function HomeStatus() {
+  const identity = usePhoneIdentity();
+  const view = usePhoneHealth(identity);
+  return view ? <HistoryLine health={view} /> : null;
+}
+async function show(value = account, component = <HomeStatus />) {
   await act(async () =>
     root.render(
       <WorkspaceAccessContext.Provider value={value}>
@@ -99,40 +103,32 @@ function button(label: string) {
     (b) => b.textContent?.trim() === label,
   )!;
 }
-it("asks only about history, and Not now leaves the bridge untouched on return", async () => {
+it("offers only the native setup action and never opens it on load or return", async () => {
   await show();
-  expect(host.textContent).toContain(
-    "Other calls are checked on this phone and never sent",
-  );
   expect(host.textContent).not.toMatch(
-    /recording|folder|microphone|battery|contacts/i,
+    /recording|folder|microphone|battery|contacts|collects call history/i,
   );
+  expect(host.querySelector("dialog")).toBeNull();
+  expect(button("Set up call logging")).toBeDefined();
   expect(sent.map((s) => s.method)).toEqual(["callLogHealth"]);
-  await act(async () => button("Not now").click());
   await show(account, <div />);
   await show();
-  expect(host.querySelector("dialog")).toBeNull();
   expect(sent.every((s) => s.method === "callLogHealth")).toBe(true);
 });
-it("never chooses a SIM implicitly and requests history only after Allow", async () => {
-  health = {
-    ...health,
-    state: "on",
-    sim: "ask",
-    sims: [
-      { id: "first", label: "SIM A" },
-      { id: "second", label: "SIM B" },
-    ],
-  };
+it("only asks the native picker to open and never chooses a line", async () => {
+  health = { ...health, state: "on", sim: "ask" };
   await show();
-  expect(button("Use work SIM").disabled).toBe(true);
-  await act(async () => button("SIM B").click());
-  expect(sent).toHaveLength(1);
-  await act(async () => button("Use work SIM").click());
-  expect(sent.slice(1, 3)).toEqual([
-    { method: "chooseSim", args: { id: "second" } },
+  expect(host.querySelector("dialog")).toBeNull();
+  expect(sent.map((s) => s.method)).toEqual(["callLogHealth"]);
+  await act(async () => button("Choose work SIM").click());
+  expect(sent.slice(1)).toEqual([
+    { method: "chooseSim", args: {} },
     { method: "callLogHealth", args: {} },
   ]);
+  expect(button("Choose work SIM")).toBeDefined();
+  expect(
+    parseHealth({ ...base, sims: [{ id: "private", label: "private" }] }),
+  ).not.toHaveProperty("sims");
 });
 it("never starts for unconfirmed accounts, another company, missing support or older apps", async () => {
   await show({ ...account, confirmed: false });
@@ -154,7 +150,7 @@ it.each([
   ["paused_signed_out", "Sign in again"],
   ["paused_permission", "Open settings"],
   ["paused_other_company", "Switch company"],
-  ["off", "Set up call history"],
+  ["off", "Set up call logging"],
 ] as const)(
   "shows one remedy for %s and hides pending details",
   async (state, label) => {
@@ -169,44 +165,31 @@ it.each([
   },
 );
 
-it("shows the disclosure before asking Android, then checks for a work SIM", async () => {
+it("requests the native disclosure only from a tap and waits for confirmed health", async () => {
   await show();
-  expect(host.textContent).toContain(
-    "With two SIMs you then choose your work SIM. Until you choose, no call is saved or sent.",
-  );
-  expect(host.textContent).toContain(
-    "even when the app is closed or not in use",
-  );
-  expect(host.textContent).toContain(
-    "Switch this off in Settings under Call logging",
-  );
-  health = {
-    ...health,
-    state: "on",
-    sim: "ask",
-    sims: [{ id: "work", label: "Work line" }],
-  };
-  await act(async () => button("Log work calls").click());
-  expect(sent[1]).toEqual({
-    method: "callLogSetup",
-    args: { on: true, sim: "" },
-  });
-  expect(host.textContent).toContain("Which SIM is for work?");
-  expect(button("Use work SIM").disabled).toBe(true);
-});
-
-it("names the selected company, all team readers and the policy before consent", async () => {
-  await show();
-  expect(host.textContent).toContain(
-    "These calls are sent to Team. You, owners, administrators, sales managers and viewers can see them.",
-  );
-  expect(host.querySelector('a[href="/privacy"]')?.textContent).toBe(
-    "Privacy policy",
-  );
+  expect(host.textContent).toContain("Log calls by hand");
+  await act(async () => button("Set up call logging").click());
+  expect(sent.slice(1)).toEqual([
+    { method: "callLogSetup", args: { on: true } },
+    { method: "callLogHealth", args: {} },
+  ]);
+  expect(host.textContent).toContain("Log calls by hand");
+  expect(host.querySelector("dialog")).toBeNull();
+  health = { ...health, state: "on", sim: "ask" };
   await act(async () => {
-    host
-      .querySelector("dialog")
-      ?.dispatchEvent(new Event("cancel", { cancelable: true }));
+    window.dispatchEvent(new Event("sx:call-log-health"));
+  });
+  expect(button("Choose work SIM")).toBeDefined();
+  expect(sent.filter((s) => s.method === "callLogSetup")).toHaveLength(1);
+});
+it("leaves the company, policy, reader disclosure and back action entirely to the phone", async () => {
+  await show();
+  expect(host.textContent).not.toMatch(
+    /These calls are sent|Privacy policy|Team|administrators/,
+  );
+  expect(host.querySelector("dialog")).toBeNull();
+  await act(async () => {
+    window.dispatchEvent(new Event("popstate"));
   });
   expect(sent.map((s) => s.method)).toEqual(["callLogHealth"]);
 });
@@ -216,6 +199,7 @@ it("the settings switch stops the phone and stays off after a remount", async ()
   const toggle = () =>
     host.querySelector<HTMLButtonElement>('[role="switch"]')!;
   expect(toggle().getAttribute("aria-checked")).toBe("true");
+  expect(host.textContent).toContain("discards calls waiting on this phone");
   expect(host.textContent).toContain("Work SIM · Single SIM");
   expect(host.textContent).toContain("Last checked just now");
   health = { ...health, state: "off" };
@@ -226,7 +210,7 @@ it("the settings switch stops the phone and stays off after a remount", async ()
   ]);
   expect(sent[2]).toEqual({
     method: "callLogSetup",
-    args: { on: false, sim: "" },
+    args: { on: false },
   });
   expect(toggle().getAttribute("aria-checked")).toBe("false");
   await show(account, <div />);
@@ -234,13 +218,16 @@ it("the settings switch stops the phone and stays off after a remount", async ()
     account,
     <>
       <CompanyHistory />
-      <CompanyStart />
+      <HomeStatus />
     </>,
   );
   expect(host.querySelector("dialog")).toBeNull();
   await act(async () => toggle().click());
-  expect(host.querySelector("dialog")).not.toBeNull();
-  expect(sent.filter((s) => s.method === "callLogSetup")).toHaveLength(1);
+  expect(host.querySelector("dialog")).toBeNull();
+  expect(
+    sent.filter((s) => s.method === "callLogSetup").map((s) => s.args),
+  ).toEqual([{ on: false }, { on: true }]);
+  expect(toggle().getAttribute("aria-checked")).toBe("false");
 });
 it("iPhone never reads or offers history even when a bridge exists", async () => {
   vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(
@@ -250,7 +237,7 @@ it("iPhone never reads or offers history even when a bridge exists", async () =>
     account,
     <>
       <CompanyHistory />
-      <CompanyStart />
+      <HomeStatus />
     </>,
   );
   expect(host.textContent).toBe("");
