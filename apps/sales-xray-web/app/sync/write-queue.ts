@@ -91,6 +91,8 @@ export type QueuedWrite = Readonly<{
   failures?: number;
   /** When it first failed there. */
   failedAt?: number;
+  /** Another change for this person and workspace went through since failure. */
+  otherSaved?: boolean;
   /** Shown on its own: others get through, or it has failed for long. */
   stuck?: boolean;
 }>;
@@ -545,7 +547,7 @@ function later(id: string, status: number, failed = status >= 500) {
         (failed &&
           failures >= ASIDE_AFTER &&
           failedAt !== undefined &&
-          (savedAt >= failedAt || now - failedAt >= STUCK_AFTER_MS)),
+          (item.otherSaved || now - failedAt >= STUCK_AFTER_MS)),
       nextAt:
         now +
         WRITE_BACKOFF_MS[Math.min(item.attempts, WRITE_BACKOFF_MS.length - 1)],
@@ -554,6 +556,24 @@ function later(id: string, status: number, failed = status >= 500) {
 }
 
 const isAside = (item: QueuedWrite) => (item.failures ?? 0) >= ASIDE_AFTER;
+
+// A success can be minutes before the failing entry's next retry. Show its
+// card now, and never use another workspace's success as evidence.
+function saved(id: string, who: string) {
+  savedAt = Date.now();
+  store(
+    items()
+      .filter((item) => item.id !== id)
+      .map((item) =>
+        item.identity === who &&
+        item.state === "waiting" &&
+        item.failedAt !== undefined &&
+        !item.otherSaved
+          ? { ...item, otherSaved: true, stuck: isAside(item) }
+          : item,
+      ),
+  );
+}
 
 /** Changes that go in their order: one lead's, one meeting's, else its own. */
 const MEETING = /\/meetings\/([0-9a-f-]{36})(?:\/|$)/i;
@@ -658,6 +678,7 @@ export async function sendWrite(
       attempts: twin?.attempts ?? 0,
       failures: twin?.failures,
       failedAt: twin?.failedAt,
+      otherSaved: twin?.otherSaved,
       stuck: twin?.stuck,
       // Its own send is on the way: the round leaves it alone until that ends.
       nextAt: Date.now() + SAVE_WAIT_MS,
@@ -698,9 +719,7 @@ export async function sendWrite(
     return { kind: "kept", onDevice: kept };
   }
   if (response.ok) {
-    remove(id);
-    savedAt = Date.now();
-    emit();
+    saved(id, who);
     return { kind: "sent", response };
   }
   if (keepFor(response.status)) {
@@ -805,8 +824,7 @@ export function replayWrites({ force = false } = {}): Promise<void> {
         const { response } = reply;
         if (response.ok) {
           if (awaited.has(item.id)) awaited.set(item.id, response);
-          remove(item.id);
-          savedAt = Date.now();
+          saved(item.id, who);
           await moveNextOn(item, reply.text);
           continue;
         }
@@ -896,6 +914,7 @@ export async function resendWrite(id: string): Promise<boolean> {
     attempts: 0,
     failures: 0,
     failedAt: undefined,
+    otherSaved: undefined,
     stuck: false,
     at: now,
     nextAt: now,

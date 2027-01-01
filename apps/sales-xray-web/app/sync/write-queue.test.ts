@@ -823,6 +823,23 @@ describe("a change the server keeps failing on", () => {
     expect(writesNow().stuck.map((item) => item.id)).toEqual(["a-1"]);
   });
 
+  it("shows the card as soon as another save succeeds in the same workspace", async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => status(500));
+    vi.stubGlobal("fetch", fetchMock);
+    await sendWrite(note(LEAD), post("a-1"));
+    for (let round = 1; round < ASIDE_AFTER; round++)
+      await replayWrites({ force: true });
+    const due = writesNow().nextAt;
+    fetchMock.mockImplementation(async () => ok());
+    setWriteIdentity("p-asha:t-other");
+    await sendWrite(note(OTHER), post("b-1"));
+    setWriteIdentity(ME);
+    expect(writesNow().stuck).toEqual([]);
+    await sendWrite(note(THIRD), post("c-1"));
+    expect(writesNow().stuck.map((item) => item.id)).toEqual(["a-1"]);
+    expect(writesNow().nextAt).toBe(due);
+  });
+
   it("keeps later changes to the same lead behind it, in their order", async () => {
     const fetchMock = await offlineThenFailing(LEAD, () => status(500));
     await sendWrite(note(LEAD), post("a-2", "Second"));
