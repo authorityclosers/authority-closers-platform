@@ -1,5 +1,5 @@
 "use client";
-import { ConnectCompany } from "./company-connect";
+import { ConnectCompany, HELP_PATH } from "./company-connect";
 import { useInApp } from "./in-app-client";
 import { isCompanyApp, useCompanyApp } from "./company-app";
 import {
@@ -1063,6 +1063,14 @@ function StandaloneStudioView({
           }
         : null,
   };
+  // The help form brings its own header and is usable before choosing a
+  // workspace, including in a phone's separate, signed-out website browser.
+  if (!embedded && pathname === HELP_PATH)
+    return (
+      <WorkspaceAccessProvider value={accessValue}>
+        {children}
+      </WorkspaceAccessProvider>
+    );
   if (
     !embedded &&
     !company &&

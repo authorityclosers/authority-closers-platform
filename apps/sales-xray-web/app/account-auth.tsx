@@ -23,11 +23,10 @@ import {
 } from "react";
 import { DOOR_TITLE, DoorFrame, DoorGhosts } from "./door/door-frame";
 import { CompanySignIn } from "./company-door";
-import { useCompanyApp } from "./company-app";
 import { rememberDoor } from "./door/door-mark";
 import styles from "./door/door.module.css";
-import { IN_APP_ATTRIBUTE, looksLikeApp } from "./in-app";
-import { useIPhoneApp, useInApp } from "./in-app-client";
+import { IN_APP_ATTRIBUTE, isCompanyApp, looksLikeApp } from "./in-app";
+import { useIPhoneApp } from "./in-app-client";
 import {
   ACCOUNT_CLOSED,
   ACCOUNT_CLOSED_MESSAGE,
@@ -281,8 +280,17 @@ export function AccountAuth({
   const reviewSignIn =
     process.env.NODE_ENV !== "production" ? reviewProvider : undefined;
   const iPhoneApp = useIPhoneApp();
-  const phone = useInApp();
-  const company = useCompanyApp();
+  // Entry can also be embedded in a browser. Only the app frame owns document marks.
+  const phone = useSyncExternalStore(
+    noHostSubscription,
+    () => looksLikeApp(navigator.userAgent, window),
+    () => false,
+  );
+  const company = useSyncExternalStore(
+    noHostSubscription,
+    isCompanyApp,
+    () => false,
+  );
   const [config, setConfig] = useState<EmailCodeConfig | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [email, setEmail] = useState(

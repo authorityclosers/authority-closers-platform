@@ -10,7 +10,7 @@
     calc(26px + env(safe-area-inset-bottom));
   color: var(--lx-ink);
   background: var(--lx-paper);
-  font: 500 1rem/1.5 var(--lx-font-ui);
+  font: 500 var(--sx-text-md) / var(--sx-leading-24) var(--lx-font-ui);
   overflow-wrap: anywhere;
 }
 .page * {
@@ -84,13 +84,14 @@
   border-radius: 50%;
 }
 .header h1 {
-  font: 800 var(--sx-text-3xl, 1.875rem) / 1.35 var(--lx-font-display);
+  font: 800 var(--sx-text-3xl, 1.875rem) / var(--sx-leading-36)
+    var(--lx-font-display);
   letter-spacing: -0.03em;
   margin: 30px 0 16px;
   color: inherit;
 }
 .header h1 span {
-  color: var(--xr-green-mark, #7cf7cf);
+  color: var(--xr-green-mark);
 }
 .lead,
 .page footer,
@@ -98,7 +99,7 @@
 .divider,
 .form label {
   font-size: var(--sx-text-sm, 0.875rem);
-  line-height: 1.45;
+  line-height: var(--sx-leading-20);
 }
 .body {
   padding: 0 14px;
@@ -271,7 +272,8 @@
   text-align: center;
 }
 .center h1 {
-  font: 800 var(--sx-text-3xl, 2rem) / 1.27 var(--lx-font-display);
+  font: 800 var(--sx-text-3xl, 2rem) / var(--sx-leading-36)
+    var(--lx-font-display);
   letter-spacing: -0.03em;
   text-wrap: balance;
   color: var(--lx-ink);
@@ -314,7 +316,7 @@
 .page .providers button[data-provider] {
   min-height: 3.375rem;
   height: auto;
-  font: 700 1rem/1.35 var(--lx-font-ui);
+  font: 700 var(--sx-text-md) / var(--sx-leading-24) var(--lx-font-ui);
   border-radius: 16px;
   white-space: normal;
 }

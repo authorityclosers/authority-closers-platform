@@ -31,6 +31,7 @@ import {
 const SHELL_ROUTES = new Set([
   "/",
   "/dashboard",
+  "/help/your-data",
   "/calls",
   "/prospects",
   "/account",

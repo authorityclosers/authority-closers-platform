@@ -457,3 +457,26 @@ it("retries a lost context response without accepting the invitation twice", asy
   expect(selected).toBe(person);
   expect(replace).toHaveBeenCalledWith(new URL("/leads", location.origin).href);
 });
+
+it.each([true, false])(
+  "website data help opens without a selected company (anonymous %s)",
+  async (signedOut) => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Browser");
+    path = "/help/your-data";
+    choices = [];
+    selected = null;
+    anonymous = signedOut;
+    const { DataHelp } = await import("./company-connect");
+    await act(async () =>
+      root.render(
+        <AppSession>
+          <DataHelp />
+        </AppSession>,
+      ),
+    );
+    expect(host.querySelector("h1")?.textContent).toBe("Help and your data");
+    expect(host.querySelector('a[href^="mailto:"]')).not.toBeNull();
+    expect(host.textContent).not.toContain("Create your company");
+    expect(calls).not.toContain("/v1/context");
+  },
+);

@@ -56,6 +56,7 @@ const PLACES: readonly (readonly [
   ["/organisation/stages", "/settings", "Lead stages", true],
   ["/organisation", "/dashboard", "Organisation"],
   ["/settings", "/dashboard", "Settings"],
+  ["/help/your-data", "/dashboard", "Help and your data", true],
 ];
 
 const under = (path: string, root: string) =>
