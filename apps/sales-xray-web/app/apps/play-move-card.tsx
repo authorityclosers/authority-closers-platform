@@ -6,9 +6,9 @@
  * "Switch to Play" and "Later" (a week). That app has no updater of its own,
  * so the page it shows is how its users hear.
  */
-import { isCompanyApp } from "../company-app";
 import { useEffect, useState } from "react";
 
+import { isCompanyApp } from "../in-app";
 import { inPhoneApp, phoneStatus } from "../leads/native-phone";
 import { notify } from "../notice-center";
 import { replayWrites, useWrites } from "../sync/write-queue";
