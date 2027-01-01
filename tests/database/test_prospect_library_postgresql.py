@@ -56,11 +56,16 @@ def test_http_pages_search_missing_fields_and_constant_queries(
             counts: list[int] = []
             statements: list[str] = []
 
-            def query_count() -> int:
-                # Charge only the directory read observed in this request to admission.
+            def query_count(*, listing: bool = False) -> int:
+                # Count both admission reads. Keep the registry read in the detail budget.
                 directory_reads = sum("FROM tenants JOIN organisations" in s for s in statements)
-                assert directory_reads == int(setup.settings.sales_xray_companies_only)
-                return len(statements) - directory_reads
+                registry_reads = sum("FROM organisations JOIN tenants" in s for s in statements)
+                assert (
+                    directory_reads
+                    == registry_reads
+                    == int(setup.settings.sales_xray_companies_only)
+                )
+                return len(statements) - directory_reads - (registry_reads if listing else 0)
 
             def count(
                 _conn: Any,
@@ -81,7 +86,7 @@ def test_http_pages_search_missing_fields_and_constant_queries(
                 statements.clear()
                 response = await client.get(PREFIX)
                 assert response.status_code == 200, response.text
-                counts.append(query_count())
+                counts.append(query_count(listing=True))
                 data = response.json()
                 assert data["schema"] == SCHEMA and data["total"] == 1
                 row = data["prospects"][0]
@@ -105,7 +110,7 @@ def test_http_pages_search_missing_fields_and_constant_queries(
                         )
                 statements.clear()
                 response = await client.get(PREFIX)
-                counts.append(query_count())
+                counts.append(query_count(listing=True))
                 data = response.json()
                 assert (
                     data["total"] == 23
