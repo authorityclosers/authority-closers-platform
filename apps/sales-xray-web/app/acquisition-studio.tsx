@@ -495,6 +495,7 @@ function Studio({
   const [allowance, setAllowance] = useState<Allowance | null>(null);
   const [allowanceUnknown, setAllowanceUnknown] = useState(false);
   const [session, setSession] = useState(false);
+  const [claimEnabled, setClaimEnabled] = useState(false);
   const [claimAvailable, setClaimAvailable] = useState(false);
   const [savedCallNeedsSession, setSavedCallNeedsSession] = useState(false);
   const [localFile, setLocalFile] = useState<File | null>(null);
@@ -1154,8 +1155,10 @@ function Studio({
         if (current) {
           setAllowance(parseAllowance(current.allowance));
           setAllowanceUnknown(false);
+          setClaimEnabled(current.claim_enabled !== false);
           setClaimAvailable(
-            !newCall &&
+            current.claim_enabled !== false &&
+              !newCall &&
               !requested &&
               (current.claim_available === true ||
                 current.state === "claim_required"),
@@ -1163,6 +1166,7 @@ function Studio({
           if (
             !newCall &&
             !requested &&
+            current.claim_enabled !== false &&
             (current.claim_available === true ||
               current.state === "claim_required")
           )
@@ -2000,6 +2004,7 @@ function Studio({
           if (signal.aborted) throw new Error("upload_cancelled");
           if (active.current) {
             setSession(true);
+            setClaimEnabled(issued.claim_enabled !== false);
             setAllowance(parseAllowance(issued.allowance));
             setAllowanceUnknown(false);
           }
@@ -4219,6 +4224,7 @@ function Studio({
                   }
                   sourceLabel={report.source_label}
                   claimed={result.claimed}
+                  claimEnabled={claimEnabled}
                   busy={!!busy}
                   canDownload={!!submission}
                   canRequestDeletion={!!submission}

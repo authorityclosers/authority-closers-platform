@@ -189,7 +189,11 @@ def install_acquisition_http(
             async with sessions() as database, database.begin():
                 allowance = await result(service(database).allowance(token=current))
             response.status_code = 200
-            return {"state": "guest", "allowance": allowance}
+            return {
+                "state": "guest",
+                "claim_enabled": not settings.sales_xray_companies_only,
+                "allowance": allowance,
+            }
         await result(challenge.verify(body["challenge_token"]))
         async with sessions() as database, database.begin():
             issued = await result(service(database).issue())
@@ -203,7 +207,11 @@ def install_acquisition_http(
             path="/",
             expires=issued.expires_at,
         )
-        return {"state": "guest", "allowance": allowance}
+        return {
+            "state": "guest",
+            "claim_enabled": not settings.sales_xray_companies_only,
+            "allowance": allowance,
+        }
 
     @router.get("/session")
     async def read_session(request: Request, response: Response) -> Any:
@@ -244,7 +252,11 @@ def install_acquisition_http(
                             app.allowance(actor=actor, shared_identity_locks=True)
                         )
                         return {"state": "account", "allowance": allowance}
-                    return {"state": "claim_required", "allowance": allowance}
+                    return {
+                        "state": "claim_required",
+                        "claim_enabled": not settings.sales_xray_companies_only,
+                        "allowance": allowance,
+                    }
                 try:
                     allowance = await app.allowance(
                         token=current,
@@ -261,7 +273,11 @@ def install_acquisition_http(
                             shared_identity_locks=True,
                         )
                     )
-                    return {"state": "claim_required", "allowance": allowance}
+                    return {
+                        "state": "claim_required",
+                        "claim_enabled": not settings.sales_xray_companies_only,
+                        "allowance": allowance,
+                    }
                 except ConversationError as error:
                     raise fail(error.status, str(error)) from None
                 return {"state": "account", "allowance": allowance}
@@ -269,7 +285,11 @@ def install_acquisition_http(
             raise fail(401, "Start an upload session to continue.")
         async with sessions() as database, database.begin():
             allowance = await result(service(database).allowance(token=current))
-        return {"state": "guest", "allowance": allowance}
+        return {
+            "state": "guest",
+            "claim_enabled": not settings.sales_xray_companies_only,
+            "allowance": allowance,
+        }
 
     @router.post("/claim")
     async def claim_session(

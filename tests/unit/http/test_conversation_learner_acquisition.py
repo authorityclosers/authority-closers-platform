@@ -368,6 +368,7 @@ async def test_learner_mount_requires_public_account_and_keeps_guest_challenge_o
             headers={"Cookie": "ac_xray_guest=" + "a" * 43},
         )
         assert existing_guest.status_code == 200
+        assert existing_guest.json()["claim_enabled"] is not companies_only
         assert allowance_lock_modes == [True, False]
 
     async with httpx.AsyncClient(
