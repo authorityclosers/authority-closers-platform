@@ -51,6 +51,9 @@ PAIRED = [
     "tests/unit/http/test_cross_app_handoff.py",
     "tests/unit/http/test_native_signin.py",
     "tests/unit/http/test_company_app.py",
+    "tests/unit/http/test_learner_workspace.py",
+    "tests/unit/http/test_auth_routes.py::"
+    "test_google_login_selects_only_existing_public_learner_context",
     "tests/unit/http/test_company_sign_in.py",
     "tests/unit/http/test_conversation_learner_acquisition.py",
 ]
