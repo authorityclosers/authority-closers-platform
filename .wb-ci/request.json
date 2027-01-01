@@ -1,0 +1,43 @@
+{
+  "schema": "wb-ci/2",
+  "source_sha": "2e6e54ed0fdf32ed601ff286ac0efa2d064fa8f5",
+  "full": false,
+  "checks": [
+    "web",
+    "py",
+    "control"
+  ],
+  "changed_files": [
+    "apps/sales-xray-web/app/welcome/company/company-flow.test.tsx",
+    "apps/sales-xray-web/app/welcome/setup-flow.tsx",
+    "packages/python/ac_platform/lead_desk/razorpay/client.py",
+    "packages/python/ac_platform/lead_desk/razorpay/http.py",
+    "packages/python/ac_platform/lead_desk/razorpay/links.py",
+    "packages/python/ac_platform/organisations/closing.py",
+    "tests/database/test_company_razorpay_postgresql.py",
+    "tests/database/test_new_company_postgresql.py"
+  ],
+  "routes": [
+    "/review-fixture/home?role=seller",
+    "/review-fixture/home?role=owner",
+    "/review-fixture/sign-in?step=places-many&chrome=0",
+    "/review-fixture/sign-in?step=signed-in&chrome=0",
+    "/review-fixture/product-use?show=given",
+    "/review-fixture/money?show=samelinks",
+    "/review-fixture/commission",
+    "/review-fixture/products",
+    "/review-fixture/map",
+    "/review-fixture/report"
+  ],
+  "py_tests": [
+    "tests/unit/lead_desk/test_request_sender.py",
+    "tests/database/test_company_razorpay_postgresql.py",
+    "tests/database/test_refund_same_money_postgresql.py",
+    "tests/database/test_new_company_postgresql.py",
+    "tests/database/test_writes_by_others_postgresql.py",
+    "tests/database/test_workspace_switch_locks_postgresql.py"
+  ],
+  "include_paths": [],
+  "py_shards": 17,
+  "requested_by": "sales-xray-release"
+}
