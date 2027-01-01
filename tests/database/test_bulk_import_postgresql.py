@@ -131,7 +131,7 @@ async def setup_import(postgres_harness: Any, tmp_path: Any, *, gemini: bool = F
         setup.runtime,
         policy=replace(
             setup.runtime.policy,
-            tenant_ids=frozenset({setup.state.tenant_id, organisation.tenant_id}),
+            tenant_ids=setup.runtime.policy.tenant_ids | {organisation.tenant_id},
         ),
     )
 

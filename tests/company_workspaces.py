@@ -102,10 +102,18 @@ class CompanyWorkspaces:
             "test_confirmation_denies_foreign_calls_prospects_and_unsafe_admission",
             "test_team_customer_reads_and_explicit_links_preserve_source_and_person_locks",
             "test_share_reaches_admins_only_and_revocation_is_immediate",
-            "test_coaching_own_report_withholding_and_revocation",
             "test_organisation_admins_read_a_teammates_outcome_read_only",
         }
-        seller = self.group == "accounts" and not registers_team
+        if request.node.originalname == "test_coaching_own_report_withholding_and_revocation":
+            registers_team = request.node.callspec.params["organisation"]
+        seller = (self.group == "accounts" and not registers_team) or (
+            request.module.__name__.endswith(".test_upload_receives_first_postgresql")
+            and request.node.originalname
+            not in {
+                "test_a_seller_sends_a_call_beside_each_part_of_their_other_calls_ai_step",
+                "test_the_second_copy_of_a_call_waits_for_that_calls_ai_step_alone",
+            }
+        )
         token = COMPANY_FIXTURE.set("seller" if seller else "team")
         try:
             yield
