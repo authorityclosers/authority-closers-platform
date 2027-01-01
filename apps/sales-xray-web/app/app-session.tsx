@@ -1,5 +1,10 @@
 "use client";
 
+import { usePendingLogout, finishLogout } from "./company-signout";
+import { requestSalesXrayLogout } from "./account-navigation";
+import { useCompanyOnline } from "./company-online";
+import { CompanyFrame } from "./company-door";
+import door from "./company-door.module.css";
 import { useInApp } from "./in-app-client";
 import { InvitationLanding } from "./company-store";
 import { useCompanyApp } from "./company-app";
@@ -213,6 +218,53 @@ function PurchaseSession({ children }: { children: ReactNode }) {
  * plans confirms the same identity inside its focused purchase shell;
  * other pages (login, auth, review fixtures) receive their children directly.
  */
+function FinishSignOut() {
+  const online = useCompanyOnline();
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!online) return;
+    let current = true;
+    void requestSalesXrayLogout(null, false, true).then(
+      () => {
+        if (current) finishLogout();
+      },
+      () => {
+        if (current) setFailed(true);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [online, attempt]);
+  return (
+    <CompanyFrame title="Signed out on this device">
+      <div className={door.body}>
+        <p role="status">
+          {!online
+            ? "Reconnect to finish signing out before using another account."
+            : failed
+              ? "We couldn’t confirm sign out."
+              : "Finishing sign out…"}
+        </p>
+        {failed && online && (
+          <button
+            className={door.primary}
+            type="button"
+            data-sx-feature="company_logout_retry"
+            onClick={() => {
+              setFailed(false);
+              setAttempt((value) => value + 1);
+            }}
+          >
+            Try again
+          </button>
+        )}
+      </div>
+    </CompanyFrame>
+  );
+}
+
 export function AppSession({
   children,
   companyOnServer = false,
@@ -220,20 +272,24 @@ export function AppSession({
   children: ReactNode;
   companyOnServer?: boolean;
 }) {
+  const signingOut = usePendingLogout();
   const inAppPhone = useInApp();
   const company = useCompanyApp();
   useEffect(() => {
-    if (!company) return;
     const root = document.documentElement;
-    root.setAttribute("data-sx-company-ready", "");
-    const hide = () => root.removeAttribute("data-sx-company-ready");
+    if (company) root.setAttribute("data-sx-company-ready", "");
+    root.removeAttribute("data-sx-wait-logout");
+    const hide = () => {
+      root.removeAttribute("data-sx-company-ready");
+      root.setAttribute("data-sx-wait-logout", "");
+    };
     const show = (event: PageTransitionEvent) => {
       if (event.persisted) window.location.reload();
     };
     window.addEventListener("pagehide", hide);
     window.addEventListener("pageshow", show);
     return () => {
-      hide();
+      root.removeAttribute("data-sx-company-ready");
       window.removeEventListener("pagehide", hide);
       window.removeEventListener("pageshow", show);
     };
@@ -247,6 +303,7 @@ export function AppSession({
   useEffect(() => {
     if (!inApp) forgetAccess();
   }, [inApp]);
+  if (signingOut) return <FinishSignOut />;
   if (companyOnServer && !company)
     return <p role="status">Opening Sales XRay…</p>;
   if (company) {

@@ -73,7 +73,7 @@ export function AccessMessage({
   children?: ReactNode;
   retry?: () => void;
 }) {
-  const { signOut, signingOut, error } = useSalesXraySignOut();
+  const { signOut, signingOut, error } = useSalesXraySignOut("/login");
   return (
     <CompanyFrame title={title}>
       <div className={styles.body}>
@@ -103,7 +103,7 @@ export function AccessMessage({
   );
 }
 
-type Entry = { login: string; invites: PendingInvite[] };
+type Entry = { needsLogin?: boolean; login: string; invites: PendingInvite[] };
 
 export async function companyEntry(
   signal: AbortSignal,
@@ -123,7 +123,11 @@ export async function companyEntry(
     data.issued || !checkInvitations
       ? []
       : ((await readPendingInvites(signal)) ?? []);
-  return { login: data.login, invites };
+  return {
+    login: data.login,
+    invites,
+    needsLogin: data.needs_company_login === true,
+  };
 }
 
 export function CompanyChoices({
@@ -173,7 +177,14 @@ export function CompanyChoices({
   }
   const stale = !!asked && !invites.length;
   if (!invites.length && !workspaces.length)
-    return <ConnectCompany phone login={entry.login} stale={stale} />;
+    return (
+      <ConnectCompany
+        phone
+        login={entry.login}
+        stale={stale}
+        needsLogin={entry.needsLogin}
+      />
+    );
   return (
     <AccessMessage
       title={

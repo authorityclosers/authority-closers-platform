@@ -55,5 +55,5 @@ export function doorInitScript(): string {
     early: EARLY_CONVERSATION_KEY,
     open: OPEN_PAGES,
   });
-  return `(function(){try{var n=${names},d=document.documentElement,s=localStorage,u=navigator.userAgent,v=s.getItem(n.key);if(/\\bSalesXrayApp\\/\\d/.test(u)&&/\\b(?:iPhone|iPad|iPod)\\b/.test(u))d.setAttribute(n.few,"");if(s.getItem(n.last)!==null)return;if(v===null&&s.getItem(n.early)===null)s.setItem(n.key,v="out");if(v==="out"&&n.open.indexOf(location.pathname.replace(/\\/$/,""))<0)d.setAttribute(n.door,"")}catch(e){}})();`;
+  return `(function(){try{var n=${names},d=document.documentElement,s=localStorage;if(s.getItem("sx.pending-logout")==="1")d.setAttribute("data-sx-wait-logout","");var u=navigator.userAgent,v=s.getItem(n.key);if(/\\bSalesXrayApp\\/\\d/.test(u)&&/\\b(?:iPhone|iPad|iPod)\\b/.test(u))d.setAttribute(n.few,"");if(s.getItem(n.last)!==null)return;if(v===null&&s.getItem(n.early)===null)s.setItem(n.key,v="out");if(v==="out"&&n.open.indexOf(location.pathname.replace(/\\/$/,""))<0)d.setAttribute(n.door,"")}catch(e){}})();`;
 }

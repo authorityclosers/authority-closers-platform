@@ -114,7 +114,11 @@ beforeEach(() => {
           { headers: { "x-sx-companies-only": "1" } },
         );
       if (url === "/v1/me/company-access")
-        return Response.json({ login: "seller@example.test", issued: false });
+        return Response.json({
+          login: "seller@example.test",
+          issued: false,
+          needs_company_login: choices.length === 1 && selected === "old",
+        });
       if (url === "/v1/organisation/invites")
         return Response.json({
           invites: invited
@@ -164,6 +168,9 @@ it("never opens a remembered individual workspace when offline", async () => {
 it("keeps the login and website available without a company", async () => {
   await mount();
   expect(host.textContent).toContain("Ask your administrator");
+  expect(host.textContent).toContain(
+    "Ask your administrator for your company login.",
+  );
   expect(host.textContent).toContain("seller@example.test");
   expect(host.textContent).toContain("Use another account");
   expect(host.querySelector('a[target="_blank"]')).not.toBeNull();
@@ -326,6 +333,55 @@ it("the data page prepares the requested scope without submitting anything", asy
   });
   expect(draft().searchParams.get("subject")).toBe("Delete my data");
   expect(draft().searchParams.get("body")).toContain("Connected apps");
-  expect(calls).toEqual([]);
+  expect(calls).toEqual(["/v1/me"]);
+  expect(host.textContent).toContain("Use another account");
+  expect(host.textContent).toContain("seller@example.test");
   expect(host.textContent).toContain("Nothing is deleted automatically");
 });
+
+it.each(["google", "apple", "password"])(
+  "clears %s hints offline and waits for server sign-out across reopening",
+  async (method) => {
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+    const replace = vi
+      .spyOn(window.location, "replace")
+      .mockImplementation(() => {});
+    await mount();
+    localStorage.setItem("sx.lastSignIn", method);
+    sessionStorage.setItem("sx.signIn.redirect", method);
+    sessionStorage.setItem("sx.signIn.result", method);
+    online.mockReturnValue(false);
+    offline = true;
+    await act(async () => {
+      window.dispatchEvent(new Event("offline"));
+      host
+        .querySelector<HTMLButtonElement>('[data-sx-feature="company_logout"]')!
+        .click();
+    });
+    expect(host.textContent).toContain("Signed out on this device");
+    expect(host.textContent).not.toContain("seller@example.test");
+    expect(localStorage.getItem("sx.lastSignIn")).toBeNull();
+    expect(sessionStorage.getItem("sx.signIn.redirect")).toBeNull();
+    expect(sessionStorage.getItem("sx.signIn.result")).toBeNull();
+    expect(localStorage.getItem(LAST_ACCESS_KEY)).toBeNull();
+    expect(calls).not.toContain("/v1/auth/logout");
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    path = "/leads";
+    calls.length = 0;
+    await mount();
+    expect(calls).toEqual([]);
+    expect(host.querySelector("[data-content]")).toBeNull();
+    expect(replace).not.toHaveBeenCalled();
+    offline = false;
+    online.mockReturnValue(true);
+    await act(async () => {
+      window.dispatchEvent(new Event("online"));
+    });
+    expect(calls).toEqual(["/v1/auth/logout"]);
+    expect(localStorage.getItem("sx.pending-logout")).toBeNull();
+    expect(replace).toHaveBeenCalledWith(
+      new URL("/login", location.origin).href,
+    );
+  },
+);

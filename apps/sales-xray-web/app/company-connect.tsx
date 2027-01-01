@@ -71,24 +71,8 @@ function AccessPage({
   );
 }
 
-export function ConnectCompany({
-  phone,
-  login,
-  stale = false,
-}: {
-  phone: boolean;
-  login?: string;
-  stale?: boolean;
-}) {
-  const { signOut, signingOut, error } = useSalesXraySignOut("/login");
-  const [address, setAddress] = useState("");
-  const [creating, setCreating] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState(false);
-  const request = useRef<{ name: string; key: string; tenant?: string } | null>(
-    null,
-  );
-  const sending = useRef(false);
+function useAddress(login?: string) {
+  const [address, setAddress] = useState<string>();
   useEffect(() => {
     if (login !== undefined) return;
     const stop = new AbortController();
@@ -106,6 +90,46 @@ export function ConnectCompany({
       .catch(() => {});
     return () => stop.abort();
   }, [login]);
+  return login ?? address;
+}
+function UseAnotherAccount({ busy = false }: { busy?: boolean }) {
+  const { signOut, signingOut, error } = useSalesXraySignOut("/login");
+  return (
+    <>
+      {" "}
+      <button
+        className={styles.quiet}
+        type="button"
+        disabled={signingOut || busy}
+        data-sx-feature="company_logout"
+        onClick={() => void signOut()}
+      >
+        {signingOut ? "Signing out…" : "Use another account"}
+      </button>
+      {error && <p role="alert">{error}</p>}
+    </>
+  );
+}
+
+export function ConnectCompany({
+  phone,
+  login,
+  stale = false,
+  needsLogin = false,
+}: {
+  phone: boolean;
+  login?: string;
+  stale?: boolean;
+  needsLogin?: boolean;
+}) {
+  const address = useAddress(login);
+  const [creating, setCreating] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState(false);
+  const request = useRef<{ name: string; key: string; tenant?: string } | null>(
+    null,
+  );
+  const sending = useRef(false);
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (sending.current) return;
@@ -145,7 +169,8 @@ export function ConnectCompany({
     }
   }
   return (
-    <AccessPage login={login ?? address}>
+    <AccessPage login={address ?? ""}>
+      {!phone && <UseAnotherAccount busy={busy} />}
       <section className={styles.center}>
         <span className={styles.companyIcon}>
           <Building2 size={40} aria-hidden />
@@ -157,6 +182,7 @@ export function ConnectCompany({
               ? "Create your company"
               : "Connect your company"}
         </h1>
+        {needsLogin && <p>Ask your administrator for your company login.</p>}
         {stale && (
           <p>
             This invitation isn’t open for this login. Check the address you
@@ -261,16 +287,7 @@ export function ConnectCompany({
           Get a copy of your data or delete it
         </a>
       )}
-      <button
-        className={styles.quiet}
-        type="button"
-        disabled={signingOut || busy}
-        data-sx-feature="company_logout"
-        onClick={() => void signOut()}
-      >
-        {signingOut ? "Signing out…" : "Use another account"}
-      </button>
-      {error && <p role="alert">{error}</p>}
+      {phone && <UseAnotherAccount busy={busy} />}
     </AccessPage>
   );
 }
@@ -284,6 +301,7 @@ const kinds = [
   "All my data",
 ];
 export function DataHelp() {
+  const login = useAddress();
   const [action, setAction] = useState("Get a copy");
   const [kind, setKind] = useState(kinds[0]);
   const subject =
@@ -291,7 +309,8 @@ export function DataHelp() {
   const body = `Please review my request to ${action.toLowerCase()} of the following Sales XRay data linked to my email address.\n\n${kind}\n\nPlease confirm receipt and any steps needed to verify my identity.`;
   const url = `mailto:${support}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   return (
-    <AccessPage>
+    <AccessPage login={login}>
+      {login !== undefined && <UseAnotherAccount />}
       <section className={styles.center}>
         <h1>Help and your data</h1>
         <p>

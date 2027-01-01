@@ -5074,7 +5074,15 @@ def install_identity_http(
                     CompanyLogin.tenant_id == auth.resolved.actor.tenant_id,
                 )
             )
-        return {"login": login or "", "issued": scope.login_id is not None}
+        result: dict[str, str | bool] = {"login": login or "", "issued": scope.login_id is not None}
+        if (
+            not scope.login_id
+            and not auth.resolved.companies
+            and getattr(settings.company_app_login_policy, scope.platform, "company_only")
+            == "company_only"
+        ):
+            result["needs_company_login"] = True
+        return result
 
     @router.get("/me", response_model=MeResponse)
     async def me(

@@ -160,6 +160,7 @@ async def test_invitation_is_person_bound_and_opens_only_once(state):
     async with phone(state) as client:
         assert (await sign_in(client, address, own)).status_code == 200
         assert not (await client.get("/v1/me/workspaces")).json()["workspaces"]
+        assert (await client.get("/v1/me/company-access")).json()["needs_company_login"] is True
         with Session(state.engine) as db, db.begin():
             db.add(
                 OrganisationDomainSetting(

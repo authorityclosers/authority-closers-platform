@@ -3631,3 +3631,7 @@ html[data-sx-company]:not([data-sx-company-ready])
   body:not(:has(#app-update-title)) {
   visibility: hidden;
 }
+
+html[data-sx-wait-logout] body {
+  visibility: hidden;
+}
