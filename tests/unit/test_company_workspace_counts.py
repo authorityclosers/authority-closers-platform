@@ -113,3 +113,44 @@ def test_review_required_without_identifiers(inventory, capsys, reason):
     output = capsys.readouterr()
     assert "do not switch on" in output.err.lower()
     assert all(str(value) not in output.out + output.err for value in inventory[1:])
+
+
+def test_guest_analysis_counts_only_the_person_who_claimed_it(inventory):
+    db, public, operations, unknown, a, b = inventory
+    service = str(uuid4())
+    db.execute(text("INSERT INTO persons (id, status) VALUES (:id, 'active')"), {"id": service})
+    db.execute(
+        text(
+            "INSERT INTO conversation_processing_principals (tenant_id, person_id) VALUES (:t,:p)"
+        ),
+        {"t": str(public), "p": service},
+    )
+    db.execute(
+        text("INSERT INTO conversation_guest_submissions (tenant_id, person_id) VALUES (:t,:p)"),
+        {"t": str(public), "p": service},
+    )
+    visitor = str(uuid4())
+    db.execute(
+        text("INSERT INTO conversation_acquisition_usage (tenant_id, visitor_id) VALUES (:t,:v)"),
+        {"t": str(public), "v": visitor},
+    )
+    db.execute(
+        text(
+            "INSERT INTO conversation_visitor_claims (tenant_id, visitor_id, person_id) "
+            "VALUES (:t,:v,:p)"
+        ),
+        {"t": str(unknown), "v": str(uuid4()), "p": str(b)},
+    )
+    unclaimed = counts(db, public, operations)
+    assert unclaimed["active_people_without_company"] == 1
+    assert unclaimed["people_with_personal_data"] == 0
+    assert unclaimed["reserved_with_activity"] == 1
+    db.execute(
+        text(
+            "INSERT INTO conversation_visitor_claims (tenant_id, visitor_id, person_id) "
+            "VALUES (:t,:v,:p)"
+        ),
+        {"t": str(public), "v": visitor, "p": str(a)},
+    )
+    db.exec_driver_sql("PRAGMA query_only=ON")
+    assert counts(db, public, operations)["people_with_personal_data"] == 1

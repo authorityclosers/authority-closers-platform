@@ -18,7 +18,12 @@ from ac_platform.tenancy.roles import ORG_ROLES
 
 # Never return rows by workspace or person, even on a failed preflight.
 _COUNTS = text("""
-WITH active_members AS (
+WITH people AS (
+    SELECT p.id, p.status FROM persons p
+    WHERE NOT EXISTS (
+        SELECT 1 FROM conversation_processing_principals service WHERE service.person_id = p.id
+    )
+), active_members AS (
     SELECT m.tenant_id, m.person_id, m.role
     FROM memberships m JOIN persons p ON p.id = m.person_id
     WHERE m.status = 'active' AND m.ended_at IS NULL AND p.status = 'active'
@@ -39,7 +44,11 @@ WITH active_members AS (
     SELECT person_id FROM calls WHERE tenant_id = :personal
     UNION SELECT owner_person_id FROM lead_desk_leads WHERE tenant_id = :personal
     UNION SELECT created_by_person_id FROM lead_desk_leads WHERE tenant_id = :personal
-    UNION SELECT person_id FROM conversation_acquisition_usage WHERE tenant_id = :personal
+    UNION SELECT COALESCE(u.person_id, c.person_id)
+        FROM conversation_acquisition_usage u
+        LEFT JOIN conversation_visitor_claims c
+          ON c.tenant_id = u.tenant_id AND c.visitor_id = u.visitor_id
+        WHERE u.tenant_id = :personal
     UNION SELECT owner_person_id FROM conversation_prospects WHERE tenant_id = :personal
     UNION SELECT created_by_person_id FROM conversation_prospects WHERE tenant_id = :personal
     UNION SELECT person_id FROM sales_xray_ask_dipak_conversations WHERE tenant_id = :personal
@@ -71,9 +80,9 @@ SELECT
     COUNT(*) FILTER (WHERE c.n IS NULL) AS active_people_without_company,
     COUNT(*) FILTER (WHERE c.n = 1) AS active_people_with_one_company,
     COUNT(*) FILTER (WHERE c.n > 1) AS active_people_with_several_companies,
-    (SELECT COUNT(*) FROM persons p JOIN personal_data d ON d.person_id = p.id)
+    (SELECT COUNT(*) FROM people p JOIN personal_data d ON d.person_id = p.id)
         AS people_with_personal_data
-FROM persons p LEFT JOIN company_counts c ON c.person_id = p.id
+FROM people p LEFT JOIN company_counts c ON c.person_id = p.id
 WHERE p.status = 'active'
 """).bindparams(bindparam("roles", expanding=True))
 
