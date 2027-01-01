@@ -910,6 +910,11 @@ def card_of(config: Mapping[str, Any], role: str, now: datetime) -> CardView:
         or (until is not None and now < until)
     ):
         return CardView(show=False)
+    from ac_platform.lead_desk.company_start.start import ask_of  # it stands on this module
+
+    if (waiting := ask_of(config)) is not None:
+        # The new company's own way goes first; its page opens at the step it stands on.
+        return CardView(show=True, kind="go_on", ask=waiting, next=here.next())
     if here.trade is None:
         return CardView(show=True, kind="start", ask="What do you sell?", next="sells")
     return CardView(show=True, kind="go_on", ask=_ask(here), next=here.next())

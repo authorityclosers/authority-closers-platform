@@ -11,17 +11,18 @@
  *
  * The phone apps' first screen is the same for everybody, and an owner's Home
  * opened on a seller's for as long as the app took to start (23 Dec 2026): it
- * holds both outlines, and the stylesheet shows the one this device had last
+ * holds every outline, and the stylesheet shows the one this device had last
  * (home-first.module.css).
  */
 
 import { FoundersBrainOutline } from "./founders-brain-link";
 import { WhatYouSellOutline } from "./what-you-sell";
 import { useStarted } from "./home-first";
+import type { HomeRole } from "./home-shape";
 import first from "./home-first.module.css";
 import { MoneyOutline } from "./money-card";
 import { TeamDayWay } from "./day-cards";
-import { HeroOutline, useRunsTeam } from "./hero-outline";
+import { HeroOutline, OwnHeroOutline, useRunsTeam } from "./hero-outline";
 import { TeamDoors, TeamMore, useKeptSides } from "./sales-home";
 import { SellerOutline } from "./seller-home";
 import { FloorOutline } from "./team-floor";
@@ -31,22 +32,37 @@ import styles from "./sales-home.module.css";
 
 const nothing = () => {};
 
-export function HomeOutline({ manager }: { manager: boolean }) {
+const ROLES: readonly HomeRole[] = ["seller", "manager", "none"];
+
+export function HomeOutline({ role }: { role: HomeRole }) {
   const started = useStarted();
-  const roles = started ? [manager] : [false, true];
-  return roles.map((role) => {
-    const name = role ? "manager" : "seller";
-    return (
-      <div
-        key={name}
-        className={first.role}
-        data-guess={started ? undefined : name}
-      >
-        <Outline manager={role} started={started} />
-      </div>
-    );
-  });
+  return (started ? [role] : ROLES).map((name) => (
+    <div
+      key={name}
+      className={first.role}
+      data-guess={started ? undefined : name}
+    >
+      {name === "none" ? (
+        <OwnOutline />
+      ) : (
+        <Outline manager={name === "manager"} started={started} />
+      )}
+    </div>
+  ));
 }
+
+/** Somebody without a company: no team, no lead types (personal-home.tsx). */
+const OwnOutline = () => (
+  <div
+    {...one(styles.home)}
+    data-home=""
+    aria-busy="true"
+    aria-label="Loading Home"
+    inert
+  >
+    <OwnHeroOutline />
+  </div>
+);
 
 function Outline({ manager, started }: { manager: boolean; started: boolean }) {
   const sides = useKeptSides(null);

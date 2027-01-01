@@ -190,9 +190,11 @@ function useQuickAdd(
 
 function NameBox({
   add,
+  word,
   inputRef,
 }: {
   add: QuickAdd;
+  word: string;
   inputRef: RefObject<HTMLInputElement | null>;
 }) {
   return (
@@ -204,9 +206,11 @@ function NameBox({
       onKeyDown={add.onKeyDown}
       onPaste={add.onPaste}
       placeholder={
-        add.takesRows ? "New lead's name, or paste rows" : "New lead's name"
+        add.takesRows
+          ? `New ${word}'s name, or paste rows`
+          : `New ${word}'s name`
       }
-      aria-label="New lead's name"
+      aria-label={`New ${word}'s name`}
       autoComplete="name"
       autoCapitalize="words"
       maxLength={200}
@@ -214,7 +218,7 @@ function NameBox({
   );
 }
 
-function PhoneBox({ add }: { add: QuickAdd }) {
+function PhoneBox({ add, word }: { add: QuickAdd; word: string }) {
   return (
     <input
       className={styles.quickInput}
@@ -223,7 +227,7 @@ function PhoneBox({ add }: { add: QuickAdd }) {
       onKeyDown={add.onKeyDown}
       onPaste={add.onPaste}
       placeholder="Phone"
-      aria-label="New lead's phone"
+      aria-label={`New ${word}'s phone`}
       type="tel"
       inputMode="tel"
       autoComplete="off"
@@ -253,7 +257,10 @@ export function QuickAddRow({
   onPasteRows,
   before,
   after,
+  word = "lead",
 }: {
+  /** The list's own word for one of its people ("creator"). */
+  word?: string;
   pipeline: string | null;
   onAdded: () => void;
   onPasteRows?: PasteRows;
@@ -268,10 +275,10 @@ export function QuickAddRow({
     <tr className={styles.quickRow}>
       {before ? <td colSpan={before} /> : null}
       <td data-column="name">
-        <NameBox add={add} inputRef={nameRef} />
+        <NameBox add={add} word={word} inputRef={nameRef} />
       </td>
       <td colSpan={2}>
-        <PhoneBox add={add} />
+        <PhoneBox add={add} word={word} />
       </td>
       <td colSpan={after}>
         <span className={styles.quickEnd}>
@@ -292,16 +299,18 @@ export function QuickAddBar({
   pipeline,
   onAdded,
   onPasteRows,
+  word = "lead",
 }: {
+  word?: string;
   pipeline: string | null;
   onAdded: () => void;
   onPasteRows?: PasteRows;
 }) {
   const [add, nameRef] = useQuickAdd(pipeline, onAdded, onPasteRows);
   return (
-    <div className={styles.quickAdd} role="group" aria-label="Add lead">
-      <NameBox add={add} inputRef={nameRef} />
-      <PhoneBox add={add} />
+    <div className={styles.quickAdd} role="group" aria-label={`Add ${word}`}>
+      <NameBox add={add} word={word} inputRef={nameRef} />
+      <PhoneBox add={add} word={word} />
       <input
         className={styles.quickInput}
         style={{ gridColumn: "1 / -1", gridRow: 2 }}

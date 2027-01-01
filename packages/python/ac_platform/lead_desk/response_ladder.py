@@ -18,7 +18,8 @@ from pydantic import Field, model_validator
 from sqlalchemy import exists, or_, select
 
 from ac_platform.audit.service import AuditRepository
-from ac_platform.lead_desk import allocation, call_marks, hours, leave
+from ac_platform.lead_desk import allocation, call_marks, hours, leave, permission
+from ac_platform.lead_desk.company_marks import open_company
 from ac_platform.lead_desk.contracts import AlertText, Command, Model, TaskCommand
 from ac_platform.lead_desk.contracts import SlaSignal as Signal
 from ac_platform.lead_desk.errors import DeskError
@@ -349,6 +350,7 @@ async def sweep(db: AsyncSession, *, now: datetime) -> list[Any]:
     # swept on the next tick, a minute later, like the other all-workspace sweeps.
     rows = await db.scalars(
         select(LeadDeskSettings)
+        .where(open_company(LeadDeskSettings.tenant_id))
         .order_by(LeadDeskSettings.tenant_id)
         .with_for_update(skip_locked=True)
     )
@@ -393,6 +395,7 @@ async def sweep(db: AsyncSession, *, now: datetime) -> list[Any]:
                     Lead.archived_at.is_(None),
                     Lead.binned_at.is_(None),
                     Lead.merged_into_id.is_(None),
+                    *permission.not_refused(config, row.tenant_id),
                 )
                 .order_by(Lead.created_at, Lead.id)
                 .with_for_update(skip_locked=True)
@@ -411,8 +414,12 @@ async def sweep(db: AsyncSession, *, now: datetime) -> list[Any]:
                 )
             ).all()
         )
+        rule = permission.read(config)
+        said = await permission.states(db, row.tenant_id, leads) if rule.on else {}
         for lead in leads:
             summary = summarize(lead, events[lead.id], config, now)
+            # Not asked yet, where people are asked first: answer them, but no call.
+            may_ring = not rule.on or permission.callable_state(rule, said[lead.id][0])
             signal = summary.sla
             if signal is None or signal.started_at < enabled:
                 continue
@@ -432,6 +439,10 @@ async def sweep(db: AsyncSession, *, now: datetime) -> list[Any]:
                 ):
                     continue
                 owner = lead.owner_person_id
+                # A new seller whose calls aren't open yet isn't told to call.
+                learns = owner is not None and not await permission.may_call(
+                    db, row.tenant_id, owner
+                )
                 event = desk._event(
                     lead,
                     "edited",
@@ -440,7 +451,7 @@ async def sweep(db: AsyncSession, *, now: datetime) -> list[Any]:
                     command_id=command,
                 )
                 await db.flush()
-                if step == 1 and owner not in absent:
+                if step == 1 and owner not in absent and not learns and may_ring:
                     await TaskBook(desk).create(
                         lead.id,
                         TaskCommand(
@@ -470,11 +481,11 @@ async def sweep(db: AsyncSession, *, now: datetime) -> list[Any]:
                         for p in (
                             managers if step == 2 else [owner, *managers] if step == 3 else [owner]
                         )
-                        if p is not None and p not in absent
+                        if p is not None and p not in absent and not (learns and p == owner)
                     )
                 )
                 title = (
-                    "Call this lead now"
+                    ("Call this lead now" if may_ring else "Answer this lead now")
                     if step == 1
                     else "Lead waiting for a first call"
                     if step == 2

@@ -1,5 +1,6 @@
 import { useRef, type CSSProperties } from "react";
 
+import { TestMark } from "../welcome/start/test-mark";
 import { useSlide } from "./use-slide";
 
 /** Endings of a company's name that name nothing by themselves. */
@@ -38,13 +39,26 @@ const widestLine = (box: HTMLElement) =>
 
 /** The company's name in a phone's bar. A line that is still too long at its
  *  smallest size slides, and both lines go together. */
-export function CompanyName({ name }: { name: string }) {
+export function CompanyName({
+  name,
+  test = false,
+}: {
+  name: string;
+  /** Made to try things out: said before the name, on the small line. */
+  test?: boolean;
+}) {
   const room = useRef<HTMLSpanElement>(null);
   const [upper, lower] = companyLines(name);
   useSlide(room, room, name, widestLine);
   return (
     <span ref={room}>
-      {upper ? <small style={letters(upper)}>{upper}</small> : null}
+      {upper || test ? (
+        <small style={letters(`${upper ?? ""}${test ? "       " : ""}`)}>
+          {/* Before the name: after this line it would stand in its middle. */}
+          {test ? <TestMark /> : null}
+          {upper}
+        </small>
+      ) : null}
       <b style={letters(lower)}>{lower}</b>
     </span>
   );

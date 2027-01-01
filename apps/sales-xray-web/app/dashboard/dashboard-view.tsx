@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from "react";
 
 import {
   parseSubmissionLibraryPage,
-  type Allowance,
   type LibrarySubmission,
 } from "../acquisition-client";
 import { ConnectionNotice } from "../connection-notice";
@@ -14,7 +13,6 @@ import { getShellState } from "../shell/shell-store";
 import { WorkspaceNoAccess } from "../workspace-no-access";
 import { useWorkspaceAccess } from "../workspace-access";
 import {
-  readAllowance,
   readCallActivity,
   readCallSummary,
   readSandboxFacts,
@@ -47,6 +45,7 @@ import {
 import { indiaToday } from "./home-day";
 import { homeFailed, keepHome, useHomeKept } from "./home-load";
 import { HomeOutline } from "./home-outline";
+import { PersonalHome } from "./personal-home";
 import { SalesHome } from "./sales-home";
 
 /**
@@ -59,7 +58,6 @@ const REVEAL_WITHIN_MS = 2500;
 /** A personal Home's panels as this device keeps them (home-load.ts). */
 const SUMMARY = "panel:summary";
 const ACTIVITY = "panel:activity";
-const ALLOWANCE = "panel:allowance";
 
 /** A panel's own read, else what it showed last today. */
 const orLast = <T,>(state: ReadState<T>, last: T | null): ReadState<T> =>
@@ -121,7 +119,6 @@ function DashboardDetails({ initial }: { initial: ServerDashboard | null }) {
         identity,
         "activity",
       ),
-      allowance: cachedPanel<ReadState<Allowance>>(identity, "allowance"),
       recent:
         cachedPanel<ReadState<LibrarySubmission[]>>(identity, "recent") ??
         listed,
@@ -129,7 +126,6 @@ function DashboardDetails({ initial }: { initial: ServerDashboard | null }) {
     };
   });
 
-  const [hiddenRecent, setHiddenRecent] = useState(0);
   // Home's sales block has drawn its content: the sandbox card may follow it.
   const [salesDrawn, setSalesDrawn] = useState(false);
   const drawn = useCallback(() => setSalesDrawn(true), []);
@@ -140,9 +136,6 @@ function DashboardDetails({ initial }: { initial: ServerDashboard | null }) {
   const [activityState, setActivityState] = useState<
     ReadState<CallActivity | null>
   >(seed.activity ?? cached?.activity ?? { status: "loading" });
-  const [allowanceState, setAllowanceState] = useState<ReadState<Allowance>>(
-    seed.allowance ?? cached?.allowance ?? { status: "loading" },
-  );
   const [recentState, setRecentState] = useState<
     ReadState<LibrarySubmission[]>
   >(seed.recent ?? cached?.recent ?? { status: "loading" });
@@ -174,16 +167,6 @@ function DashboardDetails({ initial }: { initial: ServerDashboard | null }) {
       if (result.ok) keepHome(ACTIVITY, result.value, day);
       else homeFailed(ACTIVITY, result);
       setActivityState(toState(result));
-    });
-  }, []);
-
-  const loadAllowance = useCallback((signal?: AbortSignal) => {
-    const day = indiaToday();
-    void settle(readAllowance(signal)).then((result) => {
-      if (signal?.aborted) return;
-      if (result.ok) keepHome(ALLOWANCE, result.value, day);
-      else homeFailed(ALLOWANCE, result);
-      setAllowanceState(toState(result));
     });
   }, []);
 
@@ -219,12 +202,11 @@ function DashboardDetails({ initial }: { initial: ServerDashboard | null }) {
     const panels = {
       summary: summaryState,
       activity: activityState,
-      allowance: allowanceState,
       recent: recentState,
     };
     for (const [name, state] of Object.entries(panels))
       if (state.status === "ready") rememberPanel(identity, name, state);
-  }, [identity, summaryState, activityState, allowanceState, recentState]);
+  }, [identity, summaryState, activityState, recentState]);
 
   const team = useDashboardTeam();
   // In an organisation, Home starts with sales (owner, 22 Oct 2026).
@@ -243,7 +225,6 @@ function DashboardDetails({ initial }: { initial: ServerDashboard | null }) {
   }, [figures, recentState]);
   const summary = orLast(summaryState, useHomeKept<CallSummary>(SUMMARY));
   const activity = orLast(activityState, useHomeKept<CallActivity>(ACTIVITY));
-  const allowance = orLast(allowanceState, useHomeKept<Allowance>(ALLOWANCE));
   const recent = orLast(recentState, useHomeKept<LibrarySubmission[]>(RECENT));
 
   useEffect(() => {
@@ -258,9 +239,8 @@ function DashboardDetails({ initial }: { initial: ServerDashboard | null }) {
     const controller = new AbortController();
     if (!seed.summary) loadSummary(controller.signal);
     if (!seed.activity) loadActivity(controller.signal);
-    if (!seed.allowance) loadAllowance(controller.signal);
     return () => controller.abort();
-  }, [figures, seed, loadSummary, loadActivity, loadAllowance]);
+  }, [figures, seed, loadSummary, loadActivity]);
 
   // A rename in the sidebar or a report shows in Recent calls at once.
   useEffect(() => {
@@ -285,23 +265,6 @@ function DashboardDetails({ initial }: { initial: ServerDashboard | null }) {
     return () => window.removeEventListener(CALL_LABEL_EVENT, onLabel);
   }, []);
 
-  // Until the workspace list says who is looking, Home's own outline for the
-  // role this device saw last, never the old dashboard's.
-  const outline = useHomeOutline();
-  // Home v2 (owner, 27 Oct 2026): recent calls and activity first; its Recent
-  // calls merge the saved calls read here with the phone's.
-  const sales = salesRole ? (
-    <SalesHome
-      manager={salesRole === "manager"}
-      layout="v2"
-      // Team v2 (approved 27 Oct 2026): Needs you, Team today, then the charts.
-      team="v2"
-      recent={recentState.status === "ready" ? recentState.value : null}
-      onDrawn={drawn}
-    />
-  ) : outline ? (
-    <HomeOutline manager={outline === "manager"} />
-  ) : null;
   useEffect(() => {
     // Read only where its card is drawn (the card left Home, 15 Nov 2026).
     if (team !== true || process.env.NEXT_PUBLIC_SX_SANDBOX_CARD !== "1")
@@ -316,7 +279,7 @@ function DashboardDetails({ initial }: { initial: ServerDashboard | null }) {
   }, [team, identity]);
   const states = salesRole
     ? [recentState]
-    : [summaryState, activityState, allowanceState, recentState];
+    : [summaryState, activityState, recentState];
   // 403: this workspace has no Sales Xray access. Say so once, clearly.
   const forbidden = states.some(
     (state) => state.status === "error" && state.forbidden,
@@ -332,9 +295,9 @@ function DashboardDetails({ initial }: { initial: ServerDashboard | null }) {
     const timer = window.setTimeout(() => setWaited(true), REVEAL_WITHIN_MS);
     return () => window.clearTimeout(timer);
   }, []);
-  const answered = (
-    salesRole ? [recent] : [summary, activity, allowance, recent]
-  ).every((state) => state.status !== "loading");
+  const answered = (salesRole ? [recent] : [summary, activity, recent]).every(
+    (state) => state.status !== "loading",
+  );
   // Server-read pages (dev) start shown, so their HTML already has the data.
   const [revealed, setRevealed] = useState(() => answered && team !== null);
   // Once shown it stays: a retry reloads only its own panel.
@@ -348,15 +311,44 @@ function DashboardDetails({ initial }: { initial: ServerDashboard | null }) {
       setActivityState({ status: "loading" });
       loadActivity();
     }
-    if (allowanceState.status === "error") {
-      setAllowanceState({ status: "loading" });
-      loadAllowance();
-    }
     if (recentState.status === "error") {
       setRecentState({ status: "loading" });
       loadRecent();
     }
   };
+  // Until the workspace list says who is looking, and until a personal Home has
+  // its numbers: Home's own outline, for whose Home it is or was last here.
+  const outline = useHomeOutline();
+  const value = <T,>(state: ReadState<T>): T | null =>
+    state.status === "ready" ? state.value : null;
+  // Nothing says how many calls there are.
+  const lost = value(summary) === null && value(recent) === null;
+  // A personal Home comes once, with all of its answers, and then stays.
+  const [stands, setStands] = useState(false);
+  if (!stands && !salesRole && team !== null && answered) setStands(true);
+  // Home v2 (owner, 27 Oct 2026): recent calls and activity first; its Recent
+  // calls merge the saved calls read here with the phone's.
+  const sales = salesRole ? (
+    <SalesHome
+      manager={salesRole === "manager"}
+      layout="v2"
+      // Team v2 (approved 27 Oct 2026): Needs you, Team today, then the charts.
+      team="v2"
+      recent={recentState.status === "ready" ? recentState.value : null}
+      onDrawn={drawn}
+    />
+  ) : team !== null && stands ? (
+    <PersonalHome
+      summary={value(summary)}
+      activity={value(activity)}
+      recent={value(recent)}
+      viewerId={access?.context?.personId ?? null}
+      reading={!answered}
+      onRetry={retryFailed}
+    />
+  ) : (
+    <HomeOutline role={outline ?? "none"} />
+  );
   if (forbidden) {
     const shell = getShellState();
     const workspace =
@@ -385,13 +377,6 @@ function DashboardDetails({ initial }: { initial: ServerDashboard | null }) {
           team={team}
           sandbox={sandbox}
           salesDrawn={salesDrawn}
-          summary={summary}
-          activity={activity}
-          allowance={allowance}
-          recent={recent}
-          viewerId={access?.context?.personId ?? null}
-          hiddenRecent={hiddenRecent}
-          onHiddenChange={setHiddenRecent}
           sales={sales}
           salesRole={salesRole}
         />
@@ -405,7 +390,8 @@ function DashboardDetails({ initial }: { initial: ServerDashboard | null }) {
           salesRole={salesRole}
         />
       )}
-      {failing && revealed ? (
+      {/* With nothing at all the page itself says so. */}
+      {failing && revealed && !(stands && lost) ? (
         <ConnectionNotice
           title="Some numbers did not load"
           message="Some dashboard numbers could not load. The rest of the page still works."

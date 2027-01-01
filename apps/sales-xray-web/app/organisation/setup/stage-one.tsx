@@ -25,9 +25,11 @@ import {
 import { Door, Part, Toggle } from "../../settings/family";
 import { controlChoiceValue } from "../../ui/kit";
 import {
+  LIST_WORDS,
   MEANINGS,
   meaningBlock,
   meaningOf,
+  meaningWord,
   neighbours,
   removeBlock,
   stepped,
@@ -47,6 +49,11 @@ const SAYS: Record<Meaning, string> = {
   won: "They bought",
   lost: "They won't buy",
   junk: "Not a real lead",
+};
+
+/** The same in a list that does not sell. */
+const LIST_SAYS: Partial<Record<Meaning, string>> = {
+  lost: "Nothing more to do with them",
 };
 
 /** What the team is asked for on the way in (journey/transitions.py). */
@@ -85,6 +92,7 @@ export function StageOne({
   busy,
   peopleHref,
   ads,
+  sells = true,
   onAds,
   onChange,
   onRemove,
@@ -100,6 +108,8 @@ export function StageOne({
   peopleHref: string | null;
   /** The platforms that are sent stages; null: not this list, or not read. */
   ads: ProviderView[] | null;
+  /** False: in a list for people the company does not sell to. */
+  sells?: boolean;
   onAds: () => void;
   onChange: (next: Draft[]) => void;
   onRemove: () => void;
@@ -113,12 +123,16 @@ export function StageOne({
   const wrong =
     typed.trim() === stage.label
       ? null
-      : problem(patch({ label: typed.trim() }));
+      : problem(patch({ label: typed.trim() }), sells);
   const meaning = meaningOf(stage);
   const locked = stage.kind === "new" || stage.kind === "not_connected";
   const allowed = locked
     ? []
-    : MEANINGS.filter((item) => !meaningBlock(list, stage, item.key));
+    : MEANINGS.filter(
+        (item) =>
+          (sells || item.key in LIST_WORDS) &&
+          !meaningBlock(list, stage, item.key),
+      );
   const same =
     saved?.kind === stage.kind && saved?.milestone === stage.milestone;
   const gives = same
@@ -163,7 +177,7 @@ export function StageOne({
                   setTyped(next);
                   // Refused: its own name again, never the letters before.
                   const label = [next.trim(), saved?.label, opened].find(
-                    (name) => name && !problem(patch({ label: name })),
+                    (name) => name && !problem(patch({ label: name }), sells),
                   );
                   if (label && label !== stage.label)
                     onChange(patch({ label }));
@@ -184,7 +198,10 @@ export function StageOne({
               {wrong}
             </p>
           ) : (
-            <p>{meaningWords(stage, saved)}</p>
+            <p>
+              {(sells ? null : LIST_SAYS[meaning]) ??
+                meaningWords(stage, saved)}
+            </p>
           )}
         </div>
       </div>
@@ -283,7 +300,7 @@ export function StageOne({
                   milestone={item.milestone}
                   size={26}
                 />
-                {item.label}
+                {meaningWord(item.key, sells)}
               </button>
             ))}
           </div>
@@ -298,7 +315,7 @@ export function StageOne({
       {canEdit ? (
         <>
           <Part>
-            {first ? (
+            {first && !sells ? null : first ? (
               <label className={styles.cold}>
                 <span>Name on cold leads</span>
                 <input

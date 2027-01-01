@@ -5,12 +5,11 @@
  * Codex's Me concepts: "Inbox tab achha lag raha hai ... start here ka utna
  * bada chahiye hi nahi ... desktop se koi call karega hi nahi"). A quiet Next
  * up line, no Call button; the Work inbox (Priority, First calls, Follow-ups,
- * Tasks); Later today and Tasks side by side; then Today's plan and Done
- * today lower down. The phone and Classic keep SellerBlocks.
+ * Tasks); then the day by time and what is done of it, side by side. The phone and Classic keep SellerBlocks.
  */
 
 import { controlChoiceValue } from "../ui/kit";
-import { ArrowRight, Check, ListChecks, Phone } from "lucide-react";
+import { ArrowRight, ChartColumn, ListChecks } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { displayName } from "../display-name";
@@ -20,11 +19,12 @@ import { initials } from "../ui/kit";
 import type { Side } from "../ui/side-selector";
 import { HomeLeadHost } from "./home-lead";
 import { retryHome, useHomeReading } from "./home-load";
+import { MineToday } from "./home-mine";
+import { HomeRail } from "./home-rail";
 import { SIDE_WORD } from "./home-side";
 import type { HomeDesk, HomeSide } from "./my-day-client";
 import { QUEUE_FULL, useFollowUpCount, useLateLeads } from "./overdue";
 import {
-  MyTasks,
   PendingAction,
   SideBlock,
   TodayPerformance,
@@ -33,6 +33,7 @@ import {
   useTaskList,
 } from "./seller-home";
 import { handOverAnswer } from "../leads/lead-handoff";
+import { CallsClosedNote } from "../leads/permission";
 import { useGo } from "../calls/call-rows";
 import styles from "./me-desk.module.css";
 
@@ -524,99 +525,6 @@ function WorkInbox({
   );
 }
 
-/** Today's plan (owner, desktop bench, 12 Dec 2026: "today's plan wala ...
- *  achha card hai ... neeche daal sakte ho"): today's follow-ups and tasks on
- *  one time line, late ones first. */
-function TodaysPlan({
-  rows,
-  waiting,
-  me,
-}: {
-  rows: InboxRow[];
-  waiting: boolean;
-  me: string | null;
-}) {
-  const shown = rows.slice(0, 8);
-  return (
-    <section className={styles.planCard} aria-labelledby="me-plan-title">
-      <header className={styles.panelHead}>
-        <h3 id="me-plan-title">Today&apos;s plan</h3>
-        <Link
-          data-sx-feature="home_me_desk_full_plan"
-          className={styles.fullList}
-          href="/leads?tab=tasks"
-        >
-          Full plan
-          <ArrowRight size={14} aria-hidden="true" />
-        </Link>
-      </header>
-      {waiting ? (
-        <p className={styles.quiet} role="status">
-          Loading tasks…
-        </p>
-      ) : (
-        <ol className={styles.timeline}>
-          {shown.map((row) => {
-            const key =
-              row.kind === "task" ? row.task.task_id : row.lead.lead_id;
-            const title =
-              row.kind === "task" ? row.task.title : displayName(row.lead.name);
-            const sub =
-              row.kind === "task"
-                ? taskWho(row.task, me)
-                : row.lead.next_action_note || row.lead.why;
-            const href =
-              row.kind === "task"
-                ? row.task.lead_id
-                  ? leadHref(row.task.lead_id)
-                  : "/leads?tab=tasks"
-                : leadHref(row.lead.lead_id);
-            return (
-              <li
-                key={key}
-                className={styles.step}
-                data-late={row.late ? "" : undefined}
-              >
-                <time
-                  className={styles.stepTime}
-                  dateTime={row.at ?? undefined}
-                >
-                  {row.at ? timePart(new Date(row.at)) : ""}
-                  {row.at && !sameDay(new Date(row.at)) ? (
-                    <small>{dayPart(new Date(row.at))}</small>
-                  ) : null}
-                </time>
-                <span className={styles.stepIcon} aria-hidden="true">
-                  {row.kind === "task" ? (
-                    <Check size={14} strokeWidth={2.6} />
-                  ) : (
-                    <Phone size={14} strokeWidth={2.4} />
-                  )}
-                </span>
-                <Link
-                  data-sx-feature="home_plan_card_open"
-                  className={styles.rowMain}
-                  href={href}
-                >
-                  <b>{title}</b>
-                  <small>{sub}</small>
-                </Link>
-                <Link
-                  data-sx-feature="home_me_desk_open"
-                  className={styles.rowGo}
-                  href={href}
-                >
-                  Open
-                </Link>
-              </li>
-            );
-          })}
-        </ol>
-      )}
-    </section>
-  );
-}
-
 export function MeDesk({
   desk,
   failed = false,
@@ -658,16 +566,6 @@ export function MeDesk({
     ...queued,
     ...(lateLeads?.leads ?? []).filter((lead) => !known.has(lead.lead_id)),
   ];
-  const rows = buildRows(
-    shown,
-    queue,
-    own?.next_lead ?? null,
-    own?.upcoming ?? [],
-    all,
-  );
-  const today = [...rows.follows, ...rows.taskRows]
-    .filter((row) => row.late || (row.at !== null && sameDay(new Date(row.at))))
-    .sort((a, b) => timeOf(a.at) - timeOf(b.at));
   const beside: Side = shown === "cold" ? "inbound" : "cold";
   const more =
     access?.inbound && access.cold && desk?.sides?.[beside]?.next_lead;
@@ -693,7 +591,11 @@ export function MeDesk({
             short
           />
         ) : null}
-        <NextUp lead={own?.next_lead ?? null} />
+        {desk?.me?.calls_closed ? (
+          <CallsClosedNote closed={desk.me.calls_closed} />
+        ) : (
+          <NextUp lead={own?.next_lead ?? null} />
+        )}
         <WorkInbox
           side={shown}
           queue={queue}
@@ -705,35 +607,43 @@ export function MeDesk({
           me={desk?.me?.person_id ?? null}
           onOther={more ? () => chooseSide(beside) : null}
         />
+        {/* The day once, by time, and what is done of it. The inbox above
+            already holds every lead and task that waits. */}
         {desk ? (
-          <div className={styles.pair}>
-            <MyTasks
-              desk={desk}
-              side={shown}
-              named={own?.next_lead?.lead_id ?? null}
-            />
-          </div>
-        ) : null}
-        {desk ? (
-          <div className={styles.plan}>
-            {/* A day without a follow-up has no plan card: My tasks above holds
-                its tasks, and Done today takes the row. */}
-            {today.some((row) => row.kind === "lead") ? (
-              <TodaysPlan
-                rows={today}
-                waiting={all === null}
-                me={desk.me?.person_id ?? null}
-              />
-            ) : null}
-            <TodayPerformance
-              side={shown}
-              own={own}
-              failed={own === null}
-              other={
-                desk.sides?.[shown === "cold" ? "inbound" : "cold"] ?? null
-              }
-            />
-          </div>
+          <HomeRail
+            id="me"
+            label="Your day"
+            plates={[
+              {
+                key: "today",
+                name: "Today",
+                icon: ListChecks,
+                body: (
+                  <MineToday
+                    desk={desk}
+                    side={shown}
+                    named={own?.next_lead?.lead_id}
+                  />
+                ),
+              },
+              {
+                key: "done",
+                name: "Done",
+                icon: ChartColumn,
+                body: (
+                  <TodayPerformance
+                    side={shown}
+                    own={own}
+                    failed={own === null}
+                    other={
+                      desk.sides?.[shown === "cold" ? "inbound" : "cold"] ??
+                      null
+                    }
+                  />
+                ),
+              },
+            ]}
+          />
         ) : null}
       </div>
     </HomeLeadHost>

@@ -16,7 +16,7 @@ from decimal import ROUND_CEILING, Decimal
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from ac_platform.conversation_intelligence import gemini_audio
+from ac_platform.conversation_intelligence import gemini_audio, gemini_tiers
 
 _PAISE_PER_INR = Decimal("100")
 _MILLION = Decimal("1000000")
@@ -504,6 +504,14 @@ def estimate_provider_usage(
     ``at`` is when the request was made (now when not given): a price can change on a day.
     ``planning`` prices audio at the approved rate a minute, for a request not yet made."""
 
+    if (
+        model_id is not None
+        and model_id not in gemini_audio.MODELS
+        and gemini_tiers.is_flex(model_id)
+        and _counter(usage, gemini_tiers.FALLBACK_USAGE)
+    ):
+        # A text request answered at normal speed is billed at the normal rate.
+        model_id = gemini_tiers.base_model(model_id)
     snapshot = (
         None if provider_id is None or model_id is None else snapshot_on(provider_id, model_id, at)
     )

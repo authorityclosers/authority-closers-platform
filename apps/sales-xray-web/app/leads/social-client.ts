@@ -5,7 +5,7 @@
  * an automation, may answer up to 7 days later with the Human Agent tag).
  */
 
-import { waCall } from "./whatsapp-client";
+import { asItIsPath, waCall } from "./whatsapp-client";
 
 export type SocialChannel = "messenger" | "instagram";
 
@@ -94,12 +94,16 @@ export function sendSocial(
     ready?: boolean;
   },
   signal?: AbortSignal,
+  asItIs?: boolean,
 ): Promise<SocialConversation> {
-  return waCall<SocialConversation>(`/leads/${leadId}/social`, {
-    method: "POST",
-    body: JSON.stringify({ commandId: crypto.randomUUID(), ...body }),
-    signal,
-  });
+  return waCall<SocialConversation>(
+    `/leads/${leadId}/social${asItIsPath(asItIs)}`,
+    {
+      method: "POST",
+      body: JSON.stringify({ commandId: crypto.randomUUID(), ...body }),
+      signal,
+    },
+  );
 }
 
 /** What the composer says about Meta's window for this conversation. */

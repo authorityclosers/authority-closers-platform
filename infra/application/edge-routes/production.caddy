@@ -127,7 +127,7 @@
 	# themselves for OAuth (RFC 9728) and name app.salesxray.in as where people sign in.
 	# salesxray.in is the landing site (Cloudflare Pages since 10 Nov 2026, so it no longer
 	# reaches this edge; its rules stay for a fallback). A page asked of the API or MCP host
-	# goes to the app (302). www goes to the landing site (below).
+	# goes to the app (302), except the few files the MCP host has itself (below). www goes to the landing site (below).
 	@production_sales_xray_api_host {
 		host api.salesxray.in mcp.salesxray.in
 		path /v1 /v1/* /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/*
@@ -151,6 +151,19 @@
 		import base_security_headers
 		header Cache-Control "no-store"
 		redir https://salesxray.in{uri} 301
+	}
+	# What an AI app's directory reads on the MCP host itself, never through a move to another
+	# host: the proof of the domain and the brand's pictures (26 Dec 2026). The web app has them.
+	@production_sales_xray_mcp_files {
+		host mcp.salesxray.in
+		method GET HEAD
+		path /.well-known/openai-apps-challenge /favicon.ico /icon.svg /apple-icon.png /icons/icon-192.png /icons/icon-512.png
+	}
+	handle @production_sales_xray_mcp_files {
+		import base_security_headers
+		header X-Authority-Closers-Route "sales-xray-production"
+		header Cache-Control "no-store"
+		reverse_proxy ac-production-sales-xray-web:3016
 	}
 	@production_sales_xray_domain_pages {
 		host salesxray.in api.salesxray.in mcp.salesxray.in

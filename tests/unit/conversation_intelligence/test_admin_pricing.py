@@ -281,3 +281,28 @@ def test_a_listening_step_costs_what_its_own_tokens_cost() -> None:
 def test_a_listening_step_without_token_counts_keeps_the_rate_a_minute() -> None:
     estimate = estimate_provider_usage("gemini", gemini_audio.MODEL, None, duration_ms=60_000)
     assert (estimate["paise"], estimate["state"]) == (30, "available")
+
+
+@pytest.mark.parametrize(
+    ("provider", "model"), [("openai", "gpt-6-luna"), ("gemini", "gemini-3.8-flash")]
+)
+def test_a_half_price_text_step_answered_at_normal_speed_costs_the_normal_price(
+    provider, model
+) -> None:
+    usage = {
+        "input_tokens": 100_000,
+        "output_tokens": 10_000,
+        "total_tokens": 110_000,
+        "cached_tokens": 0,
+        "cache_write_tokens": 0,
+        "reasoning_tokens": 0,
+    }
+
+    def paise(route, **extra):
+        return estimate_provider_usage(provider, route, {**usage, **extra})["paise"]
+
+    full, half = paise(model), paise(model + ":flex")
+    assert half * 2 == pytest.approx(full, abs=1)
+    assert paise(model + ":flex", serviceTierFlex=1) == half
+    assert paise(model + ":flex", serviceTierFlex=1, flexFellBack=1) == full
+    assert paise(model + ":flex", flexFellBack=1) == full

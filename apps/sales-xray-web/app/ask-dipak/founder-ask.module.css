@@ -1,0 +1,72 @@
+/* Under a reply the founder has not given: the way to ask him, and his answer
+   in the same violet as his other answers (founder-reply.module.css). */
+.ask.ask {
+  display: inline-flex;
+  width: max-content;
+  max-width: 100%;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 0 18px;
+  border-radius: var(--sx-radius-pill);
+  background: color-mix(in oklab, var(--lx-home-violet) 16%, var(--sx-surface));
+  color: var(--sx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+}
+
+.ask svg,
+.answer strong {
+  color: var(--lx-home-violet);
+}
+
+.waits {
+  margin: 10px 0 0;
+  color: var(--sx-muted);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.answer {
+  display: grid;
+  gap: 6px;
+  margin-top: 14px;
+  padding: 16px 18px;
+  border-radius: 22px;
+  background: linear-gradient(
+    160deg,
+    color-mix(in oklab, var(--lx-home-violet) 15%, var(--sx-surface)),
+    var(--sx-surface) 62%
+  );
+  box-shadow: inset 0 1px 0 var(--sx-lit-top);
+}
+
+.answer strong {
+  font-size: var(--sx-text-sm);
+  font-weight: 750;
+  line-height: var(--sx-leading-20);
+}
+
+.answer small {
+  color: var(--sx-muted);
+  font-size: var(--sx-text-xs);
+  line-height: var(--sx-leading-16);
+}
+
+.answer p {
+  margin: 0;
+  color: var(--sx-ink);
+  font-size: var(--sx-text-xl);
+  font-weight: 700;
+  line-height: var(--sx-leading-24);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.only {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}

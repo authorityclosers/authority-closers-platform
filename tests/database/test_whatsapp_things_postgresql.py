@@ -24,6 +24,8 @@ from ac_platform.lead_desk.models import (
     LeadDeskSettings,
     LeadWhatsAppMessage,
 )
+from ac_platform.lead_desk.products.book import Shelf
+from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer
 from ac_platform.lead_desk.whatsapp import cloud, things
 from ac_platform.lead_desk.whatsapp import media as wa_media
 from ac_platform.tenancy.models import Membership
@@ -884,3 +886,184 @@ def test_a_file_of_a_thing_that_is_off_is_not_offered_in_a_chat(
             assert await listed() == {prices, loose}
 
     run(exercise())
+
+
+@pytest.mark.parametrize("link", ["", "https://shop.example/book"])
+def test_a_product_goes_into_a_chat_as_an_offer(
+    postgres_harness: Any,  # noqa: F811
+    tmp_path: Path,
+    link: str,
+) -> None:
+    """The words the seller saw go once, with the product's page under them when it has one; the
+    lead then remembers what was offered, once for each message."""
+
+    async def scenario() -> None:
+        async with desk_with_chat(postgres_harness, tmp_path) as (at, chat):
+            async with at.setup.sessions() as db, db.begin():
+                viewer = Viewer(
+                    person_id=at.setup.state.person_id,
+                    tenant_id=at.setup.state.tenant_id,
+                    role="owner",
+                    name="Fictional Owner",
+                )
+                row = await LeadDesk(db, viewer).settings_for_edit()
+                book = {
+                    "id": "a" * 12,
+                    "name": "Fictional Book",
+                    "prices": [{"from": 1, "price": 200}, {"from": 100, "price": 150}],
+                    **({"link": link} if link else {}),
+                }
+                row.config = {**(row.config or {}), "products": {"list": [book]}}
+            send = {
+                "commandId": str(uuid4()),
+                "text": "Fictional Book\n100 × ₹150 = ₹15,000",
+                "thing": f"prd_{'a' * 12}",
+                "offer": {"productId": "a" * 12, "pieces": 100, "each": 150},
+            }
+            before = len(FakeCloud.sent)
+            for _ in range(2):  # the same command again sends nothing more
+                answer = await at.client.post(f"{BASE}{chat}", json=send, headers=WRITE)
+                assert answer.status_code == 200, answer.text
+            assert len(FakeCloud.sent) == before + 1
+            async with at.setup.sessions() as db:
+                body = await db.scalar(
+                    select(LeadWhatsAppMessage.body)
+                    .where(LeadWhatsAppMessage.direction == "out")
+                    .order_by(LeadWhatsAppMessage.created_at.desc())
+                )
+            assert body == send["text"] + (f"\n{link}" if link else "")
+            lead = (await at.client.get(f"{BASE}{chat.removesuffix('/whatsapp')}")).json()
+            offered = [one for one in lead["events"] if one.get("sale")]
+            assert [one["sale"]["did"] for one in offered] == ["offered"]
+            assert offered[0]["sale"]["amount"] == 15_000
+
+            gone = {**send, "commandId": str(uuid4()), "thing": f"prd_{'b' * 12}"}
+            answer = await at.client.post(f"{BASE}{chat}", json=gone, headers=WRITE)
+            assert answer.status_code == 409
+
+    run(scenario())
+
+
+async def _sells(at: Any, **more: Any) -> str:
+    """One product on the company's shelf: its id among the things to send."""
+    async with at.setup.sessions() as db, db.begin():
+        row = await db.get(LeadDeskSettings, at.setup.state.tenant_id, with_for_update=True)
+        lamp = {
+            "id": "a" * 12,
+            "name": "Fictional Lamp",
+            "words": "Brass, by hand",
+            "prices": [{"from": 1, "price": 200}, {"from": 100, "price": 150}],
+            **more,
+        }
+        row.config = {**row.config, "products": {"list": [lamp]}}
+    return f"prd_{'a' * 12}"
+
+
+def test_an_offer_is_checked_before_it_is_sent_and_what_was_sent_stays(
+    postgres_harness: Any,  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def scenario() -> None:
+        async with desk_with_chat(postgres_harness, tmp_path) as (at, chat):
+            await at.call("PUT", "/whatsapp/things/website", link="homes.example")
+            lamp = await _sells(at)
+            good = {"productId": "a" * 12, "pieces": 2, "each": 200}
+            before = len(FakeCloud.sent)
+            kept = len((await at.call("GET", chat))["messages"])
+
+            async def tap(command: str, offer: dict[str, Any], thing: str = lamp) -> int:
+                answer = await at.client.post(
+                    f"{BASE}{chat}",
+                    json={
+                        "commandId": command,
+                        "text": "Fictional Lamp\n2 × ₹200 = ₹400",
+                        "thing": thing,
+                        "offer": offer,
+                    },
+                    headers=WRITE,
+                )
+                return int(answer.status_code)
+
+            # A version taken off the shelf meanwhile, more than a sale can be, another product's
+            # words: refused each time, and nothing left for the customer.
+            for offer, thing, code in (
+                ({**good, "versionId": "goneaway"}, lamp, 409),
+                ({**good, "pieces": 1_000_000, "each": 1_000_000_000_000}, lamp, 422),
+                (good, "website", 409),
+            ):
+                command = str(uuid4())
+                assert [await tap(command, offer, thing) for _ in range(2)] == [code, code]
+            assert len(FakeCloud.sent) == before
+            assert len((await at.call("GET", chat))["messages"]) == kept
+
+            # The message left, and noting what was offered fails: the chat still has it, and a
+            # second tap sends no other.
+            async def refuse(*_: Any, **__: Any) -> None:
+                raise DeskError(409, "Changed meanwhile.")
+
+            monkeypatch.setattr(Shelf, "offered", refuse)
+            command = str(uuid4())
+            assert [await tap(command, good) for _ in range(2)] == [200, 200]
+            assert len(FakeCloud.sent) == before + 1
+            assert len((await at.call("GET", chat))["messages"]) == kept + 1
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("quote", [False, True])
+@pytest.mark.parametrize("shape", ["words", "link", "picture"])
+def test_the_ai_answers_with_a_product_whether_it_may_say_prices_or_not(
+    postgres_harness: Any,  # noqa: F811
+    tmp_path: Path,
+    shape: str,
+    quote: bool,
+) -> None:
+    async def scenario() -> None:
+        async with desk_with_chat(postgres_harness, tmp_path) as (at, _chat_path):
+            await at.call("PUT", "/whatsapp/things/website", link="homes.example")
+            more: dict[str, Any] = {}
+            if shape == "link":
+                more = {"link": "https://shop.example/lamp"}
+            elif shape == "picture":
+                more = {"pic": await _upload(at, "Cover", "cover.pdf")}
+            write, model = await _suggesting(at, "auto")
+            lamp = await _sells(at, **more)
+            async with at.setup.sessions() as db, db.begin():
+                row = await db.get(LeadDeskSettings, at.setup.state.tenant_id, with_for_update=True)
+                row.config = {
+                    **row.config,
+                    rules.KEY: {**row.config[rules.KEY], "quote_prices": quote},
+                }
+            model.answer = {
+                "handoff": False,
+                "reason": "ok",
+                "reply": "Yes, here is the Fictional Lamp, brass and made by hand.",
+                "send": lamp,
+            }
+            await at.webhook(
+                _inbound(
+                    "wamid.LAMP", "Please send details of the Fictional Lamp", datetime.now(UTC)
+                )
+            )
+            before = len(FakeCloud.sent)
+            await write(40.0)
+            store = wa_media.MediaStore(tmp_path)
+            for turn in range(1, 5):
+                async with httpx.AsyncClient() as client:
+                    await runner.tick(
+                        at.setup.sessions,
+                        client,
+                        now=datetime.now(UTC) + timedelta(seconds=40 + 11 * turn),
+                        store=store,
+                    )
+            went = " ".join(str(one) for one in FakeCloud.sent[before:])
+            # Its answer goes with what belongs to the product, and names no price of its own.
+            assert "here is the Fictional Lamp" in went and "₹" not in went
+            assert ("https://shop.example/lamp" in went) is (shape == "link")
+            assert ("cover.pdf" in went) is (shape == "picture")
+            # What it may say is what it was told.
+            asked = " ".join(str(part) for part in model.asked[-1])
+            assert ("₹150" in asked) is quote
+
+    run(scenario())

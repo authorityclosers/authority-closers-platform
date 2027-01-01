@@ -132,7 +132,8 @@ def test_a_settings_connect_comes_back_to_its_card_only() -> None:
         with pytest.raises(ValueError):
             settings_card(*bad, allowed=cards)
     app = "https://salesxray.example"
-    assert settings_url(app, "whatsapp", "connected") == f"{app}/settings/apps?connected=whatsapp"
+    page = f"{app}/settings/apps/whatsapp/connect"
+    assert settings_url(app, "whatsapp", "connected") == f"{page}?connected=whatsapp"
     assert [
         settings_url(app, "messenger", outcome).split("=")[-1]
         for outcome in ("cancelled", "failed", "taken", "nopages", "noaccounts", "nonumbers", "odd")

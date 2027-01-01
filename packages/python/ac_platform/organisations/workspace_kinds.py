@@ -22,6 +22,7 @@ from ac_platform.conversation_intelligence.synthetic_import_models import (
     ConversationSandboxOrganisation,
 )
 from ac_platform.identity.models import Person
+from ac_platform.lead_desk.company_marks import test_companies
 from ac_platform.tenancy.models import (
     Membership,
     Organisation,
@@ -132,6 +133,8 @@ async def classify_workspaces(
     sandboxes = set(
         (await database.scalars(select(ConversationSandboxOrganisation.tenant_id))).all()
     )
+    # A company its owner made as a test counts nowhere, as a sandbox does.
+    sandboxes |= set((await database.scalars(test_companies())).all())
     staff = await staff_domains(database, operations_tenant_id)
     domains = await _verified_domains(database) if staff else {}
 

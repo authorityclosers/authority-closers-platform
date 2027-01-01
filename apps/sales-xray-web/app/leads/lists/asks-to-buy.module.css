@@ -1,0 +1,24 @@
+/* They want to buy: one lit line, its button at the end. */
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  min-width: 0;
+  padding: 8px 8px 8px 14px;
+  border-radius: var(--sx-radius-lg);
+  background: color-mix(in oklab, var(--sx-good) 13%, transparent);
+  color: var(--sx-ink);
+}
+
+.line > svg {
+  flex: none;
+  color: var(--sx-good);
+}
+
+.line strong {
+  flex: 1 1 auto;
+  font-size: var(--sx-text-sm);
+  font-weight: 650;
+  line-height: var(--sx-leading-20);
+}

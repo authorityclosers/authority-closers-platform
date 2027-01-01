@@ -411,12 +411,11 @@
   gap: 10px;
   min-height: 52px;
   border-radius: var(--sx-radius-pill);
-  background: var(--lx-gradient-primary);
-  color: var(--lx-on-teal);
+  background: var(--sx-ink);
+  color: var(--sx-paper);
   font-size: var(--sx-text-md);
-  font-weight: 700;
+  font-weight: 750;
   text-decoration: none;
-  box-shadow: var(--sx-shadow-1);
 }
 
 .more {

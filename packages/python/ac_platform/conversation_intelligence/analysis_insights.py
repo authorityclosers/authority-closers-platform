@@ -23,7 +23,7 @@ from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import exists, select
+from sqlalchemy import and_, case, exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -316,6 +316,7 @@ async def stage_conversion(
     database: AsyncSession, organisation: UUID, since: datetime
 ) -> dict[str, Any]:
     """The organisation's leads created in the window, read through its own stages."""
+    from ac_platform.lead_desk import interest, purposes
     from ac_platform.lead_desk.journey import model as journey_model
     from ac_platform.lead_desk.models import Lead, LeadEvent
 
@@ -324,11 +325,16 @@ async def stage_conversion(
         Lead.tenant_id == organisation,
         Lead.created_at >= since,
         Lead.test_data.is_(False),
+        purposes.sales(organisation),
     )
+    # A letter a program sent took nobody along the funnel (interest.py).
+    rule = await interest.read(database, organisation, [(journey.pipeline, journey)])
+    stage = rule.stage()
+    step = Lead.step if rule.plain else case((rule.sent_only, None), else_=Lead.step)
     leads = [
         (lead_id, kind, step)
         for lead_id, kind, step in (
-            await database.execute(select(Lead.id, Lead.stage, Lead.step).where(*window))
+            await database.execute(select(Lead.id, stage, step).where(*window))
         ).tuples()
     ]
     events: list[tuple[UUID, str, Any]] = []
@@ -338,10 +344,15 @@ async def stage_conversion(
             for lead_id, kind, data in (
                 await database.execute(
                     select(LeadEvent.lead_id, LeadEvent.kind, LeadEvent.data)
+                    .join(
+                        Lead,
+                        and_(Lead.tenant_id == LeadEvent.tenant_id, Lead.id == LeadEvent.lead_id),
+                    )
                     .where(
                         LeadEvent.tenant_id == organisation,
                         LeadEvent.kind.in_(("captured", "repeat", "result", "stage")),
-                        LeadEvent.lead_id.in_(select(Lead.id).where(*window)),
+                        *window,
+                        rule.move_counts,
                     )
                     .order_by(LeadEvent.created_at)
                 )

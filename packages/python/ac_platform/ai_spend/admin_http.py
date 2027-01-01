@@ -51,6 +51,7 @@ Target = Literal[
     "partner_quote_facts",
     "one_pass",
     "brain4_shadow",
+    "market_watch",
 ]
 
 

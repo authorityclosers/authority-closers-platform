@@ -613,6 +613,18 @@ it("after a STOP no ready-made yes is offered: it is written down", async () => 
     host.querySelector('input[aria-label="How they agreed"]'),
   ).not.toBeNull();
 });
+it("after a STOP that is final no yes is offered at all", async () => {
+  chat = {
+    ...chat,
+    ...CLOSED,
+    optedIn: false,
+    stopped: true,
+    stopFinal: true,
+  };
+  await open();
+  expect(host.textContent).toContain("Only their own message can change that.");
+  expect(host.textContent).not.toContain("They said yes again");
+});
 it("a chat given to somebody else says that, not that the line is lost", async () => {
   await open();
   get = () => json({ detail: "This lead isn't on your desk." }, 404);

@@ -1,40 +1,13 @@
 "use client";
 
-import {
-  ArrowLeft,
-  AudioLines,
-  Briefcase,
-  Building2,
-  Camera,
-  Car,
-  Check,
-  ChevronRight,
-  GraduationCap,
-  HeartPulse,
-  House,
-  Landmark,
-  LoaderCircle,
-  MonitorSmartphone,
-  PenLine,
-  Phone,
-  Plane,
-  Plug,
-  ShieldCheck,
-  ShoppingBag,
-  Smile,
-  Sparkles,
-  UserPlus,
-  Users,
-  type LucideIcon,
-} from "lucide-react";
-import Link from "next/link";
+import { Camera, Check, Smile } from "lucide-react";
 import {
   useEffect,
   useId,
   useRef,
   useState,
   type FormEvent,
-  type RefObject,
+  type ReactNode,
 } from "react";
 
 import {
@@ -52,16 +25,13 @@ import {
   uploadProfilePhoto,
 } from "../settings/profile-details-client";
 import { Avatar } from "../ui/kit";
-import { oneGreen } from "../ui/one/one";
 import {
   applyTemplate,
   readJourney,
   readTemplates,
   type TemplateView,
 } from "../leads/journey/journey-client";
-import { movedAccess } from "../last-access";
 import { newCallHref } from "../new-call-navigation";
-import { notify } from "../notice-center";
 import {
   acceptInvite,
   addMember,
@@ -73,18 +43,41 @@ import {
   seatsFull,
   type PendingInvite,
 } from "../organisation/organisation-api";
-import { can, roleLabel } from "../organisation/roles";
+import { DoorAccount } from "../door/account";
 import {
+  Door,
+  DoorBack,
+  DoorBrand,
+  DoorField,
+  DoorMain,
+  DoorPlace,
+  DoorPlaces,
+  DoorPlate,
+  DoorQuiet,
+  DoorQuietLink,
+  DoorRoom,
+  DoorSplit,
+  DoorTip,
+  DoorWay,
+  PLOT,
+  SHOP,
+  type DoorPicture,
+  type PlaceState,
+} from "../door/door";
+import { InvitePage } from "../door/invite";
+import { WayPicture } from "../door/marks";
+import { WhereToWork } from "../door/where-to-work";
+import {
+  openPlace,
+  placeFault,
   readSalesXrayWorkspaces,
   type SalesXrayWorkspace,
 } from "../sales-xray-workspaces";
-import { BrandMark } from "../shell/brand-lockup";
 import { telemetry, type FlowStep } from "../telemetry";
 import { useFlow } from "../telemetry-flows";
 import { parseWorkspaceLeads } from "../workspace-leads-prompt";
 import {
   businessPath,
-  firstName,
   forgetFreshSignIn,
   inviteEmails,
   markSetup,
@@ -98,11 +91,15 @@ import {
   stepsFor,
   SELL_PATH,
   suggestedBusinessName,
+  workDomain,
   type SetupPath,
   type SetupStep,
 } from "./setup-state";
 import { askForBlankLead } from "../leads/leads-client";
-import { CompanyFlow, type Screen } from "./company/company-flow";
+import type { Screen } from "./company/company-flow";
+import { CompanyWay } from "./start/company-way";
+import { nameOfWebsite, websiteIn } from "./start/start-client";
+import { joinedWith } from "./joined";
 import styles from "./setup-flow.module.css";
 import { TRIAL_TERMS } from "../billing/trial-copy";
 
@@ -113,29 +110,7 @@ import { TRIAL_TERMS } from "../billing/trial-copy";
  * stages from a kind of business, invite people, accept an invite.
  */
 
-// The same icons Leads → Lead stages gives each kind of business (journey-view.tsx).
-const ICONS: Record<string, LucideIcon> = {
-  spark: Sparkles,
-  building: Building2,
-  cap: GraduationCap,
-  shield: ShieldCheck,
-  heart: HeartPulse,
-  briefcase: Briefcase,
-  car: Car,
-  bank: Landmark,
-  home: House,
-  screen: MonitorSmartphone,
-  plane: Plane,
-  bag: ShoppingBag,
-};
 const ADD_LEAD_HREF = "/leads#add=lead";
-
-const ROLE_ICONS: Record<string, LucideIcon> = {
-  "Owner or founder": Building2,
-  "Sales manager": Users,
-  Salesperson: Briefcase,
-  Telecaller: Phone,
-};
 
 type Person = {
   personId: string;
@@ -151,6 +126,8 @@ type Person = {
   business?: string | null;
   /** /welcome?sell=1: this company says what it sells. */
   sells?: Readonly<{ tenantId: string; name: string }>;
+  /** /welcome?company=new: one more company, asked for its name first. */
+  another?: boolean;
   /** Where to work, right after a sign-in (/welcome?pick=1). */
   pick?: Readonly<{
     workspaces: readonly SalesXrayWorkspace[];
@@ -160,45 +137,6 @@ type Person = {
     leads: Readonly<Record<string, number>> | null;
   }>;
 };
-
-/** What an invite makes you, inside a sentence: "a seller", "an admin". */
-const AS_ROLE: Record<string, string> = {
-  admin: "an admin",
-  manager: "a sales manager",
-  viewer: "a viewer",
-  finance: "their finance person",
-};
-const asRole = (role: string) => AS_ROLE[role] ?? "a seller";
-
-/** What waits for someone who joined, in what their role may open. */
-export function joinedWith(role: string): {
-  line: string;
-  label: string;
-  href: string;
-  /** They may add leads and calls of their own. */
-  works: boolean;
-} {
-  if (can(role, "leads.work"))
-    return {
-      line: "The leads you get wait for you in Leads.",
-      label: "Open my leads",
-      href: "/leads",
-      works: true,
-    };
-  if (can(role, "team.view"))
-    return {
-      line: "You see the team’s leads, calls and results.",
-      label: "See the team’s day",
-      href: HOME_HREF,
-      works: false,
-    };
-  return {
-    line: "The plan, seats and invoices are yours to look after.",
-    label: "Open Plan & billing",
-    href: "/settings/plan",
-    works: false,
-  };
-}
 
 /** Why these people got no invite, and what to do about it: a taken seat is
  *  not a wrong address. */
@@ -228,14 +166,22 @@ export function whyNotInvited(
     .join("\n");
 }
 
+/** How long the choice may wait for the counts: they order it, so they never
+ *  come after it stands there. */
+const COUNTS_MS = 1_200;
+
 /** Leads per workspace, or null: the choice works without the counts. */
 async function readWorkspaceLeads(signal: AbortSignal) {
+  const late = new AbortController();
+  const stop = () => late.abort();
+  const timer = window.setTimeout(stop, COUNTS_MS);
+  signal.addEventListener("abort", stop, { once: true });
   try {
     const response = await fetch("/v1/me/sales-xray-workspaces/leads", {
       credentials: "same-origin",
       cache: "no-store",
       redirect: "error",
-      signal,
+      signal: late.signal,
       headers: { accept: "application/json" },
     });
     if (!response.ok) return null;
@@ -243,37 +189,10 @@ async function readWorkspaceLeads(signal: AbortSignal) {
     return counts ? Object.fromEntries(counts) : null;
   } catch {
     return null;
+  } finally {
+    window.clearTimeout(timer);
+    signal.removeEventListener("abort", stop);
   }
-}
-
-/** Organisations first, most leads first; your own calls last. */
-export function orderWorkspaces(
-  workspaces: readonly SalesXrayWorkspace[],
-  leads: Readonly<Record<string, number>> | null,
-) {
-  return [...workspaces].sort(
-    (a, b) =>
-      Number(a.kind === "personal") - Number(b.kind === "personal") ||
-      (leads?.[b.tenant_id] ?? 0) - (leads?.[a.tenant_id] ?? 0),
-  );
-}
-
-/** "Owner · 383 leads", "Seller · no leads yet", "Your own calls and coaching". */
-export function workspaceWords(
-  workspace: SalesXrayWorkspace,
-  leads: Readonly<Record<string, number>> | null,
-) {
-  if (workspace.kind === "personal")
-    return "Your own calls and coaching, just for you.";
-  const role = workspace.role ? roleLabel(workspace.role) : null;
-  const count = leads?.[workspace.tenant_id];
-  const many =
-    count === undefined
-      ? null
-      : count === 0
-        ? "no leads yet"
-        : `${count.toLocaleString("en-IN")} ${count === 1 ? "lead" : "leads"}`;
-  return [role, many].filter(Boolean).join(" · ") || "Your organisation";
 }
 
 export type SetupPreview = Readonly<{
@@ -298,18 +217,14 @@ function requestKey() {
   return `${hex.slice(0, 4).join("")}-${hex.slice(4, 6).join("")}-${hex.slice(6, 8).join("")}-${hex.slice(8, 10).join("")}-${hex.slice(10).join("")}`;
 }
 
-async function selectWorkspace(tenantId: string) {
-  const response = await fetch("/v1/context", {
-    method: "POST",
-    credentials: "same-origin",
-    cache: "no-store",
-    redirect: "error",
-    headers: { accept: "application/json", "content-type": "application/json" },
-    body: JSON.stringify({ tenant_id: tenantId }),
-  });
-  if (!response.ok) throw new Error("workspace_selection_rejected");
-  movedAccess(tenantId);
-}
+/** What a page says when an answer was not saved: the server's own reason, or
+ *  what to do. */
+const said = (error: unknown) =>
+  error instanceof OrgApiError
+    ? error.status < 500 && error.message
+      ? error.message
+      : "That did not work. Try again."
+    : "No connection. Try again.";
 
 async function readPerson(
   signal: AbortSignal,
@@ -367,6 +282,16 @@ async function readPerson(
   // The company they are in says what it sells: opened from Home, or this page
   // loaded again half way through a sign-up.
   const query = new URLSearchParams(window.location.search);
+  if (query.get("company") === "new")
+    return {
+      personId: body.person_id,
+      email: profile?.email ?? null,
+      name: profile?.name ?? null,
+      profile,
+      invite: null,
+      personalId: null,
+      another: organisations.length > 0,
+    };
   if (query.get("sell") === "1" && businessPath() === "company") {
     const selected = organisations.find(
       (item) => item.tenant_id === directory.selected_tenant_id,
@@ -484,7 +409,6 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
     preview?.templates ?? null,
   );
   const [version, setVersion] = useState(0);
-  const [picked, setPicked] = useState<string | null>(null);
   const [applied, setApplied] = useState<string | null>(
     preview?.applied ?? null,
   );
@@ -494,17 +418,17 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
   // The answer that was tapped, while it is being saved.
   const [taken, setTaken] = useState<string | null>(null);
   const [fieldError, setFieldError] = useState("");
+  // What did not work, on the page's own line.
+  const [fault, setFault] = useState("");
+  const [placeState, setPlaceState] = useState<Record<string, PlaceState>>({});
+  const creating = useRef(false);
   const createRequest = useRef<{ name: string; key: string } | null>(null);
+  // Another company made to try things out, and where to look for this one.
+  const [trying, setTrying] = useState(false);
+  const [website, setWebsite] = useState<string | null>(null);
   const acceptRequest = useRef<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const titleId = useId();
-  const nameId = useId();
-  const nameHint = useId();
-  const teamId = useId();
   const teamHint = useId();
-  const roleId = useId();
-  const roleHint = useId();
-  const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     if (preview) return;
@@ -521,7 +445,11 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
         );
         setRole(saved.choice);
         setRoleWords(saved.written);
-        setOrgName(suggestedBusinessName(found.email));
+        // Their first company is the one of their work address; the next is not.
+        setOrgName(found.another ? "" : suggestedBusinessName(found.email));
+        setTrying(
+          new URLSearchParams(window.location.search).get("test") === "1",
+        );
         if (found.sells) {
           setPath("company");
           setCreatedTenant(found.sells.tenantId);
@@ -541,6 +469,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
     const onPop = (event: PopStateEvent) => {
       const at = (event.state as { sxSetup?: unknown } | null)?.sxSetup;
       setFieldError("");
+      setFault("");
       setIndex(typeof at === "number" ? at : 0);
     };
     window.addEventListener("popstate", onPop);
@@ -548,17 +477,21 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
   }, []);
 
   // A new step moves focus to its question, for screen readers and keyboards.
+  const entered = useRef(index);
   useEffect(() => {
-    headingRef.current?.focus({ preventScroll: true });
+    if (entered.current === index) return;
+    entered.current = index;
+    document.getElementById("door-title")?.focus({ preventScroll: true });
   }, [index]);
 
   const steps = stepsFor(path);
   const step = steps[Math.min(index, steps.length - 1)];
   // The faces on offer, for the photo step (a review picture shows the choice).
-  // Read on the step before, so their button is there when the step opens.
+  // Read on the steps before, so their button is there when the step opens.
   const faces =
-    useCharacters((step === "role" || step === "photo") && !preview).length >
-      0 || !!preview;
+    useCharacters(
+      (step === "role" || step === "first" || step === "photo") && !preview,
+    ).length > 0 || !!preview;
 
   // Where people stop in setup (the weekly friction report); review fixtures
   // record nothing.
@@ -569,7 +502,13 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
   const live = !preview && person !== null;
   // What the company sells is asked, and reported, by its own flow.
   const selling = step === "company" || person?.sells !== undefined;
-  const told = selling || step === "workspace" ? null : step;
+  // A business's first page asks its name.
+  const told =
+    selling || step === "workspace"
+      ? null
+      : step === "start" && path === "company"
+        ? "name"
+        : step;
   useEffect(() => {
     if (live && told) flow.step(told, index, steps.length);
   }, [flow, live, told, index, steps.length]);
@@ -591,6 +530,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
   function go(next: SetupStep, nextPath: SetupPath = path) {
     const at = stepsFor(nextPath).indexOf(next);
     setFieldError("");
+    setFault("");
     setIndex(at);
     try {
       window.history.pushState(
@@ -608,7 +548,9 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
   function advance(from: SetupStep, nextPath: SetupPath = path) {
     const list = stepsFor(nextPath);
     const next = list[list.indexOf(from) + 1];
-    if (next) go(next, nextPath);
+    // The photo is asked after "You are in": it goes back there.
+    if (from === "photo" && nextPath === "join") go("first", nextPath);
+    else if (next) go(next, nextPath);
     else exit("done", HOME_HREF);
   }
 
@@ -620,10 +562,11 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
 
   async function saveRole(choice: string) {
     if (busy) return;
+    setFault("");
     setRole(choice);
     const title = roleTitle(choice, roleWords);
     if (!title) {
-      setFieldError("Write your role, or skip for now.");
+      setFieldError("Type your role.");
       flow.blocked("role");
       return;
     }
@@ -641,11 +584,12 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
       await refreshProfile();
       advance("role");
     } catch (error) {
-      failure(
-        "Your role wasn’t saved",
-        error instanceof ProfileDetailsError && error.message
-          ? new OrgApiError(error.status, error.message)
-          : error,
+      setFault(
+        said(
+          error instanceof ProfileDetailsError
+            ? new OrgApiError(error.status, error.message)
+            : error,
+        ),
       );
     }
     setBusy(false);
@@ -653,6 +597,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
 
   async function choosePhoto(file: File | undefined) {
     if (!file || busy) return;
+    setFault("");
     setBusy(true);
     try {
       const photo = await squarePhoto(file).catch(() => {
@@ -662,19 +607,15 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
       await refreshProfile();
     } catch (error) {
       const status = error instanceof ProfileDetailsError ? error.status : -1;
-      notify({
-        id: "welcome-setup",
-        tone: "error",
-        title: "Photo not saved",
-        message:
-          status === 0
-            ? "This photo could not be read. Choose a JPEG, PNG or WebP photo."
-            : status === 413
-              ? "Choose a photo up to 2 MB."
-              : status === 422 && error instanceof Error && error.message
-                ? error.message
-                : "Try again in a moment.",
-      });
+      setFault(
+        status === 0
+          ? "This photo could not be read. Choose a JPEG, PNG or WebP photo."
+          : status === 413
+            ? "Choose a photo up to 2 MB."
+            : status === 422 && error instanceof Error && error.message
+              ? error.message
+              : "Your photo is not saved. Try again.",
+      );
     }
     setBusy(false);
   }
@@ -694,18 +635,6 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
     }
   }
 
-  function failure(title: string, error: unknown) {
-    notify({
-      id: "welcome-setup",
-      tone: "error",
-      title,
-      message:
-        error instanceof OrgApiError && error.message
-          ? error.message
-          : "Check your connection and try again.",
-    });
-  }
-
   async function loadStages() {
     try {
       const [list, journey] = await Promise.all([
@@ -722,9 +651,12 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
 
   async function start(answer: SetupPath) {
     if (!person || busy) return;
-    setPath(answer);
-    if (answer === "business" || answer === "company")
+    if (answer === "business" || answer === "company") {
+      setPath(answer);
       return go("name", answer);
+    }
+    setFault("");
+    setFieldError("");
     setBusy(true);
     setTaken(answer);
     try {
@@ -734,24 +666,23 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
           person.invite.inviteId,
           acceptRequest.current,
         );
-        await selectWorkspace(joined.tenantId);
+        await openPlace(joined.tenantId);
       } else if (person.personalId) {
-        await selectWorkspace(person.personalId);
+        await openPlace(person.personalId);
       }
+      setPath(answer);
       advance("start", answer);
     } catch (error) {
-      failure(
-        answer === "join"
-          ? `You didn’t join ${person.invite?.organisationName ?? "the team"}`
-          : "That didn’t open",
-        error,
-      );
+      setFault(said(error));
     }
     setBusy(false);
+    setTaken(null);
   }
 
   async function openWorkspace(tenantId: string | null) {
     if (!person || busy || !tenantId) return;
+    setPlaceState({});
+    setFault("");
     setBusy(true);
     setTaken(tenantId);
     try {
@@ -762,7 +693,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
           await acceptInvite(person.invite.inviteId, acceptRequest.current)
         ).tenantId;
       }
-      if (open !== person.pick?.selected) await selectWorkspace(open);
+      if (open !== person.pick?.selected) await openPlace(open);
       if (person.about) {
         // The business just opened names the role question ("at Bright Homes").
         const opened = person.pick?.workspaces.find(
@@ -784,46 +715,62 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
       }
       exit("done", HOME_HREF);
     } catch (error) {
-      failure("That workspace didn’t open", error);
+      if (tenantId === "invite") setFault(said(error));
+      else setPlaceState({ [tenantId]: placeFault(error) });
       setBusy(false);
+      setTaken(null);
     }
   }
 
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || creating.current) return;
     const after = path === "company" ? "company" : "business";
     if (created) return go(after);
-    const clean = orgName.trim().replace(/\s+/g, " ");
+    // A website says the name too; what its page says is read right after.
+    const typed = websiteIn(orgName);
+    const clean = (typed ? nameOfWebsite(typed) : orgName)
+      .trim()
+      .replace(/\s+/g, " ");
     if (clean.length < 2 || clean.length > 80) {
-      setFieldError("Use 2 to 80 characters.");
+      setFieldError(clean ? "Use 2 to 80 letters." : "Type a name or website.");
       flow.blocked("name");
       return;
     }
-    if (createRequest.current?.name !== clean)
-      createRequest.current = { name: clean, key: requestKey() };
+    const asked = trying ? `test:${clean}` : clean;
+    if (createRequest.current?.name !== asked)
+      createRequest.current = { name: asked, key: requestKey() };
+    // A second submit can arrive before React disables the button.
+    creating.current = true;
     setBusy(true);
     try {
       const organisation = await createOrganisation(
         clean,
         createRequest.current.key,
+        trying,
       );
-      await selectWorkspace(organisation.tenantId);
+      await openPlace(organisation.tenantId);
+      setWebsite(
+        typed ??
+          (!person?.another && clean === suggestedBusinessName(person?.email)
+            ? workDomain(person?.email)
+            : null),
+      );
       setCreated(organisation.name);
       setCreatedTenant(organisation.tenantId);
       if (after === "business") void loadStages();
       go(after);
     } catch (error) {
-      if (error instanceof OrgApiError && error.status < 500 && error.message)
-        setFieldError(error.message);
-      else failure("Your business wasn’t created", error);
+      setFieldError(said(error));
+    } finally {
+      creating.current = false;
+      setBusy(false);
     }
-    setBusy(false);
   }
 
   async function applyStages(answer: string) {
     if (busy) return;
-    setPicked(answer);
+    setFault("");
     if (answer === applied) return advance("business");
     setBusy(true);
     setTaken(answer);
@@ -835,7 +782,7 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
       if (createdTenant && kind) void noteIndustry(createdTenant, kind);
       advance("business");
     } catch (error) {
-      failure("Those stages weren’t saved", error);
+      setFault(said(error));
     }
     setBusy(false);
   }
@@ -883,64 +830,115 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
 
   if (!person)
     return (
-      <main className={styles.page} aria-busy={!failed}>
-        <div className={styles.centre}>
-          {failed ? (
-            <>
-              <p className={styles.lead}>
-                We couldn’t open your setup just now.
-              </p>
-              <div className={styles.inlineActions}>
-                <button
-                  data-sx-feature="welcome_setup_flow_try_again"
-                  type="button"
-                  className={styles.primary}
-                  onClick={() => {
-                    setFailed(false);
-                    setAttempt((value) => value + 1);
-                  }}
-                >
-                  Try again
-                </button>
-                <Link
-                  data-sx-feature="welcome_setup_flow_go_to_home"
-                  className={styles.secondary}
-                  href={HOME_HREF}
-                >
-                  Go to Home
-                </Link>
-              </div>
-            </>
-          ) : (
-            <p className={styles.lead} role="status">
-              <LoaderCircle
-                className={styles.spin}
-                size={18}
-                aria-hidden="true"
-              />
-              Getting your account ready…
-            </p>
-          )}
-        </div>
-      </main>
+      <Door
+        screen="no-answer"
+        main
+        waiting={!failed}
+        picture={PLOT}
+        title="No connection"
+      >
+        <DoorMain
+          data-sx-feature="welcome_setup_flow_try_again"
+          onClick={() => {
+            setFailed(false);
+            setAttempt((value) => value + 1);
+          }}
+        >
+          Try again
+        </DoorMain>
+        <DoorQuietLink
+          data-sx-feature="welcome_setup_flow_go_to_home"
+          href={HOME_HREF}
+        >
+          Go to Home
+        </DoorQuietLink>
+      </Door>
     );
 
-  if (path === "company" && (selling || step === "name"))
+  const facts = {
+    name: person.name,
+    email: person.email,
+    photoUrl: (profile ?? person.profile)?.photo_url,
+  };
+  if (step === "workspace" && person.pick)
     return (
-      <CompanyFlow
+      <WhereToWork
+        places={person.pick.workspaces}
+        leads={person.pick.leads}
+        selected={person.pick.selected}
+        opening={taken}
+        failed={placeState}
+        fault={fault}
+        person={facts}
+        invite={
+          person.invite
+            ? {
+                company: person.invite.organisationName,
+                onJoin: () => void openWorkspace("invite"),
+              }
+            : null
+        }
+        features={{
+          pick: "welcome_setup_flow_pick",
+          join: "welcome_setup_flow_pick",
+        }}
+        onPick={(tenantId) => void openWorkspace(tenantId)}
+      />
+    );
+
+  // A team waits for them: that comes before any business of their own.
+  if (step === "start" && person.invite && !created)
+    return (
+      <InvitePage
+        main
+        invite={person.invite}
+        joining={taken === "join"}
+        fault={fault}
+        right={<DoorAccount person={facts} />}
+        feature="welcome_setup_flow_pick"
+        onJoin={() => void start("join")}
+      >
+        <DoorQuiet
+          data-sx-feature="welcome_invite_own_business"
+          disabled={busy}
+          onClick={() => void start(preview ? "business" : businessPath())}
+        >
+          Start my own business
+        </DoorQuiet>
+      </InvitePage>
+    );
+
+  if (path === "company" && (selling || step === "name" || step === "start"))
+    return (
+      <CompanyWay
+        address={website}
+        test={trying && created !== null ? true : undefined}
         naming={
           selling
             ? null
             : {
-                value: orgName,
-                error: fieldError,
-                busy,
+                value: created ?? orgName,
+                error: fieldError || fault,
+                wrong: fieldError !== "",
+                busy: busy && taken === null,
                 made: created !== null,
+                first: index === 0,
+                test: person.another
+                  ? { on: trying, onChange: setTrying }
+                  : null,
                 onChange: (value) => {
                   setOrgName(value);
                   setFieldError("");
+                  setFault("");
                 },
                 onSubmit: (event) => void create(event),
+                solo:
+                  created === null && !person.another
+                    ? {
+                        opening: taken === "solo",
+                        onPick: () => void start("solo"),
+                      }
+                    : null,
               }
         }
         name={person.sells?.name ?? created ?? orgName.trim()}
@@ -965,14 +963,12 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
       />
     );
 
-  const greeting = firstName(person.name);
-  const inviteName = person.invite?.organisationName ?? "";
   // The business this person is setting up or joining (none on their own calls).
   const business =
     path === "about"
       ? (person.business ?? "")
       : path === "join"
-        ? inviteName
+        ? (person.invite?.organisationName ?? "")
         : path === "solo"
           ? ""
           : (created ?? orgName.trim());
@@ -984,155 +980,93 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
   // Without a photo your team sees your initials: a face is only ever your own
   // pick, and it arrives as your photo.
   const photo = me?.avatarUrl ?? null;
-  const appliedName = templates?.find((item) => item.id === applied)?.name;
   // Someone who joined has the team's leads waiting; an owner starts theirs.
-  const joinedRole = person.invite?.role ?? "member";
-  const joined = joinedWith(joinedRole);
-  const firstAction =
-    path === "solo"
-      ? { label: "Analyse your first call", href: newCallHref("/") }
-      : path === "join"
-        ? { label: joined.label, href: joined.href }
-        : { label: "Add your first lead", href: ADD_LEAD_HREF };
-
-  return (
-    <main
-      {...(businessPath() === "company"
-        ? oneGreen(styles.page)
-        : { className: styles.page })}
-      aria-labelledby={titleId}
-    >
-      <header className={styles.top}>
-        <div className={styles.topRow}>
-          {index > 0 ? (
-            <button
-              data-sx-feature="welcome_setup_flow_back"
-              type="button"
-              className={styles.iconButton}
-              aria-label="Back"
-              disabled={busy}
-              onClick={() => window.history.back()}
-            >
-              <ArrowLeft size={20} aria-hidden="true" />
-            </button>
-          ) : (
-            <span className={styles.brand} aria-label="Sales XRay">
-              <BrandMark />
-            </span>
-          )}
-          <button
-            data-sx-feature="welcome_setup_flow_exit"
-            type="button"
-            className={styles.skip}
-            disabled={busy}
-            onClick={() =>
-              exit(step === "first" ? "done" : "skipped", HOME_HREF)
-            }
-          >
-            {step === "first"
-              ? "Go to Home"
-              : step === "workspace"
-                ? "Not now"
-                : "Skip setup"}
-          </button>
-        </div>
-        {steps.length > 1 && path !== "company" ? (
-          <div className={styles.progress}>
-            <span className={styles.progressText}>
-              Step {index + 1} of {steps.length}
-            </span>
-            <span
-              className={styles.track}
-              role="progressbar"
-              aria-label="Setup progress"
-              aria-valuemin={1}
-              aria-valuemax={steps.length}
-              aria-valuenow={index + 1}
-            >
-              {steps.map((each, at) => (
-                <span
-                  key={each}
-                  className={styles.part}
-                  data-done={at <= index || undefined}
-                />
-              ))}
-            </span>
-          </div>
-        ) : null}
-      </header>
-
-      {step === "workspace" && person.pick ? (
-        <WorkspaceStep
-          person={person}
-          taken={busy ? taken : null}
-          busy={busy}
-          titleId={titleId}
-          headingRef={headingRef}
-          onOpen={(tenantId) => void openWorkspace(tenantId)}
+  const joined = joinedWith(person.invite?.role ?? "member");
+  const shop: DoorPicture = { ...SHOP, name: business || SHOP.name };
+  const page = {
+    main: true,
+    screen: step,
+    picture: shop,
+    count: path === "business" ? `${index + 1} of ${steps.length}` : undefined,
+    left:
+      index > 0 ? (
+        <DoorBack
+          data-sx-feature="welcome_setup_flow_back"
+          disabled={busy}
+          onClick={() => window.history.back()}
         />
-      ) : step === "start" ? (
-        <section className={styles.body} key="start">
-          <p className={styles.eyebrow}>
-            {greeting ? `Welcome, ${greeting}` : "Welcome to Sales XRay"}
-          </p>
-          <h1 id={titleId} ref={headingRef} tabIndex={-1}>
-            How will you use Sales XRay?
-          </h1>
-          <p className={styles.lead}>You can change this later.</p>
-          <div
-            className={styles.choices}
-            role="group"
-            aria-labelledby={titleId}
-          >
-            {person.invite ? (
-              <Choice
-                icon={UserPlus}
-                title={`Join ${inviteName}`}
-                text={`${inviteName} invited you as ${asRole(person.invite.role)}.`}
-                busy={busy && taken === "join"}
-                disabled={busy}
-                onPick={() => void start("join")}
-              />
-            ) : null}
-            <Choice
-              icon={Building2}
-              title="For my business"
-              text="Leads, calls and your sales team in one place."
-              disabled={busy}
-              onPick={() => void start(preview ? "business" : businessPath())}
-            />
-            <Choice
-              icon={AudioLines}
-              title="Just my own calls"
-              text="Analyse your sales calls and get coaching. Add a business any time."
-              busy={busy && taken === "solo"}
-              disabled={busy}
-              onPick={() => void start("solo")}
-            />
-          </div>
-          <span className={styles.end} />
-        </section>
-      ) : step === "name" ? (
-        <form
-          className={styles.body}
-          key="name"
-          onSubmit={(event) => void create(event)}
-          noValidate
+      ) : (
+        <DoorBrand markOnly={path === "business"} />
+      ),
+  } as const;
+  /** The bar's own way out: this question for later, or Home at the end. */
+  const later = (act: () => void, name: string, feature: string): ReactNode => (
+    <DoorTip data-sx-feature={feature} disabled={busy} onClick={act}>
+      {name}
+    </DoorTip>
+  );
+  const leaveForLater = later(
+    () => exit("skipped", HOME_HREF),
+    "Later",
+    "welcome_setup_flow_exit",
+  );
+  const home = later(
+    () => exit("done", HOME_HREF),
+    "Home",
+    "welcome_setup_flow_exit",
+  );
+
+  if (step === "start")
+    return (
+      <Door
+        {...page}
+        picture={PLOT}
+        title="How will you use Sales XRay?"
+        right={leaveForLater}
+        fault={fault}
+      >
+        <DoorMain
+          data-sx-feature="welcome_setup_flow_pick"
+          data-sx-kind="change"
+          disabled={busy}
+          // The second tap of a double tap would answer the next question.
+          onClick={(event) => {
+            if (event.detail < 2)
+              void start(preview ? "business" : businessPath());
+          }}
         >
-          <p className={styles.eyebrow}>Your business</p>
-          <h1 id={titleId} ref={headingRef} tabIndex={-1}>
-            What’s your business called?
-          </h1>
-          <p className={styles.lead}>
-            You’ll be its owner. Your team sees this name when they join.
-          </p>
-          <label className={styles.label} htmlFor={nameId}>
-            Business name
-          </label>
-          <input
+          For my business
+        </DoorMain>
+        <DoorSplit>
+          <DoorPlate
+            data-sx-feature="welcome_setup_flow_pick"
+            data-sx-kind="change"
+            busy={taken === "solo"}
+            disabled={busy}
+            onClick={(event) => {
+              if (event.detail < 2) void start("solo");
+            }}
+          >
+            Just my own calls
+          </DoorPlate>
+        </DoorSplit>
+      </Door>
+    );
+
+  if (step === "name")
+    return (
+      <Door
+        {...page}
+        picture={PLOT}
+        title="Your business name"
+        right={leaveForLater}
+        fault={fieldError}
+      >
+        <form onSubmit={(event) => void create(event)} noValidate>
+          <DoorField
             data-sx-feature="welcome_setup_flow_your_business_name"
-            id={nameId}
-            className={styles.input}
+            aria-label="Your business name"
+            wrong={fieldError !== ""}
             value={created ?? orgName}
             onChange={(event) => {
               setOrgName(event.target.value);
@@ -1140,634 +1074,374 @@ export function SetupFlow({ preview }: { preview?: SetupPreview }) {
             }}
             maxLength={80}
             autoComplete="organization"
-            placeholder="Your business name"
+            enterKeyHint="next"
             readOnly={created !== null}
-            aria-invalid={fieldError ? true : undefined}
-            aria-describedby={nameHint}
           />
-          <p
-            id={nameHint}
-            className={fieldError ? styles.fieldError : styles.hint}
+          <DoorMain
+            data-sx-feature="welcome_setup_flow_create_my_business"
+            data-sx-kind="submit"
+            type="submit"
+            busy={busy}
           >
-            {fieldError ||
-              (created
-                ? "Created. Your business is ready."
-                : "Use the name your customers know.")}
-          </p>
-          <footer className={styles.actions}>
-            <button
-              data-sx-feature="welcome_setup_flow_create_my_business"
-              data-sx-kind="submit"
-              type="submit"
-              className={styles.primary}
-              disabled={busy}
-            >
-              {busy ? (
-                <LoaderCircle
-                  className={styles.spin}
-                  size={18}
-                  aria-hidden="true"
-                />
-              ) : null}
-              {created ? "Choose what you sell" : "Create my business"}
-            </button>
-          </footer>
+            Next
+          </DoorMain>
         </form>
-      ) : step === "business" ? (
-        <section className={styles.body} key="business">
-          <p className={styles.eyebrow}>{business || "Your business"}</p>
-          <h1 id={titleId} ref={headingRef} tabIndex={-1}>
-            What does your business sell?
-          </h1>
-          <p className={styles.lead}>
-            Pick the closest one. You get lead stages that fit, and can change
-            them later in Leads.
-          </p>
-          <ul className={styles.kinds} aria-label="Kinds of business">
-            {templates === null
-              ? Array.from({ length: 6 }, (_, item) => (
-                  <li key={item} aria-hidden="true">
-                    <span className={styles.kind} data-skeleton="true" />
-                  </li>
-                ))
-              : templates.map((item) => {
-                  const Icon = ICONS[item.icon] ?? Sparkles;
-                  const on = item.id === picked;
-                  return (
-                    <li key={item.id}>
-                      <button
-                        data-sx-feature="welcome_setup_flow_picked"
-                        type="button"
-                        className={styles.kind}
-                        aria-pressed={on}
-                        disabled={busy}
-                        onClick={(event) => {
-                          if (event.detail < 2) void applyStages(item.id);
-                        }}
-                      >
-                        <span className={styles.kindIcon} aria-hidden="true">
-                          <Icon size={18} strokeWidth={1.9} />
-                        </span>
-                        <span className={styles.kindText}>
-                          <strong>{item.name}</strong>
-                          <small>{item.blurb}</small>
-                        </span>
-                        <Next busy={busy && taken === item.id} />
-                      </button>
-                    </li>
-                  );
-                })}
-          </ul>
-          {templates !== null && templates.length === 0 ? (
-            <p className={styles.hint}>
-              Kinds of business didn’t load. Skip for now and choose in Leads
-              later.
-            </p>
-          ) : null}
-          <footer className={styles.actions}>
-            <button
-              data-sx-feature="welcome_business_name_skip"
-              type="button"
-              className={styles.secondary}
-              disabled={busy}
-              onClick={() => advance("business")}
-            >
-              Skip for now
-            </button>
-          </footer>
-        </section>
-      ) : step === "role" ? (
-        <form
-          className={styles.body}
-          key="role"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void saveRole(OTHER_ROLE);
-          }}
-          noValidate
-        >
-          <p className={styles.eyebrow}>
-            {greeting ? `About you, ${greeting}` : "About you"}
-          </p>
-          <h1 id={titleId} ref={headingRef} tabIndex={-1}>
-            What’s your role{business ? ` at ${business}` : ""}?
-          </h1>
-          <p className={styles.lead}>
-            Your team sees it next to your name. You can change it later in
-            Profile.
-          </p>
-          <div
-            className={styles.choices}
-            role="group"
-            aria-labelledby={titleId}
-          >
-            {ROLE_CHOICES.map((item) => (
-              <Choice
-                key={item.title}
-                icon={ROLE_ICONS[item.title] ?? Briefcase}
-                title={item.title}
-                text={item.text}
-                on={role === item.title}
-                busy={busy && taken === item.title}
+      </Door>
+    );
+
+  if (step === "business")
+    return (
+      <Door
+        {...page}
+        title="What do you sell?"
+        line={
+          templates?.length === 0
+            ? "The list did not load. Choose later in Leads."
+            : "Your lead stages follow it."
+        }
+        right={later(
+          () => advance("business"),
+          "Later",
+          "welcome_business_name_skip",
+        )}
+        fault={fault}
+      >
+        {templates === null ? (
+          Array.from({ length: 6 }, (_, item) => <DoorRoom key={item} />)
+        ) : (
+          <DoorPlaces>
+            {templates.map((item) => (
+              <DoorPlace
+                key={item.id}
+                data-sx-feature="welcome_setup_flow_picked"
+                sign={false}
+                name={item.name}
+                aria-pressed={applied === item.id}
+                state={busy && taken === item.id ? "opening" : undefined}
                 disabled={busy}
-                onPick={() => {
-                  setFieldError("");
-                  void saveRole(item.title);
-                }}
+                onPick={() => void applyStages(item.id)}
               />
             ))}
-            <Choice
-              icon={PenLine}
-              title="Something else"
-              text="Write your own role."
-              on={role === OTHER_ROLE}
-              opens
+          </DoorPlaces>
+        )}
+      </Door>
+    );
+
+  if (step === "role")
+    return (
+      <Door
+        {...page}
+        title={
+          business
+            ? `What do you do at ${business}?`
+            : "What do you do at work?"
+        }
+        right={later(
+          () => advance("role"),
+          "Later",
+          "welcome_business_type_skip",
+        )}
+        fault={fieldError || fault}
+      >
+        <DoorPlaces>
+          {ROLE_CHOICES.map((title) => (
+            <DoorPlace
+              key={title}
+              data-sx-feature="welcome_setup_flow_pick"
+              data-sx-kind="change"
+              sign={false}
+              name={title}
+              aria-current={role === title || undefined}
+              state={busy && taken === title ? "opening" : undefined}
+              disabled={busy}
+              onPick={() => {
+                setFieldError("");
+                void saveRole(title);
+              }}
+            />
+          ))}
+          {role === OTHER_ROLE ? null : (
+            <DoorPlace
+              data-sx-feature="welcome_setup_flow_pick"
+              data-sx-kind="change"
+              sign={false}
+              name="Something else"
               disabled={busy}
               onPick={() => {
                 setRole(OTHER_ROLE);
                 setFieldError("");
               }}
             />
-          </div>
-          {role === OTHER_ROLE ? (
-            <>
-              <label className={styles.label} htmlFor={roleId}>
-                Your role
-              </label>
-              <input
-                data-sx-feature="welcome_setup_flow_for_example_site_visit"
-                id={roleId}
-                className={styles.input}
-                value={roleWords}
-                onChange={(event) => {
-                  setRoleWords(event.target.value);
-                  setFieldError("");
-                }}
-                maxLength={ROLE_MAX}
-                autoFocus
-                autoComplete="organization-title"
-                placeholder="For example, Site visit lead"
-                aria-invalid={fieldError ? true : undefined}
-                aria-describedby={roleHint}
-              />
-            </>
-          ) : null}
-          {fieldError ? (
-            <p id={roleHint} className={styles.fieldError} role="alert">
-              {fieldError}
-            </p>
-          ) : null}
-          <footer className={styles.actions}>
-            {role === OTHER_ROLE ? (
-              <button
-                data-sx-feature="welcome_setup_flow_pick_one_to_continue"
-                data-sx-kind="submit"
-                type="submit"
-                className={styles.primary}
-                disabled={busy}
-              >
-                {busy && taken === OTHER_ROLE ? (
-                  <LoaderCircle
-                    className={styles.spin}
-                    size={18}
-                    aria-hidden="true"
-                  />
-                ) : null}
-                Save my role
-              </button>
-            ) : null}
-            <button
-              data-sx-feature="welcome_business_type_skip"
-              type="button"
-              className={styles.secondary}
+          )}
+        </DoorPlaces>
+        {role === OTHER_ROLE ? (
+          <form
+            className={styles.own}
+            onSubmit={(event) => {
+              event.preventDefault();
+              void saveRole(OTHER_ROLE);
+            }}
+            noValidate
+          >
+            <DoorField
+              data-sx-feature="welcome_setup_flow_for_example_site_visit"
+              label="Your role"
+              wrong={fieldError !== ""}
+              value={roleWords}
+              onChange={(event) => {
+                setRoleWords(event.target.value);
+                setFieldError("");
+              }}
+              maxLength={ROLE_MAX}
+              autoFocus
+              autoComplete="organization-title"
+            />
+            <DoorMain
+              data-sx-feature="welcome_setup_flow_pick_one_to_continue"
+              data-sx-kind="submit"
+              type="submit"
+              busy={busy && taken === OTHER_ROLE}
               disabled={busy}
-              onClick={() => advance("role")}
             >
-              Skip for now
-            </button>
-          </footer>
-        </form>
-      ) : step === "photo" ? (
-        <section className={styles.body} key="photo">
-          <p className={styles.eyebrow}>
-            {greeting ? `About you, ${greeting}` : "About you"}
-          </p>
-          <h1 id={titleId} ref={headingRef} tabIndex={-1}>
-            Add a photo
-          </h1>
-          <p className={styles.lead}>
-            Your team sees it on Home, on leads and on your calls. A clear photo
-            of your face works best.
-          </p>
-          <div className={styles.photoRow}>
-            {/* Tap the picture to choose one: the gallery only, no camera,
-                as in Profile. */}
-            <button
-              data-sx-feature="welcome_setup_flow_photo"
-              type="button"
-              className={styles.photoButton}
-              aria-label={photo ? "Change your photo" : "Add a photo"}
-              disabled={busy}
-              onClick={() => photoPicker.current?.click()}
-            >
-              <Avatar name={myName} photoUrl={photo} size={96} />
-              <span className={styles.photoBadge} aria-hidden="true">
-                <Camera size={16} />
-              </span>
-            </button>
-            <span className={styles.photoText}>
-              <strong>{myName}</strong>
-              {me?.title ? <small>{me.title}</small> : null}
-            </span>
-          </div>
-          <input
-            data-sx-feature="welcome_photo_file_choose"
-            ref={photoPicker}
-            className={styles.picker}
-            type="file"
-            accept="image/*"
-            aria-label="Choose a photo"
-            tabIndex={-1}
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = "";
-              void choosePhoto(file);
+              Save
+            </DoorMain>
+          </form>
+        ) : null}
+      </Door>
+    );
+
+  if (step === "photo")
+    return (
+      <Door
+        {...page}
+        title="Add your photo"
+        line={business ? "Your team sees it." : undefined}
+        fault={fault}
+      >
+        {/* Tap the picture to choose one: the gallery only, no camera, as in
+            Profile. */}
+        <button
+          data-sx-feature="welcome_setup_flow_photo"
+          type="button"
+          className={styles.photo}
+          aria-label={photo ? "Change your photo" : "Add your photo"}
+          disabled={busy}
+          onClick={() => photoPicker.current?.click()}
+        >
+          <Avatar name={myName} photoUrl={photo} size={96} />
+          <span aria-hidden="true">
+            <Camera size={16} />
+          </span>
+        </button>
+        <input
+          data-sx-feature="welcome_photo_file_choose"
+          ref={photoPicker}
+          className={styles.picker}
+          type="file"
+          accept="image/*"
+          aria-label="Choose a photo"
+          tabIndex={-1}
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            void choosePhoto(file);
+          }}
+        />
+        {preview ? null : (
+          <CharacterSheet
+            open={choosing}
+            current={me?.character ?? null}
+            replacesPhoto={!!photo && !me?.character}
+            onClose={() => setChoosing(false)}
+            onChosen={() => {
+              setChoosing(false);
+              void refreshProfile();
             }}
           />
-          {preview ? null : (
-            <CharacterSheet
-              open={choosing}
-              current={me?.character ?? null}
-              replacesPhoto={!!photo && !me?.character}
-              onClose={() => setChoosing(false)}
-              onChosen={() => {
-                setChoosing(false);
-                void refreshProfile();
-              }}
-            />
-          )}
-          <footer className={styles.actions}>
+        )}
+        {photo ? (
+          <DoorMain
+            data-sx-feature="welcome_setup_flow_advance"
+            disabled={busy}
+            onClick={() => advance("photo")}
+          >
+            Continue
+          </DoorMain>
+        ) : (
+          <DoorMain
+            data-sx-feature="welcome_photo_picker_open"
+            busy={busy}
+            onClick={() => photoPicker.current?.click()}
+          >
+            Choose a photo
+          </DoorMain>
+        )}
+        {photo || faces ? (
+          <DoorSplit>
             {photo ? (
-              <button
-                data-sx-feature="welcome_setup_flow_advance"
-                type="button"
-                className={styles.primary}
-                disabled={busy}
-                onClick={() => advance("photo")}
+              <DoorPlate
+                data-sx-feature="welcome_photo_picker_open"
+                busy={busy}
+                onClick={() => photoPicker.current?.click()}
               >
-                Continue
-              </button>
+                Change photo
+              </DoorPlate>
             ) : null}
-            <button
-              data-sx-feature="welcome_photo_picker_open"
-              type="button"
-              className={photo ? styles.secondary : styles.primary}
-              disabled={busy}
-              onClick={() => photoPicker.current?.click()}
-            >
-              {busy ? (
-                <LoaderCircle
-                  className={styles.spin}
-                  size={18}
-                  aria-hidden="true"
-                />
-              ) : (
-                <Camera size={18} aria-hidden="true" />
-              )}
-              {photo ? "Change photo" : "Choose a photo"}
-            </button>
             {faces ? (
-              <button
+              <DoorPlate
                 data-sx-feature="welcome_setup_flow_choose_a_character"
-                type="button"
-                className={styles.secondary}
+                icon={<Smile size={20} aria-hidden="true" />}
                 disabled={busy}
                 onClick={() => setChoosing(true)}
               >
-                <Smile size={18} aria-hidden="true" />
                 Choose a face
-              </button>
+              </DoorPlate>
             ) : null}
-            {photo ? null : (
-              <button
-                data-sx-feature="welcome_setup_flow_advance"
-                type="button"
-                className={styles.quiet}
-                disabled={busy}
-                onClick={() => advance("photo")}
-              >
-                Skip for now
-              </button>
-            )}
-          </footer>
-        </section>
-      ) : step === "team" ? (
-        <form
-          className={styles.body}
-          key="team"
-          onSubmit={(event) => void invite(event)}
-          noValidate
-        >
-          <p className={styles.eyebrow}>{business || "Your team"}</p>
-          <h1 id={titleId} ref={headingRef} tabIndex={-1}>
-            Who sells with you?
-          </h1>
-          <p className={styles.lead}>
-            Invite your team by email. Each person joins once they accept.
-          </p>
-          <label className={styles.label} htmlFor={teamId}>
-            Email addresses
-          </label>
+          </DoorSplit>
+        ) : null}
+        {photo ? null : (
+          <DoorQuiet
+            data-sx-feature="welcome_setup_flow_advance"
+            disabled={busy}
+            onClick={() => advance("photo")}
+          >
+            Later
+          </DoorQuiet>
+        )}
+      </Door>
+    );
+
+  if (step === "team") {
+    const count = inviteEmails(inviteText).valid.length;
+    return (
+      <Door
+        {...page}
+        title="Who sells with you?"
+        line="They join as sellers."
+        right={later(
+          () => go("first"),
+          invited.length ? "Next" : "Later",
+          "welcome_setup_flow_go",
+        )}
+      >
+        <form onSubmit={(event) => void invite(event)} noValidate>
           <textarea
             data-sx-feature="welcome_setup_flow_name_company_com_another"
-            id={teamId}
-            className={styles.input}
+            className={styles.emails}
             rows={3}
+            aria-label="Their emails"
             value={inviteText}
             onChange={(event) => {
               setInviteText(event.target.value);
               setFieldError("");
             }}
-            placeholder="name@company.com, another@company.com"
+            placeholder="Their emails, with commas"
             autoComplete="off"
             spellCheck={false}
             aria-invalid={fieldError ? true : undefined}
-            aria-describedby={teamHint}
+            aria-describedby={fieldError ? teamHint : undefined}
           />
-          <p
-            id={teamHint}
-            className={fieldError ? styles.fieldError : styles.hint}
-          >
-            {fieldError ||
-              "Separate addresses with commas or new lines. They join as sellers."}
-          </p>
+          {fieldError ? (
+            <p id={teamHint} role="alert" className={styles.why}>
+              {fieldError}
+            </p>
+          ) : null}
           {invited.length ? (
             <ul className={styles.sent} aria-label="Invited">
               {invited.map((email) => (
                 <li key={email}>
-                  <Check size={14} aria-hidden="true" />
+                  <Check size={16} aria-hidden="true" />
                   {email}
                 </li>
               ))}
             </ul>
           ) : null}
-          <footer className={styles.actions}>
-            <button
-              data-sx-feature="welcome_setup_flow_send_invite"
-              data-sx-kind="submit"
-              type="submit"
-              className={styles.primary}
-              disabled={busy || !inviteEmails(inviteText).valid.length}
-            >
-              {busy ? (
-                <LoaderCircle
-                  className={styles.spin}
-                  size={18}
-                  aria-hidden="true"
-                />
-              ) : null}
-              {(() => {
-                const count = inviteEmails(inviteText).valid.length;
-                return count > 1 ? `Send ${count} invites` : "Send invite";
-              })()}
-            </button>
-            <button
-              data-sx-feature="welcome_setup_flow_go"
-              type="button"
-              className={styles.secondary}
-              disabled={busy}
-              onClick={() => go("first")}
-            >
-              {invited.length ? "Continue" : "Skip for now"}
-            </button>
-          </footer>
+          <DoorMain
+            data-sx-feature="welcome_setup_flow_send_invite"
+            data-sx-kind="submit"
+            type="submit"
+            busy={busy}
+            disabled={!count}
+          >
+            {count > 1 ? `Send ${count} invites` : "Send invite"}
+          </DoorMain>
         </form>
-      ) : (
-        <section className={styles.body} key="first">
-          <p className={styles.eyebrow}>You’re ready</p>
-          <h1 id={titleId} ref={headingRef} tabIndex={-1}>
-            {path === "join"
-              ? `You’re in ${inviteName}`
-              : path === "solo"
-                ? "Analyse your first call"
-                : "Add your first lead"}
-          </h1>
-          <p className={styles.lead}>
-            {path === "solo"
-              ? // Owner, 25 Nov 2026: "fifteen days or three hours, no card, whichever ends".
-                `Free for ${TRIAL_TERMS}, whichever ends first. No card needed. Upload a recording to get your report and coaching.`
-              : path === "join"
-                ? `You joined as ${asRole(joinedRole)}. ${joined.line}`
-                : "Add one now, or connect the apps your leads come from."}
-          </p>
-          {path === "business" ? (
-            <ul className={styles.summary} aria-label="Set up">
-              <li>
-                <Check size={16} aria-hidden="true" />
-                <span>
-                  <strong>{business}</strong> is ready, with you as owner
-                </span>
-              </li>
-              <li data-done={applied ? "true" : undefined}>
-                <Check size={16} aria-hidden="true" />
-                <span>
-                  {appliedName
-                    ? `Lead stages for ${appliedName.toLowerCase()}`
-                    : "Standard lead stages; choose a kind of business in Leads any time"}
-                </span>
-              </li>
-              <li data-done={invited.length ? "true" : undefined}>
-                <Check size={16} aria-hidden="true" />
-                <span>
-                  {invited.length
-                    ? `${invited.length} ${invited.length === 1 ? "invite" : "invites"} sent`
-                    : "Invite your team any time from Team"}
-                </span>
-              </li>
-            </ul>
-          ) : null}
-          <footer className={styles.actions}>
-            <button
-              data-sx-feature="welcome_setup_flow_exit"
-              type="button"
-              className={styles.primary}
-              onClick={() => exit("done", firstAction.href)}
-            >
-              {firstAction.label}
-            </button>
-            {path === "join" ? (
-              joined.works ? (
-                <button
-                  data-sx-feature="welcome_setup_flow_add_a_lead"
-                  type="button"
-                  className={styles.secondary}
-                  onClick={() => exit("done", ADD_LEAD_HREF)}
-                >
-                  <UserPlus size={16} aria-hidden="true" />
-                  Add lead
-                </button>
-              ) : null
-            ) : path === "business" ? (
-              <button
-                data-sx-feature="welcome_setup_flow_connect_apps"
-                type="button"
-                className={styles.secondary}
-                onClick={() => exit("done", "/settings/apps")}
-              >
-                <Plug size={16} aria-hidden="true" />
-                Connect ads or WhatsApp
-              </button>
-            ) : null}
-            {path === "solo" || (path === "join" && !joined.works) ? null : (
-              <button
-                data-sx-feature="welcome_setup_flow_analyse_a_call_instead"
-                type="button"
-                className={styles.quiet}
-                onClick={() => exit("done", newCallHref("/"))}
-              >
-                Analyse a call
-              </button>
-            )}
-          </footer>
-        </section>
-      )}
-    </main>
-  );
-}
+      </Door>
+    );
+  }
 
-/**
- * Where to work, right after a sign-in (owner, 25 Oct 2026: a tester got lost
- * between her organisation and her own account): each workspace as one card
- * with its role and leads, the one sign-in opened marked, and an invite to
- * join on top. One tap opens it; the top bar switches later.
- */
-function WorkspaceStep({
-  person,
-  taken,
-  busy,
-  titleId,
-  headingRef,
-  onOpen,
-}: {
-  person: Person;
-  /** The one that was tapped, while it opens. */
-  taken: string | null;
-  busy: boolean;
-  titleId: string;
-  headingRef: RefObject<HTMLHeadingElement | null>;
-  onOpen: (tenantId: string | null) => void;
-}) {
-  const pick = person.pick!;
-  const ordered = orderWorkspaces(pick.workspaces, pick.leads);
-  const inviteName = person.invite?.organisationName ?? "";
-  const greeting = firstName(person.name);
+  if (path === "join")
+    return (
+      <Door {...page} left={<DoorBrand />} title={`You are in ${business}`}>
+        <DoorMain
+          data-sx-feature="welcome_setup_flow_exit"
+          onClick={() => exit("done", joined.href)}
+        >
+          {joined.label}
+        </DoorMain>
+        {photo ? null : (
+          <DoorQuiet
+            data-sx-feature="welcome_joined_add_photo"
+            onClick={() => go("photo")}
+          >
+            Add my photo
+          </DoorQuiet>
+        )}
+      </Door>
+    );
+
+  if (path === "solo")
+    return (
+      <Door
+        {...page}
+        title="Start with one call"
+        // Owner, 25 Nov 2026: "fifteen days or three hours, no card, whichever ends".
+        line={`Free for ${TRIAL_TERMS}, whichever ends first. No card needed.`}
+        right={home}
+      >
+        <DoorWay
+          data-sx-feature="welcome_setup_flow_exit"
+          picture={<WayPicture of="call" />}
+          onClick={() => exit("done", newCallHref("/"))}
+        >
+          Choose a recording
+        </DoorWay>
+      </Door>
+    );
+
   return (
-    <section className={styles.body} key="workspace">
-      <p className={styles.eyebrow}>
-        {greeting ? `Welcome back, ${greeting}` : "Welcome back"}
-      </p>
-      <h1 id={titleId} ref={headingRef} tabIndex={-1}>
-        Where do you want to work?
-      </h1>
-      <p className={styles.lead}>
-        Each one keeps its own leads and calls. Switch any time from the top
-        bar.
-      </p>
-      <div className={styles.choices} role="group" aria-labelledby={titleId}>
-        {person.invite ? (
-          <Choice
-            icon={UserPlus}
-            title={`Join ${inviteName}`}
-            text={`${inviteName} invited you as ${asRole(person.invite.role)}.`}
-            busy={taken === "invite"}
-            disabled={busy}
-            onPick={() => onOpen("invite")}
-          />
-        ) : null}
-        {ordered.map((workspace) => (
-          <Choice
-            key={workspace.tenant_id}
-            icon={workspace.kind === "personal" ? AudioLines : Building2}
-            title={
-              workspace.kind === "personal"
-                ? "Just my own calls"
-                : workspace.name
-            }
-            text={workspaceWords(workspace, pick.leads)}
-            on={pick.selected === workspace.tenant_id}
-            busy={taken === workspace.tenant_id}
-            disabled={busy}
-            onPick={() => onOpen(workspace.tenant_id)}
-          />
-        ))}
-      </div>
-      <span className={styles.end} />
-    </section>
-  );
-}
-
-/** The end of an answer's row: a tap goes on; while it is saved, it turns. */
-function Next({ busy = false }: { busy?: boolean }) {
-  return busy ? (
-    <LoaderCircle
-      className={`${styles.next} ${styles.spin}`}
-      size={18}
-      aria-hidden="true"
-    />
-  ) : (
-    <ChevronRight className={styles.next} size={18} aria-hidden="true" />
-  );
-}
-
-/** One answer: a tap takes it and goes on. */
-function Choice({
-  icon: Icon,
-  title,
-  text,
-  on = false,
-  opens = false,
-  busy = false,
-  disabled = false,
-  onPick,
-}: {
-  icon: LucideIcon;
-  title: string;
-  text: string;
-  /** What is set now. */
-  on?: boolean;
-  /** It asks for a few words first, under the answers. */
-  opens?: boolean;
-  busy?: boolean;
-  disabled?: boolean;
-  onPick: () => void;
-}) {
-  return (
-    <button
-      data-sx-feature="welcome_setup_flow_pick"
-      data-sx-kind="change"
-      type="button"
-      aria-current={on || undefined}
-      aria-expanded={opens ? on : undefined}
-      aria-busy={busy || undefined}
-      disabled={disabled}
-      className={styles.choice}
-      // The second tap of a double tap would answer the next question.
-      onClick={(event) => {
-        if (event.detail < 2) onPick();
-      }}
+    <Door
+      {...page}
+      count={undefined}
+      title={`${business} is ready`}
+      line={
+        invited.length
+          ? `${invited.length} ${invited.length === 1 ? "invite" : "invites"} sent.`
+          : undefined
+      }
+      right={home}
     >
-      <span className={styles.choiceIcon} aria-hidden="true">
-        <Icon size={20} strokeWidth={1.9} />
-      </span>
-      <span className={styles.choiceText}>
-        <strong>{title}</strong>
-        <small>{text}</small>
-      </span>
-      {opens ? (
-        <PenLine className={styles.next} size={18} aria-hidden="true" />
-      ) : (
-        <Next busy={busy} />
-      )}
-    </button>
+      <DoorWay
+        data-sx-feature="welcome_setup_flow_exit"
+        picture={<WayPicture of="lead" />}
+        onClick={() => exit("done", ADD_LEAD_HREF)}
+      >
+        Add a lead
+      </DoorWay>
+      <DoorSplit>
+        <DoorPlate
+          data-sx-feature="welcome_setup_flow_connect_apps"
+          onClick={() => exit("done", "/settings/apps")}
+        >
+          Connect ads or WhatsApp
+        </DoorPlate>
+        <DoorPlate
+          data-sx-feature="welcome_setup_flow_analyse_a_call_instead"
+          onClick={() => exit("done", newCallHref("/"))}
+        >
+          Try a call
+        </DoorPlate>
+      </DoorSplit>
+    </Door>
   );
 }

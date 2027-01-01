@@ -74,7 +74,11 @@ function TheFile({ file }: { file: NonNullable<Thing["file"]> }) {
   if (file.kind === "image")
     return (
       // eslint-disable-next-line @next/next/no-img-element -- the company's own file, behind its sign-in
-      <img className={styles.picture} src={fileUrl(file.id)} alt="" />
+      <img
+        className={styles.picture}
+        src={file.src ?? fileUrl(file.id)}
+        alt=""
+      />
     );
   if (file.kind === "video")
     return (

@@ -879,11 +879,16 @@ export async function acceptInvite(
 export async function createOrganisation(
   name: string,
   requestKey: string,
+  /** Made to try things out: marked as a test, and it uses up no trial. */
+  test = false,
 ): Promise<{ tenantId: string; name: string }> {
   const value = obj(
     await call(
       "",
-      { method: "POST", body: JSON.stringify({ name }) },
+      {
+        method: "POST",
+        body: JSON.stringify(test ? { name, test: true } : { name }),
+      },
       requestKey,
     ),
   );

@@ -52,7 +52,7 @@ import {
 import { CallRowsSkeleton } from "../../calls/call-rows-skeleton";
 import { displayName } from "../../display-name";
 import { useIPhoneApp } from "../../in-app-client";
-import { eventText } from "../../leads/event-text";
+import { eventText, linesHere } from "../../leads/event-text";
 import { handOverLead } from "../../leads/lead-handoff";
 import { ago, type ActivityItem } from "../../leads/leads-client";
 import { callLogStatus, inPhoneApp } from "../../leads/native-phone";
@@ -216,7 +216,11 @@ export function HomeActivity({
 }) {
   const go = useGo();
   const [now] = useState(() => new Date());
-  const items = activityItems(week).slice(0, RECENT_ACTIVITY);
+  const iPhone = useIPhoneApp();
+  const items = linesHere(activityItems(week), iPhone).slice(
+    0,
+    RECENT_ACTIVITY,
+  );
   if (bare && week.status === "loading")
     return <CallRowsSkeleton label="Activity" />;
   if (bare && items.length === 0)

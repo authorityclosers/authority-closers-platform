@@ -62,16 +62,41 @@ const LOANS = thing({
   fixed: "Yes, we do.",
   question: true,
 });
+const LAMP = {
+  product_id: "a".repeat(12),
+  name: "Fictional Lamp",
+  prices: [
+    { from: 1, price: 200 },
+    { from: 100, price: 150 },
+  ],
+  versions: [],
+  stock: null,
+  left: null,
+  resting: false,
+  out: false,
+  picture: null,
+  link: "",
+  code: "",
+  group: "",
+  words: "",
+  usual: false,
+  mark: "1",
+  asked: 0,
+  won: 0,
+  money: 0,
+};
 const BROCHURE = thing({ id: "brochure", kind: "file", state: "missing" });
 
 let root: Root;
 let host: HTMLDivElement;
 let posts: Record<string, unknown>[];
+let links: Record<string, unknown>[];
 let drafts: Record<string, unknown>[];
 let shelf: Record<string, unknown> | number;
 let ai: Record<string, unknown> | null;
 let refuse: string | null;
 let line: boolean;
+let sales: Record<string, unknown> | null;
 
 const message = (more: Partial<ChatMessage>): ChatMessage => ({
   id: "m1",
@@ -102,10 +127,12 @@ beforeEach(() => {
     removeEventListener: () => {},
   }));
   posts = [];
+  links = [];
   drafts = [];
   ai = null;
   refuse = null;
   line = true;
+  sales = null;
   shelf = {
     things: [PRICES, BROCHURE, PLACE, SITE, PAY],
     questions: [LOANS],
@@ -126,6 +153,24 @@ beforeEach(() => {
         return typeof shelf === "number"
           ? json({ detail: "No" }, shelf)
           : json(shelf);
+      if (sales && url.endsWith(`/leads/${LEAD}`)) return json({ sales });
+      if (sales && url.endsWith("/lead-desk/products"))
+        return json({
+          products: [LAMP],
+          can_change: false,
+          days: 90,
+          price_list: [],
+          most: 300,
+        });
+      if (url.includes("/razorpay/leads/")) {
+        links.push(JSON.parse(String(init.body)));
+        return json({
+          link_id: "plink_x",
+          url: "https://pay.example/x",
+          message: "Fictional Lamp\nhttps://pay.example/x",
+          sales,
+        });
+      }
       if (url.endsWith("/ai-draft")) {
         drafts.push(JSON.parse(String(init.body)));
         return json({
@@ -577,4 +622,47 @@ it("knows WhatsApp's limits before anything leaves", () => {
   expect(written("Here", PLACE, []).body).toBe(
     "Here\n12 Fictional Road\nhttps://maps.example/x",
   );
+});
+
+it("sends a product at the price for as many as they want", async () => {
+  sales = { products: true, pay: false, wants: [], total: null, links: [] };
+  await show();
+  await tap(button("Things to send"));
+  expect(row("Payment link")).toBeUndefined();
+  await tap(row("Products"));
+  await act(async () => new Promise((done) => setTimeout(done, 0)));
+  await tap(document.querySelector('[data-sx-feature="product_pick"]'));
+  await tap(button("100 pieces"));
+  expect(sheet()).toContain("₹15,000");
+  await tap(send());
+  expect(posts).toHaveLength(1);
+  expect(posts[0]).toMatchObject({
+    thing: `prd_${LAMP.product_id}`,
+    offer: { productId: LAMP.product_id, pieces: 100 },
+  });
+  expect(String(posts[0].text)).toContain("100 × ₹150 = ₹15,000");
+});
+
+it("a payment link is made for the lead and waits in the reply box", async () => {
+  sales = { products: false, pay: true, wants: [], total: 450, links: [] };
+  await show();
+  await tap(button("Things to send"));
+  expect(row("Products")).toBeUndefined();
+  await tap(row("Payment link"));
+  await tap(document.querySelector('[data-sx-feature="lead_pay_make"]'));
+  expect(links[0]).toMatchObject({ amount: 450 });
+  // Nothing went out: a person reads it and sends it.
+  expect(posts).toHaveLength(0);
+  expect(
+    [...document.querySelectorAll("textarea")].some((box) =>
+      box.value.includes("https://pay.example/x"),
+    ),
+  ).toBe(true);
+});
+
+it("where the company sells nothing here, neither of them shows", async () => {
+  await show();
+  await tap(button("Things to send"));
+  expect(row("Products")).toBeUndefined();
+  expect(row("Payment link")).toBeUndefined();
 });

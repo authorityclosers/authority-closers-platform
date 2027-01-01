@@ -29,7 +29,7 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Respons
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
-from ac_platform.ask_dipak import practice_store, role_play, team, training, weekly_test
+from ac_platform.ask_dipak import buyers, practice_store, role_play, team, training, weekly_test
 from ac_platform.ask_dipak.chat_http import rendered
 from ac_platform.ask_dipak.coaching_http import PRIVATE, QUESTION
 from ac_platform.ask_dipak.models import AskDipakConversation as Conversation
@@ -154,14 +154,28 @@ def install_ask_dipak_practice_http(app: FastAPI, ctx: RouteContext) -> None:
             "role_play_on": await ai_on(auth),
             "turns_needed": role_play.TURNS,
             "buyers": [
-                {
-                    "id": buyer.id,
-                    "name": buyer.name,
-                    "line": buyer.line,
-                    "ask": buyer.ask,
-                    "lesson_id": buyer.lesson_id,
-                }
-                for buyer in role_play.BUYERS
+                # The company's own first (buyers.py); none until an approver said yes to one.
+                *(
+                    {
+                        "id": f"own:{one.id}",
+                        "name": one.name,
+                        "line": one.line,
+                        "ask": one.ask,
+                        "lesson_id": buyers.LESSON,
+                        "own": True,
+                    }
+                    for one in await buyers.cards(auth.database, tenant)
+                ),
+                *(
+                    {
+                        "id": buyer.id,
+                        "name": buyer.name,
+                        "line": buyer.line,
+                        "ask": buyer.ask,
+                        "lesson_id": buyer.lesson_id,
+                    }
+                    for buyer in role_play.BUYERS
+                ),
             ],
         }
 
@@ -235,7 +249,21 @@ def install_ask_dipak_practice_http(app: FastAPI, ctx: RouteContext) -> None:
             raise HTTPException(404, "No such conversation.", headers=PRIVATE)
         return row
 
-    def result(talk: role_play.Talk, state: str, score: dict[str, Any] | None) -> dict[str, Any]:
+    def result(
+        talk: role_play.Talk,
+        state: str,
+        score: dict[str, Any] | None,
+        card: dict[str, Any] | None = None,
+        facts: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        if card is not None:
+            return {
+                **result(talk, state, score),
+                "buyer": card["name"],
+                "buyer_id": f"own:{card['id']}",
+                # By rule, so it is there with the AI off too.
+                "facts": facts,
+            }
         return {
             "state": state,
             "buyer": talk.buyer.name if talk.buyer else None,
@@ -262,23 +290,39 @@ def install_ask_dipak_practice_http(app: FastAPI, ctx: RouteContext) -> None:
         talk = role_play.talk_in(messages)
         if talk is None:
             raise HTTPException(409, "There is no role play in this chat.", headers=PRIVATE)
+        # A buyer of the company's own: what the seller said of prices, days and promises is held
+        # against the approved answers, once for a talk, and stays with it.
+        card = buyers.card_of(messages, talk)
+        last: dict[str, Any] = next(
+            (item for item in messages if item.get("id") == talk.last_id), {}
+        )
+        facts: dict[str, Any] | None = last.get("practice_facts")
         if talk.score is not None:
-            return result(talk, "scored", talk.score)
+            return result(talk, "scored", talk.score, card, facts)
         if messages and "_pending" in messages[-1]:
             raise HTTPException(
                 409, "The buyer is still answering. Try again in a moment.", headers=PRIVATE
             )
         if not talk.enough:
-            return result(talk, "too_short", None)
-        if not await ai_on(auth):
-            return result(talk, "off", None)
+            return result(talk, "too_short", None, card)
         now = datetime.now(UTC)
-        last = next(item for item in messages if item.get("id") == talk.last_id)
+        if card is not None and facts is None:
+            facts = await buyers.facts(
+                auth.database, tenant, talk, now.astimezone(practice_store.IST).date()
+            )
+            last = {**last, "practice_facts": facts}
+            messages = [last if item.get("id") == talk.last_id else item for item in messages]
+            row.messages = messages
+            await buyers.keep(auth.database, tenant, person, chat, talk, card, facts, now)
+        if not await ai_on(auth):
+            return result(talk, "off", None, card, facts)
         waiting = last.get("_marking")
         if waiting and now < datetime.fromisoformat(waiting):
             raise HTTPException(409, "It is being marked now.", headers=PRIVATE)
         tries = int(last.get("_tries") or 0)
         if tries >= TRIES:
+            if card is not None:
+                return result(talk, "later", None, card, facts)
             raise HTTPException(
                 409,
                 "This talk got no score. Answer the buyer once more, then ask.",
@@ -293,6 +337,8 @@ def install_ask_dipak_practice_http(app: FastAPI, ctx: RouteContext) -> None:
             since=now - timedelta(days=1),
         )
         if len(today) >= SCORES_A_DAY:
+            if card is not None:
+                return result(talk, "tomorrow", None, card, facts)
             raise HTTPException(
                 429,
                 f"{SCORES_A_DAY} scores a day. Keep practising; the next score is tomorrow.",
@@ -325,9 +371,9 @@ def install_ask_dipak_practice_http(app: FastAPI, ctx: RouteContext) -> None:
             )
         except Failure as error:
             log.info("ask_dipak_role_play_not_marked", code=error.code)
-            return result(talk, "later", None)
+            return result(talk, "later", None, card, facts)
         if prepared is None or runtime is None:
-            return result(talk, "later", None)
+            return result(talk, "later", None, card, facts)
         # The talk is kept as it is before the AI is asked, and no database connection waits
         # for its answer. After a commit this sign-in's transaction is over.
         row.messages = [
@@ -379,7 +425,9 @@ def install_ask_dipak_practice_http(app: FastAPI, ctx: RouteContext) -> None:
                     family=practice_store.ROLE_PLAY,
                     claim=claim,
                     snapshot={
-                        "buyer": talk.buyer.name if talk.buyer else None,
+                        "buyer": card["name"]
+                        if card
+                        else (talk.buyer.name if talk.buyer else None),
                         "turns": talk.seller_turns,
                     },
                     now=done,
@@ -400,7 +448,7 @@ def install_ask_dipak_practice_http(app: FastAPI, ctx: RouteContext) -> None:
             assert settings.operations_tenant_id is not None
             await record_notice(fresh.database, settings.operations_tenant_id, settings.environment)
             await fresh.database.flush()
-        return result(talk, "scored" if marks else "later", marks)
+        return result(talk, "scored" if marks else "later", marks, card, facts)
 
     @router.post("/given/{task_id}/done")
     async def done(

@@ -20,6 +20,7 @@ import {
   type Kind,
 } from "../leads/journey/journey-client";
 import { KIND_WORDS } from "../leads/stage-tabs";
+import { salesOnly } from "../leads/lists/lists";
 import { several, usePipelines } from "../leads/use-pipelines";
 import { Segmented } from "../ui/kit";
 import { FunnelSkeleton } from "./sales-home-skeleton";
@@ -192,7 +193,7 @@ export function StuckFunnel({
   performance: Performance | null;
 }) {
   // Several pipelines: one at a time, in its own stages.
-  const pipes = usePipelines();
+  const pipes = salesOnly(usePipelines());
   const [picked, setPicked] = useState<string | null>(null);
   const inPipeline = several(pipes)
     ? (

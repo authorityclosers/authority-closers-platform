@@ -9,6 +9,8 @@ import {
   Megaphone,
   MessageCircleQuestion,
   MessagesSquare,
+  Store,
+  MapPinned,
   TrendingUp,
   Users,
   UsersRound,
@@ -17,6 +19,8 @@ import {
 
 import { CAMPAIGNS_HREF } from "../campaigns/campaigns-href";
 import { LEAKAGE_HREF, LeakyPipe } from "../leakage/leaky-pipe";
+import { MAP_HREF } from "../map/map-href";
+import { MARKET_HREF } from "../market/market-on";
 import { HUB_PATH, HUB_TABS, hubHref } from "../organisation/hub-tabs";
 import { SETUP_TABS } from "../organisation/setup-tabs";
 
@@ -122,6 +126,8 @@ export function sidebarAreas({
   manages = manager,
   billing = manages,
   brain = false,
+  map = false,
+  market = false,
 }: {
   /** An organisation is the selected workspace. */
   organisation: boolean;
@@ -136,6 +142,10 @@ export function sidebarAreas({
   billing?: boolean;
   /** Founders Brain is on for this company (ask-dipak/brain-on.ts). */
   brain?: boolean;
+  /** The map has a place on it (map/map-door.ts). */
+  map?: boolean;
+  /** Your market is on for this company (market/market-on.ts). */
+  market?: boolean;
 }): SidebarArea[] {
   const areas: SidebarArea[] = [
     {
@@ -228,6 +238,21 @@ export function sidebarAreas({
             },
           ]
         : []),
+      // Where your leads and customers are, once there is one.
+      ...(organisation && map
+        ? [{ key: "map", label: "Map", href: MAP_HREF, icon: MapPinned }]
+        : []),
+      // An extra: only where it is turned on (Your market, 26 Dec 2026).
+      ...(organisation && manager && market
+        ? [
+            {
+              key: "market",
+              label: "Your market",
+              href: MARKET_HREF,
+              icon: Store,
+            },
+          ]
+        : []),
       // Two of the phone's five tabs had no row here (22 Dec 2026): Growth
       // lit nothing and Ask Dipak lit Coaching.
       { key: "growth", label: "Growth", href: "/growth", icon: TrendingUp },
@@ -287,8 +312,8 @@ export function areaFor(
 }
 
 /** The place whose row a page lights in the panel: a person's page belongs to
- *  Team, not to the group's first row; Revenue leakage and Campaigns have rows
- *  of their own under Results. */
+ *  Team, not to the group's first row; Revenue leakage, Campaigns, the
+ *  Map and Your market have rows of their own under Results. */
 export const rowPlaceFor = (
   place: string | undefined,
   pathname: string | null | undefined,
@@ -300,7 +325,11 @@ export const rowPlaceFor = (
       ? "leakage"
       : pathname && `${pathname}/`.startsWith(`${CAMPAIGNS_HREF}/`)
         ? "campaigns"
-        : place;
+        : pathname && `${pathname}/`.startsWith(`${MARKET_HREF}/`)
+          ? "market"
+          : pathname && `${pathname}/`.startsWith(`${MAP_HREF}/`)
+            ? "map"
+            : place;
 
 /** Whether a page's row is lit: Reports sits on Home's place in the shell;
  *  the hub's sections light by the ?tab= the hub shows (`tab`). */
@@ -312,7 +341,13 @@ export function pageHere(
 ): boolean {
   if (hub)
     return place === "organisation" && (hub.tab ?? "overview") === hub.section;
-  if (place === "leakage" || place === "campaigns") return key === place;
+  if (
+    place === "leakage" ||
+    place === "campaigns" ||
+    place === "market" ||
+    place === "map"
+  )
+    return key === place;
   if (key === "reports") return reports;
   return place === key && !reports;
 }

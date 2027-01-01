@@ -84,6 +84,31 @@
   text-wrap: balance;
 }
 
+/* In its place while nobody said what one sale is worth. */
+.say {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  margin: -12px 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--sx-radius-sm);
+  background: none;
+  color: var(--lx-home-emerald);
+  font: inherit;
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  line-height: var(--sx-leading-20);
+  text-align: left;
+  cursor: pointer;
+}
+
+.say:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}
+
 /* ---------- One glass, two panes ---------- */
 .glass {
   position: relative;
@@ -708,6 +733,17 @@
     flex: none;
     font-weight: 500;
     line-height: var(--sx-leading-16);
+  }
+
+  /* The question takes a line of its own: beside the title both would wrap. */
+  [data-one] .head:has(> .say) {
+    flex-wrap: wrap;
+    gap: 0;
+  }
+
+  [data-one] .say {
+    flex: 1 0 100%;
+    margin: -4px 0 -12px;
   }
 
   [data-one] .ruleMore,

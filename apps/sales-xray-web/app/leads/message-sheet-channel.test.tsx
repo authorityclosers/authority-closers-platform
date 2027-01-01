@@ -231,3 +231,69 @@ it("keeps a changed message while another ready one is looked at", async () => {
   await pick("Intro");
   expect(box().value).toBe(ready);
 });
+
+// leads/say/: words that leave from the seller's own phone are held against
+// the founder's approved prices before WhatsApp opens.
+it("holds a wrong price before the own WhatsApp opens", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const held = "You wrote “₹175”. Approved: ₹199 each.";
+  let owner = false;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string, init: RequestInit = {}) =>
+      path.endsWith("/say/check")
+        ? new Response(
+            JSON.stringify(
+              String(init.body).includes("175")
+                ? { held, can_go: owner }
+                : { held: null, can_go: false },
+            ),
+          )
+        : new Response("{}", { status: 500 }),
+    ),
+  );
+  const draw = (key: string, text: string) =>
+    act(async () =>
+      root.render(
+        <MessageSheet
+          key={key}
+          open
+          holds
+          target={target}
+          templates={[{ key: "price", label: "Price", text }]}
+          myName="Ravi"
+          org="Example Co"
+          onClose={() => {}}
+        />,
+      ),
+    );
+  const pause = () =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+  const send = () =>
+    document.querySelector<HTMLAnchorElement>("a[href*='wa.me']")!;
+  const button = () =>
+    [...document.querySelectorAll("button")].find(
+      (one) => one.textContent === "Send as it is",
+    );
+  await draw("seller", "One lamp is ₹175");
+  expect(send().getAttribute("aria-disabled")).toBe("true");
+  await pause();
+  expect(document.body.textContent).toContain(held);
+  expect(send().getAttribute("aria-disabled")).toBe("true");
+  expect(button()).toBeUndefined();
+
+  await draw("right", "One lamp is ₹199");
+  await pause();
+  expect(document.body.textContent).not.toContain("Approved");
+  expect(send().getAttribute("aria-disabled")).toBeNull();
+
+  owner = true;
+  await draw("owner", "One lamp is ₹175");
+  await pause();
+  expect(send().getAttribute("aria-disabled")).toBe("true");
+  await act(async () => button()!.click());
+  expect(send().getAttribute("aria-disabled")).toBeNull();
+  vi.useRealTimers();
+});

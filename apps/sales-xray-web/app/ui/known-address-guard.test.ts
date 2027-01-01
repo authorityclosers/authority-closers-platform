@@ -43,6 +43,7 @@ const EXACT = [
   "feedback/feedback-prompt.tsx",
   "organisation/people/person-preview.tsx",
   "organisation/review/preview.tsx",
+  "organisation/setup/stages.tsx",
   "server-reads.ts",
   "shell/kept-tabs.tsx",
   "shell/offline-watch.tsx",

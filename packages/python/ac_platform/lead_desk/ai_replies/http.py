@@ -79,6 +79,7 @@ from ac_platform.lead_desk.models import (
     LeadDeskSettings,
     LeadWhatsAppMessage,
 )
+from ac_platform.lead_desk.say import switch as say_switch
 from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer, person_name
 from ac_platform.lead_desk.whatsapp import things
 from ac_platform.tenancy.models import Membership, Organisation
@@ -212,6 +213,8 @@ class LeadAiView(BaseModel):
     handoffs: list[HandoffView]
     # This person may teach the AI what it did not know here (``training``).
     can_teach: bool = Field(default=False, alias="canTeach")
+    # Only where the owner switched "What do I say?" on (say/switch.py).
+    say: bool | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class DraftCommand(_Command):
@@ -368,7 +371,9 @@ async def along(desk: LeadDesk, row: LeadAiReply) -> tuple[offers.Shown | None, 
     if not offer or row.outcome != "drafted" or row.channel != "whatsapp":
         return None, False
     asked = await desk.db.get(LeadWhatsAppMessage, row.message_id) if row.message_id else None
-    shown = offers.shown(offer, await things.shelf(desk), asked.body if asked else None)
+    shown = offers.shown(
+        offer, await things.shelf(desk, offer.thing), asked.body if asked else None
+    )
     return shown, shown is None
 
 
@@ -526,7 +531,7 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
 
     async def lead_view(desk: LeadDesk, lead: Lead) -> LeadAiView:
         row = await desk.db.get(LeadDeskSettings, desk.tenant_id)
-        value = rules.read((row.config if row else None) or {})
+        value = service.settings_for((row.config if row else None) or {}, lead)
         handoffs = await service.recent_handoffs(desk.db, lead.id, now=desk.now)
         available, paused = await switch(desk.db, desk.tenant_id)
         now = desk.now
@@ -577,6 +582,7 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
             available=available,
             paused=paused,
             can_teach=available and can(desk.viewer.role, "org.manage"),
+            say=True if (await say_switch.rule(desk)).on else None,
             handoffs=[
                 HandoffView(
                     channel=item.channel, reason=item.reason or "unsure", at=item.created_at
@@ -675,7 +681,9 @@ def install_ai_replies_http(application: FastAPI, ctx: RouteContext) -> None:
             _, config = await desk.settings()
             lead = await desk.db.get(Lead, command.lead_id) if command.lead_id else None
             own = lead is not None and (desk.viewer.can_manage or lead.owner_person_id == me)
-            if lead is not None and (lead.tenant_id != desk.tenant_id or not own):
+            if lead is not None and (
+                lead.tenant_id != desk.tenant_id or not own or not await desk.may_open(lead)
+            ):
                 lead = None
             channel = command.channel if lead is not None else None
             stood = None

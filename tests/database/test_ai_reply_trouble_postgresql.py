@@ -20,16 +20,26 @@ from ac_platform.ai_spend import guard, policy
 from ac_platform.ai_spend.models import AiSpendSettings
 from ac_platform.http.routes import RouteContext
 from ac_platform.integrations.models import IntegrationSecret
-from ac_platform.lead_desk.ai_replies import admin_http, admin_settings, claude_key, cli, companies
+from ac_platform.lead_desk.ai_replies import (
+    admin_http,
+    admin_settings,
+    claude_key,
+    cli,
+    companies,
+    runner,
+)
 from ac_platform.lead_desk.models import Lead, LeadAiReply
 from ac_platform.provider_hub.adapters import BASES
 from tests.database.test_ai_replies_trust_postgresql import BASE, WITH_PRICES, World, live
 from tests.database.test_ai_replies_trust_postgresql import postgres_harness as _harness
 from tests.database.test_ai_reply_levels_postgresql import _draft, _two_levels
 from tests.database.test_lead_desk_ai_replies_postgresql import ADMIN, WRITE, _Admitted
+from tests.database.test_lead_desk_social_postgresql import FakeGraph
+from tests.database.test_lead_desk_whatsapp_postgresql import FakeCloud
 from tests.unit.lead_desk_ai_replies.businesses import HOMES
 from tests.unit.lead_desk_ai_replies.test_ai_reply_levels import BAD, FLASH, GOOD, HAIKU, SONNET
 from tests.unit.lead_desk_ai_replies.test_ai_reply_levels import said as claude_said
+from tests.unit.lead_desk_ai_replies.test_ai_reply_think import ScriptedModel
 
 postgres_harness = _harness
 
@@ -346,5 +356,69 @@ def test_a_lead_of_metas_ads_stays_without_a_name_on_both_calls(
             words = str(sent)
             assert "first name: unknown" in words
             assert not any(part in words for part in private)
+
+    live(postgres_harness, tmp_path, monkeypatch, story)
+
+
+# ----- while the runner is away, as at a release -----------------------------------------------
+
+
+async def _api_ticks(world: World) -> None:
+    """The minute loop of the API, which goes on while no runner answers."""
+    world.later(seconds=1)
+    async with httpx.AsyncClient() as client:
+        await runner.tick(world.setup.sessions, client, now=world.now)
+
+
+@pytest.mark.parametrize("api", ["runs", "is away too"])
+def test_what_came_while_the_runner_was_away_is_answered_once(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, api: str
+) -> None:
+    """Six minutes without a runner: one message it had begun with, one that came meanwhile."""
+
+    async def story(world: World) -> None:
+        world.model = ScriptedModel(
+            {"handoff": False, "reason": "ok", "reply": "Yes, it is.", "step": "none"}
+        )
+        await world.writes("whatsapp", "Is parking covered?")
+        await _api_ticks(world)
+        async with world.setup.sessions() as db, db.begin():
+            await db.execute(update(LeadAiReply).values(reason=cli.THINKING))  # it stops here
+        await world.writes("messenger", "Is the parking covered?")
+        for _ in range(6):
+            world.later(minutes=1)
+            if api == "runs":
+                await _api_ticks(world)
+        assert FakeCloud.sent == [] and FakeGraph.sent == []
+        async with world.setup.sessions() as db, db.begin():
+            await cli.take_up(db)  # as it starts
+        for _ in range(3):
+            await world.tick()
+            assert len(FakeCloud.sent) == len(FakeGraph.sent) == 1
+        assert [row.outcome for row in await world.rows()] == ["sent", "sent"]
+        assert await world.bell() == []
+
+    live(postgres_harness, tmp_path, monkeypatch, story)
+
+
+@pytest.mark.parametrize("api", ["runs", "is away too"])
+def test_after_too_long_a_person_is_told_and_nothing_is_dropped(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, api: str
+) -> None:
+    async def story(world: World) -> None:
+        for channel in ("whatsapp", "messenger"):
+            await world.writes(channel, "Is parking covered?")
+        for _ in range(12):
+            if api == "runs":
+                await _api_ticks(world)
+            world.later(minutes=1)
+        async with world.setup.sessions() as db, db.begin():
+            await cli.take_up(db)
+        for _ in range(2):
+            await world.tick()
+        assert FakeCloud.sent == [] and FakeGraph.sent == []
+        rows = await world.rows()
+        assert [(row.outcome, row.reason) for row in rows] == [("handoff", "late")] * 2
+        assert len(await world.bell(world.ids.seller)) == 2
 
     live(postgres_harness, tmp_path, monkeypatch, story)

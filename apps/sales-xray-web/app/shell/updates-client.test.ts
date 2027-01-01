@@ -305,3 +305,19 @@ it("keeps WhatsApp's answer about a message", () => {
       .notifications,
   ).toEqual([answer]);
 });
+
+it("keeps a payment's line, with what was bought", () => {
+  const paid = {
+    ...event,
+    id: "fictional-payment",
+    kind: "payment",
+    title: "₹1,500 received",
+    body: "Fictional Esha · Two lamps",
+    href: "/leads#lead=0d5f3c1e-1111-4222-8333-444455556666&paid=1",
+    urgent: true,
+  };
+  expect(
+    parseNotifications({ notifications: [paid], unread_count: 1 })
+      .notifications,
+  ).toEqual([paid]);
+});
