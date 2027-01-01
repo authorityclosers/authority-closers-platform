@@ -30,7 +30,7 @@
 }
 .page :is(a, button),
 .form :is(input, button) {
-  min-height: 46px;
+  min-height: 48px;
   max-width: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -146,11 +146,14 @@
     justify-content: flex-start;
   }
 }
+/* The name gives way, not the time: "Fri 10:07 pm" stays one line. */
 .when {
   display: grid;
+  flex: none;
   gap: 4px;
   max-width: 100%;
   text-align: end;
+  white-space: nowrap;
 }
 .actions {
   display: flex;
@@ -236,4 +239,17 @@
 }
 .actions > button[data-variant="primary"] {
   min-height: 54px;
+}
+
+/* A question that waits for the seller: one line, over the day's numbers. */
+.row.waiting {
+  box-sizing: border-box;
+  min-height: 52px;
+  padding: 10px 14px;
+  border-radius: var(--lx-radius-lg, var(--sx-radius-lg));
+  background: var(--sx-tone-good-soft);
+  color: var(--sx-tone-good);
+}
+.waiting small {
+  color: inherit;
 }

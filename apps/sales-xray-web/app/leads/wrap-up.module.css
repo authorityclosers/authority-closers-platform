@@ -107,11 +107,29 @@
   cursor: pointer;
 }
 
+/* "Later", small, at the head's end. */
+.putOff {
+  flex: none;
+  min-width: 48px;
+  min-height: 48px;
+  margin-left: auto;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: transparent;
+  color: var(--sx-ink-2);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 650;
+  cursor: pointer;
+}
+
 .later:hover {
   background: var(--sx-fill-soft);
 }
 
 .later:focus-visible,
+.putOff:focus-visible,
 .tile:focus-visible,
 .other:focus-visible,
 .didntCall:focus-visible,
@@ -618,6 +636,17 @@
 
 /* Sticky at the screen's foot, edge to edge, the same colour as the screen:
    never an inset box of another colour (v1.93, light and dark). */
+/* What Save still needs, in its own row over it. */
+.saveNeeds.saveNeeds {
+  grid-column: 1 / -1;
+  margin: 0;
+  text-align: center;
+}
+
+.saveNeeds + .save {
+  grid-column: 1 / -1;
+}
+
 .saveRow {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

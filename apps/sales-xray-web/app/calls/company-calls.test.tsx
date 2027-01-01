@@ -9,6 +9,8 @@ import {
 import { HEALTH, HEALTH_PATH } from "../capture-setup/company-health";
 import { handOverAnswer, handOverLead } from "../leads/lead-handoff";
 import { CompanyCalls } from "./company-calls";
+import { answerLater, answeredCallFor } from "../leads/pending-answer";
+
 const go = vi.hoisted(() => vi.fn());
 vi.mock("./call-rows", () => ({ useGo: () => go }));
 vi.mock("../leads/lead-handoff", () => ({
@@ -159,6 +161,42 @@ function tap(text: string) {
   expect(button).toBeDefined();
   return act(async () => button?.click());
 }
+it("keeps what was put off with Later in one line, and opens its question", async () => {
+  const account = "org:seller";
+  answerLater(
+    account,
+    { leadId: "first", startedMs: 1, appCallId: "a" },
+    "Amber Kite",
+  );
+  await show();
+  const line = host.querySelector<HTMLButtonElement>(
+    '[data-sx-feature="home_answer_later"]',
+  )!;
+  expect(line.textContent).toBe("Amber Kite: how did it go?");
+  await act(async () => line.click());
+  expect(handOverAnswer).toHaveBeenCalledWith("first");
+  expect(go).toHaveBeenCalledWith("/leads");
+  await act(async () => answeredCallFor(account, "first"));
+  expect(
+    host.querySelector('[data-sx-feature="home_answer_later"]'),
+  ).toBeNull();
+});
+it("says each thing once, and the day in one short word", async () => {
+  current = [
+    {
+      ...first,
+      stage: "Not connected",
+      outcome: "unanswered",
+      ask: false,
+      at: "2027-01-01T04:30:00Z",
+      seconds: 0,
+    },
+  ];
+  await show("member", "org", true);
+  const row = host.querySelector("article")!;
+  expect(row.textContent!.match(/No answer/g)).toHaveLength(1);
+  expect(row.querySelector("time")?.textContent).toMatch(/^Fri 10:00\sam$/);
+});
 it("counts a manual connection without inventing talk time", async () => {
   current = [{ ...first, seconds: 0, ask: false }];
   await show();

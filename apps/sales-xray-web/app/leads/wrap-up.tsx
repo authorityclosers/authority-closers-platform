@@ -44,7 +44,11 @@ import { when, type LeadDetail } from "./leads-client";
 import type { KeptAnswer } from "./lead-sheet";
 import styles from "./wrap-up.module.css";
 import { useWorkspaceAccess } from "../workspace-access";
+import { useCompanyApp } from "../company-app";
 import { useCompanyArea } from "../company-areas";
+import { useBackClose } from "../ui/back-close";
+import { CallNextUp, type NextUp } from "./next-up";
+import { missedWord } from "./missed-word";
 import { AfterCallRecording } from "./after-call-recording";
 import type { NativeCall } from "./native-phone";
 import { useReportStep, type ReportStep } from "./report-step";
@@ -65,6 +69,9 @@ type WrapUpFrameProps = {
   line?: string | null;
   /** Back to the lead with the question on it; absent while it must be answered. */
   onLater?: () => void;
+  /** "Later" (the company app): the question waits on the lead and on Home. The
+   *  phone's Back does the same. */
+  onPutOff?: () => void;
   children: ReactNode;
 };
 
@@ -112,6 +119,7 @@ function WrapUpScreen({
   name,
   line,
   onLater,
+  onPutOff,
   asking = true,
   call = null,
   children,
@@ -192,6 +200,8 @@ function WrapUpScreen({
     };
   }, []);
   const onBack = back ?? onLater;
+  const leave = onPutOff ?? onLater;
+  useBackClose(useCompanyApp() && !!leave, () => leave?.());
   return createPortal(
     <div
       ref={scrim}
@@ -227,6 +237,16 @@ function WrapUpScreen({
             <strong>{name}</strong>
             {line ? <small>{line}</small> : null}
           </span>
+          {onPutOff ? (
+            <button
+              type="button"
+              className={styles.putOff}
+              data-sx-feature="wrap_up_put_off"
+              onClick={onPutOff}
+            >
+              Later
+            </button>
+          ) : null}
         </header>
         <WrapBack.Provider value={register}>
           <div className={styles.body}>
@@ -435,11 +455,14 @@ export function WrapUpDone({
   reportExpected,
   appCallId,
   onCallNext,
+  nextUp = null,
   onNextTry,
   onUndo,
   onBack,
 }: {
   saved: LeadDetail;
+  /** Who is next: the button names them and dials at once. */
+  nextUp?: NextUp | null;
   /** The answer waits on this phone: `saved` is the lead as it was. */
   kept?: KeptAnswer;
   /** Another time for a missed call's next try, saved on its own; what went
@@ -455,7 +478,17 @@ export function WrapUpDone({
   onBack: () => void;
 }) {
   const limited = !!useCompanyArea();
+  const companyApp = useCompanyApp();
   const first = saved.lead.name.split(" ")[0] ?? saved.lead.name;
+  // The same words with and without internet (the company app): what was
+  // answered, then the next try.
+  const missed = saved.events.find(
+    (event) => event.kind === "result" && !event.answer_undone,
+  )?.reason;
+  const answered =
+    companyApp && !talked && !kept
+      ? missedWord(missed ?? null)
+      : saved.lead.stage_label;
   const [changing, setChanging] = useState(false);
   // The call just saved: the newest call on the lead's history.
   const callId =
@@ -477,8 +510,8 @@ export function WrapUpDone({
       </h3>
       <p className={styles.doneLine}>
         {kept
-          ? `${kept.what}${kept.next ? ` · next call ${when(kept.next)}` : ""}`
-          : `${saved.lead.stage_label}${
+          ? `${kept.what}${kept.next ? ` · next ${companyApp && !talked ? "try" : "call"} ${when(kept.next)}` : ""}`
+          : `${answered}${
               saved.lead.next_action_at
                 ? ` · next ${talked ? "call" : "try"} ${when(saved.lead.next_action_at)}`
                 : ""
@@ -532,6 +565,9 @@ export function WrapUpDone({
         <CombinedCheckin key={callId} callId={callId} />
       ) : null}
       <div className={styles.doneActions}>
+        {nextUp?.lead ? (
+          <CallNextUp next={nextUp} className={styles.primary} />
+        ) : null}
         {onCallNext ? (
           <button
             type="button"
@@ -545,7 +581,9 @@ export function WrapUpDone({
         ) : null}
         <button
           type="button"
-          className={onCallNext ? styles.secondary : styles.primary}
+          className={
+            onCallNext || nextUp?.lead ? styles.secondary : styles.primary
+          }
           data-sx-feature="wrap_up_back"
           onClick={onBack}
         >

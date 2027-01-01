@@ -14,6 +14,7 @@ import {
 import { useEffect, useState } from "react";
 import { useCompanyArea } from "../company-areas";
 import { CALLS_PATH } from "../analysis-routes";
+import { companyWords } from "../company-words";
 import { inCompanyWorkspace } from "../capture-setup/company-call-log";
 import {
   AccountChanged,
@@ -28,6 +29,7 @@ import { HistoryLine } from "../capture-setup/company-start";
 import { displayName } from "../display-name";
 import { CallRecordingAttach } from "../leads/call-recording-attach";
 import { handOverAnswer, handOverLead } from "../leads/lead-handoff";
+import { answerAccount, useLaterAnswers } from "../leads/pending-answer";
 import { Initials } from "../organisation/family";
 import { can } from "../organisation/roles";
 import { ScreenLink } from "../shell/screen-link";
@@ -76,6 +78,11 @@ const date = new Intl.DateTimeFormat("en-GB", {
   month: "short",
   timeZone: "Asia/Kolkata",
 });
+/** One of the last seven days: its weekday says which. */
+const weekday = new Intl.DateTimeFormat("en-GB", {
+  weekday: "short",
+  timeZone: "Asia/Kolkata",
+});
 const duration = (seconds: number) =>
   seconds < 60
     ? seconds + " sec"
@@ -108,7 +115,7 @@ async function read<T extends { tenantId: string; personId?: string }>(
     headers: { ...sender(account), ...headers },
   });
   checkAccess(response);
-  const data: T = await response.json();
+  const data: T = companyWords(await response.json());
   if (data.tenantId !== account.tenantId || data.personId !== account.personId)
     throw new AccountChanged();
   return data;
@@ -175,6 +182,7 @@ export function CompanyCalls({ week = false }: { week?: boolean }) {
           </div>
         )}
       </header>
+      <AnswersWaiting account={answerAccount(ctx)} />
       <Feed
         key={key}
         personId={ctx.personId}
@@ -208,6 +216,31 @@ export function CompanyCalls({ week = false }: { week?: boolean }) {
         )}
       </nav>
     </div>
+  );
+}
+
+/** What was put off with "Later", in one line: the newest call, by name. */
+function AnswersWaiting({ account }: { account: string | null }) {
+  const go = useGo();
+  const waiting = useLaterAnswers(account);
+  const first = waiting[0];
+  if (!first) return null;
+  return (
+    <button
+      type="button"
+      className={`${css.row} ${css.waiting}`}
+      data-sx-feature="home_answer_later"
+      onClick={() => {
+        handOverAnswer(first.leadId);
+        go("/leads");
+      }}
+    >
+      <strong className={css.info}>
+        {displayName(first.name)}: how did it go?
+      </strong>
+      {waiting.length > 1 && <small>{waiting.length} waiting</small>}
+      <ChevronRight aria-hidden />
+    </button>
   );
 }
 
@@ -451,11 +484,13 @@ function CallRow({
               .filter(Boolean)
               .join(" · ")}
           </small>
-          {!c.ask && c.direction !== "missed" && <small>{result}</small>}
+          {!c.ask && c.direction !== "missed" && result !== c.stage && (
+            <small>{result}</small>
+          )}
         </span>
         <span className={css.when}>
           <time dateTime={c.at}>
-            {week && date.format(when) + " "}
+            {week && weekday.format(when) + " "}
             {clock.format(when)}
           </time>
           <small className={css.callLine}>
@@ -469,7 +504,7 @@ function CallRow({
               </time>
             )}
             <Icon aria-hidden="true" size={15} />
-            {direction(c.direction)}
+            <span className="visually-hidden">{direction(c.direction)}</span>
           </small>
         </span>
       </button>

@@ -1,0 +1,76 @@
+/* One quiet line over the answers; its fields open under it. */
+.when {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  margin: 0;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-md);
+  line-height: var(--sx-leading-20);
+}
+
+.line strong {
+  color: var(--sx-ink);
+  font-weight: 700;
+}
+
+.line button {
+  flex: none;
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--sx-accent-words, var(--sx-accent));
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.fields label {
+  display: grid;
+  flex: 1 1 130px;
+  gap: 4px;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  font-weight: 600;
+}
+
+.fields input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 1px solid var(--sx-line-strong);
+  border-radius: var(--sx-radius-md);
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font: inherit;
+  font-size: max(16px, var(--sx-text-md));
+}
+
+.ahead {
+  margin: 0;
+  color: var(--lx-danger);
+  font-size: var(--sx-text-sm);
+}
+
+.line button:focus-visible,
+.fields input:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}

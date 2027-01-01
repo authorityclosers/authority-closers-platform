@@ -34,6 +34,10 @@ export type PendingAnswer = {
   startedMs: number;
 };
 
+/** A call whose question was put off with "Later": it waits on its lead and as
+ *  one line on Home, by the lead's name, and holds nobody. */
+export type LaterAnswer = PendingAnswer & { name: string };
+
 type Store = {
   account: string;
   pending: PendingAnswer | null;
@@ -41,6 +45,8 @@ type Store = {
   /** When each lead's last answer was saved here, newest first, for a call the
    *  phone reports after it (also after the next lead's answer). */
   saved: { leadId: string; at: number }[];
+  /** Put off with "Later", newest first. */
+  later: LaterAnswer[];
 };
 
 /** A little room for the phone's clock on when the call ended. */
@@ -89,12 +95,20 @@ function read(account: string): Store {
                 typeof item?.leadId === "string" && typeof item.at === "number",
             )
           : [],
+        later: Array.isArray(raw.later)
+          ? raw.later.filter(
+              (item) =>
+                typeof item?.leadId === "string" &&
+                typeof item.startedMs === "number" &&
+                typeof item.name === "string",
+            )
+          : [],
       };
     }
   } catch {
     // Storage blocked or unreadable: nothing is held.
   }
-  return { account, pending: null, answered: [], saved: [] };
+  return { account, pending: null, answered: [], saved: [], later: [] };
 }
 
 function write(store: Store) {
@@ -147,6 +161,8 @@ export function rememberCallToAnswer(
     ...(call.appCallId ? { appCallId: call.appCallId } : {}),
   };
   if (isIn(store, call)) return false;
+  // Put off: the phone may report it again, and it still holds nobody.
+  if (store.later.some((item) => stamp(item) === stamp(call))) return false;
   if (
     store.pending?.leadId === next.leadId &&
     store.pending.startedMs === next.startedMs
@@ -181,17 +197,66 @@ export function answeredCallFor(
     { leadId, at: now },
     ...store.saved.filter((item) => item.leadId !== leadId),
   ].slice(0, KEEP_ANSWERED);
-  if (store.pending?.leadId !== leadId) {
-    write({ ...store, saved });
-    return;
-  }
+  const mine = [store.pending, ...store.later].filter(
+    (item): item is PendingAnswer => item?.leadId === leadId,
+  );
   write({
     account,
     saved,
-    pending: null,
-    answered: [stamp(store.pending), ...store.answered].slice(0, KEEP_ANSWERED),
+    pending: store.pending?.leadId === leadId ? null : store.pending,
+    later: store.later.filter((item) => item.leadId !== leadId),
+    answered: [...mine.map(stamp), ...store.answered].slice(0, KEEP_ANSWERED),
   });
 }
+
+/** "Later": this call's question waits, on its lead and on Home, and the
+ *  seller is free to go on. Nothing is answered and nothing is lost. */
+export function answerLater(
+  account: string | null,
+  call: PendingAnswer,
+  name: string,
+) {
+  if (!account) return;
+  const store = read(account);
+  const put: LaterAnswer = {
+    leadId: call.leadId,
+    startedMs: call.startedMs,
+    name,
+    ...(call.appCallId ? { appCallId: call.appCallId } : {}),
+  };
+  write({
+    ...store,
+    pending:
+      store.pending && stamp(store.pending) === stamp(put)
+        ? null
+        : store.pending,
+    later: [
+      put,
+      ...store.later.filter((item) => stamp(item) !== stamp(put)),
+    ].slice(0, KEEP_ANSWERED),
+  });
+}
+
+/** An answer was taken back (Undo): this call asks again, as before it. */
+export function askAgain(account: string | null, call: PendingAnswer) {
+  if (!account) return;
+  const store = read(account);
+  write({
+    ...store,
+    pending: {
+      leadId: call.leadId,
+      startedMs: call.startedMs,
+      ...(call.appCallId ? { appCallId: call.appCallId } : {}),
+    },
+    later: store.later.filter((item) => stamp(item) !== stamp(call)),
+    answered: store.answered.filter((item) => item !== stamp(call)),
+    saved: store.saved.filter((item) => item.leadId !== call.leadId),
+  });
+}
+
+/** The calls put off with "Later", newest first. */
+export const laterAnswers = (account: string | null): LaterAnswer[] =>
+  account ? read(account).later : [];
 
 /**
  * The held call's lead isn't on this seller's desk any more (a manager gave it
@@ -295,6 +360,24 @@ export function useCallToAnswer(account: string | null): PendingAnswer | null {
     return () => window.removeEventListener(PENDING_ANSWER_EVENT, read);
   }, [account]);
   return held;
+}
+
+/** The calls put off with "Later", kept current. */
+export function useLaterAnswers(account: string | null): LaterAnswer[] {
+  const [kept, setKept] = useState<LaterAnswer[]>([]);
+  useEffect(() => {
+    const look = () =>
+      setKept((current) => {
+        const next = laterAnswers(account);
+        return JSON.stringify(next) === JSON.stringify(current)
+          ? current
+          : next;
+      });
+    look();
+    window.addEventListener(PENDING_ANSWER_EVENT, look);
+    return () => window.removeEventListener(PENDING_ANSWER_EVENT, look);
+  }, [account]);
+  return kept;
 }
 
 /**

@@ -8,7 +8,10 @@
  */
 
 import { useCompanyArea } from "../company-areas";
-import { useCompanyApp } from "../company-app";
+import { isCompanyApp, useCompanyApp } from "../company-app";
+import { CallWhen, calledWords } from "./call-when";
+import { MISSED } from "./missed-word";
+import type { NextUp } from "./next-up";
 import { appOrigin } from "../app-origin";
 import { identityOf } from "../calls-cache";
 import { WhatsAppLogo } from "./brand-glyphs";
@@ -90,6 +93,7 @@ import {
   useState,
   type ReactNode,
   type CSSProperties,
+  useMemo,
 } from "react";
 
 import { createPortal, flushSync } from "react-dom";
@@ -107,13 +111,17 @@ import { useCanHere } from "../workspace-role";
 import { useWorkspaceAccess } from "../workspace-access";
 import {
   answerAccount,
+  answerLater,
   answeredCallFor,
+  askAgain,
   callAnswered,
   endedBefore,
   leadDidntOpen,
   leadOpened,
   releaseCallToAnswer,
   useCallToAnswer,
+  useLaterAnswers,
+  type PendingAnswer,
 } from "./pending-answer";
 import {
   ANSWER_STATE_EVENT,
@@ -390,20 +398,6 @@ type Talk = "talked" | "missed" | null;
  *  older chip ("This evening", "Next week"), or a picked date and time. */
 type Pick = CallTime | ReminderPreset | LaterPreset | "custom";
 
-const MISSED: { key: string; label: string }[] = [
-  { key: "did_not_pick", label: "No answer" },
-  { key: "busy", label: "Busy" },
-  { key: "disconnected", label: "Cut the call" },
-  { key: "switched_off", label: "Phone switched off" },
-  { key: "out_of_coverage", label: "No network" },
-  // Not "Call didn't go through": it read as the heading again (persona QA).
-  { key: "not_connected", label: "Couldn't connect" },
-  { key: "invalid_number", label: "Wrong number" },
-  { key: "not_in_use", label: "Number not in use" },
-  { key: "incoming_not_available", label: "Can't take calls" },
-  { key: "other", label: "Something else" },
-];
-
 const NEXT: { key: Stage; label: string; sub: string; tone: string }[] = [
   {
     key: "interested",
@@ -495,6 +489,10 @@ function timeOf(
   if (isLaterPreset(pick)) return laterTime(pick, now, hours);
   return nextCallTime(pick, now);
 }
+
+/** A next call's time that is over already (half a minute's grace). */
+const isPast = (at: Date | null) =>
+  at !== null && at.getTime() < Date.now() - 30_000;
 
 /** The follow-up time outside the wrap-up: the shared reminder picker. */
 function TimePicker({
@@ -591,11 +589,19 @@ export function triesOf(detail: {
     (event) =>
       event.kind === "call" && event.via === "phone" && event.connected,
   ).length;
-  return Math.max(
-    detail.lead.attempts ?? 0,
-    detail.lead.calls ?? 0,
-    phoneTalks,
-  );
+  return Math.max(answersOf(detail), detail.lead.calls ?? 0, phoneTalks);
+}
+
+/** The answers that stand: one taken back with Undo and given again is one
+ *  try, not two (the server counts both). */
+export function answersOf(detail: {
+  events: LeadDetail["events"];
+  lead: { attempts?: number | null };
+}): number {
+  const takenBack = detail.events.filter(
+    (event) => event.kind === "result" && event.answer_undone,
+  ).length;
+  return Math.max(0, (detail.lead.attempts ?? 0) - takenBack);
 }
 
 /** The seller's own newest call out that their phone logged, while nothing was said of it. */
@@ -695,7 +701,7 @@ const WRAP_ANSWERS: {
 const PLAIN_MISS = "did_not_pick";
 
 /** The saved answer in its words, for one kept on this phone. */
-function wrapLabel(talk: Talk, reason: string | null): string {
+export function wrapLabel(talk: Talk, reason: string | null): string {
   if (talk === "talked") return "We talked";
   return MISSED.find((item) => item.key === reason)?.label ?? "Didn't talk";
 }
@@ -1270,9 +1276,21 @@ export function CallOutcome({
   onUndone,
   onTouched,
   wrapUp = false,
+  manual = null,
+  again = null,
 }: {
   detail: LeadDetail;
   submitLabel: string;
+  /** A call logged by hand: it asks when it was ("Just now", or earlier), and
+   *  offers no "I didn't call". */
+  manual?: {
+    onWhen: (at: number | null) => void;
+    /** The id it is saved with, once it is. */
+    callId: () => string | undefined;
+  } | null;
+  /** The saved answer of this call was taken back: it says so, and the same
+   *  call gets the new one. */
+  again?: { appCallId?: string } | null;
   /** The wrap-up screen after a call: two big answers and a real "I didn't
    *  call", then "What happens next?" alone after a talk. */
   wrapUp?: boolean;
@@ -1311,9 +1329,7 @@ export function CallOutcome({
 }) {
   const id = useId();
   const ref = useRef<HTMLElement>(null);
-  // In the company app nothing is chosen after "We talked": what they said is
-  // the seller's to say, and Save waits for it.
-  const openChoice = useCompanyApp();
+  const companyApp = useCompanyApp();
   const context = lastWord(detail);
   // B03 (10 Dec 2026 sweep): the picks this seller had made on this call's
   // question before Android killed the app or the lead reloaded, kept per
@@ -1406,8 +1422,10 @@ export function CallOutcome({
   // The wrap-up's next steps, the likely one chosen before any tap (v1.93,
   // board 1 option B: "the result chip and follow-up time pre-filled").
   const nexts = wrapUp ? wrapNexts(detail) : [];
+  // Not in the company app: what they said is the seller's to say, and a next
+  // step nobody picked was saved with the call.
   const firstNext =
-    wrapUp && !openChoice
+    wrapUp && !companyApp
       ? likelyNext(nexts, {
           suggested: suggested?.step ?? null,
           stage: lastStage,
@@ -1432,19 +1450,19 @@ export function CallOutcome({
   const [stage, setStage] = useState<Stage | null>(
     restored?.stage !== undefined
       ? (restored.stage as Stage | null)
-      : talkedFirst && firstNext
-        ? firstNext.stage
-        : openChoice
-          ? null
+      : companyApp
+        ? null
+        : talkedFirst && firstNext
+          ? firstNext.stage
           : lastStage,
   );
   const [step, setStep] = useState<string | null>(
     restored?.step !== undefined
       ? restored.step
-      : talkedFirst && firstNext
-        ? firstNext.step
-        : openChoice
-          ? null
+      : companyApp
+        ? null
+        : talkedFirst && firstNext
+          ? firstNext.step
           : lastStep,
   );
   // The team's hours, read on the lead (v1.93.1): the wrap-up's next try falls
@@ -1471,7 +1489,7 @@ export function CallOutcome({
   // A missed call's next try, chosen in the working day (v1.93).
   const [firstRetry] = useState(() =>
     heardMiss && !NO_RETRY.has(heardMiss)
-      ? daytimeRetry(detail.lead.attempts ?? 0, new Date(), teamHours)
+      ? daytimeRetry(answersOf(detail), new Date(), teamHours)
       : null,
   );
   // Change, on that time.
@@ -1489,11 +1507,7 @@ export function CallOutcome({
       localInputValue(nextCallTime("morning")),
   );
   const retryInHours = () => {
-    const chosen = daytimeRetry(
-      detail.lead.attempts ?? 0,
-      new Date(),
-      teamHours,
-    );
+    const chosen = daytimeRetry(answersOf(detail), new Date(), teamHours);
     setCustom(chosen.custom);
     setRetry(chosen.pick);
   };
@@ -1862,14 +1876,16 @@ export function CallOutcome({
         ? timeOf(retry, custom, teamHours)
         : null;
   const at = timeNow();
+  const passed = companyApp && isPast(at);
   // A Won deal says what it was worth (revenue targets, owner meeting 28 Oct 2026).
   const worth = amountOf(deal);
   const needsAmount = talk === "talked" && stage === "won" && worth === null;
   // A call that didn't connect needs only why (Dipak for Kavita's sellers, 22
   // Dec 2026): its next try is optional; with none chosen, the desk picks it
   // and the line under the time says when.
-  const valid =
-    talk === "missed"
+  const valid = passed
+    ? false
+    : talk === "missed"
       ? reason !== null
       : talk === "talked" &&
         stage !== null &&
@@ -1882,17 +1898,19 @@ export function CallOutcome({
   // on it scrolls there.
   const missing = valid
     ? null
-    : talk === "missed"
-      ? "Pick what happened to save"
-      : stage === null
-        ? "Pick what happens next to save"
-        : wantsMeeting && !meetingReady(meeting)
-          ? "Pick when the meeting is to save"
-          : wantsReason && !reasonReady
-            ? "Pick why to save"
-            : needsAmount
-              ? "Add the deal amount to save"
-              : "Pick when to call next to save";
+    : passed
+      ? "Pick a later time to save"
+      : talk === "missed"
+        ? "Pick what happened to save"
+        : stage === null
+          ? "Pick what happens next to save"
+          : wantsMeeting && !meetingReady(meeting)
+            ? "Pick when the meeting is to save"
+            : wantsReason && !reasonReady
+              ? "Pick why to save"
+              : needsAmount
+                ? "Add the deal amount to save"
+                : "Pick when to call next to save";
   // Each Save tap with a step missing lights that step once (Redmi, 22 Oct
   // 2026: the hint was on screen already; the step itself should say "here").
   const [nudges, setNudges] = useState(0);
@@ -2048,6 +2066,8 @@ export function CallOutcome({
     setError(null);
     setStale(false);
     let current: LeadDetail | null = null;
+    const callOf = () =>
+      heard?.appCallId ?? again?.appCallId ?? manual?.callId();
     // The time of the next call it asks for, counted at this tap.
     const nextAt = quick
       ? (quick.answer.follow_up_at ?? null)
@@ -2068,9 +2088,10 @@ export function CallOutcome({
       const unconfirmed = current.events.find(
         (event) =>
           event.kind === "call" &&
-          event.confirmation === "not_confirmed" &&
+          (event.confirmation === "not_confirmed" ||
+            (again !== null && event.confirmation === "manual")) &&
           event.event_id &&
-          (!heard?.appCallId || event.app_call_id === heard.appCallId),
+          (!callOf() || event.app_call_id === callOf()),
       );
       if (unconfirmed?.event_id) {
         // A failed confirmation never stops the save (SX-AFTERCALL, 19 Dec
@@ -2084,7 +2105,8 @@ export function CallOutcome({
           confirmPhoneCall(
             current.lead.lead_id,
             unconfirmed.event_id,
-            talk === "talked",
+            // One tap answers before the question has redrawn.
+            quick ? quick.answer.connected : talk === "talked",
           ),
           CONFIRM_WAIT_MS,
         );
@@ -2193,7 +2215,7 @@ export function CallOutcome({
   const saveMiss = (reasonKey: string) => {
     const chosen = NO_RETRY.has(reasonKey)
       ? null
-      : daytimeRetry(detail.lead.attempts ?? 0, new Date(), teamHours);
+      : daytimeRetry(answersOf(detail), new Date(), teamHours);
     const nextTry = chosen
       ? timeOf(chosen.pick, chosen.custom, teamHours)
       : null;
@@ -2225,7 +2247,7 @@ export function CallOutcome({
     setTalk("talked");
     setReason(null);
     setRetry(null);
-    if (openChoice) {
+    if (companyApp) {
       talkedInHours();
       setNextId(null);
       setStage(null);
@@ -2442,6 +2464,12 @@ export function CallOutcome({
             ? `Back from the call with ${first}. How did it go?`
             : `How did the call with ${first} go?`}
       </h3>
+      {again ? (
+        <p className={wrap.timeNote} role="status">
+          Your answer was taken back.
+        </p>
+      ) : null}
+      {manual && talk !== "talked" ? <CallWhen onWhen={manual.onWhen} /> : null}
       {!wrapUp && (context.last || context.tries) ? (
         <p className={styles.lastWord}>
           {context.last ? <span>{context.last}</span> : null}
@@ -2460,8 +2488,10 @@ export function CallOutcome({
           role="group"
           aria-label="How did the call go?"
         >
-          {WRAP_ANSWERS.map((answer) => {
-            const miss = answer.key === "no_answer";
+          {WRAP_ANSWERS.map((each) => {
+            const miss = each.key === "no_answer";
+            const answer =
+              miss && companyApp ? { ...each, label: "No answer" } : each;
             const going = miss && quickSaving === (heardMiss ?? PLAIN_MISS);
             return (
               <button
@@ -2506,14 +2536,14 @@ export function CallOutcome({
             onClick={() => tapMiss(null)}
           >
             <PhoneMissed size={20} aria-hidden="true" />
-            Not connected
+            {companyApp ? "No answer" : "Not connected"}
           </button>
         </div>
       )}
       {wrapUp && talk === null ? missReasons : null}
       {!wrapUp && mistake && talk === null ? (
         mistakeButton(styles.skipLink)
-      ) : !wrapUp && onSkip && talk === null ? (
+      ) : !wrapUp && onSkip && !manual && !again && talk === null ? (
         <button type="button" className={styles.skipLink} onClick={skipCall}>
           I didn&apos;t call
         </button>
@@ -2549,7 +2579,9 @@ export function CallOutcome({
       ) : null}
       {/* "Called by mistake" (19 Dec 2026), or "I didn't call" when no call is
           known, quiet under the answers. */}
-      {wrapUp && talk !== "talked" && (mistake || (onSkip && talk === null)) ? (
+      {wrapUp &&
+      talk !== "talked" &&
+      (mistake || (onSkip && !manual && !again && talk === null)) ? (
         <div className={wrap.otherRow}>
           {mistake ? (
             mistakeButton(wrap.didntCall)
@@ -2909,7 +2941,10 @@ export function CallOutcome({
       ) : null}
       {/* The wrap-up starts ready to save: what is missing shows only once
           Save was tapped (v1.93: the amber line read as an error at once). */}
-      {talk !== null && missing && (!wrapUp || nudged) ? (
+      {talk !== null &&
+      missing &&
+      !(wrapUp && companyApp) &&
+      (!wrapUp || nudged) ? (
         <p
           className={styles.saveHint}
           data-nudged={nudged || undefined}
@@ -2921,6 +2956,12 @@ export function CallOutcome({
       {talk !== null ? upNext : null}
       {talk !== null ? (
         <div className={wrapUp ? wrap.saveRow : styles.saveRow}>
+          {/* With Save, which stays in sight: under it, it was not seen. */}
+          {wrapUp && companyApp && missing && nudged ? (
+            <p className={`${styles.saveHint} ${wrap.saveNeeds}`} role="status">
+              {missing}
+            </p>
+          ) : null}
           {openMessage && detail.phone ? (
             <button
               type="button"
@@ -3001,6 +3042,31 @@ export function LogThis({
       >
         <NotebookPen size={16} aria-hidden="true" />
         <span className={page.dockWords}>Log a call</span>
+      </button>
+    </p>
+  );
+}
+
+/** A question put off with "Later", waiting on its lead. */
+export function AnswerWaits({
+  call,
+  onAnswer,
+}: {
+  call: { startedMs: number };
+  onAnswer: () => void;
+}) {
+  return (
+    <p className={styles.logThis}>
+      <span className={styles.logThisHint}>
+        Called {calledWords(new Date(call.startedMs)).toLowerCase()}
+      </span>
+      <button
+        type="button"
+        className={styles.logThisButton}
+        data-sx-feature="lead_answer_later"
+        onClick={onAnswer}
+      >
+        How did it go?
       </button>
     </p>
   );
@@ -3589,7 +3655,10 @@ export function storyLines(
               : lead.source_label
           }.`,
   ];
-  const results = detail.events.filter((event) => event.kind === "result");
+  // An answer taken back with Undo is no longer what happened.
+  const results = detail.events.filter(
+    (event) => event.kind === "result" && !event.answer_undone,
+  );
   // Calls the phone logged by itself (its dialler, incoming calls) count too: the
   // question above the story may be about one (Redmi #12, 23 Oct 2026).
   const phoneTalks = detail.events.filter(
@@ -3602,6 +3671,8 @@ export function storyLines(
   const talkedCall = (event: (typeof detail.events)[number]) =>
     event.kind === "call" &&
     !event.mistake &&
+    // What the seller said of a call is told by its answer.
+    event.confirmation !== "manual" &&
     (event.connected === true ||
       !!event.submission_id ||
       (!!event.via && (event.duration_seconds ?? 0) > 0));
@@ -3618,7 +3689,9 @@ export function storyLines(
     lines.push(
       talks
         ? `Called ${times}, talked ${talks === 1 ? "once" : `${talks} times`}.`
-        : `Tried ${times}, not reached yet.`,
+        : isCompanyApp()
+          ? `Tried ${times}, no answer yet.`
+          : `Tried ${times}, not reached yet.`,
     );
   const last = results[0];
   const lastPhone = phoneTalks[0];
@@ -6202,6 +6275,17 @@ export function LeadCard({
       </OpenMessage.Provider>
     ) : null;
 
+  // This version opens no report: what was said comes from the notes.
+  const withoutReports = useMemo(
+    () => ({
+      ...detail,
+      events: detail.events.map((event) =>
+        event.submission_id ? { ...event, submission_id: null } : event,
+      ),
+    }),
+    [detail],
+  );
+
   if (limited)
     return (
       <div {...one(`${styles.card} ${page.stack}`)}>
@@ -6272,6 +6356,7 @@ export function LeadCard({
             ? createPortal(primaryAction, primarySlot)
             : primaryAction)}
         {detail.can_edit && outcome}
+        <LeadBrief detail={withoutReports} onChanged={onChanged} headSays />
         {detail.can_edit && (
           <Button onClick={() => setNoting(true)}>Add a note</Button>
         )}
@@ -7560,8 +7645,11 @@ export function LeadSheet({
   stages = null,
   framed = "page",
   onCallNext,
+  nextUp = null,
 }: {
   justAdded?: boolean;
+  /** Who is next, for "Call <name>" on the Saved screen: it dials at once. */
+  nextUp?: NextUp | null;
   /** The wrap-up's "Call next lead" outside a round: Leads starts To call. */
   onCallNext?: () => void;
   /** "sheet": a tall pop-up with an X and a drag down to close, over the page
@@ -7669,9 +7757,16 @@ export function LeadSheet({
     lead: Doomed;
   } | null>(null);
   const phoneCall = heard?.leadId === leadId ? heard : null;
+  // Put off with "Later": its question waits as one line on the lead.
+  const companyApp = useCompanyApp();
+  const laters = useLaterAnswers(companyApp ? holdAccount : null);
+  const later = laters.find((item) => item.leadId === leadId) ?? null;
   // The phone's call pre-fills the answer until that answer is saved.
   const asked =
-    phoneCall && phoneCall.startedMs !== answered && !answeredCall(phoneCall)
+    phoneCall &&
+    phoneCall.startedMs !== answered &&
+    phoneCall.startedMs !== later?.startedMs &&
+    !answeredCall(phoneCall)
       ? phoneCall
       : null;
   // Only the open lead's own detail (or error) shows; anything else is stale.
@@ -7686,6 +7781,9 @@ export function LeadSheet({
   // Back to the lead meanwhile: its question isn't asked a second time there.
   const [leftSaving, setLeftSaving] = useState(false);
   const waits = !answering && answerWaits(leadId);
+  // A saved answer taken back: the same call is asked about again.
+  const [again, setAgain] = useState<PendingAnswer | null>(null);
+  const reasked = again?.leadId === leadId ? again : null;
   // Opened to log a call: asked until it is saved or skipped, not again while
   // the lead stays open (J213: a one-off call's Save & Close keeps the lead).
   const [loggedFor, setLoggedFor] = useState<string | null>(null);
@@ -7745,7 +7843,7 @@ export function LeadSheet({
           events: detail.events,
         })
       : null;
-  const asking = after?.ask === true && !waits;
+  const asking = after?.ask === true && !waits && !later;
   // That lead no longer opens for this seller (given to someone else, or
   // deleted): its question can't be answered, so it holds nobody (23 Nov 2026).
   const goneLead = failed?.gone ? failed.leadId : null;
@@ -7769,6 +7867,8 @@ export function LeadSheet({
     saved: LeadDetail;
     talked: boolean;
     call: NativeCall | null;
+    /** The call it answered, to ask about again after an Undo. */
+    about?: PendingAnswer | null;
     /** Kept on this phone, not on the server yet: what was answered. */
     kept?: KeptAnswer;
   } | null>(null);
@@ -7781,6 +7881,12 @@ export function LeadSheet({
   } | null>(null);
   const wrapping =
     !!detail && questionOpen && (mustAnswer || wrapLater !== leadId);
+  // Opened to answer it (Home's line, the lead's own): it asks again.
+  const resumeLater =
+    intent === "log" && !shown?.byHand && loggedFor !== leadId ? later : null;
+  useEffect(() => {
+    if (resumeLater) askAgain(holdAccount, resumeLater);
+  }, [resumeLater, holdAccount]);
 
   // Home's "Pick up where you left off" (owner, 27 Oct 2026): the lead this
   // person opened last, kept on this device only.
@@ -8000,22 +8106,72 @@ export function LeadSheet({
         ? unansweredCall(detail)
         : null));
 
-  // A call the seller writes down by hand is a call too: saved with its own
-  // id, kept for a second try, so it is counted, and counted once.
-  const companyApp = useCompanyApp();
+  // A call the seller writes down by hand: no call this phone knows of. When
+  // it was is asked, and it is saved as one call with its own id, so a second
+  // try never makes a second call.
   const byHand =
     companyApp &&
+    questionOpen &&
     !placed &&
+    !asked &&
+    !reasked &&
     !shown?.calledAt &&
+    (!later || !!shown?.byHand) &&
     (logIntent || logging === leadId);
-  const handCall = useRef<{ leadId: string; id: string; at: number } | null>(
-    null,
-  );
-  const logByHand = (current: LeadDetail) => {
-    const id = current.lead.lead_id;
+  const handCall = useRef<{
+    leadId: string;
+    id: string;
+    at: number | null;
+  } | null>(null);
+  const handOf = (id: string) => {
     if (handCall.current?.leadId !== id)
-      handCall.current = { leadId: id, id: commandId(), at: Date.now() };
-    return logPhoneCall(id, null, handCall.current.id, handCall.current.at);
+      handCall.current = { leadId: id, id: commandId(), at: null };
+    return handCall.current;
+  };
+  const logByHand = (current: LeadDetail) => {
+    const call = handOf(current.lead.lead_id);
+    // The moment is fixed at the first try: the same call, the same time.
+    call.at ??= Date.now();
+    return logPhoneCall(call.leadId, null, call.id, call.at);
+  };
+  /** The call this question is about, kept for "Later" and after an Undo. */
+  const aboutCall = (): PendingAnswer | null =>
+    (mustAnswer ? heldCall : null) ??
+    asked ??
+    reasked ??
+    (byHand && handCall.current?.at
+      ? {
+          leadId: handCall.current.leadId,
+          startedMs: handCall.current.at,
+          appCallId: handCall.current.id,
+        }
+      : null);
+  const closeQuestion = () => {
+    setHeldKey(null);
+    setBackFrom(null);
+    setLogging(null);
+    setLoggedFor(leadId);
+    setAgain(null);
+    setLeftSaving(answering);
+    handCall.current = null;
+  };
+  /** "Later", and the phone's Back: the question waits on the lead and on
+   *  Home. A call being written down by hand is simply left. */
+  const putOff = () => {
+    const call = aboutCall();
+    if (call && !byHand && detail)
+      answerLater(holdAccount, call, detail.lead.name);
+    closeQuestion();
+  };
+  /** Undo: the answer is off the lead, and its call asks again. */
+  const reask = (call: PendingAnswer | null | undefined) => {
+    if (!call) return;
+    setAnswered(0);
+    setAnsweredHere(null);
+    setLoggedFor(null);
+    setHeldKey(null);
+    setAgain(call);
+    askAgain(holdAccount, call);
   };
 
   const freshKey = `${formKey}-${after?.heard?.startedMs ?? 0}`;
@@ -8047,6 +8203,17 @@ export function LeadSheet({
       attention={asking || mustAnswer}
       ask={logIntent || logging === leadId || mustAnswer}
       beforeSave={() => (byHand ? logByHand(detail) : logWaitingCall(detail))}
+      manual={
+        byHand
+          ? {
+              onWhen: (at) => {
+                if (leadId) handOf(leadId).at = at;
+              },
+              callId: () => handCall.current?.id,
+            }
+          : null
+      }
+      again={reasked}
       onSkip={
         mustAnswer
           ? undefined
@@ -8082,6 +8249,9 @@ export function LeadSheet({
       onKept={(answer) => {
         // No internet: the answer is safe on this phone and goes by itself, so
         // the seller goes on as after a save.
+        const about = aboutCall();
+        setAgain(null);
+        handCall.current = null;
         endQuestion();
         if (asked) void forgetCall(asked.leadId, asked.appCallId);
         if (leadId) answeredCallFor(holdAccount, leadId);
@@ -8100,6 +8270,7 @@ export function LeadSheet({
             saved: detail,
             talked: answer.talked,
             call: after?.heard ?? null,
+            about,
             kept: answer,
           });
           return;
@@ -8107,6 +8278,9 @@ export function LeadSheet({
         if (queue && onNext && leadId) onNext(leadId);
       }}
       onSaved={(next) => {
+        const about = aboutCall();
+        setAgain(null);
+        handCall.current = null;
         endQuestion();
         if (asked) void forgetCall(asked.leadId, asked.appCallId);
         if (leadId) answeredCallFor(holdAccount, leadId);
@@ -8130,6 +8304,7 @@ export function LeadSheet({
             saved: next,
             talked,
             call: after?.heard ?? null,
+            about,
           });
           return;
         }
@@ -8241,6 +8416,11 @@ export function LeadSheet({
                   wrapping ? null : (
                     outcomeEl
                   )
+                ) : later ? (
+                  <AnswerWaits
+                    call={later}
+                    onAnswer={() => askAgain(holdAccount, later)}
+                  />
                 ) : (
                   <LogThis
                     justAdded={justAdded && !detail.lead.calls}
@@ -8338,14 +8518,20 @@ export function LeadSheet({
               ? `Talked ${talkTime(after.heard.durationSeconds ?? 0)} · just now`
               : null
           }
+          // By hand: back to the lead, nothing written. Else the question waits.
+          onPutOff={companyApp && !byHand ? putOff : undefined}
           onLater={
-            mustAnswer
-              ? undefined
-              : () => {
-                  setHeldKey(null);
-                  setWrapLater(leadId);
-                  setLeftSaving(answering);
-                }
+            companyApp
+              ? byHand
+                ? putOff
+                : undefined
+              : mustAnswer
+                ? undefined
+                : () => {
+                    setHeldKey(null);
+                    setWrapLater(leadId);
+                    setLeftSaving(answering);
+                  }
           }
         >
           {outcomeEl}
@@ -8362,6 +8548,17 @@ export function LeadSheet({
             talked={wrapDone.talked}
             appCallId={wrapDone.call?.appCallId}
             reportExpected={wrapDone.saved.call_mode === "phone"}
+            nextUp={
+              nextUp && !callNext
+                ? {
+                    ...nextUp,
+                    onCall: () => {
+                      setWrapDone(null);
+                      nextUp.onCall();
+                    },
+                  }
+                : null
+            }
             onCallNext={
               callNext
                 ? () => {
@@ -8429,6 +8626,11 @@ export function LeadSheet({
                             : current,
                         );
                         onChanged();
+                        // The question itself says it was taken back.
+                        if (companyApp && wrapDone.about) {
+                          reask(wrapDone.about);
+                          return;
+                        }
                         notify({
                           id: `outcome-${back.lead.lead_id}`,
                           tone: "info",

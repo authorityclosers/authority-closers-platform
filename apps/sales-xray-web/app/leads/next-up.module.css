@@ -1,0 +1,48 @@
+.next {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* One line, whatever its length: the whole note is on the lead. */
+.said {
+  margin: 0;
+  overflow: hidden;
+  color: var(--sx-ink-2);
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.call {
+  width: 100%;
+  min-height: 54px;
+}
+
+/* On Leads, over the list. */
+.slot {
+  min-height: 80px;
+}
+
+.primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 0;
+  border-radius: var(--sx-radius-pill);
+  background: var(--sx-gloss);
+  box-shadow: var(--sx-gloss-depth);
+  color: var(--sx-gloss-ink);
+  font: inherit;
+  font-size: var(--sx-text-md);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.primary:focus-visible {
+  outline: none;
+  box-shadow: var(--sx-focus-ring);
+}

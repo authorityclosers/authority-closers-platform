@@ -19,6 +19,8 @@ import { StageGlyph } from "./journey/stage-glyph";
 import { upperFirst } from "./event-text";
 import type { WorkView, ListSort } from "./leads-client";
 import { LeadSheet } from "./lead-sheet";
+import { CallNextUp, dialLead, useNextLead } from "./next-up";
+import nextStyles from "./next-up.module.css";
 import { linkedLead, readLeads, when, type LeadPage } from "./leads-client";
 
 export function CompanyLeads({ follow }: { follow: boolean }) {
@@ -34,6 +36,14 @@ export function CompanyLeads({ follow }: { follow: boolean }) {
   const view = follow ? "follow_ups" : filter;
   const [version, setVersion] = useState(0);
   const refresh = () => setVersion((v) => v + 1);
+  const sells = !!ctx && can(ctx.role, "leads.work");
+  const next = useNextLead(sells, opened?.leadId ?? null, version);
+  const callNext = () => {
+    if (!next) return;
+    void dialLead(next);
+    // Under the dialer, so its question is there on the way back.
+    setOpened({ leadId: next.lead.lead_id, call: false });
+  };
   useEffect(() => {
     const take = () => {
       const item =
@@ -61,6 +71,17 @@ export function CompanyLeads({ follow }: { follow: boolean }) {
   return (
     <section className={css.page}>
       <h1>{follow ? "Follow-ups" : "Leads"}</h1>
+      {/* Its room is kept while it is read: nothing under it moves. */}
+      {sells && !follow && next !== null && (
+        <div className={nextStyles.slot}>
+          {next && (
+            <CallNextUp
+              next={{ lead: next, onCall: callNext }}
+              className={nextStyles.primary}
+            />
+          )}
+        </div>
+      )}
       <div className={css.form}>
         <input
           type="search"
@@ -99,7 +120,7 @@ export function CompanyLeads({ follow }: { follow: boolean }) {
           </label>
         </div>
         {can(ctx.role, "leads.work") && (
-          <Button variant="primary" onClick={() => setAdding(true)}>
+          <Button onClick={() => setAdding(true)}>
             <Plus size={18} />
             Add lead
           </Button>
@@ -135,6 +156,7 @@ export function CompanyLeads({ follow }: { follow: boolean }) {
           shown={opened}
           focusAt={opened.at}
           justAdded={added === opened.leadId}
+          nextUp={next ? { lead: next, onCall: callNext } : null}
           onChanged={refresh}
           onClose={() => {
             setAdded(null);
