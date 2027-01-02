@@ -13,6 +13,10 @@
  *   sign-in (401): it waits and goes again (5 s, 15 s, 1 min, 5 min, then
  *   every 10 min), oldest first, and at once on reconnect, on return to the
  *   app, at the next start and after signing in again (write-sync.tsx).
+ * - One change the server keeps failing on is set aside after a few tries: the
+ *   other leads' changes go on, and it is tried again after them. Once others
+ *   get through, or it has failed for a while, it is shown on its own card, to
+ *   send again or to drop. Later changes to the same lead still wait behind it.
  * - Each change keeps its command id, so the server applies it once however
  *   often it is sent. The same change asked for again while it waits reuses
  *   the waiting id instead of becoming a second change.
@@ -52,6 +56,11 @@ export const WRITE_BACKOFF_MS = [
   10 * 60_000,
 ] as const;
 
+/** Failed by the server this often, a change no longer holds up the others. */
+export const ASIDE_AFTER = 3;
+/** Failing this long, it is shown even when nothing else has gone through. */
+export const STUCK_AFTER_MS = 10 * 60_000;
+
 /** How long a save waits for its answer on screen; then the phone keeps it. */
 export const SAVE_WAIT_MS = 10_000;
 /** A quiet send again may take longer: nobody is waiting on it. */
@@ -70,7 +79,7 @@ export type QueuedWrite = Readonly<{
   body: string;
   /** What it is, in words ("A call result"). */
   label: string;
-  /** The lead it changes, when the address says. */
+  /** The lead it changes, from the address or the meeting's owner. */
   lead: string | null;
   at: number;
   attempts: number;
@@ -78,6 +87,14 @@ export type QueuedWrite = Readonly<{
   state: WriteState;
   /** The last answer's status; 0 for no answer, null before any. */
   status: number | null;
+  /** How often the server itself failed on it (5xx, or silent to the limit). */
+  failures?: number;
+  /** When it first failed there. */
+  failedAt?: number;
+  /** Another change for this person and workspace went through while it waited. */
+  otherSaved?: boolean;
+  /** Shown on its own: others get through, or it has failed for long. */
+  stuck?: boolean;
 }>;
 
 export type WriteResult =
@@ -472,6 +489,9 @@ async function revisionNow(lead: string): Promise<number | null> {
   }
 }
 
+/** The server took the request and never answered it. */
+class NoAnswerInTime extends Error {}
+
 /**
  * One request with a limit: its answer and the answer's words, or a throw
  * once `ms` have passed (a line that stalls half way counts as no answer).
@@ -484,7 +504,7 @@ function ask(
   const controller = new AbortController();
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
-      reject(new Error("no answer in time"));
+      reject(new NoAnswerInTime("no answer in time"));
       controller.abort();
     }, ms);
     fetch(url, { ...init, signal: controller.signal })
@@ -510,15 +530,88 @@ const keepFor = (status: number) =>
   status === 429 ||
   status >= 500;
 
-function later(id: string, status: number) {
-  update(id, (item) => ({
-    ...item,
-    attempts: item.attempts + 1,
-    status,
-    nextAt:
-      Date.now() +
-      WRITE_BACKOFF_MS[Math.min(item.attempts, WRITE_BACKOFF_MS.length - 1)],
-  }));
+/** It didn't arrive: again later. `failed`: the server had it and failed. */
+function later(id: string, status: number, failed = status >= 500) {
+  const now = Date.now();
+  update(id, (item) => {
+    const failures = (item.failures ?? 0) + (failed ? 1 : 0);
+    const failedAt = item.failedAt ?? (failed ? now : undefined);
+    return {
+      ...item,
+      attempts: item.attempts + 1,
+      status,
+      failures,
+      failedAt,
+      stuck:
+        item.stuck ||
+        (failed &&
+          failures >= ASIDE_AFTER &&
+          failedAt !== undefined &&
+          (item.otherSaved || now - failedAt >= STUCK_AFTER_MS)),
+      nextAt:
+        now +
+        WRITE_BACKOFF_MS[Math.min(item.attempts, WRITE_BACKOFF_MS.length - 1)],
+    };
+  });
+}
+
+const isAside = (item: QueuedWrite) => (item.failures ?? 0) >= ASIDE_AFTER;
+
+// A success can be minutes before the failing entry's next retry. Show its
+// card now, and never use another workspace's success as evidence.
+function saved(id: string, who: string) {
+  savedAt = Date.now();
+  store(
+    items()
+      .filter((item) => item.id !== id)
+      .map((item) =>
+        item.identity === who &&
+        item.state === "waiting" &&
+        item.attempts > 0 &&
+        !item.otherSaved
+          ? { ...item, otherSaved: true, stuck: isAside(item) }
+          : item,
+      ),
+  );
+}
+
+/** Changes that go in their order: one lead's, one meeting's, else its own. */
+const MEETING = /\/meetings\/([0-9a-f-]{36})(?:\/|$)/i;
+const unlinkedMeeting = (item: QueuedWrite) =>
+  !item.lead && MEETING.test(item.url);
+const lineOf = (item: QueuedWrite) =>
+  item.lead ?? MEETING.exec(item.url)?.[1] ?? item.id;
+
+/** What waits for this person, oldest first: the queue, and behind it the
+ *  lines that begin with a change set aside. */
+function inOrder(who: string) {
+  const waiting = items()
+    .filter((item) => item.identity === who && item.state === "waiting")
+    .sort((a, b) => a.at - b.at);
+  // Older versions saved meeting results without a lead. Until those go,
+  // we cannot tell which lead can safely pass them, or which they can pass.
+  if (waiting.some(unlinkedMeeting)) return { queue: waiting, aside: [] };
+  const lines = new Set(waiting.filter(isAside).map(lineOf));
+  return {
+    queue: waiting.filter((item) => !lines.has(lineOf(item))),
+    aside: waiting.filter((item) => lines.has(lineOf(item))),
+  };
+}
+
+/** When a round has something to send: the queue's first change, or the first
+ *  of a line set aside, whichever is due sooner; 0 with nothing waiting. */
+function nextRoundAt(who: string): number {
+  const { queue, aside } = inOrder(who);
+  const seen = new Set<string>();
+  const heads = [
+    ...queue.slice(0, 1),
+    ...aside.filter((item) => {
+      if (seen.has(lineOf(item))) return false;
+      seen.add(lineOf(item));
+      return true;
+    }),
+  ];
+  return heads.length ? Math.min(...heads.map((item) => item.nextAt)) : 0;
 }
 
 const JSON_HEADERS = {
@@ -544,6 +637,7 @@ const sentBy = (who: string, headers?: HeadersInit) => ({
 export async function sendWrite(
   url: string,
   init: RequestInit,
+  writeLead?: string,
 ): Promise<WriteResult> {
   const method = (init.method ?? "GET").toUpperCase();
   const label = writeLabel(method, url);
@@ -575,6 +669,7 @@ export async function sendWrite(
     (item) => essence(parseBody(item.body) ?? {}) === same,
   );
   const id = twin?.id ?? command;
+  const lead = LEAD.exec(url)?.[1] ?? writeLead ?? twin?.lead ?? null;
   const body = JSON.stringify(withCommand(parsed, id));
   const kept = store([
     ...items().filter((item) => item.id !== id),
@@ -585,16 +680,19 @@ export async function sendWrite(
       method,
       body,
       label,
-      lead: LEAD.exec(url)?.[1] ?? null,
+      lead,
       at: twin?.at ?? Date.now(),
       attempts: twin?.attempts ?? 0,
+      failures: twin?.failures,
+      failedAt: twin?.failedAt,
+      otherSaved: twin?.otherSaved,
+      stuck: twin?.stuck,
       // Its own send is on the way: the round leaves it alone until that ends.
       nextAt: Date.now() + SAVE_WAIT_MS,
       state: "waiting",
       status: null,
     },
   ]);
-  const lead = LEAD.exec(url)?.[1] ?? null;
   // An earlier change to this lead still waits here: they go in their order,
   // or the server would refuse the earlier one for this one.
   if (
@@ -602,7 +700,7 @@ export async function sendWrite(
     items().some(
       (item) =>
         item.identity === who &&
-        item.lead === lead &&
+        (item.lead === lead || unlinkedMeeting(item)) &&
         item.id !== id &&
         item.state === "waiting",
     )
@@ -620,16 +718,14 @@ export async function sendWrite(
       { ...init, body, headers: sentBy(who, init.headers) },
       SAVE_WAIT_MS,
     ));
-  } catch {
+  } catch (reason) {
     // Kept on the phone, or, when its storage refused, held while the app runs
     // (a corner card says so, with Try again): never dropped.
-    later(id, 0);
+    later(id, 0, reason instanceof NoAnswerInTime);
     return { kind: "kept", onDevice: kept };
   }
   if (response.ok) {
-    remove(id);
-    savedAt = Date.now();
-    emit();
+    saved(id, who);
     return { kind: "sent", response };
   }
   if (keepFor(response.status)) {
@@ -676,7 +772,8 @@ let replaying: Promise<void> | null = null;
 /**
  * Send what waits for the person signed in now, oldest first; `force` sends
  * even what isn't due yet (Send now). A change that doesn't arrive stops the
- * round, so later changes never overtake it.
+ * round, so later changes never overtake it. One set aside (ASIDE_AFTER) goes
+ * after the others and stops only its own lead's.
  */
 export function replayWrites({ force = false } = {}): Promise<void> {
   const who = identity;
@@ -688,20 +785,29 @@ export function replayWrites({ force = false } = {}): Promise<void> {
     sending = true;
     emit();
     try {
-      const due = items()
-        .filter((item) => item.identity === who && item.state === "waiting")
-        .sort((a, b) => a.at - b.at);
-      for (const { id } of due) {
+      const { queue, aside } = inOrder(who);
+      /** Lines whose earlier change didn't go: the rest of each waits. */
+      const held = new Set<string>();
+      const behind = new Set(aside.map((item) => item.id));
+      /** The queue's first isn't due yet: the queue waits, those aside go. */
+      let queueWaits = false;
+      for (const { id } of [...queue, ...aside]) {
+        if (queueWaits && !behind.has(id)) continue;
         // The person moved on meanwhile: the rest waits for their return.
         if (switching || identity !== who) break;
         // As it is now: an earlier one's answer may have moved its version.
         const item = items().find((one) => one.id === id);
-        if (!item || item.state !== "waiting") continue;
+        if (!item || item.state !== "waiting" || held.has(lineOf(item)))
+          continue;
         if (Date.now() - item.at > WRITE_MAX_AGE_MS) {
-          update(item.id, (old) => ({ ...old, state: "check" }));
+          update(item.id, (old) => ({ ...old, state: "check", stuck: false }));
           continue;
         }
-        if (!force && item.nextAt > Date.now()) break;
+        if (!force && item.nextAt > Date.now()) {
+          if (behind.has(id)) held.add(lineOf(item));
+          else queueWaits = true;
+          continue;
+        }
         const body = parseBody(item.body);
         let reply: { response: Response; text: string | null };
         try {
@@ -717,21 +823,22 @@ export function replayWrites({ force = false } = {}): Promise<void> {
             },
             RESEND_WAIT_MS,
           );
-        } catch {
-          later(item.id, 0);
+        } catch (reason) {
+          later(item.id, 0, reason instanceof NoAnswerInTime);
           break;
         }
         const { response } = reply;
         if (response.ok) {
           if (awaited.has(item.id)) awaited.set(item.id, response);
-          remove(item.id);
-          savedAt = Date.now();
+          saved(item.id, who);
           await moveNextOn(item, reply.text);
           continue;
         }
         if (keepFor(response.status)) {
           later(item.id, response.status);
-          break;
+          if (response.status < 500 || !behind.has(id) || !isAside(item)) break;
+          held.add(lineOf(item));
+          continue;
         }
         if (awaited.has(item.id)) {
           // Someone on screen waits for it: refused there, as a first try is.
@@ -742,6 +849,8 @@ export function replayWrites({ force = false } = {}): Promise<void> {
         update(item.id, (old) => ({
           ...old,
           state: "check",
+          // Refused now, not stuck: its card asks to look at the lead first.
+          stuck: false,
           status: response.status,
         }));
       }
@@ -761,16 +870,22 @@ export function replayWrites({ force = false } = {}): Promise<void> {
  */
 async function moveNextOn(sent: QueuedWrite, text: string | null) {
   const base = baseOf(parseBody(sent.body));
-  if (!sent.lead || base === null) return;
+  let lead = sent.lead;
+  if (unlinkedMeeting(sent) && text) {
+    const owner = (parseBody(text)?.lead as { lead_id?: unknown } | undefined)
+      ?.lead_id;
+    if (typeof owner === "string") lead = owner;
+  }
+  if (!lead || base === null) return;
   const next = items().filter(
     (item) =>
       item.identity === sent.identity &&
-      item.lead === sent.lead &&
+      item.lead === lead &&
       item.state === "waiting" &&
       baseOf(parseBody(item.body)) === base,
   );
   if (!next.length) return;
-  const revision = revisionIn(text) ?? (await revisionNow(sent.lead));
+  const revision = revisionIn(text) ?? (await revisionNow(lead));
   if (revision === null) return;
   for (const { id } of next)
     update(id, (item) => {
@@ -789,6 +904,11 @@ async function moveNextOn(sent: QueuedWrite, text: string | null) {
 export async function resendWrite(id: string): Promise<boolean> {
   const item = items().find((one) => one.id === id);
   if (!item || item.identity !== identity) return false;
+  if (item.state === "waiting") {
+    // Stuck, not refused: the same change, in its place, asked for once more.
+    await replayWrites({ force: true });
+    return !items().some((one) => one.id === id && one.state === "waiting");
+  }
   let body = parseBody(item.body);
   if (!body) return false;
   if (item.lead && baseOf(body) !== null) {
@@ -804,6 +924,10 @@ export async function resendWrite(id: string): Promise<boolean> {
     state: "waiting",
     status: null,
     attempts: 0,
+    failures: 0,
+    failedAt: undefined,
+    otherSaved: undefined,
+    stuck: false,
     at: now,
     nextAt: now,
   }));
@@ -874,10 +998,13 @@ export function confirmLogOutWithUnsent(): boolean {
 }
 
 export type WritesSnapshot = Readonly<{
+  /** Without the stuck ones, which are shown on their own. */
   waiting: number;
   check: readonly QueuedWrite[];
+  /** Waiting changes the server keeps failing on while others may go. */
+  stuck: readonly QueuedWrite[];
   sending: boolean;
-  /** When the next waiting change is due; 0 with none. */
+  /** When the next round is due (nextRoundAt); 0 with nothing waiting. */
   nextAt: number;
   /** A waiting change needs the person signed in again. */
   signIn: boolean;
@@ -897,6 +1024,7 @@ export type WritesSnapshot = Readonly<{
 const NONE: WritesSnapshot = {
   waiting: 0,
   check: [],
+  stuck: [],
   sending: false,
   nextAt: 0,
   signIn: false,
@@ -912,13 +1040,13 @@ function read(): WritesSnapshot {
   if (snapshot) return snapshot;
   const mine = unsentWrites();
   const waiting = mine.filter((item) => item.state === "waiting");
+  const stuck = waiting.filter((item) => item.stuck);
   snapshot = {
-    waiting: waiting.length,
+    waiting: waiting.length - stuck.length,
     check: mine.filter((item) => item.state === "check"),
+    stuck,
     sending,
-    nextAt: waiting.length
-      ? Math.min(...waiting.map((item) => item.nextAt))
-      : 0,
+    nextAt: identity ? nextRoundAt(identity) : 0,
     signIn: waiting.some((item) => item.status === 401),
     failed: waiting.some((item) => item.attempts > 0 || item.status !== null),
     elsewhere: waiting.some((item) => item.status === 425),

@@ -872,7 +872,8 @@ async function inTime<T>(
  *  evidence just changed it). */
 async function request<T>(
   path: string,
-  init: RequestInit = {},
+  // Queue metadata for paths that name a meeting instead of its lead.
+  { writeLead, ...init }: RequestInit & { writeLead?: string } = {},
   fresh = false,
   wait = READ_WAIT_MS,
 ): Promise<T> {
@@ -904,7 +905,9 @@ async function request<T>(
       // A seller's entry stays on this phone until the server has it, and
       // goes again by itself (owner's P0, 24 Oct 2026: nothing lost).
       // Nor is one read ahead while it was on its way.
-      const sent = await sendWrite(`${API}${path}`, options).finally(dropAhead);
+      const sent = await sendWrite(`${API}${path}`, options, writeLead).finally(
+        dropAhead,
+      );
       if (sent.kind === "kept")
         throw new LeadsError(
           sent.onDevice ? KEPT_MESSAGE : HELD_MESSAGE,

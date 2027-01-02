@@ -9,7 +9,7 @@
 
 import { AtSign, MessageSquare } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { aboutNow, useReplyBox } from "../chats/ai-words";
 import { chatHref, threadKey } from "../chats/chats-client";
@@ -86,12 +86,46 @@ function Composer({
   const { text } = box;
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const lostSend = useRef<{ what: string; id: string } | null>(null);
   const can = thread.windowOpen || thread.humanAgent;
+  // A send whose answer never came keeps its id: tapped again, it goes once
+  // (as in whatsapp-thread.tsx). Only the words, the chat and the lead make it
+  // another message, not what the screen showed meanwhile.
+  const sendOnce = async (
+    body: Omit<Parameters<typeof sendSocial>[1], "commandId">,
+  ) => {
+    const what = JSON.stringify([
+      leadId,
+      body.channel,
+      body.accountId,
+      body.text,
+    ]);
+    const id =
+      lostSend.current?.what === what
+        ? lostSend.current.id
+        : crypto.randomUUID();
+    lostSend.current = null;
+    try {
+      return await sendSocial(leadId, { ...body, commandId: id });
+    } catch (reason) {
+      if (
+        reason instanceof LeadsError &&
+        reason.status >= 400 &&
+        reason.status < 500
+      )
+        throw reason;
+      lostSend.current = { what, id };
+      throw new LeadsError(
+        "We lost the connection, so it may have gone already. Send again: nobody gets it twice.",
+        0,
+      );
+    }
+  };
   const send = async () => {
     setBusy(true);
     setNote(null);
     try {
-      const next = await sendSocial(leadId, {
+      const next = await sendOnce({
         channel: thread.channel,
         accountId: thread.accountId,
         text: text.trim(),

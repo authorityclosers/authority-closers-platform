@@ -10,7 +10,9 @@
  * - shows each change the server refused when sent again, with its words and
  *   Open lead, so nothing is dropped without the person seeing it. Opening the
  *   lead keeps the change: the card then offers Send again, on the lead as it
- *   is now; only closing the card lets it go.
+ *   is now; only closing the card lets it go;
+ * - shows a change the server keeps failing on the same way, while the others
+ *   go on: Send again, or close the card to drop it.
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -30,6 +32,7 @@ import {
   resendWrite,
   retryStorage,
   setWriteIdentity,
+  unsentWrites,
   useWrites,
   writtenTime,
   writtenWords,
@@ -54,26 +57,30 @@ const leadGone = (item: QueuedWrite) =>
   item.lead !== null && item.status === 404;
 
 function refusedMessage(item: QueuedWrite, looked: boolean): string {
-  const why = leadGone(item)
-    ? "This lead isn't on your desk any more."
-    : item.status === 409
-      ? "The lead changed before this could be sent."
-      : item.status === null || item.status === 0
-        ? "It waited too long to be sent."
-        : "Sales XRay didn't accept it.";
+  const why = item.stuck
+    ? "Sales XRay couldn't save this one. It is kept on this phone."
+    : leadGone(item)
+      ? "This lead isn't on your desk any more."
+      : item.status === 409
+        ? "The lead changed before this could be sent."
+        : item.status === null || item.status === 0
+          ? "It waited too long to be sent."
+          : "Sales XRay didn't accept it.";
   const words = writtenWords(item);
   const time = writtenTime(item);
-  const next = leadGone(item)
-    ? ""
-    : !item.lead
-      ? mayGoAgain(item)
-        ? ""
-        : " Enter it again."
-      : !mayGoAgain(item)
-        ? " Open the lead and enter it again."
-        : looked
-          ? " Still right? Send it again."
-          : " Look at the lead, then send it again.";
+  const next = item.stuck
+    ? " Send it again, or close this to drop it."
+    : leadGone(item)
+      ? ""
+      : !item.lead
+        ? mayGoAgain(item)
+          ? ""
+          : " Enter it again."
+        : !mayGoAgain(item)
+          ? " Open the lead and enter it again."
+          : looked
+            ? " Still right? Send it again."
+            : " Look at the lead, then send it again.";
   return `${why}${next}${
     words
       ? ` You wrote: “${words.length > 140 ? `${words.slice(0, 140)}…` : words}”${time ? `, ${when(time)}` : ""}`
@@ -112,6 +119,7 @@ export function WriteSync() {
   const {
     waiting,
     check,
+    stuck,
     sending,
     nextAt,
     signIn,
@@ -131,15 +139,16 @@ export function WriteSync() {
     if (elsewhere) lookAgain.current?.();
   }, [elsewhere, nextAt]);
 
-  // And when the next retry is due.
+  // And when the next retry is due; set anew after each round, whose next one
+  // may be due at the very same time.
   useEffect(() => {
-    if (!waiting || !nextAt) return;
+    if (!nextAt || sending) return;
     const timer = window.setTimeout(
       () => void replayWrites(),
       Math.max(1_000, nextAt - Date.now()),
     );
     return () => window.clearTimeout(timer);
-  }, [waiting, nextAt]);
+  }, [nextAt, sending]);
 
   const shown = useRef(0);
   useEffect(() => {
@@ -186,15 +195,22 @@ export function WriteSync() {
       dismissNotice(WAITING_NOTICE);
       // A task that waited here is on the list now.
       tasksChanged();
-      // Saved only when nothing is left: a refused change has its own card.
-      if (!check.length)
+      // Saved only when nothing is left: a refused or stuck one has its card.
+      if (!check.length && !stuck.length)
         notify({
           id: "writes-sent",
           tone: "success",
           title: "All changes saved",
         });
     }
-  }, [waiting, sending, signIn, check.length, failed]);
+  }, [waiting, sending, signIn, check.length, stuck.length, failed]);
+
+  // A stuck one is not in that count: once it has gone, the lists read again too.
+  const held = useRef(0);
+  useEffect(() => {
+    if (stuck.length < held.current) tasksChanged();
+    held.current = stuck.length;
+  }, [stuck.length]);
 
   // The phone's storage refused: say so, never lose it silently (orchestrator,
   // 24 Oct 2026). The changes wait in the app while it runs; Try again stores them.
@@ -203,7 +219,7 @@ export function WriteSync() {
       dismissNotice(STORAGE_NOTICE);
       return;
     }
-    const count = waiting + check.length;
+    const count = waiting + check.length + stuck.length;
     notify({
       id: STORAGE_NOTICE,
       tone: "error",
@@ -213,20 +229,21 @@ export function WriteSync() {
       action: { label: "Try again", run: () => void retryStorage() },
       onDismiss: async () => undefined,
     });
-  }, [storageFull, waiting, check.length]);
+  }, [storageFull, waiting, check.length, stuck.length]);
 
   // Admin sees phones holding unsent work: counts and age only, never what
   // the changes say (orchestrator, 24 Oct 2026).
   const reported = useRef<string | null>(null);
   useEffect(() => {
     if (!who) return;
-    const key = `${who}:${waiting}:${check.length}`;
+    const unsent = waiting + stuck.length;
+    const key = `${who}:${unsent}:${check.length}`;
     if (reported.current === key) return;
     const first = reported.current === null;
     reported.current = key;
-    if (first && !waiting && !check.length) return;
+    if (first && !unsent && !check.length) return;
     telemetry.track("sx.writes_waiting", {
-      waiting,
+      waiting: unsent,
       refused: check.length,
       oldest_min: oldestAt
         ? Math.min(
@@ -235,7 +252,7 @@ export function WriteSync() {
           )
         : 0,
     });
-  }, [who, waiting, check.length, oldestAt]);
+  }, [who, waiting, check.length, stuck.length, oldestAt]);
 
   // Each card belongs to its person and workspace (persona QA, 31 Oct 2026): it
   // shows only while its change is theirs, goes the moment it isn't, and its Open
@@ -248,7 +265,7 @@ export function WriteSync() {
     current.current = who;
   }, [who]);
   useEffect(() => {
-    const mine = check.filter((item) => item.identity === who);
+    const mine = [...check, ...stuck].filter((item) => item.identity === who);
     const keep = new Set(mine.map((item) => `writes-check-${item.id}`));
     for (const id of cards.current)
       if (!keep.has(id)) {
@@ -259,7 +276,8 @@ export function WriteSync() {
       const id = `writes-check-${item.id}`;
       cards.current.add(id);
       const lead = leadGone(item) ? null : item.lead;
-      const again = mayGoAgain(item) && (!lead || looked.has(item.id));
+      const again =
+        item.stuck || (mayGoAgain(item) && (!lead || looked.has(item.id)));
       const sendAgain = () => {
         void resendWrite(item.id).then((sent) => {
           if (!sent)
@@ -267,16 +285,25 @@ export function WriteSync() {
               id: "writes-again",
               tone: "info",
               title: "Not sent yet",
-              message: "Check your internet, then send it again.",
+              message: item.stuck
+                ? "Sales XRay couldn't save it yet. It is still on this phone."
+                : "Check your internet, then send it again.",
               timeout: 6000,
             });
+          else if (
+            item.stuck &&
+            !unsentWrites().some((one) => one.id === item.id)
+          )
+            notify({ id: "writes-sent", tone: "success", title: "Saved" });
         });
       };
       notify({
         id,
         tone: "error",
         noReport: true,
-        title: `${item.label} wasn't saved`,
+        title: item.stuck
+          ? `${item.label} isn't saved yet`
+          : `${item.label} wasn't saved`,
         message: refusedMessage(item, again),
         action: again
           ? { label: "Send again", run: sendAgain }
@@ -298,7 +325,7 @@ export function WriteSync() {
         onDismiss: async () => discardWrite(item.id),
       });
     }
-  }, [check, who, router, looked]);
+  }, [check, stuck, who, router, looked]);
   // A workspace switch in place: every card of the one left goes at once.
   useEffect(
     () =>

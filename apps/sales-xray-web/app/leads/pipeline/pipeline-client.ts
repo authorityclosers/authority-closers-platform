@@ -249,7 +249,7 @@ export function scheduleMeeting(
 
 /** It happened: the lead goes to the meeting-held stage. */
 export function meetingDone(
-  lead: Pick<LeadRow, "revision">,
+  lead: Pick<LeadRow, "lead_id" | "revision">,
   meetingId: string,
   input: {
     note?: string;
@@ -261,17 +261,20 @@ export function meetingDone(
 ) {
   return deskRequest<LeadDetail>(
     `/meetings/${encodeURIComponent(meetingId)}/done`,
-    deskJson("POST", {
-      command_id: command,
-      expected_revision: lead.revision,
-      ...clean(input),
-    }),
+    {
+      writeLead: lead.lead_id,
+      ...deskJson("POST", {
+        command_id: command,
+        expected_revision: lead.revision,
+        ...clean(input),
+      }),
+    },
   );
 }
 
 /** Missed or cancelled: where the lead stands now. */
 export function meetingNotHeld(
-  lead: Pick<LeadRow, "revision">,
+  lead: Pick<LeadRow, "lead_id" | "revision">,
   meetingId: string,
   input: {
     status: "missed" | "cancelled";
@@ -285,11 +288,14 @@ export function meetingNotHeld(
 ) {
   return deskRequest<LeadDetail>(
     `/meetings/${encodeURIComponent(meetingId)}/not-held`,
-    deskJson("POST", {
-      command_id: command,
-      expected_revision: lead.revision,
-      ...clean(input),
-    }),
+    {
+      writeLead: lead.lead_id,
+      ...deskJson("POST", {
+        command_id: command,
+        expected_revision: lead.revision,
+        ...clean(input),
+      }),
+    },
   );
 }
 
