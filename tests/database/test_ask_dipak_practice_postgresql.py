@@ -290,6 +290,15 @@ def test_giving_a_lesson_with_a_day_and_the_training_page(
             boss, meera = await here.join("manager")
             _, viewer = await here.join("viewer")
             abroad = await seed(here.setup.engine, role="owner")
+            async with here.setup.sessions() as db, db.begin():
+                db.add(
+                    Organisation(
+                        tenant_id=abroad.tenant_id,
+                        created_by_person_id=abroad.person_id,
+                        creation_command_id=uuid4(),
+                        domain_verification_token=uuid4().hex * 2,
+                    )
+                )
             outsider = here.client(await _session(here.setup, abroad))
             day = (datetime.now(practice_store.IST) + timedelta(days=2)).date().isoformat()
 

@@ -8,6 +8,7 @@
  * and only then does the number reach Sales Xray; Not a lead stops asking.
  */
 
+import { useCompanyApp } from "../company-app";
 import { UserPlus } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -38,7 +39,14 @@ export function unknownLine(call: UnknownCall, now: Date = new Date()): string {
   return `${what} · ${when(new Date(call.lastMs).toISOString(), now)}${many}`;
 }
 
-export function UnknownCallsCard({
+export function UnknownCallsCard(
+  props: React.ComponentProps<typeof LegacyUnknownCallsCard>,
+) {
+  if (useCompanyApp()) return null;
+  return <LegacyUnknownCallsCard {...props} />;
+}
+
+function LegacyUnknownCallsCard({
   onSave,
   opens,
 }: {

@@ -1,3 +1,5 @@
+import { headers } from "next/headers";
+import { serverReadsBuilt } from "./server-reads";
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "@fontsource-variable/plus-jakarta-sans/wght.css";
@@ -16,7 +18,7 @@ import { uuidInitScript } from "./random-uuid";
 import { desktopUiInitScript, sidebarInitScript } from "./shell/shell-store";
 import { homeShapeInitScript } from "./dashboard/home-shape";
 import { roomsInitScript } from "./shell/kept-rooms";
-import { inAppInitScript } from "./in-app";
+import { inAppInitScript, isCompanyAppUserAgent } from "./in-app";
 import {
   glassInitScript,
   themePreviewEnabled,
@@ -92,6 +94,9 @@ export default async function Layout({
     serverSession(),
     serverDisplayDates(),
   ]);
+  const companyOnServer =
+    serverReadsBuilt() &&
+    isCompanyAppUserAgent((await headers()).get("user-agent"));
   const liveDataMode = process.env.AC_SALES_XRAY_DEV_LIVE_DATA === "true";
   const themeControl = themeControlEnabled({
     NODE_ENV: process.env.NODE_ENV,
@@ -166,7 +171,7 @@ export default async function Layout({
             <UploadSessionProvider>
               <InitialSessionProvider value={initialSession}>
                 <DisplayDatesProvider value={displayDates}>
-                  <AppSession>
+                  <AppSession companyOnServer={companyOnServer}>
                     {liveDataMode ? (
                       <LiveDataBanner>{children}</LiveDataBanner>
                     ) : (

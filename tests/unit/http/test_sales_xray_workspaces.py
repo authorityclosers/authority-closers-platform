@@ -40,6 +40,7 @@ def state(request):
     state.configured = getattr(request, "param", True)
     state.settings = state.settings.model_copy(
         update={
+            "sales_xray_companies_only": False,  # Exercise the rollback directory.
             "public_learner_tenant_id": state.tenants["Beta"],
             "operations_tenant_id": state.tenants["Other"],
         }
@@ -64,6 +65,8 @@ def state(request):
     state.app = FastAPI()
     register_problem_handlers(state.app)
     actor = install_identity_http(state.app, settings=state.settings, sessions=cast(Any, sessions))
+    state.actor = actor
+    state.sessions = sessions
     tenant_ids = frozenset(state.tenants[name] for name in ("Alpha", "Other"))
     state.intake = SimpleNamespace(policy=SimpleNamespace(tenant_ids=tenant_ids))
     install_sales_xray_workspaces_http(
@@ -269,3 +272,127 @@ async def test_directory_logos_are_member_scoped_and_do_not_select_workspace(sta
     assert read == [logo_key(state.tenants["Alpha"], logo)]
     with Session(state.engine) as db:
         assert db.get(IdentitySession, state.session).selected_tenant_id == state.tenants["Beta"]
+
+
+@pytest.mark.parametrize("count", [0, 1, 2])
+@pytest.mark.parametrize(
+    "client_kind", ["Browser", "Android SalesXrayApp/1", "iPhone SalesXrayApp/1"]
+)
+async def test_company_only_existing_session(state, count, client_kind):
+    """Read the old client's exact APIs using its existing selected learner cookie."""
+    from pydantic import AnyHttpUrl
+
+    origin = "https://sales.example.test"
+    state.settings.sales_xray_app_url = AnyHttpUrl(origin)
+    state.settings.sales_xray_companies_only = True
+    public = state.tenants["Beta"]
+    company = state.tenants["Alpha"]
+    with Session(state.engine) as db, db.begin():
+        db.get(IdentitySession, state.session).selected_tenant_id = public
+        if count == 0:
+            db.get(Membership, (company, state.person)).role = "processing"
+        if count == 2:
+            second = uuid4()
+            db.add(Tenant(id=second, slug="second", name="Second"))
+            db.flush()
+            db.add(
+                Organisation(
+                    tenant_id=second,
+                    creation_command_id=uuid4(),
+                    domain_verification_token="g" * 43,
+                )
+            )
+            db.add(Membership(tenant_id=second, person_id=state.person, role="member"))
+    expected = str(company) if count == 1 else None
+    headers = {"origin": origin, "user-agent": client_kind, "cookie": f"ac_session={TOKEN}"}
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=state.app), base_url=origin, headers=headers
+    ) as client:
+        for route in ("/v1/me/workspaces", "/v1/me/sales-xray-workspaces"):
+            response = await client.get(route)
+            assert response.status_code == 200
+            data = response.json()
+            assert data["selected_tenant_id"] == expected
+            assert len(data["workspaces"]) == count
+            assert str(public) not in response.text
+        assert (await client.get("/v1/context")).json()["tenant_id"] == expected
+        old = await client.post("/v1/context", json={"tenant_id": str(public)})
+        if client_kind == "Browser":
+            assert old.status_code == 403
+        else:
+            assert old.status_code == 200
+            assert old.json()["tenant_id"] == expected
+        if count == 2:
+            chosen = await client.post("/v1/context", json={"tenant_id": str(second)})
+            assert chosen.status_code == 200
+            assert (await client.get("/v1/me/workspaces")).json()["selected_tenant_id"] == str(
+                second
+            )
+        with Session(state.engine) as db:
+            assert db.get(Membership, (public, state.person)).status == "active"
+            assert db.get(IdentitySession, state.session).selected_tenant_id == (
+                second if count == 2 else public
+            )
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+async def test_learner_session_keeps_its_context_and_sales_rollback(state, enabled):
+    from pydantic import AnyHttpUrl
+
+    state.settings.sales_xray_companies_only = enabled
+    state.settings.sales_xray_app_url = AnyHttpUrl("https://sales.example.test")
+    public = state.tenants["Beta"]
+    with Session(state.engine) as db, db.begin():
+        db.get(IdentitySession, state.session).selected_tenant_id = public
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=state.app), headers={"cookie": f"ac_session={TOKEN}"}
+    ) as client:
+        learner = await client.get("https://learner.authorityclosers.test/v1/context")
+        assert learner.json()["tenant_id"] == str(public)
+        sales = await client.get("https://sales.example.test/v1/me/sales-xray-workspaces")
+        assert (sales.headers.get("x-sx-companies-only") == "1") is enabled
+        assert (str(public) in sales.text) is (not enabled)
+        assert sales.json()["selected_tenant_id"] == str(
+            state.tenants["Alpha"] if enabled else public
+        )
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+async def test_learner_courses_practice_and_certificate_keep_the_same_actor(
+    state, monkeypatch, enabled
+):
+    from pydantic import AnyHttpUrl
+
+    from ac_platform.http import certificates
+    from ac_platform.http.course import install_course_http
+    from ac_platform.http.practice import install_practice_http
+    from tests.unit.http.test_certificate_routes import _CertificateStore, _seed
+
+    state.settings.sales_xray_companies_only = enabled
+    state.settings.sales_xray_app_url = AnyHttpUrl("https://sales.example.test")
+    state.settings.practice_arcade_preview_enabled = True
+    public = state.tenants["Beta"]
+    with Session(state.engine) as db, db.begin():
+        db.get(IdentitySession, state.session).selected_tenant_id = public
+    cert, snapshot, event = _seed(tenant_id=public, person_id=state.person)
+    store = _CertificateStore(cert, snapshot, event)
+    monkeypatch.setattr(certificates, "SqlAlchemyCertificateRepository", lambda _db: store)
+
+    async def run_sync(self, operation):
+        return operation(self.database)
+
+    monkeypatch.setattr(HttpDatabase, "run_sync", run_sync, raising=False)
+    certificates.install_certificate_http(state.app, require_actor=state.actor)
+    install_practice_http(state.app, settings=state.settings, require_actor=state.actor)
+    install_course_http(
+        state.app, settings=state.settings, sessions=state.sessions, require_actor=state.actor
+    )
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=state.app),
+        base_url="https://learner.authorityclosers.test",
+        headers={"cookie": f"ac_session={TOKEN}"},
+    ) as client:
+        assert (await client.get("/v1/programs")).json()["items"] == []
+        assert (await client.get("/v1/practice/sets")).json()["items"]
+        assert (await client.get(f"/v1/certificates/{cert.id}")).json()["status"] == "issued"
+        assert (await client.get("/v1/context")).json()["tenant_id"] == str(public)

@@ -7,6 +7,7 @@
  * folder, mobile data and older calls. iPhone and Google's Phone app get the plain truth and the way that works.
  * Words and states: call-uploads-rules.ts.
  */
+import { useCompanyApp } from "../../company-app";
 import {
   CircleAlert,
   CircleCheck,
@@ -67,6 +68,11 @@ function whereAmI(): Where {
 }
 
 export function CallUploads() {
+  if (useCompanyApp()) return null;
+  return <LegacyCallUploads />;
+}
+
+function LegacyCallUploads() {
   const [where, setWhere] = useState<Where | null>(null);
   const [status, setStatus] = useState<AutoCaptureStatus | null>(null);
   const [setup, setSetup] = useState<SetupStatus | null>(null);

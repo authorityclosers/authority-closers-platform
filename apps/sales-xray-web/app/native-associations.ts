@@ -8,6 +8,8 @@ const PATHS = [
   "/analysis/*",
   "/dashboard",
   "/dashboard/",
+  "/organisation/invites",
+  "/organisation/invites/",
 ];
 const FINGERPRINT = /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/;
 const APP_ID = /^[A-Z0-9]{10}\.com\.authorityclosers\.salesxray$/;

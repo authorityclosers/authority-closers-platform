@@ -314,15 +314,24 @@ def test_recovery_preserves_account_eligibility_without_authentication(
     _run_async(scenario())
 
 
+@pytest.fixture
+def login_harness() -> Iterator[_Harness]:
+    # The account scenarios check global audit counts and reuse a fixed prior
+    # session. Neither can inherit rows from the other workspace setting.
+    yield from postgres_harness.__wrapped__()
+
+
+@pytest.mark.parametrize("companies_only", [False, True])
 def test_email_login_code_concurrently_provisions_one_account_and_commits_failures(
-    postgres_harness: _Harness,
+    login_harness: _Harness,
+    companies_only: bool,
 ) -> None:
     async def scenario() -> None:
         public_tenant_id = uuid4()
         operations_tenant_id = uuid4()
         consent_version = "sales-xray-terms-v1"
         email = f"email-login-{uuid4().hex}@example.test"
-        with Session(postgres_harness.engine) as database, database.begin():
+        with Session(login_harness.engine) as database, database.begin():
             database.add_all(
                 [
                     Tenant(
@@ -338,12 +347,13 @@ def test_email_login_code_concurrently_provisions_one_account_and_commits_failur
                 ]
             )
         settings = _email_code_settings(
-            postgres_harness.schema_url,
+            login_harness.schema_url,
             public_tenant_id=public_tenant_id,
             operations_tenant_id=operations_tenant_id,
             consent_version=consent_version,
         )
-        async_engine = create_async_engine(postgres_harness.schema_url, pool_pre_ping=True)
+        settings.sales_xray_companies_only = companies_only
+        async_engine = create_async_engine(login_harness.schema_url, pool_pre_ping=True)
         application = FastAPI()
         register_problem_handlers(application)
         install_identity_http(
@@ -389,7 +399,7 @@ def test_email_login_code_concurrently_provisions_one_account_and_commits_failur
                 json=legacy_request_body,
             )
             assert no_full_ack.status_code == 202
-            with Session(postgres_harness.engine) as database:
+            with Session(login_harness.engine) as database:
                 # The request is counted; it carries no consent and mails nothing.
                 counted = database.scalar(
                     select(EmailLoginCode).where(EmailLoginCode.normalized_email == email)
@@ -432,7 +442,7 @@ def test_email_login_code_concurrently_provisions_one_account_and_commits_failur
                     "resend_after_seconds": int(EMAIL_LOGIN_RESEND_AFTER.total_seconds()),
                 }
             )
-            with Session(postgres_harness.engine) as database:
+            with Session(login_harness.engine) as database:
                 challenges = list(
                     database.scalars(
                         select(EmailLoginCode).where(EmailLoginCode.normalized_email == email)
@@ -473,7 +483,7 @@ def test_email_login_code_concurrently_provisions_one_account_and_commits_failur
                 },
             )
             assert bad.status_code == 400
-            with Session(postgres_harness.engine) as database:
+            with Session(login_harness.engine) as database:
                 failed_challenge = database.scalar(
                     select(EmailLoginCode).where(EmailLoginCode.normalized_email == email)
                 )
@@ -518,22 +528,28 @@ def test_email_login_code_concurrently_provisions_one_account_and_commits_failur
             me = await me_client.get("/v1/me")
             assert me.status_code == 200
             person_id = UUID(me.json()["person_id"])
-            assert me.json()["selected_tenant_id"] == str(public_tenant_id)
-            assert me.json()["membership_role"] == "learner"
+            assert me.json()["selected_tenant_id"] == (
+                None if companies_only else str(public_tenant_id)
+            )
+            assert me.json()["membership_role"] == (None if companies_only else "learner")
             replay = await clients[2].post(
                 "/v1/auth/email-code/verify",
                 headers={"Origin": origin},
                 json=verification,
             )
             assert replay.status_code == 400
-            with Session(postgres_harness.engine) as database:
+            with Session(login_harness.engine) as database:
                 person = database.get(Person, person_id)
                 assert person is not None
                 assert person.first_name is None
                 assert person.whatsapp_number is None
                 assert person.email_verified_at is not None
                 assert person.consent_version == consent_version
-                assert database.get(Membership, (public_tenant_id, person_id)) is not None
+                membership = database.get(Membership, (public_tenant_id, person_id))
+                if companies_only:
+                    assert membership is None
+                else:
+                    assert membership is not None
                 consent_audit = database.scalar(
                     select(AuditEvent).where(
                         AuditEvent.tenant_id == public_tenant_id,
@@ -814,8 +830,10 @@ def test_email_login_requires_age_attestation_for_eligibility_but_not_verified_s
     _run_async(scenario())
 
 
+@pytest.mark.parametrize("companies_only", [False, True])
 def test_email_login_reclaim_cancels_unverified_password_credentials_and_sessions(
-    postgres_harness: _Harness,
+    login_harness: _Harness,
+    companies_only: bool,
 ) -> None:
     async def scenario() -> None:
         public_tenant_id = uuid4()
@@ -826,7 +844,7 @@ def test_email_login_reclaim_cancels_unverified_password_credentials_and_session
         previous_consent_version = "email-reclaim-consent-v0"
         now = datetime.now(UTC)
         previous_consent_time = now - timedelta(days=30)
-        with Session(postgres_harness.engine) as database, database.begin():
+        with Session(login_harness.engine) as database, database.begin():
             database.add_all(
                 [
                     Tenant(
@@ -886,12 +904,13 @@ def test_email_login_reclaim_cancels_unverified_password_credentials_and_session
                 ]
             )
         settings = _email_code_settings(
-            postgres_harness.schema_url,
+            login_harness.schema_url,
             public_tenant_id=public_tenant_id,
             operations_tenant_id=operations_tenant_id,
             consent_version=consent_version,
         )
-        async_engine = create_async_engine(postgres_harness.schema_url, pool_pre_ping=True)
+        settings.sales_xray_companies_only = companies_only
+        async_engine = create_async_engine(login_harness.schema_url, pool_pre_ping=True)
         sessions = async_sessionmaker(async_engine, expire_on_commit=False)
         async with sessions() as database, database.begin():
             await AuditRepository(database).append(
@@ -943,7 +962,7 @@ def test_email_login_reclaim_cancels_unverified_password_credentials_and_session
                 },
             )
             assert request.status_code == 202
-            with Session(postgres_harness.engine) as database:
+            with Session(login_harness.engine) as database:
                 challenge = database.scalar(
                     select(EmailLoginCode).where(EmailLoginCode.normalized_email == email)
                 )
@@ -968,17 +987,22 @@ def test_email_login_reclaim_cancels_unverified_password_credentials_and_session
             assert response.json()["person_id"] == str(person_id)
             me = await verifier.get("/v1/me")
             assert me.status_code == 200
-            assert me.json()["selected_tenant_id"] == str(public_tenant_id)
-            assert me.json()["membership_role"] == "learner"
-            with Session(postgres_harness.engine) as database:
+            assert me.json()["selected_tenant_id"] == (
+                None if companies_only else str(public_tenant_id)
+            )
+            assert me.json()["membership_role"] == (None if companies_only else "learner")
+            with Session(login_harness.engine) as database:
                 person = database.get(Person, person_id)
                 assert person is not None
                 assert person.email_verified_at is not None
                 assert person.consent_version == consent_version
                 assert person.consented_at is not None
                 membership = database.get(Membership, (public_tenant_id, person_id))
-                assert membership is not None
-                assert membership.role == "learner" and membership.status == "active"
+                if companies_only:
+                    assert membership is None
+                else:
+                    assert membership is not None
+                    assert membership.role == "learner" and membership.status == "active"
                 assert (
                     database.scalar(
                         select(PasswordCredential).where(PasswordCredential.person_id == person_id)

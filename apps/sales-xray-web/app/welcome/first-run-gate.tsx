@@ -30,6 +30,7 @@ export function FirstRunGate({ website = false }: { website?: boolean }) {
     access?.authenticated === true && access.status === "ready"
       ? access.context?.personId
       : undefined;
+  const companiesOnly = access?.companiesOnly;
   const organisations = access?.workspaces
     ? access.workspaces.filter((item) => item.kind === "organisation").length
     : null;
@@ -42,6 +43,10 @@ export function FirstRunGate({ website = false }: { website?: boolean }) {
 
   useEffect(() => {
     if (!personId || organisations === null || !freshSignIn()) return;
+    if (companiesOnly) {
+      forgetFreshSignIn();
+      return;
+    }
     if (website && looksLikeApp(window.navigator.userAgent, window)) return;
     // A recording is on its way up: nobody is taken away from it.
     if (website && upload && upload.getSnapshot().phase !== "idle") {
@@ -65,7 +70,7 @@ export function FirstRunGate({ website = false }: { website?: boolean }) {
       controller.abort();
       holdFirstRun(false);
     };
-  }, [personId, organisations, places, website, upload]);
+  }, [personId, organisations, places, website, upload, companiesOnly]);
 
   return null;
 }

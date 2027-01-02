@@ -1240,7 +1240,9 @@ button.templateCard:focus-visible {
 
 .recentStatus {
   display: inline-flex;
-  flex: none;
+  flex: 0 1 auto;
+  max-width: 55%;
+  overflow-wrap: anywhere;
   align-items: center;
   gap: 4px;
   color: var(--sx-ink-2);

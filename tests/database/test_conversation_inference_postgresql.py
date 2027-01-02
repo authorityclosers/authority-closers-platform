@@ -571,7 +571,7 @@ def test_fresh_provider_request_does_not_reuse_terminal_pre_dispatch_task(
             async with sessions() as database, database.begin():
                 service = ConversationInference(ConversationApplication(database))
                 await service.accept(
-                    prepared.state,
+                    prepared.state.actor,
                     prepared.recording_id,
                     quote_id,
                     QuoteAcceptance(
@@ -581,7 +581,7 @@ def test_fresh_provider_request_does_not_reuse_terminal_pre_dispatch_task(
                     ),
                 )
                 first = await service.request_transcription(
-                    prepared.state,
+                    prepared.state.actor,
                     prepared.recording_id,
                     quote_id,
                     key="provider-pre-dispatch-failure",
@@ -606,7 +606,7 @@ def test_fresh_provider_request_does_not_reuse_terminal_pre_dispatch_task(
                 service = ConversationInference(ConversationApplication(database))
                 with pytest.raises(ConversationConflict, match="explicit recovery"):
                     await service.request_transcription(
-                        prepared.state,
+                        prepared.state.actor,
                         prepared.recording_id,
                         quote_id,
                         key="provider-fresh-after-pre-dispatch-failure",

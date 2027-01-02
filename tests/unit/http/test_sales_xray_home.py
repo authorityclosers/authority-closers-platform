@@ -37,6 +37,7 @@ def world(workspace_state):  # noqa: F811
     state = workspace_state
     state.settings = state.settings.model_copy(
         update={
+            "sales_xray_companies_only": False,  # Exercise the rollback directory.
             "public_learner_tenant_id": state.tenants["Beta"],
             "operations_tenant_id": state.tenants["Other"],
         }
@@ -267,3 +268,16 @@ async def test_personal_with_her_data_stays_where_she_was_even_with_a_company(wo
     _earlier_session(world, world.tenants["Beta"], NOW - timedelta(hours=1))
     _add(world, *_call(world, world.tenants["Beta"]))
     assert await _home(world) == world.tenants["Beta"]
+
+
+async def test_company_only_never_infers_a_choice_from_data_or_the_shared_space(world):
+    world.settings.sales_xray_companies_only = True
+    public, company = world.tenants["Beta"], world.tenants["Alpha"]
+    _add(world, _lead(public, world.person, NOW))
+    _earlier_session(world, public, NOW)
+    assert await _home(world) is None
+    with Session(world.engine) as db:
+        counts = await lead_counts(HttpDatabase(db), world.person, world.settings)
+        assert public not in counts
+    _earlier_session(world, company, NOW)
+    assert await _home(world) == company

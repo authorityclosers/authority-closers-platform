@@ -22,6 +22,15 @@ def legacy_person_projection(engine: Any, mapper_registry: Any, patch: Any) -> t
         temporary_password_expires_at = None
 
     mapper_registry.map_imperatively(LegacyPerson, table)
+    sessions = Table("sessions", MetaData(), autoload_with=engine)
+    assert "company_platform" not in sessions.c
+
+    class LegacySession:
+        company_platform = None
+        company_login_id = None
+        company_email = None
+
+    mapper_registry.map_imperatively(LegacySession, sessions)
     for module in (
         "tests.database.test_conversation_postgresql",
         "tests.database.test_conversation_submission_http_postgresql",
@@ -29,6 +38,7 @@ def legacy_person_projection(engine: Any, mapper_registry: Any, patch: Any) -> t
         "ac_platform.conversation_intelligence.application",
     ):
         patch.setattr(f"{module}.Person", LegacyPerson)
+        patch.setattr(f"{module}.IdentitySession", LegacySession)
     return LegacyPerson
 
 

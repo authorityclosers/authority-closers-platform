@@ -38,6 +38,7 @@ from starlette.background import BackgroundTask
 from ac_platform.application.settings import Settings
 from ac_platform.audit.models import AuditEvent
 from ac_platform.audit.service import AuditRepository
+from ac_platform.http.auth_company import admit_company, issue_phone
 from ac_platform.http.auth_transactions import (
     APPLE_FORM_POST_TTL_SECONDS,
     AUTH_TRANSACTION_MAX_AGE_SECONDS,
@@ -73,6 +74,7 @@ from ac_platform.identity.application import (
     ProviderEmailInUseError,
     ResolvedActorContext,
 )
+from ac_platform.identity.company import authenticate_login, company_platform, provider_address
 from ac_platform.identity.email_login import (
     EMAIL_LOGIN_ATTEMPT_LIMIT,
     EMAIL_LOGIN_CODE_TTL,
@@ -92,6 +94,7 @@ from ac_platform.identity.google_profile import (
 from ac_platform.identity.google_profile_photo import fetch_google_profile_photo
 from ac_platform.identity.learner_consent import learner_consent_acknowledgement
 from ac_platform.identity.models import (
+    CompanyLogin,
     IdentityCommandIdempotency,
     Person,
     PersonStatus,
@@ -131,10 +134,12 @@ from ac_platform.identity.sales_xray_profile import (
 )
 from ac_platform.identity.services import (
     AccountClosedError,
+    CompanyScope,
     ConflictingProviderIdentityError,
     IdentityConcurrencyError,
     IdentityResolutionError,
     IdentityServiceError,
+    InvalidSessionTokenError,
     ProviderAuthorizationType,
     ProviderConsentVersionConflictError,
     ProviderIdentityNotLinkedError,
@@ -152,7 +157,6 @@ from ac_platform.identity.sign_in_methods import (
     provider_account_count,
     session_is_fresh,
 )
-from ac_platform.kernel.authz import ActorContext
 from ac_platform.kernel.errors import DomainError, ResourceNotFound
 from ac_platform.kernel.events import EventCategory, EventEnvelope
 from ac_platform.organisations.sign_in import join_at_sign_in_best_effort
@@ -351,7 +355,7 @@ class MeResponse(BaseModel):
     person_id: UUID
     email: str
     display_name: str | None
-    email_verified_at: datetime
+    email_verified_at: datetime | None
     selected_tenant_id: UUID | None
     membership_role: str | None
     permissions: list[str]
@@ -473,6 +477,7 @@ class PasswordRegistrationRequest(BaseModel):
 
 
 class PasswordLoginRequest(BaseModel):
+    new_password: str | None = Field(default=None, min_length=1, max_length=256)
     model_config = ConfigDict(extra="forbid")
 
     email: str = Field(min_length=3, max_length=320)
@@ -1093,12 +1098,8 @@ def _with_role_permissions(
         permissions = ROLE_PERMISSIONS.get(resolved.membership_role or "", frozenset())
     return replace(
         resolved,
-        actor=ActorContext(
-            person_id=resolved.actor.person_id,
-            session_id=resolved.actor.session_id,
-            tenant_id=resolved.actor.tenant_id,
-            permissions=permissions,
-        ),
+        # Keep the selected company and its original session choice together.
+        actor=replace(resolved.actor, permissions=permissions),
     )
 
 
@@ -1962,13 +1963,16 @@ async def identity_error_handler(
         code = "identity_rejected"
         title = "The identity operation was rejected"
         detail = "The requested identity operation violates a policy."
-    return problem_response(
+    response = problem_response(
         request=request,
         status_code=error_status,
         code=code,
         title=title,
         detail=detail,
     )
+    if error_status == 401 and company_platform(request.headers.get("user-agent")):
+        response.headers["x-sx-session-ended"] = "1"
+    return response
 
 
 def install_identity_http(
@@ -2040,6 +2044,36 @@ def install_identity_http(
         if read_only_refusal(resolved.membership_role, request.method, request.url.path):
             raise HTTPException(status.HTTP_403_FORBIDDEN, READ_ONLY_DETAIL)
 
+    async def account_context(
+        request: Request,
+        identity: AsyncIdentityApplication,
+        database: AsyncSession,
+        resolved: ResolvedActorContext,
+    ) -> ResolvedActorContext:
+        platform = company_platform(request.headers.get("user-agent"))
+        if (
+            (settings.sales_xray_companies_only or platform)
+            and resolved.company is None
+            and _sales_xray_host(request, settings)
+        ):
+            if (
+                platform
+                and getattr(settings.company_app_login_policy, platform, "company_only") == "member"
+            ):
+                # Keep an existing account session, projecting only its verified
+                # identity and active memberships into this phone request.
+                person = await identity.repository.get_person(resolved.actor.person_id)
+                if person and person.email_verified_at and person.email:
+                    resolved = replace(
+                        resolved, company=CompanyScope(platform, email=person.email.strip().lower())
+                    )
+            resolved = await identity.company_context(
+                resolved,
+                excluded={settings.public_learner_tenant_id, settings.operations_tenant_id},
+            )
+        resolved = await _resolved_with_role_permissions(database, resolved)
+        return await admit_company(request, database, resolved, settings)
+
     async def require_actor(request: Request) -> AsyncIterator[AuthenticatedTransaction]:
         key = staff_key(request, settings)
         if key is not None:
@@ -2065,8 +2099,8 @@ def install_identity_http(
             raise AuthenticationRequired("A valid Authority Closers session is required.")
         async with sessions() as database, database.begin():
             identity = _identity(database)
-            resolved = await _resolved_with_role_permissions(
-                database, await identity.resolve_actor(token)
+            resolved = await account_context(
+                request, identity, database, await identity.resolve_actor(token)
             )
             _note_workspace_left(request, resolved)
             _refuse_read_only_change(request, resolved)
@@ -2091,8 +2125,8 @@ def install_identity_http(
             raise AuthenticationRequired("A valid Authority Closers session is required.")
         async with sessions() as database, database.begin():
             identity = _identity(database)
-            resolved = await _resolved_with_role_permissions(
-                database, await identity.resolve_actor_read_only(token)
+            resolved = await account_context(
+                request, identity, database, await identity.resolve_actor_read_only(token)
             )
             _note_workspace_left(request, resolved)
             yield AuthenticatedTransaction(
@@ -2148,6 +2182,32 @@ def install_identity_http(
             raise PasswordRegistrationUnavailable(str(error)) from error
         return tenant_id
 
+    async def restore_personal(database: AsyncSession, person_id: UUID) -> None:
+        # Only recreate a missing membership after the usual consent and
+        # account checks. Never reactivate a suspended or ended membership.
+        public = settings.public_learner_tenant_id
+        if (
+            settings.sales_xray_companies_only
+            or public is None
+            or public == settings.operations_tenant_id
+            or not settings.learner_consent_version
+        ):
+            return
+        if (
+            await database.scalar(
+                select(Membership).where(
+                    Membership.tenant_id == public, Membership.person_id == person_id
+                )
+            )
+            is not None
+        ):
+            return
+        try:
+            await ensure_public_learner(database, person_id)
+        except PasswordRegistrationUnavailable:
+            # Existing company access does not require new learner consent.
+            return
+
     def require_handoff_surface(request: Request, surface: str) -> str:
         origin = _surface_origin(settings, surface, request.url.hostname)
         _require_surface_host(request, settings, surface)
@@ -2178,6 +2238,8 @@ def install_identity_http(
         async with sessions() as database, database.begin():
             identity = _identity(database)
             resolved = await identity.resolve_actor(token)
+            if resolved.company:
+                raise InvalidAuthTransaction(CROSS_APP_HANDOFF_ERROR)
             issued = await identity.issue_authenticated_session(
                 resolved.actor.person_id,
                 user_agent=request.headers.get("user-agent"),
@@ -2422,7 +2484,20 @@ def install_identity_http(
                 if person is not None:
                     identity = _identity(database)
                     tenant_id = None
-                    if verified.learner_provisioning_required:
+                    platform = (
+                        company_platform(request.headers.get("user-agent"))
+                        if _sales_xray_host(request, settings)
+                        else None
+                    )
+                    companies_only = (
+                        platform is not None
+                        or settings.sales_xray_companies_only
+                        and (body.surface == "sales_xray" or _sales_xray_host(request, settings))
+                    )
+                    if companies_only:
+                        # This remains the audit anchor for consent, never a workspace.
+                        tenant_id = settings.public_learner_tenant_id
+                    elif verified.learner_provisioning_required:
                         tenant_id = await ensure_public_learner(database, person.id)
                     elif body.surface != "sales_xray":
                         candidate_tenant = settings.public_learner_tenant_id
@@ -2436,31 +2511,51 @@ def install_identity_http(
                         )
                         if membership is not None:
                             tenant_id = candidate_tenant
-                    issued = await identity.issue_authenticated_session(
-                        person.id,
-                        user_agent=request.headers.get("user-agent"),
-                        ip_address=request.client.host if request.client else None,
-                    )
-                    await join_at_sign_in_best_effort(
-                        database,
-                        person.id,
-                        settings=settings,
-                        proved=body.email,
-                        internal_tester_policy=getattr(
-                            application.state, "internal_tester_policy", None
-                        ),
-                    )
-                    if body.surface == "sales_xray" and not verified.learner_provisioning_required:
+                    if platform:
+                        issued = await issue_phone(
+                            database,
+                            identity,
+                            request,
+                            settings,
+                            person.id,
+                            CompanyScope(platform, email=body.email.strip().lower()),
+                        )
+                    else:
+                        issued = await identity.issue_authenticated_session(
+                            person.id,
+                            auto_select_tenant=not companies_only,
+                            user_agent=request.headers.get("user-agent"),
+                            ip_address=request.client.host if request.client else None,
+                        )
+                        await join_at_sign_in_best_effort(
+                            database,
+                            person.id,
+                            settings=settings,
+                            proved=body.email,
+                            internal_tester_policy=getattr(
+                                application.state, "internal_tester_policy", None
+                            ),
+                        )
+                    if (
+                        (companies_only or body.surface == "sales_xray")
+                        and not verified.learner_provisioning_required
+                        and not platform
+                    ):
                         # The workspace last used, or the one with this person's
                         # Sales X-Ray data, never an empty Personal (24 Oct 2026).
                         # After the join, so a work address's organisation counts.
+                        await restore_personal(database, person.id)
                         tenant_id = await sales_xray_home(
                             database,
                             person.id,
                             settings=settings,
                             exclude_session_id=issued.metadata.id,
                         )
-                    if tenant_id is not None:
+                    if (
+                        not platform
+                        and tenant_id is not None
+                        and not (companies_only and verified.learner_provisioning_required)
+                    ):
                         await identity.select_tenant(issued.token, tenant_id)
                     if verified.consent_audit_required:
                         if (
@@ -2561,9 +2656,14 @@ def install_identity_http(
         body: PasswordLoginRequest,
     ) -> PasswordSessionResponse:
         require_safe_origin(request, settings)
+        platform = company_platform(request.headers.get("user-agent"))
+        if platform:
+            _require_surface_host(request, settings, "sales_xray")
         account = hashlib.sha256(body.email.strip().lower().encode("utf-8")).hexdigest()
         wait = password_tries.begin(account)
         if wait:
+            if platform:
+                raise PasswordTriesLimited("Too many attempts. Try again later.")
             # The same answer whether or not the address has an account.
             raise PasswordTriesLimited(
                 "Too many wrong passwords for this email. Sign in with an email code, or try "
@@ -2571,17 +2671,85 @@ def install_identity_http(
             )
         try:
             async with sessions() as database, database.begin():
+                if platform and "@" not in body.email:
+                    login = await authenticate_login(
+                        database, body.email, body.password, body.new_password
+                    )
+                    if login.start_expires_at is not None:
+                        password_tries.right(account)
+                        raise HTTPException(409, "Choose your own password.")
+                    issued = await issue_phone(
+                        database,
+                        _identity(database),
+                        request,
+                        settings,
+                        login.person_id,
+                        CompanyScope(platform, login_id=login.id),
+                    )
+                    await AuditRepository(database).append(
+                        tenant_id=login.tenant_id,
+                        actor_person_id=login.person_id,
+                        session_id=issued.metadata.id,
+                        action="identity.company_signed_in.v1",
+                        resource_type="company_login",
+                        resource_id=login.id,
+                        payload={"platform": platform, "first_use": body.new_password is not None},
+                    )
+                    password_tries.right(account)
+                    _set_session_cookie(response, issued.token, settings)
+                    response.headers["cache-control"] = "no-store"
+                    return PasswordSessionResponse(
+                        authenticated=True,
+                        person_id=login.person_id,
+                        email="",
+                        display_name=None,
+                    )
+                if body.new_password is not None:
+                    raise InvalidPasswordCredentials("Unexpected password change.")
                 person = await PasswordIdentityService(
                     database, token_secret=challenge_secret
                 ).authenticate(email=body.email, password=body.password)
                 identity = _identity(database)
-                issued = await identity.issue_authenticated_session(
-                    person.id,
-                    user_agent=request.headers.get("user-agent"),
-                    ip_address=request.client.host if request.client else None,
-                )
+                if not platform and _sales_xray_host(request, settings):
+                    await join_at_sign_in_best_effort(
+                        database,
+                        person.id,
+                        settings=settings,
+                        internal_tester_policy=getattr(
+                            application.state, "internal_tester_policy", None
+                        ),
+                    )
+                if platform:
+                    issued = await issue_phone(
+                        database,
+                        identity,
+                        request,
+                        settings,
+                        person.id,
+                        CompanyScope(platform, email=body.email.strip().lower()),
+                    )
+                    password_tries.right(account)
+                    _set_session_cookie(response, issued.token, settings)
+                    response.headers["cache-control"] = "no-store"
+                    return PasswordSessionResponse(
+                        authenticated=True,
+                        person_id=person.id,
+                        email=person.email or "",
+                        display_name=person.display_name,
+                    )
+                else:
+                    issued = await identity.issue_authenticated_session(
+                        person.id,
+                        auto_select_tenant=not (
+                            settings.sales_xray_companies_only
+                            and _sales_xray_host(request, settings)
+                        ),
+                        user_agent=request.headers.get("user-agent"),
+                        ip_address=request.client.host if request.client else None,
+                    )
                 tenant_id = settings.public_learner_tenant_id
                 if _sales_xray_host(request, settings):
+                    await restore_personal(database, person.id)
                     home = await sales_xray_home(
                         database,
                         person.id,
@@ -2601,6 +2769,14 @@ def install_identity_http(
                     )
                     if membership is not None:
                         await identity.select_tenant(issued.token, tenant_id)
+                signed_in = PasswordSessionResponse(
+                    authenticated=True,
+                    person_id=person.id,
+                    email=person.email or "",
+                    display_name=person.display_name,
+                )
+        except PasswordPolicyError as error:
+            raise PasswordRequestInvalid(str(error)) from error
         except EmailVerificationRequired as error:
             password_tries.right(account)
             raise PasswordEmailVerificationRequired(str(error)) from error
@@ -2609,12 +2785,7 @@ def install_identity_http(
         password_tries.right(account)
         _set_session_cookie(response, issued.token, settings)
         response.headers["cache-control"] = "no-store"
-        return PasswordSessionResponse(
-            authenticated=True,
-            person_id=person.id,
-            email=person.email or "",
-            display_name=person.display_name,
-        )
+        return signed_in
 
     @router.post("/auth/password/recovery", response_model=PasswordRecoveryResponse)
     async def recover_password(
@@ -2689,7 +2860,17 @@ def install_identity_http(
             async with sessions() as database, database.begin():
                 passwords = PasswordIdentityService(database, token_secret=challenge_secret)
                 person = await passwords.consume_verification(body.token)
-                tenant_id = await ensure_public_learner(database, person.id)
+                companies_only = _sales_xray_host(request, settings) and (
+                    settings.sales_xray_companies_only
+                    or company_platform(request.headers.get("user-agent")) is not None
+                )
+                tenant_id = (
+                    settings.public_learner_tenant_id
+                    if companies_only
+                    else await ensure_public_learner(database, person.id)
+                )
+                if tenant_id is None:
+                    raise PasswordRegistrationUnavailable("Account setup is unavailable.")
                 choose_password = await passwords.settle_registered_password(
                     person,
                     request.cookies.get(_registration_cookie(settings)),
@@ -2698,10 +2879,12 @@ def install_identity_http(
                 identity = _identity(database)
                 issued = await identity.issue_authenticated_session(
                     person.id,
+                    auto_select_tenant=not companies_only,
                     user_agent=request.headers.get("user-agent"),
                     ip_address=request.client.host if request.client else None,
                 )
-                await identity.select_tenant(issued.token, tenant_id)
+                if not companies_only:
+                    await identity.select_tenant(issued.token, tenant_id)
         except (InvalidEmailChallenge, ValueError) as error:
             raise PasswordChallengeRejected(str(error)) from error
         _set_session_cookie(response, issued.token, settings)
@@ -3594,6 +3777,16 @@ def install_identity_http(
             app_challenge=app_challenge,
             provider=provider_name,
         )
+        if surface == "sales_xray":
+            # An external provider can return in the system browser. Keep the
+            # originating client's restrictions with the signed transaction.
+            phone_platform = company_platform(request.headers.get("user-agent"))
+            if app_challenge and not phone_platform:
+                hint = request.query_params.get("company_app")
+                if hint in {"ios", "android"}:
+                    phone_platform = hint
+            if phone_platform:
+                transaction = replace(transaction, company_platform=phone_platform)
         response: Response
         if native:
             response = JSONResponse(
@@ -4272,7 +4465,15 @@ def install_identity_http(
                 family_name=apple_name[1],
             )
         # Facebook asserts no email verification: no organisation joins by email.
-        joins_by_email = provider_name != "facebook"
+        platform = (
+            (transaction.company_platform or company_platform(request.headers.get("user-agent")))
+            if transaction.surface == "sales_xray"
+            else None
+        )
+        companies_only = (
+            platform is not None or settings.sales_xray_companies_only
+        ) and transaction.surface == "sales_xray"
+        joins_by_email = not platform and provider_name != "facebook"
         session_token: str | None = None
         issued_session_id: UUID | None = None
         photo_refresh: tuple[UUID, str, str] | None = None
@@ -4324,11 +4525,27 @@ def install_identity_http(
                             database, person_id=registered.person.id, state=state_value
                         )
                     if transaction.surface in {"learner", "sales_xray"}:
-                        tenant_id = await ensure_public_learner(
-                            database,
-                            registered.person.id,
-                        )
-                        await identity.select_tenant(session_token, tenant_id)
+                        if companies_only:
+                            tenant_id = settings.public_learner_tenant_id
+                            if tenant_id is None:
+                                raise PasswordRegistrationUnavailable(
+                                    "Account setup is unavailable."
+                                )
+                            home = (
+                                None
+                                if platform
+                                else await sales_xray_home(
+                                    database,
+                                    registered.person.id,
+                                    settings=settings,
+                                    exclude_session_id=registered.session.metadata.id,
+                                )
+                            )
+                            if home is not None:
+                                await identity.select_tenant(session_token, home)
+                        else:
+                            tenant_id = await ensure_public_learner(database, registered.person.id)
+                            await identity.select_tenant(session_token, tenant_id)
                         if transaction.surface == "sales_xray":
                             if registered.consent_changed:
                                 await _record_learner_consent_acceptance(
@@ -4419,11 +4636,12 @@ def install_identity_http(
                     # existing learner context just as password login does.
                     existing_learner_tenant_id = settings.public_learner_tenant_id
                     selected_learner_tenant_id: UUID | None = None
-                    if transaction.surface == "sales_xray":
+                    if transaction.surface == "sales_xray" and not platform:
                         # Sales X-Ray opens the workspace last used, or the one
                         # with this person's data, never an empty Personal: a
                         # tester's reinstall showed her none of her 383 leads
                         # (24 Oct 2026).
+                        await restore_personal(database, issued.metadata.person_id)
                         home = await sales_xray_home(
                             database,
                             issued.metadata.person_id,
@@ -4504,6 +4722,30 @@ def install_identity_http(
                         pulse_photo = await _record_pulse_profile_best_effort(
                             database, person_id=linked.person_id, state=state_value
                         )
+                if (
+                    platform
+                    and transaction.surface == "sales_xray"
+                    and session_token
+                    and issued_session_id
+                    and not transaction.app_challenge
+                ):
+                    if provider_name not in (
+                        {"google", "apple"} if platform == "ios" else {"google"}
+                    ):
+                        raise InvalidSessionTokenError("Choose a company sign-in method.")
+                    old = await identity.resolve_actor(session_token)
+                    await identity.revoke_self(
+                        session_token, issued_session_id, reason="Phone sign-in"
+                    )
+                    phone = await issue_phone(
+                        database,
+                        identity,
+                        request,
+                        settings,
+                        old.actor.person_id,
+                        CompanyScope(platform, email=provider_address(assertion)),
+                    )
+                    session_token, issued_session_id = phone.token, phone.metadata.id
         except PasswordRegistrationUnavailable as error:
             if transaction.surface == "sales_xray":
                 if isinstance(
@@ -4691,6 +4933,11 @@ def install_identity_http(
                         session_id=issued_session_id,
                         flow_id=completion_flow_id,
                         app_challenge=transaction.app_challenge,
+                        company_platform=platform,
+                        verified_email=provider_address(assertion)
+                        if provider_name in {"google", "apple"}
+                        else None,
+                        provider=provider_name,
                     )
                 },
                 settings,
@@ -4819,13 +5066,39 @@ def install_identity_http(
                     handoff.session_id,
                     reason="Handed to the Sales XRay app",
                 )
-                issued = await identity.issue_authenticated_session(
-                    resolved.actor.person_id,
-                    user_agent=user_agent,
-                    ip_address=request.client.host if request.client else None,
-                )
-                if resolved.actor.tenant_id is not None:
-                    await identity.select_tenant(issued.token, resolved.actor.tenant_id)
+                platform = company_platform(user_agent)
+                if handoff.company_platform and handoff.company_platform != platform:
+                    return outcome("failed")
+                if platform:
+                    if handoff.provider not in (
+                        {"google", "apple"} if platform == "ios" else {"google"}
+                    ):
+                        return outcome("failed")
+                    issued = await issue_phone(
+                        database,
+                        identity,
+                        request,
+                        settings,
+                        resolved.actor.person_id,
+                        CompanyScope(platform, email=handoff.verified_email),
+                    )
+                else:
+                    issued = await identity.issue_authenticated_session(
+                        resolved.actor.person_id,
+                        auto_select_tenant=not settings.sales_xray_companies_only,
+                        user_agent=user_agent,
+                        ip_address=request.client.host if request.client else None,
+                    )
+                    if settings.sales_xray_companies_only:
+                        resolved = await identity.company_context(
+                            resolved,
+                            excluded={
+                                settings.public_learner_tenant_id,
+                                settings.operations_tenant_id,
+                            },
+                        )
+                    if resolved.actor.tenant_id is not None:
+                        await identity.select_tenant(issued.token, resolved.actor.tenant_id)
         except IdentityServiceError:
             return outcome("failed")
         except (SQLAlchemyError, OSError, TimeoutError):
@@ -4873,16 +5146,48 @@ def install_identity_http(
         response.headers["pragma"] = "no-cache"
         return GoogleCompletionResponse(matched=matched)
 
+    @router.get("/me/company-access")
+    async def company_access(
+        response: Response, auth: AuthenticatedTransaction = read_actor_dependency
+    ) -> dict[str, str | bool]:
+        scope = auth.resolved.company
+        if not scope:
+            raise InvalidSessionTokenError("Sign in with your company account.")
+        response.headers["cache-control"] = "private, no-store"
+        login = scope.email
+        if scope.login_id:
+            login = await auth.database.scalar(
+                select(CompanyLogin.login).where(
+                    CompanyLogin.id == scope.login_id,
+                    CompanyLogin.person_id == auth.resolved.actor.person_id,
+                    CompanyLogin.tenant_id == auth.resolved.actor.tenant_id,
+                )
+            )
+        result: dict[str, str | bool] = {"login": login or "", "issued": scope.login_id is not None}
+        if settings.company_app_areas == "expanded":
+            result["expanded_areas"] = True
+        if (
+            not scope.login_id
+            and not auth.resolved.companies
+            and getattr(settings.company_app_login_policy, scope.platform, "company_only")
+            == "company_only"
+        ):
+            result["needs_company_login"] = True
+        return result
+
     @router.get("/me", response_model=MeResponse)
     async def me(
         auth: AuthenticatedTransaction = actor_dependency,
     ) -> MeResponse:
         person = await auth.identity.repository.get_person(auth.resolved.actor.person_id)
-        if person is None or person.email is None or person.email_verified_at is None:
+        issued = auth.resolved.company and auth.resolved.company.login_id
+        if person is None or (
+            not issued and (person.email is None or person.email_verified_at is None)
+        ):
             raise ResourceNotFound("The authenticated person no longer exists.")
         return MeResponse(
             person_id=person.id,
-            email=person.email,
+            email=person.email or "",
             display_name=person.display_name,
             email_verified_at=person.email_verified_at,
             selected_tenant_id=auth.resolved.actor.tenant_id,
@@ -4916,6 +5221,7 @@ def install_identity_http(
             raise DomainError("Workspaces are resolved only for the authenticated person.")
         actor = auth.resolved.actor
         choices = await auth.identity.repository.list_active_workspaces(actor.person_id)
+        allowed = auth.resolved.companies
         response.headers["cache-control"] = "no-store"
         response.headers["pragma"] = "no-cache"
         return WorkspacesResponse(
@@ -4925,6 +5231,7 @@ def install_identity_http(
             workspaces=[
                 WorkspaceChoiceResponse(tenant_id=tenant_id, name=name)
                 for tenant_id, name in choices
+                if allowed is None or tenant_id in allowed
             ],
         )
 
@@ -4941,6 +5248,16 @@ def install_identity_http(
         auth: AuthenticatedTransaction = actor_dependency,
     ) -> ContextResponse:
         require_safe_origin(request, settings)
+        if auth.resolved.companies is not None and body.tenant_id not in auth.resolved.companies:
+            # Older apps POST the former choice on resume. Return the same
+            # effective context as GET, including an unselected chooser.
+            if (
+                auth.resolved.company is None
+                and body.tenant_id == settings.public_learner_tenant_id
+                and "SalesXrayApp/" in request.headers.get("user-agent", "")
+            ):
+                return _context_response(auth.resolved)
+            raise TenantScopeDeniedError("Choose a current company.")
         selected = await _resolved_with_role_permissions(
             auth.database,
             await auth.identity.select_tenant(auth.token, body.tenant_id),

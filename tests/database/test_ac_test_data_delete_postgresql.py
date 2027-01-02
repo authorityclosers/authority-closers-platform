@@ -37,7 +37,7 @@ tool = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(tool)
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def postgres_harness():
     yield from conversation_harness(ROOT)
 

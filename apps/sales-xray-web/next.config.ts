@@ -109,6 +109,14 @@ const config: NextConfig = {
                 // the browser cannot choose an upstream or forward arbitrary APIs.
                 ...[
                   "/v1/me/workspaces",
+                  "/v1/me/account-deletion",
+                  "/v1/me",
+                  "/v1/organisation",
+                  "/v1/me/company-access",
+                  "/v1/organisation/company-logins",
+                  "/v1/organisation/members",
+                  "/v1/organisation/invites",
+                  "/v1/organisation/invites/:id/accept",
                   "/v1/me/sales-xray-workspaces",
                   "/v1/me/plan",
                   "/v1/me/usage",

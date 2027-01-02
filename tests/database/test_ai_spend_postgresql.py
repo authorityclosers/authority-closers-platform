@@ -9,7 +9,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 from collections.abc import Iterator
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -69,8 +69,12 @@ def test_the_ledger_reads_a_run_and_the_guard_applies_every_rule(
     fast = [row for row in rows if row.feature == "call_data_fast"]
     assert len(fast) == 1
     assert (fast[0].trigger, fast[0].requests, fast[0].priced) == ("operator", 1, True)
-    spent = fast[0].inr  # 7,000 in and 1,500 out on Gemini 3.8 Flash: about ₹1
-    assert Decimal("0.5") < spent < Decimal("2")
+    spent = fast[0].inr  # 7,000 input and 1,500 output tokens.
+    if fast[0].day < date(2027, 1, 1):
+        assert Decimal("0.5") < spent < Decimal("2")
+        assert spent == Decimal("1.0875")
+    else:
+        assert spent == Decimal("2.1750")
 
     # Hard rules on development, then its background switch (off by default).
     assert _code(postgres_harness, "call_data_deep", "development-live") == (

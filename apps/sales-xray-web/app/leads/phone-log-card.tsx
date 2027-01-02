@@ -25,6 +25,8 @@
  * history leads to Log a call instead of Android's settings.
  */
 
+import { useCompanyApp } from "../company-app";
+import { CompanyHistory } from "../capture-setup/company-start";
 import { History } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -75,7 +77,13 @@ export function phoneLogLine(status: CallLogStatus, now = new Date()): string {
  * `as`: "chip" draws only the small Logging calls chip once it is on (Leads'
  * toolbar, owner 22 Oct); "offer" only the card that offers it while off.
  */
-export function PhoneLogCard({
+export function PhoneLogCard(props: { as?: "both" | "chip" | "offer" } = {}) {
+  if (useCompanyApp())
+    return props.as === "both" || !props.as ? <CompanyHistory /> : null;
+  return <LegacyPhoneLogCard {...props} />;
+}
+
+function LegacyPhoneLogCard({
   as = "both",
 }: { as?: "both" | "chip" | "offer" } = {}) {
   const [status, setStatus] = useState<CallLogStatus | null>(null);

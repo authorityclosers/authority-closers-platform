@@ -164,6 +164,7 @@ async function clickReportSection(text: string) {
   await act(async () => found!.click());
   await flush();
 }
+let claimEnabled = true;
 async function mount() {
   const calls = new URLSearchParams(window.location.search).getAll("call");
   const page = await Page({
@@ -361,6 +362,7 @@ beforeEach(() => {
   workspaceUnauthorized = false;
   place.path = "/";
   accepted = false;
+  claimEnabled = true;
   claimed = false;
   failedUpload = false;
   sessionUnauthorized = false;
@@ -471,6 +473,7 @@ beforeEach(() => {
               state: claimed ? "claim_required" : "guest",
               allowance,
               claim_available: claimed,
+              claim_enabled: claimEnabled,
             })
           : response({}, 401);
       }
@@ -3898,6 +3901,21 @@ it("opens account access from a withheld report insight without another upload",
   expect(localStorage.getItem("ac.xray.submission.v1")).toBe(submissionId);
 });
 
+it.each([true, false])(
+  "keeps the report available without a personal save when returning is %s",
+  async (returning) => {
+    existing = true;
+    claimed = returning;
+    accepted = true;
+    claimEnabled = false;
+    localStorage.setItem("ac.xray.submission.v1", submissionId);
+    await mount();
+    expect(container.textContent).not.toContain("Save to my account");
+    expect(container.textContent).not.toContain("Sign in to save");
+    expect(calls.some((c) => c.path.endsWith("/claim"))).toBe(false);
+    expect(calls.some((c) => c.path.endsWith("/report"))).toBe(true);
+  },
+);
 it("login return offers an explicit claim before reading the saved report", async () => {
   existing = true;
   claimed = true;

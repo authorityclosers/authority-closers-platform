@@ -1,3 +1,4 @@
+import { isCompanyApp } from "./in-app";
 /**
  * Who this device last confirmed, in which workspace: the app opens on it at
  * once and checks behind it (the salesperson's cold start), and a check that
@@ -52,7 +53,15 @@ export function keptAccess<T extends Choices>(now = Date.now()): T | null {
       value !== null &&
       typeof value === "object" &&
       typeof value.selected_tenant_id === "string" &&
-      Array.isArray(value.workspaces)
+      Array.isArray(value.workspaces) &&
+      (!isCompanyApp() ||
+        ![
+          ...value.workspaces,
+          ...((value as { salesXrayWorkspaces?: unknown[] })
+            .salesXrayWorkspaces ?? []),
+        ].some(
+          (item) => (item as { kind?: string } | null)?.kind === "personal",
+        ))
     )
       return value as T;
   } catch {
@@ -100,6 +109,7 @@ let opening: Choices | null | undefined;
  * until the check has answered (openingAnswered) or it is forgotten.
  */
 export function openingAccess<T extends Choices>(): T | null {
+  if (isCompanyApp()) return null;
   if (opening === undefined) opening = keptAccess();
   return opening as T | null;
 }

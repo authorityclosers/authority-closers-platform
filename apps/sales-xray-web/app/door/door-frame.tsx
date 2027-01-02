@@ -44,7 +44,8 @@ export function DoorFrame({
         <header className={styles.head}>
           {back ? <div className={styles.back}>{back}</div> : null}
           <div className={styles.brand} role="img" aria-label="Sales XRay">
-            <BrandMark />
+            <BrandMark markOnly />
+            <span>Sales XRay</span>
           </div>
           <h1 id={headingId}>{title}</h1>
           {lead ? <p className={styles.lead}>{lead}</p> : null}
@@ -86,7 +87,7 @@ export function DoorGhosts() {
 /** The page before it can answer: the same frame, its ways still blank. */
 export function DoorGround() {
   return (
-    <DoorFrame title={DOOR_TITLE} busy>
+    <DoorFrame title="Sign in to Sales XRay" busy>
       <DoorGhosts />
       <span className={styles.ghostPassword} aria-hidden="true" />
       <span className={styles.ghostConsent} aria-hidden="true" />

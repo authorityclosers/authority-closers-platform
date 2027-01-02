@@ -104,9 +104,7 @@ it("shows your switch and the notice's words; only managers get the workspace's"
       item.textContent?.startsWith("What is recorded"),
     )!,
   );
-  expect(host.textContent).toContain(
-    "Sales X-Ray records how its app is used.",
-  );
+  expect(host.textContent).toContain("Sales XRay records how its app is used.");
   expect(host.querySelector('a[href="/privacy"]')).not.toBeNull();
 
   await act(async () => root.unmount());

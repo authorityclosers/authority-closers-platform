@@ -143,6 +143,7 @@ async def sla_pass(
     async with sessions() as db, db.begin():
         if not await _locked(db):
             return {"breached": 0, "alerted": 0, "settled": 0}
+        await push.keep_active_member_phones(db)
         breaches = await sla.find_breaches(db, now=now)
         settled = await sla.settle(db, now=now)
     alerted = 0

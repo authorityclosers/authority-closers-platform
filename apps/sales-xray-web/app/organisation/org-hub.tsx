@@ -18,6 +18,7 @@
  * query kept.
  */
 
+import { isCompanyApp, useCompanyApp } from "../company-app";
 import { roleLabel } from "./roles";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -57,6 +58,7 @@ export function HubTabs({
   current: string;
   base?: string;
 }) {
+  const company = useCompanyApp();
   const { ref, edges } = useSideScroll<HTMLElement>(
     '[aria-current="page"]',
     current,
@@ -68,18 +70,20 @@ export function HubTabs({
       aria-label="Organisation"
       {...edges}
     >
-      {tabs.map((tab) => (
-        <Link
-          data-sx-feature="org_hub_tab"
-          key={tab.id}
-          href={hubHref(tab, undefined, base)}
-          scroll={false}
-          className={styles.tab}
-          aria-current={tab.id === current ? "page" : undefined}
-        >
-          {tab.label}
-        </Link>
-      ))}
+      {tabs
+        .filter((tab) => !company || tab.id !== "plan")
+        .map((tab) => (
+          <Link
+            data-sx-feature="org_hub_tab"
+            key={tab.id}
+            href={hubHref(tab, undefined, base)}
+            scroll={false}
+            className={styles.tab}
+            aria-current={tab.id === current ? "page" : undefined}
+          >
+            {tab.label}
+          </Link>
+        ))}
     </nav>
   );
 }
@@ -162,24 +166,30 @@ export function OrganisationHub({
   );
   const inOrganisation = current?.kind === "organisation";
   // Every tab but Analytics is a Settings section now (round-2 board 7).
-  const moved = inOrganisation
-    ? hubTabSetting(query?.get("tab") ?? null, query?.get("part") ?? null)
-    : null;
+  const company = useCompanyApp();
+  const requested = hubTabSetting(
+    query?.get("tab") ?? null,
+    query?.get("part") ?? null,
+  );
+  const target =
+    company && requested === "/settings/plan" ? "/settings" : requested;
+  const moved = inOrganisation ? target : null;
   // A review page (its own base) shows the section where it is, for its pictures.
   const real = base === HUB_PATH;
   useEffect(() => {
-    if (moved && real)
+    if (moved && real) {
+      if (moved === "/settings/plan" && isCompanyApp()) return;
       router.replace(
         hubTarget(moved, window.location.search, window.location.hash),
       );
+    }
   }, [moved, real, router]);
   // Its Settings page loads while the workspace is still being checked, so
   // the move is instant once it is (sx-redesign, 21 Nov 2026).
-  const early = real
-    ? hubTabSetting(query?.get("tab") ?? null, query?.get("part") ?? null)
-    : null;
+  const early = real ? target : null;
   useEffect(() => {
-    if (early) router.prefetch(early);
+    if (early && !(early === "/settings/plan" && isCompanyApp()))
+      router.prefetch(early);
   }, [early, router]);
   // Not in an organisation (or not known yet): the page as it was.
   if (!inOrganisation)

@@ -45,8 +45,11 @@ from ac_platform.http.conversation_acquisition_runtime import install_acquisitio
 from ac_platform.http.conversation_intake import ConversationIntakeRuntime
 from ac_platform.http.problem import register_problem_handlers
 from ac_platform.http.request_limits import RequestBodyLimitMiddleware
+from ac_platform.http.routes import RouteContext
 from ac_platform.http.sales_xray_workspaces import install_sales_xray_workspaces_http
 from ac_platform.identity.models import Session as IdentitySession
+from ac_platform.lead_desk.ai_replies.http import install_ai_replies_http
+from ac_platform.tenancy.models import Membership, Organisation
 from tests.database.test_conversation_inference_postgresql import _provider_quote
 from tests.database.test_conversation_intake_postgresql import policy
 from tests.database.test_conversation_postgresql import postgres_harness as _postgres_harness
@@ -72,6 +75,7 @@ class BrowserBackend:
     upload_bytes: bytes
     mode: str
     report_summary: str
+    companies_only: bool
 
 
 async def _generate_durable_report(postgres_harness: Any, fixture: Any) -> None:
@@ -155,6 +159,7 @@ def _make_live_backend(
     request: pytest.FixtureRequest,
     *,
     mode: str,
+    companies_only: bool,
 ) -> Iterator[BrowserBackend]:
     exported = ROOT / "apps/sales-xray-web/out"
     if not (exported / "index.html").is_file():
@@ -180,7 +185,8 @@ def _make_live_backend(
         coach_app_url="http://coach.test",
         api_url="http://api.test",
         sales_xray_app_url=origin,
-        public_learner_tenant_id=prepared.state.tenant_id,
+        sales_xray_companies_only=companies_only,
+        public_learner_tenant_id=uuid4() if companies_only else prepared.state.tenant_id,
         operations_tenant_id=uuid4(),
         session_token_pepper=pepper,
         oauth_transaction_secret=secrets.token_urlsafe(32),
@@ -214,9 +220,27 @@ def _make_live_backend(
                         storage=prepared.storage,
                         key="synthetic-browser-prepared-draft",
                     )
+                # Import needs the fixture administrator. Serve the finished report as a member.
+                if companies_only:
+                    membership = await database.get(
+                        Membership, (prepared.state.tenant_id, prepared.state.person_id)
+                    )
+                    assert membership is not None
+                    membership.role = "member"
+                    # Keep the same report owner, worker and storage in a registered workspace.
+                    database.add(
+                        Organisation(
+                            tenant_id=prepared.state.tenant_id,
+                            created_by_person_id=prepared.state.person_id,
+                            creation_command_id=uuid4(),
+                            domain_verification_token=secrets.token_urlsafe(32),
+                        )
+                    )
             app = FastAPI(docs_url=None, redoc_url=None)
             register_problem_handlers(app)
             require_actor = install_identity_http(app, settings=settings, sessions=sessions)
+            if companies_only:
+                install_ai_replies_http(app, RouteContext(settings, require_actor, sessions))
             intake_runtime = ConversationIntakeRuntime(
                 policy(prepared.scope_id, prepared.state.tenant_id),
                 prepared.storage,
@@ -292,6 +316,7 @@ def _make_live_backend(
                 if mode == "imported"
                 else "A synthetic draft from saved facts."
             ),
+            companies_only,
         )
     finally:
         stopped.set()
@@ -304,13 +329,21 @@ def _make_live_backend(
         assert "error_type" not in control, control.get("error_type")
 
 
+@pytest.fixture(params=[False, True], ids=["personal", "company"])
+def companies_only(request: pytest.FixtureRequest) -> bool:
+    return bool(request.param)
+
+
 @pytest.fixture
 def live_backend(
     postgres_harness: Any,
     tmp_path_factory: pytest.TempPathFactory,
     request: pytest.FixtureRequest,
+    companies_only: bool,
 ) -> Iterator[BrowserBackend]:
-    yield from _make_live_backend(postgres_harness, tmp_path_factory, request, mode="imported")
+    yield from _make_live_backend(
+        postgres_harness, tmp_path_factory, request, mode="imported", companies_only=companies_only
+    )
 
 
 @pytest.fixture
@@ -318,16 +351,23 @@ def durable_live_backend(
     postgres_harness: Any,
     tmp_path_factory: pytest.TempPathFactory,
     request: pytest.FixtureRequest,
+    companies_only: bool,
 ) -> Iterator[BrowserBackend]:
-    yield from _make_live_backend(postgres_harness, tmp_path_factory, request, mode="durable")
+    yield from _make_live_backend(
+        postgres_harness, tmp_path_factory, request, mode="durable", companies_only=companies_only
+    )
 
 
 def _exercise_browser(backend: BrowserBackend, evidence: Path) -> None:
     evidence.mkdir(parents=True, exist_ok=True)
+    if backend.companies_only:
+        evidence = evidence / "company"
+        evidence.mkdir(exist_ok=True)
     prefix = "durable-" if backend.mode == "durable" else ""
     receipt_path = evidence / f"{prefix}authenticated-browser.json"
     assert not receipt_path.exists(), "Use a fresh browser evidence directory."
     network: list[dict[str, Any]] = []
+    presence: list[bool] = []
     external: list[str] = []
     errors: list[str] = []
     checks: list[str] = []
@@ -360,6 +400,7 @@ def _exercise_browser(backend: BrowserBackend, evidence: Path) -> None:
         "production_runtime_tested": False,
         "checks": checks,
         "network": network,
+        "company_presence": presence,
         "external_requests": external,
         "browser_errors": errors,
         "passed": False,
@@ -385,6 +426,19 @@ def _exercise_browser(backend: BrowserBackend, evidence: Path) -> None:
 
         def record(response: Any) -> None:
             path = urlsplit(response.url).path
+            # The company shell announces a foreground screen independently
+            # of the recording. Check its exact request and real response.
+            if (
+                backend.companies_only
+                and path == "/v1/lead-desk/chats/here"
+                and response.request.method == "POST"
+                and response.status == 200
+            ):
+                body = response.request.post_data_json
+                assert set(body) == {"front", "device"}
+                assert isinstance(body["front"], bool) and body["device"]
+                presence.append(body["front"])
+                return
             if path.startswith("/v1/"):
                 network.append(
                     {"method": response.request.method, "path": path, "status": response.status}
@@ -403,6 +457,7 @@ def _exercise_browser(backend: BrowserBackend, evidence: Path) -> None:
             expect(page.get_by_role("link", name="Sign in with AC")).to_be_visible()
             expect(page.locator(".recording-history-item")).to_have_count(0)
             assert not any(item["path"] == "/v1/conversation/recordings" for item in network)
+            assert presence == []
             page.screenshot(path=str(evidence / f"{prefix}onboarding-desktop.png"), full_page=True)
             checks.append("Unauthenticated onboarding shows AC sign-in and no private history.")
             context.add_cookies(
@@ -418,6 +473,11 @@ def _exercise_browser(backend: BrowserBackend, evidence: Path) -> None:
             )
             page.goto(backend.origin, wait_until="networkidle")
             expect(page.get_by_role("heading", name="Saved calls")).to_be_visible()
+            directory = context.request.get(backend.origin + "/v1/me/sales-xray-workspaces")
+            assert directory.status == 200
+            (workspace,) = directory.json()["workspaces"]
+            assert workspace["kind"] == ("organisation" if backend.companies_only else "personal")
+            assert workspace["tenant_id"] == directory.json()["selected_tenant_id"]
             page.locator(".recording-history-item").filter(has_text="Open report").click()
             report = page.get_by_role("region", name="Sales call report")
             expect(report).to_be_visible()
@@ -494,7 +554,13 @@ def _exercise_browser(backend: BrowserBackend, evidence: Path) -> None:
             page.reload(wait_until="networkidle")
             page.locator(".recording-history-item").filter(has_text="Open report").click()
             expect(page.get_by_role("region", name="Sales call report")).to_be_visible()
-            assert not any(item["method"] != "GET" for item in network)
+            assert not any(item["method"] != "GET" for item in network), [
+                item for item in network if item["method"] != "GET"
+            ]
+            if backend.companies_only:
+                assert presence.count(True) >= 2  # First open and reload.
+            else:
+                assert presence == []
             checks.append(
                 "Refreshing and reopening a saved report requires no upload or provider rerun."
             )

@@ -1131,7 +1131,9 @@ def test_google_authenticate_callback_uses_signed_action_not_callback_query(
 
 @pytest.mark.parametrize("surface", ["learner", "admin", "coach"])
 @pytest.mark.parametrize("has_existing_membership", [True, False])
+@pytest.mark.parametrize("companies_only", [True, False])
 def test_google_login_selects_only_existing_public_learner_context(
+    companies_only: bool,
     monkeypatch: pytest.MonkeyPatch,
     surface: str,
     has_existing_membership: bool,
@@ -1157,7 +1159,10 @@ def test_google_login_selects_only_existing_public_learner_context(
     client = _client(
         provider=_SuccessfulProvider(),
         settings=_settings().model_copy(
-            update={"coach_app_url": AnyHttpUrl("https://coach.authorityclosers.test")}
+            update={
+                "coach_app_url": AnyHttpUrl("https://coach.authorityclosers.test"),
+                "sales_xray_companies_only": companies_only,
+            }
         ),
     )
     origin = "https://coach.authorityclosers.test" if surface == "coach" else "http://testserver"

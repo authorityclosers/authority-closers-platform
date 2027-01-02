@@ -25,14 +25,13 @@ vi.mock("../organisation/organisation-view", () => ({
 vi.mock("../leads/alerts-card", () => ({ AlertsCard: () => null }));
 vi.mock("./developers", () => ({ DevelopersSection: () => null }));
 vi.mock("./connected-apps", () => ({ ConnectedApps: () => null }));
-const store = vi.hoisted(() => ({ apkLinks: true }));
+const store = vi.hoisted(() => ({ source: "browser" }));
 vi.mock("../purchase-policy", async (original) => {
   const actual = await original<typeof import("../purchase-policy")>();
-  return { ...actual, useApkLinksAllowed: () => store.apkLinks };
+  return { ...actual, usePhoneStore: () => store.source };
 });
 
 import { PLAY_OPT_IN_URL } from "../apps/play";
-import { ANDROID_APK_URL } from "../apps/release";
 import { SettingsSectionView } from "./sections";
 
 (
@@ -61,12 +60,12 @@ const openRow = (name: string) =>
 const apkLinks = () =>
   Array.from(host.querySelectorAll("a")).filter(
     (link) =>
-      link.getAttribute("href") === ANDROID_APK_URL ||
+      /\.apk|github\.com/i.test(link.href) ||
       link.getAttribute("href") === "/apps",
   );
 
-it("offers Google Play's tester link, then the app file, on the web and in the download-link app", async () => {
-  store.apkLinks = true;
+it("offers only the existing Play link for Android and keeps the computer app", async () => {
+  store.source = "browser";
   await act(async () => root.render(<SettingsSectionView id="devices" />));
   await openRow("Android app");
   const links = Array.from(host.querySelectorAll("a"));
@@ -74,18 +73,15 @@ it("offers Google Play's tester link, then the app file, on the web and in the d
     (link) => link.getAttribute("href") === PLAY_OPT_IN_URL,
   );
   expect(links[play]?.textContent).toBe("Testers: install from Google Play");
-  // Apps (/apps) has the app for this computer (22 Dec 2026), and the file too.
+  expect(host.innerHTML).not.toMatch(/\.apk|github\.com|app file/i);
   expect(
     apkLinks().map((link) => [link.textContent, link.getAttribute("href")]),
-  ).toEqual([
-    ["No Play invite? Download the app", ANDROID_APK_URL],
-    ["On your computerInstall", "/apps"],
-  ]);
+  ).toEqual([["On your computerInstall", "/apps"]]);
   expect(links.indexOf(apkLinks()[0])).toBeGreaterThan(play);
 });
 
 it("links to no APK inside the Google Play app", async () => {
-  store.apkLinks = false;
+  store.source = "play";
   await act(async () => root.render(<SettingsSectionView id="devices" />));
   expect(apkLinks()).toEqual([]);
   expect(host.textContent).toContain("Android appFrom Google Play");
@@ -93,7 +89,7 @@ it("links to no APK inside the Google Play app", async () => {
 });
 
 it("says iPhone and the App Store inside the iPhone app, nothing of Android", async () => {
-  store.apkLinks = false;
+  store.source = "play";
   vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
     "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) SalesXrayApp/0.3",
   );
@@ -107,4 +103,36 @@ it("says iPhone and the App Store inside the iPhone app, nothing of Android", as
   );
   expect(host.textContent).not.toMatch(/android|google play|\bapk\b|browser/i);
   expect(host.querySelector('a[href*="play.google"]')).toBeNull();
+});
+
+it("keeps Play and the computer link on a direct installation without a file download", async () => {
+  store.source = "direct";
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+    "Android SalesXrayApp/0.3",
+  );
+  await act(async () => root.render(<SettingsSectionView id="devices" />));
+  expect(host.textContent).toContain("Android appInstalled");
+  expect(host.textContent).not.toContain("From Google Play");
+  await openRow("Android app");
+  expect(host.innerHTML).not.toMatch(/\.apk|github\.com|app file/i);
+  expect(
+    apkLinks().map((link) => [link.textContent, link.getAttribute("href")]),
+  ).toEqual([["On your computerInstall", "/apps"]]);
+  expect(
+    host.querySelector('a[href="' + PLAY_OPT_IN_URL + '"]')?.textContent,
+  ).toBe("Testers: install from Google Play");
+});
+
+it("keeps the company app without a file or computer download even with direct status", async () => {
+  store.source = "direct";
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+    "Android SalesXrayApp/2 SalesXrayCompany/1",
+  );
+  await act(async () => root.render(<SettingsSectionView id="devices" />));
+  expect(host.textContent).toContain("Android appInstalled");
+  expect(host.textContent).not.toContain("From Google Play");
+  expect(apkLinks()).toEqual([]);
+  expect(
+    host.querySelector('[data-sx-feature="settings_sections_download"]'),
+  ).toBeNull();
 });

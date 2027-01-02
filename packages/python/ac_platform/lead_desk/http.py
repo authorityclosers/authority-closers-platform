@@ -235,6 +235,7 @@ from ac_platform.lead_desk.store import DeskError, LeadDesk, Viewer, person_name
 from ac_platform.lead_desk.vocabulary import STAGES
 from ac_platform.lead_desk.work_views import FollowUpWhen, WorkView
 from ac_platform.tenancy.models import Membership, Organisation
+from ac_platform.tenancy.roles import can
 
 PRIVATE = {"Cache-Control": "private, no-store", "Vary": "Cookie"}
 LEAKAGE_FILTERS = frozenset({"period", "start", "end", "person", "course", "source"})
@@ -1756,7 +1757,60 @@ def install_lead_desk_http(application: FastAPI, ctx: RouteContext) -> None:
             expected = f"{lead_desk.viewer.tenant_id}:{lead_desk.viewer.person_id}"
             if identity and identity != [expected]:
                 raise DeskError(409, "The workspace changed. Open it again.")
-            return await lead_desk.log_phone_calls(command)
+            company = "SalesXrayCompany/1" in request.headers.get("user-agent", "").split()
+            if company and not identity:
+                raise DeskError(409, "Refresh the phone account.")
+            return await lead_desk.log_phone_calls(command, company=company)
+
+    @router.get("/company-calls")
+    async def company_calls(request: Request, response: Response) -> dict[str, Any]:
+        from ac_platform.call_ai.capture_day import company_calls as read_calls
+
+        no_query(request)
+        async with desk_for(request, response) as desk:
+            if not (can(desk.viewer.role, "leads.work") or desk.viewer.can_see_team):
+                raise DeskError(403, "Your role cannot read calls.")
+            if request.headers.getlist(sender.HEADER) != [
+                f"{desk.viewer.person_id}:{desk.tenant_id}"
+            ]:
+                raise DeskError(409, "Refresh the phone account.")
+            return await read_calls(
+                desk,
+                week=request.headers.get("x-call-period") == "week",
+            )
+
+    @router.get("/waiting-calls")
+    async def waiting_calls(request: Request, response: Response) -> dict[str, Any]:
+        from ac_platform.call_ai.capture_choices import pending
+
+        no_query(request)
+        async with desk_for(request, response) as desk:
+            if not can(desk.viewer.role, "leads.work"):
+                raise DeskError(403, "Only a seller can choose a lead for a call.")
+            if request.headers.getlist(sender.HEADER) != [
+                f"{desk.viewer.person_id}:{desk.tenant_id}"
+            ]:
+                raise DeskError(409, "Refresh the phone account.")
+            return {
+                "tenantId": desk.tenant_id,
+                "personId": desk.viewer.person_id,
+                "groups": await pending(desk),
+            }
+
+    @router.post("/waiting-calls/{ref}/{lead_id}")
+    async def choose_call_lead(
+        ref: UUID, lead_id: UUID, request: Request, response: Response
+    ) -> dict[str, bool]:
+        from ac_platform.call_ai.capture_choices import choose
+
+        no_query(request)
+        async with desk_for(request, response, write=True) as desk:
+            if not can(desk.viewer.role, "leads.work"):
+                raise DeskError(403, "Only a seller can choose a lead for a call.")
+            if not request.headers.get(sender.HEADER):
+                raise DeskError(409, "Refresh the phone account.")
+            await choose(desk, ref, lead_id)
+            return {"ok": True}
 
     @router.post(
         "/leads/{lead_id}/calls/{event_id}/confirmation",

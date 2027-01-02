@@ -13,6 +13,7 @@
  * files access instead (#49). Nothing shows in a browser or an older app.
  */
 
+import { useCompanyApp } from "../company-app";
 import { FileAudio, FolderLock } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -76,6 +77,11 @@ export function hiddenRecordings(pending: PendingRecordings | null): boolean {
 }
 
 export function RecordedCallsCard() {
+  if (useCompanyApp()) return null;
+  return <LegacyRecordedCallsCard />;
+}
+
+function LegacyRecordedCallsCard() {
   const [pending, setPending] = useState<PendingRecordings | null>(null);
   const [leads, setLeads] = useState<Record<string, LeadDetail | null>>({});
   const [open, setOpen] = useState(false);

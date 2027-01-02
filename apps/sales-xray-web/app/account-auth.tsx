@@ -22,9 +22,11 @@ import {
   type FormEvent,
 } from "react";
 import { DOOR_TITLE, DoorFrame, DoorGhosts } from "./door/door-frame";
+import companyStyles from "./company-door.module.css";
+import { CompanyFrame, CompanySignIn } from "./company-door";
 import { rememberDoor } from "./door/door-mark";
 import styles from "./door/door.module.css";
-import { IN_APP_ATTRIBUTE, looksLikeApp } from "./in-app";
+import { IN_APP_ATTRIBUTE, isCompanyApp, looksLikeApp } from "./in-app";
 import { useIPhoneApp } from "./in-app-client";
 import {
   ACCOUNT_CLOSED,
@@ -279,6 +281,12 @@ export function AccountAuth({
   const reviewSignIn =
     process.env.NODE_ENV !== "production" ? reviewProvider : undefined;
   const iPhoneApp = useIPhoneApp();
+  // Entry can also be embedded in a browser. Only the app frame owns document marks.
+  const company = useSyncExternalStore(
+    noHostSubscription,
+    isCompanyApp,
+    () => false,
+  );
   const [config, setConfig] = useState<EmailCodeConfig | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [email, setEmail] = useState(
@@ -475,7 +483,7 @@ export function AccountAuth({
     verified.current = true;
     rememberDoor("in");
     // Home offers first-run setup after this sign-in, never with a call waiting.
-    if (!selectedFile) noteFreshSignIn();
+    if (!company && !selectedFile) noteFreshSignIn();
     setStep("confirmed");
     onAuthenticated();
   }
@@ -968,6 +976,8 @@ export function AccountAuth({
           consent_version: current.consent_version,
           return_path: `/auth/complete?flow=${flow}`,
         });
+        if (company)
+          parameters.set("company_app", iPhoneApp ? "ios" : "android");
         const start = `/v1/auth/${provider}/start?${parameters}`;
         if (child) {
           child.location.assign(start);
@@ -1230,8 +1240,14 @@ export function AccountAuth({
         disabled={preview || pending}
       >
         <Mark />
-        <span>Continue with {providerLabel(provider)}</span>
-        {lastUsed(provider)}
+        <span>
+          {company && provider === "apple" ? (
+            "Sign in with Apple"
+          ) : (
+            <>Continue with {providerLabel(provider)}</>
+          )}
+        </span>
+        {!company && lastUsed(provider)}
       </button>
     );
   };
@@ -1531,7 +1547,7 @@ export function AccountAuth({
           ) : (
             <p>Reset your password in the Authority Closers learning app.</p>
           )}
-          {learnerLinks.registerHref ? (
+          {company ? null : learnerLinks.registerHref ? (
             <a
               data-sx-feature="signin_account_auth_create_a_learner_account"
               className={styles.quiet}
@@ -1634,6 +1650,96 @@ export function AccountAuth({
     </>
   );
 
+  if (company && emailOpen)
+    return (
+      <CompanyFrame
+        title={
+          displayedStep === "code" ? "Check your email" : "Sign in with email"
+        }
+        lead={displayedStep === "code" ? lead : null}
+      >
+        {displayedStep === "code" ? (
+          code
+        ) : (
+          <>
+            {emailWay(false)}
+            {consentBox}
+          </>
+        )}
+        {error && <p role="alert">{error}</p>}
+        <button
+          type="button"
+          className={styles.quiet}
+          data-sx-feature="company_email_back"
+          disabled={pending}
+          onClick={() => {
+            setEmailOpen(false);
+            setStep("email");
+            setError("");
+            setSessionCheckNeeded(false);
+            waiting.current = null;
+          }}
+        >
+          Back to sign-in
+        </button>
+      </CompanyFrame>
+    );
+  if (company)
+    return (
+      <CompanySignIn
+        onAuthenticated={complete}
+        busy={pending}
+        providers={
+          available || offered("google") || (iPhoneApp && offered("apple")) ? (
+            <>
+              {offered("google") && providerWay("google", false)}
+              {iPhoneApp && offered("apple") && providerWay("apple", false)}
+              {available && (
+                <button
+                  type="button"
+                  className={styles.way}
+                  data-sx-feature="company_email"
+                  onClick={() => {
+                    waiting.current = null;
+                    focusEmail.current = true;
+                    setEmailOpen(true);
+                    setError("");
+                  }}
+                >
+                  <Mail size={22} aria-hidden />
+                  Continue with email
+                </button>
+              )}
+            </>
+          ) : null
+        }
+        providerStatus={
+          <>
+            {(consentNudge || consent) && consentBox}
+            {pending && <p role="status">Signing in…</p>}
+            {error && (
+              <p role="alert">
+                Couldn’t sign in. Try again or ask your administrator for your
+                company login.
+              </p>
+            )}
+            {configError && !activeConfig && (
+              <button
+                type="button"
+                data-sx-feature="company_retry_methods"
+                className={companyStyles.secondary}
+                onClick={() => {
+                  setConfigError(false);
+                  setLoadAttempt((value) => value + 1);
+                }}
+              >
+                Check sign-in options again
+              </button>
+            )}
+          </>
+        }
+      />
+    );
   return (
     <DoorFrame
       headingId="account-auth-heading"

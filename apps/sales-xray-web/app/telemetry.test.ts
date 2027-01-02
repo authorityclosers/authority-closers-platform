@@ -81,6 +81,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -834,3 +835,28 @@ it("splits a rejected batch and saves good events from both halves", async () =>
   expect(stored).toEqual(["one", "two", "three"]);
   expect(telemetry.active()).toBe(true);
 });
+
+it.each(["Android", "iPhone"])(
+  "keeps web analytics and replay off in the %s company app",
+  async (platform) => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+      platform + " SalesXrayApp/2 SalesXrayCompany/1",
+    );
+    replay = "sample123";
+    const c = client();
+    const listener = vi.fn();
+    const setItem = vi.fn();
+    noteSignIn("google", { setItem });
+    c.whenReplay(listener);
+    c.setSession(SESSION);
+    c.track("sx.clip_played", { kind: "preview" });
+    await vi.runAllTimersAsync();
+    await c.flush(true);
+    expect(c.active()).toBe(false);
+    expect(await c.collecting()).toBe(false);
+    expect(await c.sessionReplay()).toBeNull();
+    expect(listener).not.toHaveBeenCalled();
+    expect(setItem).not.toHaveBeenCalled();
+    expect(calls).toEqual([]);
+  },
+);

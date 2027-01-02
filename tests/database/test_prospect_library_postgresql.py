@@ -56,6 +56,17 @@ def test_http_pages_search_missing_fields_and_constant_queries(
             counts: list[int] = []
             statements: list[str] = []
 
+            def query_count(*, listing: bool = False) -> int:
+                # Count both admission reads. Keep the registry read in the detail budget.
+                directory_reads = sum("FROM tenants JOIN organisations" in s for s in statements)
+                registry_reads = sum("FROM organisations JOIN tenants" in s for s in statements)
+                assert (
+                    directory_reads
+                    == registry_reads
+                    == int(setup.settings.sales_xray_companies_only)
+                )
+                return len(statements) - directory_reads - (registry_reads if listing else 0)
+
             def count(
                 _conn: Any,
                 _cursor: Any,
@@ -75,7 +86,7 @@ def test_http_pages_search_missing_fields_and_constant_queries(
                 statements.clear()
                 response = await client.get(PREFIX)
                 assert response.status_code == 200, response.text
-                counts.append(len(statements))
+                counts.append(query_count(listing=True))
                 data = response.json()
                 assert data["schema"] == SCHEMA and data["total"] == 1
                 row = data["prospects"][0]
@@ -99,7 +110,7 @@ def test_http_pages_search_missing_fields_and_constant_queries(
                         )
                 statements.clear()
                 response = await client.get(PREFIX)
-                counts.append(len(statements))
+                counts.append(query_count(listing=True))
                 data = response.json()
                 assert (
                     data["total"] == 23
@@ -118,14 +129,14 @@ def test_http_pages_search_missing_fields_and_constant_queries(
                 ] == 23
                 statements.clear()
                 detail = await client.get(PREFIX + f"/{first_id}")
-                detail_count = len(statements)
+                detail_count = query_count()
                 assert detail.status_code == 200, detail.text
                 assert len(detail.json()["calls"]) == 1
                 assert detail.json()["calls"][0]["score"] is None
                 assert detail.json()["calls"][0]["snapshot"] is None
                 statements.clear()
                 empty = await client.get(PREFIX + f"/{page['prospects'][0]['prospect_id']}")
-                assert detail_count == len(statements) and detail_count <= 25
+                assert detail_count == query_count() and detail_count <= 25
                 assert empty.status_code == 200 and empty.json()["calls"] == []
                 assert (
                     empty.json()["prospect"]["call_count"] == 0
@@ -202,8 +213,19 @@ def test_detail_counts_only_visible_active_calls_and_denies_other_workspaces(
                             await store(setup, db).read_memberships(other.actor, prospect_id)
                         )[0].id,
                     )
-                assert (await client.get(PREFIX + f"/{prospect_id}")).status_code == 404
-                assert (await client.get(PREFIX)).json()["prospects"] == []
+                unlinked = await client.get(PREFIX + f"/{prospect_id}")
+                listing = (await client.get(PREFIX)).json()["prospects"]
+                if setup.settings.sales_xray_companies_only:
+                    # Members share the customer record, but only see their own linked calls.
+                    assert unlinked.status_code == 200
+                    assert unlinked.json()["calls"] == []
+                    assert unlinked.json()["prospect"]["can_edit"] is False
+                    assert [(row["prospect_id"], row["call_count"]) for row in listing] == [
+                        (str(prospect_id), 0)
+                    ]
+                else:
+                    assert unlinked.status_code == 404
+                    assert listing == []
                 client.cookies.set(
                     setup.settings.session_cookie_name, await _session(setup, foreign)
                 )

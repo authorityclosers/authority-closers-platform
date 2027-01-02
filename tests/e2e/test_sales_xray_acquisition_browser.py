@@ -18,6 +18,7 @@ import secrets
 import subprocess
 import tempfile
 import zipfile
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
@@ -30,6 +31,7 @@ from playwright.async_api import async_playwright, expect
 from pydantic import SecretStr
 from sqlalchemy import select
 
+from ac_platform.billing.models import OrganisationTrialClaim
 from ac_platform.conversation_intelligence import signals
 from ac_platform.conversation_intelligence.acquisition_challenge import UploadChallenge
 from ac_platform.conversation_intelligence.acquisition_models import (
@@ -50,9 +52,10 @@ from ac_platform.identity.models import Person
 from ac_platform.identity.sales_xray_profile_models import SalesXrayProfile
 from ac_platform.outbox.models import Job
 from ac_platform.providers import FakeEmailAdapter
+from ac_platform.tenancy.models import Membership, Organisation
 from ac_platform.worker import DurableWorker, build_default_dispatcher
 from tests.database.test_conversation_postgresql import postgres_harness as _postgres_harness
-from tests.database.test_conversation_postgresql import run
+from tests.database.test_conversation_postgresql import run, seed
 from tests.database.test_conversation_processing_plan_postgresql import _make_due
 from tests.database.test_conversation_reporting_pipeline_postgresql import ReportingBroker
 from tests.database.test_conversation_submission_http_postgresql import _setup
@@ -89,14 +92,230 @@ async def _pick(page: Any, picker: Any, key: str) -> None:
     await page.locator(f'[role="option"][data-key="{key}"]').click()
 
 
+async def _prepare_member(setup: Any, email: str) -> UUID:
+    """Use the approved synthetic processing tenant for the company and a separate public tenant."""
+    public = await seed(setup.engine)
+    setup.settings.public_learner_tenant_id = public.tenant_id
+    policy = setup.runtime.policy
+    setup.runtime = replace(
+        setup.runtime, policy=replace(policy, tenant_ids=policy.tenant_ids | {public.tenant_id})
+    )
+    state = setup.state
+    member_id, command_id = uuid4(), uuid4()
+    async with setup.sessions() as database, database.begin():
+        owner = await database.get(Membership, (state.tenant_id, state.person_id))
+        assert owner is not None
+        owner.role = "owner"
+        database.add(
+            Organisation(
+                tenant_id=state.tenant_id,
+                created_by_person_id=state.person_id,
+                creation_command_id=command_id,
+                domain_verification_token=secrets.token_urlsafe(32),
+            )
+        )
+        database.add(
+            OrganisationTrialClaim(
+                creator_person_id=state.person_id,
+                tenant_id=state.tenant_id,
+                creation_command_id=command_id,
+                policy="organisation-v1",
+                created_at=state.now,
+            )
+        )
+        database.add(
+            Person(
+                id=member_id,
+                email=email,
+                email_verified_at=state.now,
+                consent_version="browser-account-consent-v1",
+                consented_at=state.now,
+            )
+        )
+        await database.flush()
+        database.add(Membership(tenant_id=state.tenant_id, person_id=member_id, role="member"))
+    return member_id
+
+
+async def _close_account(page: Any) -> None:
+    await page.set_viewport_size({"width": 1440, "height": 1000})
+    await page.goto(ORIGIN + "/settings/security", wait_until="domcontentloaded")
+    await page.get_by_role("button", name="Delete account", exact=True).click()
+    panel = page.get_by_role("region", name="Delete account", exact=True)
+    await expect(panel).to_contain_text("Your company keeps calls on its leads.")
+    confirm = panel.get_by_role("button", name="Delete my account", exact=True)
+    await expect(confirm).to_be_disabled()
+    await panel.get_by_label("Type DELETE to confirm").fill("DELETE")
+    async with page.expect_response(
+        lambda r: r.url.endswith("/v1/me/account-deletion") and r.request.method == "POST"
+    ) as deletion:
+        await confirm.click()
+    closed = await deletion.value
+    assert closed.status == 200
+    await expect(page).to_have_url(ORIGIN + "/account-closed")
+    assert (await page.context.request.get(ORIGIN + "/v1/me/workspaces")).status == 401
+
+
 def test_compiled_account_required_upload_profile_otp_report_relogin_and_deletion(
     postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, record_property: Any
+) -> None:
+    _compiled_journey(
+        postgres_harness, tmp_path, monkeypatch, record_property, companies_only=False
+    )
+
+
+def test_compiled_company_member_call_and_account(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, record_property: Any
+) -> None:
+    _compiled_journey(postgres_harness, tmp_path, monkeypatch, record_property, companies_only=True)
+
+
+def test_compiled_first_sign_in_without_company_stops_before_upload(
+    postgres_harness: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, record_property: Any
+) -> None:
+    _compiled_journey(
+        postgres_harness,
+        tmp_path,
+        monkeypatch,
+        record_property,
+        companies_only=True,
+        no_company=True,
+    )
+
+
+async def _publish_visitor_report(case: dict[str, Any]) -> None:
+    # Reuse the pre-account-first fixture, including its original audio and transcript.
+    from ac_platform.conversation_intelligence.application import ConversationApplication
+    from ac_platform.conversation_intelligence.checkpoints import content_hash
+    from ac_platform.conversation_intelligence.retained_c5_recovery import (
+        RetainedC5Correction,
+        RetainedC5CorrectionIntent,
+        RetainedC5RecoveryService,
+    )
+    from ac_platform.kernel.authz import ActorContext
+
+    setup = case["setup"]
+    state = setup.state
+    actor = ActorContext(
+        state.person_id, state.session_id, state.tenant_id, frozenset({"admin_surface"})
+    )
+    quote = RetainedC5Correction(
+        path="/strengths/0/evidence/0/quote",
+        old_sha256=hashlib.sha256(b"Wrong quote").hexdigest(),
+        new_text="Buyer asks about price and timing.",
+        source_segment_ids=("seg-1",),
+        rationale="Use the exact quote in the synthetic transcript.",
+    )
+    async with setup.sessions() as database, database.begin():
+        recovery = RetainedC5RecoveryService(
+            ConversationApplication(database),
+            operations_tenant_id=state.tenant_id,
+            recording_tenant_ids=(state.tenant_id,),
+        )
+        result = await recovery.revalidate(
+            actor,
+            case["run_id"],
+            original_raw_sha256=case["raw_sha256"],
+            key="browser-visitor-report",
+            storage=setup.runtime.storage,
+            correction=RetainedC5CorrectionIntent(
+                original_raw_sha256=case["raw_sha256"],
+                corrections=(quote,),
+                correction_payload_sha256=content_hash([quote.model_dump(mode="json")]),
+            ),
+        )
+        assert result["report"] is not None
+
+
+async def _visit_report(case: dict[str, Any]) -> None:
+    async with async_playwright() as playwright:
+        browser = await playwright.chromium.launch(headless=True)
+        try:
+            context = await browser.new_context(service_workers="block")
+            await context.route(
+                "**/*",
+                lambda route: (
+                    route.continue_()
+                    if route.request.url.startswith(ORIGIN + "/")
+                    else route.abort()
+                ),
+            )
+            await context.add_cookies(
+                [
+                    {
+                        "name": "ac_xray_guest",
+                        "value": case["setup"].guest.token,
+                        "url": ORIGIN,
+                        "httpOnly": True,
+                        "sameSite": "Lax",
+                    }
+                ]
+            )
+            page = await context.new_page()
+            errors: list[str] = []
+            page.on("pageerror", lambda error: errors.append(type(error).__name__))
+            await page.goto(ORIGIN + "/analysis/new")
+            await expect(
+                page.get_by_role("heading", name="Add a call to review", exact=True)
+            ).to_be_visible()
+            assert (await context.request.get(ORIGIN + "/v1/me/workspaces")).status == 401
+            session = await context.request.get(ORIGIN + PREFIX + "/session")
+            assert session.status == 200 and (await session.json())["state"] == "guest"
+            submission = str(case["submission_id"])
+            path = ORIGIN + PREFIX + "/submissions/" + submission
+            async with page.expect_response(path + "/report") as read:
+                await page.goto(ORIGIN + "/analysis/new?call=" + submission)
+            response = await read.value
+            assert response.status == 200
+            body = await response.json()
+            assert body["submission_id"] == submission
+            assert body["source_sha256"] == hashlib.sha256(case["source_bytes"]).hexdigest()
+            assert body["report"]["access"] == "guest_preview"
+            report = page.get_by_role("region", name="Sales call report")
+            await expect(report).to_be_visible(timeout=20000)
+            await page.reload()
+            await expect(report).to_be_visible(timeout=20000)
+            assert (await context.request.get(ORIGIN + "/v1/me/workspaces")).status == 401
+            assert not errors
+        finally:
+            await browser.close()
+
+
+@pytest.mark.parametrize("companies_only", [False, True], ids=["personal", "company"])
+def test_compiled_visitor_report(
+    postgres_harness: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    record_property: Any,
+    companies_only: bool,
+) -> None:
+    _compiled_journey(
+        postgres_harness,
+        tmp_path,
+        monkeypatch,
+        record_property,
+        companies_only=companies_only,
+        visitor=True,
+    )
+
+
+def _compiled_journey(
+    postgres_harness: Any,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    record_property: Any,
+    *,
+    companies_only: bool,
+    visitor: bool = False,
+    no_company: bool = False,
 ) -> None:
     evidence = os.environ.get("AC_SALES_XRAY_ACQUISITION_BROWSER_EVIDENCE_DIR")
     node = os.environ.get("AC_SALES_XRAY_TEST_NODE")
     if not evidence or not node:
         pytest.skip("Opt in with a fresh external receipt directory and Node path.")
-    receipt = Path(evidence)
+    receipt = Path(evidence) / "company" if companies_only else Path(evidence)
+    if no_company:
+        receipt = receipt / "no-company"
     receipt.mkdir(parents=True, exist_ok=True)
     if not (WEB / ".next/BUILD_ID").is_file():
         pytest.fail("Build the actual Next app with API origin 127.0.0.1:18116 first.")
@@ -104,7 +323,16 @@ def test_compiled_account_required_upload_profile_otp_report_relogin_and_deletio
     async def exercise() -> None:
         import ac_platform.http.app as app_module
 
-        setup = await _setup(postgres_harness, tmp_path, gemini=True, separate_operations=True)
+        case = None
+        if visitor:
+            from tests.database.test_conversation_retained_c5_recovery_postgresql import (
+                _seed_guest_retained_case,
+            )
+
+            case = await _seed_guest_retained_case(postgres_harness, tmp_path)
+            setup = case["setup"]
+        else:
+            setup = await _setup(postgres_harness, tmp_path, gemini=True, separate_operations=True)
         email = f"browser-{uuid4().hex}@example.test"
         # Provider authority, identity audits and billing agree on one operations
         # tenant, distinct from the public learner tenant that owns the trial.
@@ -114,12 +342,18 @@ def test_compiled_account_required_upload_profile_otp_report_relogin_and_deletio
         serving = None
         web = None
         try:
+            member = None
+            if case is not None:
+                await _publish_visitor_report(case)
+            elif companies_only and not no_company:
+                member = await _prepare_member(setup, email)
             secret_file = tmp_path / "challenge.secret"
             secret_file.write_text(secrets.token_urlsafe(32), encoding="ascii")
             secret_file.chmod(0o600)
             configured = setup.settings.model_copy(
                 update={
                     "sales_xray_app_url": ORIGIN,
+                    "sales_xray_companies_only": companies_only,
                     "sales_xray_acquisition_enabled": True,
                     "sales_xray_acquisition_policy_revision": "guest-processing-v1",
                     "sales_xray_challenge_secret_file": str(secret_file),
@@ -209,7 +443,8 @@ def test_compiled_account_required_upload_profile_otp_report_relogin_and_deletio
                 }
                 return result
 
-            monkeypatch.setattr(AcquisitionReports, "report", recovered_report)
+            if not visitor:
+                monkeypatch.setattr(AcquisitionReports, "report", recovered_report)
             application = app_module.create_app(conversation_intake_runtime=setup.runtime)
             assert application.state.sales_xray_acquisition_configured
             server = uvicorn.Server(
@@ -269,6 +504,10 @@ def test_compiled_account_required_upload_profile_otp_report_relogin_and_deletio
                 landing = await client.get(ORIGIN, follow_redirects=False)
                 assert landing.status_code == 307
                 assert landing.headers["location"] == "/dashboard"
+
+            if case is not None:
+                await asyncio.to_thread(lambda: asyncio.run(_visit_report(case)))
+                return
 
             data = _wav_one_second_48k()
             broker = ReportingBroker(data)
@@ -492,7 +731,40 @@ def test_compiled_account_required_upload_profile_otp_report_relogin_and_deletio
                     await db(assert_no_usage_before_auth())
 
                     authenticated = await authenticate_with_email_code(page)
-                    assert authenticated["account_created"] is True
+                    if no_company:
+                        assert authenticated["account_created"] is True
+                        assert authenticated["profile_complete"] is False
+                        await expect(
+                            page.get_by_role("heading", name="Connect your company", exact=True)
+                        ).to_be_visible()
+                        await expect(
+                            page.get_by_role("link", name="Join with an invitation", exact=True)
+                        ).to_have_attribute("href", "/organisation/invites")
+                        await expect(page.get_by_label("Selected audio file")).to_have_count(0)
+                        await expect(analyse_button).to_have_count(0)
+                        directory = await context.request.get(
+                            ORIGIN + "/v1/me/sales-xray-workspaces"
+                        )
+                        assert directory.status == 200
+                        assert directory.headers["x-sx-companies-only"] == "1"
+                        assert await directory.json() == {
+                            "selected_tenant_id": None,
+                            "workspaces": [],
+                        }
+                        await db(assert_no_usage_before_auth())
+                        assert not any(source_or_plan_write(item) for item in requests)
+                        assert (
+                            source_request_hashes == [] and plan_posts == [] and broker.calls == 0
+                        )
+                        assert external_mutating_requests == [] and not errors
+                        await context.close()
+                        await browser.close()
+                        return
+                    if companies_only:
+                        assert authenticated["account_created"] is False
+                        assert authenticated["person_id"] == str(member)
+                    else:
+                        assert authenticated["account_created"] is True
                     assert authenticated["profile_complete"] is False
                     journey_checks["email_otp_verified"] = any(
                         message.template == "identity-email-login-code"
@@ -503,6 +775,13 @@ def test_compiled_account_required_upload_profile_otp_report_relogin_and_deletio
                         authenticated["account_created"] and not authenticated["profile_complete"]
                     )
                     owner_person_id = UUID(authenticated["person_id"])
+                    directory = await context.request.get(ORIGIN + "/v1/me/sales-xray-workspaces")
+                    assert directory.status == 200
+                    choices = await directory.json()
+                    assert choices["selected_tenant_id"] == str(setup.state.tenant_id)
+                    (workspace,) = choices["workspaces"]
+                    assert workspace["kind"] == ("organisation" if companies_only else "personal")
+                    assert workspace["tenant_id"] == choices["selected_tenant_id"]
                     selected_profile_file = page.get_by_label("Selected audio file")
                     await expect(selected_profile_file).to_contain_text("Synthetic test call.wav")
                     await expect(
@@ -790,6 +1069,7 @@ def test_compiled_account_required_upload_profile_otp_report_relogin_and_deletio
                             )
                             assert len(usage_rows) == 1
                             usage = usage_rows[0]
+                            assert usage.tenant_id == setup.state.tenant_id
                             assert usage.visitor_id is None
                             assert usage.submission_id == UUID(submission_id)
                             assert usage.source_sha256 == hashlib.sha256(data).hexdigest()
@@ -1089,6 +1369,9 @@ def test_compiled_account_required_upload_profile_otp_report_relogin_and_deletio
                     )
                     assert denied.status in (401, 404)
                     await stranger.close()
+                    # The first browser still has its own session after the second signs out.
+                    await _close_account(page)
+                    journey_checks["account_closed"] = True
                     journey_checks["external_mutations"] = len(external_mutating_requests)
                     assert external_mutating_requests == []
                     assert not errors
@@ -1110,7 +1393,9 @@ def test_compiled_account_required_upload_profile_otp_report_relogin_and_deletio
                                     "selected audio remains browser-local before authentication",
                                     "pre-auth requests contain no source upload or processing plan",
                                     "email OTP delivered through local outbox and verified",
-                                    "new canonical account exists before profile completion",
+                                    "existing member signs in before profile completion"
+                                    if companies_only
+                                    else "new canonical account exists before profile completion",
                                     "required account name and mobile profile completed",
                                     "no source transfer until authenticated profile is complete",
                                     "originally selected audio bytes upload only after "
@@ -1133,6 +1418,7 @@ def test_compiled_account_required_upload_profile_otp_report_relogin_and_deletio
                                     "rendered Sign out button returns204 and private endpoints401",
                                     "stranger denied",
                                     "deletion accepted",
+                                    "account closed from settings",
                                 ],
                             },
                             indent=2,

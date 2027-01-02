@@ -509,8 +509,11 @@ class BugReportStore:
         )
         return found
 
-    async def mine(self, person_id: UUID, *, limit: int = 20) -> list[dict[str, Any]]:
-        """A person's own newest reports: their first words, where each stands and since when."""
+    async def mine(
+        self, person_id: UUID, *, tenant_id: UUID | None = None, limit: int = 20
+    ) -> list[dict[str, Any]]:
+        """A person's own newest reports: their first words, where each stands and since when.
+        ``tenant_id``: only those made in that workspace."""
         status = (
             select(
                 BugReportEvent.bug_id.label("bug_id"),
@@ -532,7 +535,10 @@ class BugReportStore:
                     status.c.since,
                 )
                 .outerjoin(status, status.c.bug_id == BugReport.id)
-                .where(BugReport.person_id == person_id)
+                .where(
+                    BugReport.person_id == person_id,
+                    *(() if tenant_id is None else (BugReport.tenant_id == tenant_id,)),
+                )
                 .order_by(BugReport.created_at.desc())
                 .limit(limit)
             )

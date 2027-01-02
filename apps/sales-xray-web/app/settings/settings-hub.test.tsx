@@ -697,3 +697,65 @@ it("opens Connected apps in one click on a computer", async () => {
     vi.unstubAllGlobals();
   }
 });
+
+it.each(["owner", "member"] as const)(
+  "company %s can change companies without billing or upload rows",
+  async (role) => {
+    const agent = vi
+      .spyOn(navigator, "userAgent", "get")
+      .mockReturnValue("Android SalesXrayApp/2 SalesXrayCompany/1");
+    const choose = vi.fn();
+    const event = "sales-xray:open-switcher";
+    window.addEventListener(event, choose);
+    try {
+      width(false);
+      const workspace = {
+        tenant_id: "one",
+        name: "First",
+        kind: "organisation",
+        role,
+        sales_xray_enabled: true,
+      } as const;
+      await act(async () =>
+        root.render(
+          <WorkspaceAccessContext.Provider
+            value={{
+              status: "ready",
+              authenticated: true,
+              context: { personId: "p", sessionId: "s", tenantId: "one" },
+              workspaces: [
+                workspace,
+                { ...workspace, tenant_id: "two", name: "Second" },
+              ],
+              retry: () => {},
+            }}
+          >
+            <SettingsHub />
+          </WorkspaceAccessContext.Provider>,
+        ),
+      );
+      await settle();
+      expect(host.textContent).not.toMatch(
+        /price|trial|billing|plan &|upgrade|refund/i,
+      );
+      for (const id of ["plan", "analysis-time", "call-uploads", "ai-apps"])
+        expect(phoneRows()).not.toContain(id);
+      await act(async () =>
+        host
+          .querySelector<HTMLButtonElement>(
+            '[data-sx-feature="settings_switch_company"]',
+          )!
+          .click(),
+      );
+      expect(choose).toHaveBeenCalledOnce();
+      await type("invoice");
+      expect(phoneRows()).toEqual([]);
+    } finally {
+      window.removeEventListener(event, choose);
+      agent.mockRestore();
+      document.documentElement.removeAttribute("data-sx-company");
+      document.documentElement.removeAttribute("data-sx-app");
+      width(true);
+    }
+  },
+);

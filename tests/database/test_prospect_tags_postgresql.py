@@ -380,14 +380,17 @@ def test_rejected_tags_and_read_only_authority_preserve_state(
                 client.cookies.set(setup.settings.session_cookie_name, await _session(setup, other))
                 private(await client.patch(path, json=BODY), 404)
                 async with setup.sessions() as db, db.begin():
-                    db.add(
-                        Organisation(
-                            tenant_id=setup.state.tenant_id,
-                            created_by_person_id=other.person_id,
-                            creation_command_id=uuid4(),
-                            domain_verification_token="fictional-token-" * 4,
+                    if setup.settings.sales_xray_companies_only:
+                        assert await db.get(Organisation, setup.state.tenant_id) is not None
+                    else:
+                        db.add(
+                            Organisation(
+                                tenant_id=setup.state.tenant_id,
+                                created_by_person_id=other.person_id,
+                                creation_command_id=uuid4(),
+                                domain_verification_token="fictional-token-" * 4,
+                            )
                         )
-                    )
                     await db.execute(
                         update(Membership)
                         .where(

@@ -1,14 +1,5 @@
 "use client";
 
-/**
- * Get the Sales Xray phone app (owner order 16 Oct 2026: Android first, a
- * download link inside Sales Xray, stores later). The link is the signed
- * release build from authorityclosers/sales-xray-apps (Orchestrator 2,
- * 18 Oct): each publish replaces the files of one fixed release, so it always
- * fetches the newest build. It is offered only from the account menu, and
- * only while ANDROID_DOWNLOAD_READY is on.
- */
-
 import {
   Check,
   Copy,
@@ -30,9 +21,7 @@ import styles from "./leads.module.css";
 
 export { ANDROID_DOWNLOAD_READY };
 
-const RELEASE =
-  "https://github.com/authorityclosers/sales-xray-apps/releases/download/sales-xray-android-latest";
-export const ANDROID_APP = `${RELEASE}/sales-xray-android.apk`;
+export const ANDROID_APP = PLAY.url;
 const BANNER_KEY = "sx-leads-app-banner";
 
 const never = () => () => undefined;
@@ -69,56 +58,6 @@ function CopyLink({ link }: { link: string }) {
   );
 }
 
-/** The file itself: for phones without Google Play, and accounts Play can't serve yet. */
-function DirectDownload({ android, link }: { android: boolean; link: string }) {
-  return (
-    <>
-      <div className={styles.appGet}>
-        {android ? null : (
-          <QRCodeSVG
-            value={link}
-            size={132}
-            marginSize={2}
-            className={styles.qr}
-            title="Scan with your Android phone's camera"
-          />
-        )}
-        <div className={styles.appGetText}>
-          {android ? null : (
-            <p className={styles.hint}>
-              Scan with your Android phone&apos;s camera, or open Sales XRay on
-              the phone and download it there.
-            </p>
-          )}
-          <a className={styles.downloadButton} href={link}>
-            <Download size={16} aria-hidden="true" />
-            Download for Android
-          </a>
-          <CopyLink link={link} />
-        </div>
-      </div>
-      <a className={styles.appsLink} href="/apps">
-        Install help with pictures, the file&apos;s SHA-256 and other platforms
-      </a>
-      <details className={styles.terms}>
-        <summary>How to install</summary>
-        <ol className={styles.steps}>
-          <li>Open the downloaded file.</li>
-          <li>If your phone asks, allow your browser to install apps.</li>
-          <li>
-            Open Sales XRay and sign in with the email code (Google sign-in
-            doesn&apos;t work inside apps).
-          </li>
-          <li>
-            On a lead, tap Call and allow Phone, Call history, and Music and
-            audio.
-          </li>
-        </ol>
-      </details>
-    </>
-  );
-}
-
 export function PhoneAppDialog({
   open,
   onClose,
@@ -127,13 +66,11 @@ export function PhoneAppDialog({
   onClose: () => void;
 }) {
   const { android, app } = useDevice();
-  // Only the real app is ever offered; the Dev build is never a download.
-  const link = ANDROID_APP;
   return (
     <Dialog
       open={open}
       title="Sales XRay on your phone"
-      description="Call leads from your phone. Sales XRay places the call, notes whether they picked up and for how long, and offers the phone's own recording for analysis."
+      description="Keep your company’s leads and calls together."
       onClose={onClose}
     >
       <div className={styles.apps}>
@@ -146,9 +83,6 @@ export function PhoneAppDialog({
               <strong>Android</strong>
               <small>{PLAY.where}</small>
             </span>
-            <Badge tone="accent">
-              {ANDROID_DOWNLOAD_READY ? "New" : "Testing"}
-            </Badge>
           </div>
           {app ? (
             <p className={styles.hint}>
@@ -156,9 +90,7 @@ export function PhoneAppDialog({
             </p>
           ) : (
             <>
-              {/* Google Play first (24 Oct 2026); the file stays for people
-                  without a Play invite. */}
-              <a className={styles.downloadButton} href={PLAY.url}>
+              <a className={styles.downloadButton} href={ANDROID_APP}>
                 <Download size={16} aria-hidden="true" />
                 {PLAY.get}
               </a>
@@ -166,24 +98,17 @@ export function PhoneAppDialog({
                 {PLAY.switching}
                 <UnsentBeforeSwitch />
               </p>
-              {ANDROID_DOWNLOAD_READY ? (
-                <details className={styles.terms}>
-                  <summary>{PLAY.file}</summary>
-                  <DirectDownload android={android} link={link} />
-                </details>
-              ) : (
-                <p className={styles.hint}>
-                  The app file appears here once it&apos;s signed for your
-                  phones.
-                </p>
+              {!android && (
+                <QRCodeSVG
+                  value={ANDROID_APP}
+                  size={112}
+                  marginSize={2}
+                  title="Scan to open Google Play"
+                />
               )}
+              <CopyLink link={ANDROID_APP} />
             </>
           )}
-          <p className={styles.hint}>
-            Works on phones that record calls by themselves: Samsung, Xiaomi,
-            Redmi, POCO, OnePlus, Realme, Oppo, Vivo and Motorola. Google&apos;s
-            Phone app keeps its recordings private.
-          </p>
         </section>
         <ul className={styles.soon} aria-label="Coming next">
           <li>
@@ -235,8 +160,7 @@ export function PhoneAppBanner({ onOpen }: { onOpen: () => void }) {
     <div className={styles.appBanner} role="note">
       <Smartphone size={18} aria-hidden="true" />
       <span>
-        <strong>Get the Sales XRay app.</strong> Tap Call, and it fills in how
-        the call went and finds the recording for you.
+        <strong>Sales XRay for Android</strong> · {PLAY.where}
       </span>
       {/* Tonal: Leads keeps one filled action, Start calling (Liquid Glass
           polish rubric, 22 Oct 2026). */}

@@ -5,15 +5,13 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const notices = vi.hoisted(() => ({ list: [] as unknown[] }));
 vi.mock("../notice-center", () => ({
+  dismissNotice: vi.fn(),
   notify: (notice: unknown) => notices.list.push(notice),
 }));
 
 const { PLAY, PLAY_OPT_IN_URL, playWords } = await import("./play");
-const { PlayMoveCard, PLAY_MOVE_AGAIN_MS, PLAY_MOVE_SEEN } = await import(
-  "./play-move-card"
-);
+const { PlayMoveCard, PLAY_MOVE_SEEN } = await import("./play-move-card");
 const { AppsView } = await import("./apps-view");
-const { ANDROID_APK_URL, UNKNOWN_RELEASE } = await import("./release");
 const { ANDROID_APP, PhoneAppDialog } = await import("../leads/phone-app");
 
 (
@@ -68,26 +66,27 @@ it("speaks to Play's testers until the store page is set, then to everyone", () 
   expect(PLAY).toEqual(playWords(null));
   expect(PLAY.url).toBe(PLAY_OPT_IN_URL);
   expect(PLAY.get).toBe("Testers: install from Google Play");
-  expect(PLAY.file).toBe("No Play invite? Download the app");
+  expect(PLAY).not.toHaveProperty("file");
   const store = playWords("https://play.google.com/store/apps/details?id=x");
   expect(store.url).toBe("https://play.google.com/store/apps/details?id=x");
   expect(store.get).toBe("Get it on Google Play");
   expect(store.cardTitle).toBe("Sales XRay is now on Google Play");
 });
 
-it("leads the apps page with Google Play, the file under it", async () => {
-  await act(async () => root.render(<AppsView android={UNKNOWN_RELEASE} />));
+it("uses a single Google Play destination without a file fallback", async () => {
+  await act(async () => root.render(<AppsView />));
   const first = host.querySelector("a[href^='https://']");
   expect(first?.getAttribute("href")).toBe(PLAY_OPT_IN_URL);
   expect(first?.textContent).toContain("Testers: install from Google Play");
-  const file = [...host.querySelectorAll("details")].find(
-    (details) =>
-      details.querySelector(":scope > summary")?.textContent ===
-      "No Play invite? Download the app",
-  );
   expect(
-    file?.querySelector(`a[href="${ANDROID_APK_URL}"]`)?.textContent,
-  ).toContain("Download for Android");
+    host.querySelector('section[aria-label="Android"] details'),
+  ).toBeNull();
+  expect(host.querySelectorAll('section[aria-label="Android"] a')).toHaveLength(
+    1,
+  );
+  expect(host.innerHTML).not.toMatch(
+    /\.apk|github\.com|No Play invite\? Download the app/i,
+  );
 });
 
 it("leads the Get the app dialog with Google Play too", () => {
@@ -95,11 +94,13 @@ it("leads the Get the app dialog with Google Play too", () => {
     <PhoneAppDialog open onClose={() => undefined} />,
   );
   expect(html).toContain(`href="${PLAY_OPT_IN_URL}"`);
-  expect(html.indexOf(PLAY_OPT_IN_URL)).toBeLessThan(html.indexOf(ANDROID_APP));
-  expect(html).toContain("No Play invite? Download the app");
+  expect(ANDROID_APP).toBe(PLAY_OPT_IN_URL);
+  expect(html).not.toMatch(
+    /\.apk|github\.com|No Play invite\? Download the app/i,
+  );
 });
 
-it("tells everyone on the download-link app, and Later hides it for a week", async () => {
+it("tells existing direct users once in Settings and never repeats after a week", async () => {
   fakePhone({ platform: "android", store: "direct" });
   await render("first");
   expect(notices.list).toHaveLength(1);
@@ -111,13 +112,13 @@ it("tells everyone on the download-link app, and Later hides it for a week", asy
     onDismiss: () => Promise<void>;
   };
   expect(card.title).toBe("Sales XRay is moving to Google Play");
-  expect(card.message).toContain("Got a Play testing invite? Switch now");
+  expect(card.message).toContain("use Google Play for your next install");
   expect(card.message).toContain(
     "Before you uninstall, open Reports and make sure every recording shows as sent.",
   );
   expect(card.message).toContain("No invite yet? Keep using this app");
   expect(card.action.label).toBe("Switch to Play");
-  expect(card.dismissLabel).toBe("Later");
+  expect(card.dismissLabel).toBe("Got it");
   await card.onDismiss();
   expect(localStorage.getItem(PLAY_MOVE_SEEN)).not.toBeNull();
 
@@ -126,10 +127,10 @@ it("tells everyone on the download-link app, and Later hides it for a week", asy
 
   localStorage.setItem(
     PLAY_MOVE_SEEN,
-    new Date(Date.now() - PLAY_MOVE_AGAIN_MS - 60_000).toISOString(),
+    new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString(),
   );
   await render("a-week-later");
-  expect(notices.list).toHaveLength(2);
+  expect(notices.list).toHaveLength(1);
 });
 
 it("counts an app that doesn't say its store as the download-link app", async () => {
@@ -195,9 +196,24 @@ it("says beside the uninstall step how many changes would be lost", async () => 
     "sx-writes:v1",
     JSON.stringify([QUEUED, { ...QUEUED, id: "c-2" }]),
   );
-  await act(async () => root.render(<AppsView android={UNKNOWN_RELEASE} />));
+  await act(async () => root.render(<AppsView />));
   expect(host.textContent).toContain(
     "2 changes not sent yet — open Sales XRay online first.",
   );
   resetWrites();
+});
+
+it("remembers a displayed notice even when Settings closes without a tap", async () => {
+  fakePhone({ platform: "android", store: "direct" });
+  await render("first");
+  expect(notices.list).toHaveLength(1);
+  expect(localStorage.getItem(PLAY_MOVE_SEEN)).toBe("1");
+  await render("reopen");
+  expect(notices.list).toHaveLength(1);
+});
+
+it("keeps an iPhone out of the Android notice even when the store is missing", async () => {
+  fakePhone({ platform: "ios" });
+  await render("iphone");
+  expect(notices.list).toEqual([]);
 });

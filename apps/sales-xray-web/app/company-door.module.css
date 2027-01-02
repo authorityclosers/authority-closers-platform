@@ -1,0 +1,389 @@
+.page.page {
+  box-sizing: border-box;
+  min-height: 100dvh;
+  width: 100%;
+  max-width: 430px;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  padding: calc(10px + env(safe-area-inset-top)) 10px
+    calc(26px + env(safe-area-inset-bottom));
+  color: var(--lx-ink);
+  background: var(--lx-paper);
+  font: 500 var(--sx-text-md) / var(--sx-leading-24) var(--lx-font-ui);
+  overflow-wrap: anywhere;
+}
+.page * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.page [hidden] {
+  display: none;
+}
+/* The opened deletion text (account-delete.tsx, a region) brings its own box,
+   buttons and link, as in Settings: the page's resets stop at its edge. */
+.page :is(input, button):where(:not([role="region"] *)) {
+  background: none;
+  padding: 0;
+  border: none;
+  color: inherit;
+  font: inherit;
+}
+.page :is(button, a) {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.page :is(button, a):focus-visible {
+  outline: 3px solid var(--lx-teal);
+  outline-offset: 3px;
+}
+.page button:disabled:where(:not([role="region"] *)) {
+  opacity: 0.65;
+  cursor: wait;
+}
+.header {
+  background: var(--lx-film);
+  color: var(--lx-film-text, white);
+  padding: 20px 18px 26px;
+  border-radius: var(--lx-radius-xl);
+}
+.bar,
+.brand,
+.lead,
+.field,
+.page button:where(:not([role="region"] *)),
+.divider,
+.secondary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.bar {
+  justify-content: space-between;
+}
+.brand {
+  --brand-mark-size: 44px;
+  --lx-ink: var(--lx-film-text, white);
+  --lx-muted: var(--lx-film-text, white);
+}
+.brand > span:last-child {
+  font: inherit;
+  font-weight: 700;
+  font-size: var(--sx-text-xl);
+}
+.page .bar button,
+.field button {
+  flex: none;
+  width: 46px;
+  min-height: 46px;
+  justify-content: center;
+}
+.page .bar button {
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: 50%;
+}
+.header h1 {
+  font: 800 var(--sx-text-3xl, 1.875rem) / var(--sx-leading-36)
+    var(--lx-font-display);
+  letter-spacing: -0.03em;
+  margin: 30px 0 16px;
+  color: inherit;
+}
+.header h1 span {
+  color: var(--xr-green-mark);
+}
+.lead,
+.page footer,
+.providers p,
+.divider,
+.form label {
+  font-size: var(--sx-text-sm, 0.875rem);
+  line-height: var(--sx-leading-20);
+}
+.body {
+  padding: 0 14px;
+  margin-block: auto;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.form,
+.providers {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.form label {
+  font-weight: 700;
+  margin: 20px 2px 8px;
+}
+.form label:first-child {
+  margin-top: 26px;
+}
+.field {
+  padding: 0 6px 0 15px;
+  min-height: 56px;
+  color: var(--lx-muted);
+  border: 1px solid var(--lx-line-strong);
+  border-radius: var(--lx-radius-md);
+  background: var(--lx-surface);
+}
+.field:focus-within {
+  border-color: var(--lx-teal);
+  outline: 3px solid var(--lx-teal-soft);
+}
+.forgot button {
+  min-height: 48px;
+  padding: 0 2px;
+  color: var(--lx-ink);
+  font-size: var(--sx-text-sm);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.forgot p {
+  margin: 0 2px;
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+.field input {
+  flex: 1;
+  width: 100%;
+  padding: 12px 0;
+  outline: none;
+  color: var(--lx-ink);
+}
+.field input::placeholder {
+  color: var(--lx-muted);
+  font-size: var(--sx-text-sm);
+  opacity: 1;
+}
+.page .primary,
+.page .secondary,
+.page .providers button,
+.page .quiet {
+  min-height: 54px;
+  width: 100%;
+  padding: 12px 16px;
+  border-radius: var(--lx-radius-md);
+  font-weight: 750;
+  justify-content: center;
+  text-align: center;
+}
+.page .primary {
+  margin-top: 26px;
+  background: var(--lx-gradient-primary);
+  color: var(--lx-on-teal);
+  box-shadow: 0 6px 14px -9px color-mix(in srgb, black 45%, transparent);
+}
+.page .secondary,
+.page .providers button {
+  border: 1px solid var(--lx-line-strong);
+  background: var(--lx-surface);
+  color: var(--lx-ink);
+  text-decoration: none;
+}
+.page .providers button + button {
+  margin-top: 12px;
+}
+.page [role="region"] button {
+  min-height: 46px;
+}
+.page svg {
+  flex: none;
+}
+.providers button svg {
+  width: 25px;
+  height: 25px;
+}
+.divider {
+  gap: 14px;
+  padding: 0 4px 15px;
+  width: 100%;
+}
+.divider::before,
+.divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--lx-line-strong);
+}
+.page footer,
+.providers p,
+.divider {
+  text-align: center;
+  color: var(--lx-muted);
+}
+.providers p {
+  margin: 10px 0 22px;
+}
+.page footer {
+  padding: 10px 8px 0;
+}
+.page strong {
+  color: var(--lx-ink);
+}
+.body [role="alert"] {
+  margin-top: 14px;
+  color: var(--lx-home-rose);
+}
+
+.page.connect {
+  padding: calc(24px + env(safe-area-inset-top)) clamp(16px, 6vw, 24px)
+    calc(14px + env(safe-area-inset-bottom));
+}
+.connect .brand {
+  --lx-ink: var(--sx-ink);
+  --lx-muted: var(--sx-muted);
+}
+.connect .bar {
+  padding-bottom: 26px;
+  border-bottom: 1px solid var(--lx-line-strong);
+}
+.identity,
+.identity small,
+.identity > span,
+.connect a:where(:not([role="region"] *)),
+.companyIcon {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.identity {
+  padding-block: 18px;
+  border-bottom: 1px solid var(--lx-line-strong);
+  gap: 12px;
+}
+.identity > span,
+.companyIcon {
+  background: var(--lx-teal-soft);
+  color: var(--lx-teal);
+  justify-content: center;
+  flex: none;
+}
+.identity > span {
+  border-radius: 50%;
+  width: 46px;
+  height: 46px;
+  font-weight: 800;
+}
+.identity small {
+  font-weight: 700;
+  color: var(--lx-teal);
+}
+.companyIcon {
+  width: 76px;
+  height: 76px;
+  border-radius: var(--lx-radius-xl);
+}
+.center {
+  padding-block: 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  margin: auto 0;
+  text-align: center;
+}
+.center h1 {
+  font: 800 var(--sx-text-3xl, 2rem) / var(--sx-leading-36)
+    var(--lx-font-display);
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+  color: var(--lx-ink);
+  margin: 0;
+}
+.center p {
+  margin: 0;
+  color: var(--lx-muted);
+  font-weight: 600;
+}
+.center .primary {
+  margin-top: 0;
+}
+.center .form .primary {
+  margin-top: 26px;
+}
+.connect a:where(:not([role="region"] *)) {
+  text-decoration: none;
+}
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.connect .quiet {
+  font-size: var(--sx-text-sm);
+  color: var(--lx-muted);
+}
+.center label,
+.center form,
+.center select {
+  display: block;
+  text-align: left;
+  width: 100%;
+  font-weight: 700;
+}
+.center select {
+  appearance: auto;
+  min-height: 54px;
+  margin-top: 6px;
+  background: var(--lx-surface);
+  color: var(--lx-ink);
+  border: 1px solid var(--lx-line-strong);
+  border-radius: var(--lx-radius-md);
+  padding: 10px;
+  font: inherit;
+}
+.page .providers button[data-provider] {
+  min-height: 3.375rem;
+  height: auto;
+  font: 700 var(--sx-text-md) / var(--sx-leading-24) var(--lx-font-ui);
+  border-radius: 16px;
+  white-space: normal;
+}
+.page .providers button[data-provider="apple"] {
+  background: black;
+  color: white;
+  border-color: black;
+}
+:global(:root[data-theme="dark"])
+  .page
+  .providers
+  button[data-provider="apple"] {
+  background: white;
+  color: black;
+  border-color: white;
+}
+
+.page button.resume {
+  min-height: 46px;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.resume svg {
+  flex: none;
+}
+
+.deleteHelp {
+  text-align: start;
+  overflow-wrap: anywhere;
+  font-size: var(--sx-text-sm);
+  line-height: var(--sx-leading-20);
+}
+
+.page .deleteHelp button,
+.deleteHelp a {
+  min-height: 44px;
+  justify-content: center;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  color: var(--lx-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

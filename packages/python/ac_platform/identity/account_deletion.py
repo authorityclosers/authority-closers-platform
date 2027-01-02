@@ -176,12 +176,15 @@ async def deletion_check(
 
 
 async def enqueue_account_closed_emails(database: AsyncSession, event: AuditEvent) -> None:
-    """Queue both emails in the same transaction as the request and its audit event."""
+    """Notify the deletion inbox and, when present, the account address."""
 
     if event.action != ACCOUNT_CLOSED_ACTION or event.actor_person_id is None:
         raise ValueError("only an account-closed audit event has these emails")
     outbox = OutboxRepository(database)
+    person = await database.get(Person, event.actor_person_id)
     for name, template in _TEMPLATES.values():
+        if name == ACCOUNT_CLOSED_EVENT and (person is None or not person.email):
+            continue
         await outbox.enqueue(
             EventEnvelope(
                 name=name,
@@ -206,11 +209,13 @@ async def resolve_account_deletion_message(
     if event is None or event.action != ACCOUNT_CLOSED_ACTION or event.actor_person_id is None:
         raise PermanentProviderError("account deletion email is unavailable")
     person = await database.get(Person, event.actor_person_id)
-    if person is None or not person.email:
-        raise PermanentProviderError("account deletion email has no account address")
+    if person is None:
+        raise PermanentProviderError("account deletion person is unavailable")
     facts = event.payload if isinstance(event.payload, dict) else {}
     origin = str(settings.sales_xray_app_url or settings.public_app_url).rstrip("/")
     if job.kind == ACCOUNT_CLOSED_JOB:
+        if not person.email:
+            raise PermanentProviderError("account deletion email has no account address")
         return EmailMessage(
             to=person.email,
             template=template[1],
@@ -233,7 +238,7 @@ async def resolve_account_deletion_message(
         communication_class="verification_security",
         variables={
             "first_name": "team",
-            "account_email": person.email,
+            "account_email": person.email or "Account without email",
             "person_id": str(person.id),
             "request_id": str(facts.get("deletion_request_id") or ""),
             "closed_at": event.occurred_at.isoformat(),

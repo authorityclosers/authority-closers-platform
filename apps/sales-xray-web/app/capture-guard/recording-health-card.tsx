@@ -1,5 +1,6 @@
 "use client";
 
+import { useCompanyApp } from "../company-app";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Mic } from "lucide-react";
@@ -246,6 +247,11 @@ function PhoneHealth({ identity }: { identity: string }) {
   );
 }
 export function RecordingHealthCard() {
+  if (useCompanyApp()) return null;
+  return <LegacyRecordingHealthCard />;
+}
+
+function LegacyRecordingHealthCard() {
   const access = useWorkspaceAccess();
   if (
     access?.status !== "ready" ||

@@ -1,0 +1,26 @@
+.stack,
+.row {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--lx-ink);
+}
+.stack p {
+  margin: 0;
+}
+.row {
+  border-block-start: 1px solid var(--lx-line);
+  padding-block: 12px;
+  gap: 6px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.stack button {
+  white-space: normal;
+  height: auto;
+  min-height: 44px;
+}

@@ -1,4 +1,5 @@
 "use client";
+import { useCompanyApp } from "../company-app";
 import { everyWhileSeen } from "../ui/while-seen";
 import type { CaptureCoverage } from "../capture-guard/capture-coverage";
 
@@ -509,6 +510,11 @@ export function SetupStepsSheet({
 }
 
 export function CaptureSetupPanel() {
+  if (useCompanyApp()) return null;
+  return <LegacyCaptureSetupPanel />;
+}
+
+function LegacyCaptureSetupPanel() {
   const desk = useDesk();
   const me = useWorkspaceAccess()?.context?.personId ?? null;
   const { team, failed, retry } = useCaptureTeam();

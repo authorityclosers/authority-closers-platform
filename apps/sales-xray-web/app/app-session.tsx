@@ -1,5 +1,14 @@
 "use client";
 
+import { usePendingLogout, finishLogout } from "./company-signout";
+import { requestSalesXrayLogout } from "./account-navigation";
+import { useCompanyOnline } from "./company-online";
+import { CompanyFrame } from "./company-door";
+import door from "./company-door.module.css";
+import { InvitationLanding } from "./company-store";
+import { useCompanyApp } from "./company-app";
+import { companyScreen } from "./company-areas";
+import { CompanyRedirect } from "./company-access";
 import { RefreshCw } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
@@ -22,6 +31,7 @@ import {
 const SHELL_ROUTES = new Set([
   "/",
   "/dashboard",
+  "/help/your-data",
   "/calls",
   "/prospects",
   "/account",
@@ -192,6 +202,8 @@ function PurchaseSession({ children }: { children: ReactNode }) {
         )}
       </PurchaseShell>
     );
+  if (access.status === "empty" || access.status === "chooser")
+    return <CompanyRedirect />;
   return (
     <WorkspaceAccessProvider value={{ ...access, retry }}>
       {children}
@@ -207,7 +219,81 @@ function PurchaseSession({ children }: { children: ReactNode }) {
  * plans confirms the same identity inside its focused purchase shell;
  * other pages (login, auth, review fixtures) receive their children directly.
  */
-export function AppSession({ children }: { children: ReactNode }) {
+function FinishSignOut() {
+  const online = useCompanyOnline();
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!online) return;
+    let current = true;
+    void requestSalesXrayLogout(null, false, true).then(
+      () => {
+        if (current) finishLogout();
+      },
+      () => {
+        if (current) setFailed(true);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [online, attempt]);
+  return (
+    <CompanyFrame title="Signed out on this device">
+      <div className={door.body}>
+        <p role="status">
+          {!online
+            ? "Reconnect to finish signing out before using another account."
+            : failed
+              ? "We couldn’t confirm sign out."
+              : "Finishing sign out…"}
+        </p>
+        {failed && online && (
+          <button
+            className={door.primary}
+            type="button"
+            data-sx-feature="company_logout_retry"
+            onClick={() => {
+              setFailed(false);
+              setAttempt((value) => value + 1);
+            }}
+          >
+            Try again
+          </button>
+        )}
+      </div>
+    </CompanyFrame>
+  );
+}
+
+export function AppSession({
+  children,
+  companyOnServer = false,
+}: {
+  children: ReactNode;
+  companyOnServer?: boolean;
+}) {
+  const signingOut = usePendingLogout();
+  const company = useCompanyApp();
+  useEffect(() => {
+    const root = document.documentElement;
+    if (company) root.setAttribute("data-sx-company-ready", "");
+    root.removeAttribute("data-sx-wait-logout");
+    const hide = () => {
+      root.removeAttribute("data-sx-company-ready");
+      root.setAttribute("data-sx-wait-logout", "");
+    };
+    const show = (event: PageTransitionEvent) => {
+      if (event.persisted) window.location.reload();
+    };
+    window.addEventListener("pagehide", hide);
+    window.addEventListener("pageshow", show);
+    return () => {
+      root.removeAttribute("data-sx-company-ready");
+      window.removeEventListener("pagehide", hide);
+      window.removeEventListener("pageshow", show);
+    };
+  }, [company]);
   const pathname = usePathname();
   const inApp =
     isShellRoute(pathname) ||
@@ -217,9 +303,60 @@ export function AppSession({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!inApp) forgetAccess();
   }, [inApp]);
+  if (signingOut) return <FinishSignOut />;
+  if (companyOnServer && !company)
+    return <p role="status">Opening Sales XRay…</p>;
+  if (company) {
+    const route = pathname?.replace(/\/$/, "") || "/";
+    const screen = companyScreen(route);
+    if (screen === "public") return <>{children}</>;
+    if (screen === "closed")
+      return (
+        <CompanyFrame title="Your account is closed">
+          <div className={door.body}>
+            <p>
+              You’re signed out on every device. Your deletion request has been
+              received. Your company keeps calls on its leads.
+            </p>
+            <a
+              className={door.quiet}
+              data-sx-feature="company_deletion_details"
+              href="/data-deletion"
+            >
+              How deletion works
+            </a>
+            <a
+              className={door.quiet}
+              data-sx-feature="company_deletion_sign_in"
+              href="/login"
+            >
+              Back to sign in
+            </a>
+          </div>
+        </CompanyFrame>
+      );
+    const permitted =
+      route !== "/" &&
+      route !== "/organisation/invites" &&
+      (isShellRoute(route) || route === "/review");
+    return (
+      <StandaloneStudio>
+        {permitted ? children : <CompanyRedirect />}
+      </StandaloneStudio>
+    );
+  }
   if (PURCHASE_ROUTES.has(pathname?.replace(/\/$/, "") ?? "")) {
     return <PurchaseSession>{children}</PurchaseSession>;
   }
+  if (pathname?.replace(/\/$/, "") === "/organisation/invites")
+    return (
+      <InvitationLanding>
+        <StandaloneStudio>
+          {children}
+          <WorkspaceLeadsPrompt />
+        </StandaloneStudio>
+      </InvitationLanding>
+    );
   if (isShellRoute(pathname)) {
     return (
       <StandaloneStudio>

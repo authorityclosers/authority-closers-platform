@@ -183,6 +183,7 @@ def test_unknown_control_codes_are_scrubbed_before_storage(
     sql.execute.return_value.scalar_one.return_value = 0
     auth = MagicMock(spec=AuthenticatedTransaction)
     auth.resolved.actor = actor
+    auth.resolved.company = None
     auth.database.run_sync = AsyncMock(side_effect=lambda operation: operation(sql))
 
     async def require_actor(_request: Request) -> AsyncIterator[AuthenticatedTransaction]:
@@ -258,6 +259,11 @@ def test_unknown_control_codes_are_scrubbed_before_storage(
             },
         )
         assert bad.status_code == 422
+
+        auth.resolved.company = object()
+        company = client.get("/v1/telemetry/taxonomy")
+        assert company.status_code == 200
+        assert company.json()["events"] == []
 
     repository.add_analytics_events.assert_called_once()
     rows = repository.add_analytics_events.call_args.args[1]

@@ -549,3 +549,15 @@ def test_taxonomy_is_authenticated_and_server_owned(
         "analytics.progress_viewed",
         "analytics.insight_viewed",
     }
+
+
+@pytest.mark.parametrize("device", ["Android", "iPhone"])
+def test_company_clients_record_no_web_events(telemetry_harness, device):
+    client, session, actor, _state = telemetry_harness
+    headers = {**_headers(), "user-agent": device + " SalesXrayApp/2 SalesXrayCompany/1"}
+    taxonomy = client.get("/v1/telemetry/taxonomy", headers=headers)
+    assert taxonomy.status_code == 200
+    assert not taxonomy.json()["events"] and taxonomy.json().get("session_replay") is None
+    sent = client.post("/v1/telemetry/events", json={"events": [_event(actor)]}, headers=headers)
+    assert sent.status_code == 202
+    assert sent.json()["accepted"] == 0 and sent.json()["dropped"] == 1

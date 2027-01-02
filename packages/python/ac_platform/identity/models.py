@@ -569,6 +569,28 @@ class ReviewerAuthChallenge(Base):
     consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class CompanyLogin(Base):
+    """One tenant-owned credential per membership. Never a website password."""
+
+    __tablename__ = "company_logins"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "person_id"],
+            ["memberships.tenant_id", "memberships.person_id"],
+            name="fk_company_login_membership",
+        ),
+        UniqueConstraint("tenant_id", "person_id", name="uq_company_login_member"),
+        UniqueConstraint("login", name="uq_company_login_name"),
+    )
+    id: Mapped[UUID] = mapped_column(Uuid(), primary_key=True, default=uuid4)
+    tenant_id: Mapped[UUID] = mapped_column(Uuid())
+    person_id: Mapped[UUID] = mapped_column(Uuid())
+    login: Mapped[str] = mapped_column(String(64))
+    password_hash: Mapped[str] = mapped_column(String(512))
+    start_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    blocked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class Session(Base):
     """Opaque browser/session metadata; the bearer token is never persisted."""
 
@@ -633,6 +655,9 @@ class Session(Base):
         default=SessionAudience.ACCOUNT.value,
         server_default=SessionAudience.ACCOUNT.value,
     )
+    company_platform: Mapped[str | None] = mapped_column(String(8))
+    company_login_id: Mapped[UUID | None] = mapped_column(Uuid())
+    company_email: Mapped[str | None] = mapped_column(String(320))
     selected_tenant_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     revision: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
 

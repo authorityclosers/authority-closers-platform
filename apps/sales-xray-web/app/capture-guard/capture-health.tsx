@@ -1,4 +1,5 @@
 "use client";
+import { useCompanyApp } from "../company-app";
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -357,7 +358,14 @@ export function CaptureHealthView({
     </section>
   );
 }
-export function CaptureHealth({
+export function CaptureHealth(
+  props: React.ComponentProps<typeof LegacyCaptureHealth>,
+) {
+  if (useCompanyApp()) return null;
+  return <LegacyCaptureHealth {...props} />;
+}
+
+function LegacyCaptureHealth({
   status,
   consentOn,
   onStatus,

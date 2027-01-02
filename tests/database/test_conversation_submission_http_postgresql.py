@@ -11,6 +11,7 @@ import secrets
 import tempfile
 import threading
 import wave
+from contextvars import ContextVar
 from copy import deepcopy
 from datetime import timedelta
 from pathlib import Path
@@ -111,6 +112,7 @@ from ac_platform.identity.application import AsyncIdentityApplication
 from ac_platform.identity.models import Person
 from ac_platform.identity.models import Session as IdentitySession
 from ac_platform.outbox.models import Job
+from ac_platform.tenancy.models import Organisation, Tenant
 from tests.database.test_conversation_authority_postgresql import (
     _bundle,
     _promote_admin,
@@ -192,10 +194,15 @@ class AcquisitionC5HistoryBroker(OpenAIC5ReportingBroker):
         return await super().execute(reservation, payload)
 
 
+COMPANY_FIXTURE: ContextVar[str | None] = ContextVar("company_fixture", default=None)
+
+
 async def _setup(
     postgres: Any,
     tmp_path: Path,
     *,
+    company_workspace: bool = False,
+    companies_only: bool | None = None,
     gemini: bool = False,
     asr_provider: str = "elevenlabs",
     separate_operations: bool = False,
@@ -207,7 +214,25 @@ async def _setup(
     c5_max_requests: int = 1,
 ) -> SimpleNamespace:
     engine = create_async_engine(postgres.url)
-    state = await seed(engine)
+    # Explicit paired cases choose their own tenant layout and mode together.
+    fixture = COMPANY_FIXTURE.get() if companies_only is None else None
+    company_workspace = company_workspace or fixture is not None
+    if companies_only is None:
+        companies_only = fixture is not None
+    state = await seed(engine, role="member" if fixture == "seller" else "learner")
+    public = state.tenant_id
+    if company_workspace:
+        public = uuid4()
+        async with AsyncSession(engine) as db, db.begin():
+            db.add(Tenant(id=public, slug=public.hex, name="Learner workspace"))
+            if fixture == "seller":
+                db.add(
+                    Organisation(
+                        tenant_id=state.tenant_id,
+                        creation_command_id=uuid4(),
+                        domain_verification_token=uuid4().hex * 2,
+                    )
+                )
     control_state = await seed(engine) if separate_operations else state
     scope_id = await seed_budget(engine)
     principal = await _provision(engine, state)
@@ -223,7 +248,7 @@ async def _setup(
         )
 
     async with sessions() as db, db.begin():
-        guest, stranger = await factory(db).issue(), await factory(db).issue()
+        guest, stranger = await factory(db).issue(), await factory(db, public).issue()
     token, pepper = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
     settings = Settings(
         _env_file=None,
@@ -233,7 +258,9 @@ async def _setup(
         coach_app_url="https://coach.example.test",
         api_url="https://api.example.test",
         sales_xray_app_url=ORIGIN,
-        public_learner_tenant_id=state.tenant_id,
+        # Identity and the routes must agree on which tenant is the public one.
+        public_learner_tenant_id=public,
+        sales_xray_companies_only=companies_only,
         operations_tenant_id=control_state.tenant_id if separate_operations else uuid4(),
         session_token_pepper=SecretStr(pepper),
     )
@@ -249,7 +276,7 @@ async def _setup(
             .values(token_hash=hmac.new(pepper.encode(), token.encode(), hashlib.sha256).digest())
         )
     authority = None
-    selected_policy = policy(scope_id, state.tenant_id)
+    selected_policy = policy(scope_id, state.tenant_id, public)
     if gemini:
         admin = await _promote_admin(engine, control_state)
         config = _registry_config(
@@ -331,11 +358,15 @@ async def _setup(
         )
         selected_policy = IntakePolicy(
             budget_scope_id=bundle.budget_scope_id,
-            tenant_ids=frozenset({state.tenant_id}),
+            tenant_ids=frozenset({state.tenant_id, public}),
             authorization_ref=bundle.intake_authorization_ref,
             retention_ref=bundle.intake_retention_ref,
             retention_days=bundle.retention_days,
         )
+    if company_workspace:
+        public = settings.public_learner_tenant_id
+        assert public is not None and public != state.tenant_id
+        assert selected_policy.tenant_ids == frozenset({public, state.tenant_id})
     runtime = ConversationIntakeRuntime(
         selected_policy,
         PrivateLocalRecordingStorage(tmp_path / "source-store"),
@@ -661,7 +692,8 @@ def test_reupload_earlier_report_hint_is_scoped_to_the_current_owner(
 
                 monkeypatch.setattr(AcquisitionReports, "progress", guest_progress)
                 async with setup.sessions() as database, database.begin():
-                    sessions = setup.factory(database)
+                    sessions = setup.factory(database, setup.settings.public_learner_tenant_id)
+                    visitor = await sessions.issue()
                     ownership = GuestOwnership(sessions)
                     source_sha256 = hashlib.sha256(data).hexdigest()
 
@@ -680,26 +712,26 @@ def test_reupload_earlier_report_hint_is_scoped_to_the_current_owner(
                         return submission
 
                     guest_first = await guest_submission(
-                        setup.guest.token, "earlier-report-guest-first"
+                        visitor.token, "earlier-report-guest-first"
                     )
                     assert (
                         await earlier_report_submission_id(
                             ownership,
                             submission_id=guest_first,
                             source_sha256=source_sha256,
-                            token=setup.guest.token,
+                            token=visitor.token,
                         )
                         is None
                     )
                     available_guest_reports.add(guest_first)
                     guest_repeat = await guest_submission(
-                        setup.guest.token, "earlier-report-guest-repeat"
+                        visitor.token, "earlier-report-guest-repeat"
                     )
                     assert await earlier_report_submission_id(
                         ownership,
                         submission_id=guest_repeat,
                         source_sha256=source_sha256,
-                        token=setup.guest.token,
+                        token=visitor.token,
                     ) == str(guest_first)
                     stranger = await guest_submission(
                         setup.stranger.token, "earlier-report-stranger"
@@ -716,7 +748,7 @@ def test_reupload_earlier_report_hint_is_scoped_to_the_current_owner(
 
                     # An unavailable recent history must do bounded report reads.
                     recent = [
-                        await guest_submission(setup.guest.token, f"bounded-{n}")
+                        await guest_submission(visitor.token, f"bounded-{n}")
                         for n in range(PAGE_SIZE + 2)
                     ]
                     checked: list[UUID] = []
@@ -733,7 +765,7 @@ def test_reupload_earlier_report_hint_is_scoped_to_the_current_owner(
                             ownership,
                             submission_id=recent[-1],
                             source_sha256=source_sha256,
-                            token=setup.guest.token,
+                            token=visitor.token,
                         )
                         is None
                     )
@@ -1351,6 +1383,8 @@ def test_original_upload_worker_and_expired_lease_playback_are_owner_bound(
     async def exercise() -> None:
         setup = await _setup(postgres_harness, tmp_path)
         try:
+            async with setup.sessions() as db, db.begin():
+                visitor = await setup.factory(db, setup.settings.public_learner_tenant_id).issue()
             async with httpx.AsyncClient(
                 transport=httpx.ASGITransport(app=setup.app), base_url=ORIGIN
             ) as client:
@@ -1427,7 +1461,7 @@ def test_original_upload_worker_and_expired_lease_playback_are_owner_bound(
                     assert denied.status_code == 404
                 client.cookies.clear()
                 setup.clock[0] += timedelta(hours=2)
-                client.cookies.set("ac_xray_guest", setup.guest.token)
+                client.cookies.set("ac_xray_guest", visitor.token)
                 assert (await client.get(path + "/source")).status_code == 404
                 _sign_in(setup, client)
                 audio = await client.get(path + "/source", headers={"Range": "bytes=0-43"})
@@ -1836,6 +1870,21 @@ def test_create_app_mounts_account_first_flow_and_streams_more_than_generic_body
 
         setup = await _setup(postgres_harness, tmp_path)
         try:
+            if setup.settings.sales_xray_companies_only:
+                # The composed runtime gives a company no personal trial.
+                async with setup.sessions() as db, db.begin():
+                    ledger = setup.factory(db).ledger
+                    account = await ledger.organisation_account(
+                        tenant_id=setup.state.tenant_id, create=True
+                    )
+                    await ledger.write_lot(
+                        account=account,
+                        kind="grant",
+                        seconds=3600,
+                        valid_from=setup.state.now,
+                        source_ref=f"test:company-upload:{uuid4()}",
+                        actor_type="system",
+                    )
             secret_file = tmp_path / "challenge.secret"
             secret_file.write_text(secrets.token_urlsafe(32), encoding="ascii")
             secret_file.chmod(0o600)

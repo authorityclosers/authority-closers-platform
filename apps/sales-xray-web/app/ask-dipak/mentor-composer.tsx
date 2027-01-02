@@ -4,6 +4,7 @@ import { ArrowUp, Mic, Send, Square } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../ds";
 import { DsScope } from "../ds/scope";
+import { isIPhoneApp } from "../in-app";
 import { notify } from "../notice-center";
 import { useOnPhone } from "../ui/desk";
 import css from "./mentor.module.css";
@@ -261,7 +262,9 @@ export function MentorComposer({
               : "Listening… tap Stop when finished."
             : compact && !supported
               ? "Review your question, then Send."
-              : "Browser speech. Review your words, then Send."}
+              : voiceReview && isIPhoneApp(navigator.userAgent, window)
+                ? "Apple may process your speech. Edit your question before sending it."
+                : "Browser speech. Review your words, then Send."}
         </p>
       </form>
     </DsScope>

@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Literal, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import select, text
+from sqlalchemy import Uuid, select, text
+from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from ac_platform.application.settings import Settings
+from ac_platform.billing.models import BillingAccount, OrganisationTrialClaim
+from ac_platform.billing.order_models import BillingPeriod, BillingSubscription
 from ac_platform.conversation_intelligence.sales_xray_tenants import sales_xray_served_tenant_ids
 from ac_platform.http.auth import AuthenticatedTransaction, RequireActor
 from ac_platform.http.conversation_intake import ConversationIntakeRuntime
@@ -18,7 +22,9 @@ from ac_platform.http.sales_xray_home import lead_counts
 from ac_platform.kernel.errors import DomainError
 from ac_platform.media.errors import MediaStorageUnavailable
 from ac_platform.media.local_avatar_runtime import LocalAvatarRuntime
+from ac_platform.organisations.seat_grants import complimentary_seats
 from ac_platform.organisations.settings import logo_key
+from ac_platform.organisations.usage import paid_seats, trial_seats
 from ac_platform.tenancy.models import Organisation
 from ac_platform.tenancy.roles import ORG_ROLES, OrgRoleName, can
 
@@ -77,6 +83,37 @@ _CALL_HOME = text(
 )
 
 
+async def company_access_ended(database: AsyncSession, tenant_id: UUID, now: datetime) -> bool:
+    """Use the existing seat windows, never a price or a payment status.
+
+    No history is not an ended period. Keep unbilled companies and any
+    current complimentary, paid or introductory grant available.
+    """
+    if await paid_seats(database, tenant_id, now) or await complimentary_seats(
+        database, tenant_id, now
+    ):
+        return False
+    claimed = await database.scalar(
+        select(OrganisationTrialClaim.tenant_id).where(
+            OrganisationTrialClaim.tenant_id == tenant_id
+        )
+    )
+    if claimed is not None:
+        return not await trial_seats(database, tenant_id, now)
+    previous = await database.scalar(
+        select(BillingPeriod.id)
+        .join(BillingSubscription, BillingSubscription.id == BillingPeriod.subscription_id)
+        .join(BillingAccount, BillingAccount.id == BillingSubscription.account_id)
+        .where(
+            BillingAccount.tenant_id == tenant_id,
+            BillingAccount.kind == "organisation",
+            BillingPeriod.period_end <= now,
+        )
+        .limit(1)
+    )
+    return previous is not None
+
+
 def install_sales_xray_workspaces_http(
     application: FastAPI,
     *,
@@ -90,12 +127,13 @@ def install_sales_xray_workspaces_http(
     async def choices_for(auth: AuthenticatedTransaction) -> list[SalesXrayWorkspaceResponse]:
         enabled = await sales_xray_served_tenant_ids(settings, intake, auth.database)
         public, operations = settings.public_learner_tenant_id, settings.operations_tenant_id
+        allowed = auth.resolved.companies
         memberships = [
             item
             for item in await auth.identity.repository.list_active_organisations(
                 auth.resolved.actor.person_id
             )
-            if item[0] not in {public, operations}
+            if item[0] not in {public, operations} and (allowed is None or item[0] in allowed)
         ]
         organisations = (
             await auth.database.scalars(
@@ -105,6 +143,13 @@ def install_sales_xray_workspaces_http(
             )
         ).all()
         logos = {org.tenant_id: org.logo_id for org in organisations if org.logo_id}
+        if settings.billing_enabled and auth.resolved.company:
+            now = datetime.now(UTC)
+            # Phone directory only. Website administrators can still manage
+            # the company and learner/visitor services do not use this gate.
+            for tenant_id, _, _ in memberships:
+                if await company_access_ended(auth.database, tenant_id, now):
+                    enabled = enabled - {tenant_id}
         choices = [
             SalesXrayWorkspaceResponse(
                 tenant_id=tenant_id,
@@ -122,7 +167,12 @@ def install_sales_xray_workspaces_http(
             )
             for tenant_id, name, role in memberships
         ]
-        if public is not None and public != operations:
+        if (
+            not settings.sales_xray_companies_only
+            and allowed is None
+            and public is not None
+            and public != operations
+        ):
             choices.insert(
                 0,
                 SalesXrayWorkspaceResponse(
@@ -151,6 +201,8 @@ def install_sales_xray_workspaces_http(
         choices = await choices_for(auth)
         selected = auth.resolved.actor.tenant_id
         private(response)
+        if auth.resolved.companies is not None or settings.sales_xray_companies_only:
+            response.headers["x-sx-companies-only"] = "1"
         return SalesXrayWorkspacesResponse(
             selected_tenant_id=selected if selected in {c.tenant_id for c in choices} else None,
             workspaces=choices,
@@ -209,6 +261,7 @@ def install_sales_xray_workspaces_http(
             workspaces=[
                 SalesXrayWorkspaceLeadsResponse(tenant_id=tenant_id, leads=count)
                 for tenant_id, count in counts.items()
+                if auth.resolved.companies is None or tenant_id in auth.resolved.companies
             ]
         )
 
@@ -231,7 +284,10 @@ def install_sales_xray_workspaces_http(
         if request.query_params:
             raise DomainError("Workspaces are resolved only for the authenticated person.")
         missing = HTTPException(404, "Saved call not found.", headers={"cache-control": "no-store"})
-        home = (await auth.database.execute(_CALL_HOME, {"submission": submission_id})).first()
+        query = _CALL_HOME.bindparams(submission=submission_id).columns(
+            tenant_id=Uuid(), owner_id=Uuid()
+        )
+        home = (await auth.database.execute(query)).first()
         if home is None:
             raise missing
         workspace = next(

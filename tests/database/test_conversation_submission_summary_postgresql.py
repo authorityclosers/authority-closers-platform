@@ -29,6 +29,7 @@ from ac_platform.conversation_intelligence.retained_c5_recovery import (
     RetainedC5CorrectionIntent,
     RetainedC5RecoveryService,
 )
+from ac_platform.tenancy.models import Membership
 from tests.database.test_conversation_account_library_postgresql import (
     _session,
     _upload,
@@ -73,6 +74,10 @@ async def _mixed_library(case, client, postgres, tmp_path):
         )
         assert recovered["report"] is not None
         await setup.factory(db).claim(setup.guest.token, setup.state.actor)
+        if setup.settings.sales_xray_companies_only:
+            # Recovery promoted the fixture to admin. The page is a seller's own library.
+            seller = await db.get(Membership, (setup.state.tenant_id, setup.state.person_id))
+            seller.role = "member"
     expected = {str(case["submission_id"]): "completed"}
     # 25 visible rows: retained-only guest, draft, all plan states, and no plan.
     cases = [

@@ -30,11 +30,11 @@ const UPDATED: Record<PolicySlug, [string, string]> = {
   pricing: ["2026-10-03", "3 October 2026"],
   terms: ["2026-10-03", "3 October 2026"],
   // What AI replies may remember and use beside the chat.
-  privacy: ["2026-12-26", "26 December 2026"],
+  privacy: ["2027-01-01", "1 January 2027"],
   refunds: ["2026-10-16", "16 October 2026"],
   delivery: ["2026-10-03", "3 October 2026"],
   contact: ["2026-10-16", "16 October 2026"],
-  "data-deletion": ["2026-10-23", "23 October 2026"],
+  "data-deletion": ["2027-01-02", "2 January 2027"],
 };
 
 type Section = {
@@ -48,7 +48,9 @@ const SECTIONS: Partial<Record<PolicySlug, Section[]>> = {
     {
       title: "How to ask",
       paragraphs: [
-        "In Sales XRay, open Settings, then Security, then Delete account, and type DELETE to confirm. Your account closes at once, you are signed out on every device, and we email you to confirm.",
+        "In Sales XRay, open Settings, then Delete account, and type DELETE to confirm. If Delete account is not there, as on the website, open Sign-in & security first. Your account closes at once and you are signed out on every device. We send confirmation if your account has an email address.",
+        "If a company login is linked to another sign-in, use your own sign-in to close the whole account. If you lost access or have no account email, use Delete account on the sign-in page or contact us with your company and login. Do not send a password. We verify your identity before deleting the account.",
+        "Your company keeps calls on its leads when you leave or delete your account.",
         'Or email admin@authorityclosers.com from the email address your data is linked to, with the subject "Delete my data". Say what you want deleted: your whole account, particular recordings or reports, or a lead.',
         "If you have a Sales XRay account, you can also ask for a recording or report to be deleted from inside your account.",
       ],
@@ -260,20 +262,24 @@ const SECTIONS: Partial<Record<PolicySlug, Section[]>> = {
         "Account details: name, email address, and mobile number.",
         "Your recordings, transcripts, and reports.",
         "The leads a business keeps in Sales XRay: their name, phone number, email address, company, city, what they are interested in and any other details the business or its lead forms give, and what its team adds to them, such as the stage, notes, follow-ups, meetings and the deal amount.",
+        "When your team uses Money to collect, we keep the amounts customers owe, due dates, payments, remaining balances and the payment method your team records against a lead. This helps your team follow up and reconcile payments.",
         "Usage and billing records, including plan, minutes, and orders.",
         "If you use Google sign-in, the Google account identifier and basic profile information needed to authenticate or link your identity. We do not receive your Google password. We keep your first and last name, language setting, Google Workspace email domain when supplied, and a small copy of your Google profile photo.",
         "Razorpay processes payment credentials entered in its hosted checkout. Sales XRay receives payment status and transaction references, not complete card credentials.",
         "If a business connects its WhatsApp number, Facebook Page or Instagram account to Sales XRay: the messages people send that business there, and the business's replies.",
+        "Chats may include photos, videos and voice notes.",
+        "A problem report can include an image, a voice note, recent actions, loading times and errors to help diagnose the problem.",
         "How you use the app and how fast it responds: screens, taps, response times, errors, page speed, the app version and the type of device and network, and masked replays and heatmaps of how pages are used. See Usage analytics, below.",
       ],
     },
     {
       title: "Android app: calls and recordings",
       paragraphs: [
-        "With your permission, the Android app reads your phone's call log (phone number, time, duration and call type, such as incoming, outgoing or missed), phone state (whether a call is ringing, connected or ended), and recordings saved by your phone's dialer. It uses these to match calls and recordings to your leads and show their call history. Reading the call log does not record call audio.",
-        "Work-call logging is optional and requires a signed-in organisation workspace. After you enable it and grant permission, it can check call history in the background, including when the app is closed. Only calls matching that workspace's leads are uploaded; other calls are not uploaded.",
-        "The app reads saved recordings through audio permission or a recording folder you choose. A lead-call recording is uploaded for analysis only after you accept its processing terms, or enable automatic upload for that folder after accepting the automatic-upload terms. The accepted terms identify the analysis providers, purpose and retention. Audio and transcripts are shared with the analysis providers described below; call metadata is stored in your workspace to provide the service.",
-        "You can turn work-call logging and automatic upload off in the app, stop sharing a recording folder, or revoke permissions in Android Settings. This stops future access or upload for that feature; it does not delete data already uploaded. For deletion of uploaded calls, recordings or your account, see /data-deletion. Recordings saved by your dialer remain on your phone unless you delete them there.",
+        "In the Android version for manual call logging, tapping Call opens your phone's dialer. This version does not read your phone's call history or search for recordings. When you return, you can save the result and a follow-up. If you called outside the app, open the lead and log the call by hand.",
+        "Other Android versions may ask to read your call log (phone number, time, duration and call type, such as incoming, outgoing or missed). Some also ask for phone state (whether a call is ringing, connected or ended) or recordings saved by your dialer. With your permission, these versions use that information to match calls and recordings to leads and show their call history. Reading the call log does not record call audio.",
+        "Where available, automatic work-call logging is optional and requires a signed-in company account. After you enable it and grant permission, it can check call history in the background, including when the app is closed. Only calls matching that workspace's leads are uploaded; other calls are not uploaded.",
+        "Versions with recording access read saved recordings through audio permission or a recording folder you choose. A lead-call recording is uploaded for analysis only after you accept its processing terms, or enable automatic upload for that folder after accepting the automatic-upload terms. The accepted terms identify the analysis providers, purpose and retention. Audio and transcripts are shared with the analysis providers described below; call metadata is stored in your workspace to provide the service.",
+        "Where available, you can turn off work-call logging and automatic uploads in the app, stop sharing a recording folder or revoke permissions in Android Settings. This stops future access or upload for that feature; it does not delete data already uploaded. For deletion of uploaded calls, recordings or your account, see /data-deletion. Recordings saved by your dialer remain on your phone unless you delete them there.",
       ],
     },
     {
@@ -281,11 +287,11 @@ const SECTIONS: Partial<Record<PolicySlug, Section[]>> = {
       // Info.plist, its packages and its plugins.
       title: "iPhone app",
       paragraphs: [
-        "The iPhone app asks for the microphone and for Apple's speech recognition only when you use a mic in it. Speech recognition turns what you say into text for you to review. Sales XRay does not receive that audio, and nothing is sent until you tap Send or Save. A voice note you record for a bug report is sent as audio with that report.",
+        "The iPhone app asks for the microphone and for Apple's speech recognition only when you use a mic in it. On iPhone, Apple may process your speech to turn questions and practice answers into text. You can edit a question before sending it. Spoken practice answers may go straight into the exercise. A voice note you record for a bug report is sent as audio with that report.",
         "The microphone check in company setup turns the microphone on for a moment to see that it works. Nothing is recorded or sent.",
         "If you choose to take a photo, for example for your profile, your iPhone asks for the camera. It reaches Sales XRay only if you choose to use that photo.",
         "The iPhone app cannot read your phone's call log or the call recordings saved on your phone. A recording reaches Sales XRay only when you choose the file and upload it.",
-        "Microsoft Clarity does not run in the iPhone app, and the app does not include Firebase Crashlytics. The rest of Usage analytics, below, applies to it.",
+        "Microsoft Clarity does not run in the iPhone app, and the app does not include Firebase Crashlytics. The company apps for iPhone and Android do not collect web usage analytics or record session replays.",
       ],
     },
     {
@@ -357,7 +363,7 @@ const SECTIONS: Partial<Record<PolicySlug, Section[]>> = {
       paragraphs: [
         "Ask Dipak uses Google (the Gemini API, provided by Google LLC) to write its answers. To write one, Sales XRay sends Google your question as text, earlier messages in the same chat, and the lessons by Dipak that match it.",
         "Sales XRay does not add your name, email address, leads, calls or recordings, or messages from your other chats. Anything you type in the chat yourself is sent as you wrote it.",
-        "In the iPhone app, Sales XRay asks for your permission before your first message goes to Google. If you choose Not now, nothing is sent.",
+        "In the iPhone app, Sales XRay asks for your permission before your first message goes to Google. If you choose Not now, Sales XRay does not send your question to Google.",
       ],
     },
     {
@@ -431,7 +437,9 @@ function ContentSections({
           ) : null}
           {section.paragraphs?.map((paragraph) => (
             <p key={paragraph}>
-              <Linked text={paragraph} />
+              <Linked
+                text={paragraph.replaceAll("Sales X-Ray", "Sales XRay")}
+              />
             </p>
           ))}
         </section>

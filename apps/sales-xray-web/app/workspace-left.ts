@@ -1,3 +1,4 @@
+import { isCompanyApp } from "./in-app";
 /**
  * A workspace the person is no longer in (orchestrator, 1 Nov 2026): someone
  * removed them, or the organisation was deleted, while their session still
@@ -49,7 +50,12 @@ export function onWorkspaceLeft(listener: Listener): () => void {
     const watched = (async (...request: Parameters<typeof fetch>) => {
       const response = await original(...request);
       try {
-        const left = leftWorkspace(response);
+        const left =
+          isCompanyApp() &&
+          response.status === 401 &&
+          response.headers.get("x-sx-session-ended") === "1"
+            ? { tenantId: "", name: null }
+            : leftWorkspace(response);
         if (left) for (const heard of [...listeners]) heard(left);
       } catch {
         // Watching never changes what the page receives.

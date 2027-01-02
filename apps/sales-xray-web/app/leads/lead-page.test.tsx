@@ -1,3 +1,4 @@
+import { CompanyArea } from "../company-areas";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -652,4 +653,55 @@ it("opens the whole path from the slim one", async () => {
   expect(
     host.querySelector('ol[aria-label="Stage"]')?.parentElement?.dataset.open,
   ).toBe("");
+});
+
+it("uses the saved outcome and stage icon even before the lead count catches up", async () => {
+  const detail = {
+    ...talkedTo,
+    lead: { ...talkedTo.lead, connected_calls: 0 },
+    events: talkedTo.events.map((e) =>
+      e.kind === "call" ? { ...e, connected: false, duration_seconds: 0 } : e,
+    ),
+  };
+  await act(async () =>
+    root.render(
+      <CompanyArea.Provider value="leads">
+        <LeadCard
+          outcome={null}
+          detail={detail}
+          me={null}
+          onChanged={() => undefined}
+        />
+      </CompanyArea.Provider>,
+    ),
+  );
+  const head = host.querySelector("[data-lead-head]")!;
+  expect(head.textContent).toContain("Called once, talked once");
+  expect(head.querySelector('[data-stage-mark="follow_up"]')).not.toBeNull();
+  expect(host.textContent).not.toContain("Tried calling");
+});
+it("opens a manual call after adding a lead without showing chat or analysis tools", async () => {
+  const log = vi.fn();
+  const get = vi.fn(() => new Promise(() => undefined));
+  vi.stubGlobal("fetch", get);
+  await act(async () =>
+    root.render(
+      <CompanyArea.Provider value="leads">
+        <LeadCard
+          detail={base}
+          me={null}
+          onChanged={() => undefined}
+          outcome={<LogThis hint={null} justAdded onOpen={log} />}
+        />
+      </CompanyArea.Provider>,
+    ),
+  );
+  expect(host.querySelector("a[data-sx-call]")).not.toBeNull();
+  expect(host.textContent).toContain("Set a follow-up");
+  expect(host.textContent).not.toMatch(
+    /recording|WhatsApp|Ask Dipak|Report|upload|Price/i,
+  );
+  expect(JSON.stringify(get.mock.calls)).not.toMatch(/whatsapp|social/);
+  await act(async () => named("Already had a call? Add it")!.click());
+  expect(log).toHaveBeenCalledOnce();
 });

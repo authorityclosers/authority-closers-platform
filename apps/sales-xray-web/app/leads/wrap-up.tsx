@@ -44,6 +44,7 @@ import { when, type LeadDetail } from "./leads-client";
 import type { KeptAnswer } from "./lead-sheet";
 import styles from "./wrap-up.module.css";
 import { useWorkspaceAccess } from "../workspace-access";
+import { useCompanyArea } from "../company-areas";
 import { AfterCallRecording } from "./after-call-recording";
 import type { NativeCall } from "./native-phone";
 import { useReportStep, type ReportStep } from "./report-step";
@@ -453,6 +454,7 @@ export function WrapUpDone({
   onCallNext?: () => void;
   onBack: () => void;
 }) {
+  const limited = !!useCompanyArea();
   const first = saved.lead.name.split(" ")[0] ?? saved.lead.name;
   const [changing, setChanging] = useState(false);
   // The call just saved: the newest call on the lead's history.
@@ -519,7 +521,7 @@ export function WrapUpDone({
             : "It goes to Sales XRay as soon as there is internet."}
         </p>
       ) : null}
-      {talked && reportExpected && !kept ? (
+      {talked && reportExpected && !kept && !limited ? (
         <ReportOnItsWay eventId={callId} first={first} />
       ) : null}
       {/* Dipak's question on the seller's pinned skills, after the call's own

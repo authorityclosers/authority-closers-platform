@@ -17,6 +17,7 @@ from sqlalchemy import func, select
 
 from ac_platform.application.settings import Settings
 from ac_platform.http.auth import AuthenticatedTransaction, RequireActor, require_safe_origin
+from ac_platform.identity.company import company_platform
 from ac_platform.kernel.authz import ActorContext
 from ac_platform.kernel.errors import DomainError
 from ac_platform.learning.planning_models import AnalyticsEvent
@@ -369,13 +370,19 @@ def install_telemetry_http(
 
     @router.get("/telemetry/taxonomy", response_model=TelemetryTaxonomy)
     async def telemetry_taxonomy(
+        request: Request,
         response: Response,
         auth: AuthenticatedTransaction = actor_dependency,
     ) -> TelemetryTaxonomy:
         actor = auth.resolved.actor
         _tenant(actor)
         response.headers["cache-control"] = "private, no-store"
-        listed = storing and await _collecting(actor, auth.database)
+        listed = (
+            storing
+            and not auth.resolved.company
+            and not company_platform(request.headers.get("user-agent"))
+            and await _collecting(actor, auth.database)
+        )
         return TelemetryTaxonomy(
             events=[
                 TelemetryTaxonomyItem(
@@ -431,6 +438,15 @@ def install_telemetry_http(
         if any(str(event.session_id) != expected_session_id for event in batch.events):
             raise TelemetrySessionBindingDenied(
                 "Every telemetry event must use the authenticated session identifier."
+            )
+        if auth.resolved.company or company_platform(request.headers.get("user-agent")):
+            return TelemetryBatchResult(
+                accepted=0,
+                dropped=len(batch.events),
+                reason="client_disabled",
+                trace_id=trace_id,
+                provenance_source=surface.provenance_source,
+                provenance_version=surface.provenance_version,
             )
         if consent_resolver is None:
             raise TelemetryConsentUnavailable(

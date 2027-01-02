@@ -1,0 +1,75 @@
+.frame {
+  box-sizing: border-box;
+  width: min(100%, 792px);
+  margin-inline: auto;
+  padding: calc(12px + env(safe-area-inset-top, 0px)) 16px
+    calc(84px + env(safe-area-inset-bottom, 0px));
+  color: var(--sx-ink);
+  overflow-wrap: anywhere;
+}
+.head {
+  display: flex;
+  align-items: center;
+  min-height: 46px;
+  font: var(--sx-text-title);
+}
+/* The same room while the company is not known yet (company-waiting.tsx). */
+.waitingHead {
+  min-height: 48px;
+}
+.waitingBar::before {
+  content: "";
+  min-height: 64px;
+}
+/* In the head, where it covers nothing of the list. */
+.add {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  margin-inline-start: auto;
+  padding: 0 14px 0 10px;
+  border: 1px solid var(--sx-line-strong, var(--sx-line));
+  border-radius: 999px;
+  background: var(--sx-surface);
+  color: var(--sx-ink);
+  font: var(--sx-text-label);
+  font-weight: 700;
+  cursor: pointer;
+}
+.add:focus-visible {
+  outline: 2px solid var(--sx-accent);
+  outline-offset: 2px;
+}
+.tabs {
+  position: fixed;
+  inset: auto 0 0;
+  display: flex;
+  justify-content: space-evenly;
+  background: var(--sx-surface);
+  border-top: 1px solid var(--sx-line);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  z-index: 20;
+}
+.tabs a {
+  display: grid;
+  place-items: center;
+  width: min(25%, 100px);
+  min-height: 64px;
+  color: var(--sx-muted);
+}
+.tabs a[aria-current] {
+  color: var(--sx-accent-words, var(--sx-accent));
+}
+.tabs a[aria-current] svg {
+  stroke-width: 2.5;
+}
+.head > span {
+  display: grid;
+  min-width: 0;
+}
+.head small {
+  font-size: var(--sx-text-sm);
+  color: var(--sx-muted);
+}

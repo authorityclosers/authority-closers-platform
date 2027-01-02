@@ -84,6 +84,7 @@ from ac_platform.conversation_intelligence.worker_account_gate import (
     hold_current_job_for_account_profile,
     require_recording_owner_profile,
 )
+from ac_platform.identity.company import active_company_login
 from ac_platform.identity.models import Person
 from ac_platform.outbox.models import Job
 from ac_platform.outbox.repository import JobRepository, RecoveryStateRepository
@@ -588,7 +589,11 @@ class OfflineConversationWorker:
         if (
             person is None
             or person.status != "active"
-            or (processing_usage is None and person.email_verified_at is None)
+            or (
+                processing_usage is None
+                and person.email_verified_at is None
+                and not await active_company_login(db, job.tenant_id, owner)
+            )
             or tenant is None
             or tenant.status != "active"
             or member is None

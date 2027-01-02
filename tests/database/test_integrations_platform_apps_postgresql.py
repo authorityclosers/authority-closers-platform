@@ -59,6 +59,26 @@ def _install(setup: Any, settings: Any) -> None:
     install_mcp_http(setup.app, context)
 
 
+async def _personal_connection_unavailable(
+    person: httpx.AsyncClient, client: dict[str, Any], redirect: str, scope: str
+) -> None:
+    _, challenge = _pkce()
+    request = {
+        "client_id": client["client_id"],
+        "redirect_uri": redirect,
+        "scope": scope,
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+        "response_type": "code",
+        "state": "st",
+    }
+    for route, extra in (("check", {}), ("decision", {"approve": True})):
+        response = await person.post(
+            f"/v1/oauth/authorize/{route}", headers=WRITE, json={**request, **extra}
+        )
+        assert response.status_code == 403
+
+
 async def _connect(
     person: httpx.AsyncClient,
     server: httpx.AsyncClient,
@@ -383,11 +403,12 @@ def test_a_member_connects_a_platform_app_for_their_own_account(
     run(exercise())
 
 
+@pytest.mark.parametrize("companies_only", [False, True])
 def test_a_personal_workspace_connection_reads_calls_but_has_no_leads(
-    postgres_harness: Any, tmp_path: Path
+    postgres_harness: Any, tmp_path: Path, companies_only: bool
 ) -> None:
     async def exercise() -> None:
-        setup = await _setup(postgres_harness, tmp_path)
+        setup = await _setup(postgres_harness, tmp_path, companies_only=companies_only)
         try:
             # The setup's own tenant is the Personal workspace.
             _install(setup, setup.settings)
@@ -403,6 +424,11 @@ def test_a_personal_workspace_connection_reads_calls_but_has_no_leads(
                         json={"client_name": "Pulse", "redirect_uris": [PULSE_RETURN]},
                     )
                 ).json()
+                if companies_only:
+                    await _personal_connection_unavailable(
+                        person, pulse, PULSE_RETURN, "calls:read leads:read"
+                    )
+                    return
                 seen, tokens, _ = await _connect(
                     person, server, pulse, PULSE_RETURN, "calls:read leads:read"
                 )

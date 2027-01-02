@@ -66,6 +66,7 @@ from ac_platform.conversation_intelligence.storage import (
     StorageError,
 )
 from ac_platform.conversation_intelligence.worker_account_gate import is_account_profile_hold
+from ac_platform.identity.company import active_company_login
 from ac_platform.identity.models import Person
 from ac_platform.identity.models import Session as IdentitySession
 from ac_platform.outbox.models import Job
@@ -74,7 +75,7 @@ from ac_platform.outbox.repository import JobRepository
 if TYPE_CHECKING:
     from ac_platform.conversation_intelligence.authority import ConversationAuthority
 
-from ac_platform.tenancy.models import Membership, Tenant
+from ac_platform.tenancy.models import Membership, Organisation, Tenant
 
 LOCAL_JOB = "conversation.inspect_local.v1"
 DELETE_JOB = "conversation.erase_local.v1"
@@ -191,14 +192,30 @@ class ConversationApplication:
             .execution_options(populate_existing=True)
         )
         now = utc(self.clock())
+        # A company-only request can project an earlier account selection.
+        # Bind both ends of that projection to this still-current session.
+        projected = bool(
+            session
+            and not session.company_platform
+            and actor.company_projection == (session.selected_tenant_id, actor.tenant_id)
+            and await self.database.get(Organisation, actor.tenant_id)
+        )
+        issued = bool(
+            session
+            and actor.company_login
+            and session.company_login_id
+            and await active_company_login(
+                self.database, actor.tenant_id, actor.person_id, login_id=session.company_login_id
+            )
+        )
         if (
             person is None
             or person.status != "active"
-            or person.email_verified_at is None
+            or (person.email_verified_at is None and not issued)
             or session is None
             or session.revoked_at is not None
             or utc(session.expires_at) <= now
-            or session.selected_tenant_id != actor.tenant_id
+            or (session.selected_tenant_id != actor.tenant_id and not projected)
             or tenant is None
             or tenant.status != "active"
             or member is None

@@ -13,6 +13,13 @@ import {
   useUploadSession,
   type UploadSessionStore,
 } from "./hooks/upload-session";
+import { forgetFreshSignIn } from "./welcome/setup-state";
+import { deferLogout, finishLogout } from "./company-signout";
+import {
+  forgetRedirectSignIn,
+  forgetSignInResult,
+} from "./account-auth-client";
+import { dropEarlyReads } from "./early-reads";
 import { rememberDoor } from "./door/door-mark";
 import { useWorkspaceAccess } from "./workspace-access";
 import { clearLegacySpeakerProfiles } from "./speaker-profiles";
@@ -39,6 +46,50 @@ export function leaveIPhone() {
   void stopTalk();
 }
 
+function forgetAccountHints() {
+  forgetRedirectSignIn();
+  forgetSignInResult();
+  forgetFreshSignIn();
+  dropEarlyReads();
+  try {
+    localStorage.removeItem("sx.lastSignIn");
+    localStorage.removeItem("sx.last-role");
+  } catch {}
+  try {
+    sessionStorage.removeItem("sx.check-invitations");
+  } catch {}
+}
+
+async function clearDevice() {
+  rememberSubmission(null);
+  rememberPendingUpload(null);
+  // The sign-in page stands from the first paint of what opens next.
+  rememberDoor("out");
+  clearLegacySpeakerProfiles();
+  // Drafts, half-filled answers and what was opened last.
+  forgetTyped();
+  leaveIPhone();
+  // Everything kept on this device for a quick start.
+  await forgetPerson();
+}
+
+/** The session cookie is HttpOnly. While offline keep all routes closed
+ * until the server confirms that cookie has been signed out. */
+async function leaveOffline(
+  upload: UploadSessionStore | null,
+  confirmed: boolean,
+) {
+  if (upload && !upload.beginSignOut(confirmed))
+    throw new UploadNeedsSignOutConfirmationError();
+  forgetAccountHints();
+  deferLogout();
+  try {
+    await clearDevice();
+  } finally {
+    upload?.completeSignOut();
+  }
+}
+
 /**
  * Confirm the server's logout contract before discarding the current document.
  * The only browser state owned by this surface is the opaque submission id.
@@ -46,30 +97,25 @@ export function leaveIPhone() {
 export async function requestSalesXrayLogout(
   upload: UploadSessionStore | null = null,
   confirmedUnresolved = false,
+  switching = false,
 ) {
   if (upload && !upload.beginSignOut(confirmedUnresolved))
     throw new UploadNeedsSignOutConfirmationError();
   try {
     // The next person on this iPhone hears nothing meant for this one.
+    if (switching && navigator.onLine === false) throw new TypeError("offline");
     await forgetIPhoneAddress();
     const response = await fetch("/v1/auth/logout", {
       method: "POST",
       credentials: "same-origin",
       cache: "no-store",
       redirect: "error",
+      ...(switching ? { signal: AbortSignal.timeout(15000) } : {}),
       headers: { accept: "application/json" },
     });
     if (response.status !== 204) throw new Error("logout_unconfirmed");
-    rememberSubmission(null);
-    rememberPendingUpload(null);
-    // The sign-in page stands from the first paint of what opens next.
-    rememberDoor("out");
-    clearLegacySpeakerProfiles();
-    // Drafts, half-filled answers and what was opened last.
-    forgetTyped();
-    leaveIPhone();
-    // Everything kept on this device for a quick start.
-    await forgetPerson();
+    await clearDevice();
+    if (switching) forgetAccountHints();
     upload?.completeSignOut();
   } catch (error) {
     upload?.cancelSignOut();
@@ -82,7 +128,7 @@ export async function requestSalesXrayLogout(
  * an unresolved upload needs explicit confirmation, and a confirmed logout
  * replaces the document so private report state cannot linger.
  */
-export function useSalesXraySignOut() {
+export function useSalesXraySignOut(destination: "/" | "/login" = "/") {
   const upload = useUploadSession();
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState("");
@@ -98,9 +144,23 @@ export function useSalesXraySignOut() {
     setSigningOut(true);
     setError("");
     try {
-      await requestSalesXrayLogout(upload, unresolved);
-      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- Confirmed sign out must discard the privileged document and route cache.
-      window.location.assign("/");
+      try {
+        await requestSalesXrayLogout(
+          upload,
+          unresolved,
+          destination === "/login",
+        );
+      } catch (failure) {
+        if (
+          destination !== "/login" ||
+          failure instanceof UploadNeedsSignOutConfirmationError
+        )
+          throw failure;
+        await leaveOffline(upload, unresolved);
+        return;
+      }
+      if (destination === "/login") finishLogout();
+      else window.location.assign(new URL("/", window.location.origin).href);
     } catch (caught) {
       setError(
         caught instanceof UploadNeedsSignOutConfirmationError

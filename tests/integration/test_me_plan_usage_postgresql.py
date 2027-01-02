@@ -24,6 +24,10 @@ from ac_platform.conversation_intelligence.models import (
     ConversationPermission,
     ConversationRecording,
 )
+from ac_platform.conversation_intelligence.sales_xray_tenants import (
+    LEARNER_ROLES,
+    SALES_XRAY_MEMBER_ROLES,
+)
 from ac_platform.conversation_intelligence.submission_labels import update_submission_label
 from ac_platform.http.conversation_acquisition import install_acquisition_http
 from ac_platform.http.conversation_acquisition_runtime import (
@@ -138,6 +142,11 @@ def test_me_http_ledger_invariant_grants_labels_and_owner_isolation(
                     tenant_id=state.tenant_id,
                     person_id=state.person_id,
                     operations_tenant_id=operations.tenant_id,
+                    roles=(
+                        SALES_XRAY_MEMBER_ROLES
+                        if setup.settings.sales_xray_companies_only
+                        else LEARNER_ROLES
+                    ),
                     grant=MinuteGrant(
                         str(state.tenant_id),
                         str(state.person_id),
@@ -171,7 +180,9 @@ def test_me_http_ledger_invariant_grants_labels_and_owner_isolation(
             foreign = await seed(setup.engine)
             async with setup.sessions() as db, db.begin():
                 await setup.factory(db).reserve(source(99), actor=stranger.actor)
-                await setup.factory(db).reserve(source(88), token=setup.stranger.token)
+                await setup.factory(db, setup.settings.public_learner_tenant_id).reserve(
+                    source(88), token=setup.stranger.token
+                )
                 await AcquisitionSessions(
                     db, tenant_id=foreign.tenant_id, policy_revision="guest-processing-v1"
                 ).reserve(source(77), actor=foreign.actor)
@@ -329,10 +340,12 @@ def test_runtime_new_account_reads_trial_before_any_billing_write(
                 assert entry.json()["allowance_seconds"] == 3600
                 session = await client.get(PREFIX + "/session")
                 assert session.status_code == 200, session.text
+                # The advertised trial belongs to Personal. No company grant exists here.
+                seconds = 0 if setup.settings.sales_xray_companies_only else 3600
                 expected = {
-                    "allowance_seconds": 3600,
+                    "allowance_seconds": seconds,
                     "committed_seconds": 0,
-                    "available_seconds": 3600,
+                    "available_seconds": seconds,
                 }
                 assert session.json() == {"state": "account", "allowance": expected}
                 for path in ("/v1/me/plan", "/v1/me/usage"):

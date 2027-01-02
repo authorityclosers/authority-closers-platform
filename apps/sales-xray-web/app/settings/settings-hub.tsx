@@ -12,6 +12,8 @@
  *
  * Nothing here deletes anything; every section keeps its own address.
  */
+import { companySettingAllowed } from "./settings-sections";
+import { useCompanyApp } from "../company-app";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PhoneCall } from "lucide-react";
@@ -41,6 +43,7 @@ import { LayoutChoice } from "../shell/layout-choice/layout-choice";
 import styles from "./settings-hub.module.css";
 import shellStyles from "./settings-shell.module.css";
 import { Skeleton } from "../ui/kit";
+import { CompanyHistory } from "../capture-setup/company-start";
 
 /**
  * Whether the open workspace is an organisation: true outside the app frame
@@ -62,12 +65,14 @@ export function useVisibleGroups(): {
   // A section the server would refuse your role isn't listed (Plan & billing
   // for a member of an organisation), nor while your role is unknown (v1.96
   // device polish, lane P: a seller saw the owner's sections for 30 s).
+  const companyApp = useCompanyApp();
   const canHere = useCanHere();
   const inOrganisation = useInOrganisation();
   return SETTINGS_GROUPS.map((group) => ({
     group,
     sections: SETTINGS_SECTIONS.filter(
       (item) =>
+        (!companyApp || companySettingAllowed(item.id)) &&
         item.group === group &&
         !item.within &&
         (!item.org || inOrganisation) &&
@@ -302,7 +307,13 @@ function groupSections(group: SettingsGroup, listed: SettingsSection[]) {
 export function SettingsHub() {
   const kind = useHubKind();
   const desk = useDesk();
-  if (kind !== "unknown") return <SettingsIndex kind={kind} desk={desk} />;
+  if (kind !== "unknown")
+    return (
+      <>
+        <CompanyHistory />
+        <SettingsIndex kind={kind} desk={desk} />
+      </>
+    );
   return (
     <div className={styles.hub} data-hub={kind}>
       {/* The top bar already says Settings: the heading is for readers. */}
@@ -328,6 +339,7 @@ function Elsewhere({ group }: { group: SettingsGroup }) {
  * Look and Sign out.
  */
 export function SettingsGroupView({ group }: { group: SettingsGroup }) {
+  const companyApp = useCompanyApp();
   const groups = useVisibleGroups();
   const kind = useHubKind();
   const listed = (name: SettingsGroup) =>
@@ -342,7 +354,9 @@ export function SettingsGroupView({ group }: { group: SettingsGroup }) {
         ids: (PERSONAL_GROUPS.includes(name)
           ? groupSections(name, listed(name))
           : listed(name)
-        ).map((section) => section.id),
+        )
+          .filter((section) => !companyApp || companySettingAllowed(section.id))
+          .map((section) => section.id),
       }))}
       mine={group === "Just me"}
     />

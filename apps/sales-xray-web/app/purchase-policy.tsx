@@ -1,5 +1,6 @@
 "use client";
 
+import { useCompanyApp } from "./company-app";
 import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 
 import { useInApp, useIPhoneApp } from "./in-app-client";
@@ -27,7 +28,8 @@ export const YOUR_PLANS_ON_WEB = "You manage your plan and minutes on the web.";
  */
 export function usePlansOnWebLine(): string | null {
   const canHere = useCanHere();
-  if (useIPhoneApp()) return null;
+  const company = useCompanyApp();
+  if (useIPhoneApp() || company) return null;
   return canHere("billing.view") === false ? PLANS_ON_WEB : YOUR_PLANS_ON_WEB;
 }
 
@@ -65,10 +67,9 @@ function askStore(): void {
   });
 }
 
-/** True where Sales X-Ray may show plans, prices and purchases. */
-export function usePurchasesAllowed(): boolean {
+/** Which installation this device has confirmed. */
+export function usePhoneStore(): Store | "browser" | null {
   const inApp = useInApp();
-  const iPhoneApp = useIPhoneApp();
   const known = useSyncExternalStore(
     subscribe,
     () => store,
@@ -77,17 +78,16 @@ export function usePurchasesAllowed(): boolean {
   useEffect(() => {
     if (inApp) askStore();
   }, [inApp]);
-  if (iPhoneApp) return false;
-  return !inApp || known === "direct";
+  return inApp ? known : "browser";
 }
 
-/**
- * True where Sales X-Ray may link to the download-link app (the APK). A Play app updates
- * only through Google Play (Play's Device and Network Abuse policy), so the Play app, and
- * an app that hasn't said its store yet, offer no APK download.
- */
-export function useApkLinksAllowed(): boolean {
-  return usePurchasesAllowed();
+/** True where Sales X-Ray may show plans, prices and purchases. */
+export function usePurchasesAllowed(): boolean {
+  const company = useCompanyApp();
+  const iPhoneApp = useIPhoneApp();
+  const source = usePhoneStore();
+  if (company || iPhoneApp) return false;
+  return source === "browser" || source === "direct";
 }
 
 /** Its children where purchases are allowed, else the fallback. */
@@ -98,7 +98,9 @@ export function PurchaseGate({
   children: ReactNode;
   fallback: ReactNode;
 }) {
-  return <>{usePurchasesAllowed() ? children : fallback}</>;
+  const allowed = usePurchasesAllowed();
+  if (useCompanyApp()) return null;
+  return <>{allowed ? children : fallback}</>;
 }
 
 /** Tests only: forget what the phone reported. */

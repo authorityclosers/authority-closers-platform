@@ -633,3 +633,7 @@ export const STATUS_WORDS: Record<AdEvent["status"], string> = {
   dead_letter: "Gave up",
   dropped: "Not sent",
 };
+
+export function eventStatus(item: Pick<AdEvent, "status" | "error">): string {
+  return STATUS_WORDS[item.status];
+}

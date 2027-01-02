@@ -37,7 +37,7 @@ import {
   retryEvent,
   saveDestination,
   sentLine,
-  STATUS_WORDS,
+  eventStatus,
   type AdsView,
   type MatchView,
   type ProviderView,
@@ -885,7 +885,7 @@ function Recent({
               </small>
             </span>
             <span className={styles.recentStatus}>
-              {STATUS_WORDS[item.status]}
+              {eventStatus(item)}
               {item.status === "rejected" || item.status === "dead_letter" ? (
                 <Button
                   variant="icon"

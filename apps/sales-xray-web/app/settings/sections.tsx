@@ -5,6 +5,9 @@
  * screens already exist; Settings gathers them (owner, 20 Oct), each in its own
  * section, and adds what had no home (notifications, apps and devices).
  */
+import { CompanyLogins } from "./company-logins";
+import { companySettingAllowed } from "./settings-sections";
+import { useCompanyApp } from "../company-app";
 import { EmailSettingsPanel } from "../email/email-settings";
 import { Monitor, Palette, RefreshCw, Smartphone } from "lucide-react";
 
@@ -17,7 +20,6 @@ import { PLAY } from "../apps/play";
 import { UnsentBeforeSwitch } from "../apps/unsent-before-switch";
 import { useIPhoneApp } from "../in-app-client";
 import { refreshAppData } from "../shell/refresh-app";
-import { ANDROID_APK_URL } from "../apps/release";
 import { CallAiSettingsSection } from "../call-ai/call-ai-settings";
 import { AlertsCard } from "../leads/alerts-card";
 import { CaptureSetupPanel } from "../organisation/capture-setup-panel";
@@ -26,7 +28,7 @@ import { OrganisationRules } from "../organisation/setup/rules";
 import { OrganisationSources } from "../organisation/setup/sources";
 import { OrganisationStages } from "../organisation/setup/stages";
 import { PulsePanel } from "../organisation/pulse/pulse-panel";
-import { BILLING_WITH_OWNER, useApkLinksAllowed } from "../purchase-policy";
+import { BILLING_WITH_OWNER, usePhoneStore } from "../purchase-policy";
 import { WhatItUses } from "../ai-memory/what-it-uses";
 import { TrainingHub } from "../ai-training/training-hub";
 import { TrainingScreen } from "../ai-training/training-screens";
@@ -62,14 +64,10 @@ import type { SettingsSectionId } from "./settings-sections";
 import { useCanHere } from "../workspace-role";
 import styles from "./sections.module.css";
 
-/**
- * The app on this phone: from Google Play, or the download link; and on a
- * computer, its own window (Apps, /apps). That page offers the app file too,
- * so the store apps don't link to it.
- */
 function AppPanel() {
-  // The Google Play app updates only through Play: no APK link there (Play policy).
-  const apkLinks = useApkLinksAllowed();
+  const source = usePhoneStore();
+  const offerApps =
+    !useCompanyApp() && (source === "browser" || source === "direct");
   const iPhone = useIPhoneApp();
   return (
     <PhoneRows name="The app on your phone">
@@ -80,12 +78,12 @@ function AppPanel() {
           title="iPhone app"
           sub={IPHONE_APP_LINE}
         />
-      ) : apkLinks ? (
+      ) : offerApps ? (
         <PhoneFold
           icon={Smartphone}
           tone="leads"
           title="Android app"
-          value="Get it"
+          value={source === "direct" ? "Installed" : "Get it"}
           adds
         >
           <p className={styles.rowWords}>
@@ -100,24 +98,16 @@ function AppPanel() {
           >
             {PLAY.get}
           </a>
-          <a
-            data-sx-feature="settings_sections_file"
-            className={styles.fileLink}
-            href={ANDROID_APK_URL}
-            rel="noopener"
-          >
-            {PLAY.file}
-          </a>
         </PhoneFold>
       ) : (
         <PhoneLink
           icon={Smartphone}
           tone="leads"
           title="Android app"
-          value="From Google Play"
+          value={source === "play" ? "From Google Play" : "Installed"}
         />
       )}
-      {apkLinks && !iPhone ? (
+      {offerApps && !iPhone ? (
         <PhoneLink
           feature="settings_apps_open"
           icon={Monitor}
@@ -233,6 +223,7 @@ const ROWS: ReadonlySet<SettingsSectionId> = new Set([
 
 /** One Settings page. The others wear one family's plates (family.module.css). */
 export function SettingsSectionView(props: SectionProps) {
+  if (useCompanyApp() && !companySettingAllowed(props.id)) return null;
   if (OWN_LOOK.has(props.id)) return <Section {...props} />;
   const rows = ROWS.has(props.id);
   return (
@@ -298,7 +289,14 @@ function Section({ id, billing, screen, headless = false }: SectionProps) {
       );
     case "team":
       return (
-        <OrganisationView embedded headless={headless} sections={["members"]} />
+        <>
+          <CompanyLogins />
+          <OrganisationView
+            embedded
+            headless={headless}
+            sections={["members"]}
+          />
+        </>
       );
     // The Leads setup the Organisation hub had, in Settings again (round-2
     // board 7, 20 Nov 2026): each part its own section, so no row of tabs.

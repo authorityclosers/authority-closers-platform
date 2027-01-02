@@ -69,11 +69,16 @@ def test_personal_workspace_has_nobody_to_share_with(postgres_harness: Any, tmp_
             ) as client:
                 client.cookies.set(setup.settings.session_cookie_name, setup.token)
                 view = (await client.get(SHARING)).json()
-                assert view == {"available": False, "shared": False, "revision": 0, "reaches": []}
+                company = setup.settings.sales_xray_companies_only
+                assert view == {"available": company, "shared": False, "revision": 0, "reaches": []}
                 changed = await client.put(
                     SHARING, json={"shared": True, "expected_revision": 0}, headers=WRITE
                 )
-                assert changed.status_code == 409
+                if company:
+                    assert changed.status_code == 200
+                    assert changed.json()["shared"] is True and changed.json()["revision"] == 1
+                else:
+                    assert changed.status_code == 409
         finally:
             await setup.engine.dispose()
 

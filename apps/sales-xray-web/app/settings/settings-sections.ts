@@ -578,3 +578,14 @@ export function accountRedirect(hash: string, search: string): string {
   const fromQuery = new URLSearchParams(search).get("section");
   return settingsPath(fromHash || fromQuery);
 }
+
+/** Canonical section check shared by search, group lists, old routes and page bodies. */
+export function companySettingAllowed(section: string) {
+  return ![
+    "/settings/plan",
+    "/settings/analysis-time",
+    "/settings/call-uploads",
+    "/settings/ai-apps",
+    "/settings/developers",
+  ].includes(settingsPath(section));
+}

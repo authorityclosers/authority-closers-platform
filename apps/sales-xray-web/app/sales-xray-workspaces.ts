@@ -1,3 +1,4 @@
+import { isCompanyApp } from "./in-app";
 import { ORG_ROLES, type OrgRole } from "./organisation/organisation-api";
 import { earlyFetch } from "./early-reads";
 
@@ -11,6 +12,7 @@ export type SalesXrayWorkspace = Readonly<{
 }>;
 
 export type SalesXrayWorkspaceChoices = Readonly<{
+  companiesOnly?: boolean;
   selected_tenant_id: string | null;
   workspaces: readonly SalesXrayWorkspace[];
 }>;
@@ -80,5 +82,19 @@ export async function readSalesXrayWorkspaces(signal: AbortSignal) {
   if (!response.ok) throw new Error("sales_xray_workspace_read_rejected");
   const choices = parseSalesXrayWorkspaces(await response.json());
   if (!choices) throw new Error("sales_xray_workspace_shape_invalid");
+  if (isCompanyApp() || response.headers?.get("x-sx-companies-only") === "1") {
+    const workspaces = choices.workspaces.filter(
+      (item) => item.kind === "organisation",
+    );
+    return {
+      companiesOnly: true,
+      workspaces,
+      selected_tenant_id: workspaces.some(
+        (item) => item.tenant_id === choices.selected_tenant_id,
+      )
+        ? choices.selected_tenant_id
+        : null,
+    };
+  }
   return choices;
 }

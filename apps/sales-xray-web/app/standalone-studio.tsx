@@ -1,5 +1,21 @@
 "use client";
+import { ConnectCompany, HELP_PATH } from "./company-connect";
+import { useInApp } from "./in-app-client";
+import { isCompanyApp, useCompanyApp } from "./company-app";
+import {
+  CompanyRedirect,
+  companyRoute,
+  AccessMessage,
+  CompanyChoices,
+  InvitationChoices,
+  companyEntry,
+  inviteFromPath,
+  checkInvitationsAfterSignIn,
+  needsInvitationCheck,
+  checkedInvitations,
+} from "./company-access";
 
+import { companyScreen, CompanyArea } from "./company-areas";
 import { callIdFromPath } from "./analysis-routes";
 import { ArrowRight, RefreshCw, ShieldCheck } from "lucide-react";
 import {
@@ -30,8 +46,8 @@ import {
 import { CaptureSetupGate } from "./capture-setup/capture-setup-gate";
 import { PermissionsGate } from "./capture-setup/permissions-gate";
 import { PhoneOnboarding } from "./leads/phone-onboarding";
+import { CompanyWaiting } from "./shell/company-waiting";
 import { PersistentShell } from "./shell/lightbox-shell";
-import { PlayMoveCard } from "./apps/play-move-card";
 import { WriteSync } from "./sync/write-sync";
 import { StuckWatch } from "./shell/stuck-watch";
 import { useTheme } from "./lightbox/theme-provider";
@@ -88,7 +104,10 @@ const CallStudio = dynamic(
 );
 const AccountAuth = dynamic(
   () => import("./account-auth").then((module) => module.AccountAuth),
-  { loading: DoorGround },
+  {
+    loading: () =>
+      isCompanyApp() ? <p role="status">Opening sign-in…</p> : <DoorGround />,
+  },
 );
 const AccountProfile = dynamic(
   () => import("./account-profile").then((module) => module.AccountProfile),
@@ -171,6 +190,7 @@ type IdentityWorkspaceChoices = Readonly<{
 
 export type WorkspaceChoices = IdentityWorkspaceChoices &
   Readonly<{
+    companiesOnly?: boolean;
     salesXrayWorkspaces?: readonly SalesXrayWorkspace[];
   }>;
 
@@ -265,7 +285,9 @@ export function parseWorkspaceChoices(
 }
 
 /** The account as read, and a workspace the person has just left. */
-type ReadChoices = WorkspaceChoices & Readonly<{ left?: LeftWorkspace | null }>;
+type Entry = Awaited<ReturnType<typeof companyEntry>>;
+type ReadChoices = WorkspaceChoices &
+  Readonly<{ left?: LeftWorkspace | null; entry?: Entry }>;
 
 async function readWorkspaceChoices(
   signal: AbortSignal,
@@ -298,13 +320,29 @@ async function readWorkspaceChoices(
   if (!standalone) return { ...choices, left };
   // The legacy endpoint confirms session identity only. Sales Xray choices
   // and selection come exclusively from its own directory.
-  const directory = await readSalesXrayWorkspaces(signal);
+  const company = isCompanyApp();
+  const [directory, entry] = await Promise.all([
+    readSalesXrayWorkspaces(signal),
+    company
+      ? companyEntry(
+          signal,
+          !choices.selected_tenant_id ||
+            window.location.pathname.replace(/\/$/, "") ===
+              "/organisation/invites" ||
+            needsInvitationCheck(),
+        )
+      : undefined,
+  ]);
   // Personal, or after leaving a workspace the only one still open.
   const landing =
-    directory.workspaces.find((item) => item.kind === "personal") ??
-    (left && directory.workspaces.length === 1
-      ? directory.workspaces[0]
-      : undefined);
+    company || directory.companiesOnly
+      ? directory.workspaces.length === 1
+        ? directory.workspaces[0]
+        : undefined
+      : (directory.workspaces.find((item) => item.kind === "personal") ??
+        (left && directory.workspaces.length === 1
+          ? directory.workspaces[0]
+          : undefined));
   let selected = directory.selected_tenant_id;
   if (selected === null && landing) {
     // Reads started before a workspace was chosen must not be used.
@@ -316,6 +354,7 @@ async function readWorkspaceChoices(
     person_id: choices.person_id,
     session_id: choices.session_id,
     ...directory,
+    entry,
     salesXrayWorkspaces: directory.workspaces,
     selected_tenant_id: selected,
     left,
@@ -409,17 +448,17 @@ function AppFrame({
   embedded: boolean;
   children: ReactNode;
 }) {
+  const company = useCompanyApp();
   return embedded ? (
     children
   ) : (
     <>
       <PersistentShell>{children}</PersistentShell>
-      <FirstCallGuide />
-      <ConsentRenewal />
+      {!company && <FirstCallGuide />}
+      {!company && <ConsentRenewal />}
       <PermissionsGate />
       <CaptureSetupGate />
       <PhoneOnboarding />
-      <PlayMoveCard />
       <WriteSync />
       <StuckWatch />
     </>
@@ -457,6 +496,10 @@ function StandaloneStudioView({
   openingExistingCall?: boolean;
 }) {
   const embedded = variant === "embedded";
+  const inApp = useInApp();
+  const phone = useCompanyApp();
+  const company = phone && !embedded;
+  const [entry, setEntry] = useState<Entry | null>(null);
   const Main = embedded ? "div" : "main";
   // The phone apps' addresses end in a slash ("/dashboard/").
   const pathname = (usePathname() ?? "/").replace(/(.)\/$/, "$1");
@@ -533,7 +576,9 @@ function StandaloneStudioView({
   // A server-read session (dev) starts the page ready; the browser's check
   // below still runs and confirms it, so the page never trusts it alone.
   // The server's session for a server-rendered page (dev), never for embeds.
-  const initialSession = useInitialSession(embedded ? null : pathname);
+  const initialSession = useInitialSession(
+    embedded || company ? null : pathname,
+  );
   const [checked, setView] = useState<ViewState>(() => {
     const seeded = seededChoices(initialSession);
     return seeded ? { kind: "ready", choices: seeded } : { kind: "loading" };
@@ -621,7 +666,9 @@ function StandaloneStudioView({
           setView({ kind: "unauthenticated" });
           return;
         }
-        const { left, ...choices } = read;
+        const { left, entry, ...choices } = read;
+        if (entry) checkedInvitations();
+        setEntry(entry ?? null);
         if (!embedded) rememberDoor("in");
         observeAccount?.({
           personId: choices.person_id,
@@ -672,7 +719,8 @@ function StandaloneStudioView({
           // already up, or the one this tab last confirmed, and check again
           // quietly; the page's own reads say what didn't load (v1.96 device
           // polish, lane P: Leads swapped to the waiting shell on a 502).
-          const kept = embedded ? null : keptAccess<WorkspaceChoices>();
+          const kept =
+            embedded || isCompanyApp() ? null : keptAccess<WorkspaceChoices>();
           const shown = viewKind.current === "ready";
           if (!shown && !kept) {
             setView({ kind: "unavailable", message: GENERIC_LOAD_ERROR });
@@ -720,15 +768,23 @@ function StandaloneStudioView({
     if (!shownTenantId) return;
     let heard = false;
     return onWorkspaceLeft((left) => {
-      if (heard || left.tenantId !== shownTenantId) return;
+      if (
+        heard ||
+        (left.tenantId !== shownTenantId && !(company && left.tenantId === ""))
+      )
+        return;
+      if (company) {
+        void forgetPerson();
+        setView({ kind: "loading" });
+      }
       heard = true;
       dropEarlyReads();
       setAttempt((value) => value + 1);
     });
-  }, [shownTenantId]);
+  }, [shownTenantId, company]);
 
   async function chooseWorkspace(choices: WorkspaceChoices, tenantId: string) {
-    if (view.kind !== "chooser") return;
+    if (view.kind !== "chooser" && !(company && view.kind === "ready")) return;
     if (!choices.workspaces.some((item) => item.tenant_id === tenantId)) return;
     const controller = new AbortController();
     const requestGeneration = ++generation.current;
@@ -741,6 +797,11 @@ function StandaloneStudioView({
       await selectWorkspace(tenantId, controller.signal);
       if (controller.signal.aborted || generation.current !== requestGeneration)
         return;
+      if (company) {
+        rememberAccess({ ...choices, selected_tenant_id: tenantId });
+        window.location.replace(new URL("/leads", window.location.origin).href);
+        return;
+      }
       setView({
         kind: "ready",
         choices: { ...choices, selected_tenant_id: tenantId },
@@ -977,6 +1038,7 @@ function StandaloneStudioView({
     return () => controller.abort();
   }, [eligibilityKey, gateIntentId, selected?.intentId]);
   const accessValue: WorkspaceAccessValue = {
+    issuedCompanyLogin: company && entry?.issued === true,
     status: view.kind,
     authenticated:
       view.kind === "chooser" ||
@@ -990,6 +1052,7 @@ function StandaloneStudioView({
     retry,
     confirmed,
     ...(view.kind === "ready" ? { switched } : {}),
+    companiesOnly: company || accountChoices?.companiesOnly,
     workspaces: accountChoices?.salesXrayWorkspaces,
     ...(review.readOnly === false && !review.fixtureRequested
       ? { requestAccountSignIn, requestAnalysisAccess }
@@ -1004,6 +1067,101 @@ function StandaloneStudioView({
           }
         : null,
   };
+  // The help form brings its own header and is usable before choosing a
+  // workspace, including in a phone's separate, signed-out website browser.
+  if (!embedded && pathname === HELP_PATH)
+    return (
+      <WorkspaceAccessProvider value={accessValue}>
+        {children}
+      </WorkspaceAccessProvider>
+    );
+  if (
+    !embedded &&
+    !company &&
+    accountChoices?.salesXrayWorkspaces?.every((w) => w.kind === "organisation")
+  ) {
+    if (view.kind === "empty") {
+      if (pathname === "/organisation/invites")
+        return <InvitationChoices phone={inApp} />;
+      return <ConnectCompany phone={inApp} />;
+    }
+    if (
+      accountChoices.companiesOnly &&
+      (view.kind === "chooser" || view.kind === "selecting")
+    )
+      return (
+        <CompanyChoices
+          workspaces={accountChoices.salesXrayWorkspaces}
+          entry={{ login: "", invites: [] }}
+          select={(id) => chooseWorkspace(accountChoices, id)}
+          disabled={view.kind === "selecting"}
+          failed={view.kind === "chooser" && !!view.error}
+        />
+      );
+  }
+  if (company) {
+    if (view.kind === "unauthenticated")
+      return (
+        <AccountAuth
+          onAuthenticated={() => {
+            checkInvitationsAfterSignIn();
+            dropEarlyReads();
+            setView({ kind: "loading" });
+            setAttempt((value) => value + 1);
+          }}
+        />
+      );
+    if (view.kind === "loading") return <CompanyWaiting />;
+    if (view.kind === "unavailable" || !accountChoices || !entry)
+      return (
+        <AccessMessage title="We couldn’t check your company" retry={retry}>
+          <p>Check your internet connection and try again.</p>
+        </AccessMessage>
+      );
+    if (
+      view.kind !== "ready" ||
+      pathname === "/organisation/invites" ||
+      entry.invites.length > 0
+    ) {
+      return (
+        <CompanyChoices
+          workspaces={accountChoices.salesXrayWorkspaces ?? []}
+          entry={entry}
+          asked={inviteFromPath()}
+          select={(id) => chooseWorkspace(accountChoices, id)}
+          disabled={view.kind === "selecting"}
+          failed={view.kind === "chooser" && !!view.error}
+        />
+      );
+    }
+    if (
+      !selectedWorkspace ||
+      selectedWorkspace.kind !== "organisation" ||
+      !salesXrayEnabled
+    )
+      return (
+        <CompanyChoices
+          ended
+          workspaces={(accountChoices.salesXrayWorkspaces ?? []).filter(
+            (item) => item.sales_xray_enabled,
+          )}
+          entry={entry}
+          select={(id) => chooseWorkspace(accountChoices, id)}
+        />
+      );
+    if (!companyRoute(pathname, entry.expanded)) return <CompanyRedirect />;
+    return (
+      <WorkspaceAccessProvider value={accessValue}>
+        <CompanyArea.Provider
+          value={entry.expanded ? null : companyScreen(pathname)}
+        >
+          <AppFrame key={frameRound} embedded={false}>
+            {children}
+          </AppFrame>
+        </CompanyArea.Provider>
+      </WorkspaceAccessProvider>
+    );
+  }
   if (
     review.fixtureRequested &&
     (!review.fixtureFrame ||

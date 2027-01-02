@@ -516,6 +516,7 @@ def test_http_cookie_claim_and_boundary_use_real_identity_and_postgres(
                 coach_app_url="https://coach.example.test",
                 api_url="https://api.example.test",
                 sales_xray_app_url="https://salesxray.example.test",
+                sales_xray_companies_only=False,
                 public_learner_tenant_id=state.tenant_id,
                 operations_tenant_id=uuid4(),
                 session_token_pepper=SecretStr(pepper),
@@ -688,9 +689,10 @@ def test_http_cookie_claim_and_boundary_use_real_identity_and_postgres(
     run(exercise())
 
 
+@pytest.mark.parametrize("companies_only", [False, True])
 @pytest.mark.parametrize("verified", [True, False])
 def test_google_entry_creates_one_canonical_learner_and_retains_guest_usage(
-    postgres_harness, verified
+    postgres_harness, verified, companies_only
 ):
     """Real HTTP/identity/PG with a synthetic provider, never a Google network call."""
 
@@ -730,6 +732,7 @@ def test_google_entry_creates_one_canonical_learner_and_retains_guest_usage(
                 coach_app_url="https://coach.example.test",
                 api_url="https://api.example.test",
                 sales_xray_app_url=origin,
+                sales_xray_companies_only=companies_only,
                 public_learner_tenant_id=state.tenant_id,
                 operations_tenant_id=uuid4(),
                 session_token_pepper=SecretStr(secrets.token_urlsafe(32)),
@@ -835,15 +838,20 @@ def test_google_entry_creates_one_canonical_learner_and_retains_guest_usage(
                     assert completion.json() == {"matched": True}
                     me = await client.get("/v1/me")
                     assert me.status_code == 200, me.text
-                    assert me.json()["selected_tenant_id"] == str(state.tenant_id)
-                    assert me.json()["membership_role"] == "learner"
+                    assert me.json()["selected_tenant_id"] == (
+                        None if companies_only else str(state.tenant_id)
+                    )
+                    assert me.json()["membership_role"] == (None if companies_only else "learner")
                     if person_id is None:
                         person_id = me.json()["person_id"]
                         claim = await client.post(
                             "/v1/conversation/acquisition/claim", headers={"Origin": origin}
                         )
-                        assert claim.status_code == 200, claim.text
-                        assert claim.json()["allowance"]["available_seconds"] == 3476
+                        if companies_only:
+                            assert claim.status_code == 403, claim.text
+                        else:
+                            assert claim.status_code == 200, claim.text
+                            assert claim.json()["allowance"]["available_seconds"] == 3476
                     else:
                         assert me.json()["person_id"] == person_id
                     async with sessions() as db:

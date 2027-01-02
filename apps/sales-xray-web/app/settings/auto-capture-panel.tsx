@@ -1,4 +1,6 @@
 "use client";
+
+import { useCompanyApp } from "../company-app";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Upload } from "lucide-react";
@@ -53,7 +55,14 @@ const UPLOADS_ROW = "automatic-call-uploads";
  * On a phone, uploads are one row of the page: whether they run, amber when
  * calls wait, and one tap to Call uploads, which holds every switch and fix.
  */
-export function UploadsRow({ choice }: { choice: AutoAnalysisState }) {
+export function UploadsRow(
+  props: React.ComponentProps<typeof LegacyUploadsRow>,
+) {
+  if (useCompanyApp()) return null;
+  return <LegacyUploadsRow {...props} />;
+}
+
+function LegacyUploadsRow({ choice }: { choice: AutoAnalysisState }) {
   const [status] = useUploads(choice);
   const setup = usePhoneSetup();
   const word = setup === undefined ? null : uploadsWord(status, choice, setup);
@@ -81,7 +90,14 @@ export function UploadsRow({ choice }: { choice: AutoAnalysisState }) {
 }
 
 /** Seller: choose a folder and enable upload after the native disclosure. */
-export function AutoCapturePanel({
+export function AutoCapturePanel(
+  props: React.ComponentProps<typeof LegacyAutoCapturePanel>,
+) {
+  if (useCompanyApp()) return null;
+  return <LegacyAutoCapturePanel {...props} />;
+}
+
+function LegacyAutoCapturePanel({
   consentOn,
   choice = consentOn ? "on" : "ask",
 }: {

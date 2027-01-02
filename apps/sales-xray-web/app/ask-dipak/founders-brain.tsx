@@ -9,8 +9,8 @@
  * the new answers on top. Off for every workspace until an operator turns it
  * on: with it off nothing leads here.
  *
- * Speaking uses Ask Dipak's own mic: the words land in the box to review, and
- * nothing is saved until Save. Where speech isn't supported there is typing.
+ * Speaking uses Ask Dipak's own mic: the words land in the box to review, then
+ * Save adds the answer. Where speech isn't supported there is typing.
  * What is shown back is cut from the founder's words, never written for him.
  */
 

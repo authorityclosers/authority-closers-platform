@@ -37,6 +37,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased
 
 from ac_platform.lead_desk import outbound
+from ac_platform.lead_desk.conversion_recipients import HAS_ACCOUNT, has_account
 from ac_platform.lead_desk.history import HISTORY
 from ac_platform.lead_desk.journey import mapping
 from ac_platform.lead_desk.journey import model as journeys
@@ -382,7 +383,7 @@ async def deliver(
             _drop(row, "too_old", now)
             line["dropped"] = "too_old"
             continue
-        lead = await db.get(Lead, row.lead_id)
+        lead = await db.get(Lead, row.lead_id, populate_existing=True)
         if lead is None or lead.tenant_id != row.tenant_id or row.payload is None:
             _drop(row, "lead_gone", now)
             line["dropped"] = "lead_gone"
@@ -395,6 +396,10 @@ async def deliver(
         if digest(row.payload) != row.payload_sha256:
             await _record(db, row, Answer(None, "payload_integrity", 0, wait="never"), now, now)
             line.update(status=row.status, error="payload_integrity")
+            continue
+        if await has_account(db, lead, row.payload, config):
+            _drop(row, HAS_ACCOUNT, now)
+            line["dropped"] = HAS_ACCOUNT
             continue
         started = clock()
         answer = await mapping.module(row.provider).send(
@@ -742,7 +747,7 @@ async def summary(db: AsyncSession, tenant_id: UUID, now: datetime) -> dict[str,
                 "attempts": row.attempts,
                 "event_time": row.event_time,
                 "delivered_at": row.delivered_at,
-                "error": row.last_error_code,
+                "error": None if row.last_error_code == HAS_ACCOUNT else row.last_error_code,
                 "test": row.test,
             }
             for row, name in recent

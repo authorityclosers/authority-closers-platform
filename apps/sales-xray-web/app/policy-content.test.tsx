@@ -127,7 +127,7 @@ it("names Google (Gemini) for AI-drafted replies, and what is never sent", () =>
   );
   // Dated 28 Oct 2026: a new version naming Microsoft Clarity (usage analytics notice v3).
   // Before it, 27 Oct 2026: what a connected AI assistant can read (the owner approved it).
-  expect(markup).toContain('dateTime="2026-12-26"');
+  expect(markup).toContain('dateTime="2027-01-01"');
 });
 
 it("says what AI replies remember, and who gets facts from calls", () => {
@@ -182,7 +182,7 @@ it("names Microsoft Clarity: masked replays and heatmaps, only while usage analy
     "Microsoft (Microsoft Clarity, provided by Microsoft Corporation, USA), for masked replays and heatmaps of how pages are used, only while usage analytics is on.",
   );
   expect(markup).toContain(
-    "is masked on your device before anything reaches Clarity, and Sales X-Ray never tells Clarity who you are",
+    "is masked on your device before anything reaches Clarity, and Sales XRay never tells Clarity who you are",
   );
   expect(markup).toContain(
     "keeps replays for 30 days (13 months for one we save to study) and heatmaps for 13 months",
@@ -343,10 +343,10 @@ it("explains how to delete data, including leads from Meta lead forms", () => {
   expect(page).toContain("admin@authorityclosers.com");
   expect(page).toContain("Facebook or Instagram lead forms");
   expect(page).toContain("What we keep");
-  expect(page).toContain('dateTime="2026-10-23"');
+  expect(page).toContain('dateTime="2027-01-02"');
   // Google Play, 23 Oct 2026: the in-app way first, then the email.
   expect(page).toContain(
-    "open Settings, then Security, then Delete account, and type DELETE to confirm",
+    "open Settings, then Delete account, and type DELETE to confirm. If Delete account is not there, as on the website, open Sign-in &amp; security first.",
   );
   expect(page).toContain("If you own an organisation");
   expect(page).toContain("If you signed in with Facebook");
@@ -386,7 +386,13 @@ it("states what the iPhone app and Ask Dipak's AI do with data", () => {
     "&#x27;",
     "'",
   );
+  expect(html).not.toContain("nothing is sent until you tap");
   for (const words of [
+    "When your team uses Money to collect, we keep the amounts customers owe, due dates, payments, remaining balances and the payment method your team records against a lead. This helps your team follow up and reconcile payments.",
+    "Chats may include photos, videos and voice notes.",
+    "A problem report can include an image, a voice note, recent actions, loading times and errors to help diagnose the problem.",
+    "On iPhone, Apple may process your speech to turn questions and practice answers into text. You can edit a question before sending it. Spoken practice answers may go straight into the exercise.",
+    "If you choose Not now, Sales XRay does not send your question to Google.",
     "<h2>iPhone app</h2>",
     "cannot read your phone's call log or the call recordings saved on your phone",
     "The microphone check in company setup turns the microphone on for a moment to see that it works. Nothing is recorded or sent.",
@@ -417,4 +423,24 @@ it("says what a connected ad account is told about leads", () => {
   expect(markup).toContain(
     "We do not send names, notes, deal amounts or call details.",
   );
+});
+
+it("distinguishes the manual dialer from versions with optional call permissions", () => {
+  const words = renderToStaticMarkup(<PolicyPage slug="privacy" />).replaceAll(
+    "&#x27;",
+    "'",
+  );
+  expect(words).toContain(
+    "In the Android version for manual call logging, tapping Call opens your phone's dialer. This version does not read your phone's call history or search for recordings. When you return, you can save the result and a follow-up. If you called outside the app, open the lead and log the call by hand.",
+  );
+  expect(words).toContain(
+    "Other Android versions may ask to read your call log",
+  );
+  expect(words).toContain(
+    "Where available, automatic work-call logging is optional",
+  );
+  expect(words).toContain(
+    "Versions with recording access read saved recordings",
+  );
+  expect(words).not.toContain("With your permission, the Android app reads");
 });

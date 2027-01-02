@@ -14,7 +14,8 @@ from sqlalchemy import Select, func, select
 from ac_platform.application.settings import Settings
 from ac_platform.http.auth import AuthenticatedTransaction, RequireActor, require_safe_origin
 from ac_platform.http.organisation_settings import install_organisation_settings_routes
-from ac_platform.identity.models import Person
+from ac_platform.identity.company import domain_allowed
+from ac_platform.identity.models import CompanyLogin, Person
 from ac_platform.identity.person_emails import verified_emails
 from ac_platform.identity.person_photos import photo_urls
 from ac_platform.identity.services import TenantScopeDeniedError, normalize_email
@@ -36,6 +37,32 @@ from ac_platform.tenancy.models import (
     Tenant,
 )
 from ac_platform.tenancy.roles import ORG_ROLES, AssignableRoleName, OrgRoleName, can
+
+
+class LoginCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: Literal["create", "reset", "block"]
+    person_id: UUID | None = None
+    display_name: str | None = Field(default=None, max_length=120)
+    login: str | None = Field(default=None, max_length=80)
+
+
+class CompanyLoginInfo(BaseModel):
+    person_id: UUID
+    login: str
+    state: Literal["active", "start", "blocked"]
+
+
+class IssuedCompanyLogin(CompanyLoginInfo):
+    start_password: str | None
+
+
+def login_info(row: CompanyLogin) -> CompanyLoginInfo:
+    return CompanyLoginInfo(
+        person_id=row.person_id,
+        login=row.login,
+        state="blocked" if row.blocked_at else "start" if row.start_expires_at else "active",
+    )
 
 
 class OrganisationResponse(BaseModel):
@@ -396,6 +423,9 @@ def install_organisation_http(
             normalize_email(person.email).lower(),
             *await verified_emails(auth.database, person),
         }
+        scope = auth.resolved.company
+        if scope:
+            emails = {address for address in emails if address == scope.email}
         rows = list(
             await auth.database.execute(
                 select(OrganisationInvite, Tenant)
@@ -434,6 +464,16 @@ def install_organisation_http(
                 )
                 for invite, tenant in rows
                 if not policies[invite.id].expired(datetime.now(UTC))
+                and (
+                    not scope
+                    or await domain_allowed(
+                        auth.database,
+                        invite.tenant_id,
+                        invite.email_normalized,
+                        scope.platform,
+                        settings,
+                    )
+                )
             ]
         )
 
@@ -480,8 +520,21 @@ def install_organisation_http(
         key: UUID = command_dependency,
     ) -> AcceptedInviteResponse:
         require_safe_origin(request, settings)
+        scope = auth.resolved.company
+        if scope:
+            invite = await auth.database.get(OrganisationInvite, invite_id)
+            if (
+                not invite
+                or not scope.email
+                or invite.status != "pending"
+                or invite.email_normalized.lower() != scope.email
+                or not await domain_allowed(
+                    auth.database, invite.tenant_id, scope.email, scope.platform, settings
+                )
+            ):
+                raise ResourceNotFound("Pending invitation not found.")
         result = await service(auth).accept_invite(
-            invite_id, key, actor_person_id=auth.resolved.actor.person_id
+            invite_id, key, actor_person_id=auth.resolved.actor.person_id, once=scope is not None
         )
         response.headers["cache-control"] = "private, no-store"
         response.headers["vary"] = "Cookie"
@@ -813,6 +866,46 @@ def install_organisation_http(
                 environment=settings.environment,
             ),
         )
+
+    @router.get("/company-logins")
+    async def company_logins(
+        auth: AuthenticatedTransaction = selected_dependency,
+    ) -> dict[str, list[CompanyLoginInfo]]:
+        if not can(auth.resolved.membership_role, "members.manage"):
+            raise AuthorizationDenied("Ask your administrator.")
+        rows = await auth.database.scalars(
+            select(CompanyLogin)
+            .join(Membership)
+            .where(
+                CompanyLogin.tenant_id == auth.resolved.actor.tenant_id,
+                Membership.status == "active",
+                Membership.ended_at.is_(None),
+            )
+        )
+        return {"logins": [login_info(row) for row in rows]}
+
+    @router.post("/company-logins")
+    async def company_login(
+        request: Request,
+        body: LoginCommand,
+        auth: AuthenticatedTransaction = selected_dependency,
+        key: UUID = command_dependency,
+    ) -> IssuedCompanyLogin:
+        require_safe_origin(request, settings)
+        actor = auth.resolved.actor
+        assert actor.tenant_id is not None
+        if request.headers.get("x-sx-company", str(actor.tenant_id)) != str(actor.tenant_id):
+            raise AuthorizationDenied("Open the member list again.")
+        row, start = await service(auth).manage_login(
+            actor.tenant_id,
+            actor.person_id,
+            key,
+            body.action,
+            person_id=body.person_id,
+            display_name=body.display_name,
+            login=body.login,
+        )
+        return IssuedCompanyLogin(**login_info(row).model_dump(), start_password=start)
 
     @router.post("/members", response_model=MemberResponse)
     async def add(

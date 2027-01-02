@@ -8,6 +8,7 @@
  * of this exists: Call stays a tel: link and the seller answers by hand.
  */
 
+import { isCompanyApp, isIPhoneApp } from "../in-app";
 import { fromPhone, rememberCapture } from "../capture-source";
 import { hapticsOn } from "../ui/haptics";
 import { rememberDial } from "./pending-answer";
@@ -165,6 +166,14 @@ function ask<T>(
   args: Record<string, unknown> = {},
   timeoutMs = 20_000,
 ): Promise<T> {
+  if (
+    isCompanyApp() &&
+    /^(autoCapture|pickRecordingsFolder|pendingRecordings|readPhoneRecording|callRecorder|findOldRecordings|recorderOpen|recordingHandled|unknownCalls|captureHealth)/.test(
+      method,
+    )
+  ) {
+    return Promise.reject(new Error("unknown_method"));
+  }
   const target = channel();
   if (!target) return Promise.reject(new Error("no_phone_app"));
   listen(target);
@@ -805,9 +814,24 @@ export async function turnCallLog(
   on: boolean,
   sim: string,
 ): Promise<CallLogOutcome> {
+  if (on && isCompanyApp()) return { error: "failed" };
+  return changeCallLog(on, sim);
+}
+
+/** Open the phone’s own disclosure. Android verifies the account and collects consent. */
+export function openCompanyCallSetup(): Promise<CallLogOutcome> {
+  if (!isCompanyApp() || isIPhoneApp(window.navigator.userAgent, window))
+    return Promise.resolve({ error: "failed" });
+  return changeCallLog(true, "");
+}
+
+async function changeCallLog(
+  on: boolean,
+  sim: string,
+): Promise<CallLogOutcome> {
   try {
     const status = parseCallLog(
-      await ask("callLogSetup", { on, sim }, 120_000),
+      await ask("callLogSetup", isCompanyApp() ? { on } : { on, sim }, 120_000),
     );
     return status ? { status } : { error: "failed" };
   } catch (error) {
@@ -1802,4 +1826,14 @@ export function closesItself(): boolean {
 
 export async function closeApp(): Promise<void> {
   await capacitor()?.Plugins?.App?.exitApp?.();
+}
+
+/** Both the origin-bound message channel and the synchronous phone adapter. */
+export async function phoneHistory(
+  method: "callLogHealth" | "chooseSim" | "checkCallsNow",
+): Promise<unknown> {
+  const phone = (globalThis as { SXPhone?: Record<string, () => unknown> })
+    .SXPhone;
+  if (typeof phone?.[method] === "function") return phone[method]();
+  return ask(method, {}, method === "chooseSim" ? 120_000 : 5000);
 }

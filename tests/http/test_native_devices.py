@@ -41,8 +41,8 @@ ORIGIN = "https://xray.example.test"
 PREFIX = "/v1/native"
 
 
-@pytest.fixture
-async def native(postgres_harness, monkeypatch) -> AsyncIterator[Any]:
+@pytest.fixture(params=[False, True], ids=["personal", "company"])
+async def native(postgres_harness, monkeypatch, request) -> AsyncIterator[Any]:
     monkeypatch.setenv("AC_NATIVE_API_ENABLED", "1")
     person, tenant, other_person, other_tenant = [uuid4() for _ in range(4)]
     with Session(postgres_harness) as db, db.begin():
@@ -70,11 +70,21 @@ async def native(postgres_harness, monkeypatch) -> AsyncIterator[Any]:
                 Membership(tenant_id=other_tenant, person_id=person, role="member"),
             ]
         )
+        if request.param:
+            for workspace in (tenant, other_tenant):
+                db.add(
+                    Organisation(
+                        tenant_id=workspace,
+                        creation_command_id=uuid4(),
+                        domain_verification_token=uuid4().hex * 2,
+                    )
+                )
     engine = create_async_engine(postgres_harness.url)
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     settings = Settings(
         _env_file=None,
         environment="test",
+        sales_xray_companies_only=request.param,
         sales_xray_app_url=ORIGIN,
         allowed_origins=[ORIGIN],
     )
@@ -108,12 +118,14 @@ async def native(postgres_harness, monkeypatch) -> AsyncIterator[Any]:
         headers={"Origin": ORIGIN},
     ) as client:
         yield SimpleNamespace(
+            companies_only=request.param,
             client=client,
             app=application,
             sessions=sessions,
             actor=actor,
             person=person,
             tenant=tenant,
+            other_tenant=other_tenant,
             engine=engine,
             cookies=cookies,
             cookie_name=settings.session_cookie_name,
@@ -447,7 +459,7 @@ async def test_native_credentials_recheck_canonical_person_eligibility(native, e
             change = {
                 "unverified": {"email_verified_at": None},
                 "missing_email": {"email": None},
-                "invalid_email": {"email": "invalid"},
+                "invalid_email": {"email": f"invalid-{native.person.hex}"},
             }[eligibility]
             await db.execute(update(Person).where(Person.id == native.person).values(**change))
     async with native.sessions() as db, db.begin():
@@ -459,6 +471,22 @@ async def test_native_credentials_recheck_canonical_person_eligibility(native, e
             headers={"Authorization": "Bearer " + tokens["access_token"]},
         )
     ).status_code == 401
+    if native.companies_only and eligibility == "role":
+        # Follow the page through company selection.
+        assert (await native.client.get(PREFIX + "/devices")).status_code == 403
+        chosen = await native.client.post(
+            "/v1/context", json={"tenant_id": str(native.other_tenant)}
+        )
+        assert chosen.status_code == 200
+        remaining = await native.client.get(PREFIX + "/devices")
+        assert remaining.status_code == 200
+        assert remaining.json() == {"devices": [], "next_cursor": None}
+        async with native.sessions() as db, db.begin():
+            await db.execute(
+                update(Membership)
+                .where(Membership.tenant_id != native.tenant, Membership.person_id == native.person)
+                .values(role="processing")
+            )
     cookie_status = 403 if eligibility == "role" else 401
     assert (await native.client.get(PREFIX + "/devices")).status_code == cookie_status
     pairing = await start(native)
@@ -608,7 +636,8 @@ async def test_device_list_has_bounded_query_count_and_validated_cursor(native):
     finally:
         event.remove(native.engine.sync_engine, "before_cursor_execute", track)
     assert result.status_code == 200
-    assert len(statements) == 9  # Six shipped cookie-resolver queries plus three native reads.
+    # Six cookie-resolver queries and three device reads, plus one organisation lookup.
+    assert len(statements) == (10 if native.companies_only else 9)
     cursor = result.json()["devices"][0]["id"]
     assert (await native.client.get(PREFIX + "/devices", params={"after": cursor})).json()[
         "devices"
@@ -620,14 +649,15 @@ async def test_device_list_has_bounded_query_count_and_validated_cursor(native):
 async def test_removal_rejoin_without_native_traffic_does_not_revive_credentials(native):
     tokens = await paired(native)
     async with native.sessions() as db, db.begin():
-        db.add(
-            Organisation(
-                tenant_id=native.tenant,
-                creation_command_id=uuid4(),
-                domain_verification_token=uuid4().hex * 2,
+        if not native.companies_only:
+            db.add(
+                Organisation(
+                    tenant_id=native.tenant,
+                    creation_command_id=uuid4(),
+                    domain_verification_token=uuid4().hex * 2,
+                )
             )
-        )
-        await db.flush()
+            await db.flush()
         await OrganisationService(
             db,
             operations_tenant_id=uuid4(),
@@ -734,3 +764,30 @@ async def test_approve_deny_race_and_approval_keeps_original_expiry(native):
             .one()
         )
         assert row["expires_at"] == datetime.fromisoformat(pairing["expires_at"])
+
+
+@pytest.mark.asyncio
+async def test_device_list_after_a_change_of_workspace_role(native):
+    tokens = await paired(native)
+    async with native.sessions() as db, db.begin():
+        await db.execute(
+            update(Membership)
+            .where(Membership.tenant_id == native.tenant, Membership.person_id == native.person)
+            .values(role="processing")
+        )
+    assert (await refresh(native, tokens["refresh_token"])).status_code == 401
+    listing = await native.client.get(PREFIX + "/devices")
+    assert listing.status_code == 403
+    if native.companies_only:
+        # The page chooses the available company.
+        context = await native.client.get("/v1/context")
+        assert context.json()["tenant_id"] is None
+        chosen = await native.client.post(
+            "/v1/context", json={"tenant_id": str(native.other_tenant)}
+        )
+        assert chosen.json()["tenant_id"] == str(native.other_tenant)
+        listing = await native.client.get(PREFIX + "/devices")
+        assert listing.status_code == 200
+        assert listing.json()["devices"] == []
+        result = await native.client.post(PREFIX + f"/devices/{tokens['device_id']}/revoke")
+        assert result.status_code == 404

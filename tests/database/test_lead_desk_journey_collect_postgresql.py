@@ -15,11 +15,15 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import Engine, select
 
+from ac_platform.identity.models import Person
+from ac_platform.identity.sales_xray_profile_models import SalesXrayProfile
+from ac_platform.lead_desk.conversion_recipients import has_account
 from ac_platform.lead_desk.journey import engine, mapping
 from ac_platform.lead_desk.journey import model as journeys
+from ac_platform.lead_desk.journey.providers import hashed_e164, hashed_email
 from ac_platform.lead_desk.models import Lead, LeadConversion, LeadDeskSettings, LeadEvent
 from tests.database.conversation_harness import conversation_harness
-from tests.database.test_conversation_postgresql import run
+from tests.database.test_conversation_postgresql import run, seed
 from tests.database.test_lead_os_acceptance_postgresql import (
     BASE,
     ROOT,
@@ -270,5 +274,32 @@ def test_a_no_to_ads_stays_with_the_person_after_a_merge(
             async with here.setup.sessions() as db:
                 everyone = {UUID(kept), UUID(between), UUID(said_no)}
                 assert await engine.no_by_merge(db, here.tenant_id) == everyone
+
+    run(exercise())
+
+
+def test_conversion_contacts_across_workspaces(postgres_harness: Any, tmp_path: Path) -> None:
+    async def exercise() -> None:
+        async with world(postgres_harness, tmp_path) as here:
+            other = await seed(here.setup.engine)
+            assert other.tenant_id != here.tenant_id
+            async with here.setup.sessions() as db:
+                person = await db.get(Person, other.person_id)
+                number = await db.scalar(
+                    select(SalesXrayProfile.phone_number_e164).where(
+                        SalesXrayProfile.person_id == other.person_id
+                    )
+                )
+                assert person and person.email and number
+                lead = Lead(id=uuid4(), tenant_id=here.tenant_id, payload={})
+                assert not await has_account(db, lead, {}, {})
+                lead.email = f" {person.email.upper()} "
+                assert await has_account(db, lead, {}, {})
+                lead.email = None
+                lead.phone = number
+                assert await has_account(db, lead, {}, {})
+                lead.phone = None
+                for previous in (hashed_e164(number), hashed_email(person.email)):
+                    assert await has_account(db, lead, {"previous": [previous]}, {})
 
     run(exercise())

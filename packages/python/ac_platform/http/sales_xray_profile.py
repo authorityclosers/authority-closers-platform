@@ -134,6 +134,10 @@ async def require_sales_xray_write_profile(
             headers={"Cache-Control": "private, no-store", "Vary": "Cookie"},
         )
     try:
+        if getattr(actor, "company_login", False) and actor.tenant_id is not None:
+            return await get_sales_xray_profile(
+                database, person_id=actor.person_id, extras=False, issued_login=True
+            )
         return await require_sales_xray_profile_complete(database, person_id=actor.person_id)
     except SalesXrayProfileError:
         raise HTTPException(
@@ -265,6 +269,7 @@ def install_sales_xray_profile_http(
             value = await get_sales_xray_profile(
                 auth.database,
                 person_id=auth.resolved.actor.person_id,
+                issued_login=bool(auth.resolved.company and auth.resolved.company.login_id),
             )
         except SalesXrayProfileError as error:
             raise fail_profile(error) from None
@@ -482,8 +487,18 @@ def install_sales_xray_profile_http(
         if tenant_id is None:
             raise HTTPException(503, "A tenant audit boundary is unavailable.")
         try:
+            scope = auth.resolved.company
+            if (
+                scope
+                and scope.login_id
+                and not await auth.identity.dedicated_company_account(
+                    actor.person_id, actor.tenant_id, scope.login_id
+                )
+            ):
+                raise HTTPException(403, "Sign in with your own account to edit this profile.")
             value = await update_sales_xray_profile(
                 auth.database,
+                issued_login=bool(scope and scope.login_id),
                 person_id=actor.person_id,
                 session_id=actor.session_id,
                 tenant_id=tenant_id,
@@ -508,10 +523,7 @@ def install_sales_xray_profile_http(
         headers(response)
         await require_eligibility_surface(request, auth)
         try:
-            await require_sales_xray_profile_complete(
-                auth.database,
-                person_id=auth.resolved.actor.person_id,
-            )
+            await require_sales_xray_write_profile(auth.database, auth.resolved.actor)
         except SalesXrayProfileError as error:
             raise fail_profile(error) from None
         return Response(

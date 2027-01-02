@@ -27,7 +27,7 @@ from ac_platform.identity.email_login import (
 from ac_platform.identity.models import EmailLoginCode, Person
 from ac_platform.identity.models import Session as IdentitySession
 from ac_platform.outbox.models import OutboxEvent
-from ac_platform.tenancy.models import Membership, Tenant
+from ac_platform.tenancy.models import Membership, Organisation, Tenant
 from tests.integration.test_password_identity_http_postgresql import (
     _email_code_settings,
     _Harness,
@@ -42,13 +42,15 @@ PROFILE = "/v1/me/sales-xray-profile"
 ELIGIBILITY = PROFILE + "/write-eligibility"
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def postgres_harness():
     yield from _postgres_harness.__wrapped__()
 
 
+@pytest.mark.parametrize("companies_only", [False, True])
 def test_email_account_profile_eligibility_and_repeat_login_share_one_identity(
     postgres_harness: _Harness,
+    companies_only: bool,
 ) -> None:
     async def scenario() -> None:
         public_tenant, operations_tenant = uuid4(), uuid4()
@@ -71,6 +73,7 @@ def test_email_account_profile_eligibility_and_repeat_login_share_one_identity(
         sessions = async_sessionmaker(engine, expire_on_commit=False)
         application = FastAPI()
         register_problem_handlers(application)
+        settings.sales_xray_companies_only = companies_only
         require_actor = install_identity_http(application, settings=settings, sessions=sessions)
         install_sales_xray_profile_http(application, settings=settings, require_actor=require_actor)
 
@@ -155,9 +158,26 @@ def test_email_account_profile_eligibility_and_repeat_login_share_one_identity(
                 assert "httponly" in cookie and "samesite=lax" in cookie
                 assert ("secure" in cookie) is settings.secure_cookies
                 assert "domain=" not in cookie
-                assert (await client.get("/v1/me")).json()["selected_tenant_id"] == str(
-                    public_tenant
-                )
+                selected = public_tenant
+                if companies_only:
+                    assert (await client.get("/v1/me")).json()["selected_tenant_id"] is None
+                    assert (await client.get(PROFILE)).status_code == 403
+                    selected = uuid4()
+                    with Session(postgres_harness.engine) as database, database.begin():
+                        assert database.get(Membership, (public_tenant, person_id)) is None
+                        database.add(Tenant(id=selected, slug=selected.hex, name="Synthetic team"))
+                        database.flush()
+                        database.add(
+                            Organisation(
+                                tenant_id=selected,
+                                creation_command_id=uuid4(),
+                                domain_verification_token=uuid4().hex * 2,
+                            )
+                        )
+                        database.add(
+                            Membership(tenant_id=selected, person_id=person_id, role="member")
+                        )
+                assert (await client.get("/v1/me")).json()["selected_tenant_id"] == str(selected)
                 profile = await client.get(PROFILE)
                 assert profile.status_code == 200
                 assert profile.json()["revision"] == 0

@@ -292,3 +292,17 @@ def test_trial_policy_reaches_the_api_and_worker_and_never_from_the_host() -> No
     assert "-u AC_SALES_XRAY_TRIAL_POLICY_SWITCH_AT \\" in compose_for
     assert "AC_SALES_XRAY_TRIAL_15_DAYS_FROM: ${AC_SALES_XRAY_TRIAL_15_DAYS_FROM:-}" in shared
     assert "-u AC_SALES_XRAY_TRIAL_15_DAYS_FROM \\" in compose_for
+
+
+def test_company_workspace_switch_runs_in_both_profiles(tmp_path: Path) -> None:
+    from ac_platform.application.settings import Settings
+
+    assert Settings.model_fields["sales_xray_companies_only"].default is False
+    key = b"AC_SALES_XRAY_COMPANIES_ONLY="
+    for target in ("production", "staging"):
+        profile = (APPLICATION / "environments" / f"{target}.env").read_bytes()
+        assert profile.count(key) == 1 and key + b"false\n" in profile
+        for value in (b"false", b"true", b"false", None, b"invalid"):
+            trial = profile.replace(key + b"false\n", key + value + b"\n" if value else b"")
+            result = _run_profile(tmp_path, trial, target_environment=target)
+            assert (result.returncode == 0) == (value != b"invalid")

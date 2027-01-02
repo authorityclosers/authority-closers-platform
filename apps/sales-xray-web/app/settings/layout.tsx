@@ -3,6 +3,7 @@
 import { useSelectedLayoutSegments } from "next/navigation";
 import type { ReactNode } from "react";
 
+import { PlayMoveCard } from "../apps/play-move-card";
 import { AcquisitionShell } from "../acquisition-shell";
 import { useWorkspaceAccess } from "../workspace-access";
 import { SettingsShell } from "./settings-shell";
@@ -20,6 +21,9 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
       pageName="Settings"
       mobileFit={false}
     >
+      {access?.authenticated === true && access.confirmed !== false && (
+        <PlayMoveCard />
+      )}
       <SettingsShell routePath={routePath}>{children}</SettingsShell>
     </AcquisitionShell>
   );

@@ -3625,3 +3625,13 @@ html:not([data-sx-app]) .sx-app-only {
   --sx-glass-rim-lo: color-mix(in oklab, white 4%, transparent);
   --sx-glass-wash: 30%;
 }
+
+/* Also covers static shells and the snapshot kept for Back. */
+html[data-sx-company]:not([data-sx-company-ready])
+  body:not(:has(#app-update-title)) {
+  visibility: hidden;
+}
+
+html[data-sx-wait-logout] body {
+  visibility: hidden;
+}

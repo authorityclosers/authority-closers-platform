@@ -300,6 +300,20 @@ async def _managers(database: AsyncSession, tenant_ids: set[UUID]) -> dict[UUID,
     return found
 
 
+async def keep_active_member_phones(database: AsyncSession) -> None:
+    """Keep alert registrations for active workspace memberships."""
+    await database.execute(
+        delete(LeadDevice).where(
+            ~exists().where(
+                Membership.tenant_id == LeadDevice.tenant_id,
+                Membership.person_id == LeadDevice.person_id,
+                Membership.status == "active",
+                Membership.ended_at.is_(None),
+            )
+        )
+    )
+
+
 async def collect(database: AsyncSession, now: datetime) -> list[Alert]:
     """Finds the alerts to send now and marks them sent (the caller commits)."""
     since = now - WINDOW
@@ -539,6 +553,7 @@ async def tick(
         from ac_platform.call_ai import capture_stopped
         from ac_platform.lead_desk import owner_alerts, task_given
 
+        await keep_active_member_phones(database)
         alerts: list[
             Alert
             | nudge_push.NudgeAlert

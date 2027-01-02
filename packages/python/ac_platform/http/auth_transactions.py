@@ -235,6 +235,7 @@ class AuthTransaction:
     # The identity provider this transaction was issued for. Older signed
     # transactions carry no value and are Google's.
     provider: str = "google"
+    company_platform: str | None = None
 
     @classmethod
     def issue(
@@ -319,6 +320,8 @@ class AuthTransactionCodec:
             "transaction_id": str(transaction.transaction_id),
             "authorization_type": transaction.authorization_type.value,
         }
+        if transaction.company_platform is None:
+            payload.pop("company_platform")
         if transaction.app_challenge is None:
             # Ordinary browser transactions keep exactly their previous shape.
             payload.pop("app_challenge")
@@ -367,7 +370,12 @@ class AuthTransactionCodec:
                 base_fields | {"consent_version", "age_attested", "app_challenge"},
             )
             # A Facebook or Apple transaction adds "provider" to any of them.
-            if set(payload) - {"provider"} not in known_shapes:
+            if "company_platform" in payload and (
+                payload["company_platform"] not in ("android", "ios")
+                or payload.get("surface") != "sales_xray"
+            ):
+                raise ValueError("invalid app platform")
+            if set(payload) - {"provider", "company_platform"} not in known_shapes:
                 raise ValueError("unexpected transaction fields")
             if payload["v"] not in {1, 2}:
                 raise ValueError("unsupported transaction version")
@@ -390,6 +398,7 @@ class AuthTransactionCodec:
                     str(payload["surface"]),
                 ),
                 provider=_normalize_provider(payload.get("provider"), str(payload["surface"])),
+                company_platform=payload.get("company_platform"),
             )
         except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
             raise InvalidAuthTransaction("The sign-in transaction payload is invalid.") from exc
@@ -425,6 +434,9 @@ class SalesXrayAppHandoff:
     app_challenge: str
     issued_at: int
     expires_at: int
+    verified_email: str | None = None
+    provider: str | None = None
+    company_platform: str | None = None
 
 
 class SalesXrayAppHandoffCodec:
@@ -455,6 +467,9 @@ class SalesXrayAppHandoffCodec:
         session_id: UUID,
         flow_id: UUID,
         app_challenge: str,
+        verified_email: str | None = None,
+        provider: str | None = None,
+        company_platform: str | None = None,
         now: int | None = None,
     ) -> str:
         if SALES_XRAY_APP_CHALLENGE_PATTERN.fullmatch(app_challenge) is None:
@@ -462,6 +477,9 @@ class SalesXrayAppHandoffCodec:
         issued_at = int(time() if now is None else now)
         payload = {
             "v": 1,
+            "company_platform": company_platform,
+            "verified_email": verified_email,
+            "provider": provider,
             "session_token": session_token,
             "session_id": str(session_id),
             "flow_id": str(flow_id),
@@ -496,7 +514,11 @@ class SalesXrayAppHandoffCodec:
                 "issued_at",
                 "expires_at",
             }
-            if not isinstance(payload, dict) or set(payload) != expected_fields:
+            if not isinstance(payload, dict) or set(payload) not in (
+                expected_fields,
+                expected_fields | {"verified_email", "provider"},
+                expected_fields | {"verified_email", "provider", "company_platform"},
+            ):
                 raise ValueError("unexpected app handoff fields")
             if payload["v"] != 1:
                 raise ValueError("unsupported app handoff")
@@ -506,7 +528,12 @@ class SalesXrayAppHandoffCodec:
                 payload["app_challenge"], str
             ):
                 raise ValueError("invalid app handoff values")
+            if payload.get("company_platform") not in (None, "android", "ios"):
+                raise ValueError("invalid app platform")
             handoff = SalesXrayAppHandoff(
+                company_platform=payload.get("company_platform"),
+                verified_email=payload.get("verified_email"),
+                provider=payload.get("provider"),
                 session_token=payload["session_token"],
                 session_id=UUID(str(payload["session_id"])),
                 flow_id=UUID(str(payload["flow_id"])),

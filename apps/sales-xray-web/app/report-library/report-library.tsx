@@ -27,6 +27,8 @@
  * the list as it was left.
  */
 
+import { useCompanyApp } from "../company-app";
+import { CompanyWeek } from "../calls/company-week";
 import {
   Ban,
   CalendarClock,
@@ -202,6 +204,8 @@ export function ReportLibrary({
   read = readReports,
 }: { read?: typeof readReports } = {}) {
   const { access, context, identity, organisation } = useIdentity();
+  const company = useCompanyApp();
+  const params = useSearchParams();
   if (!context || !identity) {
     const loading =
       !access || access.authenticated === null || access.status === "loading";
@@ -225,13 +229,17 @@ export function ReportLibrary({
   }
   return (
     <AcquisitionShell authenticated active="calls" mobileFit={false}>
-      <LibraryBody
-        key={identity}
-        identity={identity}
-        viewerId={context.personId}
-        organisation={organisation}
-        read={read}
-      />
+      {company && params?.get("view") !== "reports" ? (
+        <CompanyWeek />
+      ) : (
+        <LibraryBody
+          key={identity}
+          identity={identity}
+          viewerId={context.personId}
+          organisation={organisation}
+          read={read}
+        />
+      )}
     </AcquisitionShell>
   );
 }
@@ -412,8 +420,9 @@ function LibraryBody({
   const router = useRouter();
   const desk = useDesk();
   const dates = useDisplayDates();
-  const view = params.get("view");
-  const phoneFilter = callsFilter(params);
+  const company = useCompanyApp();
+  const view = company ? "reports" : params.get("view");
+  const phoneFilter = company ? null : callsFilter(params);
   const listShown = view !== "analyse" && view !== "calls" && !phoneFilter;
   const [tab, setTab] = useState<Tab>(() => tabFromAddress(params));
   const [filters, setFilters] = useState<ReportQuery>(() =>
@@ -527,12 +536,16 @@ function LibraryBody({
       {/* The bar names the page; this is its heading for screen readers. */}
       <h1 className={styles.srOnly}>{CALLS_PAGE_NAME}</h1>
       {/* The reports come first; how this phone records follows them. */}
-      <CallsHero
-        load={load}
-        needs={needs}
-        ready={ready}
-        onReview={() => showTab(tab === "review" ? "all" : "review")}
-      />
+      {company ? (
+        <h2>Reports</h2>
+      ) : (
+        <CallsHero
+          load={load}
+          needs={needs}
+          ready={ready}
+          onReview={() => showTab(tab === "review" ? "all" : "review")}
+        />
+      )}
       {load.status === "loading" ? null : (
         <ReadyStrip rows={load.rows} dates={dates} onOpen={open} />
       )}
@@ -696,7 +709,11 @@ function LibraryBody({
             empty={
               load.rows.length === 0 ? (
                 <div className={styles.firstTime} data-first-time="">
-                  <p>No calls yet. Analyse a call and its report shows here.</p>
+                  <p>
+                    {company
+                      ? "Add a recording to a call to see its report here."
+                      : "No calls yet. Analyse a call and its report shows here."}
+                  </p>
                 </div>
               ) : narrowed ? (
                 <div className={styles.empty} data-no-match="">
@@ -752,11 +769,13 @@ function LibraryBody({
             Loading older calls…
           </p>
         ) : null}
-        <MoreLinks
-          analyse={false}
-          organisation={organisation}
-          onAnalyse={openAnalyse}
-        />
+        {!company && (
+          <MoreLinks
+            analyse={false}
+            organisation={organisation}
+            onAnalyse={openAnalyse}
+          />
+        )}
       </div>
       <FilterSheet
         open={sheetOpen}
