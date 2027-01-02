@@ -297,6 +297,34 @@ it("gives the keyboard back to Log a call when its question is closed", async ()
   expect(document.activeElement).toBe(button("Log a call"));
 });
 
+it("leaves the focus to a tapped note, which opens the phone's keyboard", async () => {
+  // A touch screen: the lead draws again as a field is about to be typed in.
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === "(pointer: coarse)",
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+  await missedCall();
+  button("We talked").focus();
+  await act(async () => button("We talked").click());
+  await act(async () => new Promise((done) => setTimeout(done, 20)));
+  const from = document.activeElement as HTMLElement;
+  expect(from.getAttribute("role")).toBe("dialog");
+  // As a browser does it: the old focus goes, the page hears of it with the
+  // focus nowhere, then the tapped field gets it, unless something else has it.
+  const note = screen()!.querySelector("textarea")!;
+  act(() => {
+    from.blur();
+    from.dispatchEvent(
+      new FocusEvent("focusout", { bubbles: true, relatedTarget: note }),
+    );
+  });
+  expect(document.activeElement).toBe(document.body);
+  note.focus();
+  await act(async () => new Promise((done) => setTimeout(done, 20)));
+  expect(document.activeElement).toBe(note);
+});
+
 it("asks nothing again when the seller goes back to the lead while it is saved", async () => {
   await missedCall();
   await act(async () => button("Save").click());
