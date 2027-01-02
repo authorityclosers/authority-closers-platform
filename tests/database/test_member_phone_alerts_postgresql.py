@@ -92,7 +92,13 @@ def test_lead_and_task_alerts_follow_the_membership(
             phones: Any = Phones()
             await push.tick(here.setup.sessions, phones, None, now=now)  # type: ignore[arg-type]
             await sla_pass(here.setup.sessions, phones, None, now=now)  # type: ignore[arg-type]
-            assert len([1 for sent, _ in phones.sent if sent == token]) == (2 if active else 0)
+            received = [data for sent, data in phones.sent if sent == token]
+            if active:
+                # Nudges and summaries vary by time. The personal task has no lead ID.
+                due = [data.get("lead", "") for data in received if data.get("reminder") == "1"]
+                assert sorted(due) == ["", lead_id]
+            else:
+                assert not received
             async with here.setup.sessions() as db:
                 kept = await db.scalar(select(LeadDevice.id).where(LeadDevice.person_id == seller))
                 lead = await db.get(Lead, UUID(lead_id))

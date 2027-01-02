@@ -566,7 +566,7 @@ function DirectoryView({
               </Button>
             </>
           )}
-          {member && editable && action?.step === "reset" && (
+          {member && canIssue && action?.step === "reset" && (
             <>
               <p>
                 The old password will stop working. Give this seller a new

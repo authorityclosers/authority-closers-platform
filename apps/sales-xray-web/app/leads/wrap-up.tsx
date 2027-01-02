@@ -159,10 +159,16 @@ function WrapUpScreen({
     };
   }, []);
   // The answer tapped goes with its step: the keyboard stays on this screen,
-  // not on the page under it.
+  // not on the page under it. Looked at again a moment later: on its way to a
+  // tapped field the focus is nowhere too, and taken then, the field never gets
+  // it and can't be typed in (touch, 2 Jan 2027).
   useEffect(() => {
-    if (document.activeElement === document.body)
-      box.current?.focus({ preventScroll: true });
+    if (document.activeElement !== document.body) return;
+    const later = window.setTimeout(() => {
+      if (document.activeElement === document.body)
+        box.current?.focus({ preventScroll: true });
+    });
+    return () => window.clearTimeout(later);
   });
   // With the phone's keyboard up the screen fits what is still seen (the
   // visual viewport), so Save rides just above the keyboard (v1.94, the

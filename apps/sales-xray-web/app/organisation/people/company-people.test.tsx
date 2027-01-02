@@ -330,3 +330,69 @@ it("allows an owner to create their own login without offering self removal", as
     expect.any(String),
   );
 });
+
+/** The team with everyone holding a company login already. */
+async function showWithLogins(personId: string, role: "owner" | "admin") {
+  vi.mocked(readOrganisation).mockResolvedValue({
+    tenantId: "org",
+    name: "Team",
+    role,
+    verifiedDomains: [],
+    autoJoin: false,
+    memberCount: states.length,
+  });
+  vi.mocked(organisationRequest).mockImplementation(async (_, init) =>
+    init?.method === "POST"
+      ? {
+          login: "seller",
+          person_id: JSON.parse(String(init.body)).person_id,
+          start_password: issued,
+        }
+      : {
+          logins: states.map((_, i) => ({
+            person_id: "member-" + i,
+            login: "seller-" + i,
+            state: "active",
+          })),
+        },
+  );
+  await show({
+    ...access,
+    context: { ...access.context!, personId, role },
+  });
+}
+const posts = () =>
+  vi
+    .mocked(organisationRequest)
+    .mock.calls.filter(([, init]) => init?.method === "POST");
+it.each([
+  ["their own", "Seller 1", "member-1"],
+  ["a member's", "Seller 0", "member-0"],
+])(
+  "lets an owner reset %s company login after a confirmation",
+  async (_, name, id) => {
+    await showWithLogins("member-1", "owner");
+    await tap(name);
+    await tap("Reset company login");
+    expect(document.body.textContent).toContain(
+      "The old password will stop working.",
+    );
+    expect(posts()).toHaveLength(0);
+    await tap("Reset login");
+    expect(posts()).toHaveLength(1);
+    expect(posts()[0][0]).toBe("/company-logins");
+    expect(posts()[0][1]?.body).toBe(
+      JSON.stringify({ action: "reset", person_id: id }),
+    );
+    expect(document.body.textContent?.includes(issued)).toBe(true);
+  },
+);
+it("offers no reset and no confirmation for a login that may not be reset", async () => {
+  await showWithLogins("admin", "admin");
+  await tap("Seller 1");
+  expect(document.body.textContent).toContain("Company login · seller-1");
+  expect(document.body.textContent).not.toMatch(
+    /Reset company login|Reset login|The old password will stop working/,
+  );
+  expect(posts()).toHaveLength(0);
+});

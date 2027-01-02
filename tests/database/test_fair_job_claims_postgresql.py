@@ -429,7 +429,10 @@ def test_uncommitted_renewal_cannot_free_an_org_slot(
                     .where(Job.id == work.job_id)
                     .values(leased_until=func.now() + timedelta(minutes=5))
                 )
-                assert await asyncio.wait_for(worker.claim(), timeout=2) is None
+                # This transaction stays open until the claim returns, so a claim
+                # that waited for the row would end in the harness's lock_timeout
+                # error. Only waiting for a lock counts, not a slow machine.
+                assert await worker.claim() is None
             assert await worker.claim() is None
         finally:
             await engine.dispose()
@@ -483,7 +486,9 @@ def test_idle_recovery_respects_dispatch_evidence(
                 await dispatch.execute(
                     update(Job).where(Job.id == bulk[0]).values(updated_at=func.now())
                 )
-                assert await asyncio.wait_for(peer.claim(), timeout=2) is None
+                # Open until the claim returns, as above: a claim that waited for
+                # the row would end in the harness's lock_timeout error.
+                assert await peer.claim() is None
                 await dispatch.rollback()
 
             if phase == "in_flight":
